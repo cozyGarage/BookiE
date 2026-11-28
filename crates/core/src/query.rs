@@ -127,7 +127,6 @@ pub enum Value {
     /// sqlx cannot represent). Carries the driver's column type name so the
     /// UI can explain the gap instead of showing it as an editable NULL.
     Undecodable(String),
-    /// SQLite TEXT whose stored bytes are not valid UTF-8.
     TextBytes(Vec<u8>),
 }
 
