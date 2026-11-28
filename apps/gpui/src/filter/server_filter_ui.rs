@@ -153,10 +153,10 @@ impl GridView {
         );
     }
 
-    fn sort_chip(&self) -> Option<String> {
+    fn sort_chip(&self) -> Option<(String, &'static str)> {
         self.table_sort(&self.catalog.grid_table)
             .or(self.local_sort.as_ref())
-            .map(|sort| sort_chip_text(&sort.column, sort.ascending))
+            .map(|sort| sort_chip_parts(&sort.column, sort.ascending))
     }
 
     pub(crate) fn where_toggle(&self, theme: Theme, cx: &mut Context<Self>) -> Option<crate::surfaces::Button> {
@@ -194,6 +194,7 @@ impl GridView {
                 .debug_selector(|| "server-filter-row".into())
                 .flex_none()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap_2()
                 .px_2()
@@ -215,29 +216,46 @@ impl GridView {
                     compact_button(ButtonKind::Ghost, "clear-where", "Clear", theme)
                         .on_click(cx.listener(|this, _, _, cx| this.clear_where(cx))),
                 )
-                .children(self.sort_chip().map(|text| {
-                    truncated("sort-chip", text)
-                        .max_w(px(size::FIND_WIDTH))
+                .children(self.sort_chip().map(|(column, direction)| {
+                    div()
+                        .id("sort-chip")
+                        .debug_selector(|| "sort-chip".into())
+                        .flex_none()
+                        .flex()
+                        .items_center()
                         .text_color(rgb(theme.muted_foreground))
+                        .child(
+                            truncated("sort-chip-column", format!("Sorted by {column},")).max_w(px(size::FIND_WIDTH)),
+                        )
+                        .child(
+                            div()
+                                .id("sort-chip-direction")
+                                .debug_selector(|| "sort-chip-direction".into())
+                                .flex_none()
+                                .child(format!(" {direction}")),
+                        )
                 })),
         )
     }
 }
 
-fn sort_chip_text(column: &str, ascending: bool) -> String {
-    format!(
-        "Sorted by {column}, {}",
-        if ascending { "ascending" } else { "descending" }
+fn sort_chip_parts(column: &str, ascending: bool) -> (String, &'static str) {
+    (
+        format!("Sorted by {column},"),
+        if ascending { "ascending" } else { "descending" },
     )
 }
 
 #[cfg(test)]
 mod sort_chip_tests {
-    use super::sort_chip_text;
+    use super::sort_chip_parts;
 
     #[test]
     fn the_chip_names_the_column_and_the_direction_in_words() {
-        assert_eq!(sort_chip_text("name", false), "Sorted by name, descending");
-        assert_eq!(sort_chip_text("id", true), "Sorted by id, ascending");
+        let (column, direction) = sort_chip_parts("name", false);
+        assert_eq!(format!("{column} {direction}"), "Sorted by name, descending");
+
+        let (column, direction) = sort_chip_parts("id", true);
+        assert_eq!(format!("{column} {direction}"), "Sorted by id, ascending");
     }
 }

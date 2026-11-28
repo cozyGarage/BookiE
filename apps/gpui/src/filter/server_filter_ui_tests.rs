@@ -70,6 +70,48 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_sort_direction_remains_visible_when_the_server_filter_row_is_compact(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(800.0)));
+    view.update(cx, |view, cx| {
+        view.search.server.visible = true;
+        view.prepare_server_filter(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("sort-chip").is_none(),
+        "unsorted tables have no sort chip"
+    );
+
+    view.update(cx, |view, cx| {
+        view.local_sort = Some(bookie_app_services::read_session::TableSort {
+            column: "a_very_long_customer_identifier_that_would_hide_the_sort_direction".into(),
+            ascending: false,
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let row = cx
+        .debug_bounds("server-filter-row")
+        .expect("server filter row is visible");
+    let direction = cx
+        .debug_bounds("sort-chip-direction")
+        .expect("sort direction is rendered separately from the column name");
+    assert!(direction.size.width > gpui::px(0.0), "direction text has visible width");
+    assert!(
+        direction.origin.x >= row.origin.x,
+        "direction starts inside the filter row"
+    );
+    assert!(direction.right() <= row.right(), "direction is not clipped by the row");
+    assert!(
+        direction.bottom() <= row.bottom(),
+        "wrapped direction stays inside the row"
+    );
+}
+
+#[gpui::test]
 fn a_where_filter_runs_on_the_server_not_on_the_loaded_rows(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.read_with(cx, |view, _| assert_eq!(view.source.total(), 2));
