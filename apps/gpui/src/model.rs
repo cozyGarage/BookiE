@@ -87,7 +87,7 @@ pub fn typed_of(index: u64) -> Cell {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cell, literal};
+    use super::{Cell, CellText, literal};
 
     #[test]
     fn invalid_synthetic_literal_is_displayed_as_undecodable() {
