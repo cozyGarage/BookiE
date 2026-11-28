@@ -1144,6 +1144,11 @@ fn bind_mysql_params<'q>(
             Value::Text(s) => q.bind(s.clone()),
             Value::JsonText(s) => q.bind(s.clone()),
             Value::Bytes(b) => q.bind(b.clone()),
+            Value::TextBytes(_) => {
+                return Err(DriverError::Unsupported(
+                    "invalid UTF-8 SQLite TEXT cannot be bound as a MySQL parameter".into(),
+                ));
+            }
             Value::Date(d) => q.bind(*d),
             Value::Time(t) => q.bind(*t),
             Value::DateTime(dt) => q.bind(*dt),

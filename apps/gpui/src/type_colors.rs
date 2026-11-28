@@ -21,7 +21,7 @@ pub fn type_kind(cell: &Cell) -> Option<TypeKind> {
         Cell::Date(_) | Cell::Time(_) | Cell::DateTime(_) | Cell::TimestampTz(_) => Some(TypeKind::Temporal),
         Cell::Json(_) | Cell::JsonText(_) => Some(TypeKind::Structured),
         Cell::Uuid(_) => Some(TypeKind::Identifier),
-        Cell::Bytes(_) => Some(TypeKind::Binary),
+        Cell::Bytes(_) | Cell::TextBytes(_) => Some(TypeKind::Binary),
         Cell::Null | Cell::Undecodable(_) => None,
     }
 }
@@ -66,6 +66,7 @@ mod tests {
                 Some(TypeKind::Identifier),
             ),
             (Cell::Bytes(vec![1]), Some(TypeKind::Binary)),
+            (Cell::TextBytes(vec![0xff]), Some(TypeKind::Binary)),
             (Cell::Null, None),
             (Cell::Undecodable("numeric".into()), None),
         ];

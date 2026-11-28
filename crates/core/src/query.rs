@@ -127,6 +127,8 @@ pub enum Value {
     /// sqlx cannot represent). Carries the driver's column type name so the
     /// UI can explain the gap instead of showing it as an editable NULL.
     Undecodable(String),
+    /// SQLite TEXT whose stored bytes are not valid UTF-8.
+    TextBytes(Vec<u8>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,6 +138,7 @@ pub enum ValueSortKind {
     Float,
     Text,
     Bytes,
+    TextBytes,
     Date,
     Time,
     DateTime,
@@ -164,6 +167,7 @@ impl Value {
             Self::Float(_) => ValueSortKind::Float,
             Self::Text(_) => ValueSortKind::Text,
             Self::Bytes(_) => ValueSortKind::Bytes,
+            Self::TextBytes(_) => ValueSortKind::TextBytes,
             Self::Date(_) => ValueSortKind::Date,
             Self::Time(_) => ValueSortKind::Time,
             Self::DateTime(_) => ValueSortKind::DateTime,
@@ -186,6 +190,7 @@ impl Value {
             (Self::Float(left), Self::Float(right)) => left.total_cmp(right),
             (Self::Text(left), Self::Text(right)) => left.cmp(right),
             (Self::Bytes(left), Self::Bytes(right)) => left.cmp(right),
+            (Self::TextBytes(left), Self::TextBytes(right)) => left.cmp(right),
             (Self::Date(left), Self::Date(right)) => left.cmp(right),
             (Self::Time(left), Self::Time(right)) => left.cmp(right),
             (Self::DateTime(left), Self::DateTime(right)) => left.cmp(right),
@@ -327,7 +332,7 @@ impl QueryResultBudget {
 fn value_size(value: &Value) -> usize {
     match value {
         Value::Text(text) | Value::JsonText(text) | Value::Undecodable(text) => text.capacity(),
-        Value::Bytes(bytes) => bytes.capacity(),
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => bytes.capacity(),
         Value::Json(value) => std::mem::size_of::<serde_json::Value>().saturating_add(json_heap_size(value)),
         _ => 0,
     }

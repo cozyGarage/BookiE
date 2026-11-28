@@ -213,7 +213,8 @@ fn csv_row_line_for_columns(row: &[Value], columns: &[ColumnInfo], options: &Csv
         .iter()
         .map(|column| {
             crate::sqlite_any_csv::is_any_type(&column.data_type)
-                || (options.preserve_sqlite_result_types && crate::sqlite_any_csv::is_unknown_type(&column.data_type))
+                || (options.preserve_sqlite_result_types
+                    && crate::sqlite_any_csv::should_preserve_type(&column.data_type))
         })
         .collect::<Vec<_>>();
     csv_row_line_with_any_columns(row, &any_columns, options)
@@ -223,7 +224,7 @@ fn csv_row_line_with_any_columns(row: &[Value], any_columns: &[bool], options: &
     row.iter()
         .enumerate()
         .map(|(index, value)| {
-            if any_columns.get(index) == Some(&true)
+            if (any_columns.get(index) == Some(&true) || matches!(value, Value::TextBytes(_)))
                 && let Some(encoded) = crate::sqlite_any_csv::encode(value)
             {
                 return format_csv_cell(&Value::Text(encoded), options);
@@ -308,9 +309,12 @@ pub fn write_csv_row_with_columns_and_options(
     options: &CsvOptions,
 ) -> io::Result<()> {
     write_csv_row_inner(writer, row, options, |index, value| {
+        if matches!(value, Value::TextBytes(_)) {
+            return crate::sqlite_any_csv::encode(value);
+        }
         let column = columns.get(index)?;
         let any_type = crate::sqlite_any_csv::is_any_type(&column.data_type)
-            || (options.preserve_sqlite_result_types && crate::sqlite_any_csv::is_unknown_type(&column.data_type));
+            || (options.preserve_sqlite_result_types && crate::sqlite_any_csv::should_preserve_type(&column.data_type));
         any_type.then(|| crate::sqlite_any_csv::encode(value)).flatten()
     })?;
     writer.write_all(b"\n")
@@ -344,7 +348,7 @@ fn write_csv_cell<W: Write + ?Sized>(writer: &mut W, value: &Value, options: &Cs
         },
         Value::Text(text) => write_csv_text_field(writer, text, options, options.sanitize_formulas, true),
         Value::JsonText(text) => write_csv_text_field(writer, text, options, false, true),
-        Value::Bytes(bytes) => write_csv_bytes(writer, bytes, options.quote),
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => write_csv_bytes(writer, bytes, options.quote),
         value => match value_to_text(value) {
             Some(text) => write_csv_text_field(writer, &text, options, false, true),
             None => Ok(()),
@@ -563,7 +567,7 @@ impl ResultWriter for CsvWriter {
             .map(|column| {
                 crate::sqlite_any_csv::is_any_type(&column.data_type)
                     || (self.header.preserve_sqlite_result_types
-                        && crate::sqlite_any_csv::is_unknown_type(&column.data_type))
+                        && crate::sqlite_any_csv::should_preserve_type(&column.data_type))
             })
             .collect();
         if !self.header.header_row {
@@ -576,7 +580,7 @@ impl ResultWriter for CsvWriter {
 
     fn write_row(&mut self, output: &mut dyn Write, _index: usize, row: &[Value]) -> Result<(), ExportError> {
         write_csv_row_inner(output, row, &self.rows, |index, value| {
-            if self.any_columns.get(index) == Some(&true) {
+            if self.any_columns.get(index) == Some(&true) || matches!(value, Value::TextBytes(_)) {
                 crate::sqlite_any_csv::encode(value)
             } else {
                 None

@@ -217,12 +217,12 @@ async fn an_oversized_single_cell_is_refused_and_connection_remains_usable() {
 }
 
 #[tokio::test]
-async fn invalid_utf8_text_remains_a_byte_value_with_the_result_budget() {
+async fn invalid_utf8_text_remains_a_distinct_text_byte_value_with_the_result_budget() {
     let connection = SqliteDriver.connect(options_for(":memory:")).await.unwrap();
     let result = connection.query("SELECT CAST(x'80' AS TEXT) AS payload").await.unwrap();
 
     assert!(!result.truncated);
-    assert_eq!(result.rows, vec![vec![Value::Bytes(vec![0x80])]]);
+    assert_eq!(result.rows, vec![vec![Value::TextBytes(vec![0x80])]]);
 }
 
 #[tokio::test]

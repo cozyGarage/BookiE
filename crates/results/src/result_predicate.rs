@@ -180,7 +180,7 @@ fn search_text(value: &Value) -> SearchText<'_> {
         Value::TimestampTz(value) => SearchText::Text(Cow::Owned(value.format("%Y-%m-%d %H:%M:%S%:z").to_string())),
         Value::Uuid(value) => SearchText::Text(Cow::Owned(value.to_string())),
         Value::Json(value) => SearchText::Text(Cow::Owned(value.to_string())),
-        Value::Bytes(bytes) => match std::str::from_utf8(bytes) {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => match std::str::from_utf8(bytes) {
             Ok(text) if !text.contains('\0') => SearchText::TextOrHex(text, bytes),
             _ => SearchText::Text(Cow::Owned(hex_text(bytes))),
         },

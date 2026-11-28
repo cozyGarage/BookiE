@@ -42,6 +42,35 @@ fn csv_writer_uses_explicit_null_marker_without_changing_empty_text() {
 }
 
 #[test]
+fn sqlite_result_type_preserving_csv_tags_numeric_affinity_values() {
+    let columns = vec![ColumnInfo {
+        data_type: "NUMERIC".into(),
+        ..column("value")
+    }];
+    let rows = vec![vec![Value::Int(7)], vec![Value::Text("label".into())]];
+    let options = CsvOptions {
+        preserve_sqlite_result_types: true,
+        ..CsvOptions::default()
+    };
+
+    assert_eq!(
+        render_csv(&columns, &rows, &options),
+        "value\nbookie:sqlite-any:v1:integer:7\nbookie:sqlite-any:v1:text:label\n"
+    );
+}
+
+#[test]
+fn column_aware_csv_writer_tags_invalid_utf8_sqlite_text() {
+    let columns = [column("value")];
+    let options = CsvOptions::default();
+    let mut output = Vec::new();
+
+    write_csv_row_with_columns_and_options(&mut output, &columns, &[Value::TextBytes(vec![0xff])], &options).unwrap();
+
+    assert_eq!(output, b"bookie:sqlite-any:v1:text-bytes:ff\n");
+}
+
+#[test]
 fn csv_null_marker_skips_values_already_in_the_result() {
     let rows = vec![vec![Value::Text("\\N".into())], vec![Value::Text("\\NN".into())]];
 
@@ -132,7 +161,7 @@ fn paged_csv_writer_preserves_cell_and_formatting_contracts() {
         std::fs::read(path).unwrap(),
         concat!(
             "id;formula;nullable;empty;amount;payload;json;any\r\n",
-            "42;\"'=SUM(A1) next\";\\N;\"\";12,30;\\x00ff;\"{\"\"ok\"\":true}\";",
+            "42;\"'=SUM(A1) next\";\\N;\"\";12,30;bookie:sqlite-any:v1:blob:00ff;\"{\"\"ok\"\":true}\";",
             "bookie:sqlite-any:v1:integer:7\r\n",
         )
         .as_bytes()

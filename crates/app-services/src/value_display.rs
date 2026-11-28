@@ -80,7 +80,7 @@ fn format_value(value: &Value, prefs: DisplayPrefs, role: TextRole) -> String {
         Value::Int(number) => number.to_string(),
         Value::Float(number) => number.to_string(),
         Value::Text(text) => text.clone(),
-        Value::Bytes(bytes) => match role {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => match role {
             TextRole::Paint => bytes_paint_text(bytes),
             TextRole::Copy => bytes_copy_text(bytes),
         },

@@ -126,10 +126,10 @@ fn cell_display_text<'a>(value: &'a Value, column: &ColumnInfo, relaxed_mongodb_
     }
     match value {
         Value::Text(text) => text_to_display_text_cow(text, GRID_CELL_DISPLAY_MAX_CHARS, true, None),
-        Value::Bytes(bytes) if bytes.len() > GRID_CELL_DISPLAY_MAX_BYTES => {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) if bytes.len() > GRID_CELL_DISPLAY_MAX_BYTES => {
             (Cow::Owned(format!("<{} bytes>", bytes.len())), true)
         }
-        Value::Bytes(bytes) => match std::str::from_utf8(bytes) {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => match std::str::from_utf8(bytes) {
             Ok(text) if !text.contains('\0') => {
                 text_to_display_text_cow(text, GRID_CELL_DISPLAY_MAX_CHARS, false, None)
             }
@@ -173,7 +173,7 @@ fn value_to_text(value: &Value, cap: impl Fn(&str) -> String) -> String {
         // but is a strong signal the column really is binary, not
         // text that happens to be stored as bytes -- keep the byte
         // count for that case instead of displaying invisible NULs.
-        Value::Bytes(b) => match std::str::from_utf8(b) {
+        Value::Bytes(b) | Value::TextBytes(b) => match std::str::from_utf8(b) {
             Ok(s) if !s.contains('\0') => cap(s),
             _ => format!("<{} bytes>", b.len()),
         },
@@ -350,7 +350,7 @@ pub(super) fn preview_display_text(
             let sample = text.chars().take(text_limit).collect::<String>();
             format!("{sample}… ({total})")
         }
-        Value::Bytes(bytes) => {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => {
             let head = bytes
                 .iter()
                 .take(16)
@@ -376,7 +376,7 @@ pub(crate) fn value_to_copy_text(value: &Value) -> String {
 
 pub(super) fn value_is_inline_editable(value: &Value) -> bool {
     match value {
-        Value::Bytes(_) | Value::Undecodable(_) => false,
+        Value::Bytes(_) | Value::TextBytes(_) | Value::Undecodable(_) => false,
         Value::Text(text) => !text.contains('\0'),
         _ => true,
     }

@@ -168,9 +168,23 @@ fn sqlite_hooks() -> ParseHooks {
         bookie_core::DriverValueInputCapabilities {
             numeric_affinity_input: true,
             heterogeneous_cell_values: true,
+            preserve_temporal_text: true,
             ..bookie_core::DriverValueInputCapabilities::default()
         },
     )
+}
+
+#[test]
+fn sqlite_temporal_edits_keep_the_entered_spelling() {
+    for (kind, text) in [
+        ("DATE", "2024-2-29"),
+        ("TIME", "00:00:00.5"),
+        ("DATETIME", "2024-02-29 13:45"),
+    ] {
+        let value =
+            parse_grid_cell_input_with_style(text, Some(&column(kind)), &sqlite_hooks(), Some(&Value::Null)).unwrap();
+        assert_eq!(value, Value::Text(text.into()));
+    }
 }
 
 fn nullable(data_type: &str) -> ColumnInfo {
@@ -210,7 +224,12 @@ fn the_edit_text_of_a_time_or_an_instant_parses_back_to_the_same_value_on_every_
                 &hooks,
                 Some(&Value::Null),
             );
-            assert_eq!(parsed.as_ref(), Ok(value), "{data_type}");
+            let expected = if hooks.capabilities.preserve_temporal_text {
+                Value::Text(edit_text(value))
+            } else {
+                value.clone()
+            };
+            assert_eq!(parsed.as_ref(), Ok(&expected), "{data_type}");
         }
     }
 }

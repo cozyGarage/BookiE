@@ -75,7 +75,7 @@ fn hex_detail(bytes: &[u8]) -> Detail {
 pub fn detail_of(cell: &Cell) -> Detail {
     match cell {
         Cell::Null => Detail::Null,
-        Cell::Bytes(bytes) => hex_detail(bytes),
+        Cell::Bytes(bytes) | Cell::TextBytes(bytes) => hex_detail(bytes),
         Cell::Json(value) => {
             let (text, truncated) = crate::preview::bounded_json(value, MAX_PRETTY_BYTES, true);
             match bounded_text(&text) {

@@ -4,7 +4,7 @@ use crate::export::test_support::column;
 fn workbook_parts(values: &[Value]) -> (String, String) {
     use std::io::{Cursor, Read};
 
-    let mut writer = XlsxWriter::new(values.len()).unwrap();
+    let mut writer = XlsxWriter::new(values.len(), false).unwrap();
     let mut output = Vec::new();
     writer.begin(&mut output, &[column("value")]).unwrap();
     for (index, value) in values.iter().enumerate() {
@@ -90,7 +90,7 @@ fn value_contract_workbook_keeps_text_null_labels_as_strings_and_sql_null_blank(
 
 #[test]
 fn xlsx_round_trip_preserves_trailing_all_null_rows() {
-    let mut writer = XlsxWriter::new(2).unwrap();
+    let mut writer = XlsxWriter::new(2, false).unwrap();
     let mut output = Vec::new();
     writer.begin(&mut output, &[column("id"), column("note")]).unwrap();
     writer.write_row(&mut output, 0, &[Value::Int(1), Value::Null]).unwrap();
@@ -98,6 +98,28 @@ fn xlsx_round_trip_preserves_trailing_all_null_rows() {
     writer.finish(&mut output).unwrap();
 
     assert_eq!(crate::import::xlsx_to_csv(&output).unwrap(), b"id,note\n1,\n,\n");
+}
+
+#[test]
+fn sqlite_result_type_preserving_workbook_tags_unknown_column_values() {
+    let mut writer = XlsxWriter::new(1, true).unwrap();
+    let mut output = Vec::new();
+    writer
+        .begin(
+            &mut output,
+            &[ColumnInfo {
+                data_type: String::new(),
+                ..column("value")
+            }],
+        )
+        .unwrap();
+    writer.write_row(&mut output, 0, &[Value::Int(7)]).unwrap();
+    writer.finish(&mut output).unwrap();
+
+    assert_eq!(
+        crate::import::xlsx_to_csv(&output).unwrap(),
+        b"value\nbookie:sqlite-any:v1:integer:7\n"
+    );
 }
 
 #[test]
@@ -235,7 +257,7 @@ fn value_contract_workbook_keeps_small_integers_numeric() {
 
 #[test]
 fn a_result_over_the_sheet_limit_is_refused_with_the_limit_in_the_message() {
-    let Err(error) = XlsxWriter::new(MAX_WORKBOOK_ROWS + 1) else {
+    let Err(error) = XlsxWriter::new(MAX_WORKBOOK_ROWS + 1, false) else {
         panic!("a result over the limit must be refused");
     };
     assert!(
@@ -259,7 +281,7 @@ fn value_contract_workbook_rejects_invalid_cell_coordinates_without_overflow() {
             matches!(cell_column(index), Err(ExportError::WorkbookColumnLimit { columns }) if columns == index.saturating_add(1))
         );
     }
-    let mut writer = XlsxWriter::new(0).unwrap();
+    let mut writer = XlsxWriter::new(0, false).unwrap();
     writer.write_row(&mut Vec::new(), 1_048_574, &[Value::Int(1)]).unwrap();
     for index in [1_048_575, usize::MAX] {
         assert!(matches!(writer.write_row(&mut Vec::new(), index, &[Value::Int(1)]),
@@ -269,12 +291,15 @@ fn value_contract_workbook_rejects_invalid_cell_coordinates_without_overflow() {
 
 #[test]
 fn a_result_at_the_sheet_limit_is_accepted() {
-    assert!(XlsxWriter::new(MAX_WORKBOOK_ROWS).is_ok(), "the limit itself must fit");
+    assert!(
+        XlsxWriter::new(MAX_WORKBOOK_ROWS, false).is_ok(),
+        "the limit itself must fit"
+    );
 }
 
 #[test]
 fn a_workbook_is_written_as_a_zip_container_with_one_sheet() {
-    let Ok(mut writer) = XlsxWriter::new(1) else {
+    let Ok(mut writer) = XlsxWriter::new(1, false) else {
         panic!("one row fits");
     };
     let mut output: Vec<u8> = Vec::new();
@@ -310,7 +335,7 @@ fn value_honesty_xlsx_round_trip_keeps_booleans_zoned_time_binary_and_all_null_r
         vec![Value::Bytes(vec![]), Value::Bool(false), Value::Null],
         vec![Value::Null, Value::Null, Value::Null],
     ];
-    let mut writer = XlsxWriter::new(rows.len()).unwrap();
+    let mut writer = XlsxWriter::new(rows.len(), false).unwrap();
     let mut output = Vec::new();
     writer.begin(&mut output, &columns).unwrap();
     for (index, row) in rows.iter().enumerate() {

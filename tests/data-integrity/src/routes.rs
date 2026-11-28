@@ -154,7 +154,13 @@ async fn perform(
     for route in [Route::ExportCsv, Route::ExportJson, Route::ExportJsonLines] {
         work.insert(
             route,
-            Work::Cells(export_cells(route, &result, directory.path(), keep_raw)),
+            Work::Cells(export_cells(
+                route,
+                &result,
+                directory.path(),
+                keep_raw,
+                dialect.driver_id,
+            )),
         );
     }
     for route in Route::COPIES {
@@ -222,34 +228,41 @@ fn copy_tsv(result: &QueryResult) -> Cells {
     Ok(cells)
 }
 
-fn raw_csv(result: &QueryResult) -> CsvOptions {
+fn raw_csv(result: &QueryResult, driver_id: &str) -> CsvOptions {
     CsvOptions {
         null_to_empty: false,
         null_marker: Some(unique_csv_null_marker(&result.rows)),
         sanitize_formulas: false,
+        preserve_sqlite_result_types: driver_id == "sqlite",
         ..CsvOptions::default()
     }
 }
 
-fn export(path: &Path, result: &QueryResult, format: ResultFormat, sql: Option<SqlTarget<'_>>) -> Result<(), String> {
-    let csv = raw_csv(result);
+fn export(
+    path: &Path,
+    result: &QueryResult,
+    format: ResultFormat,
+    sql: Option<SqlTarget<'_>>,
+    driver_id: &str,
+) -> Result<(), String> {
+    let csv = raw_csv(result, driver_id);
     let export = ResultExport { format, csv: &csv, sql };
     write_result_file(path, result, &export, || false, |_| {})
         .map_err(|error| format!("{REFUSED}{format:?} export: {error}"))
 }
 
-fn export_cells(route: Route, result: &QueryResult, directory: &Path, keep_raw: bool) -> Cells {
+fn export_cells(route: Route, result: &QueryResult, directory: &Path, keep_raw: bool, driver_id: &str) -> Cells {
     let path = directory.join(route.name());
     let format = match route {
         Route::ExportCsv => ResultFormat::Csv,
         Route::ExportJson => ResultFormat::Json,
         _ => ResultFormat::JsonLines,
     };
-    export(&path, result, format, None)?;
+    export(&path, result, format, None, driver_id)?;
     let text = std::fs::read_to_string(&path).map_err(|error| format!("read artefact: {error}"))?;
     match route {
         Route::ExportCsv => {
-            let marker = raw_csv(result).null_marker;
+            let marker = raw_csv(result, driver_id).null_marker;
             artefact::delimited_cells(&text, b',', true, marker.as_deref())
         }
         Route::ExportJson => {
@@ -285,7 +298,7 @@ async fn copy_into_clone(
                 schema: dialect.schema,
                 table: &clone,
             };
-            export(&path, result, ResultFormat::Sql, Some(target))?;
+            export(&path, result, ResultFormat::Sql, Some(target), dialect.driver_id)?;
             let script = std::fs::read_to_string(&path).map_err(|error| format!("read SQL artefact: {error}"))?;
             bookie_core::sql_lex::split_statements(&script, dialect.driver_id)
                 .into_iter()
@@ -307,9 +320,12 @@ async fn import_statements(
 ) -> Result<Vec<(String, Vec<Value>)>, String> {
     let (format, null_marker) = match route {
         Route::ImportXlsx => (ResultFormat::Xlsx, String::new()),
-        _ => (ResultFormat::Csv, raw_csv(result).null_marker.unwrap_or_default()),
+        _ => (
+            ResultFormat::Csv,
+            raw_csv(result, dialect.driver_id).null_marker.unwrap_or_default(),
+        ),
     };
-    export(path, result, format, None)?;
+    export(path, result, format, None, dialect.driver_id)?;
     let columns = columns_of(governed, dialect, clone).await?;
     let target = SaveTarget {
         driver_id: dialect.driver_id,
@@ -340,7 +356,7 @@ async fn apply(governed: &Governed, statements: &[(String, Vec<Value>)], expect_
 
 fn editable(value: &Value) -> bool {
     match value {
-        Value::Null | Value::Bytes(_) | Value::Undecodable(_) => false,
+        Value::Null | Value::Bytes(_) | Value::TextBytes(_) | Value::Undecodable(_) => false,
         Value::Text(text) => !text.contains('\0'),
         _ => true,
     }

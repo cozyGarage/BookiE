@@ -33,10 +33,12 @@ impl CellFormats {
 pub(crate) struct XlsxWriter {
     sheet: Worksheet,
     formats: CellFormats,
+    preserve_sqlite_result_types: bool,
+    tagged_columns: Vec<bool>,
 }
 
 impl XlsxWriter {
-    pub(crate) fn new(rows: usize) -> Result<Self, ExportError> {
+    pub(crate) fn new(rows: usize, preserve_sqlite_result_types: bool) -> Result<Self, ExportError> {
         if rows > MAX_WORKBOOK_ROWS {
             return Err(ExportError::WorkbookTooLarge {
                 limit: MAX_WORKBOOK_ROWS,
@@ -46,6 +48,8 @@ impl XlsxWriter {
         Ok(Self {
             sheet: Worksheet::new(),
             formats: CellFormats::new(),
+            preserve_sqlite_result_types,
+            tagged_columns: Vec::new(),
         })
     }
 }
@@ -53,6 +57,14 @@ impl XlsxWriter {
 impl ResultWriter for XlsxWriter {
     fn begin(&mut self, _output: &mut dyn Write, columns: &[ColumnInfo]) -> Result<(), ExportError> {
         let header = Format::new().set_bold();
+        self.tagged_columns = columns
+            .iter()
+            .map(|column| {
+                crate::sqlite_any_csv::is_any_type(&column.data_type)
+                    || (self.preserve_sqlite_result_types
+                        && crate::sqlite_any_csv::should_preserve_type(&column.data_type))
+            })
+            .collect();
         for (index, info) in columns.iter().enumerate() {
             self.sheet
                 .write_string_with_format(0, cell_column(index)?, &info.name, &header)?;
@@ -75,6 +87,12 @@ impl ResultWriter for XlsxWriter {
                     row: index + 1,
                     column: column + 1,
                 });
+            }
+            if (self.tagged_columns.get(column) == Some(&true) || matches!(value, Value::TextBytes(_)))
+                && let Some(encoded) = crate::sqlite_any_csv::encode(value)
+            {
+                self.sheet.write_string(target, cell_column, encoded)?;
+                continue;
             }
             write_cell(&mut self.sheet, target, cell_column, value, &self.formats)?;
         }

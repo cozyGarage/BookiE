@@ -143,6 +143,16 @@ pub fn parse_input_for_driver_with_style(
     if let Some(result) = parse_special_driver_input(trimmed, col, hooks) {
         return result;
     }
+    if hooks.capabilities.preserve_temporal_text
+        && col.is_some_and(|column| {
+            matches!(
+                classify_type(&column.data_type.to_ascii_lowercase()),
+                TypeKind::Date | TypeKind::Time | TypeKind::DateTime
+            )
+        })
+    {
+        return Ok(Value::Text(text.to_owned()));
+    }
     if hooks.capabilities.numeric_affinity_input
         && col.is_some_and(|column| {
             classify_type(&column.data_type.to_ascii_lowercase()) == TypeKind::Text
@@ -275,6 +285,7 @@ fn unchanged_empty_value(col: Option<&ColumnInfo>, current_value: Option<&Value>
             Some(Value::Text(String::new()))
         }
         Value::Bytes(bytes) if bytes.is_empty() => Some(Value::Bytes(Vec::new())),
+        Value::TextBytes(bytes) if bytes.is_empty() => Some(Value::TextBytes(Vec::new())),
         _ => None,
     }
 }

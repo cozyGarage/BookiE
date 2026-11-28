@@ -18,7 +18,7 @@ The window is drawn by `src/ui/render.rs` (main view and overlays), `src/ui/chro
 - A WHERE row on table tabs: the clause is sent to the database through the shared browse query, so it filters the whole table, not only the loaded rows. Enter or Apply reloads the table, Clear removes the clause, and a chip shows the current sort.
 - A filter row for loaded rows (Ctrl+F): a predicate such as `label contains 7`, Apply and Clear all.
 - A compare bar with Whole row and Key: value.
-- In the synthetic source, a fourth `typed` column that cycles through every value kind (float, bytes, date, time, datetime, timestamp with time zone, decimal, UUID, JSON, raw JSON text, undecodable, NULL), searchable with Find and the filter row.
+- In the synthetic source, a fourth `typed` column that cycles through every value kind (float, bytes, SQLite text bytes, date, time, datetime, timestamp with time zone, decimal, UUID, JSON, raw JSON text, undecodable, NULL), searchable with Find and the filter row.
 - A grid built on the `DataTable` component from `gpui-kit` (`src/grid/grid_table.rs`). Find, filter and compare run on the background executor; replaced work is cancelled and stale replies are discarded by generation.
 
 Find, the filter row and the cell editor use `src/ui/text_input.rs`, a single-line input ported from GPUI's own `examples/input.rs` (Apache-2.0, comments removed). It has a caret, mouse and Shift selection, Ctrl+A/C/X/V, Home/End, grapheme-aware deletion and the IME hooks (`EntityInputHandler`). These fields are single line. The Query tab uses a separate multiline SQL editor.

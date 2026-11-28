@@ -135,6 +135,7 @@ enum StoredValue {
     Json(String),
     JsonText(String),
     Undecodable(String),
+    TextBytes(Vec<u8>),
 }
 
 struct StoredRowsRef<'a>(&'a QueryRows);
@@ -205,6 +206,7 @@ impl Serialize for StoredValueRef<'_> {
             }
             Value::JsonText(value) => serializer.serialize_newtype_variant("StoredValue", 13, "JsonText", value),
             Value::Undecodable(value) => serializer.serialize_newtype_variant("StoredValue", 14, "Undecodable", value),
+            Value::TextBytes(value) => serializer.serialize_newtype_variant("StoredValue", 15, "TextBytes", value),
         }
     }
 }
@@ -274,6 +276,7 @@ impl StoredValue {
                 .map_err(|_| StreamResultSpoolError::Decode),
             Self::JsonText(value) => Ok(Value::JsonText(value)),
             Self::Undecodable(value) => Ok(Value::Undecodable(value)),
+            Self::TextBytes(value) => Ok(Value::TextBytes(value)),
         }
     }
 }

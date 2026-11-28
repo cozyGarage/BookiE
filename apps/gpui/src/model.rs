@@ -4,7 +4,7 @@ pub const MAX_FIND_MATCHES: usize = 10_000;
 pub const MAX_DIFF_ROWS: usize = 200;
 pub const PAGE_ROWS: u64 = bookie_results::result_page::DEFAULT_PAGE_ROWS;
 pub const PAGE_SIZES: [u64; 4] = bookie_results::result_page::PAGE_SIZES;
-pub const TYPED_KINDS: u64 = 12;
+pub const TYPED_KINDS: u64 = 13;
 
 pub type Cell = bookie_core::Value;
 
@@ -22,6 +22,7 @@ impl CellText for Cell {
             Cell::Float(_) => "float",
             Cell::Text(_) => "text",
             Cell::Bytes(_) => "bytes",
+            Cell::TextBytes(_) => "text_bytes",
             Cell::Date(_) => "date",
             Cell::Time(_) => "time",
             Cell::DateTime(_) => "datetime",
@@ -40,7 +41,7 @@ impl CellText for Cell {
             Cell::Bool(value) => value.to_string(),
             Cell::Int(value) => value.to_string(),
             Cell::Float(value) => value.to_string(),
-            Cell::Bytes(value) => {
+            Cell::Bytes(value) | Cell::TextBytes(value) => {
                 let hex: String = value.iter().map(|byte| format!("{byte:02x}")).collect();
                 format!("\\x{hex}")
             }
@@ -79,6 +80,7 @@ pub fn typed_of(index: u64) -> Cell {
         )),
         9 => Cell::JsonText("{\"raw\":  1,   \"keep\" : 2}".into()),
         10 => Cell::Undecodable("numeric(40,20)".into()),
+        11 => Cell::TextBytes(vec![0xff, b'a']),
         _ => Cell::Null,
     }
 }
@@ -90,6 +92,13 @@ mod tests {
     #[test]
     fn invalid_synthetic_literal_is_displayed_as_undecodable() {
         assert_eq!(literal("invalid", "date", Cell::Date), Cell::Undecodable("date".into()));
+    }
+
+    #[test]
+    fn sqlite_text_bytes_keep_a_distinct_kind_and_hex_display() {
+        let value = Cell::TextBytes(vec![0xff]);
+        assert_eq!(value.kind(), "text_bytes");
+        assert_eq!(value.display(), "\\xff");
     }
 }
 

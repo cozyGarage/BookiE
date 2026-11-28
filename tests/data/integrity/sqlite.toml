@@ -59,10 +59,6 @@ carrier = "Text"
 rule = "exact"
 by_type = { integer = { carrier = "Int", rule = "exact" }, real = { carrier = "Float", rule = "float" }, text = { carrier = "Text", rule = "exact" }, blob = { carrier = "Bytes", rule = "bytes" } }
 note = "NUMERIC affinity converts some text to numbers; the storage class the engine chose (typeof) decides the expected carrier."
-known_failing = [
-    { route = "import_csv", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
-    { route = "import_xlsx", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
-]
 
 [[case]]
 id = "untyped-mixed"
@@ -76,10 +72,6 @@ skip = [
     { route = "paste", reason = "value contract: a new or NULL SQLite cell with no declared type stores entered text as TEXT; noop_edit covers existing cells" },
     { route = "set_cells", reason = "value contract: a new or NULL SQLite cell with no declared type stores entered text as TEXT; noop_edit covers existing cells" },
     { route = "insert_row", reason = "value contract: a new or NULL SQLite cell with no declared type stores entered text as TEXT; noop_edit covers existing cells" },
-]
-known_failing = [
-    { route = "import_csv", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
-    { route = "import_xlsx", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
 ]
 
 [[case]]
@@ -125,6 +117,30 @@ param_carrier = "Text"
 note = "SELECT ? has no declared type, so the bound temporal value comes back as text."
 
 [[case]]
+id = "date-noncanonical-text"
+type = "DATE"
+literals = ["'2024-2-29'"]
+carrier = "Text"
+rule = "exact"
+note = "A parseable temporal TEXT value keeps its original spelling when the typed carrier would normalize it."
+
+[[case]]
+id = "datetime-noncanonical-text"
+type = "DATETIME"
+literals = ["'2024-02-29 13:45'"]
+carrier = "Text"
+rule = "exact"
+note = "A parseable temporal TEXT value keeps its original spelling when the typed carrier would add seconds."
+
+[[case]]
+id = "time-noncanonical-text"
+type = "TIME"
+literals = ["'00:00:00.5'"]
+carrier = "Text"
+rule = "exact"
+note = "A parseable temporal TEXT value keeps its original spelling when generic temporal formatting would add fractional zeros."
+
+[[case]]
 id = "datetime-offset-text"
 type = "DATETIME"
 literals = ["'2024-02-29T13:45:30+05:30'", "'2024-02-29 13:45:30Z'"]
@@ -144,11 +160,11 @@ note = "A temporal declared type does not decide the value: INTEGER, REAL and BL
 [[case]]
 id = "time-text"
 type = "TIME"
-literals = ["'13:45:30'", "'00:00:00.5'"]
+literals = ["'13:45:30'"]
 carrier = "Time"
 rule = "temporal"
 param_carrier = "Text"
-note = "SELECT ? has no declared type, so the bound time comes back as text; the bind spells fractions with three digits, so only trailing zeros may differ."
+note = "SELECT ? has no declared type, so the bound time comes back as text."
 
 [[case]]
 id = "boolean-flag"
@@ -182,12 +198,8 @@ type = "TEXT"
 literals = ["CAST(X'FF' AS TEXT)", "CAST(X'61C3' AS TEXT)", "CAST(X'C328' AS TEXT)"]
 carrier = "Bytes"
 rule = "bytes"
+skip = [{ route = "param_select", reason = "SQLx cannot bind arbitrary invalid UTF-8 bytes as SQLite TEXT; reads and tagged exports preserve the original bytes and the driver refuses this bind." }]
 note = "SQLite TEXT can hold bytes that are not UTF-8; they must stay exact bytes, never replacement characters."
-known_failing = [
-    { route = "export_sql", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
-    { route = "import_csv", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
-    { route = "import_xlsx", issue = 4220, expect = "server stored", reason = "SQLite writes change the storage class or stored spelling" },
-]
 
 [[case]]
 id = "integer-overflow-to-real"

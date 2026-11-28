@@ -371,7 +371,7 @@ pub(crate) fn retained_values_bytes(values: &[Value]) -> usize {
     values.iter().fold(0usize, |total, value| {
         let heap = match value {
             Value::Text(text) | Value::JsonText(text) | Value::Undecodable(text) => text.capacity(),
-            Value::Bytes(bytes) => bytes.capacity(),
+            Value::Bytes(bytes) | Value::TextBytes(bytes) => bytes.capacity(),
             Value::Json(value) => json_bytes(value),
             _ => 0,
         };

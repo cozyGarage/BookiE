@@ -42,6 +42,11 @@ pub(super) fn literal(value: &Value) -> Result<String, DriverError> {
                 "cannot write back an undecodable {type_name} value"
             )));
         }
+        Value::TextBytes(_) => {
+            return Err(DriverError::Unsupported(
+                "invalid UTF-8 SQLite TEXT cannot be represented as a ClickHouse parameter".into(),
+            ));
+        }
     };
     Ok(rendered)
 }
@@ -100,6 +105,14 @@ mod tests {
                 "18446744073709551616",
                 null
             ])))),
+            Err(DriverError::Unsupported(_))
+        ));
+    }
+
+    #[test]
+    fn invalid_utf8_sqlite_text_cannot_be_bound_as_clickhouse_bytes() {
+        assert!(matches!(
+            literal(&Value::TextBytes(vec![0xff])),
             Err(DriverError::Unsupported(_))
         ));
     }

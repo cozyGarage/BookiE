@@ -370,7 +370,7 @@ fn preview_value(value: &Value) -> Option<CellPreview> {
             value: Value::JsonText(json[..json.floor_char_boundary(PREVIEW_BYTES)].to_owned()),
             byte_count: PreviewByteCount::Exact(json.len()),
         }),
-        Value::Bytes(bytes) if bytes.len() > PREVIEW_BYTES => Some(CellPreview {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) if bytes.len() > PREVIEW_BYTES => Some(CellPreview {
             value: Value::Bytes(bytes[..PREVIEW_BYTES].to_vec()),
             byte_count: PreviewByteCount::Exact(bytes.len()),
         }),

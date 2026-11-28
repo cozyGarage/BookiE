@@ -72,7 +72,10 @@ pub(crate) fn decode_declared_temporal(row: &SqliteRow, idx: usize, declared_typ
 
 pub(crate) fn decode_temporal_text(row: &SqliteRow, idx: usize, declared_type: &str) -> Value {
     let Ok(text) = row.try_get::<String, _>(idx) else {
-        return decode_fallback(row, idx);
+        return row
+            .try_get::<Vec<u8>, _>(idx)
+            .map(Value::TextBytes)
+            .unwrap_or_else(|_| decode_fallback(row, idx));
     };
     if temporal_text_has_offset(&text, declared_type) {
         return Value::Text(text);
@@ -80,17 +83,19 @@ pub(crate) fn decode_temporal_text(row: &SqliteRow, idx: usize, declared_type: &
     match declared_type {
         "DATE" => row
             .try_get::<chrono::NaiveDate, _>(idx)
-            .map(Value::Date)
-            .unwrap_or(Value::Text(text)),
+            .ok()
+            .filter(|date| date.to_string() == text)
+            .map_or(Value::Text(text), Value::Date),
         "TIME" => row
             .try_get::<chrono::NaiveTime, _>(idx)
             .ok()
-            .filter(|time| bookie_core::sql_literal::time_text(*time) == text)
+            .filter(|time| time.to_string() == text && bookie_core::sql_literal::time_text(*time) == text)
             .map_or(Value::Text(text), Value::Time),
         "DATETIME" | "TIMESTAMP" => row
             .try_get::<chrono::NaiveDateTime, _>(idx)
-            .map(Value::DateTime)
-            .unwrap_or(Value::Text(text)),
+            .ok()
+            .filter(|value| value.to_string() == text)
+            .map_or(Value::Text(text), Value::DateTime),
         _ => Value::Text(text),
     }
 }
@@ -122,8 +127,17 @@ pub(crate) fn untyped_value(row: &SqliteRow, idx: usize) -> Value {
     if let Ok(value) = row.try_get::<Option<String>, _>(idx) {
         return value.map_or(Value::Null, Value::Text);
     }
+    let text = row
+        .try_get_raw(idx)
+        .is_ok_and(|value| value.type_info().name() == "TEXT");
     row.try_get::<Vec<u8>, _>(idx)
-        .map(Value::Bytes)
+        .map(|bytes| {
+            if text {
+                Value::TextBytes(bytes)
+            } else {
+                Value::Bytes(bytes)
+            }
+        })
         .unwrap_or_else(|_| Value::Undecodable(row.columns()[idx].type_info().name().to_string()))
 }
 
@@ -181,6 +195,11 @@ pub(crate) fn bind_sqlite_params<'q>(
             Value::Text(s) => q.bind(s.clone()),
             Value::JsonText(s) => q.bind(s.clone()),
             Value::Bytes(b) => q.bind(b.clone()),
+            Value::TextBytes(_) => {
+                return Err(DriverError::Unsupported(
+                    "invalid UTF-8 SQLite TEXT cannot be bound as a parameter".into(),
+                ));
+            }
             Value::Date(d) => q.bind(*d),
             Value::Time(t) => q.bind(bookie_core::sql_literal::time_text(*t)),
             Value::DateTime(dt) => q.bind(*dt),

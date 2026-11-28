@@ -367,7 +367,7 @@ fn detail_body(detail: Detail, theme: Theme) -> Div {
 
 fn detail_for_cell(cell: &Cell, mode: crate::binary_mode::BinaryMode) -> Detail {
     match (cell, mode) {
-        (Cell::Bytes(bytes), mode) if mode != crate::binary_mode::BinaryMode::Hex => {
+        (Cell::Bytes(bytes) | Cell::TextBytes(bytes), mode) if mode != crate::binary_mode::BinaryMode::Hex => {
             Detail::Text(crate::binary_mode::detail_text(bytes, mode))
         }
         _ => detail_of(cell),

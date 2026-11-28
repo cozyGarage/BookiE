@@ -4,10 +4,12 @@ use mongodb::bson::{Bson, DateTime, Decimal128, doc};
 
 #[test]
 fn missing_field_marker_cannot_be_bound_as_bson_null() {
-    assert!(matches!(
-        value_to_bson(&Value::Undecodable("missing BSON field".into())),
-        Err(DriverError::Unsupported(_))
-    ));
+    for value in [
+        Value::Undecodable("missing BSON field".into()),
+        Value::TextBytes(vec![0xff]),
+    ] {
+        assert!(matches!(value_to_bson(&value), Err(DriverError::Unsupported(_))));
+    }
 }
 
 #[test]

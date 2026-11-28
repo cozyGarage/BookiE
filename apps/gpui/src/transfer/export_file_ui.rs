@@ -125,6 +125,7 @@ impl GridView {
             header_row: file.csv_header,
             null_to_empty: null_text.is_empty(),
             null_marker: (!null_text.is_empty()).then_some(null_text),
+            preserve_sqlite_result_types: self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite"),
             ..self.csv_options()
         }
     }

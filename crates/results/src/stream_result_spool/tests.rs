@@ -108,6 +108,7 @@ fn typed_values() -> Vec<Value> {
         Value::Float(f64::from_bits(0x7ff8_0000_0000_0042)),
         Value::Text("typed result".into()),
         Value::Bytes(vec![0, 1, 127, 255]),
+        Value::TextBytes(vec![0, 255]),
         Value::Date(NaiveDate::from_ymd_opt(2026, 10, 25).expect("date")),
         Value::Time(NaiveTime::from_hms_nano_opt(23, 59, 58, 123_456_789).expect("time")),
         Value::DateTime(
