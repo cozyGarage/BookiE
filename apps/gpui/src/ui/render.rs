@@ -383,7 +383,7 @@ impl GridView {
                 .child(
                     compact_button(ButtonKind::Ghost, "clear", "Clear", theme).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.clear_filter();
+                            this.clear_filter(cx);
                             cx.notify();
                         },
                     )),

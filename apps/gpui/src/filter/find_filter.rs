@@ -95,9 +95,12 @@ impl GridView {
         );
     }
 
-    pub(crate) fn clear_filter(&mut self) {
+    pub(crate) fn clear_filter(&mut self, cx: &mut Context<Self>) {
         self.invalidate_scans();
         self.search.cursor = MatchCursor::default();
+        self.search
+            .filter
+            .update(cx, |filter, cx| filter.set_content_quiet("", cx));
         self.set_mode(Mode::All);
         self.status.clear();
     }
