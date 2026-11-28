@@ -2,7 +2,9 @@ use bookie_core::{ColumnInfo, Value};
 
 use crate::change_tracker::{EditStatement, MaterializeError, RowKey, TabChangeTracker, checked_write_indexes};
 use crate::edit_preview::preview_text;
-use crate::value_input::{ParseHooks, ValueInputError, parse_input_for_driver_with_style};
+use crate::value_input::{
+    ParseHooks, ValueInputError, parse_bit_string, parse_input_for_column, preserves_temporal_text,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct SaveTarget<'a> {
@@ -114,7 +116,13 @@ pub fn plan_row_insert(
             .columns
             .get(*column)
             .ok_or(CellSaveError::UnknownColumn(*column))?;
-        let parsed = parse_input_for_driver_with_style(text, Some(info), hooks);
+        let parsed = if preserves_temporal_text(Some(info), hooks) {
+            Ok(Value::Text(text.clone()))
+        } else if hooks.capabilities.bit_string_input && info.data_type.trim().eq_ignore_ascii_case("bit") {
+            parse_bit_string(text.trim())
+        } else {
+            parse_input_for_column(text, Some(info))
+        };
         let value = parsed.map_err(|error| CellSaveError::InvalidValue {
             column: info.name.clone(),
             reason: readable(&error),
@@ -517,6 +525,23 @@ mod tests {
         let plan = plan_row_insert(target(&columns), &[(1, "00:00:00.5".into())], &hooks).unwrap();
 
         assert_eq!(plan.statements[0].1[0], Value::Text("00:00:00.5".into()));
+    }
+
+    #[test]
+    fn sqlite_insert_rejects_non_numeric_text_for_a_numeric_column() {
+        let columns = insertable();
+        let hooks = ParseHooks::new(
+            bookie_core::EnumInputStyle::RawValue,
+            bookie_core::DriverValueInputCapabilities {
+                numeric_affinity_input: true,
+                ..Default::default()
+            },
+        );
+
+        assert!(matches!(
+            plan_row_insert(target(&columns), &[(2, "not a number".into())], &hooks),
+            Err(CellSaveError::InvalidValue { column, .. }) if column == "total"
+        ));
     }
 
     #[test]

@@ -143,14 +143,7 @@ pub fn parse_input_for_driver_with_style(
     if let Some(result) = parse_special_driver_input(trimmed, col, hooks) {
         return result;
     }
-    if hooks.capabilities.preserve_temporal_text
-        && col.is_some_and(|column| {
-            matches!(
-                classify_type(&column.data_type.to_ascii_lowercase()),
-                TypeKind::Date | TypeKind::Time | TypeKind::DateTime
-            )
-        })
-    {
+    if preserves_temporal_text(col, hooks) {
         return Ok(Value::Text(text.to_owned()));
     }
     if hooks.capabilities.numeric_affinity_input
@@ -175,6 +168,16 @@ pub fn parse_input_for_driver_with_style(
         },
         result => result,
     }
+}
+
+pub(crate) fn preserves_temporal_text(col: Option<&ColumnInfo>, hooks: &ParseHooks) -> bool {
+    hooks.capabilities.preserve_temporal_text
+        && col.is_some_and(|column| {
+            matches!(
+                classify_type(&column.data_type.to_ascii_lowercase()),
+                TypeKind::Date | TypeKind::Time | TypeKind::DateTime
+            )
+        })
 }
 
 pub(crate) fn parse_bit_string(text: &str) -> Result<Value, ValueInputError> {
