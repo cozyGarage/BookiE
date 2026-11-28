@@ -224,9 +224,7 @@ impl GridView {
                         .flex()
                         .items_center()
                         .text_color(rgb(theme.muted_foreground))
-                        .child(
-                            truncated("sort-chip-column", format!("Sorted by {column},")).max_w(px(size::FIND_WIDTH)),
-                        )
+                        .child(truncated("sort-chip-column", column).max_w(px(size::FIND_WIDTH)))
                         .child(
                             div()
                                 .id("sort-chip-direction")
@@ -241,7 +239,7 @@ impl GridView {
 
 fn sort_chip_parts(column: &str, ascending: bool) -> (String, &'static str) {
     (
-        format!("Sorted by {column},"),
+        column.to_owned(),
         if ascending { "ascending" } else { "descending" },
     )
 }
@@ -253,9 +251,9 @@ mod sort_chip_tests {
     #[test]
     fn the_chip_names_the_column_and_the_direction_in_words() {
         let (column, direction) = sort_chip_parts("name", false);
-        assert_eq!(format!("{column} {direction}"), "Sorted by name, descending");
+        assert_eq!(format!("Sorted by {column}, {direction}"), "Sorted by name, descending");
 
         let (column, direction) = sort_chip_parts("id", true);
-        assert_eq!(format!("{column} {direction}"), "Sorted by id, ascending");
+        assert_eq!(format!("Sorted by {column}, {direction}"), "Sorted by id, ascending");
     }
 }
