@@ -73,10 +73,11 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
 fn the_sort_direction_remains_visible_when_the_server_filter_row_is_compact(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(800.0)));
-    view.update(cx, |view, cx| {
-        view.search.server.visible = true;
-        view.prepare_server_filter(cx);
-        cx.notify();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.prepare_server_filter(cx);
+            view.focus_where(window, cx);
+        })
     });
     cx.run_until_parked();
     assert!(
