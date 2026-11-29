@@ -1175,13 +1175,18 @@ impl WriteSession {
         connection_id: uuid::Uuid,
         approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
         opened_with: Option<&str>,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
     ) -> Result<WriteSession, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
             .build()
             .map_err(|error| error.to_string())?;
-        let database = crate::host_key::database_service();
+        let database = bookie_app_services::database_service::DatabaseService::new();
+        if let Some(prompter) = prompter {
+            database.enable_builtin_ssh_prompter(prompter);
+        }
+        let database = Arc::new(database);
         database.set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
         let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), database);
         let control = OperationControl::with_timeout(Duration::from_secs(30));

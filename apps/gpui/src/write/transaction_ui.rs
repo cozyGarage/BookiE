@@ -70,6 +70,9 @@ impl GridView {
             return;
         };
         let approvals = self.approval.tx.clone();
+        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         self.status = "Starting a transaction…".into();
         self.transaction_starting = true;
         self.invalidate_background();
@@ -81,6 +84,7 @@ impl GridView {
                             connection_id,
                             approvals,
                             opened_with.as_deref(),
+                            Some(host_key),
                         )?);
                         let shared = write.begin_transaction()?;
                         Ok::<_, String>((write, shared))

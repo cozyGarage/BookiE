@@ -80,6 +80,7 @@ fn run_job(
     writable: Option<uuid::Uuid>,
     approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
     opened_with: Option<String>,
+    host_key: std::sync::Arc<dyn bookie_app_services::ssh_prompt::Prompter>,
 ) -> Result<(), String> {
     let never_cancelled = tokio_util::sync::CancellationToken::new();
     match (&job, writable) {
@@ -87,7 +88,8 @@ fn run_job(
             let stamp = opened_with
                 .as_deref()
                 .ok_or("The saved connection could not be verified; reconnect and try again")?;
-            WriteSession::open_saved(connection_id, approvals, Some(stamp))?.run_backup(job, &never_cancelled)
+            WriteSession::open_saved(connection_id, approvals, Some(stamp), Some(host_key))?
+                .run_backup(job, &never_cancelled)
         }
         (BackupJob::Restore { .. }, None) => Err("This connection is read-only, so it cannot be restored".into()),
         _ => session.run_backup(job, &never_cancelled),
@@ -202,10 +204,13 @@ impl GridView {
             BackupJob::Restore { input } => input.display().to_string(),
         };
         self.search.backup.running = true;
+        let host_key = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { run_job(&session, job, writable, approvals, opened_with) })
+                .spawn(async move { run_job(&session, job, writable, approvals, opened_with, host_key) })
                 .await;
             this.update(cx, |this, cx| {
                 this.search.backup.running = false;
