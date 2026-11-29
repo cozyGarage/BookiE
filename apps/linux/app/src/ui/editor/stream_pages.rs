@@ -107,17 +107,7 @@ impl StreamPageCache {
     }
 }
 
-pub(super) fn page_row_starts_from_counts(page_row_counts: &[usize]) -> Vec<usize> {
-    let mut total_rows = 0usize;
-    page_row_counts
-        .iter()
-        .map(|count| {
-            let start = total_rows.saturating_add(1);
-            total_rows = total_rows.saturating_add(*count);
-            start
-        })
-        .collect()
-}
+pub(super) use bookie_results::stream_page_index::page_row_starts_from_counts;
 
 #[cfg(test)]
 #[path = "stream_pages_tests.rs"]
