@@ -17,7 +17,8 @@ pub struct BusyJob {
 }
 
 impl BusyJobs {
-    pub fn begin(&self, cancel: CancellationToken) -> BusyJob {
+    #[cfg(test)]
+    fn begin(&self, cancel: CancellationToken) -> BusyJob {
         self.begin_owned(0, cancel)
     }
 

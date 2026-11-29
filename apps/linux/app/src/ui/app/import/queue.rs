@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bookie_app_services::import_queue::{FileImporter, FileOutcome, QueueReport, RunBudget, run_queue};
+use crate::services::import_queue::{FileImporter, FileOutcome, QueueReport, RunBudget, run_queue};
 use bookie_core::import::{CsvImportOptions, read_csv};
 use bookie_policy::PolicyGuard;
 use relm4::ComponentSender;
@@ -86,7 +86,7 @@ impl QueueImporter {
         if total > budget.remaining_rows {
             return failed(
                 bookie_app_services::tr!("The run would pass its limit of {limit} rows.")
-                    .replace("{limit}", &bookie_app_services::import_queue::MAX_RUN_ROWS.to_string()),
+                    .replace("{limit}", &crate::services::import_queue::MAX_RUN_ROWS.to_string()),
             );
         }
         self.sender

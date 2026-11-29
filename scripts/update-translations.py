@@ -24,10 +24,10 @@ CATALOG_DATE = re.compile(r'(?m)^"POT-Creation-Date: [^"\n]*\\n"$')
 
 
 def translation_sources(root=ROOT):
-    source_root = root / "apps/linux/app/src"
+    source_roots = (root / "apps/linux/app/src", root / "crates/app-services/src")
     return tuple(
         path
-        for path in sorted(source_root.rglob("*.rs"))
+        for path in sorted(path for source_root in source_roots for path in source_root.rglob("*.rs"))
         if TRANSLATION_MACRO.search(path.read_text(encoding="utf-8"))
     )
 

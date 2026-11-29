@@ -1,4 +1,4 @@
-use bookie_app_services::editor_bookmarks::BookmarkSet;
+use crate::services::editor_bookmarks::BookmarkSet;
 use sourceview5::prelude::*;
 
 pub(super) const CATEGORY: &str = "sql-bookmark";

@@ -41,7 +41,7 @@ mod imp {
         pub previews: RefCell<Vec<Option<CellPreview>>>,
         pub source: RefCell<Option<SharedRow>>,
         pub highlight_row_matches:
-            RefCell<Option<(Arc<[bookie_app_services::highlight_match::PreparedHighlightRule]>, u64)>>,
+            RefCell<Option<(Arc<[crate::services::highlight_match::PreparedHighlightRule]>, u64)>>,
         /// Local id for draft (uninserted) rows added via the
         /// inline-Insert flow. `None` for persisted rows fetched
         /// from the database. Lets `connect_bind` distinguish a
@@ -296,7 +296,7 @@ impl RowObject {
 
     pub(crate) fn highlight_row_matches(
         &self,
-        rules: &Arc<[bookie_app_services::highlight_match::PreparedHighlightRule]>,
+        rules: &Arc<[crate::services::highlight_match::PreparedHighlightRule]>,
         compute: impl FnOnce() -> u64,
     ) -> u64 {
         if let Some((cached_rules, matches)) = self.imp().highlight_row_matches.borrow().as_ref()

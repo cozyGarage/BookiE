@@ -72,6 +72,16 @@ class CrateBoundaryTests(unittest.TestCase):
         metadata = graph(BASE, ["gtk4"], [("bookie-core", "gtk4", "dev")])
         self.assertTrue(checker.check(metadata))
 
+    def test_shared_services_cannot_reach_native_gettext(self):
+        metadata = graph(
+            BASE, ["helper", "gettext-sys"],
+            [("bookie-app-services", "helper", None), ("helper", "gettext-sys", "build")],
+        )
+        self.assertIn(
+            "bookie-app-services reaches native gettext package gettext-sys; GTK owns gettext",
+            checker.check(metadata),
+        )
+
     def test_headless_crates_refuse_gui_dependencies_of_every_kind(self):
         for source in ("bookie-core", "bookie-app-services", "bookie-driver-postgres"):
             for kind in (None, "build", "dev"):
@@ -184,6 +194,19 @@ class ExperimentBoundaryTests(unittest.TestCase):
         empty = tempfile.TemporaryDirectory()
         self.addCleanup(empty.cleanup)
         self.assertEqual(len(checker.experiment_problems(empty.name, Path(root) / "demo")), 1)
+
+
+    def test_the_gpui_lockfile_rejects_transitive_gtk_and_gettext(self):
+        root = Path(self.manifest('bookie-app-services = { path = "x" }'))
+        lockfile = root / "demo" / "Cargo.lock"
+        lockfile.write_text('version = 4\n[[package]]\nname = "bookie-app-services"\n')
+        self.assertEqual(checker.gpui_lock_problems(lockfile), [])
+        with lockfile.open("a") as lock:
+            lock.write('[[package]]\nname = "gettext-sys"\n[[package]]\nname = "gtk4-sys"\n')
+        self.assertEqual(checker.gpui_lock_problems(lockfile), [
+            "GPUI lockfile includes GTK-owned package gettext-sys",
+            "GPUI lockfile includes GTK-owned package gtk4-sys",
+        ])
 
 
 if __name__ == "__main__":

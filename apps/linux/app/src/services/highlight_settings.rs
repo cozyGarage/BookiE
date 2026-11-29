@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bookie_core::FilterValue;
-use bookie_results::highlight_match::{
+use crate::services::highlight_match::{
     HighlightError, HighlightOp, HighlightRule, HighlightRuleSet, HighlightTarget, MAX_LIKE_PATTERN_BYTES,
     PreparedHighlightRule, highlight_color, prepare_rules,
 };
+use bookie_core::FilterValue;
 use uuid::Uuid;
 
 use super::config_io::xdg_config_path;
@@ -124,7 +124,8 @@ impl HighlightSettingsStore {
         Some(Self::load_at(xdg_config_path(FILE)?))
     }
 
-    pub fn load_in(dir: &std::path::Path) -> Self {
+    #[cfg(test)]
+    pub(crate) fn load_in(dir: &std::path::Path) -> Self {
         Self::load_at(dir.join(FILE))
     }
 
@@ -207,10 +208,10 @@ fn remove_entry(map: &mut Connections, connection_id: Uuid, schema: Option<&str>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bookie_core::FilterValue;
-    use bookie_results::highlight_match::{
+    use crate::services::highlight_match::{
         DisplayCell, HighlightOp, HighlightPaint, HighlightRule, HighlightTarget, paint_for_cell,
     };
+    use bookie_core::FilterValue;
 
     fn sample_set() -> HighlightRuleSet {
         HighlightRuleSet {

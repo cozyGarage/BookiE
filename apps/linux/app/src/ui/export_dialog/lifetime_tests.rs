@@ -76,7 +76,7 @@ fn a_running_export_counts_as_busy_work_until_it_finishes() {
         rows: vec![vec![bookie_core::Value::Bytes(vec![7; 8 * 1024 * 1024])]].into(),
         truncated: false,
     });
-    let jobs = bookie_app_services::busy_jobs::global();
+    let jobs = crate::services::busy_jobs::global();
     assert_eq!(jobs.active(), 0);
 
     file::start(

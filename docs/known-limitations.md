@@ -93,19 +93,19 @@ What GPUI has is described in the [GPUI README](../apps/gpui/README.md). Module 
 | Query results beyond 100,000 rows, streamed and spooled | `interactive_session::open_query_cursor_on_target`, spool in `bookie-results` | Yes | [#4071](https://github.com/cozyGarage/BookiE/issues/4071) |
 | Export rows that are not loaded, in any format (GPUI only via Export Tables as CSV) | `export_pages::page_fetcher`, `snapshot_export::SnapshotPages` | Yes | |
 | Find and replace in result cells | `grid_replace` | Yes | |
-| Conditional cell highlighting | `highlight_settings::HighlightSettingsStore` | Yes | |
+| Conditional cell highlighting | GTK only (`services/highlight_settings.rs`) | Yes | |
 | Table filters remembered across restarts | `filter_settings::FilterSettingsStore` | Yes | |
 | Auto-refresh a table every 15 seconds | GTK only (`ui/browse_tab/auto_refresh.rs`) | Yes | |
 | Searchable foreign-key value picker | `browse_query::foreign_key_candidates_query` | Yes | [#4070](https://github.com/cozyGarage/BookiE/issues/4070) |
 | Other value views: Unix time, UUID styles, JSON in text (GPUI has binary hex, UTF-8 and Base64) | `display_as::display_forms` | Yes | |
-| Image preview in the value viewer | `image_preview::previewable_image` | Yes | |
+| Image preview in the value viewer | GTK only (`services/image_preview.rs`) | Yes | |
 | Collation choices in the structure editor | `structure_metadata::load_collations` | Yes | |
 | Set a sequence's next value | `sequence_value::set_sequence_value` | Yes | |
 | Session temporary tables in the sidebar | `interactive_session` (`list_temporary_tables_controlled`) | Yes | [#3783](https://github.com/cozyGarage/BookiE/issues/3783) |
 | Function and procedure definitions | `bookie-core` `Connection::routine_definition` (used by MCP) | No | [#4072](https://github.com/cozyGarage/BookiE/issues/4072) |
 | Save, rename and delete SQL snippets (GPUI inserts saved ones) | `snippets::SnippetStore::save`, `delete` | Yes | [#3915](https://github.com/cozyGarage/BookiE/issues/3915) |
 | Saved-query folders and rename (GPUI favorites save, load and delete) | `bookie-storage` `SavedQueryLibrary` | Yes | |
-| Editor bookmarks | `editor_bookmarks::BookmarkSet` | Yes | |
-| Remembered CSV import column mappings | `csv_import_mappings::CsvMappingStore` | Yes | |
+| Editor bookmarks | GTK only (`services/editor_bookmarks.rs`) | Yes | |
+| Remembered CSV import column mappings | GTK only (`services/csv_import_mappings.rs`) | Yes | |
 | List and revoke remembered approvals | `bookie-policy` `ApprovalGrants` | Yes | |
 | What's new after an upgrade | `release_updates::should_show_whats_new` | Yes | |

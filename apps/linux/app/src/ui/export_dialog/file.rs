@@ -259,8 +259,8 @@ pub(super) fn start(parent: &adw::ApplicationWindow, toast: &adw::ToastOverlay, 
     let (dialog, label, progress) = build_progress_dialog(&cancel, paged);
     dialog.present(Some(parent));
 
-    let busy = bookie_app_services::busy_jobs::global()
-        .begin_owned(crate::ui::progress_dialog::owner_id(parent), cancel.clone());
+    let busy =
+        crate::services::busy_jobs::global().begin_owned(crate::ui::progress_dialog::owner_id(parent), cancel.clone());
     let (send, recv) = async_channel::bounded(1);
     let count = completed.clone();
     let final_count = completed.clone();

@@ -86,7 +86,7 @@ fn a_json_preview_does_not_replace_the_full_typed_cell_value() {
 
 #[test]
 fn row_highlight_cache_reuses_rule_identity_and_invalidates_with_row_changes() {
-    use bookie_app_services::highlight_match::{HighlightOp, HighlightRule, HighlightTarget, prepare_rules};
+    use crate::services::highlight_match::{HighlightOp, HighlightRule, HighlightTarget, prepare_rules};
     use bookie_core::FilterValue;
     use std::cell::Cell;
 

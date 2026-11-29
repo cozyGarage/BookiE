@@ -10,7 +10,7 @@ pub(crate) fn owner_id(window: &impl IsA<gtk::Window>) -> u64 {
 pub(crate) struct CancellableDialog {
     dialog: adw::Dialog,
     cancel: CancellationToken,
-    _busy: bookie_app_services::busy_jobs::BusyJob,
+    _busy: crate::services::busy_jobs::BusyJob,
 }
 
 impl CancellableDialog {
@@ -50,7 +50,7 @@ impl CancellableDialog {
             }
         });
         dialog.present(Some(parent));
-        let busy = bookie_app_services::busy_jobs::global().begin_owned(owner_id(parent), cancel.clone());
+        let busy = crate::services::busy_jobs::global().begin_owned(owner_id(parent), cancel.clone());
         Self {
             dialog,
             cancel,
@@ -111,7 +111,7 @@ mod tests {
         application.register(None::<&gtk::gio::Cancellable>).unwrap();
         let window = adw::ApplicationWindow::new(&application);
         window.present();
-        let jobs = bookie_app_services::busy_jobs::global();
+        let jobs = crate::services::busy_jobs::global();
         assert_eq!(jobs.active(), 0);
         let progress = CancellableDialog::present(&window, "Importing into example", &[]);
         assert_eq!(jobs.active(), 1);
