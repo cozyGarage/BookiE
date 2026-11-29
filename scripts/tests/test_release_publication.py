@@ -1,7 +1,9 @@
 import importlib.util
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -9,6 +11,47 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ReleasePublicationTests(unittest.TestCase):
+    def test_gpui_candidate_contains_adjacent_helpers_and_licenses(self):
+        workflow = (ROOT / ".github/workflows/gpui-binary.yml").read_text()
+        block = workflow.split("      - name: Package\n", 1)[1].split("      - name: Smoke-launch", 1)[0]
+        script = "\n".join(line[10:] for line in block.splitlines()[1:] if line.startswith("          "))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+            self.run_git(root, "-c", "user.name=Release Test", "-c", "user.email=release@example.test",
+                         "commit", "--quiet", "--allow-empty", "-m", "candidate")
+            for path in ("LICENSE.md", "apps/gpui/assets/icons/LICENSE",
+                         "docs/adopted-code-attribution.md", "apps/gpui/themes/One-LICENSE.txt"):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / path, root / path)
+            output = root / "target/release"
+            output.mkdir(parents=True)
+            executables = ("bookie-gpui", "bookie-askpass", "bookie-agentd", "bookie-audit")
+            for name in executables:
+                shutil.copyfile("/usr/bin/true", output / name)
+            (output.parent / "THIRD_PARTY_NOTICES.md").write_text("Fixture notices\n")
+            (root / "job-output").touch()
+            (root / "step-summary").touch()
+            command = ["bash", "-e", "-c", "export CARGO_TARGET_DIR=target GITHUB_OUTPUT=job-output "
+                       "GITHUB_STEP_SUMMARY=step-summary\n" + script]
+            result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            archive, = (root / "dist").glob("*.tar.gz")
+            directory_name = archive.name.removesuffix(".tar.gz")
+            with tarfile.open(archive) as bundle:
+                for name in executables:
+                    self.assertEqual(bundle.getmember(f"{directory_name}/{name}").mode, 0o755)
+                for path in ("SOURCE_COMMIT", "RUNTIME_DEPENDENCIES.txt", "LICENSE.md", "THIRD_PARTY_NOTICES.md",
+                             "licenses/icons/LICENSE", "licenses/adopted-code-attribution.md",
+                             "licenses/themes/One-LICENSE.txt"):
+                    bundle.getmember(f"{directory_name}/{path}")
+            subprocess.run(["sha256sum", "--check", f"{archive.name}.sha256"],
+                           cwd=archive.parent, check=True, capture_output=True)
+            (output / "bookie-askpass").unlink()
+            result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("bookie-askpass", result.stderr)
+
     def test_nested_translation_template_is_collected_with_packages(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         block = workflow.split("      - name: Collect release files\n", 1)[1].split("      - uses:", 1)[0]

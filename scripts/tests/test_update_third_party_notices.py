@@ -16,6 +16,21 @@ SPEC.loader.exec_module(NOTICES)
 
 
 class ThirdPartyNoticeTests(unittest.TestCase):
+    def test_gpui_output_uses_the_application_and_all_packaged_helpers(self):
+        manifests = [path.relative_to(NOTICES.ROOT).as_posix() for path, _ in NOTICES.GPUI_MANIFESTS]
+        self.assertEqual(manifests, [
+            "apps/gpui/Cargo.toml", "crates/agentd/Cargo.toml",
+            "crates/ssh/Cargo.toml", "crates/audit/Cargo.toml",
+        ])
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "notices.md"
+            with patch("sys.argv", ["notices", "--gpui-output", str(output)]), patch.object(
+                NOTICES, "generate", return_value="GPUI notices\n",
+            ) as generate:
+                self.assertEqual(NOTICES.main(), 0)
+            generate.assert_called_once_with(gpui=True)
+            self.assertEqual(output.read_text(), "GPUI notices\n")
+
     def test_generates_sorted_attributed_notices_from_all_dependency_graphs(self):
         with tempfile.TemporaryDirectory() as directory:
             root, config, manifests = self.setup_root(Path(directory))
