@@ -22,5 +22,30 @@ changing a vendored file by hand, run `python3 scripts/vendor-patches.py generat
 
 `sqlx-core` and `sqlx-sqlite` are no longer vendored: SQLx 0.9.1 contains the pool idle-count underflow fix and permits `libsqlite3-sys` 0.40.x.
 
-A released dependency version with these behaviors would let the local copies be dropped; see
-[dependency patch guide](../docs/vendor-patches.md).
+A released dependency version with these behaviors would let the local copies be dropped.
+
+## Required local behaviour
+
+| Dependency | Behavior required by BookiE |
+|---|---|
+| DuckDB | Preserve top-level `TIME_TZ` offsets from the raw fetched chunk before Arrow conversion. |
+| PostgreSQL driver | Bound SCRAM work; recognize multirange metadata for explicit refusal; resolve nested type metadata within a bound; support selected server-formatted text results; support protocol cancellation; ignore an inherited `PGHOSTADDR`; expose session parameters used by SQL lexing; keep a bounded buffer of server notices for display. |
+| MySQL driver | Preserve `ENUM` and `SET` text under binary collation; report `SET` column names; reject a truncated column definition with a protocol error; refuse the in-band RSA password exchange without TLS or a local socket (an SSH-forwarded socket counts as local, so that connection is protected only as far as the SSH server); expose the warning count of the last statement. |
+| SQL Server driver | Keep a bounded buffer of the informational messages the server sends while a statement runs (`PRINT`, `RAISERROR` at severity 10 or below) and expose it to the caller; after an Attention, keep reading until the server's `DONE_ATTN` acknowledgement even when it arrives in a later message than the cancelled request's end. |
+| SQLite driver | No local patch: SQLx 0.9.1 permits the `libsqlite3-sys` 0.40.x release selected by the lockfile. BookiE enables SQLx's `sqlite-unbundled` feature and links to the operating system SQLite library. |
+| MongoDB driver | Preserve TLS hostname verification when connecting through a tunnel. Bounded SCRAM work and server nonce verification come from the released crate. |
+| Redis driver | Preserve TLS hostname verification when connecting through a tunnel. |
+
+Value behavior follows [ADR 0007](../docs/decisions/0007-type-and-value-preservation.md); TLS identity and cancellation follow the local transport and driver contracts.
+
+## Updating a patch
+
+Keep each patch until a released dependency version provides the required behavior and BookiE's contract tests pass against it. Before updating a vendored crate:
+
+1. Verify the released crate version and required behavior.
+2. Compare edge cases and failure handling with BookiE's local contract.
+3. Refresh the vendored snapshot and update the lockfile.
+4. Run `python3 scripts/vendor-patches.py check` and the focused unit and real-engine tests.
+5. Remove a patch only when its behavior is covered by the released crate and the tests pass.
+
+An issue or proposed change alone does not establish that the behavior is present in a released dependency.
