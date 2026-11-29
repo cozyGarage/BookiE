@@ -24,8 +24,7 @@ impl ColumnSelection {
         self.anchor = Some(column);
     }
 
-    #[cfg(test)]
-    fn extend_to(&mut self, column: usize) {
+    pub fn extend_to(&mut self, column: usize) {
         let anchor = self.anchor.unwrap_or(column);
         self.columns = (anchor.min(column)..=anchor.max(column)).collect();
         self.anchor = Some(anchor);
