@@ -290,8 +290,8 @@ fn derived_result_has_an_independent_page_index() {
     source.resident_pages.insert(0, page.clone(), lease, true);
     let derived = derived_result(&source, filtered(&source, "apple"), 1 << 62);
 
-    assert!(source.resident_pages.get(0).is_some());
-    assert!(derived.resident_pages.get(0).is_none());
+    assert!(source.resident_pages.get_with_lease(0).is_some());
+    assert!(derived.resident_pages.get_with_lease(0).is_none());
 }
 
 #[test]

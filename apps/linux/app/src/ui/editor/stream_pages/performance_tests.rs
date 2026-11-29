@@ -231,7 +231,7 @@ fn completed_spooled_snapshots_release_resident_pages_and_reload_from_the_spool(
     assert!(snapshot.page_indices.is_empty());
     assert_eq!(snapshot.retained_rows, 0);
     assert!(references.iter().all(|page| page.upgrade().is_none()));
-    assert!(snapshot.resident_pages.get(0).is_none());
+    assert!(snapshot.resident_pages.get_with_lease(0).is_none());
     let restored = runtime.block_on(spool.load_page(0, columns)).unwrap();
     assert_eq!(restored.rows, vec![vec![Value::Int(0)]]);
 }
