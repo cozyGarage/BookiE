@@ -37,8 +37,8 @@ graph TD
 | Data | Format | Default path |
 |---|---|---|
 | Saved connections | Versioned JSON | `$XDG_CONFIG_HOME/bookie/connections.json` |
-| Preferences | JSON | `$XDG_CONFIG_HOME/bookie/preferences.json` (Latest-package GSettings mirror: [archive](archive/gtk/storage-gsettings.md)) |
-| Window state | JSON | `$XDG_CONFIG_HOME/bookie/window.json` (Latest-package GSettings mirror: [archive](archive/gtk/storage-gsettings.md)) |
+| Preferences | JSON | `$XDG_CONFIG_HOME/bookie/preferences.json` |
+| Window state | JSON | `$XDG_CONFIG_HOME/bookie/window.json` |
 | GPUI fonts, theme and window geometry | JSON | `$XDG_CONFIG_HOME/bookie-gpui/settings.json` and `window.json` (ignores `BOOKIE_PROFILE`) |
 | Open sessions (multi-window restore keys) | JSON | `$XDG_CONFIG_HOME/bookie/open-sessions.json` |
 | Workspace tabs | JSON | `$XDG_CONFIG_HOME/bookie/workspace_state.json` |

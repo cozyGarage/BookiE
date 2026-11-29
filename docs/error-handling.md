@@ -70,7 +70,7 @@ Transaction helpers:
 
 ## UI display
 
-Composition roots translate domain errors into recovery messages. Preserve typed categories through assembly and wrappers before selecting the user-facing message. GPUI maps variants in its UI layer. Latest-package mapper path: `apps/linux/app/src/services/error_text.rs`.
+Composition roots translate domain errors into recovery messages. Preserve typed categories through assembly and wrappers before selecting the user-facing message. GPUI maps variants in its UI layer. Latest-package mapper path: [GTK archive](archive/gtk/state-management.md#error-text-mapper).
 
 Do not display raw `Debug` or `Display` for domain errors. Always go through a message mapper (or the equivalent MCP/tool mapping). Exhaustive matches are required: a new variant without a message is a compile error, which is the point.
 

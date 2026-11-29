@@ -10,6 +10,10 @@ Verify in the `apps/linux/` manifests before calling APIs; do not invent methods
 
 `apps/linux/` still contains leftover `flatpak/` metadata beside `app/`, `data/`, `po/` and `packaging/`. It is not a published delivery path ([ADR 0032](../../decisions/archive/0032-stop-publishing-the-flatpak.md)).
 
+## Packaged application icon
+
+The packaged mark lives at `apps/linux/flatpak/icons/scalable/com.bookie.linux.svg`. The file name matches the application ID so Arch and AppImage installers (and older Flatpak/Debian trees) can resolve it. It renders identically to [`docs/brand/bookie-mark.svg`](../../brand/bookie-mark.svg), which carries a title and description for web use. Brand colours and wordmark rules stay on the live [brand](../../brand/README.md) page.
+
 ## Release version sync (Meson and AppStream)
 
 A Latest-package release change sets the Meson project version and the newest AppStream release entry to the same `X.Y.Z` as the Cargo workspace version. On first launch of a new installed version, the What's-new dialog shows that version's AppStream notes.

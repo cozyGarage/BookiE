@@ -24,7 +24,7 @@ The wordmark is written `BookiE`. The final capital E is set in brass.
 
 All files are vector, except the two PNG exports. Text in every SVG is converted to outlines, so the files look the same without any font installed.
 
-The packaged application icon (`apps/linux/flatpak/icons/scalable/com.bookie.linux.svg`) is the same mark. It keeps the file name, because the app id and the Flatpak, Debian and Arch packages refer to it by that name. It renders identically to `bookie-mark.svg`, which carries a title and description for use on the web.
+`bookie-mark.svg` is the canonical mark for documentation and the web. The packaged application icon path and install naming live in the [packaging archive](../archive/gtk/platforms-packaging.md#packaged-application-icon).
 
 ![Palette](palette.svg)
 
@@ -77,4 +77,4 @@ Descriptions are short, plain and specific. They say what BookiE does and what i
 
 ## Screenshots
 
-Screenshots in [`docs/images/`](../images/) show real windows from the 0.2.0 AppImage, running on a throw-away demo database of a fictional bookshop (invented authors and titles). Take new screenshots at 1400 by 860, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.
+Screenshots in [`docs/images/`](../images/) show real windows from the published Latest package ([`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)), running on a throw-away demo database of a fictional bookshop (invented authors and titles). Take new screenshots at 1400 by 860, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.
