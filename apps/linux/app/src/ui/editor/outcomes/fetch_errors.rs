@@ -45,7 +45,7 @@ async fn a_fetch_error_is_located_only_when_the_sent_sql_is_the_written_sql() {
 
 #[test]
 fn only_reads_the_cursor_guard_accepts_and_known_functions_are_streamed() {
-    assert!(super::super::stream_candidate(
+    assert!(bookie_app_services::stream_functions::stream_candidate(
         "SELECT id, lower(name) FROM items",
         "postgres"
     ));
@@ -55,12 +55,18 @@ fn only_reads_the_cursor_guard_accepts_and_known_functions_are_streamed() {
         "SELECT * FROM items FOR UPDATE",
         "SELECT 1; SELECT 2",
     ] {
-        assert!(!super::super::stream_candidate(sql, "postgres"), "{sql}");
         assert!(
-            !super::super::stream_candidate(sql, "postgres")
+            !bookie_app_services::stream_functions::stream_candidate(sql, "postgres"),
+            "{sql}"
+        );
+        assert!(
+            !bookie_app_services::stream_functions::stream_candidate(sql, "postgres")
                 || bookie_policy::classify(sql, "postgres").is_single_read(),
             "{sql}"
         );
     }
-    assert!(!super::super::stream_candidate("SELECT id FROM items", "mysql"));
+    assert!(!bookie_app_services::stream_functions::stream_candidate(
+        "SELECT id FROM items",
+        "mysql"
+    ));
 }

@@ -177,7 +177,7 @@ const READ_ONLY_FUNCTIONS: &[&str] = &[
     "var_samp",
     "variance",
 ];
-pub(crate) fn calls_only_read_only_functions(sql: &str) -> bool {
+fn calls_only_read_only_functions(sql: &str) -> bool {
     let plan = ScriptPlan::build(
         sql,
         SqlGrammar::PostgreSql,
@@ -206,6 +206,12 @@ pub(crate) fn calls_only_read_only_functions(sql: &str) -> bool {
             _ => true,
         }
     })
+}
+
+pub fn stream_candidate(sql: &str, driver_id: &str) -> bool {
+    driver_id == "postgres"
+        && bookie_policy::classify(sql, driver_id).is_single_read()
+        && calls_only_read_only_functions(sql)
 }
 
 #[cfg(test)]

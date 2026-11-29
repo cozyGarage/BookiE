@@ -393,7 +393,9 @@ where
     F: FnMut(StreamUpdate) -> Fut,
     Fut: Future<Output = bool>,
 {
-    if !attempt.single_statement || !stream_candidate(attempt.bound_sql, attempt.driver_id) {
+    if !attempt.single_statement
+        || !bookie_app_services::stream_functions::stream_candidate(attempt.bound_sql, attempt.driver_id)
+    {
         return Ok(None);
     }
     let spool = attempt.spool_manager.create().map_err(|_| {
@@ -451,14 +453,6 @@ where
             detail: Default::default(),
         })),
     }
-}
-
-fn stream_candidate(sql: &str, driver_id: &str) -> bool {
-    if driver_id != "postgres" {
-        return false;
-    }
-    bookie_policy::classify(sql, driver_id).is_single_read()
-        && super::stream_functions::calls_only_read_only_functions(sql)
 }
 
 struct StreamExecution<'a> {
