@@ -58,7 +58,6 @@ crates/app-services/src/connection_monitor_tests.rs 2
 crates/app-services/src/connection_service.rs 15
 crates/app-services/src/database_service.rs 33
 crates/app-services/src/database_service_tests.rs 6
-crates/app-services/src/filter_settings.rs 6
 crates/app-services/src/state_file.rs 2
 crates/app-services/src/structure_tracker.rs 4
 crates/core/src/activity.rs 9

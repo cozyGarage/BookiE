@@ -87,7 +87,7 @@ fn json_form(text: &str) -> Option<DisplayForm> {
     if !matches!(trimmed.as_bytes().first(), Some(b'{' | b'[')) {
         return None;
     }
-    let pretty = crate::json_format::pretty_json(text, MAX_JSON_TEXT_BYTES).ok()?;
+    let pretty = bookie_app_services::json_format::pretty_json(text, MAX_JSON_TEXT_BYTES).ok()?;
     if pretty == text {
         return None;
     }

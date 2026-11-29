@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use bookie_app_services::stream_result_spool::StreamResultSpool;
 use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
 
-pub(super) use bookie_app_services::stream_page_validation::PageAppendError;
+pub(super) use crate::services::stream_page_validation::PageAppendError;
 
 #[derive(Debug, Clone)]
 pub enum StreamTerminal {
@@ -184,7 +184,7 @@ pub(super) struct StreamPageCache {
     )>,
     retained_bytes: usize,
     columns: Option<Vec<ColumnInfo>>,
-    index: bookie_app_services::stream_page_validation::StreamPageIndex,
+    index: crate::services::stream_page_validation::StreamPageIndex,
     retained_rows: usize,
     resident_pages: ResidentPageStore,
     unspooled_page: Option<u64>,
@@ -247,7 +247,7 @@ impl StreamPageCache {
         lease: Option<bookie_results::stream_page_budget::StreamPageLease>,
     ) -> Result<(), PageAppendError> {
         if lease.is_none() && !spooled {
-            bookie_app_services::stream_page_validation::validate_page(
+            crate::services::stream_page_validation::validate_page(
                 index,
                 self.index.next_page(),
                 self.columns.as_deref(),
