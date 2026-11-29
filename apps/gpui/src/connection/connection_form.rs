@@ -332,6 +332,9 @@ impl GridView {
         if self.connection_form.saving {
             return;
         }
+        if self.connection_form.testing {
+            self.connection_form.status.clear();
+        }
         self.connection_form.next_request_generation();
         self.connection_form.testing = false;
         self.connection_form.open = false;

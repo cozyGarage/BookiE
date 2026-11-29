@@ -572,11 +572,13 @@ fn closing_or_resetting_a_connection_form_cancels_its_test(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             let cancel = tokio_util::sync::CancellationToken::new();
             view.connection_form.testing = true;
+            view.connection_form.status = "Testing…".into();
             view.connection_form.test_cancellation = Some(cancel.clone());
             let old_generation = view.connection_form.request_generation;
             view.close_connection_dialog(cx);
             assert!(cancel.is_cancelled());
             assert!(!view.connection_form.testing);
+            assert!(view.connection_form.status.is_empty());
             assert!(!view.connection_form.is_current_request(old_generation));
 
             let next = tokio_util::sync::CancellationToken::new();
