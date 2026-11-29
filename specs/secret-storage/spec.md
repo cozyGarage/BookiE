@@ -8,7 +8,7 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 
 ## Scope
 
-- Secret Service access through `oo7` (`store_*` / `load_*` / `delete_*` in `crates/storage/src/secrets.rs`).
+- Linux Secret Service and macOS Keychain access (`store_*` / `load_*` / `delete_*` in `crates/storage/src/secrets.rs`).
 - Item schema and attributes (`secret_schema` in `crates/storage/src/paths.rs`).
 - Typed `KeyringFailure` (`crates/storage/src/error.rs`).
 - Transport refusing assembly on keyring failure (`secret_error` in `crates/transport/src/lib.rs`).
@@ -21,17 +21,16 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - XDG paths, query history, audit journal, preferences and bundle crypto ([storage guide](../../docs/storage.md)).
 - GPUI appearance/font files under `$XDG_CONFIG_HOME/bookie-gpui/` (not a credential store).
-- A future OS `CredentialStore` that adds macOS Keychain (planned for the 0.3.0 cross-platform seam; not present in current code). ADR 0004 remains the accepted Linux Secret Service decision until that consolidation ADR is written.
 
 ## Platform reality
 
-Current `bookie-storage` opens the desktop keyring through `oo7` (`Keyring::new` and, when needed, `oo7::dbus::Service::new` against the default collection). That API is the Linux Secret Service D-Bus path. Schema strings remain `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password` for both development profiles of every frontend. There is no macOS Keychain backend in tree yet; GPUI macOS CI uses in-memory `isolated-test-state` rather than a real keyring. Product packaging and path seams for macOS are tracked under Phase 1 of the 0.3.0 plan and the planned Cross-platform credential store ADR stub in [decisions/README.md](../../docs/decisions/README.md).
+Linux uses Secret Service through `oo7`. macOS uses the system Keychain through Security.framework. Both use the same typed API and profile schema strings `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password`. The macOS backend requires installed Keychain acceptance before platform support; [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md) proposes this change to ADR 0004.
 
 ## Core concepts
 
 ```mermaid
 flowchart TD
-    Request[Request Credential for Connection] --> QueryKeyring[Query Secret Service via oo7]
+    Request[Request Credential for Connection] --> QueryKeyring[Query platform keyring]
     QueryKeyring --> EvalOutcome{Keyring Result}
     EvalOutcome -->|Item Found| ReturnSecret[Return secrecy::SecretString]
     EvalOutcome -->|No Item Found| ReturnNone[Return Ok None: Prompt User for Password]
@@ -81,13 +80,13 @@ Loaded values are `secrecy::SecretString`.
 
 ### Store / load / delete
 
-`open`, `load_secret_with_attrs` and `keyring_failure` in `crates/storage/src/secrets.rs`.
+Linux implementation: `crates/storage/src/secret_service.rs`. macOS implementation: `crates/storage/src/macos_keychain.rs`.
 
 1. **Store** opens with `Keyring::new()`. A non-classified open failure becomes `KeyringFailure::Unavailable` (`open_error` also collapses `Other` to `Unavailable`).
 2. **Load / delete** open with `open_without_creating_a_keyring` (D-Bus default collection, or `Keyring::new` when `/.flatpak-info` is present). When no collection is present, load returns `Ok(None)` rather than inventing a keyring.
 3. Address items with `xdg:schema`, `connection-id` and `kind` (plus hop fields when scoped).
 4. Return `Ok(None)` when search finds no item.
-5. Map D-Bus `Dismissed` → `UnlockCancelled`, `IsLocked` → `Locked`, missing-service markers → `Unavailable`.
+5. On Linux map D-Bus `Dismissed` → `UnlockCancelled`, `IsLocked` → `Locked`, missing-service markers → `Unavailable`. On macOS only the item-not-found status becomes `None`; other failures remain typed errors.
 
 ### Transport assembly
 
@@ -110,11 +109,11 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 2. Address items by attributes, never by embedding the secret in `connections.json`.
 3. On load: missing item → `None`; service error → typed `KeyringFailure`.
 4. On transport: propagate keyring failure. Callers may offer an explicit prompt as recovery, not a file fallback.
-5. On first read, a missing BookiE schema item may be copied forward from the matching legacy `com.tablepro.linux.*` schema ([ADR 0027](../../docs/decisions/0027-complete-bookie-rename.md)); that copy is read-path migration only.
+5. On Linux first read, a missing BookiE schema item may be copied forward from the matching legacy `com.tablepro.linux.*` schema ([ADR 0027](../../docs/decisions/0027-complete-bookie-rename.md)); that copy is read-path migration only.
 
 ## Requirements
 
-- The desktop application MUST store database passwords, SSH passwords, SSH key passphrases and per-hop SSH secrets through Secret Service, not in connection JSON. GUI-issued MCP token plaintext is returned once and storage through Secret Service is attempted; issuance succeeds if this best-effort save fails. `TokenStore` persists only the token hash.
+- The desktop application MUST store database passwords, SSH passwords, SSH key passphrases and per-hop SSH secrets through the platform keyring, not in connection JSON. GUI-issued MCP token plaintext is returned once and keyring storage is attempted; issuance succeeds if this best-effort save fails. `TokenStore` persists only the token hash.
 - `bookie-agentd` MUST persist only the MCP token hash in its token registry and MUST emit newly issued plaintext once to stdout or an explicitly selected owner-only token file.
 - An absent item MUST return `Ok(None)`.
 - Unavailable, locked or cancelled keyring access MUST return `StorageError::Keyring` with the matching `KeyringFailure`.

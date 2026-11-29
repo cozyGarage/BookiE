@@ -111,7 +111,7 @@ Journal integrity or availability failures fail closed. If the required journal 
 
 ## Secrets
 
-The secrets module uses `oo7::Keyring`, which talks to the Linux Secret Service API. Items use the schema `com.bookie.linux.Password` and attributes for `connection-id` and `kind`.
+Linux uses `oo7::Keyring` with Secret Service. The macOS backend uses the system Keychain. Items use the schema `com.bookie.linux.Password` and attributes for `connection-id` and `kind`; development uses a separate schema. macOS installed acceptance is pending.
 
 The implemented kinds are:
 
@@ -121,7 +121,7 @@ The implemented kinds are:
 - Per-hop SSH password and passphrase (`ssh_hop_password`, `ssh_hop_passphrase`), addressed with `hop-id` and `credential-revision`
 - MCP token secret (`mcp_token`)
 
-Loaded values are returned as `secrecy::SecretString`. An absent item returns `Ok(None)`. Secret Service failures return a typed `StorageError`, distinguishing unavailable, locked and cancelled access; saved transport assembly propagates that failure instead of treating it as a missing password. It does not copy the value into a JSON file. Contracts for absent vs failed, hop revisions and the devel schema live in the [secret-storage](../specs/secret-storage/spec.md) capability spec.
+Loaded values are returned as `secrecy::SecretString`. An absent item returns `Ok(None)`. Keyring failures return a typed `StorageError`, distinguishing unavailable, locked and cancelled access; saved transport assembly propagates that failure instead of treating it as a missing password. It does not copy the value into a JSON file. Contracts for absent vs failed, hop revisions and the devel schema live in the [secret-storage](../specs/secret-storage/spec.md) capability spec.
 
 ## Change rules
 
