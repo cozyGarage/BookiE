@@ -202,7 +202,6 @@ fn header_menu(
             .icon("ellipsis"),
         theme,
     )
-    .dropdown_caret(false)
     .dropdown_menu(move |menu, _, _| {
         let copy_name = column_name.clone();
         let mut menu = menu.item(
