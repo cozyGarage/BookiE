@@ -182,7 +182,19 @@ mod tests {
             .create()
             .unwrap();
         let result = Arc::new(QueryResult {
-            columns: Vec::new(),
+            columns: vec![bookie_core::ColumnInfo {
+                name: "value".into(),
+                data_type: "text".into(),
+                nullable: true,
+                primary_key: false,
+                is_auto_increment: false,
+                default_value: None,
+                is_generated: false,
+                comment: None,
+                collation: None,
+                enum_type: None,
+                domain_type: None,
+            }],
             rows: vec![vec![bookie_core::Value::Text("exact".into())]].into(),
             truncated: false,
         });
