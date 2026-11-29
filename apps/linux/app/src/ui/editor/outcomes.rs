@@ -561,20 +561,21 @@ where
     } = context;
     let mut sequence = 0;
     loop {
+        let (retained, spooled) =
+            match fetch_stream_page(&cursor, &spool, sequence, &mut audit_receipts, (sql, sent), control).await {
+                Ok(page) => page,
+                Err(terminal) => {
+                    finish_stream_cursor(cursor, false).await;
+                    return ScriptRunResult::Streamed(terminal);
+                }
+            };
         let RetainedCursorPage {
             result: page,
             messages,
             has_next_page,
             lease,
-        } = match fetch_stream_page(&cursor, &spool, &mut audit_receipts, (sql, sent), control).await {
-            Ok(page) => page,
-            Err(terminal) => {
-                finish_stream_cursor(cursor, false).await;
-                return ScriptRunResult::Streamed(terminal);
-            }
-        };
+        } = retained;
         let truncated = page.truncated;
-        let spooled = spool.append_page(sequence, page.clone()).await.is_ok();
         let page_timing = (!page.rows.is_empty()).then(|| {
             timing
                 .query_started
@@ -627,14 +628,15 @@ where
 async fn fetch_stream_page(
     cursor: &super::session_mode::StatementCursor,
     spool: &StreamResultSpool,
+    sequence: u64,
     audit_receipts: &mut Vec<AuditReceipt>,
     (sql, sent): (&str, &str),
     control: &OperationControl,
-) -> Result<RetainedCursorPage, StreamTerminal> {
-    let (page, receipts) = cursor.fetch_retained_page(&spool.page_budget(), control).await;
+) -> Result<(RetainedCursorPage, bool), StreamTerminal> {
+    let (page, receipts) = cursor.fetch_spooled_page(spool, sequence, control).await;
     merge_audit_receipts(audit_receipts, receipts);
     match page {
-        Ok(page) => Ok(page),
+        Ok(page) => Ok((page.page, page.spool_result.is_ok())),
         Err(CursorPageError::BudgetFull) => Err(StreamTerminal::Failed(
             bookie_app_services::tr!("The result memory budget is full. Close or release other large results before running this query again.")
                 .into(),

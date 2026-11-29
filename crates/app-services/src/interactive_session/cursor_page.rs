@@ -3,6 +3,7 @@ use std::sync::Arc;
 use bookie_core::{DriverError, MAX_QUERY_RESULT_BYTES, OperationControl, QueryResult, ServerMessages};
 use bookie_policy::AuditReceipt;
 use bookie_results::stream_page_budget::{StreamPageBudget, StreamPageLease};
+use bookie_results::stream_result_spool::{StreamResultSpool, StreamResultSpoolError};
 
 use super::StatementCursor;
 
@@ -11,6 +12,16 @@ pub struct RetainedCursorPage {
     pub messages: ServerMessages,
     pub has_next_page: bool,
     pub lease: StreamPageLease,
+}
+
+pub struct SpooledCursorPage {
+    pub page: RetainedCursorPage,
+    pub spool_result: Result<(), StreamResultSpoolError>,
+}
+
+pub async fn spool_retained_page(spool: &StreamResultSpool, index: u64, page: RetainedCursorPage) -> SpooledCursorPage {
+    let spool_result = spool.append_page(index, page.result.clone()).await;
+    SpooledCursorPage { page, spool_result }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -24,6 +35,20 @@ pub enum CursorPageError {
 }
 
 impl StatementCursor {
+    pub async fn fetch_spooled_page(
+        &self,
+        spool: &StreamResultSpool,
+        index: u64,
+        control: &OperationControl,
+    ) -> (Result<SpooledCursorPage, CursorPageError>, Vec<AuditReceipt>) {
+        let (page, receipts) = self.fetch_retained_page(&spool.page_budget(), control).await;
+        let page = match page {
+            Ok(page) => Ok(spool_retained_page(spool, index, page).await),
+            Err(error) => Err(error),
+        };
+        (page, receipts)
+    }
+
     pub async fn fetch_retained_page(
         &self,
         budget: &StreamPageBudget,
@@ -53,6 +78,34 @@ impl StatementCursor {
 mod tests {
     use super::*;
     use crate::interactive_session::StatementTarget;
+
+    #[tokio::test]
+    async fn spooling_keeps_the_page_and_lease_even_when_the_write_fails() {
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let result = Arc::new(QueryResult {
+            columns: Vec::new(),
+            rows: vec![vec![bookie_core::Value::Text("exact".into())]].into(),
+            truncated: false,
+        });
+        let budget = spool.page_budget();
+        let page = RetainedCursorPage {
+            lease: budget.retain(&result).unwrap(),
+            result: result.clone(),
+            messages: ServerMessages::default(),
+            has_next_page: true,
+        };
+        let stored = spool_retained_page(&spool, 0, page).await;
+        assert!(stored.spool_result.is_ok());
+        assert_eq!(spool.load_page(0, vec![]).await.unwrap().rows, result.rows);
+        let failed = spool_retained_page(&spool, 0, stored.page).await;
+        assert!(matches!(failed.spool_result, Err(StreamResultSpoolError::OutOfOrder)));
+        assert_eq!(failed.page.result.rows, result.rows);
+        assert!(budget.used_bytes() > 0);
+        drop(failed);
+        assert_eq!(budget.used_bytes(), 0);
+    }
 
     #[tokio::test]
     async fn cursor_fetch_checks_capacity_first_and_releases_it_after_an_error() {
