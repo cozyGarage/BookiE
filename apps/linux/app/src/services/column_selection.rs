@@ -65,7 +65,8 @@ impl ColumnSelection {
         order.iter().copied().filter(|column| self.contains(*column)).collect()
     }
 
-    pub fn retain_below(&mut self, width: usize) {
+    #[cfg(test)]
+    fn retain_below(&mut self, width: usize) {
         self.columns.retain(|column| *column < width);
         if self.columns.is_empty() {
             self.anchor = None;
