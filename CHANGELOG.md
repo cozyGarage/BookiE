@@ -2,6 +2,43 @@
 
 ## [Unreleased]
 
+## [0.2.12] - 2026-11-29
+
+### Changed
+
+- GPUI command palette, notification, audit log and history rows tell screen readers their text and whether they are selected.
+
+### Fixed
+
+- ClickHouse aggregate-state columns no longer prevent other cells in a row from being read.
+- Imports refuse ClickHouse String values that match BookiE's binary marker instead of storing the marker as text.
+- ClickHouse DateTime results no longer silently shift when server and session time zones differ.
+- ClickHouse nested 64-bit integers retain their numeric JSON types when possible and display as text when the server prevents exact decoding.
+- DuckDB `TIME WITH TIME ZONE` values keep their clock time and signed offset in results, exports and edits.
+- GPUI: A background table load no longer switches tabs after navigation moves elsewhere.
+- GPUI: Clear the loaded-row filter expression when clearing its result.
+- GPUI's in-app Close control now asks about pending edits and blocks while a transaction or save is open, matching the window-manager close path.
+- GPUI: Applying an empty loaded-row filter leaves the current results unchanged.
+- GPUI and GTK preserve formula-like text and literal apostrophes when pasting rows from BookiE on clipboards that retain grid data.
+- GPUI: Export dialogs no longer offer duplicate row scopes that select the same rows.
+- GPUI keeps every result export scope visible and selectable in narrow windows.
+- GPUI Find in loaded rows moves the active cell to each match so the detail panel follows it.
+- GPUI idle-transaction notices disappear as soon as their transaction ends.
+- GPUI: Reduce repeated whole-document SQL syntax work while editing large scripts.
+- GPUI icon-only menu buttons show one symbol, while text dropdowns keep their chevron.
+- GPUI New connection and a successful connection delete now leave a blank form, a failed connection load no longer opens the Save dialog over a previous profile, and late save or test results cannot overwrite a replacement form.
+- GPUI: Scrolling with pinned columns now reaches the final result column without showing a clipped sliver of the previous column.
+- GPUI: Keyboard input now targets the visible write review, and cancel messages name the action being canceled.
+- GPUI: Keep sort direction visible in compact filter rows.
+- GPUI: Ctrl+J toggles the query results panel without changing the selected result.
+- GPUI: JSON exports distinguish JSON values from SQL NULL and text.
+- CSV and Excel imports accept the `true` and `false` values exported from MySQL boolean columns.
+- MySQL and MariaDB procedure results stop at the first row that exceeds the retained byte limit.
+- MySQL profiles without a default database no longer reuse a database selected by an earlier `USE` statement.
+- PostgreSQL preserves the decimal places of zero values when reading and saving unconstrained numeric columns.
+- Read-only Redis connections can run supported read commands without allowing writes.
+- SQLite edits and imports preserve stored value types and temporal text when possible.
+
 ## [0.2.11] - 2026-11-27
 
 GTK remains the supported Linux application. The GPUI Linux x86_64 artifact is an unsupported preview; its accessibility and platform acceptance are not complete.
@@ -1404,7 +1441,7 @@ Source version **0.2.0** (`Cargo.toml`, inherited by every workspace crate). Thi
 - Agentd session reuse after Secret Service or SSH/CA file rotation.
 - Unbounded PostgreSQL and MongoDB SCRAM iteration counts.
 
-[Unreleased]: https://github.com/cozyGarage/BookiE/compare/linux-v0.2.11...main
+[Unreleased]: https://github.com/cozyGarage/BookiE/compare/linux-v0.2.12...main
 [0.1.5]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.1.5
 [0.2.0]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.0
 [0.2.2]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.2
@@ -1414,3 +1451,4 @@ Source version **0.2.0** (`Cargo.toml`, inherited by every workspace crate). Thi
 [0.2.9]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.9
 [0.2.10]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.10
 [0.2.11]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.11
+[0.2.12]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12

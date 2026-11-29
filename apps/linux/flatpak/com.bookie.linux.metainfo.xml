@@ -70,6 +70,9 @@
   </keywords>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.2.12" type="stable" date="2026-11-29">
+      <description><p>Improves database value fidelity, clipboard round trips, and the GPUI Linux preview.</p></description>
+    </release>
     <release version="0.2.11" type="stable" date="2026-11-27">
       <description><p>Data integrity fixes, safer imports, and improvements to the unsupported GPUI preview.</p></description>
     </release>
