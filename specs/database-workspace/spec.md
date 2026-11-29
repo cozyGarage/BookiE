@@ -1,6 +1,6 @@
 # Database workspace
 
-Draft behavior extracted from the GPUI app in `apps/gpui` (primary frontend for new work; Linux and macOS are the first supported-platform targets once the installed release gate passes). [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. GTK-only workspace notes belong in [known limitations](../../docs/known-limitations.md) and [archive/gtk](../../docs/archive/gtk/README.md), not here ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0060](../../docs/decisions/0060-erase-gtk-from-live-docs.md)).
+Draft behavior extracted from the GPUI app in `apps/gpui`. [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. Gaps versus the linux-v0.2.12 tree belong in [archive/gtk/gpui-feature-gaps.md](../../docs/archive/gtk/gpui-feature-gaps.md), not here ([ADR 0060](../../docs/decisions/0060-erase-gtk-from-live-docs.md)).
 
 ## Purpose
 
@@ -20,7 +20,7 @@ Describe the GPUI window: SQL editor, result tabs, sidebar catalog, grid, export
 - What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - Credential storage ([secret-storage](../secret-storage/spec.md)).
-- GTK Relm4 workspace, GtkSourceView editor and ColumnView grid (historical).
+- Relm4 workspace chrome in `apps/linux/` ([archive](../../docs/archive/gtk/README.md)).
 
 ## Editor
 

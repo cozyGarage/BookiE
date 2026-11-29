@@ -159,3 +159,9 @@ Browse SQL planning is pure and shared between counts and pages. A validation er
 Completion identity and reconnect behavior are described in [architecture](../../../ARCHITECTURE.md) and constrained by ADR 0008.
 
 Workspace metadata destinations are validated before draft staging. Reused draft files retain private permissions, and a missing published body is staged under a new UUID. Prepared files remain available if an error occurs after metadata publication begins.
+
+## Function-size exception for Relm4 construction
+
+While `apps/linux/` remains, Relm4 `init`, `update`, and `build_*` functions may accumulate widget wiring that has no natural seam. Splitting them arbitrarily produces helpers that are called once and read worse than the original. The exception covers only widget construction and message dispatch, not logic inside them. New UI work targets GPUI and does not use it.
+
+The baseline file does not distinguish these from the rest, on purpose. A UI file at its baseline still cannot grow.
