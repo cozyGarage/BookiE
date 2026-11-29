@@ -10,7 +10,10 @@ use super::config_io::{atomic_write_bytes, atomic_write_json, xdg_config_path};
 use super::state_file::StateFile;
 
 use bookie_app_services::preferences::bounded_page_size;
-pub use bookie_app_services::preferences::{ColorSchemePref, DateFormatPref, NullDisplayPref, Preferences, ThemePref};
+pub use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
+
+mod model;
+pub use model::*;
 
 pub fn color_scheme_style(scheme: ColorSchemePref) -> adw::ColorScheme {
     match scheme {
@@ -204,39 +207,25 @@ fn read_settings(settings: &gio::Settings) -> Preferences {
 
 fn bounded_preferences(mut preferences: Preferences) -> Preferences {
     preferences.default_page_size = bounded_page_size(preferences.default_page_size);
-    preferences.editor_font_size =
-        bookie_app_services::preferences::bounded_typography_size(preferences.editor_font_size);
-    preferences.ui_typography = bounded_typography(
-        preferences.ui_typography,
-        bookie_app_services::preferences::MAX_TYPOGRAPHY_SIZE,
-    );
-    preferences.grid_typography = bounded_typography(
-        preferences.grid_typography,
-        bookie_app_services::preferences::MAX_GRID_TYPOGRAPHY_SIZE,
-    );
-    preferences.output_typography = bounded_typography(
-        preferences.output_typography,
-        bookie_app_services::preferences::MAX_TYPOGRAPHY_SIZE,
-    );
-    preferences.editor_font_weight =
-        bookie_app_services::preferences::bounded_typography_weight(preferences.editor_font_weight);
+    preferences.editor_font_size = bounded_typography_size(preferences.editor_font_size);
+    preferences.ui_typography = bounded_typography(preferences.ui_typography, MAX_TYPOGRAPHY_SIZE);
+    preferences.grid_typography = bounded_typography(preferences.grid_typography, MAX_GRID_TYPOGRAPHY_SIZE);
+    preferences.output_typography = bounded_typography(preferences.output_typography, MAX_TYPOGRAPHY_SIZE);
+    preferences.editor_font_weight = bounded_typography_weight(preferences.editor_font_weight);
     preferences
 }
 
-fn bounded_typography(
-    mut typography: bookie_app_services::preferences::TypographyOverride,
-    max_size: u32,
-) -> bookie_app_services::preferences::TypographyOverride {
-    typography.font_size = bookie_app_services::preferences::bounded_typography_size(typography.font_size);
+fn bounded_typography(mut typography: TypographyOverride, max_size: u32) -> TypographyOverride {
+    typography.font_size = bounded_typography_size(typography.font_size);
     if typography.font_size > 0 {
         typography.font_size = typography.font_size.min(max_size);
     }
-    typography.font_weight = bookie_app_services::preferences::bounded_typography_weight(typography.font_weight);
+    typography.font_weight = bounded_typography_weight(typography.font_weight);
     typography
 }
 
-fn read_typography(settings: &gio::Settings, surface: &str) -> bookie_app_services::preferences::TypographyOverride {
-    bookie_app_services::preferences::TypographyOverride {
+fn read_typography(settings: &gio::Settings, surface: &str) -> TypographyOverride {
+    TypographyOverride {
         font_family: settings.string(format!("{surface}-font-family").as_str()).to_string(),
         font_size: settings.uint(format!("{surface}-font-size").as_str()),
         font_weight: settings.uint(format!("{surface}-font-weight").as_str()),

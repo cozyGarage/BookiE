@@ -64,7 +64,7 @@ pub(crate) fn refit_row_numbers(view: &gtk4::ColumnView, base: u64) {
     row_number_column::fit(view, base);
 }
 
-pub(crate) fn apply_typography(typography: &bookie_app_services::preferences::TypographyOverride) {
+pub(crate) fn apply_typography(typography: &crate::services::preferences::TypographyOverride) {
     font_zoom::apply_typography(typography);
 }
 pub use display_refresh::refresh_date_displays_under;

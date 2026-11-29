@@ -3,11 +3,10 @@ use relm4::gtk::gio;
 use relm4::{adw, gtk};
 
 use crate::services::preferences::{
-    ColorSchemePref, DateFormatPref, NullDisplayPref, Preferences, PreferencesStore, ThemePref,
+    ColorSchemePref, DateFormatPref, MAX_GRID_TYPOGRAPHY_SIZE, MAX_TYPOGRAPHY_SIZE, NullDisplayPref, Preferences,
+    PreferencesStore, ThemePref, TypographyOverride,
 };
-use bookie_app_services::preferences::{
-    MAX_GRID_TYPOGRAPHY_SIZE, MAX_PAGE_SIZE, MAX_TYPOGRAPHY_SIZE, MIN_PAGE_SIZE, TypographyOverride,
-};
+use bookie_app_services::preferences::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 
 struct BrowseGroup {
     group: adw::PreferencesGroup,
