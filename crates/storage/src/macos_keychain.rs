@@ -98,6 +98,38 @@ pub(super) async fn load_or_create_audit_sql_hash_key() -> Result<AuditSqlHashKe
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn keychain_round_trip_keeps_distinct_hop_revisions() {
+        if std::env::var_os("BOOKIE_TEST_MACOS_KEYCHAIN").is_none() {
+            return;
+        }
+        let connection = Uuid::new_v4();
+        let hop = Uuid::new_v4();
+        let first = super::super::attrs_for_hop(connection, hop, 1, super::super::SshHopSecretKind::Password);
+        let second = super::super::attrs_for_hop(connection, hop, 2, super::super::SshHopSecretKind::Password);
+        let result = async {
+            store(&first, "first", "test").await?;
+            store(&second, "second", "test").await?;
+            store(&first, "replacement", "test").await?;
+            let first_value = load(&first).await?;
+            let second_value = load(&second).await?;
+            delete(&first).await?;
+            let removed = load(&first).await?;
+            let retained = load(&second).await?;
+            Ok::<_, StorageError>((first_value, second_value, removed, retained))
+        }
+        .await;
+        let first_cleanup = delete(&first).await;
+        let second_cleanup = delete(&second).await;
+        let (first_value, second_value, removed, retained) = result.unwrap();
+        first_cleanup.unwrap();
+        second_cleanup.unwrap();
+        assert_eq!(first_value.as_ref().map(|v| v.expose_secret()), Some("replacement"));
+        assert_eq!(second_value.as_ref().map(|v| v.expose_secret()), Some("second"));
+        assert!(removed.is_none());
+        assert_eq!(retained.as_ref().map(|v| v.expose_secret()), Some("second"));
+    }
+
     #[test]
     fn errors_do_not_turn_locked_or_cancelled_keychains_into_missing_items() {
         for (code, expected) in [

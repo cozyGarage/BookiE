@@ -90,6 +90,8 @@ jobs:
       - name: Build the GPUI application
         run: cargo build --manifest-path apps/gpui/Cargo.toml --locked
       - name: Test Keychain identities and failure handling
+        env:
+          BOOKIE_TEST_MACOS_KEYCHAIN: "1"
         run: cargo test --locked -p bookie-storage --lib secrets::secret_service::tests
       - name: Run GPUI tests
         run: cargo nextest run --manifest-path apps/gpui/Cargo.toml --locked --profile ci
