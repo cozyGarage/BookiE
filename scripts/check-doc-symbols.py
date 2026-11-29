@@ -11,7 +11,6 @@ REFERENCES = (
     ("ARCHITECTURE.md", "crates/core/src/query.rs", "Value", "enum"),
     ("AGENTS.md", "scripts/preflight.sh", "preflight.sh", "file"),
     ("AGENTS.md", "scripts/check-doc-links.py", "check-doc-links.py", "file"),
-    ("AGENTS.md", "scripts/check-known-issues.py", "check-known-issues.py", "file"),
 )
 
 

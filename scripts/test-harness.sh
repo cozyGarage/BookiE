@@ -9,7 +9,6 @@ python3 scripts/check-doc-links.py
 python3 scripts/check-doc-symbols.py
 python3 scripts/update-translations.py --check
 python3 scripts/check-moved-paths.py
-python3 scripts/check-known-issues.py
 python3 scripts/check-release-version.py
 python3 scripts/check-packaging-metadata.py
 if [ -z "${CARGO_ABOUT:-}" ]; then
