@@ -1,1 +1,1 @@
-Fixed: Reopening a catalog section no longer shows an older load result.
+GPUI: Reopening a catalog section no longer shows an older load result.

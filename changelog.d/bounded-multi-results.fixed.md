@@ -1,1 +1,1 @@
-Fixed: Apply the result limit across every result set in a query.
+Apply the result limit across every result set in a query.

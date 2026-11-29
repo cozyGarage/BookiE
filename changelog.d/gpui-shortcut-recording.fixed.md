@@ -1,1 +1,1 @@
-GPUI refuses keyboard shortcuts that would intercept ordinary typing.
+GPUI: Refuses keyboard shortcuts that would intercept ordinary typing.

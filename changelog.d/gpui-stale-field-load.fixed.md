@@ -1,1 +1,1 @@
-Fixed: Reopening a table no longer displays an older field load.
+GPUI: Reopening a table no longer displays an older field load.
