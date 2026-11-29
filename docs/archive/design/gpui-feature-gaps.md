@@ -1,6 +1,6 @@
 # GPUI feature gaps vs linux-v0.2.12
 
-Contributor inventory of behaviour present in the in-tree `apps/linux/` surface or shared services that the GPUI preview does not yet expose. Live [known limitations](../../known-limitations.md) keep user-visible GPUI and shared limits; this page is the gap list only ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). Live [user guide](../../user-guide.md) stays GPUI-first; Latest chrome trimmed from that page is under [user-guide chrome](#linux-v0212-user-guide-chrome).
+Contributor inventory of behaviour present in the in-tree `apps/linux/` surface or shared services that the GPUI preview does not yet expose. Live [known limitations](../../known-limitations.md) keep user-visible GPUI and shared limits; this page is the gap list only ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). Live [user guide](../../user-guide.md) and the [root README](../../../README.md) stay GPUI-first; Latest chrome trimmed from those pages is under [user-guide chrome](#linux-v0212-user-guide-chrome).
 
 What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). Module names are in `crates/app-services` unless a crate is named.
 

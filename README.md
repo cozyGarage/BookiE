@@ -47,19 +47,21 @@ BookiE is a free, open-source database client for data analysts, database admini
 | Safety & Governance | Every operation passes local `PolicyGuard` checks and writes to a local, hash-chained audit journal. Destructive actions require explicit confirmation or terminal code approval (`approve <code>`). |
 | Interoperability | Native connection draft import from **DBX** (`dbx.db`), DBeaver, DataGrip, Navicat, RESP.app, and Another Redis Desktop Manager. |
 | AI agents | Built-in headless `bookie-agentd` server implementing the Model Context Protocol (MCP) over Unix sockets or stdio, guarded by the same safety policy. |
-| Performance | Progressive streaming for large results with disk spooling (1 GiB quota, 4,096 pages) and continuous scrolling; fast keyset seeks for table browsing. |
+| Performance | GPUI holds table and query results in memory (100,000-row cap) with fast keyset seeks for table browsing. Progressive streaming, disk spool and continuous scrolling ship on the published Latest package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)). |
 
 ## Highlights and capabilities
 
-- **Spreadsheet-grade data grid**: Fast keyset pagination, customizable page sizes (1–5,000 rows), browse auto-refresh (15s toggle), and page load duration display. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), enjoy right-aligned numeric data and sticky row-number gutters.
-- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack, schema-less Protobuf and image values. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB.
-- **Governed SQL editor**: Side-by-side split view, syntax folding, line bookmarks (`Ctrl+F2`), query history in Open Quickly (`Ctrl+P`), and saved queries organized by folders and search keywords.
-- **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside supported statement results. See the [delivery limits](docs/known-limitations.md#interface) for streamed results and scripts.
-- **Progressive streaming & comparison**: Supported PostgreSQL SELECTs stream within an estimated 64 MiB row window and 256 MiB shared page budget, spooled to encrypted local cache. Completed saved results support background search and side-by-side comparison with cell change highlighting.
-- **Multi-connection workspace**: Open and switch between multiple database connections in a single window with independent per-tab connection routing, environment ribbons (Local, Dev, Staging, Prod), and automatic session restoration.
+GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and the GPUI preview unless a bullet names the published Latest package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Latest-only chrome lives in the [gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
+
+- **Spreadsheet-grade data grid**: Fast keyset pagination, page sizes from the GPUI paging menu, and page load duration on the status line. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), right-aligned numeric data and sticky row-number gutters. Browse auto-refresh every 15 seconds is Latest chrome.
+- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB. Image previews in the value viewer are Latest chrome.
+- **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters and guarded Save. Split panes, folding, line bookmarks, Open Quickly and saved-query folders are Latest chrome.
+- **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside supported statement results. See the [delivery limits](docs/known-limitations.md#interface).
+- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; no stream/spool). Progressive PostgreSQL streaming into a 64 MiB window with encrypted disk spool, continuous scrolling and spool-wide Find/Compare ship on the published Latest package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](docs/known-limitations.md)).
+- **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today; multi-connection windows and session restore are Latest chrome ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
 - **Enterprise SSH tunneling**: Multi-hop SSH bastion chains with up to 8 jump hosts, individual keyring secrets per hop, custom local port binding, and strict TLS verification.
 - **Multi-file import with upsert**: Process up to 20 CSV, TSV, or Excel `.xlsx` files in one run, with row updating for existing primary keys on supported engines.
-- **Visual schema diagrams & health reports**: Interactive ER diagrams with foreign key links, PostgreSQL table and index bloat/health reports, and one-consistent-snapshot full table exports.
+- **Visual schema diagrams & health reports**: Interactive ER diagrams with foreign key links (GPUI: from Commands on a live connection), PostgreSQL table and index bloat/health reports, and one-consistent-snapshot full table exports.
 
 ## Install
 
