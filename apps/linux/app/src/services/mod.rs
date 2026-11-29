@@ -35,6 +35,7 @@ pub mod preferences;
 pub mod query_parameters;
 pub mod quick_switcher;
 pub mod recent_tabs;
+pub mod reconnect_notice;
 pub mod sidebar_tree;
 pub mod single_instance;
 pub mod stream_page_validation;
