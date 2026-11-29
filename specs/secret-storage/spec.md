@@ -83,10 +83,11 @@ Loaded values are `secrecy::SecretString`.
 
 `open`, `load_secret_with_attrs` and `keyring_failure` in `crates/storage/src/secrets.rs`.
 
-1. Open the default keyring (`Keyring::new`). A non-classified open failure becomes `KeyringFailure::Unavailable`.
-2. Address items with `xdg:schema`, `connection-id` and `kind` (plus hop fields when scoped).
-3. Return `Ok(None)` when search finds no item.
-4. Map D-Bus `Dismissed` → `UnlockCancelled`, `IsLocked` → `Locked`, missing-service markers → `Unavailable`.
+1. **Store** opens with `Keyring::new()`. A non-classified open failure becomes `KeyringFailure::Unavailable` (`open_error` also collapses `Other` to `Unavailable`).
+2. **Load / delete** open with `open_without_creating_a_keyring` (D-Bus default collection, or `Keyring::new` under Flatpak). When no collection is present, load returns `Ok(None)` rather than inventing a keyring.
+3. Address items with `xdg:schema`, `connection-id` and `kind` (plus hop fields when scoped).
+4. Return `Ok(None)` when search finds no item.
+5. Map D-Bus `Dismissed` → `UnlockCancelled`, `IsLocked` → `Locked`, missing-service markers → `Unavailable`.
 
 ### Transport assembly
 
@@ -96,8 +97,9 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 
 | Endpoint | Status | errorCode | Message / condition |
 |----------|--------|-----------|---------------------|
-| `load_*` | n/a | none | No matching item → `Ok(None)`. |
-| `load_*` / `store_*` | n/a | `Keyring(Unavailable)` | No Secret Service, or unclassified open failure. |
+| `load_*` | n/a | none | No matching item, or load open finds no collection → `Ok(None)`. |
+| `store_*` | n/a | `Keyring(Unavailable)` | No Secret Service, or unclassified open failure on `Keyring::new`. |
+| `load_*` / `store_*` | n/a | `Keyring(Unavailable)` | Missing-service markers during item ops (load may also surface `Ok(None)` when the collection probe finds nothing). |
 | `load_*` / `store_*` | n/a | `Keyring(Locked)` | Collection locked. |
 | `load_*` / `store_*` | n/a | `Keyring(UnlockCancelled)` | Unlock prompt dismissed. |
 | saved connect | n/a | `TransportError::Keyring` | Keyring failure while assembling a saved connection. |
@@ -138,7 +140,9 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 - Opening the keyring with an unclassified error is reported as `Unavailable` (`open` in `secrets.rs`).
 - Per-hop secrets bind `connection-id`, `hop-id`, `credential-revision` and kind so a revision bump uses a different attribute set.
 - Encrypted connection bundles may carry secrets; plaintext bundles must not. MCP tokens are not exported in bundles ([storage guide](../../docs/storage.md)).
-- GPUI PostgreSQL backup/restore currently requires `XDG_RUNTIME_DIR` for the private runtime directory (`apps/gpui/src/live.rs`); that is a path seam, not a credential-store API.
+- The audit SQL hash key prefers the keyring (`kind` `audit_sql_hash_key`); on `Unavailable` it falls back to an owner-only file under the XDG data dir. That file is not a credential store for connection passwords.
+- GPUI PostgreSQL backup/restore and the default MCP unix socket currently require `XDG_RUNTIME_DIR` (`apps/gpui/src/live.rs`, `crates/mcp`); those are path seams, not a credential-store API.
+- Tests may enable `isolated-test-state` for in-memory secrets; the production GPUI binary does not.
 
 ## Trust boundaries
 
