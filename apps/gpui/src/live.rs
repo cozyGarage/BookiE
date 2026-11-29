@@ -2097,5 +2097,9 @@ fn run_backup_on(
 
 #[cfg(any(target_os = "macos", test))]
 fn backup_private_dir() -> std::io::Result<tempfile::TempDir> {
-    tempfile::Builder::new().prefix("bookie-pg-tool-").tempdir()
+    use std::os::unix::fs::PermissionsExt;
+    tempfile::Builder::new()
+        .prefix("bookie-pg-tool-")
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir()
 }
