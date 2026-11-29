@@ -1,4 +1,5 @@
 import os
+import signal
 from pathlib import Path
 import subprocess
 
@@ -16,6 +17,7 @@ def application_command(binary, environment):
         "-ex", "handle SIGTERM nostop noprint pass",
         "-ex", "run",
         "-ex", "python if gdb.selected_inferior().pid: gdb.execute('thread apply all bt')",
+        "-ex", "python if str(gdb.parse_and_eval('$_exitsignal')) == '15': gdb.execute('quit 0')",
         "--args", str(binary),
     ]
 
@@ -32,6 +34,33 @@ class OwnedApplication:
         except (OSError, ValueError, IndexError):
             self._executable_identity = None
             self.started = None
+
+    def request_debugger_shutdown(self):
+        if self._environment.get("BOOKIE_GTK_NATIVE_BACKTRACE") != "1":
+            return
+        child = self.accessibility_pid()
+        if child is None or self.process.poll() is not None:
+            return
+        try:
+            os.kill(child, signal.SIGTERM)
+            self.process.wait(timeout=5)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            pass
+
+    def accessibility_pid(self):
+        if self._environment.get("BOOKIE_GTK_NATIVE_BACKTRACE") != "1":
+            return self.process.pid
+        try:
+            path = self.proc / "task" / str(self.process.pid) / "children"
+            for child in path.read_text().split():
+                try:
+                    if self._file_identity(self.proc.parent / child / "exe") == self._file_identity(self.executable):
+                        return int(child)
+                except FileNotFoundError:
+                    continue
+        except OSError:
+            pass
+        return None
 
     @staticmethod
     def _file_identity(path):

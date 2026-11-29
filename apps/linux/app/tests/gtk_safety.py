@@ -123,7 +123,7 @@ def desktop_applications():
     applications = list(pyatspi.Registry.getDesktop(0))
     if _owned_application is None:
         return applications
-    process_id = _owned_application.process.pid
+    process_id = _owned_application.accessibility_pid()
     matching = []
     for application in applications:
         try:
@@ -1236,6 +1236,7 @@ def read_application_stderr(process):
 def stop_application(process):
     global _owned_application
     if _owned_application is not None and _owned_application.process is process:
+        _owned_application.request_debugger_shutdown()
         _owned_application = None
     terminate(process)
     stderr = read_application_stderr(process)
