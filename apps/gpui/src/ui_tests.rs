@@ -25,6 +25,48 @@ mod themes;
 pub(crate) mod window_identity_tests;
 
 #[gpui::test]
+fn reopened_catalog_ignores_the_previous_load(cx: &mut TestAppContext) {
+    use crate::sidebar_state::ObjectState;
+    use bookie_core::CatalogObjectKind;
+
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        let old = std::sync::Arc::new(());
+        let current = std::sync::Arc::new(());
+        let other = std::sync::Arc::new(());
+        view.sidebar
+            .catalog
+            .push((CatalogObjectKind::Sequence, ObjectState::Loading(old.clone())));
+        view.sidebar.catalog.clear();
+        view.sidebar
+            .catalog
+            .push((CatalogObjectKind::Sequence, ObjectState::Loading(current.clone())));
+        view.sidebar
+            .catalog
+            .push((CatalogObjectKind::Role, ObjectState::Loading(other.clone())));
+        assert!(
+            !view
+                .sidebar
+                .finish_catalog_load(CatalogObjectKind::Sequence, &old, Err("stale".into()))
+        );
+        assert!(
+            view.sidebar
+                .finish_catalog_load(CatalogObjectKind::Role, &other, Ok(Vec::new()))
+        );
+        assert!(
+            view.sidebar
+                .finish_catalog_load(CatalogObjectKind::Sequence, &current, Ok(Vec::new()))
+        );
+        assert!(
+            !view
+                .sidebar
+                .finish_catalog_load(CatalogObjectKind::Sequence, &old, Err("stale".into()))
+        );
+        assert!(matches!(view.sidebar.catalog[0].1, ObjectState::Loaded(_)));
+    });
+}
+
+#[gpui::test]
 fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut TestAppContext) {
     let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
     cx.run_until_parked();
