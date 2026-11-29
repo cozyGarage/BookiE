@@ -128,7 +128,7 @@ pub(super) fn install_window_lifecycle(
         // Browse + Structure tabs share the dirty-state guard:
         // either source of pending changes triggers the dialog.
         let tab_ids = window_tab_ids(w);
-        let has_pending = !change_trackers.pending_tabs_for(&tab_ids).is_empty()
+        let has_pending = change_trackers.any_pending_in(tab_ids.iter().copied())
             || !structure_trackers.pending_tabs_for(&tab_ids).is_empty();
         if !force_close_for_close.get() && has_pending {
             let _ = close_request_input_sender.send(AppMsg::PromptWindowClose);
