@@ -1,6 +1,6 @@
 # GPUI feature gaps vs linux-v0.2.12
 
-Contributor inventory of behaviour present in the in-tree `apps/linux/` surface or shared services that the GPUI preview does not yet expose. Live [known limitations](../../known-limitations.md) keep user-visible GPUI and shared limits; this page is the gap list only ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)).
+Contributor inventory of behaviour present in the in-tree `apps/linux/` surface or shared services that the GPUI preview does not yet expose. Live [known limitations](../../known-limitations.md) keep user-visible GPUI and shared limits; this page is the gap list only ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). Live [user guide](../../user-guide.md) stays GPUI-first; Latest chrome trimmed from that page is under [user-guide chrome](#linux-v0212-user-guide-chrome).
 
 What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). Module names are in `crates/app-services` unless a crate is named.
 
@@ -36,3 +36,15 @@ What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). M
 - Multi-cursor editing is unavailable in the GtkSourceView editor ([#2210](https://github.com/cozyGarage/BookiE/issues/2210)). The GPUI editor has it ([GPUI README](../../../apps/gpui/README.md)).
 - Edited connection settings apply only to the selected session ([#3093](https://github.com/cozyGarage/BookiE/issues/3093)). Opening a saved connection whose host, port, database, user, password, socket, encryption, SSH tunnel, authentication method, read-only mode, environment or timeout changed offers to keep the open session or reconnect it. Reconnecting cancels and waits for that connection's running queries, prompts to save or discard its pending row and structure edits, and asks before rolling back an open transaction. Only that connection's tabs and session are closed and restored; other open connections stay active. Name, colour, tags and favourite apply without reconnecting. If activation fails after the previous session closes, its saved workspace remains available to open again.
 - The streamed result page budget shared across pages, pins and exports is 256 MiB estimated row payload in the `linux-v0.2.12` app ([ADR 0011](../../decisions/0011-paged-query-results.md)). Widget allocations sit outside that estimate.
+
+## linux-v0.2.12 user-guide chrome
+
+Chrome described here was trimmed from the live [user guide](../../user-guide.md) so that page stays GPUI-first ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)).
+
+- **Several connections in one window:** open another saved connection while one is open; tabs join the same tab bar labelled with the connection name; the selected tab decides which connection the header and sidebar show; closing the window asks once about unsaved changes in every connection; **Disconnect** closes only the connection in front ([#3715](https://github.com/cozyGarage/BookiE/issues/3715)).
+- **CLI launch:** `bookie books.db` or `bookie postgres://user@host:5432/db` opens through the Latest `bookie` binary.
+- **Pager defaults:** browse page size 1 to 5,000 rows; Preferences sets the default for a new browse tab.
+- **Auto-refresh:** pager toggle refreshes the current page every 15 seconds.
+- **Editor chrome:** tab rename/tags and Open Quickly (`Ctrl+P`); **Split** editor; `Ctrl+Shift+[` / `]` code folding; `Ctrl+F2` line bookmarks and jump chords; `Ctrl+E` new SQL tab.
+- **Progressive streaming UI:** after a streamed PostgreSQL `SELECT` completes, **Continuous scrolling** loads spool pages into a single scrollable grid (two visible pages within the 64 MiB window and shared page budget); **Retry loading pages** returns to the page view on failure; **Find in all rows**, **Show matching rows**, **Show All Rows Equal/Not Equal to This Value** and **Export all rows** read the encrypted spool; **Compare…** in the editor toolbar compares two complete saved results from the connection (keyed or whole-row).
+- **Session mode:** **Session** binds the tab to a dedicated connection; temporary tables appear under **Temporary tables** for PostgreSQL, SQLite and MariaDB when metadata is exposed; **Commit & close session** / **Roll back & close session**; Results/Errors bottom switcher; docked history drawer (`Ctrl+H`); Ctrl+? shortcut window; Jump to Column / Find in Loaded Rows / Results focus chords (`Ctrl+Shift+J`, `Ctrl+Alt+F`, `Ctrl+Alt+G`, `Ctrl+Alt+E`); maximize-results chrome.
