@@ -528,7 +528,7 @@ class CiWorkflowTests(unittest.TestCase):
             direct_index = json.loads((root / "direct/index.json").read_text())
             self.assertEqual(direct_index["binaries"], {"bookie-app": "bin/bookie-app"})
 
-    def test_gpui_bundle_does_not_require_gtk_schemas(self):
+    def test_headless_bundles_do_not_require_gtk_schemas(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             executable = root / "gpui-test"
@@ -548,9 +548,19 @@ class CiWorkflowTests(unittest.TestCase):
 
             with patch.object(bundle_helper.subprocess, "check_output", side_effect=check_output), \
                     patch.object(bundle_helper.subprocess, "run") as run:
-                bundle_helper.create(root / "bundle", messages, "revision", "gpui")
+                for group in ("gpui", "driver-core", "keyring"):
+                    bundle_helper.create(root / group, messages, "revision", group)
             run.assert_not_called()
-            self.assertEqual(bundle_helper.verify(root / "bundle", "revision", "gpui")["build_group"], "gpui")
+            for group in ("gpui", "driver-core", "keyring"):
+                self.assertEqual(bundle_helper.verify(root / group, "revision", group)["build_group"], group)
+
+    def test_only_gtk_test_bundle_groups_require_schemas(self):
+        for group in ("gpui", "sandbox", "driver-core", "driver-analytics", "driver-extended", "drivers", "socket-ssh", "driver-tls", "keyring"):
+            with self.subTest(group=group):
+                self.assertFalse(bundle_helper.needs_gtk_schemas(group))
+        for group in ("default", "direct", "consumers", "unit", "workspace", "pg-release"):
+            with self.subTest(group=group):
+                self.assertTrue(bundle_helper.needs_gtk_schemas(group))
 
     def test_forgejo_driver_core_bundle_includes_pg_dump_targets(self):
         bundle_groups = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())["groups"]
