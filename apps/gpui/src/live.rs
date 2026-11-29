@@ -2095,7 +2095,7 @@ fn run_backup_on(
         .map_err(|error| backup_failure_text(&error))
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 fn backup_private_dir() -> std::io::Result<tempfile::TempDir> {
     use std::os::unix::fs::PermissionsExt;
     tempfile::Builder::new()
