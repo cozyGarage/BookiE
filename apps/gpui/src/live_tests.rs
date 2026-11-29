@@ -955,3 +955,14 @@ fn a_view_plan_keys_an_updatable_view_and_names_why_others_are_read_only() {
         assert_eq!(access.insert_refusal(), Some(refusal));
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn backup_private_directory_is_restricted_and_removed() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = super::backup_private_dir().unwrap();
+    let path = directory.path().to_owned();
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o700);
+    drop(directory);
+    assert!(!path.exists());
+}
