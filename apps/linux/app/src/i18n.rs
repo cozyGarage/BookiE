@@ -1,14 +1,6 @@
 use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setlocale, textdomain};
 
-pub(crate) use gettextrs::gettext;
-
-macro_rules! tr {
-    ($message:expr $(,)?) => {
-        $crate::i18n::gettext($message)
-    };
-}
-
-pub(crate) use tr;
+pub(crate) use bookie_app_services::tr;
 
 pub const DOMAIN: &str = "bookie";
 
@@ -26,6 +18,10 @@ pub fn init() {
     if let Err(e) = textdomain(DOMAIN) {
         tracing::debug!(error = %e, "textdomain failed");
     }
+    bookie_app_services::i18n::install(bookie_app_services::i18n::Translator {
+        singular: |source| gettextrs::gettext(source),
+        plural: |one, many, count| gettextrs::ngettext(one, many, count),
+    });
 }
 
 fn locale_dir() -> String {

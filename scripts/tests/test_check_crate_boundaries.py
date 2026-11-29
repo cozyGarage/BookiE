@@ -72,6 +72,16 @@ class CrateBoundaryTests(unittest.TestCase):
         metadata = graph(BASE, ["gtk4"], [("bookie-core", "gtk4", "dev")])
         self.assertTrue(checker.check(metadata))
 
+    def test_shared_services_cannot_reach_native_gettext(self):
+        metadata = graph(
+            BASE, ["helper", "gettext-sys"],
+            [("bookie-app-services", "helper", None), ("helper", "gettext-sys", "build")],
+        )
+        self.assertIn(
+            "bookie-app-services reaches native gettext package gettext-sys; GTK owns gettext",
+            checker.check(metadata),
+        )
+
     def test_headless_crates_refuse_gui_dependencies_of_every_kind(self):
         for source in ("bookie-core", "bookie-app-services", "bookie-driver-postgres"):
             for kind in (None, "build", "dev"):
