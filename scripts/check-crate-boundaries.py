@@ -105,6 +105,14 @@ def experiment_problems(experiments, gpui_app=None):
     return problems
 
 
+def gpui_lock_problems(lockfile):
+    packages = {package["name"] for package in tomllib.loads(lockfile.read_text())["package"]}
+    return [
+        f"GPUI lockfile includes GTK-owned package {package}"
+        for package in sorted(packages & (GUI | GTK_GETTEXT))
+    ]
+
+
 def unlisted_in_preflight(metadata, preflight):
     names = {package["id"]: package["name"] for package in metadata["packages"]}
     workspace = {names[member] for member in metadata["workspace_members"]}
@@ -139,7 +147,13 @@ def main():
     preflight = (Path(__file__).resolve().parent / "preflight.sh").read_text()
     root = Path(__file__).resolve().parents[1]
     experiments = root / "experiments"
-    problems = check(metadata) + unlisted_in_preflight(metadata, preflight) + experiment_problems(experiments, root / "apps" / "gpui")
+    gpui_app = root / "apps" / "gpui"
+    problems = (
+        check(metadata)
+        + unlisted_in_preflight(metadata, preflight)
+        + experiment_problems(experiments, gpui_app)
+        + gpui_lock_problems(gpui_app / "Cargo.lock")
+    )
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)
     if problems:

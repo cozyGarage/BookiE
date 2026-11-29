@@ -196,5 +196,18 @@ class ExperimentBoundaryTests(unittest.TestCase):
         self.assertEqual(len(checker.experiment_problems(empty.name, Path(root) / "demo")), 1)
 
 
+    def test_the_gpui_lockfile_rejects_transitive_gtk_and_gettext(self):
+        root = Path(self.manifest('bookie-app-services = { path = "x" }'))
+        lockfile = root / "demo" / "Cargo.lock"
+        lockfile.write_text('version = 4\n[[package]]\nname = "bookie-app-services"\n')
+        self.assertEqual(checker.gpui_lock_problems(lockfile), [])
+        with lockfile.open("a") as lock:
+            lock.write('[[package]]\nname = "gettext-sys"\n[[package]]\nname = "gtk4-sys"\n')
+        self.assertEqual(checker.gpui_lock_problems(lockfile), [
+            "GPUI lockfile includes GTK-owned package gettext-sys",
+            "GPUI lockfile includes GTK-owned package gtk4-sys",
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()
