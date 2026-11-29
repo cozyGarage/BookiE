@@ -1,6 +1,6 @@
 # 0039: GPUI source for the experimental frontends
 
-- **Status**: Accepted (2026-11-09)
+- **Status**: Superseded by 0061; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-05
 
 ## Context

@@ -1,6 +1,6 @@
 # 0047: Redis pub/sub is read as a bounded sample
 
-- **Status**: Accepted (2026-11-18)
+- **Status**: Superseded by 0064; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-10
 
 ## Context

@@ -1,6 +1,6 @@
 # UI design
 
-Building rules, surface placement, shared GPUI parts and the review checklist for widget changes. Visual language and token values: [DESIGN.md](../DESIGN.md) (sole visual authority). Decision: [ADR 0054](decisions/0054-one-visual-language.md).
+Building rules, surface placement, shared GPUI parts and the review checklist for widget changes. Visual language and token values: [DESIGN.md](../DESIGN.md) (sole visual authority). Decision: [ADR 0063](decisions/0063-gpui-design-system.md).
 
 Read [DESIGN.md](../DESIGN.md) before changing colour, density, chrome language or control scale. GPUI takes those tokens from its theme and follows `gpui-component`'s coding guides for the component adapters.
 
@@ -11,7 +11,7 @@ Read [DESIGN.md](../DESIGN.md) before changing colour, density, chrome language 
 3. **Spacing comes from the scale:** `ui::spacing` holds 2, 4, 8, 12, 16, 24 as named constants. A margin or spacing is written as a constant, never a number; a new size is a new constant with a reason in the pull request.
 4. **State is passed in.** No new `thread_local!` or static in UI code. A component takes the few inputs it needs, not the application object.
 5. **One owner per visible fact.** A fix to a message, a font or a zoom lands once, in the part that owns it.
-6. **Frontends render, services decide** ([ADR 0041](decisions/0041-frontends-render-services-decide.md)). GPUI shares vocabulary and rules through app-services, not widget code.
+6. **Frontends render, services decide** ([ADR 0061](decisions/0061-unified-workspace-and-gpui-architecture.md)). GPUI shares vocabulary and rules through app-services, not widget code.
 
 ## Where content goes (GPUI)
 

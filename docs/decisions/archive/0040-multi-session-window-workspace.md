@@ -1,17 +1,17 @@
 # 0040: Multi-session windows keep a headless workspace model
 
-- **Status**: Accepted (2026-11-08)
+- **Status**: Superseded by 0061; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-08
 
 ## Context
 
 BookiE is effectively one live connection per window. Opening a second saved connection means another window. Users who keep several databases open at once want their tabs side by side under one shell. Issue [#2499](https://github.com/cozyGarage/BookiE/issues/2499).
 
-[ADR 0018](0018-headless-app-services-crate.md) already places the tab model and workspace persistence in `bookie-app-services`. [ADR 0008](0008-connection-and-session-ownership.md) keeps saved UUID, live connection, editor session and selected namespace distinct. [ADR 0016](0016-governed-consumer-seam.md) requires every consumer handle to be a `PolicyGuard`. [ADR 0003](archive/0003-relm4-architecture.md) keeps Relm4 as the Linux UI architecture. UX chrome must not invent a second session model before those contracts are recorded.
+[ADR 0018](../0018-headless-app-services-crate.md) already places the tab model and workspace persistence in `bookie-app-services`. [ADR 0008](../0008-connection-and-session-ownership.md) keeps saved UUID, live connection, editor session and selected namespace distinct. [ADR 0016](../0016-governed-consumer-seam.md) requires every consumer handle to be a `PolicyGuard`. [ADR 0003](0003-relm4-architecture.md) keeps Relm4 as the Linux UI architecture. UX chrome must not invent a second session model before those contracts are recorded.
 
 ## Decision
 
-A window may hold several open connection sessions. The multi-session membership model is owned by the Latest-package app in `apps/linux/app` (`window_sessions`) after the GTK isolation work in [#4107](https://github.com/cozyGarage/BookiE/issues/4107). Relm4 and GTK remain the Linux shell for tab view, sidebar chrome, dialogs, toasts and bindings. GPUI multi-session remains [#3715](https://github.com/cozyGarage/BookiE/issues/3715).
+A window may hold several open connection sessions. The headless multi-session model lives in `bookie-app-services`. Relm4 and GTK remain the Linux shell only: tab view, sidebar chrome, dialogs, toasts and bindings.
 
 ### Ownership
 
@@ -34,12 +34,12 @@ A window may hold several open connection sessions. The multi-session membership
 
 ### Shell boundary
 
-- `apps/linux/app` owns: session membership, tab↔connection maps, front-session selection, close/save aggregation counters, the open-sessions restore shape, Relm4 components, `AdwTabView` page order, sidebar tree widgets, connect progress UI, and the Save Changes dialog. Widget state must not hold a second source of truth for which tab belongs to which connection.
-- Shared `bookie-app-services` no longer owns the multi-session maps; GPUI will take its own path under [#3715](https://github.com/cozyGarage/BookiE/issues/3715).
+- `bookie-app-services` owns: session membership, tab↔connection maps, front-session selection, close/save aggregation counters, and the open-sessions restore shape.
+- `apps/linux` owns: Relm4 components, `AdwTabView` page order, sidebar tree widgets, connect progress UI, and the Save Changes dialog. It does not hold a second source of truth for which tab belongs to which connection.
 
 ## Rationale
 
-The maps and restore shape stay display-free Rust under `apps/linux/app/src/services` so Latest-package tests can cover them without Relm4 widget state ([#4107](https://github.com/cozyGarage/BookiE/issues/4107)). Leaving Relm4 as chrome-only preserves [ADR 0003](archive/0003-relm4-architecture.md) for that shell and avoids encoding GTK widgets into the session contract. One guard per connection preserves the governed seam when several databases share a tab bar.
+Putting the maps and restore shape in app-services keeps multi-session behaviour testable without a display and keeps experimental or headless consumers on the same model ([ADR 0018](../0018-headless-app-services-crate.md)). Leaving Relm4 as shell-only preserves [ADR 0003](0003-relm4-architecture.md) and avoids encoding GTK widgets into the session contract. One guard per connection preserves the governed seam when several databases share a tab bar.
 
 ## Consequences
 
