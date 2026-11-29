@@ -289,6 +289,15 @@ fn attrs_for_hop(
     attrs
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn keychain_identity(attrs: &HashMap<&'static str, String>) -> Result<(String, String), StorageError> {
+    let schema = attrs
+        .get("xdg:schema")
+        .ok_or_else(|| StorageError::Schema("missing credential schema".into()))?;
+    let sorted: std::collections::BTreeMap<_, _> = attrs.iter().filter(|(name, _)| **name != "xdg:schema").collect();
+    Ok((schema.clone(), serde_json::to_string(&sorted)?))
+}
+
 #[cfg(test)]
 #[path = "secrets_tests.rs"]
 mod tests;

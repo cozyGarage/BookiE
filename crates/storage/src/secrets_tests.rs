@@ -31,6 +31,28 @@ use super::secret_service::{keyring_failure, legacy_attrs, map_err, names_missin
 use super::*;
 
 #[test]
+fn keychain_identities_distinguish_connection_hop_revision_kind_and_profile() {
+    let connection = Uuid::new_v4();
+    let hop = Uuid::new_v4();
+    let original = attrs_for_hop(connection, hop, 1, SshHopSecretKind::Password);
+    let identity = keychain_identity(&original).unwrap();
+    for different in [
+        attrs_for_hop(Uuid::new_v4(), hop, 1, SshHopSecretKind::Password),
+        attrs_for_hop(connection, Uuid::new_v4(), 1, SshHopSecretKind::Password),
+        attrs_for_hop(connection, hop, 2, SshHopSecretKind::Password),
+        attrs_for_hop(connection, hop, 1, SshHopSecretKind::Passphrase),
+    ] {
+        assert_ne!(identity, keychain_identity(&different).unwrap());
+    }
+    let mut other_profile = original.clone();
+    other_profile.insert("xdg:schema", "other profile".into());
+    assert_ne!(identity, keychain_identity(&other_profile).unwrap());
+    assert_eq!(identity, keychain_identity(&original.clone()).unwrap());
+    other_profile.remove("xdg:schema");
+    assert!(keychain_identity(&other_profile).is_err());
+}
+
+#[test]
 fn attrs_include_schema_connection_id_and_kind() {
     let id = Uuid::new_v4();
     let a = attrs_for(id, KIND_DB_PASSWORD);

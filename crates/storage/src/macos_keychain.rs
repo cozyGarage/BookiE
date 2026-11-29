@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use secrecy::{ExposeSecret, SecretString};
 use security_framework::passwords::{PasswordOptions, delete_generic_password, generic_password, set_generic_password};
@@ -6,18 +6,10 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::{
-    AuditSqlHashKey, KIND_AUDIT_SQL_HASH_KEY, attrs_for, audit_sql_hash_key_value, new_audit_sql_hash_key,
-    parse_audit_sql_hash_key, read_audit_sql_hash_key_file, write_audit_sql_hash_key_file,
+    AuditSqlHashKey, KIND_AUDIT_SQL_HASH_KEY, attrs_for, audit_sql_hash_key_value, keychain_identity,
+    new_audit_sql_hash_key, parse_audit_sql_hash_key, read_audit_sql_hash_key_file, write_audit_sql_hash_key_file,
 };
 use crate::{KeyringFailure, error::StorageError};
-
-fn identity(attrs: &HashMap<&'static str, String>) -> Result<(String, String), StorageError> {
-    let schema = attrs
-        .get("xdg:schema")
-        .ok_or_else(|| StorageError::Schema("missing credential schema".into()))?;
-    let sorted: BTreeMap<_, _> = attrs.iter().filter(|(name, _)| **name != "xdg:schema").collect();
-    Ok((schema.clone(), serde_json::to_string(&sorted)?))
-}
 
 fn keychain_error(error: security_framework::base::Error) -> StorageError {
     let failure = match error.code() {
@@ -38,7 +30,7 @@ pub(super) async fn store(
     value: &str,
     _label: &str,
 ) -> Result<(), StorageError> {
-    let (service, account) = identity(attrs)?;
+    let (service, account) = keychain_identity(attrs)?;
     let value = SecretString::new(value.to_owned().into());
     tokio::task::spawn_blocking(move || {
         set_generic_password(&service, &account, value.expose_secret().as_bytes()).map_err(keychain_error)
@@ -48,7 +40,7 @@ pub(super) async fn store(
 }
 
 pub(super) async fn load(attrs: &HashMap<&'static str, String>) -> Result<Option<SecretString>, StorageError> {
-    let (service, account) = identity(attrs)?;
+    let (service, account) = keychain_identity(attrs)?;
     tokio::task::spawn_blocking(move || {
         match generic_password(PasswordOptions::new_generic_password(&service, &account)) {
             Ok(value) => {
@@ -66,7 +58,7 @@ pub(super) async fn load(attrs: &HashMap<&'static str, String>) -> Result<Option
 }
 
 pub(super) async fn delete(attrs: &HashMap<&'static str, String>) -> Result<(), StorageError> {
-    let (service, account) = identity(attrs)?;
+    let (service, account) = keychain_identity(attrs)?;
     tokio::task::spawn_blocking(move || match delete_generic_password(&service, &account) {
         Ok(()) => Ok(()),
         Err(error) if error.code() == -25300 => Ok(()),
@@ -105,20 +97,6 @@ pub(super) async fn load_or_create_audit_sql_hash_key() -> Result<AuditSqlHashKe
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn identities_preserve_kind_hop_revision_and_schema() {
-        let connection = Uuid::new_v4();
-        let first =
-            super::super::attrs_for_hop(connection, Uuid::new_v4(), 1, super::super::SshHopSecretKind::Password);
-        let mut second = first.clone();
-        second.insert("credential-revision", "2".into());
-        assert_ne!(identity(&first).unwrap(), identity(&second).unwrap());
-        second = first.clone();
-        second.insert("xdg:schema", "other".into());
-        assert_ne!(identity(&first).unwrap(), identity(&second).unwrap());
-        assert_eq!(identity(&first).unwrap(), identity(&first.clone()).unwrap());
-    }
 
     #[test]
     fn errors_do_not_turn_locked_or_cancelled_keychains_into_missing_items() {
