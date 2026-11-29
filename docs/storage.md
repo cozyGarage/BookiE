@@ -1,6 +1,6 @@
 # Storage
 
-BookiE uses XDG files for local state, SQLite for query history, a JSONL audit journal, and Secret Service for credentials. Paths and schemas use `bookie` / `com.bookie.linux`; state from the former `tablepro` names is copied forward on first start. The code is split between `bookie-storage` and focused application services.
+BookiE uses XDG files for local state, SQLite for query history, a JSONL audit journal, and the desktop keyring for credentials. Paths and schemas use `bookie` / `com.bookie.linux`; state from the former `tablepro` names is copied forward on first start. The code is split between `bookie-storage` and focused application services. Credential contracts live in the [secret-storage](../specs/secret-storage/spec.md) capability spec: today that is Linux Secret Service through `oo7`; a macOS Keychain backend is not in tree yet. The GPUI app additionally stores fonts, theme and window geometry under `$XDG_CONFIG_HOME/bookie-gpui/` (ignores `BOOKIE_PROFILE`); those files are not a credential store.
 
 ## Legacy `tablepro` state
 
@@ -53,7 +53,7 @@ graph TD
 | Audit journal | Hash-chained JSONL | `$XDG_DATA_HOME/bookie/audit.jsonl` |
 | MCP token registry (token hashes, scope, connection allowlist and optional tool allowlist; no secrets) | JSON | `$XDG_CONFIG_HOME/bookie/mcp-tokens.json` |
 | Built-in SSH known hosts | OpenSSH `known_hosts` format | `$XDG_CONFIG_HOME/bookie/known_hosts` |
-| Database passwords, SSH passwords, SSH key passphrases | Secret Service through `oo7` | Desktop keyring |
+| Database passwords, SSH passwords, SSH key passphrases | Secret Service through `oo7` (Linux); see [secret-storage](../specs/secret-storage/spec.md) | Desktop keyring |
 | GUI-issued MCP token plaintext | Returned once; storage is attempted through Secret Service | Desktop keyring, when the save succeeds |
 | `bookie-agentd` MCP token plaintext | Printed once to stdout, or written to the explicitly selected token file with owner-only permissions | Issuance output; the token registry stores only its hash |
 
