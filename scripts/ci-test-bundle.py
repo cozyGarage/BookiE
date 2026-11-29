@@ -63,8 +63,9 @@ def create(bundle, messages, revision, group, archive=None, archive_only=False, 
     bundle.mkdir(parents=True)
     (bundle / 'tests').mkdir()
     (bundle / 'bin').mkdir()
-    (bundle / 'schemas').mkdir()
-    subprocess.run(['glib-compile-schemas', '--strict', '--targetdir', str(bundle / 'schemas'), str(ROOT / 'apps/linux/data')], check=True)
+    if group != 'gpui':
+        (bundle / 'schemas').mkdir()
+        subprocess.run(['glib-compile-schemas', '--strict', '--targetdir', str(bundle / 'schemas'), str(ROOT / 'apps/linux/data')], check=True)
     index = {'schema_version': 1, 'source_commit': revision, 'build_group': group,
              'build_image': os.environ.get('BOOKIE_BUILD_RUNTIME_ID') or os.environ.get('BOOKIE_BUILD_IMAGE', ''),
              'architecture': platform.machine(), 'rust_version': subprocess.check_output(['rustc', '--version'], text=True).strip(),

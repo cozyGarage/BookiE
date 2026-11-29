@@ -528,6 +528,30 @@ class CiWorkflowTests(unittest.TestCase):
             direct_index = json.loads((root / "direct/index.json").read_text())
             self.assertEqual(direct_index["binaries"], {"bookie-app": "bin/bookie-app"})
 
+    def test_gpui_bundle_does_not_require_gtk_schemas(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable = root / "gpui-test"
+            executable.write_bytes(b"test")
+            messages = root / "build.jsonl"
+            messages.write_text(json.dumps({
+                "reason": "compiler-artifact", "package_id": "gpui",
+                "target": {"kind": ["test"], "name": "ui"},
+                "profile": {"test": True}, "executable": str(executable),
+            }) + "\n")
+            packages = [{"id": "gpui", "name": "bookie-gpui", "manifest_path": str(ROOT / "apps/gpui/Cargo.toml")}]
+
+            def check_output(command, **kwargs):
+                if command[0] == "cargo":
+                    return json.dumps({"packages": packages}).encode()
+                return "rustc 1.98.0" if kwargs.get("text") else b"rustc 1.98.0"
+
+            with patch.object(bundle_helper.subprocess, "check_output", side_effect=check_output), \
+                    patch.object(bundle_helper.subprocess, "run") as run:
+                bundle_helper.create(root / "bundle", messages, "revision", "gpui")
+            run.assert_not_called()
+            self.assertEqual(bundle_helper.verify(root / "bundle", "revision", "gpui")["build_group"], "gpui")
+
     def test_forgejo_driver_core_bundle_includes_pg_dump_targets(self):
         bundle_groups = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())["groups"]
         self.assertTrue({"bookie-app-services", "bookie-dump"} <= set(bundle_groups["driver-core"]["test"]))
