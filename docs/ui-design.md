@@ -1,6 +1,6 @@
 # UI design
 
-Building rules, surface placement, shared GPUI parts and the review checklist for widget changes. Visual language and token values: [DESIGN.md](../DESIGN.md). Decision: [ADR 0054](decisions/0054-one-visual-language.md). GTK-only review items live in the [GTK archive checklist](archive/gtk/ui-review-checklist.md).
+Building rules, surface placement, shared GPUI parts and the review checklist for widget changes. Visual language and token values: [DESIGN.md](../DESIGN.md) (sole visual authority). Decision: [ADR 0054](decisions/0054-one-visual-language.md).
 
 Read [DESIGN.md](../DESIGN.md) before changing colour, density, chrome language or control scale. GPUI takes those tokens from its theme and follows `gpui-component`'s coding guides for the component adapters.
 

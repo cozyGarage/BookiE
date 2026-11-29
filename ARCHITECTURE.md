@@ -24,8 +24,8 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | UI-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on a GUI toolkit. |
-| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `flatpak/`, `packaging/`) while it remains in the workspace. |
-| `apps/gpui/` | The primary GPUI frontend and 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). A separate Cargo workspace with its own `Cargo.lock`, built through `scripts/gpui-cargo.sh`. Tagged releases add an unsupported Linux x86_64 preview tarball. |
+| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `flatpak/`, `packaging/`). |
+| `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Separate Cargo workspace and `Cargo.lock`; build through `scripts/gpui-cargo.sh`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
 | root | `Cargo.toml` workspace, toolchain and lint config, `meson.build`, this file, `AGENTS.md`, `README.md`. |
@@ -51,8 +51,8 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 
 | Mode | Process | Notes |
 |---|---|---|
-| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
-| Desktop (`bookie`) | `bookie` (`bookie-app`) | Binary from `apps/linux/` while that tree remains; published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) |
+| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases may include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
+| Desktop (`bookie`) | `bookie` (`bookie-app`) | Binary from `apps/linux/`; published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
 | Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Meson does not install it |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
@@ -217,7 +217,7 @@ flowchart TB
 | `bookie-avro-container` | Bounded Avro object container decoding for [ADR 0050](docs/decisions/0050-avro-container-decode.md). No crate depends on it yet. |
 | `bookie-driver-tls-tests` / `bookie-release-tests` | Test-only fixtures. |
 
-`crates/drivers/shared/` holds shared test helpers and is not a workspace member. Domain and driver crates never import a GUI toolkit or Relm4.
+`crates/drivers/shared/` holds shared test helpers and is not a workspace member. Domain and driver crates never import a GUI toolkit.
 
 ## Trait boundaries
 
@@ -318,7 +318,7 @@ bookie-core       ──► (no workspace crate)
 
 Rules that keep this sound:
 
-1. **Three production composition roots.** `app`, `agentd` and `apps/gpui` register drivers and assemble services. Domain crates do not construct desktop widgets or start Relm4. Test crates may assemble drivers to exercise their contracts against real engines.
+1. **Three production composition roots.** `app`, `agentd` and `apps/gpui` register drivers and assemble services. Domain crates do not construct desktop widgets. Test crates may assemble drivers to exercise their contracts against real engines.
 2. **One governance seam.** Every live database handle a consumer sees is a `PolicyGuard`. Token scopes and connection allowlists never replace it.
 3. **Static drivers.** Engines are linked at build time and registered in code. There is no plugin discovery ABI ([ADR 0001](docs/decisions/0001-no-plugin-system.md)).
 4. **Trust at the edges.** MCP input, saved connection files, imported files, environment variables and database metadata are untrusted input.
@@ -327,9 +327,9 @@ Rules that keep this sound:
 
 | You are changing | Put it here |
 |---|---|
-| New UI feature, design change or frontend architecture | `apps/gpui` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
-| Fix in the in-tree `bookie-app` package line | `apps/linux/app` (see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
-| Application state or service logic shared by consumers | `crates/app-services` (no GUI toolkit, GLib, Relm4 or GPUI dependency) |
+| New UI feature, design change or frontend architecture | `apps/gpui` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); look and language: [DESIGN.md](DESIGN.md)) |
+| Fix in the published Latest `bookie-app` package line | `apps/linux/app` |
+| Application state or service logic shared by consumers | `crates/app-services` (no GUI toolkit or GPUI dependency) |
 | Pure result logic (paging, find, filter, compare, spool) | `crates/results` |
 | Headless MCP process wiring | `crates/agentd` |
 | Local audit reconciliation command | `crates/audit` |
@@ -347,7 +347,7 @@ Helpers stay in the crate that owns the behaviour. Do not grow a cross-crate “
 
 ## Boundary checklist
 
-- Dependencies point toward `core`. No cycles. Drivers and domain crates never import a GUI toolkit or Relm4.
+- Dependencies point toward `core`. No cycles. Drivers and domain crates never import a GUI toolkit.
 - Consumers never hold a raw driver `Connection`; only a `PolicyGuard`.
 - Saved database and SSH secrets stay in Secret Service / `secrecy` until their driver or SSH boundary. MCP tokens follow their issuance path in [storage](docs/storage.md). Secrets never go in connection JSON, argv, traces or audit fields.
 - Dial target and TLS verify hostname are separate fields under SSH ([transport](#transport-and-service-identity)).
@@ -393,7 +393,7 @@ MCP may ask policy whether a statement needs write capability for a scope check;
 | Policy decision + audit terminal outcome | `bookie-policy` + audit journal |
 | MCP token hash, scopes, allowlist | `bookie-mcp` |
 | GPUI view state, staged edits and work generations | `GridView` in `apps/gpui/src/main.rs` |
-| linux-v0.2.12 widget / Relm4 state | `bookie-app` (see [GTK archive](docs/archive/gtk/async-ownership.md)) |
+| Latest-package widget state | `bookie-app` ([GTK archive](docs/archive/gtk/async-ownership.md)) |
 | Query result rows | `bookie-core::QueryRows` stores cells contiguously with row offsets |
 | Driver protocol connection | Inner `Connection` behind `PolicyGuard` |
 
@@ -441,7 +441,7 @@ Database work runs off the UI thread, and a late reply applies only while its ge
 
 In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches.
 
-GTK Relm4/GLib async diagrams and rules live in the [GTK archive](docs/archive/gtk/async-ownership.md).
+Latest-package Relm4/GLib diagrams: [GTK archive](docs/archive/gtk/async-ownership.md).
 
 ## Persistence
 
@@ -467,7 +467,7 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the Arch package and AppImage; the release workflow can also attach the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Artifact table and release process: [platforms](docs/platforms.md). Toolkit floor, OpenSSL sonames and AppImage host notes: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
+| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the Arch package and AppImage; tagged runs may also attach the unsupported GPUI Linux preview tarball. Artifact table and release process: [platforms](docs/platforms.md). Toolkit floor and AppImage host notes: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 
 ## How to read this architecture map
 
@@ -485,6 +485,6 @@ The workspace graph shows allowed dependency direction. The trait table identifi
 | Paged query results | [ADR 0011](docs/decisions/0011-paged-query-results.md) |
 | Adding a driver | [adding-drivers.md](docs/adding-drivers.md) |
 | Connections and TLS | [connections.md](docs/connections.md) |
-| GTK Relm4 state (archive) | [state-management.md](docs/archive/gtk/state-management.md) |
+| Latest-package Relm4 state (archive) | [state-management.md](docs/archive/gtk/state-management.md) |
 | Error handling | [error-handling.md](docs/error-handling.md) |
 | Code conventions | [code-conventions.md](docs/code-conventions.md) |

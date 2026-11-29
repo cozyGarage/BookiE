@@ -1,6 +1,6 @@
 # GTK Latest package packaging notes
 
-Archived from the live [platforms](../../platforms.md) guide ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). These notes apply to the published Latest line [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (Arch package and AppImage) and to building `apps/linux/` until code cutover. Live platforms keeps the artifact table, GPUI preview boundary, toolchain and release process.
+Archived from the live [platforms](../../platforms.md) guide ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). These notes apply to the published Latest line [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (Arch package and AppImage) and to building `apps/linux/`. Live platforms keeps the artifact table, GPUI preview boundary, toolchain and release process.
 
 ## Toolkit floor
 
@@ -49,6 +49,8 @@ Saved database passwords and SSH secrets use Secret Service on the session bus. 
 The recipe follows the tag and pins the commit the tag must resolve to; a moved tag fails the build. It checks GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 with `pkg-config` before compiling and stops with the version it found. Release tags are annotated but not yet GPG-signed, so the recipe cannot use `?signed` until the maintainer signs them. The recipe holds no secrets and downloads only the tag and the locked crates.
 
 It is not published until the maintainer pushes it to the AUR. The release workflow produces a copy pointed at each new tag, and the in-tree file is the source for that repository.
+
+After a `linux-vX.Y.Z` tag, the release workflow's `AUR recipe` job runs `scripts/update-aur-recipe.py` and uploads the `aur-recipe` artifact with `pkgver`, `pkgrel=1` and `_commit` (the tagged commit) set from the tag. To refresh the in-tree copy, run `python3 scripts/update-aur-recipe.py linux-vX.Y.Z` and open a pull request, or download the artifact. Then build it with `makepkg` and push the same file to the AUR repository. Nothing in CI pushes to the AUR and CI holds no AUR key.
 
 ## OpenSSL sonames
 

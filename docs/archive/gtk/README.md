@@ -13,5 +13,6 @@ GTK-specific pages live here only ([ADR 0060](../../decisions/0060-erase-gtk-fro
 | [manual-verification-editor.md](manual-verification-editor.md) | SQL editor and session checks |
 | [manual-verification-grid.md](manual-verification-grid.md) | Grid, filter and transfer checks |
 | [manual-verification-app.md](manual-verification-app.md) | Catalog, sidebar and shell checks |
-| [gpui-feature-gaps.md](gpui-feature-gaps.md) | Contributor inventory of GPUI gaps vs the linux-v0.2.12 tree |
 | [platforms-packaging.md](platforms-packaging.md) | Toolkit floor, AppImage host notes, AUR recipe and OpenSSL sonames for the Latest package line |
+
+GPUI gap inventory (not GTK prose): [archive/design/gpui-feature-gaps.md](../design/gpui-feature-gaps.md).

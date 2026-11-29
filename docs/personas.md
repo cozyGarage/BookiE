@@ -46,7 +46,7 @@ flowchart TD
   - Side-by-side SQL query editor with code folding and autocompletion.
 
 ### 4. Linux Package Maintainer
-- **Environment**: Arch PKGBUILD, AppImage staging and Meson builds. Debian tooling remains an internal staging/validation input; Debian and Flatpak packages are historical delivery paths (ADRs 0031 and 0032).
+- **Environment**: Arch PKGBUILD, AppImage staging and Meson builds. Debian tooling remains an internal AppImage staging input ([ADR 0031](decisions/archive/0031-stop-publishing-the-debian-package.md), [ADR 0032](decisions/archive/0032-stop-publishing-the-flatpak.md)).
 - **Workflow**: Builds reproducible binaries from source tags, packages application metadata, icons, and shell completions.
 - **Critical Requirements**:
   - Adherence to XDG Base Directory specification (`$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`).
