@@ -386,7 +386,7 @@ pub enum AppMsg {
     StructureDataLoaded {
         tab_id: Uuid,
         columns: Vec<ColumnInfo>,
-        metadata: bookie_app_services::structure_metadata::StructureMetadata,
+        metadata: crate::services::structure_metadata::StructureMetadata,
     },
     StructureLoadFailed {
         tab_id: Uuid,

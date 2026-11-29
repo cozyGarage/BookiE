@@ -38,6 +38,7 @@ pub mod recent_tabs;
 pub mod sidebar_tree;
 pub mod single_instance;
 pub mod stream_page_validation;
+pub mod structure_metadata;
 pub mod structure_tracker;
 pub mod ui_stall;
 pub mod update_check;

@@ -877,7 +877,7 @@ impl App {
         &self,
         tab_id: Uuid,
         columns: Vec<ColumnInfo>,
-        metadata: bookie_app_services::structure_metadata::StructureMetadata,
+        metadata: crate::services::structure_metadata::StructureMetadata,
     ) {
         if let Some(controller) = self
             .workspace_tabs
@@ -909,7 +909,7 @@ impl App {
                     };
                     let control = crate::services::operation_control::bounded_with(timeout_secs, token);
                     let Ok(collations) =
-                        bookie_app_services::structure_metadata::load_collations(conn.as_ref(), &control).await
+                        crate::services::structure_metadata::load_collations(conn.as_ref(), &control).await
                     else {
                         return;
                     };
@@ -1213,7 +1213,7 @@ async fn execute_fetch_structure_data(
         fail(format!("{e}"));
         return;
     }
-    let metadata = match bookie_app_services::structure_metadata::load_structure_metadata(
+    let metadata = match crate::services::structure_metadata::load_structure_metadata(
         conn,
         schema.as_deref(),
         &table,

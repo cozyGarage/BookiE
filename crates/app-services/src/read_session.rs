@@ -414,22 +414,10 @@ impl ReadSession {
     ) -> Result<TableStructure, DriverFailurePresentation> {
         let guard = self.guard()?;
         let schema = table.schema.as_deref();
-        let indexes = if capabilities.supports_index_metadata {
-            guard
-                .fetch_indexes_controlled(schema, &table.name, control)
+        let (indexes, foreign_keys) =
+            crate::structure_metadata::load_table_constraints(&guard, schema, &table.name, capabilities, control)
                 .await
-                .map_err(|error| classify(&error))?
-        } else {
-            Vec::new()
-        };
-        let foreign_keys = if capabilities.supports_foreign_key_metadata {
-            guard
-                .fetch_foreign_keys_controlled(schema, &table.name, control)
-                .await
-                .map_err(|error| classify(&error))?
-        } else {
-            Vec::new()
-        };
+                .map_err(|error| classify(&error))?;
         let referenced_by = if capabilities.supports_foreign_key_metadata {
             guard
                 .fetch_inbound_foreign_keys_controlled(schema, &table.name, control)

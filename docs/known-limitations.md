@@ -99,7 +99,7 @@ What GPUI has is described in the [GPUI README](../apps/gpui/README.md). Module 
 | Searchable foreign-key value picker | `browse_query::foreign_key_candidates_query` | Yes | [#4070](https://github.com/cozyGarage/BookiE/issues/4070) |
 | Other value views: Unix time, UUID styles, JSON in text (GPUI has binary hex, UTF-8 and Base64) | GTK only (`services/display_as.rs`) | Yes | |
 | Image preview in the value viewer | GTK only (`services/image_preview.rs`) | Yes | |
-| Collation choices in the structure editor | `structure_metadata::load_collations` | Yes | |
+| Collation choices in the structure editor | GTK only (`services/structure_metadata.rs`) | Yes | |
 | Set a sequence's next value | `sequence_value::set_sequence_value` | Yes | |
 | Session temporary tables in the sidebar | `interactive_session` (`list_temporary_tables_controlled`) | Yes | [#3783](https://github.com/cozyGarage/BookiE/issues/3783) |
 | Function and procedure definitions | `bookie-core` `Connection::routine_definition` (used by MCP) | No | [#4072](https://github.com/cozyGarage/BookiE/issues/4072) |
