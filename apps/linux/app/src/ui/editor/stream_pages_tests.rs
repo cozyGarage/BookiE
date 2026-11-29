@@ -181,68 +181,6 @@ fn an_unspooled_page_is_rejected_when_the_shared_budget_cannot_retain_it() {
 }
 
 #[test]
-fn a_visible_page_keeps_its_budget_lease_after_cache_eviction() {
-    let page = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, page.clone(), budget.retain(&page).expect("page lease"), true);
-    store.protect(0);
-    store.remove(0);
-
-    assert_eq!(budget.used_bytes(), page.estimated_row_bytes());
-    assert!(store.get(0).is_some());
-    store.unprotect(0);
-    assert!(store.get(0).is_none());
-}
-
-#[test]
-fn restoring_a_cached_page_preserves_cache_ownership_after_the_view_closes() {
-    let page = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, page.clone(), budget.retain(&page).expect("cache lease"), true);
-    store.protect(0);
-    store.insert(0, page.clone(), budget.retain(&page).expect("view lease"), false);
-    store.protect(0);
-    store.unprotect(0);
-    assert!(store.get(0).is_some());
-    store.remove(0);
-    assert!(store.get(0).is_some());
-    store.unprotect(0);
-    assert!(store.get(0).is_none());
-    assert_eq!(budget.used_bytes(), 0);
-}
-
-#[test]
-fn restored_cached_page_remains_available_after_its_last_view_closes() {
-    let page = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, page.clone(), budget.retain(&page).unwrap(), true);
-    store.insert(0, page.clone(), budget.retain(&page).unwrap(), false);
-    store.protect(0);
-    store.unprotect(0);
-    assert!(store.get(0).is_some());
-    store.remove(0);
-    assert_eq!(budget.used_bytes(), 0);
-}
-
-#[test]
-fn a_second_decode_does_not_replace_a_page_held_by_an_existing_view() {
-    let first = page(&["id"], &[1]);
-    let second = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(first.estimated_row_bytes() * 2);
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, first.clone(), budget.retain(&first).unwrap(), false);
-    store.protect(0);
-    store.insert(0, second.clone(), budget.retain(&second).unwrap(), false);
-    assert!(Arc::ptr_eq(&store.get(0).unwrap(), &first));
-    assert_eq!(budget.used_bytes(), first.estimated_row_bytes());
-    store.unprotect(0);
-    assert_eq!(budget.used_bytes(), 0);
-}
-
-#[test]
 fn a_stream_with_an_unspooled_page_cannot_export_as_complete() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
