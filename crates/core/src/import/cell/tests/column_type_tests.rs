@@ -72,6 +72,66 @@ fn only_integer_type_names_read_as_integer_columns() {
     }
 }
 
+#[test]
+fn mysql_boolean_spellings_round_trip_through_tinyint_one_without_losing_integer_values() {
+    let boolean_alias = column("active", "tinyint(1)");
+    for (text, expected) in [("true", 1), ("TRUE", 1), ("false", 0), ("FALSE", 0)] {
+        assert_eq!(
+            import_one(boolean_alias.clone(), text, "mysql"),
+            Ok(Value::Int(expected)),
+            "MySQL BOOLEAN export spelling {text:?} should import as its TINYINT(1) value"
+        );
+    }
+    assert_eq!(
+        import_one(column("active", "TINYINT(1)"), "true", "mysql"),
+        Ok(Value::Int(1)),
+        "catalog type matching is case-insensitive"
+    );
+    assert_eq!(
+        import_one(column("active", "TINYINT(1) UNSIGNED"), "true", "mysql"),
+        Ok(Value::Int(1)),
+        "catalog modifiers are case-insensitive"
+    );
+
+    for (text, expected) in [("2", 2), ("-1", -1)] {
+        assert_eq!(
+            import_one(boolean_alias.clone(), text, "mysql"),
+            Ok(Value::Int(expected)),
+            "numeric TINYINT(1) values must remain integers"
+        );
+    }
+
+    assert_eq!(
+        import_one(column("value", "tinyint(2)"), "true", "mysql"),
+        Err(CellError::NotAnInteger),
+        "the fallback should not accept boolean spellings for wider TINYINT columns"
+    );
+}
+
+#[test]
+fn xlsx_boolean_cells_round_trip_through_mysql_tinyint_one() {
+    use crate::import::text_rows::WorkbookValue;
+
+    let mut rows = crate::import::TextRows::default();
+    rows.push_workbook_row([
+        ("true", Some(WorkbookValue::Bool(true))),
+        ("false", Some(WorkbookValue::Bool(false))),
+    ])
+    .expect("small workbook row fits");
+    let row = rows.get(0).expect("one workbook row");
+    let values = row_to_values_for_driver(
+        &row,
+        &[Some(0), Some(1)],
+        &[column("active", "tinyint(1)"), column("inactive", "tinyint(1)")],
+        &CsvImportOptions::default(),
+        2,
+        "mysql",
+    )
+    .expect("workbook booleans should import into MySQL BOOLEAN aliases");
+
+    assert_eq!(values, vec![Value::Int(1), Value::Int(0)]);
+}
+
 fn import_one(column: ColumnInfo, text: &str, driver: &str) -> Result<Value, CellError> {
     row_to_values_for_driver(
         &[text.to_owned()],
