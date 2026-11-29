@@ -95,7 +95,10 @@ fn retained_snapshot_keeps_page_budget_until_its_last_owner_closes() {
 
     drop(cache);
     assert_eq!(budget.used_bytes(), bytes);
-    assert_eq!(snapshot.resident_pages.get(0).unwrap().rows[0][0], Value::Int(1));
+    assert_eq!(
+        snapshot.resident_pages.get_with_lease(0).unwrap().0.rows[0][0],
+        Value::Int(1)
+    );
     drop(snapshot);
     assert_eq!(budget.used_bytes(), bytes);
     drop(second_owner);

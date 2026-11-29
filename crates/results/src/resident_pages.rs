@@ -96,14 +96,6 @@ impl ResidentPageStore {
         }
     }
 
-    pub fn get(&self, index: u64) -> Option<Arc<QueryResult>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&index)
-            .map(|page| page.result.clone())
-    }
-
     pub fn get_with_lease(&self, index: u64) -> Option<(Arc<QueryResult>, crate::stream_page_budget::StreamPageLease)> {
         self.0
             .lock()
@@ -160,9 +152,9 @@ mod tests {
         store.remove(0);
 
         assert_eq!(budget.used_bytes(), page.estimated_row_bytes());
-        assert!(store.get(0).is_some());
+        assert!(store.get_with_lease(0).is_some());
         store.unprotect(0);
-        assert!(store.get(0).is_none());
+        assert!(store.get_with_lease(0).is_none());
     }
 
     #[test]
@@ -175,11 +167,11 @@ mod tests {
         store.insert(0, page.clone(), budget.retain(&page).expect("view lease"), false);
         store.protect(0);
         store.unprotect(0);
-        assert!(store.get(0).is_some());
+        assert!(store.get_with_lease(0).is_some());
         store.remove(0);
-        assert!(store.get(0).is_some());
+        assert!(store.get_with_lease(0).is_some());
         store.unprotect(0);
-        assert!(store.get(0).is_none());
+        assert!(store.get_with_lease(0).is_none());
         assert_eq!(budget.used_bytes(), 0);
     }
 
@@ -192,7 +184,7 @@ mod tests {
         store.insert(0, page.clone(), budget.retain(&page).unwrap(), false);
         store.protect(0);
         store.unprotect(0);
-        assert!(store.get(0).is_some());
+        assert!(store.get_with_lease(0).is_some());
         store.remove(0);
         assert_eq!(budget.used_bytes(), 0);
     }
@@ -206,7 +198,7 @@ mod tests {
         store.insert(0, first.clone(), budget.retain(&first).unwrap(), false);
         store.protect(0);
         store.insert(0, second.clone(), budget.retain(&second).unwrap(), false);
-        assert!(Arc::ptr_eq(&store.get(0).unwrap(), &first));
+        assert!(Arc::ptr_eq(&store.get_with_lease(0).unwrap().0, &first));
         assert_eq!(budget.used_bytes(), first.estimated_row_bytes());
         store.unprotect(0);
         assert_eq!(budget.used_bytes(), 0);
