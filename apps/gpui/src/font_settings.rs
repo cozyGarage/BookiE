@@ -64,7 +64,7 @@ pub fn to_json(settings: &FontSettings) -> String {
 }
 
 pub fn path() -> Option<PathBuf> {
-    bookie_storage::gpui_config_path("settings.json").ok()
+    bookie_app_services::gpui_config_path("settings.json").ok()
 }
 
 pub fn load() -> FontSettings {

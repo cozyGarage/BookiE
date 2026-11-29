@@ -1442,7 +1442,6 @@ dependencies = [
  "bookie-core",
  "bookie-driver-registry",
  "bookie-results",
- "bookie-storage",
  "chrono",
  "gpui-component",
  "gpui-kit",

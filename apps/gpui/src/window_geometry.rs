@@ -25,7 +25,7 @@ impl WindowGeometry {
     }
 
     pub fn path() -> Option<std::path::PathBuf> {
-        bookie_storage::gpui_config_path("window.json").ok()
+        bookie_app_services::gpui_config_path("window.json").ok()
     }
 
     pub fn load() -> Option<Self> {
