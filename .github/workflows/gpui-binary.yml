@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/gpui-binary.yml"
       - "scripts/install-gpui-ci-deps.sh"
+      - "scripts/stage-gpui-linux.sh"
       - "scripts/update-third-party-notices.py"
   workflow_dispatch:
     inputs:
@@ -61,23 +62,7 @@ jobs:
         run: |
           sha="$(git rev-parse --short=9 HEAD)"
           name="bookie-gpui-linux-x86_64-${sha}"
-          mkdir -p "dist/${name}"
-          install -m 0755 "${CARGO_TARGET_DIR}/release/"{bookie-gpui,bookie-askpass,bookie-agentd,bookie-audit} "dist/${name}/"
-          install -m 0644 LICENSE.md "dist/${name}/LICENSE.md"
-          install -m 0644 "${CARGO_TARGET_DIR}/THIRD_PARTY_NOTICES.md" "dist/${name}/THIRD_PARTY_NOTICES.md"
-          install -Dm644 apps/gpui/assets/icons/LICENSE "dist/${name}/licenses/icons/LICENSE"
-          install -Dm644 docs/adopted-code-attribution.md "dist/${name}/licenses/adopted-code-attribution.md"
-          install -d "dist/${name}/licenses/themes"
-          install -m 0644 apps/gpui/themes/*-LICENSE.txt "dist/${name}/licenses/themes/"
-          for binary in bookie-gpui bookie-askpass bookie-agentd bookie-audit; do
-            printf '%s\n' "$binary"
-            ldd "dist/${name}/$binary"
-          done > "dist/${name}/RUNTIME_DEPENDENCIES.txt"
-          if grep -Fq 'not found' "dist/${name}/RUNTIME_DEPENDENCIES.txt"; then
-            cat "dist/${name}/RUNTIME_DEPENDENCIES.txt" >&2
-            exit 1
-          fi
-          printf '%s\n' "$(git rev-parse HEAD)" > "dist/${name}/SOURCE_COMMIT"
+          bash scripts/stage-gpui-linux.sh "$CARGO_TARGET_DIR" "dist/$name"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           echo "name=${name}" >> "$GITHUB_OUTPUT"

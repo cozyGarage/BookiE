@@ -151,14 +151,22 @@ def section(text, version):
     return body + "\n"
 
 
+def release_tag(version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise SystemExit("a release version must have the form X.Y.Z")
+    prefix = "linux-v" if tuple(map(int, version.split("."))) < (0, 3, 0) else "v"
+    return f"{prefix}{version}"
+
+
 def cut(text, version, date):
     if re.search(rf"(?m)^## \[{re.escape(version)}\]", text):
         raise SystemExit(f"CHANGELOG.md already has a section for {version}")
     if UNRELEASED not in text:
         raise SystemExit("CHANGELOG.md has no Unreleased section")
     text = text.replace(UNRELEASED, f"{UNRELEASED}\n\n## [{version}] - {date}", 1)
-    text = re.sub(r"(?m)^\[Unreleased\]: .*$", f"[Unreleased]: {REPO}/compare/linux-v{version}...main", text)
-    version_link = f"[{version}]: {REPO}/releases/tag/linux-v{version}"
+    tag = release_tag(version)
+    text = re.sub(r"(?m)^\[Unreleased\]: .*$", f"[Unreleased]: {REPO}/compare/{tag}...main", text)
+    version_link = f"[{version}]: {REPO}/releases/tag/{tag}"
     version_link_pattern = rf"(?m)^\[{re.escape(version)}\]: .*$"
     if re.search(version_link_pattern, text):
         return re.sub(version_link_pattern, version_link, text)
@@ -170,6 +178,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     notes = commands.add_parser("notes", help="print the body of one version's section")
     notes.add_argument("version")
+    tag = commands.add_parser("tag", help="print the release tag for this version")
+    tag.add_argument("version")
     cutting = commands.add_parser("cut", help="move Unreleased entries under a new version heading")
     cutting.add_argument("version")
     cutting.add_argument("date")
@@ -186,6 +196,9 @@ def main():
     assembling.add_argument("--until", default="HEAD")
     assembling.add_argument("--allow-missing", action="store_true", help="skip commits without a Release-Note line")
     args = parser.parse_args()
+    if args.command == "tag":
+        print(release_tag(args.version))
+        return
     if args.command == "check":
         body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text()
         _, errors = parse_notes(body)
