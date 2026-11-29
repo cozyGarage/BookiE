@@ -31,30 +31,6 @@ impl ReleaseVersion {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WhatsNewDecision {
-    Show,
-    SkipAndRemember,
-    SkipKeepStored,
-}
-
-pub fn should_show_whats_new(stored: Option<&str>, running: &str) -> WhatsNewDecision {
-    let Some(running_version) = ReleaseVersion::parse(running) else {
-        return WhatsNewDecision::SkipKeepStored;
-    };
-    let Some(stored_raw) = stored.map(str::trim).filter(|value| !value.is_empty()) else {
-        return WhatsNewDecision::Show;
-    };
-    let Some(stored_version) = ReleaseVersion::parse(stored_raw) else {
-        return WhatsNewDecision::Show;
-    };
-    if running_version.is_newer_than(stored_version) {
-        WhatsNewDecision::Show
-    } else {
-        WhatsNewDecision::SkipAndRemember
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LatestRelease {
     pub version: ReleaseVersion,
@@ -167,21 +143,6 @@ mod tests {
         assert!(newer.is_newer_than(older));
         assert!(!older.is_newer_than(newer));
         assert!(!newer.is_newer_than(newer));
-    }
-
-    #[test]
-    fn first_launch_and_upgrades_show_whats_new_once() {
-        assert_eq!(should_show_whats_new(None, "0.2.7"), WhatsNewDecision::Show);
-        assert_eq!(should_show_whats_new(Some(""), "0.2.7"), WhatsNewDecision::Show);
-        assert_eq!(should_show_whats_new(Some("0.2.6"), "0.2.7"), WhatsNewDecision::Show);
-        assert_eq!(
-            should_show_whats_new(Some("0.2.7"), "0.2.7"),
-            WhatsNewDecision::SkipAndRemember
-        );
-        assert_eq!(
-            should_show_whats_new(Some("0.2.8"), "0.2.7"),
-            WhatsNewDecision::SkipAndRemember
-        );
     }
 
     #[test]

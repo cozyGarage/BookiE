@@ -1,4 +1,4 @@
-use bookie_app_services::release_updates::{self, LatestRelease, UpdateCheckOutcome, WhatsNewDecision};
+use bookie_app_services::release_updates::{self, LatestRelease, UpdateCheckOutcome};
 use gtk4::prelude::*;
 use relm4::ComponentSender;
 use relm4::adw;
@@ -8,6 +8,7 @@ use super::{App, AppMsg, UpdateCheckSource};
 use crate::services::{launch_version, update_check};
 
 mod metainfo;
+use metainfo::WhatsNewDecision;
 
 const METAINFO: &str = include_str!("../../../../flatpak/com.bookie.linux.metainfo.xml");
 
@@ -20,7 +21,7 @@ pub(super) fn running_release_notes() -> Option<(String, String)> {
 pub(super) fn maybe_show_whats_new(app: &App, sender: ComponentSender<App>) {
     let running = crate::config::VERSION;
     let stored = launch_version::last_launched_version();
-    match release_updates::should_show_whats_new(stored.as_deref(), running) {
+    match metainfo::should_show_whats_new(stored.as_deref(), running) {
         WhatsNewDecision::Show => present_whats_new(app, running, sender),
         WhatsNewDecision::SkipAndRemember => {
             let _ = launch_version::store_last_launched_version(running);

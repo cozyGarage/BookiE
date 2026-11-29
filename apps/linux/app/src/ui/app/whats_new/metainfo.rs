@@ -80,6 +80,30 @@ fn normalize_release_notes(notes: String) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WhatsNewDecision {
+    Show,
+    SkipAndRemember,
+    SkipKeepStored,
+}
+
+pub(super) fn should_show_whats_new(stored: Option<&str>, running: &str) -> WhatsNewDecision {
+    let Some(running_version) = ReleaseVersion::parse(running) else {
+        return WhatsNewDecision::SkipKeepStored;
+    };
+    let Some(stored_raw) = stored.map(str::trim).filter(|value| !value.is_empty()) else {
+        return WhatsNewDecision::Show;
+    };
+    let Some(stored_version) = ReleaseVersion::parse(stored_raw) else {
+        return WhatsNewDecision::Show;
+    };
+    if running_version.is_newer_than(stored_version) {
+        WhatsNewDecision::Show
+    } else {
+        WhatsNewDecision::SkipAndRemember
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,6 +133,20 @@ mod tests {
         assert_eq!(
             metainfo_release_notes_text(xml, "0.2.7").as_deref(),
             Some("A & B\n• First\n• Second docs\nDone")
+        );
+    }
+    #[test]
+    fn first_launch_and_upgrades_show_whats_new_once() {
+        assert_eq!(should_show_whats_new(None, "0.2.7"), WhatsNewDecision::Show);
+        assert_eq!(should_show_whats_new(Some(""), "0.2.7"), WhatsNewDecision::Show);
+        assert_eq!(should_show_whats_new(Some("0.2.6"), "0.2.7"), WhatsNewDecision::Show);
+        assert_eq!(
+            should_show_whats_new(Some("0.2.7"), "0.2.7"),
+            WhatsNewDecision::SkipAndRemember
+        );
+        assert_eq!(
+            should_show_whats_new(Some("0.2.8"), "0.2.7"),
+            WhatsNewDecision::SkipAndRemember
         );
     }
 }
