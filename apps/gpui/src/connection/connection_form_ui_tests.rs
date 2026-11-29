@@ -3,6 +3,53 @@ use gpui::TestAppContext;
 use crate::ui_tests::open;
 
 #[gpui::test]
+fn a_database_file_is_created_without_replacing_existing_files_or_closed_forms(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("new.sqlite ");
+    let (generation, driver) = view.update(cx, |view, cx| {
+        view.open_connection_dialog(cx);
+        view.connection_form.driver = view
+            .connection_form
+            .drivers
+            .iter()
+            .position(|choice| choice.id == "sqlite")
+            .unwrap();
+        view.begin_database_file_picker().expect("file picker is available")
+    });
+    view.update(cx, |view, cx| {
+        view.create_selected_database_file(generation, driver, Some(path.clone()), cx)
+    });
+    cx.run_until_parked();
+    assert!(path.is_file());
+    view.read_with(cx, |view, cx| {
+        let saved =
+            bookie_app_services::connection_save::saved_from_draft(&view.connection_form.draft(cx), uuid::Uuid::nil());
+        assert_eq!(saved.database, path.to_str().unwrap());
+    });
+
+    std::fs::write(&path, b"existing").unwrap();
+    view.update(cx, |view, cx| {
+        let (generation, driver) = view.begin_database_file_picker().unwrap();
+        view.create_selected_database_file(generation, driver, Some(path.clone()), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(std::fs::read(&path).unwrap(), b"existing");
+    view.read_with(cx, |view, _| {
+        assert!(view.connection_form.status.contains("already exists"))
+    });
+
+    let abandoned = directory.path().join("abandoned.sqlite");
+    view.update(cx, |view, cx| {
+        let (generation, driver) = view.begin_database_file_picker().unwrap();
+        view.close_connection_dialog(cx);
+        view.create_selected_database_file(generation, driver, Some(abandoned.clone()), cx);
+    });
+    cx.run_until_parked();
+    assert!(!abandoned.exists());
+}
+
+#[gpui::test]
 fn the_connection_form_sets_and_clears_color_with_swatches(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| view.open_connection_dialog(cx));
