@@ -57,7 +57,7 @@ pub(super) fn writer_for(export: &ResultExport<'_>, row_count: usize) -> Result<
             Some(target) => Box::new(SqlWriter::new(target)?),
             None => return Err(ExportError::MissingSqlTarget),
         },
-        ResultFormat::Xlsx => Box::new(XlsxWriter::new(row_count)?),
+        ResultFormat::Xlsx => Box::new(XlsxWriter::new(row_count, export.csv.preserve_sqlite_result_types)?),
     })
 }
 

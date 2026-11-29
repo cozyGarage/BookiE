@@ -286,7 +286,9 @@ fn native_value(value: &DataRef<'_>) -> Option<WorkbookValue> {
         DataRef::Int(number) => Some(WorkbookValue::Int(*number)),
         DataRef::Float(number) => Some(WorkbookValue::FloatBits(number.to_bits())),
         DataRef::Bool(flag) => Some(WorkbookValue::Bool(*flag)),
-        DataRef::DateTime(stamp) if stamp.is_datetime() => stamp.as_datetime().map(WorkbookValue::DateTime),
+        DataRef::DateTime(stamp) if stamp.is_datetime() && stamp.as_f64() >= 1.0 => {
+            stamp.as_datetime().map(WorkbookValue::DateTime)
+        }
         _ => None,
     }
 }
@@ -301,6 +303,11 @@ fn cell_text<'a>(value: &'a DataRef<'_>) -> Cow<'a, str> {
         DataRef::String(text) => Cow::Borrowed(text),
         DataRef::SharedString(text) => Cow::Borrowed(text),
         DataRef::DateTimeIso(text) | DataRef::DurationIso(text) => Cow::Borrowed(text),
+        DataRef::DateTime(stamp) if stamp.is_datetime() && (0.0..1.0).contains(&stamp.as_f64()) => Cow::Owned(
+            stamp
+                .as_datetime()
+                .map_or_else(|| stamp.as_f64().to_string(), |moment| moment.time().to_string()),
+        ),
         DataRef::DateTime(stamp) => Cow::Owned(stamp.as_datetime().map_or_else(
             || stamp.as_f64().to_string(),
             |moment| {
@@ -373,6 +380,21 @@ mod tests {
         let preview = read_xlsx(&bytes, 2).unwrap();
         assert_eq!(preview.rows.as_test_rows(), [["7", "a,b"], ["", ""]]);
         assert!(preview.truncated);
+    }
+
+    #[test]
+    fn time_only_cells_do_not_gain_the_excel_epoch_date() {
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.write_string(0, 0, "value").unwrap();
+        let time = rust_xlsxwriter::ExcelDateTime::from_hms(13, 45, 30).unwrap();
+        sheet
+            .write_with_format(1, 0, &time, &rust_xlsxwriter::Format::new().set_num_format("hh:mm:ss"))
+            .unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+
+        assert_eq!(xlsx_to_csv(&bytes).unwrap(), b"value\n13:45:30\n");
+        assert_eq!(read_xlsx(&bytes, 1).unwrap().rows.as_test_rows(), [["13:45:30"]]);
     }
 
     #[test]

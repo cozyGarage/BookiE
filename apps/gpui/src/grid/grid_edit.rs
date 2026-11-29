@@ -178,7 +178,7 @@ impl GridView {
         }
         let cell = self.cell_at(row, column);
         let allowed = if self.live.is_some() {
-            !matches!(cell, Cell::Undecodable(_))
+            !matches!(cell, Cell::Undecodable(_) | Cell::TextBytes(_))
         } else {
             is_editable(column, &cell)
         };

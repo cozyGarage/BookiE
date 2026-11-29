@@ -29,6 +29,7 @@ impl Carrier {
             Value::Float(_) => Carrier::Float,
             Value::Text(_) => Carrier::Text,
             Value::Bytes(_) => Carrier::Bytes,
+            Value::TextBytes(_) => Carrier::Bytes,
             Value::Date(_) => Carrier::Date,
             Value::Time(_) => Carrier::Time,
             Value::DateTime(_) => Carrier::DateTime,
@@ -145,6 +146,7 @@ fn exact_text(value: &Value) -> Option<String> {
 fn bytes_hex(value: &Value) -> Option<String> {
     match value {
         Value::Bytes(bytes) => Some(hex::encode(bytes)),
+        Value::TextBytes(bytes) => Some(hex::encode(bytes)),
         _ => None,
     }
 }

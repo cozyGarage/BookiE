@@ -52,6 +52,7 @@ pub(crate) fn value_to_text(value: &Value) -> Option<String> {
         Value::Float(value) => Some(value.to_string()),
         Value::Text(value) => Some(value.clone()),
         Value::Bytes(value) => Some(format!("\\x{}", hex_encode(value))),
+        Value::TextBytes(value) => Some(format!("\\x{}", hex_encode(value))),
         Value::Date(value) => Some(value.to_string()),
         Value::Time(value) => Some(value.to_string()),
         Value::DateTime(value) => Some(value.to_string()),

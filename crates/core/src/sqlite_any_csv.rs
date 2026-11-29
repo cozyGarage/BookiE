@@ -15,12 +15,17 @@ pub(crate) fn is_unknown_type(data_type: &str) -> bool {
     data_type.trim().is_empty() || data_type.trim().eq_ignore_ascii_case("null")
 }
 
+pub(crate) fn should_preserve_type(data_type: &str) -> bool {
+    is_any_type(data_type) || is_unknown_type(data_type) || crate::sqlite_declared_type_has_numeric_affinity(data_type)
+}
+
 pub(crate) fn encode(value: &Value) -> Option<String> {
     let (kind, text) = match value {
         Value::Int(value) => ("integer", value.to_string()),
         Value::Float(value) => ("real", value.to_string()),
         Value::Text(value) => ("text", value.clone()),
         Value::Bytes(value) => ("blob", value.iter().map(|byte| format!("{byte:02x}")).collect()),
+        Value::TextBytes(value) => ("text-bytes", value.iter().map(|byte| format!("{byte:02x}")).collect()),
         _ => return None,
     };
     Some(format!("{PREFIX}{kind}:{text}"))
@@ -46,6 +51,7 @@ pub(crate) fn decode(text: &str) -> Result<Option<Value>, DecodeError> {
             .map_err(|_| DecodeError::Malformed),
         "text" => Ok(Some(Value::Text(value.to_owned()))),
         "blob" => decode_hex(value).map(|bytes| Some(Value::Bytes(bytes))),
+        "text-bytes" => decode_hex(value).map(|bytes| Some(Value::TextBytes(bytes))),
         _ => Err(DecodeError::Malformed),
     }
 }
@@ -76,6 +82,7 @@ mod tests {
             Value::Text(String::new()),
             Value::Bytes(vec![0, 255, 128]),
             Value::Bytes(vec![]),
+            Value::TextBytes(vec![0, 255, 128]),
         ];
         for value in &values {
             let encoded = encode(value).unwrap();

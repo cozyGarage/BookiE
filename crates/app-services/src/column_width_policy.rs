@@ -42,6 +42,7 @@ pub fn width_kind_for_value(value: &Value) -> WidthKind {
         Value::Null
         | Value::Text(_)
         | Value::Bytes(_)
+        | Value::TextBytes(_)
         | Value::Uuid(_)
         | Value::Json(_)
         | Value::JsonText(_)

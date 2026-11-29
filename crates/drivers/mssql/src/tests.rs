@@ -45,10 +45,9 @@ fn terminal_session_kill_is_disconnected_but_sql_errors_are_preserved() {
 
 #[test]
 fn undecodable_cell_cannot_be_bound_as_null() {
-    assert!(matches!(
-        boxed_params(&[Value::Undecodable("geometry".into())]),
-        Err(DriverError::Unsupported(_))
-    ));
+    for value in [Value::Undecodable("geometry".into()), Value::TextBytes(vec![0xff])] {
+        assert!(matches!(boxed_params(&[value]), Err(DriverError::Unsupported(_))));
+    }
 }
 
 #[test]

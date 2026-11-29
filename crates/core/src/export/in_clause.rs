@@ -81,7 +81,12 @@ fn binary_literal(driver_id: &str, value: &Value) -> Option<String> {
 }
 
 fn in_clause_literal(driver_id: &str, value: &Value) -> Option<String> {
-    if !supports_sql_literals(driver_id) || matches!(value, Value::Null | Value::Bytes(_) | Value::Undecodable(_)) {
+    if !supports_sql_literals(driver_id)
+        || matches!(
+            value,
+            Value::Null | Value::Bytes(_) | Value::TextBytes(_) | Value::Undecodable(_)
+        )
+    {
         return None;
     }
     if matches!(value, Value::Float(number) if !number.is_finite()) {

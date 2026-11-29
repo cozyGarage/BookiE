@@ -66,6 +66,7 @@ fn selection_and_copy_keep_every_core_value_variant(cx: &mut TestAppContext) {
         Value::Float(0.1 + 0.2),
         Value::Text("text α".into()),
         Value::Bytes(vec![0, 255]),
+        Value::TextBytes(vec![0xff]),
         Value::Date(NaiveDate::from_ymd_opt(9999, 12, 31).expect("date")),
         Value::Time(NaiveTime::from_hms_micro_opt(23, 59, 59, 123456).expect("time")),
         Value::DateTime(
@@ -96,11 +97,8 @@ fn selection_and_copy_keep_every_core_value_variant(cx: &mut TestAppContext) {
     });
 
     let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
-    let expected = bookie_app_services::result_copy::tsv(
-        &bookie_gpui::core_bridge::column_infos_for(&columns),
-        &[values],
-        false,
-    );
+    let expected =
+        bookie_app_services::result_copy::tsv(&bookie_gpui::core_bridge::column_infos_for(&columns), &[values], false);
     assert_eq!(copied.as_deref(), Some(expected.as_str()));
 }
 

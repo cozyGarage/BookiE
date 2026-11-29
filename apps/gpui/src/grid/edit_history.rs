@@ -15,7 +15,7 @@ const SMALL_CELL_BYTES: usize = 64;
 fn cell_weight(cell: &Cell) -> usize {
     match cell {
         Cell::Text(text) | Cell::JsonText(text) => text.len(),
-        Cell::Bytes(bytes) => bytes.len(),
+        Cell::Bytes(bytes) | Cell::TextBytes(bytes) => bytes.len(),
         Cell::Json(value) => value.to_string().len(),
         _ => SMALL_CELL_BYTES,
     }

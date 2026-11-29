@@ -57,6 +57,7 @@ fn encode(hasher: &mut Sha256, value: &Value) {
         Value::Json(value) => sized(hasher, 12, value.to_string().as_bytes()),
         Value::JsonText(value) => sized(hasher, 13, value.as_bytes()),
         Value::Undecodable(value) => sized(hasher, 14, value.as_bytes()),
+        Value::TextBytes(value) => sized(hasher, 15, value),
     }
 }
 

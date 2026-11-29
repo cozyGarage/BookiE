@@ -50,6 +50,7 @@ pub struct DriverValueInputCapabilities {
     pub extended_calendar_dates: bool,
     pub timestamp_with_timezone: bool,
     pub temporal_fraction_precision: bool,
+    pub preserve_temporal_text: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

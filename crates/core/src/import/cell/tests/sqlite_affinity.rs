@@ -93,3 +93,52 @@ fn sqlite_csv_tagged_values_follow_any_unknown_and_blob_column_contracts() {
         Err(CellError::NotBytes)
     );
 }
+
+#[test]
+fn sqlite_csv_tags_restore_numeric_affinity_runtime_types_or_refuse_coercion() {
+    let options = CsvImportOptions::default();
+    let tagged = |value: Value| crate::sqlite_any_csv::encode(&value).unwrap();
+    let numeric = column("value", "NUMERIC");
+
+    for (value, expected) in [
+        (Value::Int(7), Value::Int(7)),
+        (Value::Float(1.5), Value::Float(1.5)),
+        (Value::Text("label".into()), Value::Text("label".into())),
+        (Value::Bytes(vec![0, 255]), Value::Bytes(vec![0, 255])),
+    ] {
+        assert_eq!(value_for(&tagged(value), &numeric, &options, "sqlite"), Ok(expected));
+    }
+    assert_eq!(
+        value_for(&tagged(Value::Text("007".into())), &numeric, &options, "sqlite"),
+        Err(CellError::SqliteAffinityChangesText)
+    );
+}
+
+#[test]
+fn sqlite_temporal_csv_import_preserves_original_text() {
+    let options = CsvImportOptions::default();
+    for (data_type, text) in [
+        ("DATE", "2024-2-29"),
+        ("TIME", "00:00:00.5"),
+        ("DATETIME", "2024-02-29 13:45"),
+    ] {
+        assert_eq!(
+            value_for(text, &column("value", data_type), &options, "sqlite"),
+            Ok(Value::Text(text.into()))
+        );
+    }
+}
+
+#[test]
+fn sqlite_csv_import_refuses_invalid_utf8_text_before_binding() {
+    let options = CsvImportOptions::default();
+    let tagged = tagged_text_bytes();
+    assert_eq!(
+        value_for(&tagged, &column("value", "TEXT"), &options, "sqlite"),
+        Err(CellError::SqliteTextBytesUnsupported)
+    );
+}
+
+fn tagged_text_bytes() -> String {
+    crate::sqlite_any_csv::encode(&Value::TextBytes(vec![0xff])).unwrap()
+}

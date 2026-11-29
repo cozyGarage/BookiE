@@ -167,6 +167,16 @@ pub fn parse_input_for_driver_with_style(
     }
 }
 
+pub(crate) fn preserves_temporal_text(col: Option<&ColumnInfo>, hooks: &ParseHooks) -> bool {
+    hooks.capabilities.preserve_temporal_text
+        && col.is_some_and(|column| {
+            matches!(
+                classify_type(&column.data_type.to_ascii_lowercase()),
+                TypeKind::Date | TypeKind::Time | TypeKind::DateTime
+            )
+        })
+}
+
 pub(crate) fn parse_bit_string(text: &str) -> Result<Value, ValueInputError> {
     if !text.is_empty() && text.bytes().all(|byte| matches!(byte, b'0' | b'1')) {
         Ok(Value::Text(text.to_owned()))
@@ -275,6 +285,7 @@ fn unchanged_empty_value(col: Option<&ColumnInfo>, current_value: Option<&Value>
             Some(Value::Text(String::new()))
         }
         Value::Bytes(bytes) if bytes.is_empty() => Some(Value::Bytes(Vec::new())),
+        Value::TextBytes(bytes) if bytes.is_empty() => Some(Value::TextBytes(Vec::new())),
         _ => None,
     }
 }
@@ -323,6 +334,9 @@ pub fn parse_input_for_grid_cell_with_style(
             Some(Value::Text(_)) => return Ok(Value::Text(text.to_owned())),
             _ => {}
         }
+    }
+    if !text.is_empty() && preserves_temporal_text(col, hooks) {
+        return Ok(Value::Text(text.to_owned()));
     }
     parse_input_for_driver_with_style(text, col, hooks)
 }

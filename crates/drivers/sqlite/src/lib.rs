@@ -38,6 +38,7 @@ impl DatabaseDriver for SqliteDriver {
         DriverValueInputCapabilities {
             numeric_affinity_input: true,
             heterogeneous_cell_values: true,
+            preserve_temporal_text: true,
             ..DriverValueInputCapabilities::default()
         }
     }

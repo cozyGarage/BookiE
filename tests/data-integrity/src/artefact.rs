@@ -43,7 +43,7 @@ pub fn sqlite_any_payload(text: &str) -> Option<String> {
     let tagged = text.strip_prefix("bookie:sqlite-any:v1:")?;
     let (kind, payload) = tagged.split_once(':')?;
     Some(match kind {
-        "blob" => format!("\\x{payload}"),
+        "blob" | "text-bytes" => format!("\\x{payload}"),
         _ => payload.to_string(),
     })
 }

@@ -196,11 +196,16 @@ fn temporal_values_search_as_the_grid_displays_them() {
 
 #[test]
 fn readable_bytes_search_as_text_and_as_hex() {
-    let row = [Value::Bytes(b"hello".to_vec()), Value::Bytes(vec![0xde, 0xad])];
+    let row = [
+        Value::Bytes(b"hello".to_vec()),
+        Value::Bytes(vec![0xde, 0xad]),
+        Value::TextBytes(vec![0x61, 0xff]),
+    ];
     assert!(matches(contains("HELLO", ColumnScope::Column(0)), &row));
     assert!(matches(contains("68656c6c6f", ColumnScope::Column(0)), &row));
     assert!(matches(contains("dead", ColumnScope::Column(1)), &row));
     assert!(!matches(contains("hello", ColumnScope::Column(1)), &row));
+    assert!(matches(contains("61ff", ColumnScope::Column(2)), &row));
 }
 
 #[test]

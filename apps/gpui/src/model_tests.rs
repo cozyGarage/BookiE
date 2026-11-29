@@ -1,5 +1,6 @@
 use super::model::*;
-use super::source::{ResultSource, Synthetic};
+use super::source::{ResultSource, Synthetic, filter_buffered_rows};
+use bookie_core::{QueryResult, QueryRows};
 use tokio_util::sync::CancellationToken;
 
 #[test]
@@ -109,7 +110,11 @@ fn filtering_keeps_the_exact_typed_integer_text() {
 
 #[test]
 fn filtering_typed_values_matches_their_displayed_text() {
-    let source = Synthetic::new(30);
+    let source = QueryResult {
+        columns: crate::core_bridge::column_infos(),
+        rows: QueryRows::from_rows((0..30).map(row_at).collect()),
+        truncated: false,
+    };
     let cases = [
         ("0.30000000000000004", 0),
         (r"\xdeadbeef", 1),
@@ -123,14 +128,15 @@ fn filtering_typed_values_matches_their_displayed_text() {
         (r#"{"a":[1,{"b":null}]}"#, 8),
         (r#"{"raw":  1,   "keep" : 2}"#, 9),
         ("<undecodable numeric(40,20)>", 10),
+        (r"\xff61", 11),
     ];
     for (text, expected_modulo) in cases {
         let predicate = parse_predicate(&format!("typed = {text}"), &synthetic_columns()).unwrap();
         let expected = (0..30)
-            .filter(|index| index % 12 == expected_modulo)
+            .filter(|index| index % TYPED_KINDS as u32 == expected_modulo)
             .collect::<Vec<_>>();
         assert_eq!(
-            source.filter(&predicate, &CancellationToken::new()),
+            filter_buffered_rows(&source, &predicate, &CancellationToken::new()),
             Ok(expected),
             "{text}"
         );
@@ -138,8 +144,10 @@ fn filtering_typed_values_matches_their_displayed_text() {
 
     let not_equals = parse_predicate("typed != 2026-11-04", &synthetic_columns()).unwrap();
     assert_eq!(
-        source.filter(&not_equals, &CancellationToken::new()).unwrap(),
-        (0..30).filter(|index| ![2, 14, 26].contains(index)).collect::<Vec<_>>()
+        filter_buffered_rows(&source, &not_equals, &CancellationToken::new()).unwrap(),
+        (0..30)
+            .filter(|index| index % TYPED_KINDS as u32 != 2)
+            .collect::<Vec<_>>()
     );
 }
 
@@ -192,9 +200,11 @@ fn whole_row_compare_counts_added_and_removed_pairs() {
 fn keyed_compare_pairs_before_and_after_for_changed_rows() {
     let diff = Synthetic::new(1_000).compare(true, &CancellationToken::new()).unwrap();
     assert!(diff.summary.keyed);
-    assert_eq!(diff.summary.changed, 10);
+    assert_eq!(diff.summary.changed, 9);
     assert_eq!(diff.summary.added, 0);
     assert_eq!(diff.summary.removed, 10);
+    let unknown_rows = (0..1_000).filter(|index| index % TYPED_KINDS as u32 == 10).count();
+    assert_eq!(diff.summary.unknown, unknown_rows as u64 * 2);
     let changes: Vec<&str> = diff.rows.iter().map(|row| row.change).collect();
     let before = changes.iter().position(|change| *change == "Before").unwrap();
     assert_eq!(changes[before + 1], "After");
@@ -272,6 +282,7 @@ fn the_typed_column_cycles_through_the_same_kinds() {
             "json",
             "json_text",
             "undecodable",
+            "text_bytes",
             "null"
         ]
     );
@@ -296,6 +307,7 @@ fn every_kind_displays_the_same_exact_text() {
             r#"{"a":[1,{"b":null}]}"#,
             "{\"raw\":  1,   \"keep\" : 2}",
             "<undecodable numeric(40,20)>",
+            "\\xff61",
             "NULL"
         ]
     );

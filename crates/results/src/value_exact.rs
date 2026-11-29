@@ -8,6 +8,7 @@ pub fn exact_equal(left: &Value, right: &Value) -> bool {
         (Value::Float(a), Value::Float(b)) => a.to_bits() == b.to_bits(),
         (Value::Text(a), Value::Text(b)) | (Value::JsonText(a), Value::JsonText(b)) => a == b,
         (Value::Bytes(a), Value::Bytes(b)) => a == b,
+        (Value::TextBytes(a), Value::TextBytes(b)) => a == b,
         (Value::Date(a), Value::Date(b)) => a == b,
         (Value::Time(a), Value::Time(b)) => a == b,
         (Value::DateTime(a), Value::DateTime(b)) => a == b,

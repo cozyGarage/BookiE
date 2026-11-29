@@ -117,6 +117,10 @@ pub fn render_sql_literal(driver_id: &str, value: &Value) -> Result<String, Lite
         Value::Decimal(value) => value.to_string(),
         Value::Text(text) => string_literal(driver_id, text),
         Value::Bytes(bytes) => binary_literal(driver_id, bytes)?,
+        Value::TextBytes(bytes) if driver_id == "sqlite" => {
+            format!("CAST(X'{}' AS TEXT)", crate::export::hex_encode(bytes))
+        }
+        Value::TextBytes(_) => return Err(LiteralError::Unsupported),
         Value::Date(date) => string_literal(driver_id, &date.format("%Y-%m-%d").to_string()),
         Value::Time(time) => string_literal(driver_id, &time_text(*time)),
         Value::DateTime(stamp) if driver_id == "clickhouse" => {

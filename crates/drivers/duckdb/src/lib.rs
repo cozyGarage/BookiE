@@ -1010,6 +1010,11 @@ fn values_to_duck_params(params: &[Value]) -> Result<Vec<duckdb::types::Value>, 
                 Value::Text(s) => duckdb::types::Value::Text(s.clone()),
                 Value::JsonText(s) => duckdb::types::Value::Text(s.clone()),
                 Value::Bytes(b) => duckdb::types::Value::Blob(b.clone()),
+                Value::TextBytes(_) => {
+                    return Err(DriverError::Unsupported(
+                        "invalid UTF-8 SQLite TEXT cannot be bound as a DuckDB parameter".into(),
+                    ));
+                }
                 Value::Date(d) => temporal::date_param(*d),
                 Value::Time(t) => temporal::time_param(*t),
                 Value::DateTime(dt) => temporal::timestamp_param(*dt),

@@ -643,7 +643,7 @@ async fn a_time_text_read_and_written_back_keeps_its_stored_spelling() {
     assert_eq!(
         values,
         vec![
-            time("00:00:00.5"),
+            Value::Text("00:00:00.5".into()),
             time("13:45:30"),
             time("23:59:59.999999"),
             Value::Text("00:00:00.500".into()),

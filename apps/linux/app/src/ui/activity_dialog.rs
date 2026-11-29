@@ -392,7 +392,7 @@ fn value_to_string(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::Float(f) => f.to_string(),
         Value::Text(s) => s.replace(['\t', '\n'], " "),
-        Value::Bytes(b) => format!("<{} bytes>", b.len()),
+        Value::Bytes(b) | Value::TextBytes(b) => format!("<{} bytes>", b.len()),
         Value::Date(d) => d.to_string(),
         Value::Time(t) => t.to_string(),
         Value::DateTime(dt) => dt.to_string(),

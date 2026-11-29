@@ -135,7 +135,9 @@ pub fn cell_filter_rule(column: &str, value: &Value, exclude: bool) -> Option<Fi
             Value::DateTime(dt) => dt.format("%Y-%m-%d %H:%M:%S%.f").to_string(),
             Value::TimestampTz(ts) => ts.to_rfc3339(),
             Value::Uuid(u) => u.to_string(),
-            Value::Json(_) | Value::JsonText(_) | Value::Bytes(_) | Value::Undecodable(_) => return None,
+            Value::Json(_) | Value::JsonText(_) | Value::Bytes(_) | Value::TextBytes(_) | Value::Undecodable(_) => {
+                return None;
+            }
         }
     };
     Some(FilterRule {

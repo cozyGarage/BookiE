@@ -10,7 +10,7 @@ pub fn cell_preview(cell: &Cell) -> String {
         Cell::JsonText(text) => json_text_preview(text),
         Cell::Json(value) => json_preview(value),
         Cell::Undecodable(value) => format!("<undecodable {}>", text_preview(value)),
-        Cell::Bytes(bytes) if bytes.len() > 16 => {
+        Cell::Bytes(bytes) | Cell::TextBytes(bytes) if bytes.len() > 16 => {
             let sample = Cell::Bytes(bytes[..16].to_vec()).display();
             format!("{sample}… ({} bytes total)", bytes.len())
         }

@@ -384,6 +384,7 @@ fn value_to_json(v: &bookie_core::Value) -> JsonValue {
         bookie_core::Value::Float(value) => tagged_value("float64", json!(value.to_string())),
         bookie_core::Value::Text(value) => tagged_value("text", json!(value)),
         bookie_core::Value::Bytes(value) => tagged_value("bytes_hex", json!(hex::encode(value))),
+        bookie_core::Value::TextBytes(value) => tagged_value("sqlite_text_bytes_hex", json!(hex::encode(value))),
         bookie_core::Value::Date(value) => tagged_value("date", json!(value.to_string())),
         bookie_core::Value::Time(value) => tagged_value("time", json!(value.to_string())),
         bookie_core::Value::DateTime(value) => tagged_value("datetime", json!(value.to_string())),
@@ -549,6 +550,10 @@ mod tests {
         assert_eq!(
             value_to_json(&bookie_core::Value::Bytes(blob.clone())),
             json!({"$type": "bytes_hex", "value": hex::encode(&blob)})
+        );
+        assert_eq!(
+            value_to_json(&bookie_core::Value::TextBytes(vec![0xff])),
+            json!({"$type": "sqlite_text_bytes_hex", "value": "ff"})
         );
         assert_eq!(
             value_to_json(&bookie_core::Value::Bool(false)),

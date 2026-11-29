@@ -20,7 +20,7 @@ pub(super) fn body(value: &Value) -> String {
     let text = match value {
         Value::Text(text) | Value::JsonText(text) => return capped(text),
         Value::Null => readonly_null_sentinel(),
-        Value::Bytes(bytes) => match std::str::from_utf8(bytes) {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => match std::str::from_utf8(bytes) {
             Ok(text) if !text.contains('\0') => return capped(text),
             _ => return hex_dump(bytes),
         },
@@ -155,8 +155,9 @@ fn wrap_mode(text: &str) -> gtk::WrapMode {
 }
 
 fn image_preview_picture(value: &Value, closed: &Rc<Cell<bool>>) -> Option<gtk::Picture> {
-    let Value::Bytes(bytes) = value else {
-        return None;
+    let bytes = match value {
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => bytes,
+        _ => return None,
     };
     previewable_image(bytes)?;
     let picture = gtk::Picture::builder()

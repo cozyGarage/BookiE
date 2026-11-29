@@ -41,6 +41,10 @@ pub enum CellError {
     AmbiguousSqliteAnyNullOrEmpty,
     #[error("invalid tagged SQLite ANY CSV value")]
     InvalidSqliteAnyCsvValue,
+    #[error("invalid UTF-8 SQLite TEXT cannot be imported as a parameter")]
+    SqliteTextBytesUnsupported,
+    #[error("SQLite numeric affinity would change text into another storage class")]
+    SqliteAffinityChangesText,
     #[error("an undecodable export marker cannot be imported as a value")]
     UndecodableMarker,
     #[error("ClickHouse Date requires a date between 1970-01-01 and 2149-06-06")]
@@ -420,7 +424,6 @@ fn value_for(text: &str, column: &ColumnInfo, options: &CsvImportOptions, driver
     let kind = crate::import::text_kind::column_kind_for(column, driver_id);
     if driver_id == "sqlite" {
         let is_any = crate::sqlite_any_csv::is_any_type(&column.data_type);
-        let is_unknown = crate::sqlite_any_csv::is_unknown_type(&column.data_type);
         if text == options.null_marker {
             return if is_any && options.null_marker.is_empty() {
                 Err(CellError::AmbiguousSqliteAnyNullOrEmpty)
@@ -429,7 +432,14 @@ fn value_for(text: &str, column: &ColumnInfo, options: &CsvImportOptions, driver
             };
         }
         return match crate::sqlite_any_csv::decode(text) {
-            Ok(Some(value)) if is_any || is_unknown => Ok(value),
+            Ok(Some(Value::TextBytes(_))) => Err(CellError::SqliteTextBytesUnsupported),
+            Ok(Some(Value::Text(value)))
+                if crate::sqlite_declared_type_has_numeric_affinity(&column.data_type)
+                    && (crate::sqlite_affinity_decimal(&value).is_some() || crate::is_numeric_input(&value)) =>
+            {
+                Err(CellError::SqliteAffinityChangesText)
+            }
+            Ok(Some(value)) if crate::sqlite_any_csv::should_preserve_type(&column.data_type) => Ok(value),
             Ok(Some(Value::Int(value))) => parse_non_null_cell(&value.to_string(), column, kind, driver_id),
             Ok(Some(Value::Float(value))) => parse_non_null_cell(&value.to_string(), column, kind, driver_id),
             Ok(Some(Value::Text(value))) => parse_non_null_cell(&value, column, kind, driver_id),
@@ -468,6 +478,14 @@ fn value_for(text: &str, column: &ColumnInfo, options: &CsvImportOptions, driver
 }
 
 fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver_id: &str) -> Result<Value, CellError> {
+    if driver_id == "sqlite" && matches!(kind, ColumnKind::Date | ColumnKind::Time | ColumnKind::DateTime) {
+        if crate::sqlite_declared_type_has_numeric_affinity(&column.data_type)
+            && (crate::sqlite_affinity_decimal(text).is_some() || crate::is_numeric_input(text))
+        {
+            return Err(CellError::SqliteAffinityChangesText);
+        }
+        return Ok(Value::Text(text.to_owned()));
+    }
     if driver_id == "mysql"
         && kind == ColumnKind::Int
         && let Some(value) = mysql_tinyint_one_boolean_as_integer(text, &column.data_type)

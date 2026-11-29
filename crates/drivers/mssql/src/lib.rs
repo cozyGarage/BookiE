@@ -1103,6 +1103,11 @@ fn boxed_params(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>, DriverError> {
                 Value::Text(s) => Box::new(s.clone()),
                 Value::JsonText(s) => Box::new(s.clone()),
                 Value::Bytes(b) => Box::new(b.clone()),
+                Value::TextBytes(_) => {
+                    return Err(DriverError::Unsupported(
+                        "invalid UTF-8 SQLite TEXT cannot be bound as a SQL Server parameter".into(),
+                    ));
+                }
                 Value::Date(d) => Box::new(*d),
                 Value::Time(t) => Box::new(*t),
                 Value::DateTime(dt) => Box::new(*dt),

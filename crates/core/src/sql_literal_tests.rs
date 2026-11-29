@@ -690,3 +690,12 @@ fn a_sqlite_text_literal_with_a_nul_byte_is_a_hex_cast() {
     );
     assert_eq!(render_sql_literal("sqlite", &Value::Text("ab".into())).unwrap(), "'ab'");
 }
+
+#[test]
+fn invalid_utf8_sqlite_text_literals_keep_the_text_storage_class() {
+    assert_eq!(
+        render_sql_literal("sqlite", &Value::TextBytes(vec![0xff, 0x00])).unwrap(),
+        "CAST(X'ff00' AS TEXT)"
+    );
+    assert!(render_sql_literal("postgres", &Value::TextBytes(vec![0xff])).is_err());
+}

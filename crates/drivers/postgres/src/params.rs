@@ -622,6 +622,11 @@ pub(super) fn bind_pg_params<'q>(
             (Value::Text(value), _) => query.bind(value.clone()),
             (Value::JsonText(value), _) => query.bind(PgJsonText(value)),
             (Value::Bytes(value), _) => query.bind(value.clone()),
+            (Value::TextBytes(_), _) => {
+                return Err(DriverError::Unsupported(
+                    "invalid UTF-8 SQLite TEXT cannot be bound as a PostgreSQL parameter".into(),
+                ));
+            }
             (Value::Date(value), _) => query.bind(*value),
             (Value::Time(value), _) => query.bind(*value),
             (Value::DateTime(value), _) => query.bind(*value),
@@ -658,6 +663,7 @@ pub(super) fn pg_parameter_type_infos(params: &[Value]) -> Vec<PgTypeInfo> {
             Value::Uuid(_) => <uuid::Uuid as Type<Postgres>>::type_info(),
             Value::Json(_) => <sqlx::types::Json<serde_json::Value> as Type<Postgres>>::type_info(),
             Value::Undecodable(_) => PgTypeInfo::with_name("TEXT"),
+            Value::TextBytes(_) => PgTypeInfo::with_name("TEXT"),
         })
         .collect()
 }

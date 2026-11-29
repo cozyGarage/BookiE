@@ -2,11 +2,12 @@ use super::*;
 
 #[test]
 fn undecodable_cell_cannot_be_bound_as_null() {
-    let params = [Value::Undecodable("GEOMETRY".into())];
-    assert!(matches!(
-        bind_mysql_params(sqlx::query(sqlx::AssertSqlSafe("SELECT ?")), &params),
-        Err(DriverError::Unsupported(_))
-    ));
+    for value in [Value::Undecodable("GEOMETRY".into()), Value::TextBytes(vec![0xff])] {
+        assert!(matches!(
+            bind_mysql_params(sqlx::query(sqlx::AssertSqlSafe("SELECT ?")), &[value]),
+            Err(DriverError::Unsupported(_))
+        ));
+    }
 }
 
 #[test]
