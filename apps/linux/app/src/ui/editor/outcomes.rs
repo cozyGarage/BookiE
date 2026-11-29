@@ -6,6 +6,7 @@ pub(super) mod stream_result_view;
 use super::{StatementIdentity, StatementOutcome, StatementOutcomeKind};
 use crate::ui::grid::local_filter::{LocalResultSettingsStore, ResultViewKey};
 use crate::ui::grid::{GridMsg, TabGridContext, build_column_view};
+use bookie_app_services::interactive_session::{CursorPageError, RetainedCursorPage};
 use bookie_app_services::stream_result_spool::{StreamResultSpool, StreamResultSpoolManager};
 use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings};
 use bookie_core::{DriverError, OperationControl, QueryResult, ServerMessages};
@@ -559,14 +560,18 @@ where
     } = context;
     let mut sequence = 0;
     loop {
-        let (page, messages, has_next_page, lease) =
-            match fetch_stream_page(&cursor, &spool, &mut audit_receipts, (sql, sent), control).await {
-                Ok(page) => page,
-                Err(terminal) => {
-                    finish_stream_cursor(cursor, false).await;
-                    return ScriptRunResult::Streamed(terminal);
-                }
-            };
+        let RetainedCursorPage {
+            result: page,
+            messages,
+            has_next_page,
+            lease,
+        } = match fetch_stream_page(&cursor, &spool, &mut audit_receipts, (sql, sent), control).await {
+            Ok(page) => page,
+            Err(terminal) => {
+                finish_stream_cursor(cursor, false).await;
+                return ScriptRunResult::Streamed(terminal);
+            }
+        };
         let truncated = page.truncated;
         let spooled = spool.append_page(sequence, page.clone()).await.is_ok();
         let page_timing = (!page.rows.is_empty()).then(|| {
@@ -624,42 +629,26 @@ async fn fetch_stream_page(
     audit_receipts: &mut Vec<AuditReceipt>,
     (sql, sent): (&str, &str),
     control: &OperationControl,
-) -> Result<
-    (
-        std::sync::Arc<QueryResult>,
-        bookie_core::ServerMessages,
-        bool,
-        bookie_results::stream_page_budget::StreamPageLease,
-    ),
-    StreamTerminal,
-> {
-    let Some(mut lease) = spool.page_budget().reserve(bookie_core::MAX_QUERY_RESULT_BYTES) else {
-        return Err(StreamTerminal::Failed(
+) -> Result<RetainedCursorPage, StreamTerminal> {
+    let (page, receipts) = cursor.fetch_retained_page(&spool.page_budget(), control).await;
+    merge_audit_receipts(audit_receipts, receipts);
+    match page {
+        Ok(page) => Ok(page),
+        Err(CursorPageError::BudgetFull) => Err(StreamTerminal::Failed(
             bookie_app_services::tr!("The result memory budget is full. Close or release other large results before running this query again.")
                 .into(),
-        ));
-    };
-    let fetched = cursor.fetch_page_with_audit(control).await;
-    merge_audit_receipts(audit_receipts, fetched.audit_receipts);
-    let page = match fetched.result {
-        Ok(page) => page,
-        Err(DriverError::Cancelled) => return Err(StreamTerminal::Cancelled),
-        Err(DriverError::TimedOut) => return Err(StreamTerminal::TimedOut),
-        Err(error) => {
+        )),
+        Err(CursorPageError::PageTooLarge) => Err(StreamTerminal::Failed(
+            bookie_app_services::tr!("This result page exceeds the available memory budget.").into(),
+        )),
+        Err(CursorPageError::Driver(DriverError::Cancelled)) => Err(StreamTerminal::Cancelled),
+        Err(CursorPageError::Driver(DriverError::TimedOut)) => Err(StreamTerminal::TimedOut),
+        Err(CursorPageError::Driver(error)) => {
             let receipts = std::mem::take(audit_receipts);
             let message = failure_message(&error, sql, sent).with_audit_receipts(receipts);
-            return Err(StreamTerminal::Failed(message));
+            Err(StreamTerminal::Failed(message))
         }
-    };
-    let has_next_page = page.has_next_page;
-    let messages = page.messages;
-    let page = std::sync::Arc::new(page.result);
-    if !lease.resize_page(&page) {
-        return Err(StreamTerminal::Failed(
-            bookie_app_services::tr!("This result page exceeds the available memory budget.").into(),
-        ));
     }
-    Ok((page, messages, has_next_page, lease))
 }
 
 async fn finish_stream_cursor(cursor: super::session_mode::StatementCursor, close_cursor: bool) {

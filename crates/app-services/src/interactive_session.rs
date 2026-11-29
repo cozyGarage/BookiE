@@ -10,6 +10,9 @@ use uuid::Uuid;
 use crate::connection_identity::ConnectionIdentity;
 use bookie_policy::{AuditReceipt, Audited, AuditedSession, PolicyGuard};
 
+mod cursor_page;
+pub use cursor_page::{CursorPageError, RetainedCursorPage};
+
 pub type SharedSession = Arc<tokio::sync::Mutex<Option<SessionHandle>>>;
 
 pub enum SessionHandle {
