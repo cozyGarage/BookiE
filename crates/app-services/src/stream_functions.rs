@@ -247,4 +247,21 @@ mod tests {
             assert!(calls_only_read_only_functions(sql), "{sql}");
         }
     }
+    #[test]
+    fn only_reads_the_cursor_guard_accepts_and_known_functions_are_streamed() {
+        assert!(stream_candidate("SELECT id, lower(name) FROM items", "postgres"));
+        for sql in [
+            "SELECT archive_rows()",
+            "SELECT set_config('search_path', 'x', false)",
+            "SELECT * FROM items FOR UPDATE",
+            "SELECT 1; SELECT 2",
+        ] {
+            assert!(!stream_candidate(sql, "postgres"), "{sql}");
+            assert!(
+                !stream_candidate(sql, "postgres") || bookie_policy::classify(sql, "postgres").is_single_read(),
+                "{sql}"
+            );
+        }
+        assert!(!stream_candidate("SELECT id FROM items", "mysql"));
+    }
 }
