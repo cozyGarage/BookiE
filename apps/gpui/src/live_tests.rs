@@ -779,6 +779,12 @@ fn reading_a_tables_columns_does_not_supersede_the_running_request() {
     let live = LiveSession::open(&Origin::File(file.0.clone())).unwrap();
     let table = live.tables[0].clone();
     let running = live.epoch.load(Ordering::Relaxed);
+    let metadata = live.metadata_epoch.load(Ordering::Relaxed);
+    live.next_epoch();
+    assert_eq!(live.metadata_epoch.load(Ordering::Relaxed), metadata);
+    live.forget_columns();
+    assert_ne!(live.metadata_epoch.load(Ordering::Relaxed), metadata);
+    let running = running + 1;
 
     let columns = live.table_columns(&table).expect("columns are read");
 

@@ -112,6 +112,7 @@ pub struct LiveSession {
     sessions: ReadSessionStore,
     session_id: SessionId,
     epoch: AtomicU64,
+    metadata_epoch: AtomicU64,
     pub driver_id: String,
     pub label: String,
     pub tables: Vec<TableInfo>,
@@ -194,6 +195,7 @@ impl LiveSession {
             sessions,
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
+            metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: opened.tables,
@@ -245,6 +247,7 @@ impl LiveSession {
             sessions,
             session_id: self.session_id,
             epoch: AtomicU64::new(0),
+            metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             driver_id: driver_id.to_string(),
             label: self.label.clone(),
@@ -484,7 +487,7 @@ impl LiveSession {
     }
 
     pub fn overview(&self) -> Result<Vec<ConnectionOverview>, String> {
-        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let control = OperationControl::with_timeout(Duration::from_secs(5));
         let event = self.runtime.block_on(dispatch_read(
             DispatchContext::Sessions(&self.sessions),
@@ -494,7 +497,7 @@ impl LiveSession {
             },
             &control,
             epoch,
-            &self.epoch,
+            &self.metadata_epoch,
         ))?;
         let Event::ConnectionStatusRead { outcome, .. } = event else {
             return Err("The command bridge returned an unexpected event".into());
@@ -521,7 +524,7 @@ impl LiveSession {
                 .map_err(|error| error.to_string())?;
             (query.sql, query.params)
         };
-        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let control = OperationControl::new(
             cancellation.clone(),
             Some(tokio::time::Instant::now() + Duration::from_secs(60)),
@@ -532,7 +535,7 @@ impl LiveSession {
             (&sql, &params),
             &control,
             epoch,
-            &self.epoch,
+            &self.metadata_epoch,
         ))?;
         let Some(row) = result.rows.first().filter(|row| row.len() == 1) else {
             return Err("The database did not return one exact row count".into());
@@ -591,6 +594,7 @@ impl LiveSession {
     }
 
     pub fn forget_columns(&self) {
+        self.metadata_epoch.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut cache) = self.column_cache.lock() {
             cache.forget();
         }
@@ -622,7 +626,7 @@ impl LiveSession {
         }
         let control = OperationControl::with_timeout(timeout);
         let generation = self.column_generation();
-        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let command = Command::ReadColumns {
             epoch,
             session_id: self.session_id,
@@ -631,7 +635,7 @@ impl LiveSession {
         let context = DispatchContext::Sessions(&self.sessions);
         let event = if drop_if_superseded {
             self.runtime
-                .block_on(dispatch_read(context, command, &control, epoch, &self.epoch))?
+                .block_on(dispatch_read(context, command, &control, epoch, &self.metadata_epoch))?
         } else {
             self.runtime.block_on(dispatch_once(context, command, &control))?
         };
