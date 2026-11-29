@@ -154,7 +154,7 @@ Open **Preferences** from the primary menu.
 
 - **Default page size** sets how many rows a new browse tab loads (1 to 5,000).
 - **Appearance** can set font family, size and weight independently for the application interface, SQL editor, result grid and error text. Blank family, size 0 and System weight restore each default. Row density modes (compact, comfortable, spacious) configure cell spacing, and system high-contrast mode (`prefers-contrast: more`) increases border and focus visibility.
-- **Check for Updates** reports whether a newer release is available. The first launch of a new version shows a What's new dialog with that version's AppStream notes. A quieter startup check can show a dismissible banner when a newer release exists.
+- **Check for Updates** reports whether a newer release is available. On the published Latest package line, the first launch of a new version shows a What's new dialog with that version's AppStream notes. A quieter startup check can show a dismissible banner when a newer release exists.
 
 ## Safety
 

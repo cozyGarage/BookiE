@@ -11,8 +11,8 @@ Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gp
 | People using BookiE | [User guide](user-guide.md), [platforms](platforms.md) (install, packages and release cut), [root README](../README.md) |
 | Contributors | [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [contributor avatars](../CONTRIBUTORS.md), [architecture](../ARCHITECTURE.md), [GPUI app](../apps/gpui/README.md), [code conventions](code-conventions.md), [adding drivers](adding-drivers.md), [value contract rules](value-contract-rules.md), [connections](connections.md) (includes disconnect/cancel contracts), [storage](storage.md), [error handling](error-handling.md), [vendor patches](../vendor/README.md) |
 | Testing | [Validation playbook](validation-playbook.md), [testing](testing.md) (includes CI contract and test design rules), [data-integrity suite](data-integrity.md) |
-| GTK archive (not live product docs) | [GTK archive index](archive/gtk/README.md) (includes [GPUI feature gaps](archive/gtk/gpui-feature-gaps.md)) |
-| Design research archive | [Design archive](archive/design/README.md) (historical peer notes; not current authority) |
+| GTK archive (not live product docs) | [GTK archive index](archive/gtk/README.md) |
+| Design research archive | [Design archive](archive/design/README.md) (peer notes and [GPUI feature gaps](archive/design/gpui-feature-gaps.md); not DESIGN authority) |
 | Current work | [Project #3](https://github.com/users/cozyGarage/projects/3), [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6), [current release work](platforms.md#current-release-work), [known limitations](known-limitations.md), [changelog](../CHANGELOG.md) |
 | Product and security | [PRODUCT.md](../PRODUCT.md), [personas](personas.md), [PRINCIPLES.md](../PRINCIPLES.md), [SECURITY.md](../SECURITY.md), [capability specs](../specs/README.md) |
 | UI design | [DESIGN.md](../DESIGN.md) (sole visual authority: language and tokens), [UI design](ui-design.md) (building rules, surfaces, parts, review checklist) |

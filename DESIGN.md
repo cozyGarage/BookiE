@@ -81,4 +81,4 @@ Status tints are the colour mixed into the background at 12% (light) or 16% (dar
 
 ## Provenance
 
-This page is the current design authority. Adopted token values, type-colour pairs and related notices are recorded only in [adopted-code attribution](docs/adopted-code-attribution.md). Historical starting-point decisions live in [ADR 0042](docs/decisions/0042-dbx-visual-reference-for-gpui.md) and [ADR 0054](docs/decisions/0054-one-visual-language.md). Peer product names are not standing guides for new UI work.
+This page is the sole visual authority. Adopted token values, type-colour pairs and related notices are recorded only in [adopted-code attribution](docs/adopted-code-attribution.md). Starting-point decisions live in [ADR 0042](docs/decisions/0042-dbx-visual-reference-for-gpui.md) and [ADR 0054](docs/decisions/0054-one-visual-language.md). Peer product names are not standing guides for new UI work.
