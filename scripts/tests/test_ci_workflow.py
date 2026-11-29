@@ -1526,6 +1526,20 @@ class CiWorkflowTests(unittest.TestCase):
             found = list(bounded_checker.unbounded_calls([source]))
         self.assertEqual([row[2] for row in found], ["connection .query(", "conn.fetch_columns("])
 
+    def test_bounded_operation_guard_checks_gpui_production_sources(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "apps/gpui/src/live.rs"
+            source.parent.mkdir(parents=True)
+            source.write_text('connection.query("SELECT 1");\n')
+            with patch.object(bounded_checker, "ROOT", root), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(bounded_checker.main(), 1)
+                source.write_text('connection.query_controlled("SELECT 1", control);\n')
+                self.assertEqual(bounded_checker.main(), 0)
+
     def test_cross_consumer_server_targets_are_gated_and_documented(self):
         local = (ROOT / "scripts/ci-local.sh").read_text()
         for package, target in [
