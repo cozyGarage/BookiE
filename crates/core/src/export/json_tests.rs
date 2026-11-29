@@ -225,6 +225,58 @@ fn json_exports_distinguish_sql_null_json_null_and_exact_json_text() {
 }
 
 #[test]
+fn json_export_treats_mixed_column_strings_as_strings() {
+    let columns = vec![
+        ColumnInfo {
+            data_type: "mixed".into(),
+            ..column("mixed_string")
+        },
+        ColumnInfo {
+            data_type: "mixed".into(),
+            ..column("mixed_document")
+        },
+        ColumnInfo {
+            data_type: "JSON".into(),
+            ..column("json_string")
+        },
+    ];
+    let row = vec![
+        Value::Json(Box::new(serde_json::json!("plain"))),
+        Value::Json(Box::new(serde_json::json!({"amount": {"$numberDecimal": "1.20"}}))),
+        Value::Json(Box::new(serde_json::json!("document string"))),
+    ];
+    let expected = serde_json::json!({
+        "mixed_string": "plain",
+        "mixed_document": {
+            "$bookie": {
+                "type": "json",
+                "value": {"amount": {"$numberDecimal": "1.20"}}
+            }
+        },
+        "json_string": {
+            "$bookie": {
+                "type": "json",
+                "value": "document string"
+            }
+        }
+    });
+
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&render_json(&columns, std::slice::from_ref(&row))).unwrap()[0],
+        expected
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(render_json_lines(&columns, std::slice::from_ref(&row)).trim())
+            .unwrap(),
+        expected
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&render_row_json(&columns, &row)).unwrap(),
+        expected
+    );
+}
+
+#[test]
 fn json_field_names_make_progress_when_duplicate_names_have_gaps() {
     const CHILD: &str = "BOOKIEE_JSON_FIELD_NAMES_CHILD";
     if std::env::var_os(CHILD).is_some() {

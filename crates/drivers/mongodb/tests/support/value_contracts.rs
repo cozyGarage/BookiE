@@ -214,19 +214,23 @@ async fn nested_bson_special_values_keep_exact_extended_json_types() {
     let record = csv_reader.records().next().expect("CSV row").expect("valid CSV row");
     let nested_index = headers.iter().position(|header| header == "nested").unwrap();
     let nested_csv: serde_json::Value = serde_json::from_str(&record[nested_index]).expect("nested JSON in CSV");
+    let Value::Json(nested_value) = &result.rows[0][nested_index] else {
+        panic!("expected the nested BSON document to remain a JSON value")
+    };
     assert_eq!(
-        nested_csv, exported[0]["nested"],
+        nested_csv,
+        nested_value.as_ref().clone(),
         "CSV quoting must preserve nested BSON JSON"
     );
 
     let reimported = serde_json::json!({
         "_id": "reimported",
-        "nested": exported[0]["nested"].clone(),
+        "nested": exported[0]["nested"]["$bookie"]["value"].clone(),
     });
     connection
         .execute(&format!("db.special_values_copy.insertOne({reimported})"))
         .await
-        .expect("re-import exported nested Extended JSON");
+        .expect("re-import the exported Extended JSON payload");
     let persisted = client
         .database("appdb")
         .collection::<mongodb::bson::Document>("special_values_copy")
@@ -265,7 +269,7 @@ async fn nested_bson_special_values_keep_exact_extended_json_types() {
     if let Some(marker) = missing_nested_xlsx_marker(&nested_cell) {
         panic!("nested XLSX cell missing {marker}: {nested_cell}");
     }
-    assert_eq!(nested_cell, exported[0]["nested"].to_string());
+    assert_eq!(nested_cell, nested_value.to_string());
 }
 
 const NESTED_XLSX_DECIMAL: &str = r#""$numberDecimal":"1234567890123456789.123456789012345""#;
