@@ -13,7 +13,6 @@ mod value_exact_agreement_tests;
 
 pub mod about;
 pub mod approval_prompt;
-pub mod approval_wait;
 pub mod audit_view;
 pub mod catalog;
 pub mod catalog_changes;
@@ -60,7 +59,6 @@ pub mod open_failure;
 pub mod read_session;
 pub mod read_session_store;
 pub mod release_updates;
-pub mod request_generation;
 pub mod result_chart;
 pub mod schema_compare;
 pub mod schema_context;

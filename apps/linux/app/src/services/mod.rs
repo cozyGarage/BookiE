@@ -1,8 +1,10 @@
 pub use bookie_app_services::{
-    approval_wait, catalog, column_widths, config_io, connection_form, connection_save_turn, connection_service,
-    database_service, request_generation, state_file,
+    catalog, column_widths, config_io, connection_form, connection_save_turn, connection_service, database_service,
+    state_file,
 };
 
+pub mod approval_wait;
+pub mod request_generation;
 pub mod approval_grants;
 pub mod approval_router;
 pub mod audit_view;
