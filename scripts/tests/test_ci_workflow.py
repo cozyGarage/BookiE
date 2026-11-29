@@ -969,12 +969,11 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("src/scripts/ci-bundle-registry.py publish test-bundles/gpui", gpui_builder)
         self.assertNotIn("actions/upload-artifact", gpui_builder)
 
-    def test_github_runs_the_same_gpui_tests_in_the_shared_linux_image(self):
+    def test_github_builds_and_runs_gpui_bundles_without_the_gtk_image(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         job = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
         builder = re.search(r"(?ms)^  test-build:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, gpui-build]", job)
-        self.assertIn("ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}", job)
+        self.assertIn("needs: [pin-revision, gpui-build]", job)
         self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-gpui", job)
         self.assertIn("--expected-group gpui", job)
         self.assertIn("nextest run --archive-file", job)
@@ -994,7 +993,13 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('path: gpui-build/gpui/', gpui_builder)
         self.assertIn('RUSTC_WRAPPER: ""', job)
         self.assertIn('"gpui-tests"', (ROOT / "scripts/test-layers.json").read_text())
-        self.assertIn("libxkbcommon-x11-dev", (ROOT / "ci/debian-testing-gtk/Dockerfile").read_text())
+        self.assertIn("needs: [pin-revision]", gpui_builder)
+        for gpui_job in (gpui_builder, job):
+            self.assertIn("runs-on: ubuntu-24.04", gpui_job)
+            self.assertNotIn("ensure-ci-gtk-image", gpui_job)
+            self.assertNotIn("container:", gpui_job)
+            self.assertIn("bash scripts/install-gpui-ci-deps.sh", gpui_job)
+        self.assertIn("libxkbcommon-x11-dev", (ROOT / "scripts/install-gpui-ci-deps.sh").read_text())
 
     def test_test_bundle_publication_contains_only_provider_consumed_groups(self):
         bundle_groups = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
