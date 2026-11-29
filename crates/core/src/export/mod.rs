@@ -41,7 +41,7 @@ pub use row_limit::{cap_pages, limit_result};
 pub use text_table::render_text_table;
 pub use xlsx::MAX_WORKBOOK_ROWS;
 
-pub(crate) fn value_to_text(value: &Value) -> Option<String> {
+pub fn value_to_text(value: &Value) -> Option<String> {
     if let Some(text) = crate::sql_literal::postgres_extended_temporal_text(value) {
         return Some(text);
     }

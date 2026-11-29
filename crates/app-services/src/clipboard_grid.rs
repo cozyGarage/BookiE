@@ -1,3 +1,47 @@
+use bookie_core::QueryRowSet;
+
+const GRID_METADATA_PREFIX: &str = "bookie-grid-v1:";
+const MAX_GRID_METADATA_BYTES: usize = 1024 * 1024;
+
+pub fn exact_grid_metadata<R: QueryRowSet + ?Sized>(
+    columns: &[bookie_core::ColumnInfo],
+    rows: &R,
+    with_headers: bool,
+) -> Option<String> {
+    let width = rows.row(0)?.len();
+    let height = rows.row_count().saturating_add(usize::from(with_headers));
+    if width == 0 || height.saturating_mul(width) > MAX_PASTE_CELLS {
+        return None;
+    }
+    let mut grid = Vec::with_capacity(height);
+    if with_headers {
+        grid.push(columns.iter().map(|column| Some(column.name.clone())).collect());
+    }
+    let mut total = 0usize;
+    for index in 0..rows.row_count() {
+        let mut cells = Vec::new();
+        for value in rows.row(index)? {
+            let text = bookie_core::export::value_to_text(value);
+            total = total.saturating_add(text.as_ref().map_or(0, String::len));
+            if total > MAX_GRID_METADATA_BYTES {
+                return None;
+            }
+            cells.push(text);
+        }
+        grid.push(cells);
+    }
+    let payload = serde_json::to_string(&grid).ok()?;
+    (payload.len() <= MAX_GRID_METADATA_BYTES).then(|| format!("{GRID_METADATA_PREFIX}{payload}"))
+}
+
+pub fn parse_grid_clipboard(text: &str, metadata: Option<&str>) -> Vec<Vec<Option<String>>> {
+    metadata
+        .and_then(|metadata| metadata.strip_prefix(GRID_METADATA_PREFIX))
+        .filter(|payload| payload.len() <= MAX_GRID_METADATA_BYTES)
+        .and_then(|payload| serde_json::from_str(payload).ok())
+        .unwrap_or_else(|| parse_grid_text(text, false))
+}
+
 pub const MAX_PASTE_CELLS: usize = 5_000;
 
 fn is_spreadsheet_quoted_cell(after_open: &[char]) -> bool {
@@ -21,7 +65,7 @@ fn is_spreadsheet_quoted_cell(after_open: &[char]) -> bool {
     false
 }
 
-fn undo_copy_markers(cell: String) -> Option<String> {
+fn undo_copy_markers(cell: String, undo_formula_guard: bool) -> Option<String> {
     let is_marker = |text: &str| {
         text.strip_prefix("\\N")
             .is_some_and(|rest| rest.bytes().all(|b| b == b'N'))
@@ -33,6 +77,9 @@ fn undo_copy_markers(cell: String) -> Option<String> {
     if let Some(inner) = inner.filter(|inner| inner.is_empty() || is_marker(inner)) {
         return Some(inner.to_string());
     }
+    if !undo_formula_guard {
+        return Some(cell);
+    }
     let guarded = inner
         .and_then(|inner| inner.strip_prefix('\''))
         .filter(|inner| inner.starts_with(['=', '+', '-', '@', '\t', '\r']) && !inner.contains('"'));
@@ -40,6 +87,10 @@ fn undo_copy_markers(cell: String) -> Option<String> {
 }
 
 pub fn parse_clipboard_grid(text: &str) -> Vec<Vec<Option<String>>> {
+    parse_grid_text(text, true)
+}
+
+fn parse_grid_text(text: &str, undo_formula_guard: bool) -> Vec<Vec<Option<String>>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();
@@ -49,7 +100,7 @@ pub fn parse_clipboard_grid(text: &str) -> Vec<Vec<Option<String>>> {
         if was_quoted {
             Some(cell)
         } else {
-            undo_copy_markers(cell)
+            undo_copy_markers(cell, undo_formula_guard)
         }
     };
     let chars: Vec<char> = text.chars().collect();

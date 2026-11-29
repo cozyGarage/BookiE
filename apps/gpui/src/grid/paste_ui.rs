@@ -1,4 +1,4 @@
-use bookie_app_services::clipboard_grid::{parse_clipboard_grid, paste_plan};
+use bookie_app_services::clipboard_grid::{parse_grid_clipboard, paste_plan};
 use bookie_gpui::edit::{is_editable, parse_edit};
 use bookie_gpui::model::{Cell, CellText};
 use bookie_results::value_exact::exact_equal;
@@ -49,7 +49,7 @@ impl GridView {
         ]
     }
 
-    fn paste_targets(&self, text: &str, cx: &App) -> Result<Vec<PasteTarget>, String> {
+    fn paste_targets(&self, grid: &[Vec<Option<String>>], cx: &App) -> Result<Vec<PasteTarget>, String> {
         let cursor = self.cell_cursor.ok_or("Click the cell to paste into first")?;
         let projection = self.table.read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
@@ -58,7 +58,7 @@ impl GridView {
         let plan = paste_plan(
             cursor.row as u32,
             cursor.column,
-            &parse_clipboard_grid(text),
+            grid,
             self.visible_count() as u32,
             &displayed,
         )?;
@@ -175,11 +175,15 @@ impl GridView {
             self.status = "The selected result cannot be edited".into();
             return;
         }
-        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+        let Some((item, text)) = cx
+            .read_from_clipboard()
+            .and_then(|item| item.text().map(|text| (item, text)))
+        else {
             self.status = "The clipboard has no text to paste".into();
             return;
         };
-        let outcome = self.paste_targets(&text, cx).and_then(|targets| staged_paste(&targets));
+        let grid = parse_grid_clipboard(&text, item.metadata().map(String::as_str));
+        let outcome = self.paste_targets(&grid, cx).and_then(|targets| staged_paste(&targets));
         self.apply_paste(outcome, cx);
     }
 

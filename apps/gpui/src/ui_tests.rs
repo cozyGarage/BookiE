@@ -1619,7 +1619,7 @@ fn grid_table_shares_wide_viewport_space_without_widening_numeric_columns(cx: &m
 #[gpui::test]
 fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let value = "full\tvalue\nwith unicode 💾";
+    let value = "=full\t\"value\"\r\nwith unicode 💾";
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.set_mode(crate::Mode::Filtered {
@@ -1631,12 +1631,15 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
             view.copy_selection(false, cx);
         });
     });
-    let actual = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    let item = cx.update(|_, cx| cx.read_from_clipboard()).unwrap();
+    let actual = item.text().unwrap();
+    let grid = bookie_app_services::clipboard_grid::parse_grid_clipboard(&actual, item.metadata().map(String::as_str));
+    assert_eq!(grid[0][1].as_deref(), Some(value));
     let mut row = bookie_gpui::model::row_at(20);
     row[1] = Cell::Text(value.into());
     let columns = bookie_gpui::core_bridge::column_infos_for(&bookie_gpui::model::synthetic_columns());
     let expected = bookie_app_services::result_copy::tsv(&columns, &[row], false);
-    assert_eq!(actual.as_deref(), Some(expected.as_str()));
+    assert_eq!(actual, expected);
 }
 
 #[gpui::test]
