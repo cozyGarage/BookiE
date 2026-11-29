@@ -68,7 +68,7 @@ cargo test -p bookie-driver-<engine> --test integration -- --include-ignored --t
 
 Cover native stored type/value, invalid neighbors, bound parameters, consumer round trips, late stream failures, server loss and subsequent handle usability. Mocks cover dispatch/denial; real engine assertions establish server behavior. Record initial failing behavior before applying a bug fix.
 
-Review `scripts/ci-local.sh`, `scripts/test-layers.json`, the TLS runner, change-test mapping, ignored-test inventory and hosted workflow package lists for a new crate. Register isolated keyring or Latest-package widget tests where needed. Run affected layers selected through [the validation playbook](validation-playbook.md); regenerate the ignored-test inventory. Optional-feature builds are separate from the default workspace.
+Review `scripts/ci-local.sh`, `scripts/test-layers.json`, the TLS runner, change-test mapping, ignored-test inventory and hosted workflow package lists for a new crate. Register isolated keyring tests where needed; Latest-package widget registration: [GTK test archive](archive/gtk/testing-gtk.md#isolated-widget-tests). Run affected layers selected through [the validation playbook](validation-playbook.md); regenerate the ignored-test inventory. Optional-feature builds are separate from the default workspace.
 
 Return an exact SHA, commands, report paths and unrun gates. Keep run-specific records outside the public source tree. Driver maturity, a fixture pass, package qualification and release approval are separate claims.
 

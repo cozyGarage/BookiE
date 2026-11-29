@@ -135,6 +135,10 @@ For the CI-built Debian fixture, use the same environment variables with `DISTRO
 
 Repeat under the same package and record its source SHA and checksum. If the inferior stops on a signal, the captured application log includes native thread stacks. Attach the sanitized stack and failing scenario to issue #4271. A clean soak does not establish the cause of the intermittent failure.
 
+## Isolated widget tests
+
+Register new `#[ignore]` Latest-package widget tests under the `gtk` key in `scripts/isolated-tests.json`, then regenerate the ignored-test inventory. Run them with `bash scripts/test-gtk-widgets.sh`. Live driver guide points here instead of restating the registration steps.
+
 ## Structure and connect consumers
 
 Installed PostgreSQL and ClickHouse scenarios in `apps/linux/app/tests/gtk_structure.py` verify supported empty/populated metadata and the unsupported-FK notice through the real driver/controller/view path. They run through `scripts/test-gtk-postgres.sh` and `scripts/test-gtk-clickhouse.sh`. The optional DuckDB assertion runs when that feature is enabled.

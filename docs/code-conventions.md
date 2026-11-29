@@ -115,7 +115,7 @@ Never put a secret, SQL parameter, connection string, unmasked result or raw pan
 - Add a lint at `deny` only when `cargo clippy --workspace --all-targets` reports zero hits for it, so it ratchets and cannot regress. A lint with existing hits is fixed first, in its own change. Do not enable `clippy::pedantic` or `clippy::restriction` as a group.
 - `clippy::indexing_slicing` is explicitly allowed: it also flags indexing whose bounds are established by surrounding code, and existing hits need individual review before the lint can ratchet. Review indexing and slicing of untrusted SQL, protocol messages and files for bounds and UTF-8 boundaries; use checked access or a proven invariant and cover malformed input with tests.
 - The workspace denies `unwrap`, `expect`, `panic`, `todo`, `unimplemented`, `unreachable`, `dbg!` and printing, plus `rc_mutex`, `empty_drop`, `lossy_float_literal` and `large_stack_arrays`. `unsafe_op_in_unsafe_fn` is denied, so every unsafe operation sits in its own `unsafe` block even inside an `unsafe fn`.
-- `unsafe` is allowed only where a native API forces it today: `qdata` access, `libc::flock` and locale initialisation in `apps/linux/app`. Keep the block to the one call, behind a safe function, and cover the wrapper with a test. A new `unsafe` site needs the reason in the pull request.
+- `unsafe` is allowed only where a native API forces it today (`qdata` access, `libc::flock` and locale initialisation; current sites in `apps/linux/app`). Keep the block to the one call, behind a safe function, and cover the wrapper with a test. A new `unsafe` site needs the reason in the pull request.
 - `rust-toolchain.toml` and `rust-version` in the root manifest name the same toolchain. Raise them together. The workspace uses resolver 3, so dependency selection respects `rust-version`.
 - Dependencies pass `cargo deny check` (advisories, licences, sources) and a new advisory exception needs a reason and a tracking issue in `deny.toml`.
 
@@ -126,9 +126,9 @@ These are the choices that have been made more than once. They are settled. If y
 | Question | Settled answer | Recorded |
 | --- | --- | --- |
 | Where should a driver panic be caught? | At the `PolicyGuard` consumer boundary | [ADR 0006](decisions/0006-driver-panic-containment.md) |
-| How does a service reach a component? | An `Arc`-shared service handle, not a global | this document; Latest-package examples in [GTK archive](archive/gtk/state-management.md) |
-| Whole-value state versus per-key state | `StateFile<T>` for whole documents, `WorkspaceStore` for per-connection merge | [storage](storage.md); Latest-package examples in [GTK archive](archive/gtk/state-management.md) |
-| Latest-package widget-construction size | Exception for construction helpers in `apps/linux/` | [GTK archive](archive/gtk/state-management.md#function-size-exception-for-relm4-construction) |
+| How does a service reach a component? | An `Arc`-shared service handle, not a global | this document; Latest-package shell examples: [GTK archive](archive/gtk/state-management.md) |
+| Whole-value state versus per-key state | `StateFile<T>` for whole documents, `WorkspaceStore` for per-connection merge | [storage](storage.md); Latest-package shell examples: [GTK archive](archive/gtk/state-management.md) |
+| Latest-package widget-construction size | Exception for construction helpers in `apps/linux/` only | [GTK archive](archive/gtk/state-management.md#function-size-exception-for-relm4-construction) |
 | Is a comment allowed? | Only for behaviour outside this repository | `AGENTS.md` |
 | Optional behaviour on a trait | Existing capability first; shared extension requires concrete callers and wrapper review | this document |
 | A cell the driver could not decode | `Value::Undecodable` carrying the type name, never `Value::Null` | [ADR 0007](decisions/0007-type-and-value-preservation.md) |
