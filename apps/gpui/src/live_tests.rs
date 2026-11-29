@@ -807,6 +807,47 @@ fn reading_a_tables_columns_does_not_supersede_the_running_request() {
 }
 
 #[test]
+fn metadata_reply_survives_a_query_but_not_a_metadata_refresh() {
+    let live = LiveSession::open(&fixture()).unwrap();
+    let started = std::sync::Barrier::new(2);
+    let released = std::sync::Barrier::new(2);
+
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let epoch = Epoch(live.metadata_epoch.load(Ordering::Relaxed));
+            started.wait();
+            released.wait();
+            keep_current_event(
+                DispatchContext::Sessions(&live.sessions),
+                Event::ColumnsRead {
+                    epoch,
+                    outcome: Ok(Vec::new()),
+                },
+                Epoch(live.metadata_epoch.load(Ordering::Relaxed)),
+            )
+        });
+        started.wait();
+        live.next_epoch();
+        released.wait();
+        assert!(worker.join().unwrap().is_ok());
+    });
+
+    let old_epoch = Epoch(live.metadata_epoch.load(Ordering::Relaxed));
+    live.forget_columns();
+    assert!(
+        keep_current_event(
+            DispatchContext::Sessions(&live.sessions),
+            Event::ColumnsRead {
+                epoch: old_epoch,
+                outcome: Ok(Vec::new())
+            },
+            Epoch(live.metadata_epoch.load(Ordering::Relaxed)),
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn reading_catalog_objects_does_not_supersede_the_running_request() {
     let Origin::File(source) = fixture() else {
         panic!("the fixture is a file")
