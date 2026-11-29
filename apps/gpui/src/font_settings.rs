@@ -109,10 +109,11 @@ pub fn save(settings: &FontSettings) -> std::io::Result<()> {
     let Some(path) = path() else {
         return Ok(());
     };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, to_json(settings))
+    save_to(&path, settings)
+}
+
+fn save_to(path: &Path, settings: &FontSettings) -> std::io::Result<()> {
+    bookie_app_services::config_io::atomic_write_bytes(path, to_json(settings).as_bytes())
 }
 
 pub fn zoom_step(size: f32, delta: i32) -> f32 {
@@ -128,6 +129,18 @@ pub fn clamp_size(size: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_does_not_replace_a_symlink_target() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = directory.path().join("original.json");
+        let link = directory.path().join("settings.json");
+        std::fs::write(&original, b"original").unwrap();
+        std::os::unix::fs::symlink(&original, &link).unwrap();
+        assert!(save_to(&link, &FontSettings::default()).is_err());
+        assert_eq!(std::fs::read(&original).unwrap(), b"original");
+    }
 
     #[test]
     fn a_missing_or_broken_file_gives_the_defaults() {
