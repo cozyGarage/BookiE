@@ -12,6 +12,10 @@ impl DatabaseDriver for PgDriver {
         true
     }
 
+    fn supports_streaming_query_cursor(&self) -> bool {
+        true
+    }
+
     fn value_input_capabilities(&self) -> DriverValueInputCapabilities {
         DriverValueInputCapabilities {
             special_numeric_literals: true,

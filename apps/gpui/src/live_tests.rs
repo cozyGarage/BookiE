@@ -74,6 +74,8 @@ fn multi_result_drivers_keep_the_batch_row_budget() {
             bookie_core::MAX_QUERY_ROWS
         );
     }
+    assert!(registry.get("postgres").unwrap().supports_streaming_query_cursor());
+    assert!(!registry.get("duckdb").unwrap().supports_streaming_query_cursor());
 }
 
 #[test]

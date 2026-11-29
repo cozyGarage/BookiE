@@ -111,6 +111,10 @@ pub trait DatabaseDriver: Send + Sync {
         false
     }
 
+    fn supports_streaming_query_cursor(&self) -> bool {
+        false
+    }
+
     fn default_database(&self) -> &'static str {
         ""
     }
