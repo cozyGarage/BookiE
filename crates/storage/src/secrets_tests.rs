@@ -24,6 +24,7 @@ fn a_missing_secret_service_is_recognised_from_the_dbus_error_text() {
     assert!(!names_missing_service("org.freedesktop.Secret.Error.IsLocked"));
 }
 
+use super::secret_service::{keyring_failure, legacy_attrs, map_err, names_missing_service, open};
 use super::*;
 
 #[test]
