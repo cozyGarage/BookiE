@@ -94,10 +94,10 @@ What GPUI has is described in the [GPUI README](../apps/gpui/README.md). Module 
 | Export rows that are not loaded, in any format (GPUI only via Export Tables as CSV) | `export_pages::page_fetcher`, `snapshot_export::SnapshotPages` | Yes | |
 | Find and replace in result cells | `grid_replace` | Yes | |
 | Conditional cell highlighting | GTK only (`services/highlight_settings.rs`) | Yes | |
-| Table filters remembered across restarts | `filter_settings::FilterSettingsStore` | Yes | |
+| Table filters remembered across restarts | GTK only (`services/filter_settings.rs`) | Yes | |
 | Auto-refresh a table every 15 seconds | GTK only (`ui/browse_tab/auto_refresh.rs`) | Yes | |
 | Searchable foreign-key value picker | `browse_query::foreign_key_candidates_query` | Yes | [#4070](https://github.com/cozyGarage/BookiE/issues/4070) |
-| Other value views: Unix time, UUID styles, JSON in text (GPUI has binary hex, UTF-8 and Base64) | `display_as::display_forms` | Yes | |
+| Other value views: Unix time, UUID styles, JSON in text (GPUI has binary hex, UTF-8 and Base64) | GTK only (`services/display_as.rs`) | Yes | |
 | Image preview in the value viewer | GTK only (`services/image_preview.rs`) | Yes | |
 | Collation choices in the structure editor | `structure_metadata::load_collations` | Yes | |
 | Set a sequence's next value | `sequence_value::set_sequence_value` | Yes | |

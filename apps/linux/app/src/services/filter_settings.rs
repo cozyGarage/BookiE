@@ -9,7 +9,6 @@ use super::state_file::StateFile;
 
 const FILE: &str = "filter_settings.json";
 
-/// `FilterSet` keyed by `(connection_id, schema-or-empty, table)`.
 type Tables = HashMap<String, FilterSet>;
 type Schemas = HashMap<String, Tables>;
 type Connections = HashMap<String, Schemas>;
@@ -53,11 +52,6 @@ impl FilterSettingsStore {
     pub fn save(&self, connection_id: Uuid, schema: Option<&str>, table: &str, set: FilterSet) -> Result<(), String> {
         self.file.update(|map| {
             if set.is_empty() {
-                // Empty FilterSet → remove the entry (and any now-empty
-                // ancestor maps) so the file shrinks back to its previous
-                // shape. Without this, "clear filter" would leave a
-                // `{"rules":[]}` blob behind on disk, which loads as an
-                // empty FilterSet anyway but bloats the file over time.
                 if let Some(schemas) = map.get_mut(&connection_id.to_string()) {
                     if let Some(tables) = schemas.get_mut(&schema_key(schema)) {
                         tables.remove(table);

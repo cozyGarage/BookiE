@@ -2,8 +2,8 @@ use crate::ui::spacing;
 use gtk4 as gtk;
 use gtk4::prelude::*;
 
+use crate::services::display_as::{DisplayKind, display_forms};
 use bookie_app_services::decoded_preview::{DecodedFormat, DecodedPreview, decoded_preview};
-use bookie_app_services::display_as::{DisplayKind, display_forms};
 use bookie_core::Value;
 
 pub(super) fn preview_of(value: &Value) -> Option<DecodedPreview> {

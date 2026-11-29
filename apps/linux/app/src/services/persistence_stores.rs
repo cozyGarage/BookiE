@@ -1,8 +1,8 @@
 use super::csv_import_mappings::CsvMappingStore;
+use super::filter_settings::FilterSettingsStore;
 use super::highlight_settings::HighlightSettingsStore;
 use super::named_filter_presets::NamedFilterPresetsStore;
 use bookie_app_services::column_widths::ColumnWidthStore;
-use bookie_app_services::filter_settings::FilterSettingsStore;
 
 #[derive(Clone)]
 pub struct PersistenceStores {
