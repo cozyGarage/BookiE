@@ -2,7 +2,7 @@
 """Fail when a workspace crate depends on a layer it may not use.
 
 The allowed direction is the one in AGENTS.md "Workspace architecture" and ADR 0018: dependencies point
-toward `core`, only the GTK application may depend on a GUI crate, and nothing depends on the application.
+toward `core`, only the GTK application may depend on a GUI crate or native gettext, and nothing depends on the application.
 Normal and build dependencies are checked against an allowlist, and so is every crate they pull in
 transitively. Development dependencies may add test-only edges to other workspace crates, but never to the
 application or to a GUI crate.
@@ -22,6 +22,7 @@ GUI = {
     "gtk4", "gtk4-sys", "gdk4", "gdk4-sys", "gdk-pixbuf", "gio", "gio-sys", "glib", "glib-sys",
     "pango", "cairo-rs", "libadwaita", "libadwaita-sys", "sourceview5", "relm4", "relm4-macros",
 }
+GTK_GETTEXT = {"gettext-rs", "gettext-sys"}
 DRIVERS = {
     f"bookie-driver-{engine}"
     for engine in ("cassandra", "clickhouse", "duckdb", "mongodb", "mssql", "mysql", "oracle", "postgres", "redis", "sqlite")
@@ -77,8 +78,11 @@ def check(metadata):
             elif kinds(dep) & {None, "build"} and name in ALLOWED and target not in ALLOWED[name]:
                 problems.append(f"{name} may not depend on {target}")
         if name != APP:
-            for gui in sorted(closure(ids[name], nodes, names) & GUI):
+            dependencies = closure(ids[name], nodes, names)
+            for gui in sorted(dependencies & GUI):
                 problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
+            for gettext in sorted(dependencies & GTK_GETTEXT):
+                problems.append(f"{name} reaches native gettext package {gettext}; GTK owns gettext")
     return problems
 
 
@@ -99,6 +103,14 @@ def experiment_problems(experiments, gpui_app=None):
                     if package.startswith("bookie-") and package not in EXPERIMENT_ALLOWED:
                         problems.append(f"{manifest.parent.name} may not depend on {package} (ADR 0041)")
     return problems
+
+
+def gpui_lock_problems(lockfile):
+    packages = {package["name"] for package in tomllib.loads(lockfile.read_text())["package"]}
+    return [
+        f"GPUI lockfile includes GTK-owned package {package}"
+        for package in sorted(packages & (GUI | GTK_GETTEXT))
+    ]
 
 
 def unlisted_in_preflight(metadata, preflight):
@@ -135,7 +147,13 @@ def main():
     preflight = (Path(__file__).resolve().parent / "preflight.sh").read_text()
     root = Path(__file__).resolve().parents[1]
     experiments = root / "experiments"
-    problems = check(metadata) + unlisted_in_preflight(metadata, preflight) + experiment_problems(experiments, root / "apps" / "gpui")
+    gpui_app = root / "apps" / "gpui"
+    problems = (
+        check(metadata)
+        + unlisted_in_preflight(metadata, preflight)
+        + experiment_problems(experiments, gpui_app)
+        + gpui_lock_problems(gpui_app / "Cargo.lock")
+    )
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)
     if problems:

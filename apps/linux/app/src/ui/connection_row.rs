@@ -229,7 +229,7 @@ fn color_css_class(organization: &ConnectionOrganization) -> Option<&'static str
     organization
         .color
         .as_deref()
-        .and_then(bookie_storage::connection_color_css_class)
+        .and_then(crate::services::connection_color::connection_color_css_class)
 }
 
 fn color_classes(organization: &ConnectionOrganization) -> Vec<&'static str> {

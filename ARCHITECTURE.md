@@ -31,6 +31,8 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | root | `Cargo.toml` workspace, toolchain and lint config, `meson.build`, this file, `AGENTS.md`, `README.md`. |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
+Keep GTK-only presentation and state in `apps/linux/app/src/services`. It owns the GTK import queue, remembered CSV mappings, grid highlights, image previews, editor bookmarks and recent-tab navigation. Both frontends use the shared crates for typed values, governed database operations and common persistence. GTK installs its gettext translator during startup. Shared messages and GPUI use the source strings when no translator is installed.
+
 This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constrain behaviour; [AGENTS.md](./AGENTS.md) owns contributor rules; the [post-release backlog](docs/backlog.md) owns sequencing. Capability behaviour extracted from code lives under [`specs/`](specs/README.md).
 
 | If you want to… | Read |

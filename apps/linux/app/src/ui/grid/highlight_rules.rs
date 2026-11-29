@@ -2,10 +2,10 @@ use crate::ui::spacing;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use bookie_app_services::highlight_match::{
+use crate::services::highlight_match::{
     HIGHLIGHT_COLORS, HighlightOp, HighlightRule, HighlightRuleSet, HighlightTarget,
 };
-use bookie_app_services::highlight_settings::{
+use crate::services::highlight_settings::{
     HighlightSettingsStore, default_highlight_rule, normalize_highlight_rules, validate_highlight_pattern_lengths,
 };
 use bookie_core::FilterValue;
@@ -652,7 +652,7 @@ fn remove_button(index: usize, state: Rc<RefCell<HighlightRuleSet>>, rebuild: Re
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bookie_app_services::highlight_match::MAX_LIKE_PATTERN_BYTES;
+    use crate::services::highlight_match::MAX_LIKE_PATTERN_BYTES;
 
     fn long_like_rule() -> HighlightRule {
         let mut rule = default_highlight_rule("status");

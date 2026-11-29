@@ -32,7 +32,6 @@ bookie-kafka-browser = { path = "../kafka-browser" }
 bookie-mcp = { path = "../mcp" }
 chrono.workspace = true
 quick-xml = "0.42"
-gettext-rs = { version = "0.8", features = ["gettext-system"] }
 thiserror.workspace = true
 serde.workspace = true
 tracing.workspace = true

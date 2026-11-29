@@ -1,6 +1,6 @@
 use super::{set_cells_message, value_input_message};
-use crate::set_cells::SetCellsError;
-use crate::value_input::ValueInputError;
+use bookie_app_services::set_cells::SetCellsError;
+use bookie_app_services::value_input::ValueInputError;
 
 fn every_value_input_error() -> Vec<ValueInputError> {
     vec![

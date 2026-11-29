@@ -25,13 +25,14 @@ impl Default for WindowState {
     }
 }
 
-pub fn sane(mut state: WindowState) -> WindowState {
+pub(super) fn sane(mut state: WindowState) -> WindowState {
     state.width = state.width.clamp(MIN_WINDOW_WIDTH, MAX_WINDOW_SIDE);
     state.height = state.height.clamp(MIN_WINDOW_HEIGHT, MAX_WINDOW_SIDE);
     state
 }
 
-pub fn connection_id_to_restore(last_connection_id: Option<Uuid>, available: &[Uuid]) -> Option<Uuid> {
+#[cfg(test)]
+pub(super) fn connection_id_to_restore(last_connection_id: Option<Uuid>, available: &[Uuid]) -> Option<Uuid> {
     let id = last_connection_id?;
     available.contains(&id).then_some(id)
 }

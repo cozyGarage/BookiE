@@ -2,7 +2,7 @@ use crate::ui::spacing;
 use relm4::ComponentSender;
 use relm4::gtk;
 
-use bookie_app_services::column_selection::{SelectionCopyFormat, copy_selection, pick_columns};
+use crate::services::column_selection::{SelectionCopyFormat, copy_selection, pick_columns};
 
 use super::*;
 

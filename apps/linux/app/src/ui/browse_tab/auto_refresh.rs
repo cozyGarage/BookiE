@@ -23,7 +23,7 @@ impl BrowseTab {
             active,
             dirty,
             self.save_in_flight(),
-            bookie_app_services::busy_jobs::global().active() > 0,
+            crate::services::busy_jobs::global().active() > 0,
             crate::services::gtk_approval::has_pending(),
             self.auto_refresh_in_flight.get(),
         )

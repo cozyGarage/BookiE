@@ -1,6 +1,6 @@
 pub use bookie_app_services::{
     approval_wait, catalog, column_widths, config_io, connection_form, connection_save_turn, connection_service,
-    database_service, ordered_refresh, read_scopes, recent_tabs, request_generation, single_flight, state_file,
+    database_service, ordered_refresh, read_scopes, request_generation, single_flight, state_file,
 };
 
 #[cfg(test)]
@@ -8,12 +8,22 @@ pub use bookie_app_services::filter_settings;
 pub mod approval_grants;
 pub mod approval_router;
 pub mod audit_view;
+pub mod busy_jobs;
 pub mod change_tracker;
+pub mod column_selection;
+pub mod connection_color;
 pub mod csv_import_mappings;
 pub(crate) mod driver_diagnostics;
+pub mod edit_error_text;
+pub mod editor_bookmarks;
+pub mod editor_panel;
 pub(crate) mod error_text;
 pub mod export_pages;
 pub mod gtk_approval;
+pub mod highlight_match;
+pub mod highlight_settings;
+pub mod image_preview;
+pub mod import_queue;
 pub mod launch_version;
 pub mod mcp_service;
 pub mod named_filter_presets;
@@ -24,6 +34,7 @@ pub mod persistence_stores;
 pub mod preferences;
 pub mod query_parameters;
 pub mod quick_switcher;
+pub mod recent_tabs;
 pub mod sidebar_tree;
 pub mod single_instance;
 pub mod structure_tracker;

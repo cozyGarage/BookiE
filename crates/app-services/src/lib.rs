@@ -2,8 +2,8 @@ pub use bookie_checks as checks;
 pub use bookie_kafka_browser as kafka_browser;
 pub use bookie_pg_sessions as pg_sessions;
 pub use bookie_results::{
-    highlight_match, result_compare, result_filter, result_find, result_predicate, result_scan, sidebar_tree,
-    stream_result_spool, text_match, value_exact,
+    result_compare, result_filter, result_find, result_predicate, result_scan, sidebar_tree, stream_result_spool,
+    text_match, value_exact,
 };
 pub use bookie_storage::{isolated_test_state_active, isolated_test_state_dir, use_user_state};
 pub use bookie_transport::install_crypto_provider as initialize_process_crypto;
@@ -15,11 +15,9 @@ pub mod about;
 pub mod approval_prompt;
 pub mod approval_wait;
 pub mod audit_view;
-pub mod busy_jobs;
 pub mod catalog;
 pub mod catalog_changes;
 pub mod closed_drafts;
-pub mod column_selection;
 pub mod column_widths;
 pub mod command_bridge;
 pub mod completion;
@@ -47,9 +45,6 @@ pub mod display_as;
 pub mod driver_diagnostics;
 pub mod driver_error_presentation;
 pub mod driver_failure_message;
-pub mod edit_error_text;
-pub mod editor_bookmarks;
-pub mod editor_panel;
 pub mod enum_input;
 pub mod er_diagram;
 pub mod explain_plan;
@@ -60,10 +55,7 @@ pub mod filter_catalog;
 pub mod filter_settings;
 pub mod foreign_key_nav;
 pub mod health_report;
-pub mod highlight_settings;
 pub mod i18n;
-pub mod image_preview;
-pub mod import_queue;
 pub mod interactive_session;
 pub mod json_format;
 pub mod mcp_service;
@@ -73,7 +65,6 @@ pub mod preparation;
 pub mod read_scopes;
 pub mod read_session;
 pub mod read_session_store;
-pub mod recent_tabs;
 pub mod referencing_tables;
 pub mod release_updates;
 pub mod request_generation;
@@ -111,7 +102,6 @@ mod value_input_tests;
 pub mod value_search;
 pub mod view_edit;
 pub mod window_sessions;
-pub mod window_state;
 pub mod workspace;
 
 mod workspace_disk;
@@ -126,12 +116,10 @@ pub mod edit_preview;
 pub mod result_copy;
 pub mod result_editability;
 
-pub mod csv_import_mappings;
 pub mod csv_import_plan;
 pub mod named_filter_presets;
 pub mod open_request;
 pub mod operation_control;
-pub mod persistence_stores;
 pub mod preferences;
 pub mod query_parameters;
 pub mod quick_switcher;

@@ -30,10 +30,7 @@ pub use connection_bundle::{
     apply_reviewed_import_body, bundle_organization, collect_bundle_secrets, export_encrypted, export_plaintext,
     forget_imported_bundle_secrets, forget_imported_secrets, parse_bundle, plan_import, store_bundle_secrets,
 };
-pub use connection_color::{
-    CONNECTION_COLORS, CONNECTION_STRIP_CLASSES, connection_color, connection_color_css_class, connection_color_rgb,
-    connection_strip_class,
-};
+pub use connection_color::{CONNECTION_COLORS, connection_color, connection_color_rgb};
 pub use connection_import_another_redis::{MAX_ANOTHER_REDIS_BYTES, parse_another_redis_connections};
 pub use connection_import_datagrip::{MAX_DATAGRIP_BYTES, parse_datagrip_data_sources};
 pub use connection_import_dbeaver::{MAX_DBEAVER_BYTES, parse_dbeaver_data_sources};

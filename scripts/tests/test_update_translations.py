@@ -33,9 +33,12 @@ class TranslationGenerationTests(unittest.TestCase):
             (source / "z.rs").write_text('crate::tr!("later");\n', encoding="utf-8")
             (source / "a.rs").write_text('tr!("first");\n', encoding="utf-8")
             (source / "unused.rs").write_text('println!("not translated");\n', encoding="utf-8")
+            shared = root / "crates/app-services/src/report.rs"
+            shared.parent.mkdir(parents=True)
+            shared.write_text('crate::tr!("shared message");\n', encoding="utf-8")
             self.assertEqual(
                 [path.relative_to(root).as_posix() for path in TRANSLATIONS.translation_sources(root)],
-                ["apps/linux/app/src/a.rs", "apps/linux/app/src/z.rs"],
+                ["apps/linux/app/src/a.rs", "apps/linux/app/src/z.rs", "crates/app-services/src/report.rs"],
             )
 
     def test_rejects_translation_calls_without_a_string_literal(self):

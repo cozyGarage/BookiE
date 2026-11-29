@@ -375,10 +375,10 @@ enum OrganizationMutation {
 }
 
 fn apply_connection_strip_to_tab_bar(tab_bar: &adw::TabBar, color: Option<&str>) {
-    for class in bookie_storage::CONNECTION_STRIP_CLASSES {
+    for class in crate::services::connection_color::CONNECTION_STRIP_CLASSES {
         tab_bar.remove_css_class(class);
     }
-    if let Some(class) = color.and_then(bookie_storage::connection_strip_class) {
+    if let Some(class) = color.and_then(crate::services::connection_color::connection_strip_class) {
         tab_bar.add_css_class(class);
     }
 }

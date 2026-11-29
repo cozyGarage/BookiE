@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bookie_core::{ColumnInfo, Value};
 
-use crate::result_copy::{Copied, CopyContext, CopyFormat, render, tsv};
+use bookie_app_services::result_copy::{Copied, CopyContext, CopyFormat, render, tsv};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ColumnSelection {
@@ -65,7 +65,8 @@ impl ColumnSelection {
         order.iter().copied().filter(|column| self.contains(*column)).collect()
     }
 
-    pub fn retain_below(&mut self, width: usize) {
+    #[cfg(test)]
+    fn retain_below(&mut self, width: usize) {
         self.columns.retain(|column| *column < width);
         if self.columns.is_empty() {
             self.anchor = None;
