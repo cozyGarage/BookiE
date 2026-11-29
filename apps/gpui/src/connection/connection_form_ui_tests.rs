@@ -434,7 +434,7 @@ fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppCont
             set(&view.connection_form.ssh.head.host, "bastion.example.com", cx);
             set(&view.connection_form.ssh.head.user, "jump", cx);
             set(&view.connection_form.ssh.head.secret, "hop-secret", cx);
-            view.connection_form.focus_validation = Some(view.connection_form.host.read(cx).focus_handle(cx));
+            view.connection_form.focus_validation = Some(view.connection_form.host.read(cx).focus_handle_for_tests());
             view.run_palette_id("new-connection", window, cx);
         })
     });
