@@ -147,7 +147,7 @@ fn clipboard_tsv_is_published_and_keeps_null_and_formula_cells_distinct() {
         .unwrap();
     let originals: Vec<_> = rows
         .iter()
-        .map(|row| row.iter().map(bookie_core::export::value_to_text).collect())
+        .map(|row| row.iter().map(bookie_core::export::value_to_text).collect::<Vec<_>>())
         .collect();
     assert_eq!(exact_rows, originals);
 
