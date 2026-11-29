@@ -434,6 +434,7 @@ fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppCont
             set(&view.connection_form.ssh.head.host, "bastion.example.com", cx);
             set(&view.connection_form.ssh.head.user, "jump", cx);
             set(&view.connection_form.ssh.head.secret, "hop-secret", cx);
+            view.connection_form.focus_validation = Some(view.connection_form.host.read(cx).focus_handle(cx));
             view.run_palette_id("new-connection", window, cx);
         })
     });
@@ -445,6 +446,7 @@ fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppCont
         assert!(view.connection_form.read_only);
         assert_eq!(view.connection_form.environment, bookie_core::Environment::default());
         assert_eq!(view.connection_form.color, None);
+        assert!(view.connection_form.focus_validation.is_none());
         assert!(!view.connection_form.kerberos);
         assert_eq!(view.connection_form.tls, bookie_core::TlsMode::default().index());
         assert!(!view.connection_form.security_open);

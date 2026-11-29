@@ -275,6 +275,7 @@ impl GridView {
         form.color = None;
         form.status = String::new();
         form.validation_error = None;
+        form.focus_validation = None;
         form.saving = false;
         form.testing = false;
         form.confirm_delete = false;
