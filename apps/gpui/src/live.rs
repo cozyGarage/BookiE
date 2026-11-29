@@ -128,8 +128,8 @@ type ColumnKey = (Option<String>, String);
 
 #[derive(Default)]
 struct ColumnCache {
-    generation: u64,
     tables: std::collections::HashMap<ColumnKey, Vec<ColumnInfo>>,
+    pending: std::collections::HashMap<ColumnKey, Arc<()>>,
     #[cfg(test)]
     reads: usize,
 }
@@ -140,13 +140,26 @@ impl ColumnCache {
     }
 
     fn forget(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
         self.tables.clear();
+        self.pending.clear();
     }
 
-    fn remember(&mut self, read_generation: u64, key: ColumnKey, columns: &[ColumnInfo]) {
-        if read_generation == self.generation {
-            self.tables.insert(key, columns.to_vec());
+    fn begin(&mut self, key: ColumnKey) -> Arc<()> {
+        let request = Arc::new(());
+        self.pending.insert(key, request.clone());
+        request
+    }
+
+    fn finish(&mut self, key: ColumnKey, request: &Arc<()>, columns: Option<&[ColumnInfo]>) {
+        if self
+            .pending
+            .get(&key)
+            .is_some_and(|current| Arc::ptr_eq(current, request))
+        {
+            self.pending.remove(&key);
+            if let Some(columns) = columns {
+                self.tables.insert(key, columns.to_vec());
+            }
         }
     }
 }
@@ -617,16 +630,6 @@ impl LiveSession {
         }
     }
 
-    fn column_generation(&self) -> Option<u64> {
-        self.column_cache.lock().ok().map(|cache| cache.generation)
-    }
-
-    fn remember_columns(&self, read_generation: Option<u64>, table: &TableInfo, columns: &[ColumnInfo]) {
-        if let (Some(read_generation), Ok(mut cache)) = (read_generation, self.column_cache.lock()) {
-            cache.remember(read_generation, (table.schema.clone(), table.name.clone()), columns);
-        }
-    }
-
     pub fn diagram_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, String> {
         self.table_columns(table)
     }
@@ -642,7 +645,8 @@ impl LiveSession {
             cache.reads += 1;
         }
         let control = OperationControl::with_timeout(timeout);
-        let generation = self.column_generation();
+        let key = (table.schema.clone(), table.name.clone());
+        let request = self.column_cache.lock().ok().map(|mut cache| cache.begin(key.clone()));
         let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let command = Command::ReadColumns {
             epoch,
@@ -652,16 +656,19 @@ impl LiveSession {
         let context = DispatchContext::Sessions(&self.sessions);
         let event = if drop_if_superseded {
             self.runtime
-                .block_on(dispatch_read(context, command, &control, epoch, &self.metadata_epoch))?
+                .block_on(dispatch_read(context, command, &control, epoch, &self.metadata_epoch))
         } else {
-            self.runtime.block_on(dispatch_once(context, command, &control))?
+            self.runtime.block_on(dispatch_once(context, command, &control))
         };
-        let Event::ColumnsRead { outcome, .. } = event else {
-            return Err("The command bridge returned an unexpected event".into());
+        let result = match event {
+            Ok(Event::ColumnsRead { outcome, .. }) => outcome.map_err(|failure| driver_failure_message(&failure)),
+            Ok(_) => Err("The command bridge returned an unexpected event".into()),
+            Err(error) => Err(error),
         };
-        let columns = outcome.map_err(|failure| driver_failure_message(&failure))?;
-        self.remember_columns(generation, table, &columns);
-        Ok(columns)
+        if let (Some(request), Ok(mut cache)) = (request, self.column_cache.lock()) {
+            cache.finish(key, &request, result.as_deref().ok());
+        }
+        result
     }
 
     #[cfg(test)]

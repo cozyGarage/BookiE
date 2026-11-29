@@ -934,15 +934,38 @@ fn completion_reuses_columns_it_has_read_until_they_are_forgotten() {
 fn columns_read_before_a_forget_are_not_cached() {
     let key = (None, "orders".to_owned());
     let mut cache = super::ColumnCache::default();
-    let before = cache.generation;
+    let before = cache.begin(key.clone());
     cache.forget();
-    cache.remember(before, key.clone(), &[]);
+    cache.finish(key.clone(), &before, Some(&[]));
     assert!(
         cache.get(&key).is_none(),
         "a read that started before the forget is dropped"
     );
-    cache.remember(cache.generation, key.clone(), &[]);
+    let current = cache.begin(key.clone());
+    cache.finish(key.clone(), &current, Some(&[]));
     assert!(cache.get(&key).is_some());
+}
+
+#[test]
+fn older_column_reads_cannot_replace_newer_results_or_failed_reads() {
+    let key = (None, "orders".to_owned());
+    let other = (None, "users".to_owned());
+    let mut cache = super::ColumnCache::default();
+    let older = cache.begin(key.clone());
+    let newest = cache.begin(key.clone());
+    let independent = cache.begin(other.clone());
+    cache.finish(key.clone(), &newest, Some(&[]));
+    cache.finish(key.clone(), &older, None);
+    cache.finish(other.clone(), &independent, Some(&[]));
+    assert!(cache.get(&key).is_some());
+    assert!(cache.get(&other).is_some());
+    cache.forget();
+    let stale = cache.begin(key.clone());
+    let failed = cache.begin(key.clone());
+    cache.finish(key.clone(), &failed, None);
+    cache.finish(key.clone(), &stale, Some(&[]));
+    assert!(cache.get(&key).is_none());
+    assert!(cache.pending.is_empty());
 }
 
 #[test]
