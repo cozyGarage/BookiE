@@ -45,6 +45,15 @@ fn a_write_session_is_refused_when_the_saved_connection_changed_since_the_table_
     assert!(super::refuse_edited_connection(Some("a"), "b").is_err());
 }
 
+#[test]
+fn a_cancelled_write_session_open_does_not_load_the_connection() {
+    let cancellation = CancellationToken::new();
+    cancellation.cancel();
+    let (sender, _) = tokio::sync::mpsc::unbounded_channel();
+    let result = WriteSession::open_saved_controlled(uuid::Uuid::nil(), sender, None, None, &cancellation);
+    assert!(matches!(result, Err(message) if message == "Canceled the operation"));
+}
+
 use super::*;
 
 #[test]

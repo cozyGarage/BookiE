@@ -1210,6 +1210,25 @@ impl WriteSession {
         opened_with: Option<&str>,
         prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
     ) -> Result<WriteSession, String> {
+        Self::open_saved_controlled(
+            connection_id,
+            approvals,
+            opened_with,
+            prompter,
+            &CancellationToken::new(),
+        )
+    }
+
+    pub fn open_saved_controlled(
+        connection_id: uuid::Uuid,
+        approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
+        opened_with: Option<&str>,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+        cancellation: &CancellationToken,
+    ) -> Result<WriteSession, String> {
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -1222,7 +1241,10 @@ impl WriteSession {
         let database = Arc::new(database);
         database.set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
         let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), database);
-        let control = OperationControl::with_timeout(Duration::from_secs(30));
+        let control = OperationControl::new(
+            cancellation.clone(),
+            Some(tokio::time::Instant::now() + Duration::from_secs(30)),
+        );
         let stamp = runtime
             .block_on(ReadSessionStore::saved_connection_stamp(connection_id))
             .map_err(|error| error.to_string())?;
@@ -1239,11 +1261,24 @@ impl WriteSession {
     }
 
     pub fn begin_transaction(&self) -> Result<bookie_app_services::interactive_session::SharedSession, String> {
+        self.begin_transaction_controlled(&CancellationToken::new())
+    }
+
+    pub fn begin_transaction_controlled(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<bookie_app_services::interactive_session::SharedSession, String> {
         let shared = self
             .runtime
-            .block_on(self.sessions.open_interactive(self.session_id))
+            .block_on(async {
+                tokio::select! {
+                    biased;
+                    _ = cancellation.cancelled() => Err(bookie_app_services::driver_error_presentation::DriverFailurePresentation::Cancelled),
+                    session = self.sessions.open_interactive(self.session_id) => session,
+                }
+            })
             .map_err(|failure| driver_failure_message(&failure))?;
-        if let Err(error) = self.run_in_transaction(&shared, "BEGIN", &CancellationToken::new()) {
+        if let Err(error) = self.run_in_transaction(&shared, "BEGIN", cancellation) {
             let _ = self
                 .runtime
                 .block_on(bookie_app_services::interactive_session::close_for_teardown(shared));

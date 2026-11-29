@@ -76,17 +76,21 @@ impl GridView {
         self.status = "Starting a transaction…".into();
         self.transaction_starting = true;
         self.invalidate_background();
+        self.transaction_open_work.invalidate();
+        let cancel = CancellationToken::new();
+        self.transaction_open_work.cancel = cancel.clone();
         cx.spawn(async move |this, cx| {
             let mut opened = Some(
                 cx.background_executor()
                     .spawn(async move {
-                        let write = Arc::new(WriteSession::open_saved(
+                        let write = Arc::new(WriteSession::open_saved_controlled(
                             connection_id,
                             approvals,
                             opened_with.as_deref(),
                             Some(host_key),
+                            &cancel,
                         )?);
-                        let shared = write.begin_transaction()?;
+                        let shared = write.begin_transaction_controlled(&cancel)?;
                         Ok::<_, String>((write, shared))
                     })
                     .await,
