@@ -12,17 +12,21 @@ use crate::server::serve_json_rpc_lines;
 const MAX_CONNECTIONS: usize = 8;
 
 pub fn default_socket_path() -> Option<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|directory| directory.is_absolute());
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     #[cfg(target_os = "macos")]
-    let runtime = runtime.or_else(|| {
-        let temporary = std::env::temp_dir();
+    let temporary = Some(std::env::temp_dir());
+    #[cfg(not(target_os = "macos"))]
+    let temporary = None;
+    socket_path(runtime, temporary, rustix::process::geteuid().as_raw())
+}
+
+fn socket_path(runtime: Option<PathBuf>, temporary: Option<PathBuf>, uid: u32) -> Option<PathBuf> {
+    let runtime = runtime.filter(|directory| directory.is_absolute()).or_else(|| {
         temporary
-            .is_absolute()
-            .then(|| temporary.join(format!("bookie-{}", rustix::process::geteuid().as_raw())))
-    });
-    runtime.map(|directory| directory.join("bookie").join("mcp.sock"))
+            .filter(|directory| directory.is_absolute())
+            .map(|directory| directory.join(format!("bookie-{uid}")))
+    })?;
+    Some(runtime.join("bookie").join("mcp.sock"))
 }
 
 pub async fn serve_unix_socket_until(
@@ -172,6 +176,22 @@ mod tests {
     use async_trait::async_trait;
     use bookie_core::Connection;
     use tokio::io::AsyncReadExt;
+
+    #[test]
+    fn socket_path_prefers_runtime_and_requires_absolute_fallback() {
+        let runtime = PathBuf::from("/run/user/123");
+        let temp = PathBuf::from("/tmp/user-123");
+        assert_eq!(
+            socket_path(Some(runtime.clone()), Some(temp.clone()), 123),
+            Some(runtime.join("bookie/mcp.sock"))
+        );
+        assert_eq!(
+            socket_path(None, Some(temp.clone()), 123),
+            Some(temp.join("bookie-123/bookie/mcp.sock"))
+        );
+        assert_eq!(socket_path(Some(PathBuf::from("relative")), None, 123), None);
+        assert_eq!(socket_path(None, Some(PathBuf::from("relative")), 123), None);
+    }
 
     struct NoProvider;
 
