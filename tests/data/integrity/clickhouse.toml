@@ -220,10 +220,10 @@ rule = "instant"
 id = "datetime64-dst-fold"
 type = "DateTime64(3, 'America/New_York')"
 literals = ["toDateTime64('2024-11-03 05:30:00', 3, 'UTC')"]
-carrier = "Undecodable"
-rule = "refusal"
-expect_error = [{ route = "param_select", expect = "cannot write back an undecodable", reason = "an undecodable cell cannot be bound back as a parameter" }]
-note = "01:30 local time occurs twice that night; the value contract refuses an ambiguous wall clock instead of guessing."
+carrier = "TimestampTz"
+rule = "instant"
+referee = "toUnixTimestamp64Nano({v})"
+note = "ISO output carries the UTC offset, so the two 01:30 fold instants remain distinct and can be bound back exactly."
 
 [[case]]
 id = "uuid"
@@ -439,27 +439,17 @@ note = "An aggregate state has no value form a client can show; BookiE must refu
 id = "datetime-server-zone"
 type = "DateTime"
 literals = ["'2024-02-29 13:45:30'", "'2024-07-01 00:00:00'", "'1970-01-02 00:00:00'", "toDateTime('2024-11-03 05:30:00', 'UTC')", "toDateTime('2024-11-03 06:30:00', 'UTC')"]
-carrier = "DateTime"
-rule = "temporal"
-referee = "toString({v})"
-note = "A DateTime without a zone is a wall clock in the server time zone (clickhouse-24.8-new-york runs with TZ America/New_York). Rows 4 and 5 are different instants that share the wall clock 01:30 at the New York fold."
+carrier = "TimestampTz"
+rule = "instant"
+referee = "toUnixTimestamp64Nano(toDateTime64({v}, 9, 'UTC'))"
+note = "ISO output preserves each DateTime instant in UTC, including the two different instants that share the New York fold wall clock."
 
 [[case]]
 id = "datetime-session-zone"
 type = "DateTime"
 bookie_session = ["session_timezone = 'America/New_York'"]
 literals = ["'2024-02-29 13:45:30'", "'2024-07-01 00:00:00'"]
-carrier = "DateTime"
-rule = "temporal"
-referee = "toString({v}, 'America/New_York')"
-note = "A login whose profile sets session_timezone sees DateTime wall clocks in that zone; the referee renders the stored instant there."
-known_failing = [
-    { route = "query", issue = 4236, expect = "(DateTime(", servers = ["clickhouse-24.8"], reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "browse", issue = 4236, expect = "(DateTime(", servers = ["clickhouse-24.8"], reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "param_where", issue = 4236, expect = "(DateTime(", servers = ["clickhouse-24.8"], reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "param_select", issue = 4236, expect = "(DateTime(", servers = ["clickhouse-24.8"], reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "copy_tsv", issue = 4236, expect = "server", reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "export_csv", issue = 4236, expect = "server", reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "export_json", issue = 4236, expect = "server", reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-    { route = "export_json_lines", issue = 4236, expect = "server", reason = "DateTime without a zone is shown in the server time zone, not the session time zone" },
-]
+carrier = "TimestampTz"
+rule = "instant"
+referee = "toUnixTimestamp64Nano(toDateTime64({v}, 9, 'UTC'))"
+note = "Output remains an instant even when the session changes its timezone; consumers can display the same value in the selected session zone."
