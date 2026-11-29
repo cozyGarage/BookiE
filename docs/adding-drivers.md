@@ -117,7 +117,7 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 
 | Declaration | Current code or documentation consumer |
 | --- | --- |
-| `maturity` | Connect dialog reads the typed profile in `apps/linux/app/src/ui/connect_dialog/mod.rs`; the driver maturity table lives in `adding-drivers.md`. |
+| `maturity` | Latest-package connect dialog reads the typed profile in `apps/linux/app/src/ui/connect_dialog/mod.rs`; the driver maturity table lives in `adding-drivers.md`. |
 | `enum_input_style` | Browse-tab initialization and UI-free grid/paste parser. This is the first consumer migrated to `capabilities()`. |
 | `is_file_based` | Connect dialog and duplicate-connection flow read the typed profile. |
 | `ddl_is_transactional` | Structure-save orchestration reads the typed profile. |
