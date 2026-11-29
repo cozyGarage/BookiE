@@ -2,6 +2,18 @@
 
 Archived from the live [platforms](../../platforms.md) guide ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). These notes apply to the published Latest line [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (Arch package and AppImage) and to building `apps/linux/`. Live platforms keeps the artifact table, GPUI preview boundary, toolchain, glibc floor sentence and release process.
 
+## Latest-package UI crate pins
+
+Verify in the `apps/linux/` manifests before calling APIs; do not invent methods. Current pins used by that tree: gtk4 0.11, libadwaita 0.9, relm4 0.11, glib 0.22, sourceview5 0.11.
+
+## Tree layout extras
+
+`apps/linux/` still contains leftover `flatpak/` metadata beside `app/`, `data/`, `po/` and `packaging/`. It is not a published delivery path ([ADR 0032](../../decisions/archive/0032-stop-publishing-the-flatpak.md)).
+
+## Release version sync (Meson and AppStream)
+
+A Latest-package release change sets the Meson project version and the newest AppStream release entry to the same `X.Y.Z` as the Cargo workspace version. On first launch of a new installed version, the What's-new dialog shows that version's AppStream notes.
+
 ## Toolkit floor
 
 Building the Latest package line from source needs GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](../../decisions/archive/0021-toolkit-floor.md)). Example package sets:
@@ -60,7 +72,7 @@ The AppImage is built on Debian testing and bundles the libraries it links, incl
 
 ## Stopped Debian and Flatpak publishing
 
-From 0.2.5 the release workflow no longer publishes a Debian package ([ADR 0031](../../decisions/archive/0031-stop-publishing-the-debian-package.md)) or a Flatpak bundle ([ADR 0032](../../decisions/archive/0032-stop-publishing-the-flatpak.md)). The [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still carries both (`bookie.flatpak` and a `.deb`). Debian tooling remains an internal AppImage staging input; it is not a published delivery path.
+From 0.2.5 the release workflow no longer publishes a Debian package ([ADR 0031](../../decisions/archive/0031-stop-publishing-the-debian-package.md)) or a Flatpak bundle ([ADR 0032](../../decisions/archive/0032-stop-publishing-the-flatpak.md)). The [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still carries both (`bookie.flatpak` and a `.deb`). Debian tooling remains an internal AppImage staging input; it is not a published delivery path. Data left under `~/.var/app/com.tablepro.linux` (or `com.bookie.linux`) from an older Flatpak install must be moved by hand into the XDG paths; rename migration does not copy that tree ([ADR 0027](../../decisions/0027-complete-bookie-rename.md)).
 
 ## Flatpak system OpenSSH (0.2.4 and earlier)
 

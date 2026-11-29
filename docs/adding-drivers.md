@@ -68,7 +68,7 @@ cargo test -p bookie-driver-<engine> --test integration -- --include-ignored --t
 
 Cover native stored type/value, invalid neighbors, bound parameters, consumer round trips, late stream failures, server loss and subsequent handle usability. Mocks cover dispatch/denial; real engine assertions establish server behavior. Record initial failing behavior before applying a bug fix.
 
-Review `scripts/ci-local.sh`, `scripts/test-layers.json`, the TLS runner, change-test mapping, ignored-test inventory and hosted workflow package lists for a new crate. Register isolated GTK/keyring tests where needed. Run affected layers selected through [the validation playbook](validation-playbook.md); regenerate the ignored-test inventory. Optional-feature builds are separate from the default workspace.
+Review `scripts/ci-local.sh`, `scripts/test-layers.json`, the TLS runner, change-test mapping, ignored-test inventory and hosted workflow package lists for a new crate. Register isolated keyring or Latest-package widget tests where needed. Run affected layers selected through [the validation playbook](validation-playbook.md); regenerate the ignored-test inventory. Optional-feature builds are separate from the default workspace.
 
 Return an exact SHA, commands, report paths and unrun gates. Keep run-specific records outside the public source tree. Driver maturity, a fixture pass, package qualification and release approval are separate claims.
 
@@ -117,9 +117,9 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 
 | Declaration | Current code or documentation consumer |
 | --- | --- |
-| `maturity` | Latest-package connect dialog reads the typed profile in `apps/linux/app/src/ui/connect_dialog/mod.rs`; the driver maturity table lives in `adding-drivers.md`. |
+| `maturity` | Connect UIs and this maturity table. Latest-package dialog path: [GTK test archive](archive/gtk/testing-gtk.md#structure-and-connect-consumers). |
 | `enum_input_style` | Browse-tab initialization and UI-free grid/paste parser. This is the first consumer migrated to `capabilities()`. |
-| `is_file_based` | Connect dialog and duplicate-connection flow read the typed profile. |
+| `is_file_based` | Connect and duplicate-connection flows read the typed profile. |
 | `ddl_is_transactional` | Structure-save orchestration reads the typed profile. |
 | `reports_rows_affected` | Inline grid write handling reads the typed profile. |
 | `supports_database_listing` | Database switcher reads the typed profile. |
@@ -140,7 +140,7 @@ Some engine behavior is not a static driver fact and stays at its current bounda
 
 ### Tests and consumers
 
-The registered-driver tests check the enum style consumed by the browse editor, compare every profile field against current declarations for every statically registered driver, and verify that the Structure editor's comment lifecycle matches the DDL capability mapping; each declared local-socket mode must have exactly one supported path shape. Structure tests distinguish unsupported index/foreign-key reads from supported empty results and verify the registered profiles reach the consumer. The app-services structure metadata tests cover unsupported-read skipping, supported empty results, error short-circuiting, cancellation between reads and expired deadlines. Installed PostgreSQL and ClickHouse scenarios in `apps/linux/app/tests/gtk_structure.py` verify supported empty/populated metadata and the unsupported-FK notice through the real driver/controller/view path. They run through `scripts/test-gtk-postgres.sh` and `scripts/test-gtk-clickhouse.sh`. The optional DuckDB assertion runs when that feature is enabled. UI-free app-services tests cover auth and endpoint visibility, file and directory socket options, and refusal of ambiguous or inconsistent socket declarations. Core tests also cover a driver with no metadata declarations and a driver overriding every profile field.
+The registered-driver tests check the enum style consumed by the browse editor, compare every profile field against current declarations for every statically registered driver, and verify that the Structure editor's comment lifecycle matches the DDL capability mapping; each declared local-socket mode must have exactly one supported path shape. Structure tests distinguish unsupported index/foreign-key reads from supported empty results and verify the registered profiles reach the consumer. The app-services structure metadata tests cover unsupported-read skipping, supported empty results, error short-circuiting, cancellation between reads and expired deadlines. UI-free app-services tests cover auth and endpoint visibility, file and directory socket options, and refusal of ambiguous or inconsistent socket declarations. Core tests also cover a driver with no metadata declarations and a driver overriding every profile field. Installed Latest-package structure scenarios: [GTK test archive](archive/gtk/testing-gtk.md#structure-and-connect-consumers).
 
 When adding a consumer, preserve existing refusal and unsupported behavior. Tests must assert observable capability use and keep missing metadata distinct from supported-but-empty metadata.
 

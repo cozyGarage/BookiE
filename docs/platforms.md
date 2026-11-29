@@ -31,7 +31,7 @@ In this repository, the pin selects 1.98. Use `cargo +stable clippy ...` for the
 
 ## Package builds
 
-Use the [packaging guide](../apps/linux/packaging/README.md) to build Arch packages from the current source. The Arch builder retains checksummed sources and validates package contents. Its command does not create a release tag. The Debian builder remains as an internal staging step for the AppImage.
+Use the [packaging guide](../apps/linux/packaging/README.md) to build Arch packages from the current source. The Arch builder retains checksummed sources and validates package contents. Its command does not create a release tag. AppImage staging inputs: [packaging archive](archive/gtk/platforms-packaging.md#stopped-debian-and-flatpak-publishing).
 
 The Arch package installs `bookie`, `bookie-agentd` and `bookie-askpass`. It replaces the legacy `tablepro` package; the first start copies legacy state, as described in the [storage guide](storage.md). Community AUR recipe, post-tag refresh and OpenSSL soname notes: [packaging archive](archive/gtk/platforms-packaging.md).
 

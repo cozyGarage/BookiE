@@ -8,4 +8,4 @@ Preferences and window geometry use GSettings when its schema is installed; the 
 
 To restore the original pre-migration values, copy `preferences.before-gsettings.json` over `preferences.json` after closing BookiE, then restart the newer package; it imports the restored JSON values. For window state, use the matching `window.before-gsettings.json` backup and reset `window-migrated`.
 
-GSettings values stored only under a legacy schema path are not copied on rename; `preferences.json` carries the rest ([ADR 0027](../../decisions/0027-complete-bookie-rename.md)).
+GSettings values stored only under a legacy schema path are not copied on rename; `preferences.json` carries the rest ([ADR 0027](../../decisions/0027-complete-bookie-rename.md)). Older Flatpak data under `~/.var/app/…` is not part of this migration; see [packaging archive](platforms-packaging.md#stopped-debian-and-flatpak-publishing).

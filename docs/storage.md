@@ -4,7 +4,7 @@ BookiE uses XDG files for local state, SQLite for query history, a JSONL audit j
 
 ## Legacy `tablepro` state
 
-On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` under `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_STATE_HOME` to `bookie` and `bookie-devel`. The copy is staged then renamed, skips symlinks and does nothing when the new directory exists. The legacy directory is never modified, so a package rollback finds its data intact. A credential missing under the `com.bookie.linux.Password` keyring schema (or `com.bookie.linux.Devel.Password` in a development build) is copied from the matching `com.tablepro.linux.Password` / `com.tablepro.linux.Devel.Password` schema on first read. Connection bundles exported by earlier builds still import. Prefs stored only under a legacy GSettings schema path are not copied; `preferences.json` carries the rest. Data under `~/.var/app/com.tablepro.linux` must be moved by hand. Decision: [ADR 0027](decisions/0027-complete-bookie-rename.md).
+On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` under `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_STATE_HOME` to `bookie` and `bookie-devel`. The copy is staged then renamed, skips symlinks and does nothing when the new directory exists. The legacy directory is never modified, so a package rollback finds its data intact. A credential missing under the `com.bookie.linux.Password` keyring schema (or `com.bookie.linux.Devel.Password` in a development build) is copied from the matching `com.tablepro.linux.Password` / `com.tablepro.linux.Devel.Password` schema on first read. Connection bundles exported by earlier builds still import. Legacy GSettings-only prefs and older Flatpak data paths: [GSettings archive](archive/gtk/storage-gsettings.md) and [packaging archive](archive/gtk/platforms-packaging.md#stopped-debian-and-flatpak-publishing). Decision: [ADR 0027](decisions/0027-complete-bookie-rename.md).
 
 ## Locations
 
@@ -12,7 +12,7 @@ On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` unde
 graph TD
     subgraph XDG_CONFIG ["$XDG_CONFIG_HOME/bookie/ (or bookie-devel)"]
         Conn["connections.json<br/>(No Credentials)"]
-        Prefs["preferences.json<br/>(+ Latest-package GSettings)"]
+        Prefs["preferences.json"]
         History["history.db<br/>(SQLite + FTS5)"]
         Favs["favorites.json"]
         Policy["policy.toml"]
@@ -37,8 +37,8 @@ graph TD
 | Data | Format | Default path |
 |---|---|---|
 | Saved connections | Versioned JSON | `$XDG_CONFIG_HOME/bookie/connections.json` |
-| Preferences (shared JSON; Latest package may also use GSettings) | JSON (+ GSettings mirror on Latest package) | `$XDG_CONFIG_HOME/bookie/preferences.json`; see [GSettings archive](archive/gtk/storage-gsettings.md) |
-| Window state (shared JSON; Latest package may also use GSettings) | JSON (+ GSettings mirror on Latest package) | `$XDG_CONFIG_HOME/bookie/window.json`; see [GSettings archive](archive/gtk/storage-gsettings.md) |
+| Preferences | JSON | `$XDG_CONFIG_HOME/bookie/preferences.json` (Latest-package GSettings mirror: [archive](archive/gtk/storage-gsettings.md)) |
+| Window state | JSON | `$XDG_CONFIG_HOME/bookie/window.json` (Latest-package GSettings mirror: [archive](archive/gtk/storage-gsettings.md)) |
 | GPUI fonts, theme and window geometry | JSON | `$XDG_CONFIG_HOME/bookie-gpui/settings.json` and `window.json` (ignores `BOOKIE_PROFILE`) |
 | Open sessions (multi-window restore keys) | JSON | `$XDG_CONFIG_HOME/bookie/open-sessions.json` |
 | Workspace tabs | JSON | `$XDG_CONFIG_HOME/bookie/workspace_state.json` |
