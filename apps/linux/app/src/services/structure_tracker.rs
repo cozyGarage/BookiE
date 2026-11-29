@@ -1,4 +1,6 @@
-pub use bookie_app_services::structure_tracker::*;
+mod registry;
+
+use registry::{StructureChangeTracker, StructureTrackerRegistry};
 
 use std::cell::RefCell;
 use uuid::Uuid;
