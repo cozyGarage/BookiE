@@ -1,4 +1,4 @@
-use bookie_app_services::release_updates::ReleaseVersion;
+use bookie_app_services::release_updates::{LatestRelease, ReleaseVersion};
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 
@@ -104,6 +104,22 @@ pub(super) fn should_show_whats_new(stored: Option<&str>, running: &str) -> What
     }
 }
 
+pub(super) fn should_show_update_banner(running: &str, latest: &LatestRelease, dismissed: Option<&str>) -> bool {
+    let Some(running_version) = ReleaseVersion::parse(running) else {
+        return false;
+    };
+    if !latest.version.is_newer_than(running_version) {
+        return false;
+    }
+    let Some(dismissed_raw) = dismissed.map(str::trim).filter(|value| !value.is_empty()) else {
+        return true;
+    };
+    let Some(dismissed_version) = ReleaseVersion::parse(dismissed_raw) else {
+        return true;
+    };
+    latest.version.is_newer_than(dismissed_version)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,5 +164,18 @@ mod tests {
             should_show_whats_new(Some("0.2.8"), "0.2.7"),
             WhatsNewDecision::SkipAndRemember
         );
+    }
+    #[test]
+    fn update_banner_respects_dismissed_version() {
+        let latest = LatestRelease {
+            version: ReleaseVersion::parse("0.2.8").expect("parse"),
+            tag_name: "linux-v0.2.8".into(),
+            html_url: "https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.8".into(),
+            body: String::new(),
+        };
+        assert!(should_show_update_banner("0.2.7", &latest, None));
+        assert!(!should_show_update_banner("0.2.7", &latest, Some("0.2.8")));
+        assert!(should_show_update_banner("0.2.7", &latest, Some("0.2.7")));
+        assert!(!should_show_update_banner("0.2.8", &latest, None));
     }
 }

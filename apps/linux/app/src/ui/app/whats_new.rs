@@ -80,7 +80,7 @@ pub(super) fn present_update_check_result(
             }
         }
         Ok(UpdateCheckOutcome::UpdateAvailable { latest }) => {
-            let show_banner = release_updates::should_show_update_banner(
+            let show_banner = metainfo::should_show_update_banner(
                 crate::config::VERSION,
                 &latest,
                 launch_version::dismissed_update_version().as_deref(),
