@@ -1944,7 +1944,7 @@ fn the_status_command_reports_a_healthy_direct_connection_in_messages(cx: &mut T
 }
 
 #[gpui::test]
-fn typing_into_a_large_sql_editor_rebuilds_marks_once_after_debounce(cx: &mut TestAppContext) {
+fn slow_typing_into_a_large_sql_editor_reuses_the_incremental_mark_plan(cx: &mut TestAppContext) {
     use bookie_gpui::live::{LiveTable, Origin};
     let fixture = orders();
     let origin = Origin::File(fixture.as_ref().to_path_buf());
@@ -1975,43 +1975,34 @@ fn typing_into_a_large_sql_editor_rebuilds_marks_once_after_debounce(cx: &mut Te
         editor.update(cx, |editor, cx| editor.focus(window, cx));
     });
 
-    let sql = format!("SELECT 1;\n-- {}\n", "x".repeat(200 * 1024));
+    let sql = format!("{}SELECT a;", "SELECT 1;\n".repeat(20_000));
     cx.update(|window, cx| view.update(cx, |view, cx| view.set_sql_text(sql, window, cx)));
     cx.run_until_parked();
     let debounce = std::time::Duration::from_millis(80);
     cx.executor().advance_clock(debounce);
     cx.run_until_parked();
     let initial_builds = view.read_with(cx, |view, _| view.sql_mark_revision.plan_builds());
+    let initial_full_bytes = view.read_with(cx, |view, _| view.sql_mark_revision.full_materialized_bytes());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.sql_input.update(cx, |editor, cx| {
-                editor.set_cursor_position(lsp_types::Position::new(2, 0), window, cx);
+                editor.set_cursor_position(lsp_types::Position::new(20_000, 8), window, cx);
                 editor.focus(window, cx);
             });
         });
     });
 
-    for (index, text) in ["a", "b", "c"].into_iter().enumerate() {
+    for text in ["b", "c", "d"] {
         cx.simulate_input(text);
         cx.run_until_parked();
-        if index < 2 {
-            cx.executor().advance_clock(std::time::Duration::from_millis(25));
-            cx.run_until_parked();
-        }
+        cx.executor().advance_clock(std::time::Duration::from_millis(120));
+        cx.run_until_parked();
     }
     view.read_with(cx, |view, cx| {
-        assert!(view.sql_input.read(cx).value().contains("abc"));
-    });
-    cx.executor().advance_clock(debounce);
-    cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+        assert!(view.sql_input.read(cx).value().ends_with("SELECT abcd;"));
         assert_eq!(view.sql_mark_revision.plan_builds(), initial_builds);
-    });
-    cx.executor().advance_clock(debounce);
-    cx.run_until_parked();
-    view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_mark_revision.plan_builds(), initial_builds + 1);
-        assert!(view.sql_input.read(cx).value().contains("abc"));
+        assert_eq!(view.sql_mark_revision.full_materialized_bytes(), initial_full_bytes);
+        assert!(view.sql_mark_revision.suffix_materialized_bytes() < 3 * 528);
     });
 }
 
@@ -2883,6 +2874,38 @@ fn the_export_bar_opens_as_a_dialog_and_the_grid_does_not_move(cx: &mut TestAppC
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("bar-dialog").is_none(), "closing removes the dialog");
+}
+
+#[gpui::test]
+fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(760.0)));
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&view.catalog.grid_table);
+        view.sync_grid_owner();
+        view.grid_is_query = true;
+        view.continuous = false;
+        view.set_mode(crate::Mode::Filtered {
+            kept: Arc::new((0_u32..40_951).collect()),
+            label: "acceptance filter".into(),
+        });
+        view.open_export_file_bar(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let rows = cx.debug_bounds("export-rows").expect("export scopes are shown");
+    let dialog = cx.debug_bounds("bar-dialog").expect("export dialog is shown");
+    assert!(rows.origin.x >= dialog.origin.x, "rows start outside the dialog: {rows:?} {dialog:?}");
+    assert!(
+        rows.origin.x + rows.size.width <= dialog.origin.x + dialog.size.width,
+        "rows extend outside the dialog: {rows:?} {dialog:?}"
+    );
+    assert!(
+        rows.size.height >= gpui::px(40.0),
+        "three long scope choices should wrap to another line, not clip: {rows:?}"
+    );
 }
 
 #[gpui::test]

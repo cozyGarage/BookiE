@@ -1,6 +1,23 @@
 use bookie_core::Value;
 
-pub(super) fn parse_datetime(raw: &serde_json::Value, type_name: &str) -> Value {
+#[derive(Clone)]
+pub(super) struct DateTimeZones {
+    same: Option<bool>,
+}
+
+impl DateTimeZones {
+    pub(super) fn new(server: &str, session: &str) -> Self {
+        Self {
+            same: Some(server == session),
+        }
+    }
+
+    pub(super) fn unknown() -> Self {
+        Self { same: None }
+    }
+}
+
+pub(super) fn parse_datetime(raw: &serde_json::Value, type_name: &str, zones: &DateTimeZones) -> Value {
     let Some(text) = raw.as_str() else {
         return fallback_text(raw);
     };
@@ -13,7 +30,13 @@ pub(super) fn parse_datetime(raw: &serde_json::Value, type_name: &str) -> Value 
         return Value::Text(text.to_string());
     };
     let Some(timezone_name) = datetime_timezone(type_name) else {
-        return Value::DateTime(datetime);
+        return match zones.same {
+            Some(true) => Value::DateTime(datetime),
+            Some(false) => Value::Undecodable(
+                "ClickHouse returned an unzoned timestamp with different server and session time zones".into(),
+            ),
+            None => Value::Undecodable("ClickHouse session time zone could not be determined".into()),
+        };
     };
     let Ok(timezone) = jiff::tz::TimeZone::get(timezone_name) else {
         return Value::Undecodable(format!("unknown ClickHouse timezone in type {type_name}"));
@@ -74,6 +97,46 @@ mod tests {
     use super::*;
 
     #[test]
+    fn iso_datetime_preserves_the_instant_across_server_and_session_zones() {
+        assert_eq!(
+            parse_datetime(
+                &serde_json::json!("2024-02-29T13:45:30Z"),
+                "DateTime",
+                &DateTimeZones::new("UTC", "America/New_York"),
+            ),
+            Value::TimestampTz(
+                chrono::DateTime::parse_from_rfc3339("2024-02-29T13:45:30Z")
+                    .unwrap()
+                    .to_utc()
+            )
+        );
+    }
+
+    #[test]
+    fn unzoned_datetime_is_refused_when_server_and_session_zones_differ() {
+        assert!(matches!(
+            parse_datetime(
+                &serde_json::json!("2024-02-29 13:45:30"),
+                "DateTime",
+                &DateTimeZones::new("UTC", "America/New_York"),
+            ),
+            Value::Undecodable(message) if message.contains("different server and session")
+        ));
+    }
+
+    #[test]
+    fn unzoned_datetime_stays_a_wall_clock_when_server_and_session_zones_match() {
+        assert_eq!(
+            parse_datetime(
+                &serde_json::json!("2024-02-29 13:45:30"),
+                "DateTime",
+                &DateTimeZones::new("UTC", "UTC"),
+            ),
+            Value::DateTime("2024-02-29T13:45:30".parse().unwrap())
+        );
+    }
+
+    #[test]
     fn datetime_timezone_is_read_from_wrapped_type_metadata() {
         assert_eq!(datetime_timezone("DateTime('UTC')"), Some("UTC"));
         assert_eq!(datetime_timezone("DateTime64(6, 'Asia/Tokyo')"), Some("Asia/Tokyo"));
@@ -91,6 +154,7 @@ mod tests {
             parse_datetime(
                 &serde_json::json!("2026-09-27 12:34:56.123456"),
                 "DateTime64(6, 'Asia/Tokyo')",
+                &DateTimeZones::new("UTC", "America/New_York"),
             ),
             Value::TimestampTz(
                 chrono::DateTime::parse_from_rfc3339("2026-09-27T03:34:56.123456Z")
@@ -121,7 +185,11 @@ mod tests {
             ),
         ] {
             assert!(matches!(
-                parse_datetime(&serde_json::json!(text), type_name),
+                parse_datetime(
+                    &serde_json::json!(text),
+                    type_name,
+                    &DateTimeZones::new("UTC", "UTC"),
+                ),
                 Value::Undecodable(message) if message.contains(expected)
             ));
         }

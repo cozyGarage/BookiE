@@ -55,6 +55,7 @@ pub(crate) struct PendingSave {
     pub plan: CellSavePlan,
     pub title: String,
     pub done: String,
+    pub cancelled: &'static str,
     pub confirm: &'static str,
     pub destructive: bool,
     pub note: Option<&'static str>,
@@ -75,6 +76,7 @@ pub(crate) enum SaveRequest {
 pub(crate) struct ReviewLabels {
     pub title: String,
     pub done: String,
+    pub cancelled: &'static str,
     pub review: String,
     pub confirm: &'static str,
     pub destructive: bool,
@@ -159,6 +161,7 @@ impl GridView {
         let labels = ReviewLabels {
             title: format!("Save {} to {}?", plural(count, "change", "changes"), live.driver_id),
             done: format!("Saved {}", plural(count, "change", "changes")),
+            cancelled: "Canceled the save; the edits are still pending",
             review: format!("Review {}, then save or cancel", plural(count, "change", "changes")),
             confirm: "Save",
             destructive: false,
@@ -208,6 +211,7 @@ impl GridView {
                 self.catalog.grid_table.name
             ),
             done: format!("Deleted {}", plural(count, "row", "rows")),
+            cancelled: "Canceled the delete; no rows were deleted",
             review: format!(
                 "Review the {} to delete, then delete or cancel",
                 plural(count, "row", "rows")
@@ -351,6 +355,7 @@ impl GridView {
         let labels = ReviewLabels {
             title: format!("Add foreign key {} on {name}?", key.name),
             done: format!("Added foreign key {} on {name}", key.name),
+            cancelled: "Canceled the change; no database changes were made",
             review: "Review the relationship change, then apply or cancel".into(),
             confirm: "Add foreign key",
             destructive: false,
@@ -443,6 +448,7 @@ impl GridView {
                     plan,
                     title: labels.title.replace("{n}", &rows),
                     done: labels.done.replace("{n}", &rows),
+                    cancelled: labels.cancelled,
                     confirm: labels.confirm,
                     destructive: labels.destructive,
                     note: labels.note,
@@ -500,8 +506,8 @@ impl GridView {
     }
 
     pub(crate) fn cancel_save(&mut self, cx: &mut Context<Self>) {
-        if self.save.pending.take().is_some() {
-            self.status = "Canceled the save; the edits are still pending".into();
+        if let Some(pending) = self.save.pending.take() {
+            self.status = pending.cancelled.into();
             cx.notify();
         }
     }
