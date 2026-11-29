@@ -205,8 +205,8 @@ fn token_connections_require_at_least_one_saved_connection() {
 }
 
 #[test]
-fn every_registered_driver_is_listed_in_the_feature_table_with_its_declared_maturity() {
-    let table = include_str!("../../../docs/features.md");
+fn every_registered_driver_is_listed_in_the_user_guide_driver_table_with_its_declared_maturity() {
+    let table = include_str!("../../../docs/user-guide.md");
     let rows: Vec<Vec<&str>> = table
         .lines()
         .filter(|line| line.starts_with("| "))
@@ -224,14 +224,14 @@ fn every_registered_driver_is_listed_in_the_feature_table_with_its_declared_matu
             })
             .unwrap_or_else(|| {
                 panic!(
-                    "{} is registered but missing from docs/features.md",
+                    "{} is registered but missing from docs/user-guide.md",
                     driver.display_name()
                 )
             });
         assert_eq!(
             row.get(1).copied(),
             Some(driver.capabilities().maturity.label()),
-            "{} maturity differs between the driver and docs/features.md",
+            "{} maturity differs between the driver and docs/user-guide.md",
             driver.display_name()
         );
     }

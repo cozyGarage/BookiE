@@ -8,13 +8,14 @@ Frontend direction, GTK's historical maintenance scope, and the GPUI release and
 
 | Audience | Documents |
 |---|---|
-| People using BookiE | [User guide](user-guide.md), [feature list](features.md), [platforms](platforms.md), [root README](../README.md) |
-| Contributors | [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [contributor avatars](../CONTRIBUTORS.md), [architecture](../ARCHITECTURE.md), [GPUI app](../apps/gpui/README.md), [code conventions](code-conventions.md), [adding drivers](adding-drivers.md), [state management](state-management.md), [value contract rules](value-contract-rules.md), [connections](connections.md), [storage](storage.md), [error handling](error-handling.md), [vendor patch guide](vendor-patches.md) |
-| Testing | [Validation playbook](validation-playbook.md), [testing](testing.md), [GTK testing](testing-gtk.md) (historical GTK release), [CI testing](testing-ci.md), [test design rules](test-design-rules.md), [data-integrity suite](data-integrity.md), [manual verification](manual-verification-0.2-features.md) (historical GTK) |
+| People using BookiE | [User guide](user-guide.md), [platforms](platforms.md), [root README](../README.md) |
+| Contributors | [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [contributor avatars](../CONTRIBUTORS.md), [architecture](../ARCHITECTURE.md), [GPUI app](../apps/gpui/README.md), [code conventions](code-conventions.md), [adding drivers](adding-drivers.md), [value contract rules](value-contract-rules.md), [connections](connections.md), [storage](storage.md), [error handling](error-handling.md), [vendor patch guide](vendor-patches.md) |
+| Testing | [Validation playbook](validation-playbook.md), [testing](testing.md) (includes CI contract and test design rules), [data-integrity suite](data-integrity.md) |
+| Historical GTK (shipping packages until GPUI cutover) | [GTK archive index](archive/gtk/README.md), [Relm4 state management](archive/gtk/state-management.md), [GTK testing](archive/gtk/testing-gtk.md), [manual verification](archive/gtk/manual-verification-0.2-features.md) |
 | Current work | [Work selection](backlog.md), [Project #3](https://github.com/users/cozyGarage/projects/3), [issue ledger](known-issues.md), [known limitations](known-limitations.md), [changelog](../CHANGELOG.md) |
 | Product and security | [PRODUCT.md](../PRODUCT.md), [personas](personas.md), [PRINCIPLES.md](../PRINCIPLES.md), [SECURITY.md](../SECURITY.md), [capability specs](../specs/README.md) |
 | UI design | [UI design](ui-design.md), [review checklist](ui-review-checklist.md), [tokens](../DESIGN.md) |
-| Decisions and history | [ADRs](decisions/README.md), [adopted-code attribution](adopted-code-attribution.md), [release history](../CHANGELOG.md) |
+| Decisions and history | [ADRs](decisions/README.md) (archived GTK-era ADRs under [decisions/archive/](decisions/archive/)), [adopted-code attribution](adopted-code-attribution.md), [release history](../CHANGELOG.md) |
 
 ## Where each fact belongs
 
@@ -41,4 +42,4 @@ Current-source documentation can describe changes newer than the latest publishe
 - Keep public testing instructions generic and reproducible. Store machine-specific results outside this repository and refer to the owning issue when public acceptance status matters.
 - When a document becomes obsolete, remove or replace it and update its links. `scripts/check-doc-links.py` checks local links.
 - Keep public file paths stable when scripts or workflows depend on them.
-- When behavior changes, check the feature list, user guide, known limitations and owning capability spec together. Describe partial support by engine, session or scope instead of marking the whole feature absent or complete. Keep issue status in the tracker and historical ADRs in their original context.
+- When behavior changes, check the user guide, known limitations and owning capability spec together. Describe partial support by engine, session or scope instead of marking the whole feature absent or complete. Keep issue status in the tracker and historical ADRs in their archive context.

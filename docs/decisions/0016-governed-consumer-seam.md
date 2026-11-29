@@ -37,7 +37,7 @@ Future features may extend these workflows only when they stay on this seam:
 These stay rejected:
 
 - Runtime driver plugins, OSGi JDBC bundles, or out-of-process JDBC/JSON-RPC agents ([ADR 0001](0001-no-plugin-system.md)).
-- A browser or webview UI ([ADR 0002](0002-rust-gtk4-libadwaita.md)).
+- A browser or webview UI ([ADR 0002](archive/0002-rust-gtk4-libadwaita.md)).
 - JSON or string cells as the value contract ([ADR 0007](0007-type-and-value-preservation.md)).
 - Any execute path that skips `PolicyGuard`.
 

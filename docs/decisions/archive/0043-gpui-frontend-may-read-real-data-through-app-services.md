@@ -1,17 +1,17 @@
 # 0043: The GPUI frontend may read real data through app-services
 
-- **Status**: Superseded by 0052
+- **Status**: Superseded by 0052; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-09
 
 ## Context
 
-[ADR 0028](0028-isolated-frontend-experiments.md) keeps experimental frontends on synthetic data and says that connecting one to real data needs a separate decision covering typed values, policy, audit, accessibility and platform acceptance. [ADR 0036](0036-experimental-frontends-may-read-a-disposable-sqlite-fixture.md) allows one disposable SQLite file the experiment creates itself. The maintainer has chosen GPUI as the direction for the next frontend (2026-11-09), so the GTK application stays the shipped product ([ADR 0002](0002-rust-gtk4-libadwaita.md)) only until a GPUI client is accepted. The GPUI experiment now answers Find and filter through `bookie-results` ([ADR 0041](0041-frontends-render-services-decide.md)). It cannot be judged on real workloads while it reads only generated rows.
+[ADR 0028](0028-isolated-frontend-experiments.md) keeps experimental frontends on synthetic data and says that connecting one to real data needs a separate decision covering typed values, policy, audit, accessibility and platform acceptance. [ADR 0036](0036-experimental-frontends-may-read-a-disposable-sqlite-fixture.md) allows one disposable SQLite file the experiment creates itself. The maintainer has chosen GPUI as the direction for the next frontend (2026-11-09), so the GTK application stays the shipped product ([ADR 0002](0002-rust-gtk4-libadwaita.md)) only until a GPUI client is accepted. The GPUI experiment now answers Find and filter through `bookie-results` ([ADR 0041](../0041-frontends-render-services-decide.md)). It cannot be judged on real workloads while it reads only generated rows.
 
 ## Decision
 
 1. The GPUI experiment may connect to a user-chosen database, and may use saved connections, once all of the following hold. Until then ADR 0028 and ADR 0036 apply unchanged.
-2. Data reaches the frontend only through `bookie-app-services` and a `PolicyGuard`-wrapped connection ([AGENTS.md](../../AGENTS.md), security invariants). The experiment never depends on a driver, `bookie-storage` or `bookie-transport` directly; the check from ADR 0041 enforces this.
-3. Values stay typed end to end ([ADR 0007](0007-type-and-value-preservation.md)). The frontend renders bounded display text and keeps exact values for copy and edit.
+2. Data reaches the frontend only through `bookie-app-services` and a `PolicyGuard`-wrapped connection ([AGENTS.md](../../../AGENTS.md), security invariants). The experiment never depends on a driver, `bookie-storage` or `bookie-transport` directly; the check from ADR 0041 enforces this.
+3. Values stay typed end to end ([ADR 0007](../0007-type-and-value-preservation.md)). The frontend renders bounded display text and keeps exact values for copy and edit.
 4. Credentials stay in Secret Service through `bookie-storage`. The frontend receives a connection handle, never a secret, and never logs SQL parameters or results.
 5. Writes from the experiment stay disabled until a later decision. Reads, Find, filter, compare and export go through the same policy, approval and audit path as the GTK client, including terminal audit states for denied, failed and cancelled calls.
 6. The experiment stays under `experiments/`, outside packages and the shipped workspace. Shipping it needs its own decision with accessibility and platform acceptance evidence.

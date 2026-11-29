@@ -30,7 +30,7 @@ The system OpenSSH client refuses saved jump hosts, so the form disables the jum
 
 ## Built-in SSH trust
 
-The GUI defaults to `UnknownHostKey::Refuse` and installs a prompter. An unknown key requires explicit consent before persistence; decline/cancel must write no key. A changed key is refused. Each hop owns its own trust decision. Agentd is unattended and refuses unknown keys. Built-in known hosts are distinct from OpenSSH's `~/.ssh/known_hosts`; running system `ssh` does not populate the built-in store. Manual scenarios are listed in the [verification checklist](manual-verification-0.2-features.md).
+The GUI defaults to `UnknownHostKey::Refuse` and installs a prompter. An unknown key requires explicit consent before persistence; decline/cancel must write no key. A changed key is refused. Each hop owns its own trust decision. Agentd is unattended and refuses unknown keys. Built-in known hosts are distinct from OpenSSH's `~/.ssh/known_hosts`; running system `ssh` does not populate the built-in store. Manual scenarios are listed in the [verification checklist](archive/gtk/manual-verification-0.2-features.md).
 
 ## System OpenSSH
 

@@ -4,7 +4,7 @@ Use this page to select checks and hand off work. The executable catalog is [tes
 
 ## Current desktop target
 
-GTK 4.24 in the layer catalog names the toolkit development-library floor of [ADR 0021](decisions/0021-toolkit-floor.md), not a required desktop shell. Keep automated Linux checks and record unavailable environments in private verification records.
+GTK 4.24 in the layer catalog names the toolkit development-library floor of [ADR 0021](decisions/archive/0021-toolkit-floor.md), not a required desktop shell. Keep automated Linux checks and record unavailable environments in private verification records.
 
 ## Start here
 
@@ -113,7 +113,7 @@ Build/package, mutation, coverage and acceptance retain their existing entrypoin
 | Coverage | The configured coverage workflow | Review the report and configured coverage floor for the exact source revision |
 | Arch / AppImage candidate; Debian staging | [Packaging guide](../apps/linux/packaging/README.md) and packaging scripts | Immutable SHA, package checksum, validator output; Debian staging is not a published release artifact |
 | GTK soak | `bash scripts/test-gtk-safety.sh` | Record the tested revision and outcomes in a private verification record. |
-| Installed acceptance | [Manual feature checklist](manual-verification-0.2-features.md) | VM/desktop version, Wayland session, package checksum, steps, result and screenshots in a private verification record |
+| Installed acceptance | [Manual feature checklist](archive/gtk/manual-verification-0.2-features.md) | VM/desktop version, Wayland session, package checksum, steps, result and screenshots in a private verification record |
 
 ## Hosted checks
 
@@ -164,7 +164,7 @@ An agent must read `AGENTS.md`, inspect status and confirm the SHA before editin
 7. Run focused mutation checks with a nonzero selected count and independent expected values. Document each equivalent survivor with a concrete argument; leave unresolved survivors/timeouts open.
 8. Update scenario evidence and the owning issue or board. Keep the test with the fix.
 
-Use current source behavior and the change acceptance criteria to select value cases. Apply the [test design rules](test-design-rules.md) to each regression. Examples:
+Use current source behavior and the change acceptance criteria to select value cases. Apply the [test design rules](testing.md#test-design-rules) to each regression. Examples:
 
 | Encountered scenario | Permanent regression home | Next edge to investigate |
 | --- | --- | --- |

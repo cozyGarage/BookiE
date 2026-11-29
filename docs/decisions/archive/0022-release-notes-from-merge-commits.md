@@ -1,6 +1,6 @@
 # 0022: Release notes come from merge commits, not a tracked changelog
 
-- **Status**: Superseded by 0053
+- **Status**: Superseded by 0053; archived under `docs/decisions/archive/`
 - **Date**: 2026-10-24
 - **Supersedes**: the shared `CHANGELOG.md` release-note workflow.
 

@@ -11,7 +11,7 @@ The GPUI experiment needs a target look. The maintainer chose the open-source cl
 
 1. The GPUI experiment's theme and layout follow dbx: the token values, radii, density and layout above, expressed in `experiments/gpui-grid-prototype/src/theme.rs` and `chrome.rs`.
 2. Token values and layout ideas may be copied. The dbx notice for the licence in force when a value is copied, and the Geist SIL OFL notice, are recorded in `docs/adopted-code-attribution.md`. No dbx logo, name, icon or screenshot is used.
-3. The GTK application keeps libadwaita's look ([ADR 0002](0002-rust-gtk4-libadwaita.md)). This ADR does not change the shipped UI.
+3. The GTK application keeps libadwaita's look ([ADR 0002](archive/0002-rust-gtk4-libadwaita.md)). This ADR does not change the shipped UI.
 4. dbx's code structure is not copied: its monolithic components and 3,000-line global stylesheet are what we avoid ([ADR 0041](0041-frontends-render-services-decide.md)).
 
 ## Rationale

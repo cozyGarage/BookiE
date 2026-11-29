@@ -1,12 +1,12 @@
 # State management with Relm4
 
-The `bookie-app` crate (`apps/linux/app`) uses [Relm4](https://relm4.org) on top of gtk4-rs. The choice is recorded in [decisions/0003-relm4-architecture.md](decisions/0003-relm4-architecture.md). This file describes the patterns used inside the codebase. Read the official Relm4 book first; this document only covers the conventions specific to BookiE.
+The `bookie-app` crate (`apps/linux/app`) uses [Relm4](https://relm4.org) on top of gtk4-rs. The choice is recorded in [ADR 0003](../../decisions/archive/0003-relm4-architecture.md). This file describes the patterns used inside the codebase. Read the official Relm4 book first; this document only covers the conventions specific to BookiE.
 
-This page covers the historical GTK app. The GPUI app (`apps/gpui`) does not use Relm4. It keeps view state in `GridView` (`apps/gpui/src/main.rs`) and guards background work with its own `Ticket` generations ([UI and async ownership](../ARCHITECTURE.md#ui-and-async-ownership)). `window_sessions`, the change and structure tracker registries and the GSettings adapters described below are used by the GTK app only. Shared modules such as `mcp_service` and `driver_error_presentation` serve both frontends.
+This page covers the historical GTK app. The GPUI app (`apps/gpui`) does not use Relm4. It keeps view state in `GridView` (`apps/gpui/src/main.rs`) and guards background work with its own `Ticket` generations ([UI and async ownership](../../../ARCHITECTURE.md#ui-and-async-ownership)). `window_sessions`, the change and structure tracker registries and the GSettings adapters described below are used by the GTK app only. Shared modules such as `mcp_service` and `driver_error_presentation` serve both frontends.
 
-GTK-free service modules live in `bookie-app-services` under [ADR 0018](decisions/0018-headless-app-services-crate.md). The app re-exports those modules from `services` so callers keep their paths. What remains under `apps/linux/app/src/services/` is shell-owned: GTK / glib / gio / Relm4 / gettext adapters, `DatabaseService` composition, and thin re-exports.
+GTK-free service modules live in `bookie-app-services` under [ADR 0018](../../decisions/0018-headless-app-services-crate.md). The app re-exports those modules from `services` so callers keep their paths. What remains under `apps/linux/app/src/services/` is shell-owned: GTK / glib / gio / Relm4 / gettext adapters, `DatabaseService` composition, and thin re-exports.
 
-Multi-session window membership, tab↔connection maps, front-session selection, close/save aggregation and the open-sessions record shape live in `bookie-app-services::window_sessions` ([ADR 0040](decisions/0040-multi-session-window-workspace.md)). The app writes the record to `open-sessions.json` on every session open and close and restores every window's sessions at startup ([storage](storage.md)). Live connections in the model are `PolicyGuard` handles only. Relm4 owns tab chrome and dialogs; it must not keep a second source of truth for which tab belongs to which connection.
+Multi-session window membership, tab↔connection maps, front-session selection, close/save aggregation and the open-sessions record shape live in `bookie-app-services::window_sessions` ([ADR 0040](../../decisions/0040-multi-session-window-workspace.md)). The app writes the record to `open-sessions.json` on every session open and close and restores every window's sessions at startup ([storage](../../storage.md)). Live connections in the model are `PolicyGuard` handles only. Relm4 owns tab chrome and dialogs; it must not keep a second source of truth for which tab belongs to which connection.
 
 `App.connection_id` is the front connection and follows the selected tab. It is the right scope for chrome that acts on the selected tab (header actions, the sidebar, the connection badge). Work that carries a tab id, such as loading a page, saving a browse or structure tab, exporting, persisting the workspace or closing tabs, resolves the connection through `WindowSessions::resolve_tab_connection` instead. A tab is linked to its connection when it is created. A tab without a recorded connection, or whose session has closed, is refused with a toast, never run against the front connection. `window_sessions::plan_dirty_tabs` groups unsaved tabs by their own connection so the window close prompt can name each one, and `disconnect_scope` limits a disconnect to the tabs and editor sessions of one connection. Workspace tab records are written per connection from that connection's own tabs. MCP requests only reach connections the window already holds and never add to the working list or the restore record. Acceptance for the multi-connection window is tracked in [#2499](https://github.com/cozyGarage/BookiE/issues/2499).
 
@@ -32,7 +32,7 @@ If you find yourself adding a global singleton for application state, you are no
 
 ## Component structure
 
-Use [the existing editor component](../apps/linux/app/src/ui/editor/mod.rs) for the message/command shape. Commands return `Result` outcomes to the update loop; a failed storage read must remain visible rather than becoming an empty model.
+Use [the existing editor component](../../../apps/linux/app/src/ui/editor/mod.rs) for the message/command shape. Commands return `Result` outcomes to the update loop; a failed storage read must remain visible rather than becoming an empty model.
 
 Naming:
 
@@ -156,6 +156,6 @@ Relm4 ships test helpers but they require a running GTK main loop, which require
 
 Browse SQL planning is pure and shared between counts and pages. A validation error clears the count through the existing request-generation failure path and surfaces the error; it cannot fall back to an unfiltered total. Delayed sidebar metadata is accepted only for the same connection allocation, so reconnecting the same saved UUID does not make an old response current. The planner and its pure tests live in `bookie-app-services::browse_query`; real-database fixtures stay in the app test tier. Connection identity tests remain in `services/database_service.rs`.
 
-Completion identity and reconnect behavior are described in [architecture](../ARCHITECTURE.md) and constrained by ADR 0008.
+Completion identity and reconnect behavior are described in [architecture](../../../ARCHITECTURE.md) and constrained by ADR 0008.
 
 Workspace metadata destinations are validated before draft staging. Reused draft files retain private permissions, and a missing published body is staged under a new UUID. Prepared files remain available if an error occurs after metadata publication begins.
