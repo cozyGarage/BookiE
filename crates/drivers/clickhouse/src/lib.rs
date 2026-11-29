@@ -825,6 +825,7 @@ async fn fetch_result(
     let mut query = tag_query(client.query(&escape_bind_markers(sql)), query_id);
     if output_settings_allowed {
         query = query
+            .with_setting("output_format_json_quote_64bit_integers", "0")
             .with_setting("output_format_json_quote_denormals", "1")
             .with_setting("output_format_decimal_trailing_zeros", "1")
             .with_setting("date_time_output_format", "iso");
@@ -927,7 +928,7 @@ fn response_row_into(
     raw: Vec<RowCell>,
     columns: &[ColumnInfo],
     values: &mut Vec<Value>,
-    ambiguous_float_nulls: bool,
+    output_settings_forbidden: bool,
     datetime_zones: &temporal::DateTimeZones,
 ) -> Result<(), DriverError> {
     if raw.len() != columns.len() {
@@ -941,7 +942,7 @@ fn response_row_into(
         values.push(response_cell_with_zones(
             cell,
             &column.data_type,
-            ambiguous_float_nulls,
+            output_settings_forbidden,
             datetime_zones,
         )?);
     }
@@ -949,11 +950,11 @@ fn response_row_into(
 }
 
 #[cfg(test)]
-fn response_cell(cell: RowCell, data_type: &str, ambiguous_float_nulls: bool) -> Result<Value, DriverError> {
+fn response_cell(cell: RowCell, data_type: &str, output_settings_forbidden: bool) -> Result<Value, DriverError> {
     response_cell_with_zones(
         cell,
         data_type,
-        ambiguous_float_nulls,
+        output_settings_forbidden,
         &temporal::DateTimeZones::new("UTC", "UTC"),
     )
 }
@@ -961,7 +962,7 @@ fn response_cell(cell: RowCell, data_type: &str, ambiguous_float_nulls: bool) ->
 fn response_cell_with_zones(
     cell: RowCell,
     data_type: &str,
-    ambiguous_float_nulls: bool,
+    output_settings_forbidden: bool,
     datetime_zones: &temporal::DateTimeZones,
 ) -> Result<Value, DriverError> {
     if base_type(data_type) == "AggregateFunction" && !matches!(&cell, RowCell::Json(raw) if raw.is_null()) {
@@ -969,10 +970,15 @@ fn response_cell_with_zones(
     }
     match cell {
         RowCell::Json(raw)
-            if raw.is_null() && ambiguous_float_nulls && matches!(base_type(data_type), "Float32" | "Float64") =>
+            if raw.is_null() && output_settings_forbidden && matches!(base_type(data_type), "Float32" | "Float64") =>
         {
             Ok(Value::Undecodable(
                 "ClickHouse returned an ambiguous null for a floating-point value on a read-only connection".into(),
+            ))
+        }
+        RowCell::Json(raw) if !raw.is_null() && output_settings_forbidden && nested_has_64_bit_integer(data_type) => {
+            Ok(Value::Text(
+                raw.as_str().map(str::to_owned).unwrap_or_else(|| raw.to_string()),
             ))
         }
         RowCell::Json(raw) => Ok(json_to_value_with_zones(raw, data_type, datetime_zones)),
@@ -986,6 +992,9 @@ fn response_cell_with_zones(
             let text = String::from_utf8(bytes).map_err(|_| {
                 DriverError::Internal(format!("clickhouse response string for {data_type} is not UTF-8"))
             })?;
+            if output_settings_forbidden && nested_has_64_bit_integer(data_type) {
+                return Ok(Value::Text(text));
+            }
             Ok(json_to_value_with_zones(
                 serde_json::Value::String(text),
                 data_type,
@@ -993,6 +1002,15 @@ fn response_cell_with_zones(
             ))
         }
     }
+}
+
+fn nested_has_64_bit_integer(type_name: &str) -> bool {
+    matches!(
+        base_type(type_name),
+        "Array" | "Map" | "Tuple" | "Nested" | "JSON" | "Object" | "Variant" | "Dynamic"
+    ) && type_name
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .any(|part| matches!(part, "Int64" | "UInt64"))
 }
 
 fn empty_result() -> QueryResult {
