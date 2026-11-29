@@ -6,14 +6,7 @@ pub(in crate::ui) use bookie_results::resident_pages::ResidentPageStore;
 
 pub(super) use bookie_results::stream_page_validation::PageAppendError;
 
-#[derive(Debug, Clone)]
-pub enum StreamTerminal {
-    Loading,
-    Complete,
-    Cancelled,
-    TimedOut,
-    Failed(super::StatementFailure),
-}
+pub type StreamTerminal = bookie_results::stream_page_cache::StreamTerminal<super::StatementFailure>;
 
 #[derive(Debug, Clone)]
 pub struct StreamedResult {

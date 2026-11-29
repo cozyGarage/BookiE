@@ -5,6 +5,15 @@ use crate::resident_pages::ResidentPageStore;
 use crate::stream_page_validation::PageAppendError;
 use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamTerminal<Failure> {
+    Loading,
+    Complete,
+    Cancelled,
+    TimedOut,
+    Failed(Failure),
+}
+
 pub struct StreamPageCache {
     pages: VecDeque<(u64, Arc<QueryResult>, usize, crate::stream_page_budget::StreamPageLease)>,
     retained_bytes: usize,
