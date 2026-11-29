@@ -21,12 +21,14 @@ pub fn default_socket_path() -> Option<PathBuf> {
 }
 
 fn socket_path(runtime: Option<PathBuf>, temporary: Option<PathBuf>, uid: u32) -> Option<PathBuf> {
-    let runtime = runtime.filter(|directory| directory.is_absolute()).or_else(|| {
-        temporary
-            .filter(|directory| directory.is_absolute())
-            .map(|directory| directory.join(format!("bookie-{uid}")))
-    })?;
-    Some(runtime.join("bookie").join("mcp.sock"))
+    runtime
+        .filter(|directory| directory.is_absolute())
+        .map(|directory| directory.join("bookie/mcp.sock"))
+        .or_else(|| {
+            temporary
+                .filter(|directory| directory.is_absolute())
+                .map(|directory| directory.join(format!("bookie-{uid}/mcp.sock")))
+        })
 }
 
 pub async fn serve_unix_socket_until(
@@ -187,10 +189,20 @@ mod tests {
         );
         assert_eq!(
             socket_path(None, Some(temp.clone()), 123),
-            Some(temp.join("bookie-123/bookie/mcp.sock"))
+            Some(temp.join("bookie-123/mcp.sock"))
         );
         assert_eq!(socket_path(Some(PathBuf::from("relative")), None, 123), None);
         assert_eq!(socket_path(None, Some(PathBuf::from("relative")), 123), None);
+    }
+
+    #[tokio::test]
+    async fn temporary_socket_rejects_symlinked_directory() {
+        let temporary = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let path = socket_path(None, Some(temporary.path().to_path_buf()), own_uid()).unwrap();
+        std::os::unix::fs::symlink(target.path(), path.parent().unwrap()).unwrap();
+        assert!(bind_private_socket(&path).await.is_err());
+        assert!(!target.path().join("mcp.sock").exists());
     }
 
     struct NoProvider;
