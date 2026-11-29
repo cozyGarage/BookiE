@@ -1,6 +1,6 @@
 # BookiE user guide
 
-BookiE is a native database client. This guide describes shared product behaviour (engines, connect, browse, query, policy and transfer). Screenshots may still match the published Latest package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). GPUI is the primary frontend for new work and the 0.3.0 path; its preview limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview) and the [GPUI README](../apps/gpui/README.md). Published artifacts and package requirements are in [platforms](platforms.md). Limits are in [known limitations](known-limitations.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
+BookiE is a native database client. This guide describes shared product behaviour (engines, connect, browse, query, policy and transfer) for the GPUI 0.3.0 path ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Preview limits and chrome that GPUI does not yet expose are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview), the [GPUI README](../apps/gpui/README.md) and the [gap inventory](archive/design/gpui-feature-gaps.md). Screenshots may still match the published Latest package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Published artifacts and package requirements are in [platforms](platforms.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
 
 ## Databases
 
@@ -31,13 +31,12 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 
 - **Socket connections**: For MySQL, MariaDB, or PostgreSQL, specify a local Unix socket file (e.g. `mysql://user@/db?socket=/run/mysqld/mysqld.sock`).
 - **SSH tunneling**: Configure an SSH bastion host. BookiE verifies host keys against `$XDG_CONFIG_HOME/bookie/known_hosts` and prompts before trusting unknown keys. To go through more than one host, choose **Add jump host** in the SSH section; reorder or remove jump hosts with the buttons on each row. Jump hosts need the built-in SSH client. See [connections](connections.md#ssh-jump-hosts).
-- **Several connections in one window**: Open another saved connection while one is open and its tabs join the same tab bar, labelled with the connection name. The selected tab decides which connection the header and sidebar show. Closing the window asks once about unsaved changes in every connection; **Disconnect** closes only the connection in front.
 - **TLS verification**: Select verification strictness, up to **Verify full** (validates certificate authority and host identity).
 - **Imported URLs**: **Import from URL…** saves the connection straight away. A URL that points at `localhost`, a loopback address or a socket is saved as **Local** without TLS. Any other host is saved as **Production**, with **Verify full** TLS for PostgreSQL, MySQL and MongoDB (the drivers whose URL can choose a TLS mode; the others keep TLS off until you edit the connection), because a pasted URL names no environment or certificate settings. If the server has no TLS or a self-signed certificate, add the driver's own option to the URL (`?sslmode=require` or `?sslmode=disable` for PostgreSQL, `?ssl-mode=REQUIRED` or `?ssl-mode=DISABLED` for MySQL and MariaDB, `?tls=true` or `?tls=false` for MongoDB), or edit the saved connection. An explicit TLS option in the URL is always kept.
 - **Environment markers**: Tag connections as **Local**, **Dev**, **Staging**, or **Production**. Production connections display a red badge, a tinted header, and `[Production]` in the window title.
 - **Keyring security**: Passwords stay in the desktop keyring (Secret Service via `oo7`). Plaintext connection files never store credentials.
-- **CLI launch**: Open databases directly from a terminal: `bookie books.db` or `bookie postgres://user@host:5432/db`.
 - **Attached SQLite databases**: The SQLite driver can use configured attachments, but the connection form does not currently provide controls to add or edit them. Existing attachment lists are preserved when editing the same connection.
+- Multi-connection windows and CLI `bookie …` launch live on the published Latest package; GPUI opens one live connection per window today ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
 - **Bundles**: Export or import connections with optional passphrase encryption to share configurations across machines.
 - **Peer import**: Import connection drafts from DBX, DBeaver, DataGrip, Navicat, RESP.app or Another Redis Desktop Manager. DBX import reads connection settings only; saved SQL and credentials are not imported. Other peer importers do not import credentials. Save each draft to enter credentials through Secret Service. Unsupported engines and active transport settings are listed in the import preview.
 
@@ -48,9 +47,9 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
   <img alt="BookiE browsing a table with column types, keys, and cell editors" src="images/browse-light.png" width="100%">
 </picture>
 
-Click any table in the sidebar to open it in a preview tab. Editing the table or selecting **Keep Tab** makes it permanent.
+Click any table in the sidebar to open it. In GPUI, reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state. Preview tabs and **Keep Tab** belong to the published Latest package ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-only-interface-notes)).
 
-Navigation uses **First**, **Previous**, **Next**, and **Last**. Choose a page size from 1 to 5,000 rows on the pager; Preferences sets the default. The status line shows how long the current page took to load beside its row count. Unsorted tables with primary keys use fast keyset seeks.
+Navigation uses **Previous** and **Next** (and First/Last where the pager offers them). In GPUI, choose a page size from the paging menu (500, 1,000, 5,000 or 20,000 rows). Shared default page size on the Latest package is a product preference (1 to 5,000). The status line shows how long the current page took to load beside its row count. Unsorted tables with primary keys use fast keyset seeks where the path supports them.
 
 ![Structured filter presets and condition builder](images/filter-builder.png)
 
@@ -69,13 +68,13 @@ Navigation uses **First**, **Previous**, **Next**, and **Last**. Choose a page s
 - **Copy as formats**: Right-click a row selection and choose **Copy as** to copy complete selected rows as **CSV**, **CSV (with headers)**, **Markdown**, **Text Table** (aligned ASCII borders with right-aligned numeric cells), **JSON Lines** (newline-delimited JSON objects), or **Values List** (multi-row SQL tuples with engine-specific escaping). Numeric columns are right-aligned across grid cells, inline editors, and Text Table / Markdown copies for easy magnitude comparison.
 - **Paste rows**: Paste tab-separated spreadsheet data (`Ctrl+V`) directly into cells. Each value is type-checked before staging.
 - **ENUM & SET pickers**: Double-click an ENUM or SET cell to open a dedicated item selection popover with an **Apply** button.
-- **Long values & JSON**: Cells over 8 KiB show a preview and size. Right-click to **View Value** (up to 64 KiB text / 16 KiB hex) or **Edit Full Value…** (up to 1 MiB) with automated JSON formatting. **View Value** includes decoded previews for MessagePack and schema-less Protobuf payloads, and renders image previews for PNG, JPEG, GIF, and WebP bytes in binary columns.
-- **Auto-refresh & sticky gutter**: Toggle the auto-refresh button in the bottom pager bar to refresh the current page every 15 seconds. The sticky row-number gutter remains visible while scrolling wide tables horizontally.
-- **Row inspector & statistics**: View all columns and data types in the side inspector. Select multiple rows to view aggregate count, sum, average, min, and max.
+- **Long values & JSON**: Cells over 8 KiB show a preview and size. Right-click to **View Value** (up to 64 KiB text / 16 KiB hex) or **Edit Full Value…** (up to 1 MiB) with automated JSON formatting. **View Value** includes decoded previews for MessagePack and schema-less Protobuf payloads. Image previews for PNG, JPEG, GIF and WebP bytes are on the published Latest package ([gap inventory](archive/design/gpui-feature-gaps.md)).
+- **Sticky gutter**: The sticky row-number gutter remains visible while scrolling wide tables horizontally. Auto-refresh every 15 seconds is Latest-package chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
+- **Row inspector & statistics**: View all columns and data types in the side inspector where the chrome offers it. Select multiple rows to view aggregate count, sum, average, min, and max.
 
 ## Show an ER diagram
 
-Right-click a schema, or a table, in the sidebar and choose **Show ER Diagram**. The export button in the diagram window also offers **Export Data Dictionary…**, which saves the same tables, columns, indexes and foreign keys as a document. BookiE reads the tables of that schema (up to 150, with a notice if there are more) and draws each as a card with its columns, primary-key and foreign-key badges, and a line for every foreign key. Cancel the read with **Cancel** or by closing the window. Drag to pan; use **+**, **-**, **0**, the arrow keys or Ctrl+scroll to zoom and move; click a card or a name in the list on the left to select it and see what it references. Engines that do not report foreign keys show the tables without relations.
+In GPUI, open the schema diagram from **Commands** on a live connection (layout save, Mermaid/DBML export, and guarded create/add actions on eligible writable connections: [GPUI README](../apps/gpui/README.md#schema-diagrams)). On the published Latest package, right-click a schema or table in the sidebar and choose **Show ER Diagram**; that window also offers **Export Data Dictionary…**. BookiE reads the tables of that schema (up to 150, with a notice if there are more) and draws each as a card with its columns, primary-key and foreign-key badges, and a line for every foreign key. Cancel the read with **Cancel** or by closing the window. Drag to pan; zoom and move with the controls the surface offers. Engines that do not report foreign keys show the tables without relations.
 
 ## Run SQL
 
@@ -84,47 +83,36 @@ Right-click a schema, or a table, in the sidebar and choose **Show ER Diagram**.
   <img alt="BookiE SQL editor with query results in the light theme" src="images/sql-editor-light.png" width="100%">
 </picture>
 
-In a focused result grid, **Ctrl+Shift+J** opens **Jump to Column** and **Ctrl+Alt+F** opens **Find in Loaded Rows**. The dialog supports match case, whole words, regular expressions and a column scope. On keyed editable grids it also offers Replace and Replace all for text cells; read-only and undecodable cells are skipped and counted. **Ctrl+Home** and **Ctrl+End** navigate to the first and last loaded rows.
+In a focused result grid, find and jump actions are available from the toolbar or shortcuts (Find, Jump to Column where the chrome offers them). Match case, whole words, regular expressions and column scope apply where the find dialog supports them. **Ctrl+Home** and **Ctrl+End** navigate to the first and last loaded rows on the current page. Find/replace in cells and other Latest-only grid chrome: [gap inventory](archive/design/gpui-feature-gaps.md).
 
 ### Editor controls
 
-- **Open editor**: Press `Ctrl+E` or `Ctrl+T` to open a SQL tab.
-- **Name and tag tabs**: Use the tab context menu or `F2` to name a tab. Saved tags appear in the workspace tab overview and can be searched from Open Quickly (`Ctrl+P`).
-- **Split editor**: Click **Split** in the toolbar to edit side-by-side with shared carets and independent scroll.
-- **Code folding**: Press `Ctrl+Shift+[` inside any block to fold it; `Ctrl+Shift+]` or the gutter markers unfold blocks.
-- **Line bookmarks**: Press `Ctrl+F2` to bookmark or clear the current line. Press `Ctrl+Shift+Down` or `Ctrl+Shift+Up` to jump between bookmarks in this editor. The bookmark toolbar menu can clear every bookmark in the buffer.
-- **Autocompletion**: Context-aware suggestions for keywords, schemas, tables, and columns.
+- **Open editor**: In GPUI, `Ctrl+T` opens or focuses the single Query tab. `Ctrl+E` opens a new SQL tab on the published Latest package.
+- **Autocompletion**: Context-aware suggestions for keywords, schemas, tables, and columns (`Ctrl+Space` in GPUI).
 - **Bound parameters**: Write `:name` in your query; BookiE prompts for typed values before execution without string concatenation.
+- Tab rename/tags, split panes, code folding, line bookmarks and Open Quickly folders are Latest-package editor chrome ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
 
 ### Query execution
 
-- **Execute**: Press `Ctrl+Enter` (or click **Run**) to run selected SQL or the full buffer. Press `Ctrl+Shift+Enter` to run only the statement under the cursor.
-- **Cancel**: Press `Escape` to cancel a running query where the driver supports it.
-- **Timeout retry**: If a query times out, click **Run again** in the toolbar to run with an extended deadline once.
-- **Error navigation**: Click **Go to error** on a failed statement to jump directly to the character location in your SQL.
+- **Execute**: Press `Ctrl+Enter` to run a non-blank selection when one exists, otherwise the statement at the caret. Press `Ctrl+Shift+Enter` to run the whole buffer (at most 64 statements in GPUI; the run stops at the first failure).
+- **Cancel**: Press `Escape` (or **Stop query**) to cancel a running query where the driver supports it.
+- **Timeout retry**: If a query times out, use the toolbar retry action where the chrome offers an extended deadline.
+- **Error navigation**: Use **Go to error** on a failed statement to jump to the character location when the position still maps.
 
-### Progressive streaming & spooling
+### Results, streaming and compare
 
-Single-statement PostgreSQL `SELECT` queries stream progressively:
-- The first page remains visible while more rows arrive. The result reports whether it is receiving rows, complete, cancelled, timed out or incomplete.
-- **In-memory cache**: Each result cache keeps pages within an estimated 64 MiB row window. Shared page-budget and GPUI caps: [known limitations](known-limitations.md). These estimates are not a process RSS limit.
-- **Encrypted disk spool**: Evicted pages write to a local encrypted spool (up to 4,096 pages, 1 GiB quota), keeping earlier pages navigable via **Previous page** without re-running the query.
-- **Export all rows** is available once the query completes and reads the saved result without running the SQL again. For an incomplete result, export the available page instead.
-- After a streamed query completes, **Continuous scrolling** switches from the page controls to a single scrollable grid. Pages load from temporary storage as rows come into view. The grid can retain two visible pages within its 64 MiB estimated row window (and the shared page budget on the published Latest package; [known limitations](known-limitations.md)); if the visible range needs more memory, it offers the page view. If a page cannot be loaded, use **Retry loading pages** or return to the page view. Find in Loaded Rows is available in the page view.
-- A completed streamed result also has **Find in all rows** in its header. Type text and press Enter to search every saved page in the background; use match case, whole words, regular expression and column scope as needed; use the match buttons to step through up to 10,000 matches; each match selects its row and moves the active cell there, even when the page is sorted locally, so the detail panel follows the match. **Show matching rows** opens the matches as a new result that you can page through, pin and export. **Cancel** stops a running search. Cells that cannot be read are skipped and counted, and NULL never matches text. Replace stays on the loaded page through **Find in Loaded Rows**, not through the spool.
-- In a completed streamed result, right-click a cell and choose **Show All Rows Equal to This Value** or **Show All Rows Not Equal to This Value** to filter every saved page by that exact value, with the same new result as **Show matching rows**. The match is exact and typed: a NULL cell matches only NULL, empty text only empty text, and "not equal" keeps NULL rows. Values that cannot be read are refused. The older **Filter by This Value** still filters only the loaded page.
-- **Compare…** in the editor toolbar compares two complete results from this connection. Pick the left and right result, optionally tick the key columns, and choose **Compare**. Without a key, whole rows are compared and row order is ignored. With a key, a changed row appears as a **Before** and **After** pair, and the cells whose value changed are highlighted (and described as Changed to screen readers) in both rows. The key must be unique and have no NULL values. Values hidden by policy masking compare as the text shown. The comparison reads saved results only, shows at most 100,000 differing rows or 64 MiB of them, whichever comes first (counts stay exact), and writes an entry to the audit journal. A comparison that cannot run, such as one with a duplicate or NULL key, keeps the dialog open with the reason so you can pick another key. **Compare…** is reachable with Tab and Enter. Results whose columns share a name, as in a join that returns two `id` columns, cannot be compared yet.
-- Other statement shapes and database engines load capped results.
+GPUI holds table loads and query results in memory, capped at 100,000 rows within shared decoded-byte and cell budgets. It does not stream or spool result pages; the status marks a result that may be incomplete ([known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview)).
 
-### Sessions, explain plans & history
+On the published Latest package, single-statement PostgreSQL `SELECT` queries stream progressively into a 64 MiB estimated row window with an encrypted disk spool (up to 4,096 pages, 1 GiB quota) and a shared 256 MiB estimated page budget. Continuous scrolling, Find in all rows over the spool, Show All Rows Equal/Not Equal across saved pages, and Export all rows from the spool are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](known-limitations.md)).
 
-- **Timeout retry**: When a query times out, click **Run again with a longer timeout** (4× duration) for an immediate one-shot extended run.
-- **Side-by-side split & code folding**: Use **Split** to edit the query in two synced panes. Place the cursor and press `Ctrl+Shift+[` to fold a block, or use the toolbar's fold menu (`⋯`) to unfold.
-- **Results & Errors switcher**: Results and Errors share a linked bottom switcher. Errors displays a badge count only when errors occur; click **Go to error** to jump directly to the failing statement position.
-- **Session mode**: Toggle **Session** to bind the tab to a dedicated connection for transactions and temporary tables. PostgreSQL, SQLite and MariaDB temporary tables from the active editor session appear under **Temporary tables** when the server exposes their metadata; select one to show its rows in that session's results. These entries belong to that editor session, not other live sessions. MySQL, SQL Server and DuckDB temporary tables are not listed. Session-aware Structure editing is not available. When a transaction is active, use **Commit & close session** or **Roll back & close session**.
-- **Explain plans**: Click **Explain** to inspect execution plans. PostgreSQL displays a visual **Tree** with cost-distribution bars alongside raw text; SQLite provides an indented tree.
-- **Query history**: Press `Ctrl+H` to toggle the bottom history drawer. Statements containing secrets are automatically excluded.
-- **Saved queries & Open Quickly**: Press `Ctrl+D` to save a query, `Ctrl+Shift+B` to browse queries, create folders, assign queries and keywords, and `Ctrl+P` for Open Quickly across tabs, saved queries, connections and up to 50 recent successful editor queries from the current connection. Choosing a past query opens it in a new editor tab. Search matches query names, SQL, and keywords. Deleting a folder leaves its queries available as unfiled.
+Find, **Show matching rows** and compare run on loaded rows in GPUI (Find has a 10,000-match cap). **Compare table data…** compares two tables on the same connection by shared primary key where offered ([known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview)). Other statement shapes and engines load capped results.
+
+### Sessions, explain plans and history
+
+- **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Dedicated **Session** mode, temporary-table sidebar entries, and Commit/Roll back & close session chrome are on the published Latest package ([gap inventory](archive/design/gpui-feature-gaps.md)).
+- **Explain plans**: Use **Explain** where the chrome offers it. PostgreSQL can show a visual tree alongside raw text on the Latest package; GPUI surfaces plan output in the result views when available.
+- **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded.
+- **Saved queries**: GPUI can save, load and delete favorites; folders, rename and Open Quickly across tabs/connections are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
 
 ## Search database values
 
@@ -152,7 +140,7 @@ A search covers at most 200 tables, 24 columns in each table and 25 matching row
 
 In GPUI, open **Settings** from the palette or the chrome menu. Pages cover Appearance (colour theme and Dark theme), Fonts (UI and editor family and size), Keyboard (shortcuts) and MCP (local server and tokens). Fonts and theme save under `$XDG_CONFIG_HOME/bookie-gpui/`; details and limits: [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview).
 
-Shared default page size (1 to 5,000 rows for a new browse tab) remains a product preference. Latest-package Preferences chrome, row density, contrast queries, Check for Updates and What's-new: [packaging archive](archive/gtk/platforms-packaging.md#latest-package-preferences-and-updates).
+GPUI chooses page size from the paging menu. Shared default page size (1 to 5,000 rows for a new browse tab) remains a Latest-package product preference. Latest Preferences chrome, row density, contrast queries, Check for Updates and What's-new: [packaging archive](archive/gtk/platforms-packaging.md#latest-package-preferences-and-updates).
 
 ## Safety
 
@@ -187,7 +175,7 @@ Database snapshots are not available. [ADR 0015](decisions/0015-database-snapsho
 
 ## AI agents (MCP)
 
-BookiE can let an AI assistant use your saved connections through the Model Context Protocol. Open **Preferences → MCP** to create a token and choose whether it is read-only or can also write. A token created there covers the connections that exist at that moment and may call every tool its scope allows. `bookie-agentd --issue-token` can narrow a token to chosen connections with `--connection` and to chosen tools with `--tool`; a token with a tool list is refused every other tool, and the tool list shows it only those.
+BookiE can let an AI assistant use your saved connections through the Model Context Protocol. In GPUI, open **Settings → MCP** to create a token and choose whether it is read-only or can also write. On the published Latest package the same controls live under Preferences → MCP. A token created there covers the connections that exist at that moment and may call every tool its scope allows. `bookie-agentd --issue-token` can narrow a token to chosen connections with `--connection` and to chosen tools with `--tool`; a token with a tool list is refused every other tool, and the tool list shows it only those.
 
 ```mermaid
 flowchart LR
@@ -213,11 +201,11 @@ flowchart LR
 
 The token appears once; the dialog reports whether it was saved in the system keyring. If saving fails, copy it into your MCP client configuration before closing the dialog. Every agent statement goes through the same safety checks, and agent changes follow the approval rules of the connection's environment. `bookie-agentd` runs the same server without the window, for headless use.
 
-**Connecting without a network port.** Besides the loopback address `127.0.0.1:17432`, the desktop app listens on a Unix socket at `$XDG_RUNTIME_DIR/bookie/mcp.sock`. Only your own user can open it, and the tokens work the same way. An MCP client that can start a command should use `bookie-agentd --connect-socket` as that command; it relays the client's standard input and output to the socket and needs no policy file. Pass a path after the flag for a socket in another place. MCP clients do not send a token on their own, so put one in the command's environment as `BOOKIE_MCP_TOKEN`; the relay adds it to every request that carries none, and a token the client sends itself wins. The same applies to `bookie-agentd --policy` over standard input, which reads `BOOKIE_MCP_TOKEN` as the default token, and to the HTTP endpoint, which accepts `Authorization: Bearer <token>` (for example Claude Code's `--header`). To close the TCP port completely, start BookiE with `BOOKIE_MCP_HTTP=off`; the socket stays available. The socket exists only while the desktop app is running, and **Preferences → MCP** shows its path.
+**Connecting without a network port.** Besides the loopback address `127.0.0.1:17432`, the desktop app listens on a Unix socket at `$XDG_RUNTIME_DIR/bookie/mcp.sock`. Only your own user can open it, and the tokens work the same way. An MCP client that can start a command should use `bookie-agentd --connect-socket` as that command; it relays the client's standard input and output to the socket and needs no policy file. Pass a path after the flag for a socket in another place. MCP clients do not send a token on their own, so put one in the command's environment as `BOOKIE_MCP_TOKEN`; the relay adds it to every request that carries none, and a token the client sends itself wins. The same applies to `bookie-agentd --policy` over standard input, which reads `BOOKIE_MCP_TOKEN` as the default token, and to the HTTP endpoint, which accepts `Authorization: Bearer <token>` (for example Claude Code's `--header`). To close the TCP port completely, start BookiE with `BOOKIE_MCP_HTTP=off`; the socket stays available. The socket exists only while the desktop app is running, and **Settings → MCP** (GPUI) or Preferences → MCP (Latest package) shows its path.
 
 Open **Audit Log** from the main menu to review persisted operation records. Each record shows its connection, principal, kind, outcome, row count and duration, and expands to its operation id, policy rule, stored statement and error. Statement text appears in the redacted form the journal keeps. A Local or Dev policy may allow a human write to continue after audit-intent failure without a persisted record; see [Safety](#safety).
 
-The Audit Log, Server Activity, Explain plan, Table and Index Health and Catalog windows zoom their result view (not the buttons or headers) with Ctrl+scroll, Ctrl+plus, Ctrl+minus and Ctrl+0 (back to normal); the zoom applies to that window only and is not saved.
+On the published Latest package, the Audit Log, Server Activity, Explain plan, Table and Index Health and Catalog windows zoom their result view (not the buttons or headers) with Ctrl+scroll, Ctrl+plus, Ctrl+minus and Ctrl+0; the zoom applies to that window only and is not saved.
 
 MCP data responses use the versioned `bookie-tagged-v1` format. Check `value_format` and decode each cell by `$type`; values are tagged even when they fit in a JSON number. A wide integer is returned like this:
 
@@ -233,41 +221,31 @@ The tool list carries read-only and destructive hints for MCP clients. Only the 
 
 ## Keyboard shortcuts
 
-Press Ctrl+? for the full list. The most used:
+In GPUI, open **Settings → Keyboard** for overrides and the command palette (`Ctrl+Shift+P`) for the full command list. Common chords:
 
 | Keys | Action |
 |---|---|
-| Ctrl+E / Ctrl+T | New SQL editor tab |
-| Ctrl+Enter | Run the selection, or the script when nothing is selected |
-| Ctrl+Shift+Enter | Run the statement at the cursor |
+| Ctrl+T | Open or focus the Query tab (GPUI) |
+| Ctrl+Enter | Run the selection, or the statement at the caret when nothing is selected |
+| Ctrl+Shift+Enter | Run all statements in the buffer (GPUI; at most 64) |
 | Ctrl+S | Save pending changes (or the SQL file) |
 | Ctrl+Z / Ctrl+Y | Undo / redo a pending change |
-| Ctrl+F | Filter rows |
-| Ctrl+Alt+F | Find in loaded rows |
-| Ctrl+Shift+J | Jump to a column |
-| Ctrl+Space | Select the column of the active grid cell |
-| Ctrl+Shift+L | Reveal the open table in the sidebar |
+| Ctrl+F | Filter loaded rows |
+| Ctrl+Space | SQL/catalog suggestions (GPUI); column selection on some Latest grids |
+| Ctrl+B | Toggle the sidebar (GPUI) |
+| Ctrl+J | Toggle the results panel |
 | Ctrl+D | Save query as favorite |
 | Ctrl+Shift+B | Open saved queries (favorites) |
 | Ctrl+Shift+E | Export results from the front tab |
-| Ctrl+Alt+G | Focus the active result grid (reopens a hidden Results panel) |
-| Ctrl+Alt+E | Focus the SQL editor |
-| Ctrl+P | Open Quickly |
 | Ctrl+H | Query history |
-| Ctrl+Tab | Most recently used tab |
-| Ctrl+/ | Toggle a line comment |
-| Ctrl+Shift+[ | Fold the SQL block at the cursor |
-| Ctrl+Shift+] | Unfold all SQL blocks |
-| Ctrl+F2 | Toggle a bookmark on the current line |
-| Ctrl+Shift+Down / Up | Jump to the next or previous bookmark |
 | F5 | Refresh the table |
 | Ctrl+W | Close the tab |
 
+Latest-package-only chords (Open Quickly, bookmarks, fold, Jump to Column, Results/Errors focus chords, Ctrl+?): [gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
+
 ### Results panel
 
-Each SQL editor keeps its own bottom panel. **Results** or **Ctrl+J** hides or shows it from the SQL editor or result grid. Hiding preserves the loaded rows, selection and current result set; it does not run SQL. **Ctrl+Alt+G** focuses the visible result grid for the selected query or browse tab and reopens a hidden Results panel; **Ctrl+Alt+E** returns focus to the SQL editor. Neither chord runs a query. **Results** and **Errors** form a switcher with the active view marked: choosing **Results** while Errors is shown returns to the existing result selector, and choosing it again hides the panel. **Errors** shows a count when statements fail, listing errors with a **Go to error** action that jumps directly to the failing statement in the SQL buffer. Below statement results, a dedicated **Messages** section renders server-emitted notices, warnings, and `PRINT` output with severity markers and copy actions.
-
-Drag the divider to resize the panel. **Maximize results** hides the SQL area; **Restore editor** returns to the previous divider position and SQL focus. Hiding a maximized panel also restores the editor. Panel size is retained within the open editor, not across an application restart. Closing the query releases its panel with the rest of that editor.
+Each SQL editor keeps a bottom results area. **Ctrl+J** hides or shows it; hiding preserves loaded rows and selection and does not run SQL. In GPUI, failures and server messages land in the Messages result view (with **Go to error** when a position still maps); there is no separate Errors switcher. Drag the divider to resize. Panel size is retained within the open editor, not across an application restart. Latest-package Results/Errors switcher and maximize chrome: [gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
 
 ## What BookiE does not include
 
