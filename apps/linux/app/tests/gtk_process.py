@@ -3,6 +3,23 @@ from pathlib import Path
 import subprocess
 
 
+def application_command(binary, environment):
+    if environment.get("BOOKIE_GTK_NATIVE_BACKTRACE") != "1":
+        return [str(binary)]
+    return [
+        "gdb", "-nx", "--batch", "--return-child-result",
+        "-ex", "set startup-with-shell off",
+        "-ex", "set print thread-events off",
+        "-ex", "set disable-randomization off",
+        "-ex", "set print frame-arguments none",
+        "-ex", "set debuginfod enabled off",
+        "-ex", "handle SIGTERM nostop noprint pass",
+        "-ex", "run",
+        "-ex", "python if gdb.selected_inferior().pid: gdb.execute('thread apply all bt')",
+        "--args", str(binary),
+    ]
+
+
 class OwnedApplication:
     def __init__(self, process, executable, environment, proc_root=Path("/proc")):
         self.process = process

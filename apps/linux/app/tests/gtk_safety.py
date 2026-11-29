@@ -1188,12 +1188,13 @@ def start_application(binary, environment, restored=False):
     elif heaptrack_preload is not None and heaptrack_output is not None:
         environment["LD_PRELOAD"] = heaptrack_preload
         environment["DUMP_HEAPTRACK_OUTPUT"] = heaptrack_output
+    command = gtk_process.application_command(binary, environment)
     stderr_capture = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
     try:
         process = subprocess.Popen(
-            [str(binary)],
+            command,
             env=environment,
-            stdout=subprocess.DEVNULL,
+            stdout=stderr_capture if len(command) > 1 else subprocess.DEVNULL,
             stderr=stderr_capture,
             text=True,
         )
@@ -3539,6 +3540,10 @@ def main():
         scenarios = [scenario for scenario in scenarios if scenario.__name__ in names]
         if {scenario.__name__ for scenario in scenarios} != names:
             raise SystemExit(f"unknown GTK scenario in: {selected}")
+    if os.environ.get("BOOKIE_GTK_NATIVE_BACKTRACE") == "1":
+        grid_scenarios = {"active_cell_edit_escape_cancels_uncommitted_text", "paste_past_the_loaded_rows_changes_nothing"}
+        if not selected or not set(selected.split(",")).issubset(grid_scenarios):
+            raise SystemExit("Select the affected grid scenarios for debugger capture")
     scenarios = gtk_shard.select(scenarios, os.environ.get("BOOKIE_GTK_SHARD", ""))
     # The merge gate sets BOOKIE_GTK_SCENARIO_RETRIES=1 so one start-up flake (TEST-31) does not
     # fail a run; the nightly soak leaves it unset and stays retry-free. A retry is always printed.
