@@ -1,8 +1,9 @@
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::collections::VecDeque;
+use std::sync::{Arc, Weak};
 
 use bookie_app_services::stream_result_spool::StreamResultSpool;
 use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
+pub(in crate::ui) use bookie_results::resident_pages::ResidentPageStore;
 
 pub(super) use bookie_results::stream_page_validation::PageAppendError;
 
@@ -30,149 +31,6 @@ pub struct StreamedResult {
     pub(super) generation: u64,
     pub(super) spool: Option<StreamResultSpool>,
     pub(super) resident_pages: ResidentPageStore,
-}
-
-#[derive(Clone)]
-pub(in crate::ui) struct ResidentPageStore(
-    Arc<Mutex<HashMap<u64, ResidentPage>>>,
-    bookie_results::stream_page_budget::StreamPageBudget,
-);
-
-struct ResidentPage {
-    result: Arc<QueryResult>,
-    lease: bookie_results::stream_page_budget::StreamPageLease,
-    cached: bool,
-    visible: usize,
-}
-
-impl std::fmt::Debug for ResidentPageStore {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("ResidentPageStore")
-    }
-}
-
-impl Default for ResidentPageStore {
-    fn default() -> Self {
-        Self::with_budget(bookie_results::stream_page_budget::StreamPageBudget::default())
-    }
-}
-
-impl ResidentPageStore {
-    fn with_budget(budget: bookie_results::stream_page_budget::StreamPageBudget) -> Self {
-        Self(Arc::new(Mutex::new(HashMap::new())), budget)
-    }
-
-    pub(super) fn with_shared_budget(&self) -> Self {
-        Self::with_budget(self.1.clone())
-    }
-
-    #[cfg(test)]
-    pub(super) fn from_pages(pages: impl IntoIterator<Item = (u64, Arc<QueryResult>)>) -> Self {
-        let budget = bookie_results::stream_page_budget::StreamPageBudget::default();
-        Self(
-            Arc::new(Mutex::new(
-                pages
-                    .into_iter()
-                    .filter_map(|(index, page)| {
-                        budget.retain(&page).map(|lease| {
-                            (
-                                index,
-                                ResidentPage {
-                                    result: page,
-                                    lease,
-                                    cached: true,
-                                    visible: 0,
-                                },
-                            )
-                        })
-                    })
-                    .collect(),
-            )),
-            budget,
-        )
-    }
-
-    pub(super) fn insert(
-        &self,
-        index: u64,
-        page: Arc<QueryResult>,
-        lease: bookie_results::stream_page_budget::StreamPageLease,
-        cached: bool,
-    ) -> Arc<QueryResult> {
-        let mut pages = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(existing) = pages.get_mut(&index) {
-            existing.cached |= cached;
-            return existing.result.clone();
-        }
-        pages.insert(
-            index,
-            ResidentPage {
-                result: page.clone(),
-                lease,
-                cached,
-                visible: 0,
-            },
-        );
-        page
-    }
-
-    fn remove(&self, index: u64) {
-        let mut pages = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(page) = pages.get_mut(&index) {
-            page.cached = false;
-            if page.visible == 0 {
-                pages.remove(&index);
-            }
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn get(&self, index: u64) -> Option<Arc<QueryResult>> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&index)
-            .map(|page| page.result.clone())
-    }
-
-    pub(super) fn get_with_lease(
-        &self,
-        index: u64,
-    ) -> Option<(Arc<QueryResult>, bookie_results::stream_page_budget::StreamPageLease)> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&index)
-            .map(|page| (page.result.clone(), page.lease.clone()))
-    }
-
-    pub(super) fn protect(&self, index: u64) {
-        if let Some(page) = self.0.lock().unwrap_or_else(PoisonError::into_inner).get_mut(&index) {
-            page.visible = page.visible.saturating_add(1);
-        }
-    }
-
-    pub(super) fn unprotect(&self, index: u64) {
-        let mut pages = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let remove = pages.get_mut(&index).is_some_and(|page| {
-            page.visible = page.visible.saturating_sub(1);
-            page.visible == 0 && !page.cached
-        });
-        if remove {
-            pages.remove(&index);
-        }
-    }
-
-    pub(super) fn reserve(&self, bytes: usize) -> Option<bookie_results::stream_page_budget::StreamPageLease> {
-        self.1.reserve(bytes)
-    }
-
-    pub(super) fn retain(
-        &self,
-        page: &Arc<QueryResult>,
-    ) -> Option<bookie_results::stream_page_budget::StreamPageLease> {
-        self.1.retain(page)
-    }
 }
 
 pub(super) struct StreamPageCache {

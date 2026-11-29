@@ -1,4 +1,5 @@
 pub mod grid_cursor;
+pub mod resident_pages;
 pub mod result_compare;
 pub mod result_filter;
 pub mod result_find;
