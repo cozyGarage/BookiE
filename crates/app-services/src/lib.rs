@@ -76,6 +76,7 @@ pub mod ssh_prompt;
 pub mod state_file;
 pub mod statement_history;
 pub mod statement_timing;
+pub mod stream_functions;
 pub mod structure_metadata;
 pub mod tab_mark;
 pub mod table_sizes;

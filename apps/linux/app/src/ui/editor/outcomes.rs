@@ -397,7 +397,11 @@ where
         .get(attempt.driver_id)
         .is_some_and(|driver| driver.supports_streaming_query_cursor());
     if !attempt.single_statement
-        || !super::stream_functions::stream_candidate(attempt.bound_sql, attempt.driver_id, cursor_supported)
+        || !bookie_app_services::stream_functions::stream_candidate(
+            attempt.bound_sql,
+            attempt.driver_id,
+            cursor_supported,
+        )
     {
         return Ok(None);
     }

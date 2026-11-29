@@ -208,9 +208,9 @@ fn calls_only_read_only_functions(sql: &str) -> bool {
     })
 }
 
-pub(super) fn stream_candidate(sql: &str, driver_id: &str, cursor_supported: bool) -> bool {
+pub fn stream_candidate(sql: &str, driver_id: &str, cursor_supported: bool) -> bool {
     cursor_supported
-        && bookie_app_services::result_editability::grammar_for_driver(driver_id) == Some(SqlGrammar::PostgreSql)
+        && crate::result_editability::grammar_for_driver(driver_id) == Some(SqlGrammar::PostgreSql)
         && bookie_policy::classify(sql, driver_id).is_single_read()
         && calls_only_read_only_functions(sql)
 }
