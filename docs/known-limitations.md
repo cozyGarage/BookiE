@@ -60,7 +60,7 @@ This page describes user-visible behavior and limits in the current source. Curr
 ## Platforms and packaging
 
 - Native builds require GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](decisions/0021-toolkit-floor.md)). Older toolkit stacks are unsupported for native packages.
-- The current primary release is the Linux GTK 4 and libadwaita client; Windows and macOS have no supported package. GPUI is the primary frontend for new product work, while GTK is historical maintenance. GPUI is not a supported release until it passes installed accessibility, packaging, security and manual acceptance gates ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). See [platforms](platforms.md) for current install paths.
+- The supported release is the historical Linux GTK 4 and libadwaita client; Windows and macOS have no supported package. GPUI is the primary frontend for new product work, while GTK receives historical maintenance only. GPUI is not a supported release until it passes installed accessibility, packaging, security and manual acceptance gates ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). See [platforms](platforms.md) for current install paths.
 
 ## Operation outcomes
 

@@ -2,7 +2,7 @@
 
 These documents record the reasons behind major technical choices. Accepted decisions stay stable. A later decision may supersede an earlier one by linking to it explicitly.
 
-This index lists every decision with its status.
+This index lists every decision with its status. Superseded frontend-direction records may live under [`archive/`](archive/) while the index keeps a stable link.
 
 ## Lifecycle
 
@@ -99,7 +99,7 @@ Other options and why they were rejected.
 | [0049](0049-command-event-bridge.md) | Frontends talk to app-services through typed commands and events | Accepted | Typed `Command` and `Event` enums carry an epoch so a frontend applies only current answers; reads only in phase 1, every command still goes through `PolicyGuard`; GTK unchanged. |
 | [0050](0050-avro-container-decode.md) | Avro object container files are decoded with their own schema | Accepted | `bookie-avro-container` decodes a container file (schema in its header) to at most 1000 JSON records; raw datums need a schema source and are out of scope. |
 | [0051](0051-clickhouse-write-commit-token.md) | Writes carry a commit token so an unknown outcome can be resolved | Accepted | Adds a token-returning write to `Connection` (default unsupported), audited through the policy guard and forwarded by agentd; ClickHouse and PostgreSQL implement it. |
-| [0052](0052-gpui-is-the-cross-platform-frontend.md) | GPUI is the cross-platform frontend; GTK is maintained in parallel | Superseded by 0058 | Initial decision to develop GPUI alongside GTK while GPUI's write and shipping conditions were unmet. |
+| [0052](archive/0052-gpui-is-the-cross-platform-frontend.md) | GPUI is the cross-platform frontend; GTK is maintained in parallel | Superseded by 0058; archived | Initial decision to develop GPUI alongside GTK while GPUI's write and shipping conditions were unmet. |
 | [0053](0053-changelog-fragments.md) | Release notes come from changelog fragments | Accepted | One `changelog.d` file per user-facing change replaces the `Release-Note:` trailer; the release is cut locally. |
 | [0054](0054-one-visual-language.md) | One visual language for both apps | Accepted (2026-11-18) | dbx look and TablePro/macOS language for GTK and GPUI; shared parts at the third copy |
 | [0055](0055-postgresql-routine-debugging-scope.md) | Scope PostgreSQL routine debugging before implementation | Proposed | Limit the first debugger slice to policy-governed PL/pgSQL routines on explicitly provisioned development connections. |

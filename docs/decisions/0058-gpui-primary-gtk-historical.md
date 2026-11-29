@@ -2,11 +2,11 @@
 
 - **Status**: Accepted (2026-11-26)
 - **Date**: 2026-11-26
-- **Supersedes**: ADR 0052
+- **Supersedes**: [ADR 0052](archive/0052-gpui-is-the-cross-platform-frontend.md)
 
 ## Context
 
-GPUI has become the main frontend direction, but ADR 0052 still requires GTK to be maintained in parallel. That wording leaves feature work, release acceptance, issue triage and package ownership ambiguous. GTK is the existing Linux application and remains the released product until GPUI clears a measured release gate; compile and headless CI alone do not establish that gate.
+GPUI has become the main frontend direction, but [ADR 0052](archive/0052-gpui-is-the-cross-platform-frontend.md) still required GTK to be maintained in parallel. That wording left feature work, release acceptance, issue triage and package ownership ambiguous. GTK is the existing Linux application and remains the released product until GPUI clears a measured release gate; compile and headless CI alone do not establish that gate.
 
 ## Decision
 
@@ -40,4 +40,4 @@ One primary frontend gives new UI work a clear home and avoids spending each fea
 - The `gtk-historical` label signals limited maintenance scope; it does not waive fixes needed to protect user data or security.
 - GTK package jobs remain required only while the GTK artifact is still the primary Linux release or while preparing the final legacy package.
 - The maintainer must approve and record the exact GPUI supported-platform matrix in the release candidate checklist before artifact cutover.
-- ADR 0052 remains as the historical record of the initial parallel-maintenance decision and is superseded by this ADR.
+- [ADR 0052](archive/0052-gpui-is-the-cross-platform-frontend.md) remains in `docs/decisions/archive/` as the historical record of the initial parallel-maintenance decision and is superseded by this ADR.

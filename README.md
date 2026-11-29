@@ -93,7 +93,7 @@ The documentation describes current source behavior; a merged change may not be 
 
 ## Supported platforms
 
-The supported release is the Linux GTK4 and libadwaita desktop application. GPUI is the primary frontend for new work and ships only as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists the current native-library floor and published Linux artifacts.
+The supported release is the historical Linux GTK4 and libadwaita desktop application. GPUI is the primary frontend for new work and ships only as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists the current native-library floor and published Linux artifacts.
 
 ## Architecture
 
