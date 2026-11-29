@@ -1,6 +1,6 @@
 # BookiE user guide
 
-BookiE is a native database client. This guide describes shared product behaviour (engines, connect, browse, query, policy and transfer) that both frontends implement where they ship a surface. Screenshots and many chrome steps reflect the last GTK ship, [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (GitHub Latest). GPUI is the primary frontend for new work and the 0.3.0 path on `main`; its preview limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview) and the [GPUI README](../apps/gpui/README.md). The in-tree GTK app is historical maintenance only ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Published artifacts and package requirements are in [platforms](platforms.md). Limits are in [known limitations](known-limitations.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
+BookiE is a native database client. This guide describes shared product behaviour (engines, connect, browse, query, policy and transfer). Screenshots may still match the published Latest package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). GPUI is the primary frontend for new work and the 0.3.0 path; its preview limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview) and the [GPUI README](../apps/gpui/README.md). Published artifacts and package requirements are in [platforms](platforms.md). Limits are in [known limitations](known-limitations.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
 
 ## Databases
 
@@ -276,7 +276,7 @@ Drag the divider to resize the panel. **Maximize results** hides the SQL area; *
 - No account, hosted service or paid tier.
 - No browser interface and no runtime driver plugins.
 - No database snapshots. [ADR 0015](decisions/0015-database-snapshots.md) records the accepted design; snapshots are not available in the current application.
-- [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK package set ([platforms](platforms.md)). The 0.3.0 path is GPUI; that frontend ships as an unsupported Linux preview until it passes the release gate in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md).
+- GPUI ships as an unsupported Linux preview until it passes the release gate in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). Published packages are listed in [platforms](platforms.md).
 
 Keyboard shortcuts are listed above. Limits are in [known limitations](known-limitations.md).
 

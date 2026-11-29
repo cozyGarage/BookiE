@@ -59,8 +59,8 @@ This page describes user-visible behavior and limits in the current source. Curr
 
 ## Platforms and packaging
 
-- Historical GTK native builds require GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). Older toolkit stacks are unsupported for those packages.
-- [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). GPUI is the primary frontend for new product work and the 0.3.0 path; the in-tree GTK app receives historical maintenance only. Windows and macOS have no supported package yet. GPUI is not a supported release until it passes installed accessibility, packaging, security and manual acceptance gates ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). See [platforms](platforms.md) for install paths.
+- Building the published Latest package line from source requires GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)).
+- GPUI is the primary frontend for new product work and the 0.3.0 path. Windows and macOS have no supported package yet. GPUI is not a supported release until it passes installed accessibility, packaging, security and manual acceptance gates ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). See [platforms](platforms.md) for install paths.
 
 ## Operation outcomes
 
@@ -68,7 +68,7 @@ This page describes user-visible behavior and limits in the current source. Curr
 
 ## GPUI frontend (`apps/gpui`, unsupported preview)
 
-Limits of the GPUI frontend after the DataTable change. GPUI is the primary frontend for new work and the 0.3.0 path; it remains an unsupported preview until it passes the installed release gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)).
+Limits of the GPUI frontend after the DataTable change. It remains an unsupported preview until it passes the installed release gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)).
 
 - **Cell selection:** a cell is always selected while rows are shown (the top-left cell at first), so the cursor is always visible.
 - **Sidebar:** the narrow header label clips when the pane is narrow. Connection-bundle import and export are in the toolbar's **Import / Export** menu, not the sidebar. These connection settings bundles are separate from importing table data from a file.
