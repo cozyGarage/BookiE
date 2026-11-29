@@ -1,6 +1,6 @@
 # Database workspace
 
-Draft behavior extracted from the native GTK implementation. [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative.
+Draft behavior extracted from the historical GTK Linux app (the supported release until the [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) gate). [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. GPUI is the primary frontend for new work; rewrite this spec for GPUI when that gate lands.
 
 ## Editor
 

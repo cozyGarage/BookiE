@@ -1,6 +1,6 @@
 # BookiE user guide
 
-BookiE is a database client for Linux. It opens PostgreSQL, MySQL and MariaDB, SQLite, SQL Server, ClickHouse, MongoDB, Redis and (when built with it) DuckDB. This guide covers everyday use. Developer documentation starts at [docs/README.md](README.md).
+BookiE is a native database client. This guide describes everyday use of the historical GTK Linux app, which remains the supported release until GPUI passes its release gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). GPUI is the primary frontend for new work and ships as an unsupported preview; its limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview). BookiE opens PostgreSQL, MySQL and MariaDB, SQLite, SQL Server, ClickHouse, MongoDB, Redis and (when built with it) DuckDB. Developer documentation starts at [docs/README.md](README.md).
 
 ## Connect
 
