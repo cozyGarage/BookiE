@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bookie_app_services::window_sessions::{TabConnectionError, WindowSessions};
+use crate::services::window_sessions::{TabConnectionError, WindowSessions};
 use bookie_core::Connection;
 use uuid::Uuid;
 
@@ -70,7 +70,7 @@ impl App {
         let window_tabs = self.this_window_tab_ids();
         match self.connection_id {
             Some(front) => {
-                bookie_app_services::window_sessions::disconnect_scope(&self.multi.sessions, front, &window_tabs)
+                crate::services::window_sessions::disconnect_scope(&self.multi.sessions, front, &window_tabs)
             }
             None => window_tabs,
         }

@@ -976,7 +976,7 @@ impl App {
             return;
         };
         let descriptor =
-            bookie_app_services::window_sessions::take_latest_for(&mut self.closed_tabs_stack.borrow_mut(), front);
+            crate::services::window_sessions::take_latest_for(&mut self.closed_tabs_stack.borrow_mut(), front);
         let Some(descriptor) = descriptor else {
             match stored_draft(self.closed_drafts.as_ref()) {
                 Some(sql) => self.append_editor_tab(Some(sql), sender),

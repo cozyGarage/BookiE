@@ -165,4 +165,6 @@ impl GuardedSessionMap {
 }
 
 #[cfg(test)]
+mod guarded_sessions_tests;
+#[cfg(test)]
 mod tests;
