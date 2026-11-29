@@ -64,7 +64,10 @@ mod tests {
         let empty = MessagesView::new(&ServerMessages::default());
         assert_eq!(status_with_messages("done in 5 ms", &empty), "done in 5 ms");
         let (_, messages) = totals(&[outcome(5, 0, &["a", "b"])]);
-        assert_eq!(status_with_messages("done in 5 ms", &messages), "done in 5 ms · 2 messages");
+        assert_eq!(
+            status_with_messages("done in 5 ms", &messages),
+            "done in 5 ms · 2 messages"
+        );
     }
 
     #[test]
