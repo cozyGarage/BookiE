@@ -204,7 +204,7 @@ flowchart TB
 | `bookie-audit` | Local, non-MCP command that lists unknown write outcomes in the audit journal and records a person's decision on one ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). It is the only route for a global (all-connection) block when no GUI is running. Depends on `app-services`; starts no server. |
 | `bookie-core` | Domain types, driver traits, values, filters, transactions and the `DriverRegistry` type. No workspace dependency. Drivers are registered in `bookie-driver-registry`. |
 | `bookie-policy` | Classify, rules, approval, masking, blast radius, audit types, `PolicyGuard`. Production dependency: `core`. |
-| `bookie-results` | Pure result logic: compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values. Depends only on `core` ([ADR 0037](docs/decisions/0037-results-crate-split.md)). |
+| `bookie-results` | Pure result logic: compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values. Depends only on `core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)). |
 | `bookie-app-services` | UI-free application state and service logic used by GPUI, the Latest package composition root, headless consumers and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
 | `bookie-storage` | Saved connections, Secret Service, query history, audit journal. |
 | `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend. |
@@ -216,7 +216,7 @@ flowchart TB
 | `bookie-checks` | TCP reachability checks and their rolling result history; re-exported by `app-services`, through which `apps/gpui` uses it. |
 | `bookie-pg-sessions` | The PostgreSQL session list query and its row type; re-exported by `app-services`, through which `apps/gpui` uses it. |
 | `bookie-kafka-browser` | Read-only Kafka topic listing and bounded record tail through `rskafka`; re-exported by `app-services`, through which `apps/gpui` uses it. |
-| `bookie-avro-container` | Bounded Avro object container decoding for [ADR 0050](docs/decisions/0050-avro-container-decode.md). No crate depends on it yet. |
+| `bookie-avro-container` | Bounded Avro object container decoding for [ADR 0064](docs/decisions/0064-auxiliary-tools.md). No crate depends on it yet. |
 | `bookie-driver-tls-tests` / `bookie-release-tests` | Test-only fixtures. |
 
 `crates/drivers/shared/` holds shared test helpers and is not a workspace member. Domain and driver crates never import a GUI toolkit.

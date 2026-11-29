@@ -19,7 +19,7 @@ Turn a saved SSH hop into a local forward, and decide whether an unknown or chan
 ## Out of scope
 
 - What SQL may run after the driver connects ([governed-sql](../governed-sql/spec.md)).
-- Credential storage details for hop passwords and key passphrases ([secret-storage](../secret-storage/spec.md), [ADR 0004](../../docs/decisions/0004-libsecret-secret-storage.md)).
+- Credential storage details for hop passwords and key passphrases ([secret-storage](../secret-storage/spec.md), [ADR 0062](../../docs/decisions/0062-cross-platform-credential-store.md)).
 - Whether a package enables the optional OpenSSH backend.
 
 ## Core concepts

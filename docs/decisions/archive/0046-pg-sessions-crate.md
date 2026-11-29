@@ -1,6 +1,6 @@
 # 0046: PostgreSQL sessions and locks live in a UI-free crate
 
-- **Status**: Accepted (2026-11-10)
+- **Status**: Superseded by 0064; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-10
 
 ## Context

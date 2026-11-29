@@ -53,7 +53,7 @@ Other options and why they were rejected.
 | [0001](0001-no-plugin-system.md) | Database drivers are statically linked | Accepted | Driver crates are registered at compile time. |
 | [0002](archive/0002-rust-gtk4-libadwaita.md) | Rust, GTK4, and libadwaita | Historical GTK stack; archived (superseded for frontend direction by 0058; floor by 0021) | Native Linux UI with a virtualized data grid. |
 | [0003](archive/0003-relm4-architecture.md) | Relm4 for application architecture | Historical GTK Relm4 architecture; archived | Typed component state and async message flow. |
-| [0004](0004-libsecret-secret-storage.md) | Secret Service through oo7 | Accepted | Credentials stay in the desktop keyring. |
+| [0004](archive/0004-libsecret-secret-storage.md) | Secret Service through oo7 | Superseded by 0062; archived | Linux-only Secret Service via `oo7`; replaced by the cross-platform credential store. |
 | [0005](0005-server-side-cancellation.md) | Cancellation must reach the database | Accepted | Drivers report cancellation only when the engine confirms it; unsupported or unconfirmed operations remain unknown. |
 | [0006](0006-driver-panic-containment.md) | A driver panic is contained, not trusted away | Accepted | The guard converts a panic to a typed failure; the GUI wakes its monitor, and agentd retires its cached session for replacement on the next acquisition. |
 | [0007](0007-type-and-value-preservation.md) | Native type and value preservation | Accepted | One outcome, conversion and proof standard across every driver and consumer. |
@@ -83,45 +83,41 @@ Other options and why they were rejected.
 | [0034](0034-postgres-metadata-visibility-for-restricted-roles.md) | Metadata visibility for restricted PostgreSQL roles | Accepted | Show only objects the role can reach, by one privilege-aware rule in SQL across the sidebar, completion, ER diagram, compare, MCP and statistics tools. |
 | [0035](0035-schema-compare-opt-in.md) | Same-engine schema compare ships opt-in | Accepted | Keep the compare code; it emits a script and never applies it. Amended: row-level data compare added, and schema compare is visible without an environment variable. |
 | [0036](archive/0036-experimental-frontends-may-read-a-disposable-sqlite-fixture.md) | Experimental frontends may read a disposable SQLite fixture | Superseded by 0052; archived | An experiment may read one SQLite file it creates itself, read-only, with no user path, credentials or network. |
-| [0037](0037-results-crate-split.md) | Split the pure result logic into `bookie-results` | Accepted | Move compare, filter, find, predicate, scan, spool, exact values and the sidebar tree into a crate that depends only on `core`; app-services re-exports them. |
+| [0037](archive/0037-results-crate-split.md) | Split the pure result logic into `bookie-results` | Superseded by 0061; archived | First split of pure result logic into a `core`-only crate. |
 | [0038](0038-audit-sql-hash-key.md) | Key the audit journal's SQL hash | Accepted (2026-11-18) | Use a per-install key and HMAC-SHA-256 for `sql_hash`, so a leaked journal cannot be matched against candidate statements. |
-| [0039](0039-gpui-source-for-experiments.md) | GPUI source for the experimental frontends | Accepted | Pin `gpui-pre` and `gpui-kit` as an exact pair instead of crates.io `gpui 0.2.2`; the spike port passes all 77 tests. |
+| [0039](archive/0039-gpui-source-for-experiments.md) | GPUI source for the experimental frontends | Superseded by 0061; archived | Exact `gpui-pre` / `gpui-kit` pair for early GPUI experiments. |
 | [0033](archive/0033-frozen-result-grid-columns.md) | Frozen leading columns in the result grid | Historical GTK grid spike; archived | GTK4 has no frozen columns; the options are two synced column views, a custom list-view grid, or not freezing, with a spike to decide. |
-| [0040](0040-multi-session-window-workspace.md) | Multi-session windows keep a headless workspace model | Accepted | A window may hold several PolicyGuard-backed sessions; tab↔connection maps and restore live in app-services (GPUI primary per [0058](0058-gpui-primary-gtk-historical.md); Latest package still consumes the model). |
-| [0041](0041-frontends-render-services-decide.md) | Frontends render; app-services decides | Accepted | Result paging, find, filter, edit tracking and driver capabilities live in UI-free crates; frontends hold view state only (GPUI primary per [0058](0058-gpui-primary-gtk-historical.md)). |
-| [0042](0042-dbx-visual-reference-for-gpui.md) | dbx is the visual reference for the GPUI experiment | Accepted; point 3 superseded by 0054 | Historical starting point for GPUI tokens and density; current authority is [DESIGN.md](../../DESIGN.md). |
+| [0040](archive/0040-multi-session-window-workspace.md) | Multi-session windows keep a headless workspace model | Superseded by 0061; archived | First multi-session window model in app-services. |
+| [0041](archive/0041-frontends-render-services-decide.md) | Frontends render; app-services decides | Superseded by 0061; archived | UI-free crates own behaviour; frontends hold view state. |
+| [0042](archive/0042-dbx-visual-reference-for-gpui.md) | dbx is the visual reference for the GPUI experiment | Superseded by 0063; archived | Historical starting point for GPUI tokens; current authority is [DESIGN.md](../../DESIGN.md). |
 | [0043](archive/0043-gpui-frontend-may-read-real-data-through-app-services.md) | The GPUI frontend may read real data through app-services | Superseded by 0052; archived | Lift ADR 0028 and 0036 for reads only, through app-services and PolicyGuard, with typed values, Secret Service credentials and audit; writes and shipping need later decisions. |
 | [0044](archive/0044-gpui-app-lives-under-apps.md) | The GPUI app lives under apps/ | Superseded by 0052; archived | Move it from experiments/ to apps/gpui as bookie-gpui with the same dependency rule; moving it is not shipping it. |
-| [0045](0045-network-checks-crate.md) | TCP checks with history live in a UI-free crate | Accepted | `bookie-checks` holds `check_tcp` and a bounded `History` with a summary; HTTP checks, scheduling and persistence follow separately. |
-| [0046](0046-pg-sessions-crate.md) | PostgreSQL sessions and locks live in a UI-free crate | Accepted | `bookie-pg-sessions` lists sessions with waits and blocking pids and ranks blockers; reads only, terminating a backend is a separate decision. |
-| [0047](0047-redis-pubsub-sample.md) | Redis pub/sub is read as a bounded sample | Accepted (2026-11-18) | `sample_pubsub` subscribes by pattern and returns after N messages or a time window; a continuous monitor, streams and LISTEN/NOTIFY are separate. |
-| [0048](0048-kafka-browser-crate.md) | Kafka topics are browsed through a UI-free crate on a pure-Rust client | Accepted | `bookie-kafka-browser` lists topics with offsets and tails a partition over `rskafka`; reads only, and not wired to a saved connection until audit and credentials are decided. |
-| [0049](0049-command-event-bridge.md) | Frontends talk to app-services through typed commands and events | Accepted | Typed `Command` and `Event` enums carry an epoch so a frontend applies only current answers; reads only in phase 1; every command still goes through `PolicyGuard` (bridge adoption is frontend-local; Latest package kept `request_ticket` at decision time). |
-| [0050](0050-avro-container-decode.md) | Avro object container files are decoded with their own schema | Accepted | `bookie-avro-container` decodes a container file (schema in its header) to at most 1000 JSON records; raw datums need a schema source and are out of scope. |
+| [0045](archive/0045-network-checks-crate.md) | TCP checks with history live in a UI-free crate | Superseded by 0064; archived | First `bookie-checks` TCP check and bounded history crate. |
+| [0046](archive/0046-pg-sessions-crate.md) | PostgreSQL sessions and locks live in a UI-free crate | Superseded by 0064; archived | First `bookie-pg-sessions` read-only session list. |
+| [0047](archive/0047-redis-pubsub-sample.md) | Redis pub/sub is read as a bounded sample | Superseded by 0064; archived | Bounded `sample_pubsub` on the Redis driver. |
+| [0048](archive/0048-kafka-browser-crate.md) | Kafka topics are browsed through a UI-free crate on a pure-Rust client | Superseded by 0064; archived | First `bookie-kafka-browser` list/tail crate. |
+| [0049](archive/0049-command-event-bridge.md) | Frontends talk to app-services through typed commands and events | Superseded by 0061; archived | Typed `Command` / `Event` bridge with epochs. |
+| [0050](archive/0050-avro-container-decode.md) | Avro object container files are decoded with their own schema | Superseded by 0064; archived | First `bookie-avro-container` bounded decode crate. |
 | [0051](0051-clickhouse-write-commit-token.md) | Writes carry a commit token so an unknown outcome can be resolved | Accepted | Adds a token-returning write to `Connection` (default unsupported), audited through the policy guard and forwarded by agentd; ClickHouse and PostgreSQL implement it. |
 | [0052](archive/0052-gpui-is-the-cross-platform-frontend.md) | GPUI is the cross-platform frontend; GTK is maintained in parallel | Superseded by 0058; archived | Initial decision to develop GPUI alongside GTK while GPUI's write and shipping conditions were unmet. |
 | [0053](0053-changelog-fragments.md) | Release notes come from changelog fragments | Accepted | One `changelog.d` file per user-facing change replaces the `Release-Note:` trailer; the release is cut locally. |
-| [0054](0054-one-visual-language.md) | One visual language for both apps | Accepted (2026-11-18) | One BookiE visual language ([DESIGN.md](../../DESIGN.md) sole authority); shared parts at the third copy |
+| [0054](archive/0054-one-visual-language.md) | One visual language for both apps | Superseded by 0063; archived | Dual-toolkit visual programme; replaced by the GPUI design system. |
 | [0055](0055-postgresql-routine-debugging-scope.md) | Scope PostgreSQL routine debugging before implementation | Proposed | Limit the first debugger slice to policy-governed PL/pgSQL routines on explicitly provisioned development connections. |
 | [0056](0056-audited-reconciliation-of-unknown-write-outcomes.md) | Audited reconciliation of unknown write outcomes | Accepted | A human operator records committed, rolled back or still unknown with a reason as an appended, hash-chained record; the original Unknown stays and nothing clears it implicitly. |
 | [0057](0057-interactive-transactions-are-tab-owned-sessions.md) | Interactive transactions are tab-owned sessions in both frontends | Accepted | One shared session state machine; a transaction belongs to one query tab; buttons and typed BEGIN/COMMIT/ROLLBACK take the same guarded path (GPUI primary per [0058](0058-gpui-primary-gtk-historical.md); Latest package still consumes the model). |
 | [0058](0058-gpui-primary-gtk-historical.md) | GPUI is the primary frontend; GTK is historical | Accepted | New frontend work targets GPUI; GTK gets security, data-integrity and release-blocking fixes; installed accessibility, packaging and acceptance gate the supported GPUI artifact cutover. |
-| [0059](0059-gpui-030-cutover.md) | Retire GTK in the GPUI 0.3 cutover | Proposed | Consolidate GPUI parity and GTK retirement, with validation focused on the installed GPUI candidate. |
+| [0059](0059-gpui-030-cutover.md) | 0.3.0 GPUI release cutover | Proposed | Tags, packages, tree retirement and installed acceptance that make GPUI the primary supported artifact; does not by itself delete `apps/linux/`. |
 | [0060](0060-erase-gtk-from-live-docs.md) | Erase GTK from live documentation | Accepted | Live docs target GPUI; GTK prose lives under `docs/archive/gtk/` until code cutover; do not re-add GTK as current or historical filler on live pages. |
+| [0061](0061-unified-workspace-and-gpui-architecture.md) | Unified workspace and GPUI architecture | Accepted | One Cargo workspace, headless multi-session model, services-decide boundary, live spool path and typed command/event traffic for GPUI. |
+| [0062](0062-cross-platform-credential-store.md) | Cross-platform credential store | Accepted | OS `CredentialStore` in `bookie-storage` (Linux Secret Service + macOS Keychain) with unified paths and fail-closed absent vs failed. |
+| [0063](0063-gpui-design-system.md) | GPUI design system | Accepted | [DESIGN.md](../../DESIGN.md) is the sole visual authority; ui-design holds process; GPUI adapts `gpui-component`. |
+| [0064](0064-auxiliary-tools.md) | Auxiliary tools | Accepted | Ownership of checks, sessions, samples, Kafka/Avro helpers, dump, `bookie-agentd`, `bookie-audit` and askpass in supported bundles. |
 
 Three records use "snapshot" for different things: ADR 0011 a read-only snapshot session, ADR 0014 the read snapshot a full export holds, and ADR 0015 a saved copy of a database.
 
 Decisions 0007–0009 extract established product and compatibility rules. Accepted means the architecture choice is recorded; implementation and acceptance remain separate from the decision itself.
 
-## Planned 0.3.0 consolidations (not written yet)
-
-The 0.3.0 docs reset plans to fold transitional and micro-crate ADRs into five new records once the architecture work they describe is decided in code. Titles below are placeholders only; do not invent bodies until the content is ready:
-
-1. Unified workspace and GPUI architecture (workspace fold, `GridView` / session model, command bridge successors of 0037–0041 / 0045–0049 where still transitional).
-2. Cross-platform credential store (successor scope for 0004 once macOS Keychain and path seams land).
-3. GPUI design system (successor scope for 0042 / 0054 after the single visual language is the only active UI path).
-4. Auxiliary tools (`bookie-audit`, agentd packaging, dump and checks ownership).
-5. 0.3.0 GPUI release cutover (installed accessibility, packaging and acceptance gate that retires the GTK supported release). Numbering for that cutover ADR is reserved on the cutover branch; [ADR 0060](0060-erase-gtk-from-live-docs.md) covers live-doc erase only.
+The five 0.3.0 consolidation records are [0059](0059-gpui-030-cutover.md) (Proposed cutover), [0061](0061-unified-workspace-and-gpui-architecture.md), [0062](0062-cross-platform-credential-store.md), [0063](0063-gpui-design-system.md) and [0064](0064-auxiliary-tools.md). [ADR 0060](0060-erase-gtk-from-live-docs.md) covers live-doc erase only and is not one of those five.
 
 ## Adding a decision
 

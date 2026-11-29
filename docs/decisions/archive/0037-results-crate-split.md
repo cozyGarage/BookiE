@@ -1,6 +1,6 @@
 # 0037: Split the pure result logic into `bookie-results`
 
-- **Status**: Accepted
+- **Status**: Superseded by 0061; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-04
 
 ## Context

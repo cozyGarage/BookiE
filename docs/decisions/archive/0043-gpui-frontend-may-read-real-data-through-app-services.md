@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR 0028](0028-isolated-frontend-experiments.md) keeps experimental frontends on synthetic data and says that connecting one to real data needs a separate decision covering typed values, policy, audit, accessibility and platform acceptance. [ADR 0036](0036-experimental-frontends-may-read-a-disposable-sqlite-fixture.md) allows one disposable SQLite file the experiment creates itself. The maintainer has chosen GPUI as the direction for the next frontend (2026-11-09), so the GTK application stays the shipped product ([ADR 0002](0002-rust-gtk4-libadwaita.md)) only until a GPUI client is accepted. The GPUI experiment now answers Find and filter through `bookie-results` ([ADR 0041](../0041-frontends-render-services-decide.md)). It cannot be judged on real workloads while it reads only generated rows.
+[ADR 0028](0028-isolated-frontend-experiments.md) keeps experimental frontends on synthetic data and says that connecting one to real data needs a separate decision covering typed values, policy, audit, accessibility and platform acceptance. [ADR 0036](0036-experimental-frontends-may-read-a-disposable-sqlite-fixture.md) allows one disposable SQLite file the experiment creates itself. The maintainer has chosen GPUI as the direction for the next frontend (2026-11-09), so the GTK application stays the shipped product ([ADR 0002](0002-rust-gtk4-libadwaita.md)) only until a GPUI client is accepted. The GPUI experiment now answers Find and filter through `bookie-results` ([ADR 0041](0041-frontends-render-services-decide.md)). It cannot be judged on real workloads while it reads only generated rows.
 
 ## Decision
 

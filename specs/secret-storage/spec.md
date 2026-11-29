@@ -21,10 +21,11 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - XDG paths, query history, audit journal, preferences and bundle crypto ([storage guide](../../docs/storage.md)).
 - GPUI appearance/font files under `$XDG_CONFIG_HOME/bookie-gpui/` (not a credential store).
+- The OS `CredentialStore` target in [ADR 0062](../../docs/decisions/0062-cross-platform-credential-store.md), including unified path helpers. The trait and path unification remain to be implemented; [ADR 0004](../../docs/decisions/archive/0004-libsecret-secret-storage.md) is historical.
 
 ## Platform reality
 
-Linux uses Secret Service through `oo7`. macOS uses the system Keychain through Security.framework. Both use the same typed API and profile schema strings `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password`. The macOS backend requires installed Keychain acceptance before platform support; [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md) proposes this change to ADR 0004.
+Linux uses Secret Service through `oo7`. macOS uses the system Keychain through Security.framework. Both use the existing storage API and profile schema strings `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password`. The macOS backend requires native installed Keychain and audit-key recovery acceptance before platform support under [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md).
 
 ## Core concepts
 

@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-11-29)
 - **Date**: 2026-11-29
-- **Related**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (frontend direction and GPUI release gate); code cutover and tree retirement remain a separate decision
+- **Related**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (frontend direction and GPUI release gate); [ADR 0059](0059-gpui-030-cutover.md) (proposed package and tree cutover)
 
 ## Context
 
@@ -32,4 +32,4 @@ One accepted record is the place for the erase goal. Live pages then shrink towa
 - New documentation for GTK-only behaviour goes under `docs/archive/gtk/`, not into the live map as a parallel product surface.
 - Edits that only restate “GTK is historical” on a live page are out of scope; point at this ADR or delete the sentence.
 - Later doc passes continue removing GTK filler and moving remaining GTK-only sections into the archive until live docs are GPUI-only aside from unavoidable path or package facts.
-- The proposed code cutover ADR on the cutover branch remains the place for workspace and package retirement; do not invent a second cutover number here.
+- [ADR 0059](0059-gpui-030-cutover.md) remains the place for workspace and package retirement; this record does not delete `apps/linux/` or publish packages.

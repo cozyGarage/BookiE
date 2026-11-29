@@ -1,11 +1,11 @@
 # 0041: Frontends render; app-services decides
 
-- **Status**: Accepted (2026-11-11)
+- **Status**: Superseded by 0061; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-09
 
 ## Context
 
-[ADR 0018](0018-headless-app-services-crate.md) moved GTK-free logic into `bookie-app-services`, and [ADR 0037](0037-results-crate-split.md) split the pure result logic into `bookie-results`. The GPUI experiment ([ADR 0028](archive/0028-isolated-frontend-experiments.md), [ADR 0039](0039-gpui-source-for-experiments.md)) still keeps its own paging, find, filter, edit-tracking and column-width logic in `experiments/gpui-grid-prototype/src/model.rs`, next to versions in app-services that the GTK application uses. Two copies drift. The upstream client this project adopted code from separates its UI-free `core` crates from its one GTK crate on purpose: replacing the GUI framework rewrites only that crate (upstream ADR notes, read 2026-11-09).
+[ADR 0018](../0018-headless-app-services-crate.md) moved GTK-free logic into `bookie-app-services`, and [ADR 0037](0037-results-crate-split.md) split the pure result logic into `bookie-results`. The GPUI experiment ([ADR 0028](0028-isolated-frontend-experiments.md), [ADR 0039](0039-gpui-source-for-experiments.md)) still keeps its own paging, find, filter, edit-tracking and column-width logic in `experiments/gpui-grid-prototype/src/model.rs`, next to versions in app-services that the GTK application uses. Two copies drift. The upstream client this project adopted code from separates its UI-free `core` crates from its one GTK crate on purpose: replacing the GUI framework rewrites only that crate (upstream ADR notes, read 2026-11-09).
 
 ## Decision
 
@@ -22,7 +22,7 @@ One implementation means a fix lands for every frontend, and a rule such as exac
 ## Alternatives considered
 
 - Keep the experiment self-contained: simplest, but it measures a renderer against logic the product does not run.
-- Let experiments use drivers directly: bypasses `PolicyGuard`, which [AGENTS.md](../../AGENTS.md) forbids for any consumer path.
+- Let experiments use drivers directly: bypasses `PolicyGuard`, which [AGENTS.md](../../../AGENTS.md) forbids for any consumer path.
 - A trait-based UI abstraction over GTK and GPUI: adds a layer nobody asked for; shared services are enough.
 
 ## Consequences
