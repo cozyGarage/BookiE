@@ -32,6 +32,7 @@ What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). M
 
 ## linux-v0.2.12-only interface notes
 
+- Split panes and SQL code folding are available. Vim keys are an opt-in preference. Preview tabs are temporary and are not restored after restart; kept tabs are restored. Query history opens in a docked panel.
 - Multi-cursor editing is unavailable in the GtkSourceView editor ([#2210](https://github.com/cozyGarage/BookiE/issues/2210)). The GPUI editor has it ([GPUI README](../../../apps/gpui/README.md)).
 - Edited connection settings apply only to the selected session ([#3093](https://github.com/cozyGarage/BookiE/issues/3093)). Opening a saved connection whose host, port, database, user, password, socket, encryption, SSH tunnel, authentication method, read-only mode, environment or timeout changed offers to keep the open session or reconnect it. Reconnecting cancels and waits for that connection's running queries, prompts to save or discard its pending row and structure edits, and asks before rolling back an open transaction. Only that connection's tabs and session are closed and restored; other open connections stay active. Name, colour, tags and favourite apply without reconnecting. If activation fails after the previous session closes, its saved workspace remains available to open again.
 - The streamed result page budget shared across pages, pins and exports is 256 MiB estimated row payload in the `linux-v0.2.12` app ([ADR 0011](../../decisions/0011-paged-query-results.md)). Widget allocations sit outside that estimate.

@@ -467,7 +467,7 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the Arch package and AppImage; the release workflow can also attach the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Native package requirements, OpenSSL sonames and AppImage toolkit notes are in [platforms](docs/platforms.md). |
+| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the Arch package and AppImage; the release workflow can also attach the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Artifact table and release process: [platforms](docs/platforms.md). Toolkit floor, OpenSSL sonames and AppImage host notes: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 
 ## How to read this architecture map
 

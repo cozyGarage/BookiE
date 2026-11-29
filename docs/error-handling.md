@@ -2,7 +2,7 @@
 
 This page settles how failures cross crate and UI boundaries. [AGENTS.md](../AGENTS.md) and [code conventions](code-conventions.md#errors) state the short rules; this document is the working guide. When advice from the wider Rust ecosystem conflicts with a rule here, follow this page.
 
-The ecosystem split is settled and matches this repository: **`thiserror` for library and domain APIs that callers match on; opaque application errors only where no caller branches on the failure mode.** BookiE keeps typed errors further into the app than a typical CLI, because composition roots select recovery text from variants (GPUI maps them in-app; the linux-v0.2.12 tree uses [error_text](../apps/linux/app/src/services/error_text.rs)).
+The ecosystem split is settled and matches this repository: **`thiserror` for library and domain APIs that callers match on; opaque application errors only where no caller branches on the failure mode.** BookiE keeps typed errors further into the app than a typical CLI, because composition roots select recovery text from variants (GPUI maps them in-app).
 
 ## Layer table
 
@@ -12,7 +12,7 @@ The ecosystem split is settled and matches this repository: **`thiserror` for li
 | `policy`, `storage`, `transport`, `ssh` | `thiserror` enums | Cross crate boundaries; need exhaustive matching. |
 | `drivers/<engine>` | Map the engine crate into `core::DriverError` | Native errors never leak past the driver. |
 | `mcp`, `agentd` | Protocol or tool outcomes built from the same typed guard/driver path | Scopes, allowlists and `PolicyGuard` stay typed; do not invent a parallel stringly API. |
-| GUI composition roots (handlers, services, glue) | Prefer the domain enum the caller already has; `Result<T, String>` only where an existing adapter already does ([GTK state-management](archive/gtk/state-management.md) for `apps/linux/`) | The UI matches variants. Do not erase them into an opaque error before the message mapper. |
+| GUI composition roots (handlers, services, glue) | Prefer the domain enum the caller already has; `Result<T, String>` only where an existing adapter already does | The UI matches variants. Do not erase them into an opaque error before the message mapper. |
 | Tests | Domain `Result` or the shortest honest form | Prefer asserting a variant or observable outcome, not message text. |
 
 `anyhow` is listed in the workspace manifest for optional composition, but production crates and the app do not use it today. Do not introduce `anyhow::Error` at a public domain boundary. Inside a throwaway binary or a one-off tool that never matches variants, it is acceptable; that is not a composition root's database path.
@@ -112,7 +112,7 @@ When a value's validity is locally provable, express that in the types or restru
 - `match err { _ => "Something went wrong" }`. Always exhaustive on domain enums the product surfaces.
 - `#[from]` on a foreign crate error that belongs behind a mapping function with several outcomes.
 - Formatting a source with `to_string()` and dropping the typed cause when the cause could have been kept.
-- A `String` error type at a public domain boundary where callers need to distinguish outcomes. Internal persistence acknowledgements currently use strings; changing those requires a consumer review, not a mechanical replacement. See [state-management.md](archive/gtk/state-management.md).
+- A `String` error type at a public domain boundary where callers need to distinguish outcomes. Internal persistence acknowledgements currently use strings; changing those requires a consumer review, not a mechanical replacement.
 - Putting SQL, passwords, tokens or unmasked rows into error Display, audit fields or logs.
 
 ## Quick checklist for a new fallible API

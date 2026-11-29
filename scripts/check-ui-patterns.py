@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ratchet UI patterns that docs/ui-design.md says to stop growing in the GTK and GPUI apps.
+"""Ratchet UI patterns that docs/ui-design.md says to stop growing (GPUI; GTK tree while it remains).
 
 Counted per file outside test code: `thread_local!` (UI state is passed in), a margin or spacing number written as a
 literal instead of a `ui::spacing` constant, a hand-built `ToolbarView::new()` (use `dialog_shell` for dialogs), and GPUI

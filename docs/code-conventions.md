@@ -73,10 +73,6 @@ Precision helps humans and models. Length only hurts when the name stops being a
 
 A name is too long when a reader (or an agent) must re-parse it to find the verb. A name is too short when two different behaviours could share it.
 
-## Relm4 construction exception
-
-While `apps/linux/` remains, Relm4 widget-construction size rules live in the [GTK archive](archive/gtk/state-management.md#function-size-exception-for-relm4-construction). New UI work targets GPUI and does not use that exception.
-
 ## SOLID, stated as rules for this workspace
 
 The letters are only useful here as five specific obligations.
@@ -130,8 +126,9 @@ These are the choices that have been made more than once. They are settled. If y
 | Question | Settled answer | Recorded |
 | --- | --- | --- |
 | Where should a driver panic be caught? | At the `PolicyGuard` consumer boundary | [ADR 0006](decisions/0006-driver-panic-containment.md) |
-| How does a service reach a component? | An `Arc`-shared service handle, not a global | [state-management](archive/gtk/state-management.md) |
-| Whole-value state versus per-key state | `StateFile<T>` for whole documents, `WorkspaceStore` for per-connection merge | [state-management](archive/gtk/state-management.md) |
+| How does a service reach a component? | An `Arc`-shared service handle, not a global | this document; Relm4 examples in [GTK archive](archive/gtk/state-management.md) |
+| Whole-value state versus per-key state | `StateFile<T>` for whole documents, `WorkspaceStore` for per-connection merge | [storage](storage.md); Relm4 examples in [GTK archive](archive/gtk/state-management.md) |
+| Relm4 widget-construction size | Exception only while `apps/linux/` remains | [GTK archive](archive/gtk/state-management.md#function-size-exception-for-relm4-construction) |
 | Is a comment allowed? | Only for behaviour outside this repository | `AGENTS.md` |
 | Optional behaviour on a trait | Existing capability first; shared extension requires concrete callers and wrapper review | this document |
 | A cell the driver could not decode | `Value::Undecodable` carrying the type name, never `Value::Null` | [ADR 0007](decisions/0007-type-and-value-preservation.md) |

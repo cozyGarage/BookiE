@@ -15,7 +15,7 @@ Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gp
 | Design research archive | [Design archive](archive/design/README.md) (historical peer notes; not current authority) |
 | Current work | [Project #3](https://github.com/users/cozyGarage/projects/3), [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6), [current release work](platforms.md#current-release-work), [known limitations](known-limitations.md), [changelog](../CHANGELOG.md) |
 | Product and security | [PRODUCT.md](../PRODUCT.md), [personas](personas.md), [PRINCIPLES.md](../PRINCIPLES.md), [SECURITY.md](../SECURITY.md), [capability specs](../specs/README.md) |
-| UI design | [DESIGN.md](../DESIGN.md) (visual language and tokens), [UI design](ui-design.md) (building rules, surfaces, parts, review checklist) |
+| UI design | [DESIGN.md](../DESIGN.md) (sole visual authority: language and tokens), [UI design](ui-design.md) (building rules, surfaces, parts, review checklist) |
 | Decisions and history | [ADRs](decisions/README.md) (archived records under [decisions/archive/](decisions/archive/)), [adopted-code attribution](adopted-code-attribution.md), [release history](../CHANGELOG.md) |
 
 ## Where each fact belongs
@@ -30,7 +30,9 @@ Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gp
 | Build and test commands | [Validation playbook](validation-playbook.md) and [testing](testing.md) |
 | User-visible restrictions | [Known limitations](known-limitations.md) |
 | User guidance | [User guide](user-guide.md) |
-| Install, packages and release cut | [Platforms](platforms.md) |
+| Install, packages and release cut | [Platforms](platforms.md); Latest-package toolkit/AppImage detail in [GTK packaging archive](archive/gtk/platforms-packaging.md) |
+| Visual language and tokens | [DESIGN.md](../DESIGN.md) |
+| Building rules and UI checklist | [UI design](ui-design.md) |
 | User-facing change note | One `changelog.d/<slug>.<category>.md` fragment per change, per [ADR 0053](decisions/0053-changelog-fragments.md) |
 
 Run-specific evidence, profiling output, research notes and review records are maintained outside the public source tree. Keep reproducible tests, fixtures, test commands, stable product behavior and architecture decisions here. Do not commit machine-specific paths, credentials, customer data or raw run output.
