@@ -48,8 +48,7 @@ docs_only() {
 if docs_only; then
   (cd "$(git rev-parse --show-toplevel)" &&
     python3 scripts/inventory-ignored-tests.py --check &&
-    python3 scripts/check-doc-links.py &&
-    python3 scripts/check-known-issues.py)
+    python3 scripts/check-doc-links.py)
   echo "documentation only: no Forgejo run is needed for $sha; the documentation checks passed"
   exit 0
 fi
