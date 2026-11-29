@@ -12,10 +12,17 @@ use crate::server::serve_json_rpc_lines;
 const MAX_CONNECTIONS: usize = 8;
 
 pub fn default_socket_path() -> Option<PathBuf> {
-    std::env::var_os("XDG_RUNTIME_DIR")
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
-        .filter(|directory| directory.is_absolute())
-        .map(|directory| directory.join("bookie").join("mcp.sock"))
+        .filter(|directory| directory.is_absolute());
+    #[cfg(target_os = "macos")]
+    let runtime = runtime.or_else(|| {
+        let temporary = std::env::temp_dir();
+        temporary
+            .is_absolute()
+            .then(|| temporary.join(format!("bookie-{}", rustix::process::geteuid().as_raw())))
+    });
+    runtime.map(|directory| directory.join("bookie").join("mcp.sock"))
 }
 
 pub async fn serve_unix_socket_until(
