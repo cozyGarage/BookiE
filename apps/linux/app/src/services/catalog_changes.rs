@@ -7,6 +7,9 @@ pub struct CatalogChanges {
 impl CatalogChanges {
     pub fn succeeded(&mut self, sql: &str, driver: &str) -> bool {
         use bookie_policy::{CatalogEffect, catalog_effect};
+        let transactional_ddl = drivers_registry::default_registry()
+            .get(driver)
+            .is_some_and(|driver| driver.capabilities().ddl_is_transactional);
         match catalog_effect(sql, driver) {
             CatalogEffect::Begin => {
                 self.transaction = true;
@@ -21,7 +24,7 @@ impl CatalogChanges {
                 self.transaction = chain;
                 std::mem::take(&mut self.pending)
             }
-            CatalogEffect::Ddl if self.transaction && !matches!(driver, "mysql" | "clickhouse") => {
+            CatalogEffect::Ddl if self.transaction && transactional_ddl => {
                 self.pending = true;
                 false
             }

@@ -2018,7 +2018,7 @@ fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn ctrl_t_opens_one_query_tab_and_ctrl_enter_adds_a_run_with_its_own_result(cx: &mut TestAppContext) {
+fn ctrl_t_opens_one_query_tab_and_disconnected_execution_is_refused(cx: &mut TestAppContext) {
     use bookie_gpui::shell::Tab;
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-t");
@@ -2029,12 +2029,9 @@ fn ctrl_t_opens_one_query_tab_and_ctrl_enter_adds_a_run_with_its_own_result(cx: 
     });
     cx.simulate_keystrokes("ctrl-enter");
     view.read_with(cx, |view, _| {
-        assert_eq!((view.run_tabs.slots.len(), view.run_tabs.active), (2, 1));
-        assert_eq!(view.dataset_count(), 1_000_000, "the second run has its own row count");
-        assert_eq!(view.pager.page, 0);
+        assert_eq!((view.run_tabs.slots.len(), view.run_tabs.active), (1, 0));
+        assert!(view.status.contains("Connect to a database"));
     });
-    cx.simulate_keystrokes("ctrl-enter ctrl-enter");
-    view.read_with(cx, |view, _| assert_eq!(view.dataset_count(), 40));
     cx.simulate_keystrokes("ctrl-t");
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.items.len(), 3, "Ctrl+T reuses the query tab")
@@ -2378,7 +2375,11 @@ fn the_command_palette_can_close_the_current_result(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_command_palette_navigates_between_results(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    cx.simulate_keystrokes("ctrl-t ctrl-enter ctrl-shift-p");
+    cx.simulate_keystrokes("ctrl-t");
+    view.update(cx, |view, _| {
+        assert!(view.add_run(None));
+    });
+    cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("previous result");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| assert_eq!(view.run_tabs.active, 0));

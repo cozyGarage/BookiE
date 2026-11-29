@@ -14,5 +14,4 @@ apps/linux/app/src/ui/structure_tab/columns.rs 2
 apps/linux/app/src/ui/structure_tab/fks.rs 2
 crates/app-services/src/browse_query/order.rs 1
 crates/app-services/src/browse_query.rs 4
-crates/app-services/src/catalog_changes.rs 1
 crates/app-services/src/database_backup.rs 1
