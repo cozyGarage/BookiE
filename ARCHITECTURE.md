@@ -203,7 +203,7 @@ flowchart TB
 | `bookie-core` | Domain types, driver traits, values, filters, transactions and the `DriverRegistry` type. No workspace dependency. Drivers are registered in `bookie-driver-registry`. |
 | `bookie-policy` | Classify, rules, approval, masking, blast radius, audit types, `PolicyGuard`. Production dependency: `core`. |
 | `bookie-results` | Pure result logic: compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values. Depends only on `core` ([ADR 0037](docs/decisions/0037-results-crate-split.md)). |
-| `bookie-app-services` | UI-free application state and service logic used by both frontends and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
+| `bookie-app-services` | UI-free application state and service logic used by GPUI, the Latest package composition root, headless consumers and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
 | `bookie-storage` | Saved connections, Secret Service, query history, audit journal. |
 | `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend. |
 | `bookie-transport` | Saved-connection → dial options, SSH chain, tunnel, TLS service identity. |
@@ -239,7 +239,7 @@ The optional cursor path is governed by `PolicyGuard`: it accepts one read state
 
 ## Governed request pipeline
 
-One path for both frontends, MCP tools and `bookie-agentd`:
+One path for GPUI, the Latest package composition root, MCP tools and `bookie-agentd`:
 
 ![The request path: resolve, route, connect, guard, execute, record](docs/images/request-path.svg)
 
