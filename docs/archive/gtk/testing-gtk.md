@@ -135,6 +135,10 @@ For the CI-built Debian fixture, use the same environment variables with `DISTRO
 
 Repeat under the same package and record its source SHA and checksum. If the inferior stops on a signal, the captured application log includes native thread stacks. Attach the sanitized stack and failing scenario to issue #4271. A clean soak does not establish the cause of the intermittent failure.
 
+## Gettext catalog check
+
+The script harness generates the gettext template in memory and fails if extraction breaks. The template (`bookie.pot`) and `POTFILES.in` are build outputs, ignored by git; run `python3 scripts/update-translations.py` to write them. The catalog check needs GNU `xgettext` and does not load GTK GIR bindings or a desktop session. Live testing points here instead of restating the extraction steps.
+
 ## Isolated widget tests
 
 Register new `#[ignore]` Latest-package widget tests under the `gtk` key in `scripts/isolated-tests.json`, then regenerate the ignored-test inventory. Run them with `bash scripts/test-gtk-widgets.sh`. Live driver guide points here instead of restating the registration steps.

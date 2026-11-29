@@ -29,8 +29,8 @@ Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gp
 | Open work and acceptance criteria | GitHub Issues; status on [Project #3](https://github.com/users/cozyGarage/projects/3); release scope on the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) |
 | Build and test commands | [Validation playbook](validation-playbook.md) and [testing](testing.md) |
 | User-visible restrictions | [Known limitations](known-limitations.md) |
-| User guidance | [User guide](user-guide.md) |
-| Install, packages and release cut | [Platforms](platforms.md); Latest-package toolkit, icon path, AppImage and GSettings detail in [GTK packaging archive](archive/gtk/platforms-packaging.md) and [storage-gsettings](archive/gtk/storage-gsettings.md) |
+| User guidance | [User guide](user-guide.md) and [root README](../README.md) (GPUI-first; Latest-only chrome in [gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)) |
+| Install, packages and release cut | [Platforms](platforms.md); Latest-package packaging and preferences detail in the [GTK packaging archive](archive/gtk/platforms-packaging.md) and [storage-gsettings](archive/gtk/storage-gsettings.md) |
 | Visual language and tokens | [DESIGN.md](../DESIGN.md) |
 | Building rules and UI checklist | [UI design](ui-design.md) |
 | User-facing change note | One `changelog.d/<slug>.<category>.md` fragment per change, per [ADR 0053](decisions/0053-changelog-fragments.md) |

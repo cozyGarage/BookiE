@@ -28,7 +28,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Separate Cargo workspace and `Cargo.lock`; build through `scripts/gpui-cargo.sh`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
-| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line Meson entry: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
+| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line packaging entry points: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
 Root Cargo default members are the shared crates and headless tools. The historical GTK application remains a workspace member for explicit `-p bookie-app` and `--workspace` validation until the cutover removes it. GPUI remains in its own workspace.
@@ -205,7 +205,7 @@ flowchart TB
 | `bookie-core` | Domain types, driver traits, values, filters, transactions and the `DriverRegistry` type. No workspace dependency. Drivers are registered in `bookie-driver-registry`. |
 | `bookie-policy` | Classify, rules, approval, masking, blast radius, audit types, `PolicyGuard`. Production dependency: `core`. |
 | `bookie-results` | Pure result logic: compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values. Depends only on `core` ([ADR 0037](docs/decisions/0037-results-crate-split.md)). |
-| `bookie-app-services` | UI-free application state and service logic used by both frontends and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
+| `bookie-app-services` | UI-free application state and service logic used by GPUI, the Latest package composition root, headless consumers and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
 | `bookie-storage` | Saved connections, Secret Service, query history, audit journal. |
 | `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend. |
 | `bookie-transport` | Saved-connection → dial options, SSH chain, tunnel, TLS service identity. |
@@ -241,7 +241,7 @@ The optional cursor path is governed by `PolicyGuard`: it accepts one read state
 
 ## Governed request pipeline
 
-One path for both frontends, MCP tools and `bookie-agentd`:
+One path for GPUI, the Latest package composition root, MCP tools and `bookie-agentd`:
 
 ![The request path: resolve, route, connect, guard, execute, record](docs/images/request-path.svg)
 
@@ -395,7 +395,6 @@ MCP may ask policy whether a statement needs write capability for a scope check;
 | Policy decision + audit terminal outcome | `bookie-policy` + audit journal |
 | MCP token hash, scopes, allowlist | `bookie-mcp` |
 | GPUI view state, staged edits and work generations | `GridView` in `apps/gpui/src/main.rs` |
-| Latest-package widget state | `bookie-app` ([GTK archive](docs/archive/gtk/async-ownership.md)) |
 | Query result rows | `bookie-core::QueryRows` stores cells contiguously with row offsets |
 | Driver protocol connection | Inner `Connection` behind `PolicyGuard` |
 
@@ -442,8 +441,6 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 Database work runs off the UI thread, and a late reply applies only while its generation still matches.
 
 In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches.
-
-Latest-package UI/async diagrams: [GTK archive](docs/archive/gtk/async-ownership.md).
 
 ## Persistence
 

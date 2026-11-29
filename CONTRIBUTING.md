@@ -21,7 +21,7 @@ rustc --version
 scripts/gpui-cargo.sh check --locked
 ```
 
-Building or packaging the published Latest (`bookie-app`) line needs the toolkit floor and host notes in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+Building or packaging the published Latest (`bookie-app`) line: [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 ## Validation
 
