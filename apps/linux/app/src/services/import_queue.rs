@@ -77,7 +77,8 @@ impl QueueReport {
         })
     }
 
-    pub fn first_failure(&self) -> Option<&FileReport> {
+    #[cfg(test)]
+    fn first_failure(&self) -> Option<&FileReport> {
         self.files
             .iter()
             .find(|file| matches!(file.result, FileResult::Failed { .. }))
@@ -110,21 +111,23 @@ fn file_name(path: &Path) -> String {
 fn describe(file: &FileReport) -> String {
     let name = file_name(&file.path);
     match &file.result {
-        FileResult::Imported { rows, skipped: 0 } => crate::tr!("{file}: {rows} rows written")
+        FileResult::Imported { rows, skipped: 0 } => crate::i18n::tr!("{file}: {rows} rows written")
             .replace("{file}", &name)
             .replace("{rows}", &rows.to_string()),
-        FileResult::Imported { rows, skipped } => crate::tr!("{file}: {rows} rows written, {skipped} rows skipped")
-            .replace("{file}", &name)
-            .replace("{rows}", &rows.to_string())
-            .replace("{skipped}", &skipped.to_string()),
-        FileResult::Failed { rows, message } => crate::tr!("{file}: stopped after {rows} rows. {message}")
+        FileResult::Imported { rows, skipped } => {
+            crate::i18n::tr!("{file}: {rows} rows written, {skipped} rows skipped")
+                .replace("{file}", &name)
+                .replace("{rows}", &rows.to_string())
+                .replace("{skipped}", &skipped.to_string())
+        }
+        FileResult::Failed { rows, message } => crate::i18n::tr!("{file}: stopped after {rows} rows. {message}")
             .replace("{file}", &name)
             .replace("{rows}", &rows.to_string())
             .replace("{message}", message),
-        FileResult::Cancelled { rows } => crate::tr!("{file}: cancelled after {rows} rows")
+        FileResult::Cancelled { rows } => crate::i18n::tr!("{file}: cancelled after {rows} rows")
             .replace("{file}", &name)
             .replace("{rows}", &rows.to_string()),
-        FileResult::NotStarted => crate::tr!("{file}: not started").replace("{file}", &name),
+        FileResult::NotStarted => crate::i18n::tr!("{file}: not started").replace("{file}", &name),
     }
 }
 

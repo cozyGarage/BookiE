@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::io::{self, Write};
 use std::rc::Rc;
 
-use bookie_app_services::image_preview::previewable_image;
+use crate::services::image_preview::previewable_image;
 use bookie_core::{ColumnInfo, Value};
 
 use super::display::{readonly_null_sentinel, value_to_copy_text, value_to_full_edit_text};

@@ -121,13 +121,13 @@ fn a_later_file_follows_the_current_users_read_permissions() {
 fn the_toast_names_the_rows_the_files_and_the_table() {
     let queue = QueueReport {
         files: vec![
-            bookie_app_services::import_queue::FileReport {
+            crate::services::import_queue::FileReport {
                 path: "a.csv".into(),
-                result: bookie_app_services::import_queue::FileResult::Imported { rows: 3, skipped: 0 },
+                result: crate::services::import_queue::FileResult::Imported { rows: 3, skipped: 0 },
             },
-            bookie_app_services::import_queue::FileReport {
+            crate::services::import_queue::FileReport {
                 path: "b.csv".into(),
-                result: bookie_app_services::import_queue::FileResult::Imported { rows: 4, skipped: 0 },
+                result: crate::services::import_queue::FileResult::Imported { rows: 4, skipped: 0 },
             },
         ],
     };

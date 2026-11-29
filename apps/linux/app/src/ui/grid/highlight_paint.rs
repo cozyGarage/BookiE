@@ -1,4 +1,4 @@
-use bookie_app_services::highlight_match::{
+use crate::services::highlight_match::{
     DisplayCell, HighlightPaint, HighlightTarget, PreparedHighlightRule, compute_row_rule_matches, paint_for_cell,
     paint_for_cell_with_row_matches,
 };
@@ -128,7 +128,7 @@ fn highlight_source_cell(
 
 #[cfg(test)]
 mod tests {
-    use bookie_app_services::highlight_match::{HighlightOp, HighlightRule, HighlightTarget, prepare_rules};
+    use crate::services::highlight_match::{HighlightOp, HighlightRule, HighlightTarget, prepare_rules};
     use bookie_core::{ColumnInfo, FilterValue, Value};
 
     use super::*;

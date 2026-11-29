@@ -485,7 +485,7 @@ struct EditableLabelBinding<'a, 'b> {
     inline_editable: bool,
     binding: CellBinding<'b>,
     value: Option<&'b Value>,
-    highlight: Option<bookie_app_services::highlight_match::HighlightPaint>,
+    highlight: Option<crate::services::highlight_match::HighlightPaint>,
 }
 
 fn bind_cell(
@@ -494,7 +494,7 @@ fn bind_cell(
     value: Option<&Value>,
     binding: CellBinding<'_>,
     row: &crate::ui::row_object::RowObject,
-    highlight_rules: Option<&Arc<[bookie_app_services::highlight_match::PreparedHighlightRule]>>,
+    highlight_rules: Option<&Arc<[crate::services::highlight_match::PreparedHighlightRule]>>,
     display_columns: &[ColumnInfo],
 ) {
     let is_null = view.is_null;
@@ -592,7 +592,7 @@ fn bind_bool_cell(
     checked: Option<bool>,
     inline_editable: bool,
     binding: CellBinding<'_>,
-    highlight: Option<bookie_app_services::highlight_match::HighlightPaint>,
+    highlight: Option<crate::services::highlight_match::HighlightPaint>,
 ) {
     checkbox.set_sensitive(inline_editable);
     SUPPRESS_SLOT.set(checkbox, true);
@@ -617,7 +617,7 @@ fn bind_readonly_label(
     is_null: bool,
     truncated: bool,
     binding: CellBinding<'_>,
-    highlight: Option<bookie_app_services::highlight_match::HighlightPaint>,
+    highlight: Option<crate::services::highlight_match::HighlightPaint>,
 ) {
     label.set_text(text);
     label.set_xalign(if right_aligned_column(binding.column) { 1.0 } else { 0.0 });

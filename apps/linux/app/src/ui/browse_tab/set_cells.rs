@@ -128,7 +128,7 @@ fn rows_changed_text() -> String {
 }
 
 pub(super) fn error_text(error: &SetCellsError) -> String {
-    bookie_app_services::edit_error_text::set_cells_message(error)
+    crate::services::edit_error_text::set_cells_message(error)
 }
 
 fn dialog_value(entry: &gtk::Entry, null_check: &gtk::CheckButton) -> SetCellsValue {

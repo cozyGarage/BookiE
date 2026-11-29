@@ -859,7 +859,7 @@ fn check_file_queue(first: &std::path::Path, more: &[PathBuf]) -> Result<(), Str
         }
         sizes.push((path.to_path_buf(), bytes));
     }
-    bookie_app_services::import_queue::check_queue(&sizes).map_err(|error| error.to_string())
+    crate::services::import_queue::check_queue(&sizes).map_err(|error| error.to_string())
 }
 
 async fn existing_columns(

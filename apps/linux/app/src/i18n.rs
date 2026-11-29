@@ -1,5 +1,15 @@
 use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setlocale, textdomain};
 
+pub(crate) use gettextrs::gettext;
+
+macro_rules! tr {
+    ($message:expr $(,)?) => {
+        $crate::i18n::gettext($message)
+    };
+}
+
+pub(crate) use tr;
+
 pub const DOMAIN: &str = "bookie";
 
 pub fn init() {

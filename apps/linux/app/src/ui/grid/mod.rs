@@ -204,7 +204,7 @@ pub struct TabGridContext {
     pub local_result_view: Option<local_filter::LocalResultView>,
     pub whole_result_filter: bool,
     pub changed_cells: Option<std::sync::Arc<bookie_app_services::result_compare::ChangedCells>>,
-    pub highlight_rules: Option<std::sync::Arc<[bookie_app_services::highlight_match::PreparedHighlightRule]>>,
+    pub highlight_rules: Option<std::sync::Arc<[crate::services::highlight_match::PreparedHighlightRule]>>,
     pub(crate) result_model: Option<gtk4::gio::ListModel>,
     pub(crate) row_visibility: Option<std::rc::Rc<dyn Fn(u32, bool)>>,
     pub sortable_result_columns: std::collections::HashSet<usize>,

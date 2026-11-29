@@ -6,7 +6,8 @@ pub struct BookmarkSet {
 }
 
 impl BookmarkSet {
-    pub fn new() -> Self {
+    #[cfg(test)]
+    fn new() -> Self {
         Self::default()
     }
 
@@ -16,7 +17,8 @@ impl BookmarkSet {
         }
     }
 
-    pub fn toggle(&mut self, line: u32) -> bool {
+    #[cfg(test)]
+    fn toggle(&mut self, line: u32) -> bool {
         if self.lines.remove(&line) {
             false
         } else {
@@ -25,19 +27,23 @@ impl BookmarkSet {
         }
     }
 
-    pub fn contains(&self, line: u32) -> bool {
+    #[cfg(test)]
+    fn contains(&self, line: u32) -> bool {
         self.lines.contains(&line)
     }
 
-    pub fn clear(&mut self) {
+    #[cfg(test)]
+    fn clear(&mut self) {
         self.lines.clear();
     }
 
-    pub fn is_empty(&self) -> bool {
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
         self.lines.is_empty()
     }
 
-    pub fn lines(&self) -> impl Iterator<Item = u32> + '_ {
+    #[cfg(test)]
+    fn lines(&self) -> impl Iterator<Item = u32> + '_ {
         self.lines.iter().copied()
     }
 

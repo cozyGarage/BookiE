@@ -155,7 +155,7 @@ impl BrowseTab {
 
     fn prepared_highlight_rules(
         &self,
-    ) -> Option<std::sync::Arc<[bookie_app_services::highlight_match::PreparedHighlightRule]>> {
+    ) -> Option<std::sync::Arc<[crate::services::highlight_match::PreparedHighlightRule]>> {
         let connection_id = self.connection_id?;
         let store = self.persistence.highlight_settings.as_ref()?;
         let columns: Vec<&str> = self.current_columns.iter().map(|column| column.name.as_str()).collect();
