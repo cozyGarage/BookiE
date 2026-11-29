@@ -9,7 +9,7 @@ Every shipped feature works without an account, license key, subscription, paid 
 ```mermaid
 flowchart TD
     subgraph CorePillars ["BookiE Core Product Pillars"]
-        P1["Linux-First & Modern Desktop<br/>Flagship GTK4/Adwaita & Cross-Platform GPUI"]
+        P1["Linux-First & Modern Desktop<br/>GPUI primary · GTK historical Linux release"]
         P2["PolicyGuard Governance<br/>Local safety rules & audit journal"]
         P3["Zero Accounts / Free<br/>No subscriptions · No remote gates · AGPL-3.0"]
         P4["Type & Value Fidelity<br/>Lossless integers · Exact decimals · Keyset seeks"]
@@ -19,7 +19,7 @@ flowchart TD
 
 ## Product constraints
 
-- The shipped interface is native GTK4 and libadwaita on Linux. GPUI is the chosen cross-platform frontend and is maintained in parallel; it is not packaged until [ADR 0052](docs/decisions/0052-gpui-is-the-cross-platform-frontend.md) shipping conditions hold ([PRINCIPLES.md](PRINCIPLES.md)).
+- GPUI is the primary frontend for new work. The GTK4/libadwaita Linux app is historical and remains the supported Linux release until GPUI passes the installed accessibility, packaging, security and manual acceptance gate ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases ship an unsupported GPUI Linux preview ([PRINCIPLES.md](PRINCIPLES.md)).
 - Database drivers are linked at build time and implement shared Rust contracts.
 - Self-contained desktop client with no external telemetry or remote entitlement checks.
 - The GUI and MCP consumers do not receive raw driver connections.
