@@ -195,6 +195,7 @@ impl GridView {
         let labels = ReviewLabels {
             title: format!("{confirm} {name} on {}?", self.catalog.grid_table.name),
             done: format!("{confirm} {name}: done"),
+            cancelled: "Canceled the change; no database changes were made",
             review: "Review the change, then apply or cancel".into(),
             confirm,
             destructive: is_destructive(kind),

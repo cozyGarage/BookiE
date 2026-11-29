@@ -5,8 +5,9 @@ use std::{
 };
 
 use gpui::{App, Context, IntoElement, WeakEntity, Window, div, prelude::*, px};
+use gpui_component::VirtualListScrollHandle;
 use gpui_kit::component::Sizable;
-use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode};
 use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
 use sha2::{Digest, Sha256};
 
@@ -52,6 +53,32 @@ enum WidthScope {
 }
 
 const MAX_MANUAL_WIDTH_SCOPES: usize = 128;
+const SCROLLBAR_END_SNAP_PX: f32 = 2.0;
+
+#[derive(Clone)]
+struct GridHorizontalScrollHandle(VirtualListScrollHandle);
+
+impl ScrollbarHandle for GridHorizontalScrollHandle {
+    fn viewport_bounds(&self) -> gpui::Bounds<gpui::Pixels> {
+        self.0.bounds()
+    }
+
+    fn offset(&self) -> gpui::Point<gpui::Pixels> {
+        self.0.offset()
+    }
+
+    fn set_offset(&self, mut offset: gpui::Point<gpui::Pixels>) {
+        let max_offset = self.0.max_offset().x;
+        if max_offset > px(0.0) && offset.x <= -max_offset + px(SCROLLBAR_END_SNAP_PX) {
+            offset.x = -max_offset;
+        }
+        self.0.set_offset(offset);
+    }
+
+    fn content_size(&self) -> gpui::Size<gpui::Pixels> {
+        <VirtualListScrollHandle as ScrollbarHandle>::content_size(&self.0)
+    }
+}
 
 fn query_width_identity(sql: &str, columns: &[bookie_gpui::model::ColumnMeta]) -> String {
     let mut hasher = Sha256::new();
@@ -1132,7 +1159,7 @@ impl GridView {
                                     .size_full()
                                     .debug_selector(|| "grid-horizontal-scrollbar-track".into())
                                     .child(
-                                        Scrollbar::horizontal(&horizontal_scroll)
+                                        Scrollbar::horizontal(&GridHorizontalScrollHandle(horizontal_scroll))
                                             .id("grid-horizontal-scrollbar")
                                             .mode(ScrollbarMode::Always)
                                             .viewport_from_layout(),
