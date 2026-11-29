@@ -70,7 +70,6 @@ pub mod service_runtime;
 pub mod set_cells;
 pub mod snapshot_export;
 pub mod snippets;
-pub mod ssh_chain_connect;
 pub mod ssh_chain_form;
 pub mod ssh_chain_secrets;
 pub mod ssh_prompt;

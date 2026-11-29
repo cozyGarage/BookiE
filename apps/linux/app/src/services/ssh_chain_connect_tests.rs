@@ -2,28 +2,20 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use bookie_ssh::SshAuth;
-use bookie_storage::{SavedSshAuth, SavedSshConfig, SshClient, StorageError};
+use bookie_storage::{SavedSshAuth, SavedSshConfig, SshClient};
 use secrecy::{ExposeSecret, SecretString};
 use uuid::Uuid;
 
 use super::*;
-use crate::ssh_chain_form::{HopSecretKind, HopSecretRef, JumpAuth, JumpHopForm, plan_chain};
+use bookie_app_services::ssh_chain_form::{HopSecretKind, HopSecretRef, JumpAuth, JumpHopForm, plan_chain};
 
 #[derive(Default)]
 struct FakeStore {
     entries: Mutex<HashMap<(Uuid, u64, bool), String>>,
 }
 
-impl HopSecretStore for FakeStore {
-    async fn store(&self, _: Uuid, _: HopSecretRef, _: &SecretString, _: &str) -> Result<(), StorageError> {
-        Ok(())
-    }
-
-    async fn delete(&self, _: Uuid, _: HopSecretRef) -> Result<(), StorageError> {
-        Ok(())
-    }
-
-    async fn load(&self, _: Uuid, secret: HopSecretRef) -> Result<Option<SecretString>, StorageError> {
+impl HopSecretLoader for FakeStore {
+    async fn load(&self, _: Uuid, secret: HopSecretRef) -> Result<Option<SecretString>, HopSecretError> {
         let key = (secret.hop_id, secret.revision, secret.kind == HopSecretKind::Password);
         Ok(self
             .entries
