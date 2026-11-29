@@ -38,14 +38,6 @@ impl NullDisplayPref {
             .find(|style| style.key() == key)
             .unwrap_or_default()
     }
-
-    pub fn index(self) -> u32 {
-        Self::ALL.iter().position(|style| *style == self).unwrap_or(0) as u32
-    }
-
-    pub fn from_index(index: u32) -> Self {
-        Self::ALL.get(index as usize).copied().unwrap_or_default()
-    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,14 +79,6 @@ impl DateFormatPref {
             .find(|format| format.key() == key)
             .unwrap_or_default()
     }
-
-    pub fn index(self) -> u32 {
-        Self::ALL.iter().position(|format| *format == self).unwrap_or(0) as u32
-    }
-
-    pub fn from_index(index: u32) -> Self {
-        Self::ALL.get(index as usize).copied().unwrap_or_default()
-    }
 }
 
 #[cfg(test)]
@@ -117,9 +101,7 @@ mod tests {
 
     #[test]
     fn null_display_rows_and_keys_agree_and_unknown_keys_fall_back() {
-        for (position, style) in NullDisplayPref::ALL.into_iter().enumerate() {
-            assert_eq!(style.index() as usize, position);
-            assert_eq!(NullDisplayPref::from_index(position as u32), style);
+        for style in NullDisplayPref::ALL {
             assert_eq!(NullDisplayPref::from_key(style.key()), style);
         }
         assert_eq!(NullDisplayPref::from_key("nonsense"), NullDisplayPref::Standard);
@@ -127,9 +109,7 @@ mod tests {
 
     #[test]
     fn date_format_rows_and_keys_agree_and_unknown_keys_fall_back() {
-        for (position, format) in DateFormatPref::ALL.into_iter().enumerate() {
-            assert_eq!(format.index() as usize, position);
-            assert_eq!(DateFormatPref::from_index(position as u32), format);
+        for format in DateFormatPref::ALL {
             assert_eq!(DateFormatPref::from_key(format.key()), format);
         }
         assert_eq!(DateFormatPref::from_key("nonsense"), DateFormatPref::Iso);
