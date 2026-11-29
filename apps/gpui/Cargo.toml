@@ -46,6 +46,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 tempfile = "3"
 
 [patch.crates-io]
+duckdb = { path = "../../vendor/duckdb" }
 sqlx-mysql = { path = "../../vendor/sqlx-mysql" }
 sqlx-postgres = { path = "../../vendor/sqlx-postgres" }
 mongodb = { path = "../../vendor/mongodb" }
