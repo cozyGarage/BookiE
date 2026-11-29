@@ -106,6 +106,7 @@ Other options and why they were rejected.
 | [0056](0056-audited-reconciliation-of-unknown-write-outcomes.md) | Audited reconciliation of unknown write outcomes | Accepted | A human operator records committed, rolled back or still unknown with a reason as an appended, hash-chained record; the original Unknown stays and nothing clears it implicitly. |
 | [0057](0057-interactive-transactions-are-tab-owned-sessions.md) | Interactive transactions are tab-owned sessions in both frontends | Accepted | One shared session state machine for GTK and GPUI; a transaction belongs to one query tab; buttons and typed BEGIN/COMMIT/ROLLBACK take the same guarded path; Prod Commit needs its own approval; a 5-minute idle warning never ends the transaction. |
 | [0058](0058-gpui-primary-gtk-historical.md) | GPUI is the primary frontend; GTK is historical | Accepted | New frontend work targets GPUI; GTK gets security, data-integrity and release-blocking fixes; installed accessibility, packaging and acceptance gate the supported GPUI artifact cutover. |
+| [0059](0059-gpui-030-cutover.md) | Retire GTK in the GPUI 0.3 cutover | Proposed | Consolidate GPUI parity and GTK retirement, with validation focused on the installed GPUI candidate. |
 
 Three records use "snapshot" for different things: ADR 0011 a read-only snapshot session, ADR 0014 the read snapshot a full export holds, and ADR 0015 a saved copy of a database.
 
