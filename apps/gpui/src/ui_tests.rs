@@ -25,6 +25,30 @@ mod themes;
 pub(crate) mod window_identity_tests;
 
 #[gpui::test]
+fn reopened_table_ignores_an_older_field_load(cx: &mut TestAppContext) {
+    use crate::sidebar_state::FieldState;
+    use bookie_gpui::shell::table_info;
+
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        let table = table_info("orders");
+        let old = std::sync::Arc::new(());
+        let current = std::sync::Arc::new(());
+        view.sidebar
+            .fields
+            .push((table.clone(), FieldState::Loading(old.clone())));
+        view.sidebar.fields.clear();
+        view.sidebar
+            .fields
+            .push((table.clone(), FieldState::Loading(current.clone())));
+        assert!(!view.sidebar.finish_field_load(&table, &old, Err("stale".into())));
+        assert!(view.sidebar.finish_field_load(&table, &current, Ok(Vec::new())));
+        assert!(!view.sidebar.finish_field_load(&table, &old, Err("stale".into())));
+        assert!(matches!(view.sidebar.fields[0].1, FieldState::Loaded(_)));
+    });
+}
+
+#[gpui::test]
 fn reopened_catalog_ignores_the_previous_load(cx: &mut TestAppContext) {
     use crate::sidebar_state::ObjectState;
     use bookie_core::CatalogObjectKind;

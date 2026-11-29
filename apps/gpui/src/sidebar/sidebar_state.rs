@@ -9,7 +9,7 @@ pub(crate) struct FieldRow {
 }
 
 pub(crate) enum FieldState {
-    Loading,
+    Loading(std::sync::Arc<()>),
     Loaded(Vec<FieldRow>),
     Failed(String),
 }
@@ -41,6 +41,25 @@ pub(crate) struct SidebarState {
 impl SidebarState {
     pub const DEFAULT_WIDTH: f32 = 340.0;
     pub const NARROW_WINDOW: f32 = 760.0;
+
+    pub fn finish_field_load(
+        &mut self,
+        table: &bookie_core::TableInfo,
+        request: &std::sync::Arc<()>,
+        result: Result<Vec<FieldRow>, String>,
+    ) -> bool {
+        let Some((_, state)) = self.fields.iter_mut().find(|(open, _)| open == table) else {
+            return false;
+        };
+        if !matches!(state, FieldState::Loading(current) if std::sync::Arc::ptr_eq(current, request)) {
+            return false;
+        }
+        *state = match result {
+            Ok(fields) => FieldState::Loaded(fields),
+            Err(error) => FieldState::Failed(error),
+        };
+        true
+    }
 
     pub fn finish_catalog_load(
         &mut self,
