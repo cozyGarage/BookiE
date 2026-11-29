@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const MIN_SIZE: f32 = 6.0;
 pub const MAX_SIZE: f32 = 100.0;
@@ -71,9 +71,41 @@ pub fn path() -> Option<PathBuf> {
 }
 
 pub fn load() -> FontSettings {
-    path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map_or_else(FontSettings::default, |text| parse(&text))
+    let Some(path) = path() else {
+        return FontSettings::default();
+    };
+    let legacy = bookie_app_services::config_io::xdg_config_path("preferences.json");
+    load_from(&path, legacy.as_deref())
+}
+
+fn load_from(path: &Path, legacy: Option<&Path>) -> FontSettings {
+    match std::fs::read_to_string(path) {
+        Ok(text) => parse(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => legacy
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .map_or_else(FontSettings::default, |text| parse_legacy_fonts(&text)),
+        Err(_) => FontSettings::default(),
+    }
+}
+
+fn parse_legacy_fonts(text: &str) -> FontSettings {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return FontSettings::default();
+    };
+    let points_to_pixels = |value: Option<&serde_json::Value>| {
+        value
+            .and_then(serde_json::Value::as_f64)
+            .filter(|points| *points > 0.0)
+            .map_or(DEFAULT_SIZE, |points| clamp_size(points * (96.0 / 72.0)))
+    };
+    let ui = value.get("ui_typography");
+    FontSettings {
+        ui_family: family(ui.and_then(|value| value.get("font_family"))),
+        ui_size: points_to_pixels(ui.and_then(|value| value.get("font_size"))),
+        editor_family: family(value.get("editor_font_family")),
+        editor_size: points_to_pixels(value.get("editor_font_size")),
+        ..FontSettings::default()
+    }
 }
 
 pub fn save(settings: &FontSettings) -> std::io::Result<()> {
@@ -104,6 +136,27 @@ mod tests {
     fn a_missing_or_broken_file_gives_the_defaults() {
         assert_eq!(parse(""), FontSettings::default());
         assert_eq!(parse("{not json"), FontSettings::default());
+    }
+
+    #[test]
+    fn initial_settings_read_legacy_fonts_without_writing_to_either_frontend() {
+        let dir = tempfile::tempdir().unwrap();
+        let gpui = dir.path().join("gpui.json");
+        let legacy = dir.path().join("legacy.json");
+        let saved = r#"{"ui_typography":{"font_family":"Inter","font_size":12},"editor_font_family":"Iosevka","editor_font_size":0}"#;
+        std::fs::write(&legacy, saved).unwrap();
+        let inherited = load_from(&gpui, Some(&legacy));
+        assert_eq!(inherited.ui_family, "Inter");
+        assert_eq!(inherited.ui_size, 16.0);
+        assert_eq!(inherited.editor_family, "Iosevka");
+        assert_eq!(inherited.editor_size, DEFAULT_SIZE);
+        assert!(!gpui.exists());
+        assert_eq!(std::fs::read_to_string(&legacy).unwrap(), saved);
+
+        std::fs::write(&gpui, r#"{"ui_font_family":"Noto Sans"}"#).unwrap();
+        assert_eq!(load_from(&gpui, Some(&legacy)).ui_family, "Noto Sans");
+        std::fs::write(&gpui, "broken settings").unwrap();
+        assert_eq!(load_from(&gpui, Some(&legacy)), FontSettings::default());
     }
 
     #[test]
