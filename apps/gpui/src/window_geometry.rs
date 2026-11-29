@@ -25,9 +25,7 @@ impl WindowGeometry {
     }
 
     pub fn path() -> Option<std::path::PathBuf> {
-        super::font_settings::path()?
-            .parent()
-            .map(|dir| dir.join("window.json"))
+        bookie_storage::gpui_config_path("window.json").ok()
     }
 
     pub fn load() -> Option<Self> {

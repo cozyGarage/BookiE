@@ -22,6 +22,10 @@ pub fn config_path(filename: &str) -> Result<PathBuf, StorageError> {
     Ok(config_dir()?.join(filename))
 }
 
+pub fn gpui_config_path(filename: &str) -> Result<PathBuf, StorageError> {
+    Ok(config_base()?.join("bookie-gpui").join(filename))
+}
+
 pub fn connections_config_path() -> Result<PathBuf, StorageError> {
     Ok(append_connections_file(config_dir()?))
 }
@@ -41,11 +45,14 @@ fn config_dir() -> Result<PathBuf, StorageError> {
     if let Some(dir) = crate::isolated_test_state_dir() {
         return Ok(dir.join("config").join(storage_dir_name()));
     }
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    Ok(config_base()?.join(storage_dir_name()))
+}
+
+fn config_base() -> Result<PathBuf, StorageError> {
+    std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .ok_or_else(|| StorageError::Schema("neither XDG_CONFIG_HOME nor HOME is set".into()))?;
-    Ok(base.join(storage_dir_name()))
+        .ok_or_else(|| StorageError::Schema("neither XDG_CONFIG_HOME nor HOME is set".into()))
 }
 
 fn append_connections_file(mut dir: PathBuf) -> PathBuf {
@@ -78,5 +85,15 @@ mod tests {
         );
         assert_eq!(path.file_stem().and_then(|name| name.to_str()), Some("connections"));
         assert_eq!(path.extension().and_then(|ext| ext.to_str()), Some("json"));
+    }
+
+    #[test]
+    fn gpui_files_keep_the_existing_namespace() {
+        let expected = config_base().unwrap().join("bookie-gpui");
+        assert_eq!(
+            gpui_config_path("settings.json").unwrap(),
+            expected.join("settings.json")
+        );
+        assert_eq!(gpui_config_path("window.json").unwrap(), expected.join("window.json"));
     }
 }

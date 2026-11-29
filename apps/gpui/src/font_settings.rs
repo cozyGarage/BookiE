@@ -64,10 +64,7 @@ pub fn to_json(settings: &FontSettings) -> String {
 }
 
 pub fn path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join("bookie-gpui").join("settings.json"))
+    bookie_storage::gpui_config_path("settings.json").ok()
 }
 
 pub fn load() -> FontSettings {
