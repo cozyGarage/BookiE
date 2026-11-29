@@ -181,7 +181,7 @@ impl LiveSession {
     }
 
     pub fn open_controlled(origin: &Origin, cancellation: &CancellationToken) -> Result<Arc<LiveSession>, String> {
-        Self::open_controlled_with_prompter(origin, cancellation, crate::host_key::prompter())
+        Self::open_controlled_with_prompter(origin, cancellation, None)
     }
 
     pub fn open_controlled_with_prompter(
@@ -246,7 +246,10 @@ impl LiveSession {
 
     pub fn with_driver_id(self: &Arc<Self>, driver_id: &str) -> Arc<Self> {
         let registry = Arc::new(drivers_registry::default_registry());
-        let sessions = ReadSessionStore::new(registry, crate::host_key::database_service());
+        let sessions = ReadSessionStore::new(
+            registry,
+            Arc::new(bookie_app_services::database_service::DatabaseService::new()),
+        );
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().build() else {
             return self.clone();
         };

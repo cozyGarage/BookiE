@@ -703,7 +703,6 @@ impl GridView {
         let (approval, approval_inbox) = approval_ui::ApprovalUi::new();
         Self::watch_approvals(approval_inbox, cx);
         let (host_key, host_key_inbox) = host_key_ui::HostKeyUi::new();
-        bookie_gpui::host_key::install(host_key.tx.clone());
         Self::watch_host_keys(host_key_inbox, cx);
         (approval, host_key)
     }
