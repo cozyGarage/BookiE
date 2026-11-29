@@ -21,6 +21,7 @@ on:
       - "docs/decisions/0052-gpui-is-the-cross-platform-frontend.md"
       - "docs/platforms.md"
       - "scripts/tests/test_release_publication.py"
+      - "scripts/smoke-gpui-preview.py"
       - "scripts/validate-release-recovery.py"
       - "scripts/validate_release_inputs.py"
       - "scripts/tests/test_release_inputs.py"
@@ -243,7 +244,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev
+            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev \
+            xvfb xauth python3-xlib mesa-vulkan-drivers gnome-keyring
       - name: Check release toolchain floor
         run: |
           glibc="$(getconf GNU_LIBC_VERSION | awk '{print $2}')"
@@ -277,6 +279,18 @@ jobs:
           tar -C dist -czf "dist/${name}.tar.gz" "$name"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           echo "GPUI Linux preview: ${name}.tar.gz (glibc 2.39+)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke-launch the packaged GPUI preview
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          archive="bookie-gpui-linux-x86_64-${VERSION}"
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$smoke_dir"' EXIT
+          tar -xzf "dist/${archive}.tar.gz" -C "$smoke_dir"
+          mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
+          env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
+            XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$archive/bookie-gpui"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: package-gpui-linux
