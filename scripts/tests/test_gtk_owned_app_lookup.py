@@ -26,7 +26,7 @@ class GtkOwnedApplicationLookupTests(unittest.TestCase):
         unrelated = SimpleNamespace(get_process_id=lambda: 101)
         owned = SimpleNamespace(get_process_id=lambda: 202)
         stale = SimpleNamespace(get_process_id=inaccessible_process)
-        namespace = self.load_lookup([stale, unrelated, owned], SimpleNamespace(process=SimpleNamespace(pid=202)))
+        namespace = self.load_lookup([stale, unrelated, owned], SimpleNamespace(accessibility_pid=lambda: 202))
 
         self.assertEqual(namespace["desktop_applications"](), [owned])
         self.assertIs(namespace["application_node"](), owned)
