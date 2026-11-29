@@ -1,5 +1,21 @@
 use bookie_app_services::open_failure::OpenFailure;
-use bookie_app_services::tls_failure::TlsRemedy;
+use bookie_app_services::tls_failure::TlsFailureKind;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TlsRemedy {
+    ChooseCertificateAuthority,
+    CheckServerName,
+    DisableTls,
+}
+
+fn remedy(kind: TlsFailureKind) -> Option<TlsRemedy> {
+    match kind {
+        TlsFailureKind::UnknownIssuer => Some(TlsRemedy::ChooseCertificateAuthority),
+        TlsFailureKind::NameMismatch => Some(TlsRemedy::CheckServerName),
+        TlsFailureKind::ServerRefusedTls => Some(TlsRemedy::DisableTls),
+        _ => None,
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ConnectFailure {
@@ -12,7 +28,7 @@ impl ConnectFailure {
         let failure = OpenFailure::from(error);
         Self {
             message: crate::services::error_text::open_failure_message(&failure),
-            tls_remedy: failure.tls_failure_kind().and_then(|kind| kind.remedy()),
+            tls_remedy: failure.tls_failure_kind().and_then(remedy),
         }
     }
 }
@@ -100,5 +116,21 @@ mod tests {
         let failure = ConnectFailure::from_transport(TransportError::Driver(DriverError::AuthFailed));
         assert_eq!(failure.tls_remedy, None);
         assert_eq!(ConnectFailure::from("save failed".to_owned()).tls_remedy, None);
+    }
+}
+
+#[cfg(test)]
+mod remedy_tests {
+    use super::*;
+    use TlsFailureKind::*;
+
+    #[test]
+    fn only_trust_name_and_refused_failures_offer_a_form_remedy() {
+        assert_eq!(remedy(UnknownIssuer), Some(TlsRemedy::ChooseCertificateAuthority));
+        assert_eq!(remedy(NameMismatch), Some(TlsRemedy::CheckServerName));
+        assert_eq!(remedy(ServerRefusedTls), Some(TlsRemedy::DisableTls));
+        for kind in [Expired, NotYetValid, Revoked, Other] {
+            assert_eq!(remedy(kind), None);
+        }
     }
 }
