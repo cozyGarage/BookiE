@@ -51,12 +51,17 @@ fn json_text_export_keeps_source_tokens_and_duplicate_keys() {
     let source = "{ \"z\": 1, \"z\": 2, \"n\": 1.0000000000000000000000000000000000000001 }";
     let row = vec![Value::JsonText(source.into())];
 
-    let output = render_json(&columns, std::slice::from_ref(&row));
+    let output: serde_json::Value = serde_json::from_str(&render_json(&columns, std::slice::from_ref(&row))).unwrap();
     let row_output = render_row_json(&columns, &row);
 
-    assert!(output.contains(source));
-    assert!(row_output.contains(source));
-    assert!(!row_output.contains("\\\"z\\\""));
+    let expected = serde_json::json!({
+        "value": {"$bookie": {"type": "json_text", "value": source}}
+    });
+    assert_eq!(output[0], expected);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&row_output).unwrap(),
+        expected
+    );
 }
 
 #[test]
@@ -184,7 +189,90 @@ fn json_renderer_keeps_value_types_duplicate_columns_and_missing_cells() {
     assert_eq!(json_field_names(&columns), vec!["id", "id_3", "id_2", "payload"]);
     assert_eq!(
         render_json(&columns, &rows),
-        "[\n  {\n    \"id\": 7,\n    \"id_3\": 1.5,\n    \"id_2\": 12.30,\n    \"payload\": {\n      \"ok\": true\n    }\n  },\n  {\n    \"id\": 8,\n    \"id_3\": null,\n    \"id_2\": null,\n    \"payload\": null\n  }\n]"
+        "[\n  {\n    \"id\": 7,\n    \"id_3\": 1.5,\n    \"id_2\": 12.30,\n    \"payload\": {\n      \"$bookie\": {\n        \"type\": \"json\",\n        \"value\": {\n          \"ok\": true\n        }\n      }\n    }\n  },\n  {\n    \"id\": 8,\n    \"id_3\": null,\n    \"id_2\": null,\n    \"payload\": null\n  }\n]"
+    );
+}
+
+#[test]
+fn json_exports_distinguish_sql_null_json_null_and_exact_json_text() {
+    let columns = vec![
+        column("sql_null"),
+        column("json_null"),
+        column("json_text_null"),
+        column("source"),
+    ];
+    let source = " { \"same\": 1, \"same\": 2 } ";
+    let row = vec![
+        Value::Null,
+        Value::Json(Box::new(serde_json::Value::Null)),
+        Value::JsonText("null".into()),
+        Value::JsonText(source.into()),
+    ];
+    let expected = serde_json::json!({
+        "sql_null": null,
+        "json_null": {"$bookie": {"type": "json", "value": null}},
+        "json_text_null": {"$bookie": {"type": "json_text", "value": "null"}},
+        "source": {"$bookie": {"type": "json_text", "value": source}},
+    });
+    let json: serde_json::Value = serde_json::from_str(&render_json(&columns, std::slice::from_ref(&row))).unwrap();
+    let json_lines: serde_json::Value =
+        serde_json::from_str(render_json_lines(&columns, std::slice::from_ref(&row)).trim()).unwrap();
+    let row_json: serde_json::Value = serde_json::from_str(&render_row_json(&columns, &row)).unwrap();
+
+    assert_eq!(json[0], expected);
+    assert_eq!(json_lines, expected);
+    assert_eq!(row_json, expected);
+}
+
+#[test]
+fn json_export_treats_mixed_column_strings_as_strings() {
+    let columns = vec![
+        ColumnInfo {
+            data_type: "mixed".into(),
+            ..column("mixed_string")
+        },
+        ColumnInfo {
+            data_type: "mixed".into(),
+            ..column("mixed_document")
+        },
+        ColumnInfo {
+            data_type: "JSON".into(),
+            ..column("json_string")
+        },
+    ];
+    let row = vec![
+        Value::Json(Box::new(serde_json::json!("plain"))),
+        Value::Json(Box::new(serde_json::json!({"amount": {"$numberDecimal": "1.20"}}))),
+        Value::Json(Box::new(serde_json::json!("document string"))),
+    ];
+    let expected = serde_json::json!({
+        "mixed_string": "plain",
+        "mixed_document": {
+            "$bookie": {
+                "type": "json",
+                "value": {"amount": {"$numberDecimal": "1.20"}}
+            }
+        },
+        "json_string": {
+            "$bookie": {
+                "type": "json",
+                "value": "document string"
+            }
+        }
+    });
+
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&render_json(&columns, std::slice::from_ref(&row))).unwrap()[0],
+        expected
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(render_json_lines(&columns, std::slice::from_ref(&row)).trim())
+            .unwrap(),
+        expected
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&render_row_json(&columns, &row)).unwrap(),
+        expected
     );
 }
 
@@ -243,7 +331,9 @@ fn json_lines_renders_one_json_object_per_row() {
 fn json_lines_preserves_raw_json_as_exact_source_text() {
     let columns = vec![column("payload")];
     let source = "{\n\t\"same\": 1,\r\n\"same\": 2,\n\"nested\": [ true, null, { \"number\": 1.0000000000000000000000000000000000000001 } ],\n\"text\": \"東京  space \\t \\n \\\"quoted\\\" \\\\ tail\"\n}";
-    let expected = serde_json::json!({"payload": source});
+    let expected = serde_json::json!({
+        "payload": {"$bookie": {"type": "json_text", "value": source}}
+    });
     let rows = vec![vec![Value::JsonText(source.into())]];
     let rendered = render_json_lines(&columns, &rows);
     assert_eq!(rendered, format!("{expected}\n"));
@@ -254,5 +344,6 @@ fn json_lines_preserves_raw_json_as_exact_source_text() {
     writer.finish(&mut bytes).unwrap();
     assert_eq!(bytes, rendered.as_bytes());
     assert_eq!(rendered.lines().count(), 1);
-    assert!(render_json(&columns, &rows).contains(source));
+    let json: serde_json::Value = serde_json::from_str(&render_json(&columns, &rows)).unwrap();
+    assert_eq!(json[0], expected);
 }

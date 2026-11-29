@@ -37,20 +37,23 @@ pub fn row_to_json(columns: &[ColumnInfo], row: &[Value]) -> serde_json::Value {
 
 pub fn render_row_json(columns: &[ColumnInfo], row: &[Value]) -> String {
     let names = json_field_names(columns);
-    raw_json_object(&names, row)
-        .and_then(|object| serde_json::to_string_pretty(&object))
-        .unwrap_or_else(|_| "{}".to_string())
+    let mixed_columns = columns
+        .iter()
+        .map(|column| column.data_type.eq_ignore_ascii_case("mixed"))
+        .collect::<Vec<_>>();
+    serde_json::to_string_pretty(&raw_json_object(&names, &mixed_columns, row)).unwrap_or_else(|_| "{}".to_string())
 }
 
 pub fn render_json<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R) -> String {
     let names = json_field_names(columns);
+    let mixed_columns = columns
+        .iter()
+        .map(|column| column.data_type.eq_ignore_ascii_case("mixed"))
+        .collect::<Vec<_>>();
     let values = (0..rows.row_count())
         .filter_map(|index| rows.row(index))
-        .map(|row| raw_json_object(&names, row))
-        .collect::<Result<Vec<_>, _>>();
-    let Ok(values) = values else {
-        return "[]".to_string();
-    };
+        .map(|row| raw_json_object(&names, &mixed_columns, row))
+        .collect::<Vec<_>>();
     match serde_json::to_string_pretty(&values) {
         Ok(output) => output,
         Err(_) => "[]".to_string(),
@@ -59,14 +62,17 @@ pub fn render_json<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R) ->
 
 pub fn render_json_lines<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R) -> String {
     let names = json_field_names(columns);
+    let mixed_columns = columns
+        .iter()
+        .map(|column| column.data_type.eq_ignore_ascii_case("mixed"))
+        .collect::<Vec<_>>();
     let mut out = String::new();
     for index in 0..rows.row_count() {
         let Some(row) = rows.row(index) else {
             continue;
         };
-        if let Ok(object) = raw_json_line_object(&names, row)
-            && let Ok(line) = serde_json::to_string(&object)
-        {
+        let object = raw_json_object(&names, &mixed_columns, row);
+        if let Ok(line) = serde_json::to_string(&object) {
             out.push_str(&line);
             out.push('\n');
         }
@@ -77,8 +83,11 @@ pub fn render_json_lines<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: 
 struct RawJsonObject(Vec<(String, JsonExportValue)>);
 
 enum JsonExportValue {
-    Raw(Box<serde_json::value::RawValue>),
     Value(serde_json::Value),
+    Tagged {
+        kind: &'static str,
+        value: serde_json::Value,
+    },
 }
 
 impl serde::Serialize for JsonExportValue {
@@ -87,9 +96,30 @@ impl serde::Serialize for JsonExportValue {
         S: serde::Serializer,
     {
         match self {
-            Self::Raw(value) => serde::Serialize::serialize(value, serializer),
             Self::Value(value) => serde::Serialize::serialize(value, serializer),
+            Self::Tagged { kind, value } => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("$bookie", &TypedJson { kind, value })?;
+                map.end()
+            }
         }
+    }
+}
+
+struct TypedJson<'a> {
+    kind: &'static str,
+    value: &'a serde_json::Value,
+}
+
+impl serde::Serialize for TypedJson<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let mut map = serializer.serialize_map(Some(2))?;
+        map.serialize_entry("type", self.kind)?;
+        map.serialize_entry("value", self.value)?;
+        map.end()
     }
 }
 
@@ -106,29 +136,31 @@ impl serde::Serialize for RawJsonObject {
     }
 }
 
-fn raw_json_object(names: &[String], row: &[Value]) -> Result<RawJsonObject, serde_json::Error> {
+fn raw_json_object(names: &[String], mixed_columns: &[bool], row: &[Value]) -> RawJsonObject {
     let mut object = Vec::with_capacity(names.len());
     for (index, name) in names.iter().enumerate() {
         let encoded = match row.get(index) {
-            Some(Value::JsonText(source)) => serde_json::value::RawValue::from_string(source.clone())
-                .map(JsonExportValue::Raw)
-                .unwrap_or_else(|_| JsonExportValue::Value(serde_json::Value::String(source.clone()))),
-            Some(value) => JsonExportValue::Value(value_to_json(value)),
+            Some(value) => json_export_value(value, mixed_columns.get(index).copied().unwrap_or(false)),
             None => JsonExportValue::Value(serde_json::Value::Null),
         };
         object.push((name.clone(), encoded));
     }
-    Ok(RawJsonObject(object))
+    RawJsonObject(object)
 }
 
-fn raw_json_line_object(names: &[String], row: &[Value]) -> Result<RawJsonObject, serde_json::Error> {
-    let mut object = raw_json_object(names, row)?;
-    for ((_, value), source) in object.0.iter_mut().zip(row) {
-        if let Value::JsonText(source) = source {
-            *value = JsonExportValue::Value(serde_json::Value::String(source.clone()));
-        }
+fn json_export_value(value: &Value, mixed_column: bool) -> JsonExportValue {
+    match value {
+        Value::Json(value) if mixed_column && value.is_string() => JsonExportValue::Value(value.as_ref().clone()),
+        Value::Json(value) => JsonExportValue::Tagged {
+            kind: "json",
+            value: value.as_ref().clone(),
+        },
+        Value::JsonText(source) => JsonExportValue::Tagged {
+            kind: "json_text",
+            value: serde_json::Value::String(source.clone()),
+        },
+        value => JsonExportValue::Value(value_to_json(value)),
     }
-    Ok(object)
 }
 
 pub(crate) fn row_to_json_object(names: &[String], row: &[Value]) -> serde_json::Value {
@@ -163,17 +195,25 @@ fn value_to_json(value: &Value) -> serde_json::Value {
 
 pub(crate) struct JsonWriter {
     names: Vec<String>,
+    mixed_columns: Vec<bool>,
 }
 
 impl JsonWriter {
     pub(crate) fn new() -> Self {
-        Self { names: Vec::new() }
+        Self {
+            names: Vec::new(),
+            mixed_columns: Vec::new(),
+        }
     }
 }
 
 impl ResultWriter for JsonWriter {
     fn begin(&mut self, output: &mut dyn Write, columns: &[ColumnInfo]) -> Result<(), ExportError> {
         self.names = json_field_names(columns);
+        self.mixed_columns = columns
+            .iter()
+            .map(|column| column.data_type.eq_ignore_ascii_case("mixed"))
+            .collect();
         output.write_all(b"[\n")?;
         Ok(())
     }
@@ -182,7 +222,7 @@ impl ResultWriter for JsonWriter {
         if index != 0 {
             output.write_all(b",\n")?;
         }
-        let object = raw_json_object(&self.names, row).map_err(io::Error::from)?;
+        let object = raw_json_object(&self.names, &self.mixed_columns, row);
         serde_json::to_writer(&mut *output, &object).map_err(io::Error::from)?;
         Ok(())
     }
@@ -195,22 +235,30 @@ impl ResultWriter for JsonWriter {
 
 pub(crate) struct JsonLinesWriter {
     names: Vec<String>,
+    mixed_columns: Vec<bool>,
 }
 
 impl JsonLinesWriter {
     pub(crate) fn new() -> Self {
-        Self { names: Vec::new() }
+        Self {
+            names: Vec::new(),
+            mixed_columns: Vec::new(),
+        }
     }
 }
 
 impl ResultWriter for JsonLinesWriter {
     fn begin(&mut self, _output: &mut dyn Write, columns: &[ColumnInfo]) -> Result<(), ExportError> {
         self.names = json_field_names(columns);
+        self.mixed_columns = columns
+            .iter()
+            .map(|column| column.data_type.eq_ignore_ascii_case("mixed"))
+            .collect();
         Ok(())
     }
 
     fn write_row(&mut self, output: &mut dyn Write, _index: usize, row: &[Value]) -> Result<(), ExportError> {
-        let object = raw_json_line_object(&self.names, row).map_err(io::Error::from)?;
+        let object = raw_json_object(&self.names, &self.mixed_columns, row);
         serde_json::to_writer(&mut *output, &object).map_err(io::Error::from)?;
         output.write_all(b"\n")?;
         Ok(())

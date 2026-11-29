@@ -22,7 +22,7 @@ async fn second_precision_datetime64_beyond_nanosecond_limit_round_trips() {
             .and_hms_nano_opt(23, 59, 59, nanos)
             .unwrap();
         let expected = vec![vec![
-            Value::DateTime(stamp),
+            Value::TimestampTz(stamp.and_utc()),
             Value::Int(stamp.and_utc().timestamp_millis()),
         ]];
 

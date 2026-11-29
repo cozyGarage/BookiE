@@ -106,9 +106,42 @@ pub fn json_cells(rows: &[RawRow], keep_raw: bool) -> Cells {
         let value = row
             .get("v")
             .ok_or_else(|| format!("artefact object without v: {row:?}"))?;
-        cells.insert(id, json_text(value.get(), keep_raw)?);
+        cells.insert(id, json_export_text(value.get(), keep_raw)?);
     }
     Ok(cells)
+}
+
+fn json_export_text(raw: &str, keep_raw: bool) -> Result<Option<String>, String> {
+    if !raw.starts_with('{') {
+        return json_text(raw, keep_raw);
+    }
+    let fields: BTreeMap<String, Box<serde_json::value::RawValue>> =
+        serde_json::from_str(raw).map_err(|error| format!("artefact object {raw:?}: {error}"))?;
+    let Some(tag) = fields.get("$bookie") else {
+        return json_text(raw, keep_raw);
+    };
+    if fields.len() != 1 {
+        return json_text(raw, keep_raw);
+    }
+    let tag_fields: BTreeMap<String, Box<serde_json::value::RawValue>> =
+        serde_json::from_str(tag.get()).map_err(|error| format!("BookiE JSON type tag {:?}: {error}", tag.get()))?;
+    let kind = tag_fields
+        .get("type")
+        .map(|value| {
+            serde_json::from_str::<String>(value.get())
+                .map_err(|error| format!("BookiE JSON type {:?}: {error}", value.get()))
+        })
+        .transpose()?;
+    let Some(value) = tag_fields.get("value") else {
+        return json_text(raw, keep_raw);
+    };
+    match kind.as_deref() {
+        Some("json") if tag_fields.len() == 2 => Ok(Some(value.get().to_string())),
+        Some("json_text") if tag_fields.len() == 2 => serde_json::from_str::<String>(value.get())
+            .map(Some)
+            .map_err(|error| format!("BookiE JSON text value {:?}: {error}", value.get())),
+        _ => json_text(raw, keep_raw),
+    }
 }
 
 fn json_text(raw: &str, keep_raw: bool) -> Result<Option<String>, String> {

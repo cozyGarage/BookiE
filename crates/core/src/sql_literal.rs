@@ -39,6 +39,13 @@ pub fn clickhouse_datetime64_literal(stamp: chrono::NaiveDateTime, timezone: Opt
     }
 }
 
+fn clickhouse_datetime_literal(stamp: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    if stamp.timestamp_subsec_nanos() != 0 || !(0..=i64::from(u32::MAX)).contains(&stamp.timestamp()) {
+        return None;
+    }
+    Some(format!("toDateTime('{}', 'UTC')", stamp.format("%Y-%m-%d %H:%M:%S")))
+}
+
 fn clickhouse_datetime64_fits_precision(stamp: chrono::NaiveDateTime, precision: u32) -> bool {
     let Some(minimum) = chrono::NaiveDate::from_ymd_opt(1900, 1, 1).and_then(|date| date.and_hms_opt(0, 0, 0)) else {
         return false;
@@ -315,9 +322,43 @@ fn column_literal(driver_id: &str, column: &ColumnInfo, value: &Value) -> Result
         // ENUM, and SET destinations during SQL-file replay.
         return Ok("SPACE(0)".to_owned());
     }
+    if driver_id == "clickhouse" && clickhouse_datetime_column(&column.data_type) {
+        let literal = match value {
+            Value::TimestampTz(stamp) => clickhouse_datetime_literal(*stamp),
+            Value::DateTime(stamp) if stamp.nanosecond() == 0 => Some(string_literal(
+                driver_id,
+                &stamp.format("%Y-%m-%d %H:%M:%S").to_string(),
+            )),
+            Value::DateTime(_) => None,
+            _ => {
+                return render_sql_literal(driver_id, value).map_err(|_| BuildSqlError::UnrepresentableValue {
+                    column: column.name.clone(),
+                });
+            }
+        };
+        return literal.ok_or_else(|| BuildSqlError::UnrepresentableValue {
+            column: column.name.clone(),
+        });
+    }
     render_sql_literal(driver_id, value).map_err(|_| BuildSqlError::UnrepresentableValue {
         column: column.name.clone(),
     })
+}
+
+fn clickhouse_datetime_column(data_type: &str) -> bool {
+    let mut inner = data_type.trim();
+    while let Some(unwrapped) = unwrap_type(inner, "Nullable").or_else(|| unwrap_type(inner, "LowCardinality")) {
+        inner = unwrapped;
+    }
+    inner == "DateTime" || inner.starts_with("DateTime(")
+}
+
+fn unwrap_type<'a>(data_type: &'a str, wrapper: &str) -> Option<&'a str> {
+    data_type
+        .strip_prefix(wrapper)?
+        .strip_prefix('(')?
+        .strip_suffix(')')
+        .map(str::trim)
 }
 
 fn primary_key_predicate(driver_id: &str, columns: &[ColumnInfo], row: &[Value]) -> Result<String, BuildSqlError> {

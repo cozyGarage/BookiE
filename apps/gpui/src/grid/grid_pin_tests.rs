@@ -655,6 +655,91 @@ fn pinned_and_hidden_columns_keep_the_last_cell_inside_the_scroll_viewport(cx: &
 }
 
 #[gpui::test]
+fn dragging_the_pinned_grid_scrollbar_reaches_the_last_column(cx: &mut TestAppContext) {
+    let source = Arc::new(WideSource(
+        (0..41)
+            .map(|index| ColumnMeta {
+                name: format!("c{index}"),
+                width: 130.0,
+                numeric: false,
+                data_type: "text".into(),
+                primary_key: index == 0,
+            })
+            .collect(),
+    ));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    cx.simulate_resize(gpui::size(gpui::px(550.0), gpui::px(760.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let menu = cx.update(|window, _| window.find_by_label("Actions for c0").bounds());
+    cx.simulate_click(menu.center(), Default::default());
+    cx.run_until_parked();
+    let pin = cx.update(|window, _| window.find_by_label("Pin through c0").bounds());
+    cx.simulate_click(pin.center(), Default::default());
+    cx.run_until_parked();
+
+    let track = cx
+        .debug_bounds("grid-horizontal-scrollbar-track")
+        .expect("horizontal scrollbar track is rendered");
+    let start = gpui::point(track.origin.x + gpui::px(5.0), track.origin.y + track.size.height / 2.0);
+    let end = gpui::point(track.origin.x + track.size.width - gpui::px(1.0), start.y);
+    cx.simulate_mouse_down(start, gpui::MouseButton::Left, Default::default());
+    cx.simulate_mouse_move(end, Some(gpui::MouseButton::Left), Default::default());
+    cx.simulate_mouse_up(end, gpui::MouseButton::Left, Default::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let (viewport, offset, max_offset, preceding_cell, preceding_header, last_cell, last_header) =
+        cx.update(|window, cx| {
+            let (viewport, offset, max_offset) = view.read_with(cx, |view, cx| {
+                let handle = &view.table.read(cx).horizontal_scroll_handle;
+                (handle.viewport_bounds(), handle.offset(), handle.max_offset())
+            });
+            let preceding_cell = window.try_find("table-cell-9:37").map(|cell| cell.bounds());
+            let preceding_header = window.try_find(("col-header", 37usize)).map(|header| header.bounds());
+            let last_cell = window.find("table-cell-9:40");
+            let last_header = window.find(("col-header", 40usize));
+            (
+                viewport,
+                offset,
+                max_offset,
+                preceding_cell,
+                preceding_header,
+                (last_cell.bounds(), last_cell.visible()),
+                (last_header.bounds(), last_header.visible()),
+            )
+        });
+    assert!(
+        offset.x <= -max_offset.x + gpui::px(1.0),
+        "drag did not reach the horizontal scroll end: offset={offset:?}, max={max_offset:?}"
+    );
+    if let Some(cell) = preceding_cell {
+        assert!(
+            cell.origin.x + cell.size.width <= viewport.origin.x + gpui::px(1.0),
+            "the preceding column remains visible beside the pinned column: {cell:?}, viewport={viewport:?}"
+        );
+    }
+    if let Some(header) = preceding_header {
+        assert!(
+            header.origin.x + header.size.width <= viewport.origin.x + gpui::px(1.0),
+            "the preceding header remains visible beside the pinned column: {header:?}, viewport={viewport:?}"
+        );
+    }
+    assert!(
+        last_cell.1 && last_cell.0.origin.x < viewport.origin.x + viewport.size.width,
+        "the last cell is unreachable after dragging to the end: {:?}, viewport={viewport:?}",
+        last_cell.0
+    );
+    assert!(
+        last_header.1 && last_header.0.origin.x < viewport.origin.x + viewport.size.width,
+        "the last header is unreachable after dragging to the end: {:?}, viewport={viewport:?}",
+        last_header.0
+    );
+}
+
+#[gpui::test]
 fn a_small_result_keeps_fitted_width_and_wide_headers_keep_pin_in_the_menu(cx: &mut TestAppContext) {
     let source = Arc::new(WideSource(vec![ColumnMeta {
         name: "category".into(),
