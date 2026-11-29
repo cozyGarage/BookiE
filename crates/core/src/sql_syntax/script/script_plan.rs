@@ -1,5 +1,6 @@
 use std::num::NonZeroU32;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::sql_syntax::SqlGrammar;
 use crate::sql_syntax::script::compound_tracker::CompoundTracker;
@@ -10,18 +11,99 @@ use crate::sql_syntax::script::{
     BatchErrorPolicy, LexicalSettings, ScriptBatch, ScriptDiagnostic, ScriptStatement, ScriptToken, ScriptTokenKind,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+const CHECKPOINT_INTERVAL_BYTES: usize = 512;
+
+#[derive(Debug, Clone)]
 pub struct ScriptPlan {
     tokens: Vec<ScriptToken>,
     statements: Vec<ScriptStatement>,
     batches: Vec<ScriptBatch>,
     diagnostics: Vec<ScriptDiagnostic>,
     batch_error: BatchErrorPolicy,
+    grammar: SqlGrammar,
+    settings: LexicalSettings,
+    checkpoints: Vec<ParserCheckpoint>,
 }
+
+#[derive(Debug, Clone)]
+struct ParserCheckpoint {
+    offset: usize,
+    token_count: usize,
+    statement_count: usize,
+    batch_count: usize,
+    diagnostic_count: usize,
+    open: Option<Range<usize>>,
+    delimiter: Arc<str>,
+    tracker: CompoundTracker,
+    at_line_start: bool,
+}
+
+struct ParsedPrefix {
+    tokens: Vec<ScriptToken>,
+    statements: Vec<ScriptStatement>,
+    batches: Vec<ScriptBatch>,
+    diagnostics: Vec<ScriptDiagnostic>,
+    checkpoints: Vec<ParserCheckpoint>,
+}
+
+impl PartialEq for ScriptPlan {
+    fn eq(&self, other: &Self) -> bool {
+        self.tokens == other.tokens
+            && self.statements == other.statements
+            && self.batches == other.batches
+            && self.diagnostics == other.diagnostics
+            && self.batch_error == other.batch_error
+    }
+}
+
+impl Eq for ScriptPlan {}
 
 impl ScriptPlan {
     pub fn build(text: &str, grammar: SqlGrammar, settings: LexicalSettings) -> ScriptPlan {
-        Builder::new(text, rules_for(grammar), settings).run()
+        Builder::new(text, grammar, settings, false).run()
+    }
+
+    pub fn build_incremental(text: &str, grammar: SqlGrammar, settings: LexicalSettings) -> ScriptPlan {
+        Builder::new(text, grammar, settings, true).run()
+    }
+
+    pub fn restart_offset_before(&self, byte: usize) -> Option<usize> {
+        if byte == 0 {
+            return self
+                .checkpoints
+                .first()
+                .filter(|checkpoint| checkpoint.offset == 0)
+                .map(|checkpoint| checkpoint.offset);
+        }
+        let following = self.checkpoints.partition_point(|checkpoint| checkpoint.offset < byte);
+        following.checked_sub(1).map(|index| self.checkpoints[index].offset)
+    }
+
+    pub fn reparse_suffix(&mut self, start: usize, suffix: &str) -> bool {
+        let Ok(index) = self
+            .checkpoints
+            .binary_search_by_key(&start, |checkpoint| checkpoint.offset)
+        else {
+            return false;
+        };
+        let checkpoint = self.checkpoints[index].clone();
+        let grammar = self.grammar;
+        let settings = self.settings;
+        self.tokens.truncate(checkpoint.token_count);
+        self.statements.truncate(checkpoint.statement_count);
+        self.batches.truncate(checkpoint.batch_count);
+        self.diagnostics.truncate(checkpoint.diagnostic_count);
+        self.checkpoints.truncate(index + 1);
+        let prefix = ParsedPrefix {
+            tokens: std::mem::take(&mut self.tokens),
+            statements: std::mem::take(&mut self.statements),
+            batches: std::mem::take(&mut self.batches),
+            diagnostics: std::mem::take(&mut self.diagnostics),
+            checkpoints: std::mem::take(&mut self.checkpoints),
+        };
+        let builder = Builder::resume(suffix, grammar, settings, checkpoint, prefix);
+        *self = builder.run();
+        true
     }
 
     pub fn batches(&self) -> &[ScriptBatch] {
@@ -58,41 +140,94 @@ struct Builder<'a> {
     text: &'a str,
     rules: &'static ScriptRules,
     lexer: Lexer<'a>,
+    base: usize,
+    grammar: SqlGrammar,
+    settings: LexicalSettings,
     tracker: CompoundTracker,
-    delimiter: &'a str,
+    delimiter: Arc<str>,
     open: Option<Range<usize>>,
     tokens: Vec<ScriptToken>,
     statements: Vec<ScriptStatement>,
     batches: Vec<ScriptBatch>,
     diagnostics: Vec<ScriptDiagnostic>,
+    checkpoints: Vec<ParserCheckpoint>,
+    incremental: bool,
+    last_checkpoint: usize,
+    first_new_statement: usize,
 }
 
 impl<'a> Builder<'a> {
-    fn new(text: &'a str, rules: &'static ScriptRules, settings: LexicalSettings) -> Self {
-        Self {
+    fn new(text: &'a str, grammar: SqlGrammar, settings: LexicalSettings, incremental: bool) -> Self {
+        let rules = rules_for(grammar);
+        let mut builder = Self {
             text,
             rules,
             lexer: Lexer::new(text, &rules.syntax, settings),
+            base: 0,
+            grammar,
+            settings,
             tracker: CompoundTracker::new(rules.compound, rules.parens_hold_semicolons),
-            delimiter: ";",
+            delimiter: Arc::from(";"),
             open: None,
             tokens: Vec::new(),
             statements: Vec::new(),
             batches: Vec::new(),
             diagnostics: Vec::new(),
+            checkpoints: Vec::new(),
+            incremental,
+            last_checkpoint: 0,
+            first_new_statement: 0,
+        };
+        if incremental {
+            builder.record_checkpoint();
+        }
+        builder
+    }
+
+    fn resume(
+        text: &'a str,
+        grammar: SqlGrammar,
+        settings: LexicalSettings,
+        checkpoint: ParserCheckpoint,
+        prefix: ParsedPrefix,
+    ) -> Self {
+        let rules = rules_for(grammar);
+        let base = checkpoint.offset;
+        let lexer = Lexer::new_at(text, &rules.syntax, settings, checkpoint.at_line_start);
+        let first_new_statement = prefix.statements.len();
+        Self {
+            text,
+            rules,
+            lexer,
+            base,
+            grammar,
+            settings,
+            tracker: checkpoint.tracker,
+            delimiter: checkpoint.delimiter,
+            open: checkpoint.open,
+            tokens: prefix.tokens,
+            statements: prefix.statements,
+            batches: prefix.batches,
+            diagnostics: prefix.diagnostics,
+            checkpoints: prefix.checkpoints,
+            incremental: true,
+            last_checkpoint: base,
+            first_new_statement,
         }
     }
 
     fn run(mut self) -> ScriptPlan {
         while self.lexer.position() < self.text.len() {
             if self.lexer.at_line_start() && self.accept_directive() {
+                self.maybe_record_checkpoint();
                 continue;
             }
-            let delimiter = (self.rules.boundary == Boundary::DelimiterDirectives).then_some(self.delimiter);
+            let delimiter = (self.rules.boundary == Boundary::DelimiterDirectives).then_some(self.delimiter.as_ref());
             let Some(token) = self.lexer.next_token(delimiter) else {
                 break;
             };
             self.accept(token);
+            self.maybe_record_checkpoint();
         }
         self.finish_statement(None, NonZeroU32::MIN);
         self.extend_extents();
@@ -102,6 +237,9 @@ impl<'a> Builder<'a> {
             batches: self.batches,
             diagnostics: self.diagnostics,
             batch_error: self.rules.batch_error,
+            grammar: self.grammar,
+            settings: self.settings,
+            checkpoints: self.checkpoints,
         }
     }
 
@@ -122,7 +260,7 @@ impl<'a> Builder<'a> {
                 };
                 self.push_directive(line_start, line.start, line.end);
                 if let Some(delimiter) = line.delimiter {
-                    self.delimiter = delimiter;
+                    self.delimiter = Arc::from(delimiter);
                 }
                 true
             }
@@ -132,14 +270,19 @@ impl<'a> Builder<'a> {
 
     fn push_directive(&mut self, line_start: usize, start: usize, end: usize) {
         if start > line_start {
-            self.push_token(ScriptTokenKind::Whitespace, line_start..start);
+            self.push_token(ScriptTokenKind::Whitespace, self.absolute(line_start..start));
         }
-        self.push_token(ScriptTokenKind::Directive, start..end);
+        self.push_token(ScriptTokenKind::Directive, self.absolute(start..end));
         self.lexer.skip_to(end);
     }
 
     fn accept(&mut self, token: LexedToken) {
-        let LexedToken { kind, range, open } = token;
+        let LexedToken {
+            kind,
+            range: local,
+            open,
+        } = token;
+        let range = self.absolute(local.clone());
         if let Some(construct) = open {
             self.diagnostics.push(ScriptDiagnostic::Unterminated {
                 construct,
@@ -149,12 +292,12 @@ impl<'a> Builder<'a> {
         if !kind.is_trivia() {
             let terminates = kind == ScriptTokenKind::Semicolon
                 && self.rules.boundary != Boundary::GoBatch
-                && (self.delimiter != ";" || self.tracker.semicolon_ends_statement());
+                && (self.delimiter.as_ref() != ";" || self.tracker.semicolon_ends_statement());
             if terminates {
                 self.finish_statement(Some(range.end), NonZeroU32::MIN);
             } else {
                 if kind != ScriptTokenKind::Semicolon {
-                    self.tracker.observe(kind, &self.text[range.clone()]);
+                    self.tracker.observe(kind, &self.text[local]);
                 }
                 self.open = Some(match self.open.take() {
                     Some(open) => open.start..range.end,
@@ -167,6 +310,10 @@ impl<'a> Builder<'a> {
 
     fn push_token(&mut self, kind: ScriptTokenKind, range: Range<usize>) {
         self.tokens.push(ScriptToken { kind, range });
+    }
+
+    fn absolute(&self, range: Range<usize>) -> Range<usize> {
+        self.base + range.start..self.base + range.end
     }
 
     fn finish_statement(&mut self, terminator_end: Option<usize>, repeat: NonZeroU32) {
@@ -187,14 +334,26 @@ impl<'a> Builder<'a> {
     }
 
     fn extend_extents(&mut self) {
-        for statement in &mut self.statements {
+        let first_statement = if self.first_new_statement > 0 {
+            let previous = self.first_new_statement - 1;
+            if self.statements[previous].extent.end >= self.base {
+                self.statements[previous].extent.end = self.base;
+                previous
+            } else {
+                self.first_new_statement
+            }
+        } else {
+            0
+        };
+        for statement in &mut self.statements[first_statement..] {
             let mut end = statement.extent.end;
             let first = self.tokens.partition_point(|token| token.range.start < end);
             for token in self.tokens.get(first..).unwrap_or_default() {
                 if !token.kind.is_trivia() {
                     break;
                 }
-                match self.text[token.range.clone()].find('\n') {
+                let local = token.range.start - self.base..token.range.end - self.base;
+                match self.text[local].find('\n') {
                     Some(offset) => {
                         if token.kind == ScriptTokenKind::Whitespace {
                             end = token.range.start + offset;
@@ -206,6 +365,39 @@ impl<'a> Builder<'a> {
             }
             statement.extent.end = end;
         }
+    }
+
+    fn maybe_record_checkpoint(&mut self) {
+        let offset = self.base + self.lexer.position();
+        if self.incremental && offset.saturating_sub(self.last_checkpoint) >= CHECKPOINT_INTERVAL_BYTES {
+            self.record_checkpoint();
+        }
+    }
+
+    fn record_checkpoint(&mut self) {
+        if !self.incremental {
+            return;
+        }
+        let offset = self.base + self.lexer.position();
+        if self
+            .checkpoints
+            .last()
+            .is_some_and(|checkpoint| checkpoint.offset == offset)
+        {
+            return;
+        }
+        self.checkpoints.push(ParserCheckpoint {
+            offset,
+            token_count: self.tokens.len(),
+            statement_count: self.statements.len(),
+            batch_count: self.batches.len(),
+            diagnostic_count: self.diagnostics.len(),
+            open: self.open.clone(),
+            delimiter: self.delimiter.clone(),
+            tracker: self.tracker.clone(),
+            at_line_start: self.lexer.at_line_start(),
+        });
+        self.last_checkpoint = offset;
     }
 }
 
@@ -344,5 +536,119 @@ mod tests {
                 .iter()
                 .any(|diagnostic| matches!(diagnostic, ScriptDiagnostic::Unterminated { .. }))
         );
+    }
+
+    fn apply_incremental_edit(
+        source: &mut String,
+        plan: &mut ScriptPlan,
+        before: &str,
+        after: &str,
+        grammar: SqlGrammar,
+        settings: LexicalSettings,
+    ) {
+        let start = source.find(before).expect("edit source exists");
+        let end = start + before.len();
+        let restart = plan.restart_offset_before(start).expect("checkpoint exists");
+        source.replace_range(start..end, after);
+        assert!(plan.reparse_suffix(restart, &source[restart..]));
+        assert_eq!(*plan, ScriptPlan::build(source, grammar, settings));
+    }
+
+    #[test]
+    fn incremental_reparse_matches_full_build_across_lexical_contexts() {
+        let scenarios = [
+            (
+                SqlGrammar::PostgreSql,
+                "-- 💾 header\nSELECT ('x;') AS value; /* outer /* inner; */ end */\nSELECT $$a;β$$;\n",
+                vec![
+                    ("", "/* prefix 💾 */\n"),
+                    ("prefix ", ""),
+                    ("value", "renamed"),
+                    ("inner;", "inner; updated"),
+                    ("β", "γ"),
+                ],
+            ),
+            (
+                SqlGrammar::MySql,
+                "DELIMITER //\nCREATE PROCEDURE p()\nBEGIN\nSELECT 'x;';\nEND//\nDELIMITER ;\nSELECT 2;\n",
+                vec![
+                    ("DELIMITER //", "DELIMITER $$"),
+                    ("END//", "END$$"),
+                    ("SELECT 2", "SELECT 3"),
+                ],
+            ),
+            (
+                SqlGrammar::MsSql,
+                "SELECT 1\nGO 2\nSELECT (2);\n",
+                vec![("GO 2", "GO 3"), ("SELECT (2)", "SELECT (3)")],
+            ),
+            (
+                SqlGrammar::PostgreSql,
+                "CREATE FUNCTION f() RETURNS int LANGUAGE SQL BEGIN ATOMIC\nSELECT 1;\nSELECT 2;\nEND;\nSELECT 3;",
+                vec![("SELECT 1", "SELECT 10"), ("BEGIN ATOMIC", "BEGIN ATOMIC")],
+            ),
+        ];
+
+        for (grammar, initial, edits) in scenarios {
+            let settings = LexicalSettings::default_for(grammar);
+            let mut source = initial.to_owned();
+            let mut plan = ScriptPlan::build_incremental(&source, grammar, settings);
+            assert_eq!(plan, ScriptPlan::build(&source, grammar, settings));
+            for (before, after) in edits {
+                apply_incremental_edit(&mut source, &mut plan, before, after, grammar, settings);
+            }
+        }
+    }
+
+    #[test]
+    fn incremental_checkpoints_remain_bounded_for_newline_heavy_sql() {
+        let source = "\n".repeat(32 * 1024);
+        let plan = ScriptPlan::build_incremental(
+            &source,
+            SqlGrammar::PostgreSql,
+            LexicalSettings::default_for(SqlGrammar::PostgreSql),
+        );
+
+        assert!(plan.checkpoints.len() <= source.len() / CHECKPOINT_INTERVAL_BYTES + 1);
+    }
+
+    #[test]
+    fn incremental_reparse_restarts_before_a_token_at_the_edit_boundary() {
+        let grammar = SqlGrammar::PostgreSql;
+        let settings = LexicalSettings::default_for(grammar);
+        let scenarios = [
+            (format!("{}SELECT {}", " ".repeat(600), "a".repeat(600)), 'b'),
+            (format!("{}SELECT '{}", " ".repeat(600), "x".repeat(600)), '\''),
+        ];
+
+        for (mut source, inserted) in scenarios {
+            let mut plan = ScriptPlan::build_incremental(&source, grammar, settings);
+            let edit_at = source.len();
+            let restart = plan.restart_offset_before(edit_at).expect("initial checkpoint exists");
+            source.push(inserted);
+            assert!(plan.reparse_suffix(restart, &source[restart..]));
+            assert_eq!(plan, ScriptPlan::build(&source, grammar, settings));
+        }
+    }
+
+    #[test]
+    fn incremental_reparse_recomputes_the_previous_statement_extent() {
+        let grammar = SqlGrammar::PostgreSql;
+        let settings = LexicalSettings::default_for(grammar);
+        let mut source = format!("SELECT 1; /*{}*/ \nSELECT 2;", "x".repeat(600));
+        let mut plan = ScriptPlan::build_incremental(&source, grammar, settings);
+        let checkpoint = plan
+            .checkpoints
+            .iter()
+            .find(|checkpoint| {
+                plan.statements[0].extent.end > checkpoint.offset && source[checkpoint.offset..].starts_with(' ')
+            })
+            .expect("checkpoint before trailing statement whitespace");
+        let edit_at = checkpoint.offset + 1;
+        let restart = plan.restart_offset_before(edit_at).expect("checkpoint exists");
+        source.insert(edit_at, ' ');
+
+        assert!(plan.reparse_suffix(restart, &source[restart..]));
+        assert_eq!(plan, ScriptPlan::build(&source, grammar, settings));
     }
 }

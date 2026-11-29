@@ -481,7 +481,7 @@ async fn parameterised_types_decode_to_typed_values() {
     let result = conn.query("SELECT price, stamp, label FROM typed").await.unwrap();
     assert_eq!(result.rows[0][0], Value::Decimal("12.34".parse().unwrap()));
     assert!(
-        matches!(result.rows[0][1], Value::DateTime(_)),
+        matches!(result.rows[0][1], Value::TimestampTz(_)),
         "DateTime64(3) decoded as {:?}",
         result.rows[0][1]
     );
@@ -549,7 +549,7 @@ async fn value_contract_datetime64_precision_0_through_9_is_exact() {
     ];
     let mut expected_row: Vec<Value> = expected_nanos
         .iter()
-        .map(|nanos| Value::DateTime(stamp.with_nanosecond(*nanos).unwrap()))
+        .map(|nanos| Value::TimestampTz(stamp.with_nanosecond(*nanos).unwrap().and_utc()))
         .collect();
     expected_row.extend(expected_nanos.iter().map(|nanos| {
         Value::Int(
@@ -629,7 +629,7 @@ async fn value_contract_datetime64_named_timezone_preserves_the_instant() {
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn value_contract_ambiguous_datetime64_local_time_is_refused() {
+async fn value_contract_ambiguous_datetime64_local_time_keeps_server_instant() {
     let (_container, opts) = start_clickhouse().await;
     let conn = connect(opts).await;
     let result = conn
@@ -641,21 +641,21 @@ async fn value_contract_ambiguous_datetime64_local_time_is_refused() {
         .unwrap();
 
     let value = &result.rows[0][0];
-    assert!(
-        matches!(value, Value::Undecodable(reason) if reason.contains("ambiguous or nonexistent local time")),
-        "{value:?}"
-    );
+    let Value::TimestampTz(instant) = value else {
+        panic!("expected the server's resolved instant, got {value:?}")
+    };
     assert_eq!(result.rows[0][1], Value::Text("2024-11-03 01:30:00.000".into()));
-    assert!(matches!(
-        result.rows[0][2],
-        Value::Int(1_730_611_800_000 | 1_730_615_400_000)
-    ));
-    assert!(bookie_core::sql_literal::render_sql_literal("clickhouse", value).is_err());
-    assert!(
-        conn.query_params("SELECT ?", std::slice::from_ref(value))
-            .await
-            .is_err()
-    );
+    let Value::Int(epoch_ms) = &result.rows[0][2] else {
+        panic!("expected ClickHouse epoch oracle")
+    };
+    assert_eq!(instant.timestamp_millis(), *epoch_ms);
+    assert!(matches!(*epoch_ms, 1_730_611_800_000 | 1_730_615_400_000));
+    assert!(bookie_core::sql_literal::render_sql_literal("clickhouse", value).is_ok());
+    let bound = conn
+        .query_params("SELECT ?", std::slice::from_ref(value))
+        .await
+        .unwrap();
+    assert_eq!(bound.rows, vec![vec![value.clone()]]);
 
     let lord_howe = conn
         .query(
@@ -665,21 +665,21 @@ async fn value_contract_ambiguous_datetime64_local_time_is_refused() {
         .await
         .unwrap();
     let value = &lord_howe.rows[0][0];
-    assert!(
-        matches!(value, Value::Undecodable(reason) if reason.contains("ambiguous or nonexistent local time")),
-        "{value:?}"
-    );
+    let Value::TimestampTz(instant) = value else {
+        panic!("expected the server's resolved instant, got {value:?}")
+    };
     assert_eq!(lord_howe.rows[0][1], Value::Text("2024-04-07 01:45:00.000".into()));
-    assert!(matches!(
-        lord_howe.rows[0][2],
-        Value::Int(1_712_414_700_000 | 1_712_416_500_000)
-    ));
-    assert!(bookie_core::sql_literal::render_sql_literal("clickhouse", value).is_err());
-    assert!(
-        conn.query_params("SELECT ?", std::slice::from_ref(value))
-            .await
-            .is_err()
-    );
+    let Value::Int(epoch_ms) = &lord_howe.rows[0][2] else {
+        panic!("expected ClickHouse epoch oracle")
+    };
+    assert_eq!(instant.timestamp_millis(), *epoch_ms);
+    assert!(matches!(*epoch_ms, 1_712_414_700_000 | 1_712_416_500_000));
+    assert!(bookie_core::sql_literal::render_sql_literal("clickhouse", value).is_ok());
+    let bound = conn
+        .query_params("SELECT ?", std::slice::from_ref(value))
+        .await
+        .unwrap();
+    assert_eq!(bound.rows, vec![vec![value.clone()]]);
 }
 
 #[tokio::test]
@@ -1029,7 +1029,10 @@ async fn temporal_parameters_keep_fractional_seconds() {
     create_stamp_table(connection.as_ref()).await;
     let (local, instant) = fractional_stamps();
     let values = [Value::DateTime(local), Value::TimestampTz(instant.and_utc())];
-    let expected = vec![vec![Value::DateTime(local), Value::DateTime(instant)]];
+    let expected = vec![vec![
+        Value::TimestampTz(local.and_utc()),
+        Value::TimestampTz(instant.and_utc()),
+    ]];
     connection
         .execute_params("INSERT INTO stamps VALUES (?, ?)", &values)
         .await
@@ -1061,8 +1064,55 @@ async fn temporal_sql_exports_keep_fractional_seconds() {
     let stored = connection.query("SELECT nanos, micros FROM stamps").await.unwrap();
     assert_eq!(
         stored.rows,
-        vec![vec![Value::DateTime(local), Value::DateTime(instant)]]
+        vec![vec![
+            Value::TimestampTz(local.and_utc()),
+            Value::TimestampTz(instant.and_utc())
+        ]]
     );
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn timestamp_sql_export_replays_into_datetime_without_changing_the_instant() {
+    let (_container, options) = start_clickhouse().await;
+    let connection = connect(options).await;
+    connection
+        .execute("CREATE TABLE datetime_source (stamp DateTime) ENGINE = Memory")
+        .await
+        .unwrap();
+    connection
+        .execute("INSERT INTO datetime_source VALUES (toDateTime('2024-02-29 13:45:30', 'UTC'))")
+        .await
+        .unwrap();
+    connection
+        .execute("CREATE TABLE datetime_copy (stamp DateTime) ENGINE = Memory")
+        .await
+        .unwrap();
+
+    let result = connection.query("SELECT stamp FROM datetime_source").await.unwrap();
+    assert_eq!(
+        result.rows,
+        vec![vec![Value::TimestampTz("2024-02-29T13:45:30Z".parse().unwrap())]]
+    );
+    let statement = bookie_core::sql_literal::build_insert_literal(
+        "clickhouse",
+        None,
+        "datetime_copy",
+        &result.columns,
+        &result.rows[0],
+    )
+    .unwrap();
+    connection.execute(&statement).await.unwrap();
+    let source_epoch = connection
+        .query("SELECT toUnixTimestamp(stamp) FROM datetime_source")
+        .await
+        .unwrap();
+    let copied = connection
+        .query("SELECT toUnixTimestamp(stamp) FROM datetime_copy")
+        .await
+        .unwrap();
+    assert_eq!(source_epoch.rows, vec![vec![Value::Int(1_709_214_330)]]);
+    assert_eq!(copied.rows, source_epoch.rows);
 }
 
 #[tokio::test]
@@ -1082,18 +1132,20 @@ async fn datetime64_nanosecond_boundaries_pin_server_clamp_and_local_refusal() {
     assert_eq!(
         endpoints.rows,
         vec![vec![
-            Value::DateTime(
+            Value::TimestampTz(
                 chrono::NaiveDate::from_ymd_opt(1900, 1, 1)
                     .unwrap()
                     .and_hms_opt(0, 0, 0)
-                    .unwrap(),
+                    .unwrap()
+                    .and_utc(),
             ),
             Value::Int(-2_208_988_800_000_000_000),
-            Value::DateTime(
+            Value::TimestampTz(
                 chrono::NaiveDate::from_ymd_opt(2262, 4, 11)
                     .unwrap()
                     .and_hms_nano_opt(23, 47, 16, 854_775_807)
-                    .unwrap(),
+                    .unwrap()
+                    .and_utc(),
             ),
             Value::Int(i64::MAX),
         ]],
@@ -1118,11 +1170,12 @@ async fn datetime64_nanosecond_boundaries_pin_server_clamp_and_local_refusal() {
     assert_eq!(
         clamped.rows,
         vec![vec![
-            Value::DateTime(
+            Value::TimestampTz(
                 chrono::NaiveDate::from_ymd_opt(1900, 1, 1)
                     .unwrap()
                     .and_hms_nano_opt(23, 59, 59, 999_999_999)
-                    .unwrap(),
+                    .unwrap()
+                    .and_utc(),
             ),
             Value::Int(-2_208_902_400_000_000_001),
         ]],

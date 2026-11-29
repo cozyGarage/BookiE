@@ -93,6 +93,7 @@ impl GridView {
         let labels = ReviewLabels {
             title: format!("Import {{n}} row(s) into {}?", self.catalog.grid_table.name),
             done: "Imported {n} row(s)".into(),
+            cancelled: "Canceled the import; no rows were imported",
             review: "Review the import, then import or cancel".into(),
             confirm: "Import",
             destructive: false,

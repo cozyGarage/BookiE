@@ -167,6 +167,7 @@ impl GridView {
             } else {
                 format!("Added columns to {name}")
             },
+            cancelled: "Canceled the change; no database changes were made",
             review: "Review the generated SQL before applying it".into(),
             confirm: "Apply",
             destructive: false,
