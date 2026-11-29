@@ -8,7 +8,7 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
 - **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie-app`, `bookie-agentd`, `bookie-askpass`, `bookie-audit` and, in the separate `apps/gpui` workspace, `bookie-gpui`.
-- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Meson layout for the Latest line: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie-gpui`.
+- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Latest-line layout: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie-gpui`.
 - **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
 - **Secret Service schema**: `com.bookie.linux.Password`
@@ -28,7 +28,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Separate Cargo workspace and `Cargo.lock`; build through `scripts/gpui-cargo.sh`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
-| root | `Cargo.toml` workspace, toolchain and lint config, `meson.build`, this file, `AGENTS.md`, `README.md`. |
+| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line Meson entry: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
 Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
@@ -54,7 +54,7 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 | Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases may include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
 | Desktop (`bookie`) | `bookie` (`bookie-app`) | Binary from `apps/linux/`; published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
-| Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Meson does not install it |
+| Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Latest packaging does not install it ([packaging archive](docs/archive/gtk/platforms-packaging.md)) |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
 | Development profile | Any binary built with `BOOKIE_PROFILE=development` | Uses `bookie-devel` XDG paths and a separate keyring schema. GPUI's settings and window files under `$XDG_CONFIG_HOME/bookie-gpui/` ignore the profile |
 | Validation | Scripts under `scripts/` | Local checks and required CI checks ([playbook](docs/validation-playbook.md#ci-tiers)) |

@@ -16,7 +16,9 @@ Scoped filter presets and import mappings, preference data, quick-switcher ranki
 
 GTK and GPUI share `bookie-app-services::mcp_service` for local server lifecycle and token persistence. Each frontend supplies its active `DatabaseService`; MCP still receives only `PolicyGuard` handles, and token scopes and connection allowlists remain in `bookie-mcp`.
 
-`bookie-app-services::driver_error_presentation` classifies `DriverError` values into a typed, GTK-free model, including TLS guidance and transaction outcome details. The GTK adapter keeps `crate::tr!` localization and renders that model into user-facing text; error classification does not depend on GTK or localization.
+### Error text mapper
+
+`bookie-app-services::driver_error_presentation` classifies `DriverError` values into a typed, UI-free model, including TLS guidance and transaction outcome details. The Latest-package adapter keeps `crate::tr!` localization and renders that model into user-facing text (`apps/linux/app/src/services/error_text.rs`); error classification does not depend on GTK or localization. Live error-handling rules for GPUI stay on [error-handling](../../error-handling.md#ui-display).
 
 ## When to use which component flavour
 
