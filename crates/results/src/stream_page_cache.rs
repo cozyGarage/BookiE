@@ -1,0 +1,155 @@
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use crate::resident_pages::ResidentPageStore;
+use crate::stream_page_validation::PageAppendError;
+use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
+
+pub struct StreamPageCache {
+    pages: VecDeque<(u64, Arc<QueryResult>, usize, crate::stream_page_budget::StreamPageLease)>,
+    retained_bytes: usize,
+    columns: Option<Vec<ColumnInfo>>,
+    index: crate::stream_page_validation::StreamPageIndex,
+    retained_rows: usize,
+    resident_pages: ResidentPageStore,
+    unspooled_page: Option<u64>,
+    page_budget: crate::stream_page_budget::StreamPageBudget,
+}
+
+impl Default for StreamPageCache {
+    fn default() -> Self {
+        Self::with_budget(crate::stream_page_budget::StreamPageBudget::default())
+    }
+}
+
+impl StreamPageCache {
+    pub fn with_budget(page_budget: crate::stream_page_budget::StreamPageBudget) -> Self {
+        Self {
+            pages: VecDeque::new(),
+            retained_bytes: 0,
+            columns: None,
+            index: Default::default(),
+            retained_rows: 0,
+            resident_pages: ResidentPageStore::with_budget(page_budget.clone()),
+            unspooled_page: None,
+            page_budget,
+        }
+    }
+
+    pub fn append(&mut self, index: u64, result: Arc<QueryResult>) -> Result<(), PageAppendError> {
+        self.append_with_storage_status(index, result, true)
+    }
+
+    pub fn append_with_storage_status(
+        &mut self,
+        index: u64,
+        result: Arc<QueryResult>,
+        spooled: bool,
+    ) -> Result<(), PageAppendError> {
+        let lease = self.page_budget.retain(&result);
+        self.append_with_optional_lease(index, result, spooled, lease)
+    }
+
+    pub fn append_with_lease(
+        &mut self,
+        index: u64,
+        result: Arc<QueryResult>,
+        spooled: bool,
+        lease: crate::stream_page_budget::StreamPageLease,
+    ) -> Result<(), PageAppendError> {
+        self.append_with_optional_lease(index, result, spooled, Some(lease))
+    }
+
+    fn append_with_optional_lease(
+        &mut self,
+        index: u64,
+        result: Arc<QueryResult>,
+        spooled: bool,
+        lease: Option<crate::stream_page_budget::StreamPageLease>,
+    ) -> Result<(), PageAppendError> {
+        if lease.is_none() && !spooled {
+            crate::stream_page_validation::validate_page(
+                index,
+                self.index.next_page(),
+                self.columns.as_deref(),
+                &result,
+            )?;
+            return Err(PageAppendError::RetentionLimit);
+        }
+        let empty = self.index.accept(index, self.columns.as_deref(), &result)?;
+        if self.columns.is_none() {
+            self.columns = Some(result.columns.clone());
+        }
+        if empty {
+            return Ok(());
+        }
+        let bytes = result.estimated_row_bytes();
+        let Some(lease) = lease else {
+            return Ok(());
+        };
+        self.retained_rows = self.retained_rows.saturating_add(result.rows.len());
+        self.retained_bytes = self.retained_bytes.saturating_add(bytes);
+        self.resident_pages.insert(index, result.clone(), lease.clone(), true);
+        self.pages.push_back((index, result, bytes, lease));
+        while self.pages.len() > 1 && self.retained_bytes > MAX_QUERY_RESULT_BYTES {
+            if let Some((retired_index, retired, bytes, _lease)) = self.pages.pop_front() {
+                self.resident_pages.remove(retired_index);
+                self.retained_bytes = self.retained_bytes.saturating_sub(bytes);
+                self.retained_rows = self.retained_rows.saturating_sub(retired.rows.len());
+            }
+        }
+        if !spooled {
+            self.unspooled_page = Some(index);
+        }
+        Ok(())
+    }
+
+    pub fn pages(&self) -> &VecDeque<(u64, Arc<QueryResult>, usize, crate::stream_page_budget::StreamPageLease)> {
+        &self.pages
+    }
+
+    pub fn first_page(&self) -> u64 {
+        self.pages
+            .front()
+            .map_or(self.index.next_page(), |(index, _, _, _)| *index)
+    }
+
+    pub fn total_rows(&self) -> usize {
+        self.index.total_rows()
+    }
+
+    pub fn columns(&self) -> Option<&[ColumnInfo]> {
+        self.columns.as_deref()
+    }
+
+    pub fn retained_bytes(&self) -> usize {
+        self.retained_bytes
+    }
+    pub fn retained_rows(&self) -> usize {
+        self.retained_rows
+    }
+    pub fn index(&self) -> &crate::stream_page_validation::StreamPageIndex {
+        &self.index
+    }
+    pub fn resident_pages(&self) -> &ResidentPageStore {
+        &self.resident_pages
+    }
+    pub fn release_spooled_pages(&mut self) {
+        let keep_index = self.unspooled_page;
+        let mut retained = VecDeque::new();
+        let mut retained_bytes = 0;
+        let mut retained_rows = 0;
+        while let Some((index, page, bytes, lease)) = self.pages.pop_front() {
+            if Some(index) == keep_index {
+                retained_bytes = bytes;
+                retained_rows = page.rows.len();
+                retained.push_back((index, page, bytes, lease));
+            } else {
+                self.resident_pages.remove(index);
+            }
+        }
+        self.pages = retained;
+        self.retained_bytes = retained_bytes;
+        self.retained_rows = retained_rows;
+    }
+}

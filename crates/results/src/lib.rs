@@ -10,6 +10,7 @@ pub mod result_scan;
 mod result_test_support;
 pub mod sidebar_tree;
 pub mod stream_page_budget;
+pub mod stream_page_cache;
 pub mod stream_page_index;
 pub mod stream_page_validation;
 pub mod stream_page_window;

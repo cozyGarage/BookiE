@@ -292,7 +292,7 @@ fn large_json_pages_obey_the_byte_budget_and_release_evicted_payloads() {
         cache.append(index, result).unwrap();
     }
 
-    assert!(cache.retained_bytes <= bookie_core::MAX_QUERY_RESULT_BYTES);
+    assert!(cache.retained_bytes() <= bookie_core::MAX_QUERY_RESULT_BYTES);
     assert_eq!(cache.pages().len(), 2);
     assert!(refs[0].upgrade().is_none());
     assert!(refs[1..].iter().all(|page| page.upgrade().is_some()));
@@ -437,3 +437,4 @@ fn completed_stream_export_keeps_spool_after_result_and_pin_are_dropped() {
     drop(export);
     assert_eq!(manager.reserved_bytes(), 0);
 }
+use std::collections::VecDeque;
