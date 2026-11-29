@@ -1,6 +1,6 @@
 # 0054: One visual language for both apps
 
-- **Status**: Accepted (2026-11-18)
+- **Status**: Superseded by 0063; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-18
 - **Supersedes**: part of 0042 (point 3, that the GTK application keeps libadwaita's look)
 
@@ -10,10 +10,10 @@
 
 ## Decision
 
-1. Both apps follow [UI design](../ui-design.md): dbx's neutral tokens and radii, TablePro's icon-first, low-text language.
+1. Both apps follow [UI design](../../ui-design.md): dbx's neutral tokens and radii, TablePro's icon-first, low-text language.
 2. GTK keeps libadwaita as its widget toolkit and restyles it with the tokens; it does not draw widgets by hand.
 3. The building rules in the guide apply to new and changed UI code: extract a shared part at the third copy, spacing from the scale, state passed in.
-4. A shared part replaces its copies in one pull request ([AGENTS.md](../../AGENTS.md), reuse before building).
+4. A shared part replaces its copies in one pull request ([AGENTS.md](../../../AGENTS.md), reuse before building).
 
 ## Alternatives considered
 

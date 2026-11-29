@@ -21,11 +21,11 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - XDG paths, query history, audit journal, preferences and bundle crypto ([storage guide](../../docs/storage.md)).
 - GPUI appearance/font files under `$XDG_CONFIG_HOME/bookie-gpui/` (not a credential store).
-- A future OS `CredentialStore` that adds macOS Keychain (planned for the 0.3.0 cross-platform seam; not present in current code). ADR 0004 remains the accepted Linux Secret Service decision until that consolidation ADR is written.
+- The OS `CredentialStore` target in [ADR 0062](../../docs/decisions/0062-cross-platform-credential-store.md) (macOS Keychain backend and unified path helpers). Current code still opens Linux Secret Service through `oo7` only; the trait and macOS backend are not in tree yet. [ADR 0004](../../docs/decisions/archive/0004-libsecret-secret-storage.md) is historical.
 
 ## Platform reality
 
-Current `bookie-storage` opens the desktop keyring through `oo7` (`Keyring::new` and, when needed, `oo7::dbus::Service::new` against the default collection). That API is the Linux Secret Service D-Bus path. Schema strings remain `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password` for both development profiles of every frontend. There is no macOS Keychain backend in tree yet; GPUI macOS CI uses in-memory `isolated-test-state` rather than a real keyring. Product packaging and path seams for macOS are tracked under Phase 1 of the 0.3.0 plan and the planned Cross-platform credential store ADR stub in [decisions/README.md](../../docs/decisions/README.md).
+Current `bookie-storage` opens the desktop keyring through `oo7` (`Keyring::new` and, when needed, `oo7::dbus::Service::new` against the default collection). That API is the Linux Secret Service D-Bus path. Schema strings remain `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password` for both development profiles of every frontend. There is no macOS Keychain backend in tree yet; GPUI macOS CI uses in-memory `isolated-test-state` rather than a real keyring. Product packaging and path seams for macOS follow [ADR 0062](../../docs/decisions/0062-cross-platform-credential-store.md) and the supported-platform gate in [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) / [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md).
 
 ## Core concepts
 

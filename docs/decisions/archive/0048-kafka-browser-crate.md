@@ -1,6 +1,6 @@
 # 0048: Kafka topics are browsed through a UI-free crate on a pure-Rust client
 
-- **Status**: Accepted (2026-11-10)
+- **Status**: Superseded by 0064; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-10
 
 ## Context
