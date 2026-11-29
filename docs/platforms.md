@@ -110,7 +110,7 @@ The preview release job launches the extracted archive under Xvfb, opens a dispo
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
-Artifact naming for the Arch package and AppImage, the historical 0.2.4 Debian and Flatpak assets, and installation notes are in the this page.
+Artifact naming for the Arch package and AppImage, the historical 0.2.4 Debian and Flatpak assets, and installation notes are listed above.
 
 ### After publishing
 
