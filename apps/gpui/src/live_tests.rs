@@ -48,6 +48,23 @@ fn a_write_session_is_refused_when_the_saved_connection_changed_since_the_table_
 use super::*;
 
 #[test]
+fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut budget = bookie_core::QueryResultBudget::default();
+    let sql = "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<100001) SELECT x FROM n";
+    let tables = session.run_editor_batch(None, sql, &[], &control, &mut budget).unwrap();
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].total(), ROW_CAP);
+    assert!(tables[0].is_partial());
+    assert_eq!(tables[0].row_ref(0).unwrap()[0], bookie_core::Value::Int(1));
+    assert_eq!(
+        tables[0].row_ref(ROW_CAP - 1).unwrap()[0],
+        bookie_core::Value::Int(100_000)
+    );
+}
+
+#[test]
 fn buffered_results_find_and_filter_across_page_boundaries() {
     use crate::model::{Op, Predicate};
     let count = PAGE_ROWS as usize * 2 + 1;

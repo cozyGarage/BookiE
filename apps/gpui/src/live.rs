@@ -406,7 +406,7 @@ impl LiveSession {
                     bridge_query_detailed(
                         &self.sessions,
                         self.session_id,
-                        (sql, params),
+                        (sql, params, query_batch_row_limit(&self.driver_id)),
                         control,
                         epoch,
                         &AtomicU64::new(0),
@@ -1573,7 +1573,16 @@ async fn query_pages(
     current_epoch: &AtomicU64,
 ) -> Result<(QueryResult, bookie_core::ServerMessages), QueryFailure> {
     let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
-    let mut batch = bridge_query_detailed(sessions, session_id, (sql, params), &control, epoch, current_epoch).await?;
+    let limit = usize::try_from(max_rows).unwrap_or(usize::MAX);
+    let mut batch = bridge_query_detailed(
+        sessions,
+        session_id,
+        (sql, params, limit),
+        &control,
+        epoch,
+        current_epoch,
+    )
+    .await?;
     let messages = std::mem::take(&mut batch.messages);
     Ok((bounded_result(batch.into_first(), max_rows, cancellation)?, messages))
 }
@@ -1630,16 +1639,23 @@ async fn bridge_query(
     epoch: Epoch,
     current_epoch: &AtomicU64,
 ) -> Result<QueryResult, String> {
-    bridge_query_detailed(sessions, session_id, (sql, params), control, epoch, current_epoch)
-        .await
-        .map(|batch| batch.into_first())
-        .map_err(|error| error.message)
+    bridge_query_detailed(
+        sessions,
+        session_id,
+        (sql, params, ROW_CAP as usize),
+        control,
+        epoch,
+        current_epoch,
+    )
+    .await
+    .map(|batch| batch.into_first())
+    .map_err(|error| error.message)
 }
 
 async fn bridge_query_detailed(
     sessions: &ReadSessionStore,
     session_id: SessionId,
-    (sql, params): (&str, &[bookie_core::Value]),
+    (sql, params, max_rows): (&str, &[bookie_core::Value], usize),
     control: &OperationControl,
     epoch: Epoch,
     current_epoch: &AtomicU64,
@@ -1651,7 +1667,7 @@ async fn bridge_query_detailed(
             session_id,
             sql: sql.to_owned(),
             params: params.to_vec(),
-            max_rows: ROW_CAP as usize,
+            max_rows,
         },
         control,
         epoch,
@@ -1767,6 +1783,13 @@ fn bound_query_result(result: &mut QueryResult, cap: usize, budget: &mut QueryRe
         truncated = true;
     }
     truncated
+}
+
+fn query_batch_row_limit(driver_id: &str) -> usize {
+    match driver_id {
+        "postgres" | "sqlite" => ROW_CAP as usize,
+        _ => bookie_core::MAX_QUERY_ROWS,
+    }
 }
 
 fn cap_page_rows(page: &mut QueryResult, cap: u64) -> bool {
