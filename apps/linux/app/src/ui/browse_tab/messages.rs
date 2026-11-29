@@ -141,7 +141,7 @@ pub enum BrowseTabInput {
     PasteText(paste::PasteTextInput),
     SelectAllRows,
     ColumnSelectionChanged,
-    CopySelectionAs(bookie_app_services::column_selection::SelectionCopyFormat),
+    CopySelectionAs(crate::services::column_selection::SelectionCopyFormat),
     GridSetCells(crate::ui::grid::SetCellsRequest),
     SetCellsConfirmed {
         request: crate::ui::grid::SetCellsRequest,

@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use bookie_app_services::editor_panel::{EditorPanel, PanelMode};
+use crate::services::editor_panel::{EditorPanel, PanelMode};
 use relm4::adw::prelude::*;
 use relm4::{ComponentSender, adw, gtk};
 

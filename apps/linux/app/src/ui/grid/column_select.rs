@@ -2,7 +2,7 @@ use crate::ui::spacing;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bookie_app_services::column_selection::{ColumnSelection, SelectionCopyFormat, copy_selection, pick_columns};
+use crate::services::column_selection::{ColumnSelection, SelectionCopyFormat, copy_selection, pick_columns};
 use bookie_core::{ColumnInfo, Value};
 use gtk4::{self as gtk, gio, prelude::*};
 

@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use bookie_app_services::busy_jobs;
+use crate::services::busy_jobs;
 use relm4::adw;
 use relm4::adw::prelude::*;
 use relm4::gtk::glib;

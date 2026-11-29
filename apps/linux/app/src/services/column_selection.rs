@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bookie_core::{ColumnInfo, Value};
 
-use crate::result_copy::{Copied, CopyContext, CopyFormat, render, tsv};
+use bookie_app_services::result_copy::{Copied, CopyContext, CopyFormat, render, tsv};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ColumnSelection {
@@ -24,7 +24,8 @@ impl ColumnSelection {
         self.anchor = Some(column);
     }
 
-    pub fn extend_to(&mut self, column: usize) {
+    #[cfg(test)]
+    fn extend_to(&mut self, column: usize) {
         let anchor = self.anchor.unwrap_or(column);
         self.columns = (anchor.min(column)..=anchor.max(column)).collect();
         self.anchor = Some(anchor);

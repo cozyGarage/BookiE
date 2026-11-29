@@ -3,12 +3,13 @@ use std::rc::{Rc, Weak};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use bookie_app_services::window_state;
-pub use bookie_app_services::window_state::WindowState;
 use gtk4::gio;
 use gtk4::gio::prelude::*;
 
 use super::config_io::{atomic_write_json, backup_file_if_exists, xdg_config_path};
+
+mod model;
+pub use model::WindowState;
 
 static FILE_LOCK: Mutex<()> = Mutex::new(());
 static SESSION_RESTORE_ATTEMPTED: AtomicBool = AtomicBool::new(false);
@@ -53,7 +54,7 @@ fn reconcile(parsed: Option<WindowState>, settings: Option<SettingsGeometry>) ->
         }
         Some(_) => GeometrySync::Nothing,
     };
-    (window_state::sane(state), sync)
+    (model::sane(state), sync)
 }
 
 fn load_locked() -> WindowState {
@@ -188,13 +189,10 @@ mod tests {
     #[test]
     fn restore_skips_an_unknown_or_absent_connection() {
         let id = Uuid::new_v4();
-        assert_eq!(window_state::connection_id_to_restore(None, &[id]), None);
-        assert_eq!(window_state::connection_id_to_restore(Some(id), &[]), None);
-        assert_eq!(
-            window_state::connection_id_to_restore(Some(Uuid::new_v4()), &[id]),
-            None
-        );
-        assert_eq!(window_state::connection_id_to_restore(Some(id), &[id]), Some(id));
+        assert_eq!(model::connection_id_to_restore(None, &[id]), None);
+        assert_eq!(model::connection_id_to_restore(Some(id), &[]), None);
+        assert_eq!(model::connection_id_to_restore(Some(Uuid::new_v4()), &[id]), None);
+        assert_eq!(model::connection_id_to_restore(Some(id), &[id]), Some(id));
     }
     fn state(width: i32, height: i32, maximized: bool) -> WindowState {
         WindowState {
