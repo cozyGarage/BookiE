@@ -1,6 +1,6 @@
 # Contributing to BookiE
 
-BookiE is a Linux-first native database client. GTK is the shipped Linux application; the parallel GPUI frontend follows [ADR 0052](docs/decisions/0052-gpui-is-the-cross-platform-frontend.md). Current development happens on the `main` branch. Pull requests target `main` in [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE).
+BookiE is a Linux-first native database client. GPUI is the primary frontend for new work; the GTK app is historical and remains the supported Linux release until GPUI passes its release gate ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Current development happens on the `main` branch. Pull requests target `main` in [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE).
 
 ## Start here
 

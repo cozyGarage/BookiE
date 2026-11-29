@@ -18,7 +18,7 @@ on:
       - "scripts/build-deb.sh"
       - "apps/gpui/Cargo.toml"
       - "apps/gpui/Cargo.lock"
-      - "docs/decisions/0052-gpui-is-the-cross-platform-frontend.md"
+      - "docs/decisions/0058-gpui-primary-gtk-historical.md"
       - "docs/platforms.md"
       - "scripts/tests/test_release_publication.py"
       - "scripts/smoke-gpui-preview.py"
