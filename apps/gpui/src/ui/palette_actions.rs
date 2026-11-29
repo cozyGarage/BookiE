@@ -619,7 +619,7 @@ impl GridView {
                 self.search.filter_visible = true;
                 window.focus(&self.search.filter.read(cx).focus_handle(cx), cx);
             }
-            "clear-filter" => self.clear_filter(),
+            "clear-filter" => self.clear_filter(cx),
             "compare" => self.compare(false, cx),
             "detail" => self.toggle_detail(),
             "wrap-text" => self.wrap_text = !self.wrap_text,

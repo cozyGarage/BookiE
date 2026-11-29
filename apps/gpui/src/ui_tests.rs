@@ -611,6 +611,27 @@ fn applying_a_filter_does_not_discard_a_pending_load(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn clearing_a_filter_clears_its_expression_and_restores_all_rows(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.search
+            .filter
+            .update(cx, |input, cx| input.set_content("label contains 7", cx));
+        view.apply_filter(cx);
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |view, cx| view.clear_filter(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, cx| {
+        assert!(view.search.filter.read(cx).content().is_empty());
+        assert!(matches!(view.mode, crate::Mode::All));
+        assert!(view.status.is_empty());
+    });
+}
+
+#[gpui::test]
 fn switching_grid_owner_does_not_cancel_a_pending_table_load(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let (applied, mark) = flag();
