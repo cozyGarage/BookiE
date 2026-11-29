@@ -10,16 +10,17 @@ BookiE is a Linux-first native database client. GPUI is the primary frontend for
 
 ## Development setup
 
-Install the native libraries and Rust toolchain listed in the [README](README.md) and [platform guide](docs/platforms.md). Replace `OWNER` with your GitHub account, then clone your fork and check the environment:
+Install the Rust toolchain and native libraries listed in the [README](README.md) and [platform guide](docs/platforms.md). Replace `OWNER` with your GitHub account, then clone your fork and check the environment:
 
 ```bash
 git clone https://github.com/OWNER/BookiE.git
 cd BookiE
 git checkout main
 rustc --version
-pkg-config --modversion gtk4 libadwaita-1 gtksourceview-5
-cargo run -p bookie-app
+scripts/gpui-cargo.sh check --locked
 ```
+
+Building or packaging the published Latest (`bookie-app`) line still needs the toolkit floor in [platforms](docs/platforms.md) (`pkg-config --modversion gtk4 libadwaita-1 gtksourceview-5`).
 
 ## Validation
 

@@ -1,6 +1,6 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. GPUI is the primary frontend for new work and the 0.3.0 path, with Linux and macOS as its first targets ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Live docs stay GPUI-targeted ([ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)). Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12); building that package line from source needs GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)).
+BookiE is a native desktop application. Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Building that package line from source needs GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)).
 
 ## Published artifacts
 
@@ -69,7 +69,7 @@ GPUI accessibility is part of the [ADR 0058](decisions/0058-gpui-primary-gtk-his
 
 The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
 
-New UI work targets the GPUI app in `apps/gpui` ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). GPUI becomes a supported release only after it passes the ADR 0058 gate.
+GPUI becomes a supported release only after it passes the ADR 0058 gate.
 
 The session temporary-table engine matrix ([#3604](https://github.com/cozyGarage/BookiE/issues/3604)) and database snapshots ([#547](https://github.com/cozyGarage/BookiE/issues/547)) remain backlog feature work. A file copy alone does not satisfy the snapshot design.
 

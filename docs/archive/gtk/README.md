@@ -6,10 +6,11 @@ GTK-specific pages live here only ([ADR 0060](../../decisions/0060-erase-gtk-fro
 |---|---|
 | [state-management.md](state-management.md) | Relm4 patterns in `apps/linux/app` |
 | [async-ownership.md](async-ownership.md) | Relm4/GLib async diagrams and result-spool rules |
-| [testing-gtk.md](testing-gtk.md) | Installed GTK safety suite and widget scenarios |
+| [testing-gtk.md](testing-gtk.md) | Installed safety suite, profiles, CSS triage and grid abort diagnosis |
 | [ui-review-checklist.md](ui-review-checklist.md) | GTK-only UI review anti-patterns (no GPUI value) |
 | [manual-verification-0.2-features.md](manual-verification-0.2-features.md) | Index of installed GTK manual checks |
 | [manual-verification-connections.md](manual-verification-connections.md) | Connections and SSH checks |
 | [manual-verification-editor.md](manual-verification-editor.md) | SQL editor and session checks |
 | [manual-verification-grid.md](manual-verification-grid.md) | Grid, filter and transfer checks |
 | [manual-verification-app.md](manual-verification-app.md) | Catalog, sidebar and shell checks |
+| [gpui-feature-gaps.md](gpui-feature-gaps.md) | Contributor inventory of GPUI gaps vs the linux-v0.2.12 tree |

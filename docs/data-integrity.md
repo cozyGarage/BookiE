@@ -52,7 +52,7 @@ Each case runs through every read route:
 
 ### Copy, export, import and write routes
 
-`routes::run_routes` moves the same corpus through app-services and core the way the GPUI and GTK consumers do, without their widgets. Every route ends at the server: a re-read artefact is compared with the server rendering by the case rule, and a write is compared row by row with what the server stored for the original value.
+`routes::run_routes` moves the same corpus through app-services and core the way GUI consumers do, without their widgets. Every route ends at the server: a re-read artefact is compared with the server rendering by the case rule, and a write is compared row by row with what the server stored for the original value.
 
 | Route | Path | Compared with |
 | --- | --- | --- |
@@ -282,7 +282,7 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 | Export to CSV or XLSX, import into an empty table | covered | covered | covered except #4220 | covered | covered except #4226, #4227, #4237 | not applicable |
 | Grid edit, paste, set cells, insert row | covered | covered | covered; NULL cells store text by rule | covered | not yet (MergeTree rows have no unique key) | not yet |
 | No-op edit, table unchanged | covered | covered | covered | covered | not yet | not yet |
-| GPUI and GTK display formatting | not covered by this suite | not covered | not covered | not covered | not covered | not covered |
+| GUI display formatting | not covered by this suite | not covered | not covered | not covered | not covered | not covered |
 
 Defects found while building the corpus that do not affect a route above:
 

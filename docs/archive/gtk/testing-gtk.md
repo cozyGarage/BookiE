@@ -109,3 +109,40 @@ Use `bash scripts/profile-export-dialog.sh` to measure how long the loaded-resul
 ## GTK test design
 
 Prefer deterministic assertions about visible state, accessibility actions and stored data over wall-clock timing. Keep each scenario isolated from other test profiles and fixture databases.
+
+
+## Keyboard paths on the SQL editor
+
+Every clickable control on the SQL editor screen must have a registered keyboard path in `apps/linux/app/tests/keyboard_paths.py`: a shortcut, a menu entry, a tab stop, or a `gap:` entry naming what is missing. The scenario `sql_editor_clickables_all_have_a_keyboard_path` fails when a new button appears without an entry. Add an entry rather than widening a pattern.
+
+## UI-thread stall monitor
+
+To find UI-thread stalls while profiling or testing by hand, set `BOOKIE_UI_STALL_MS=50` (any positive number of milliseconds). The app then logs a `UI thread stalled` warning with the stall length whenever the GTK main loop is late by at least that long. It is off by default and logs no content. It reports that a stall happened, not its cause; pair it with a profiler.
+
+## Multi-table CSV export scenario
+
+The opt-in `postgres_multi_table_export_writes_each_selected_table` scenario exercises selection, folder chooser, row limit, completion message and CSV output against PostgreSQL. Use a disposable `bookie_test` database containing exactly two public tables, `export_alpha` and `export_beta`, each with a single `value text` column. Insert two `alpha` rows into the first and two `beta` rows into the second; row order is unspecified. Supply its port and password through `BOOKIE_GTK_POSTGRES_PORT` and `BOOKIE_GTK_POSTGRES_PASSWORD`, then run with `BOOKIE_GTK_MULTI_TABLE_FIXTURE=1` and `BOOKIE_GTK_SCENARIO=postgres_multi_table_export_writes_each_selected_table`. The test exports into its isolated temporary home; do not point this fixture at a real database.
+
+## Grid abort diagnosis
+
+On a disposable Debian testing desktop with GDB installed, point `BOOKIE_GTK_BINARY` at the installed candidate. Run the affected scenarios with retries disabled:
+
+```bash
+BOOKIE_GTK_NATIVE_BACKTRACE=1 BOOKIE_GTK_SCENARIO_RETRIES=0 BOOKIE_GTK_SCENARIO=active_cell_edit_escape_cancels_uncommitted_text,paste_past_the_loaded_rows_changes_nothing BOOKIE_GTK_BINARY=/usr/bin/bookie bash scripts/test-gtk-safety.sh
+```
+
+For the CI-built Debian fixture, use the same environment variables with `DISTRO_FLOOR_PACKAGE` set to the source-pinned package and run `bash scripts/test-distro-floor.sh debian:testing`. That disposable container installs GDB only in diagnostic mode.
+
+Repeat under the same package and record its source SHA and checksum. If the inferior stops on a signal, the captured application log includes native thread stacks. Attach the sanitized stack and failing scenario to issue #4271. A clean soak does not establish the cause of the intermittent failure.
+
+## SonarCloud GTK CSS node selectors
+
+SonarCloud reports eight “Unknown type selector” findings on `apps/linux/data/resources/style.css:25-26` for `columnview`, `listview`, `row` and `cell`.
+
+These are GTK CSS node names in the focus-ring selector. GTK documents `columnview`, `listview` and `row` as nodes in the `GtkColumnView` / `GtkListView` tree. GTK's `GtkColumnViewCellWidget` source sets its CSS node name to `cell`. The stylesheet targets those nodes to draw the grid-cell focus ring; converting them to classes would stop matching the widget tree.
+
+Disposition: confirmed framework-specific false positives from the web CSS analyzer. Keep the selectors unchanged. The SonarCloud findings still need their status updated in the project dashboard; no source suppression was added.
+
+- [GTK ColumnView CSS nodes](https://docs.gtk.org/gtk4/class.ColumnView.html)
+- [GTK ListView CSS nodes](https://docs.gtk.org/gtk4/class.ListView.html)
+- [GTK ColumnView cell CSS name in GTK source](https://github.com/GNOME/gtk/blob/main/gtk/gtkcolumnviewcellwidget.c#L282-L299)

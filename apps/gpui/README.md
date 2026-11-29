@@ -41,7 +41,7 @@ The look follows DBX (Apache-2.0, [LICENSE](https://github.com/t8y2/dbx/blob/mai
 
 The window also follows DBX's layout (`src/ui/chrome.rs`, state in `src/shell.rs`), with synthetic data by default: a top toolbar (Home, an expand-sidebar button while the sidebar is hidden, the connection's environment chip, New connection, New query and the connection Import / Export menu on the left; More, the command palette, the theme switch and window controls on the right), a resizable sidebar (340 px by default, `src/sidebar/sidebar_state.rs`) with a search box and a connection → database → table tree (click to expand; typing in the search filters the tables and expands the tree), a horizontally scrolling tab bar with a permanent Home tab and closable table tabs, a Home dashboard (statistics, Quick Start, Shortcuts, Query History), a row-number gutter and a status bar. The selected tab is brought into view. Only `synthetic_rows` has data; the other tables open a tab that says so. Ctrl+B hides the sidebar and the command palette can open Home or the table. Right-click a table in the sidebar for Open data, Structure, Show CREATE statement, SELECT in the query editor, Copy name and Export table. Empty table and Drop table come last and still ask for the exact name and show the review; they are hidden on read-only connections. Light is the default. `BOOKIE_PROTOTYPE_THEME=dark` starts dark, and the toolbar button and the command palette switch between light and dark. The tokens live in `src/theme.rs`. Not copied from DBX: the Geist font (the window uses the system UI font) and its canvas-drawn cells.
 
-Icons are Lucide, the set DBX uses (ISC licence, `assets/icons/LICENSE`): 45 SVGs embedded in the binary through GPUI's asset source (`src/ui/assets.rs`) and drawn in the theme's muted colour. Our GTK application's symbolic icons are the other option; they are not wired here.
+Icons are Lucide, the set DBX uses (ISC licence, `assets/icons/LICENSE`): 45 SVGs embedded in the binary through GPUI's asset source (`src/ui/assets.rs`) and drawn in the theme's muted colour.
 
 The UI font defaults to the first installed of Inter, SF Pro Text, Segoe UI, Adwaita Sans, Roboto, Noto Sans and Fira Sans (`UI_FONTS` in `src/main.rs`), and otherwise to the system font. `BOOKIE_PROTOTYPE_FONT="Some Family"` is tried first at start. The palette's **Choose font…** lists every installed family (type to filter) and applies it at once. The Fonts settings page sets the UI and editor font family and size. Font and theme choices are saved in `$XDG_CONFIG_HOME/bookie-gpui/settings.json`, and window geometry in `window.json` beside it; these files ignore `BOOKIE_PROFILE`.
 
@@ -112,7 +112,7 @@ Forgejo runs the model and simulated interaction tests without a display. Native
 
 The window needs a Wayland or X11 session with a Vulkan driver that can present.
 
-The GitHub macOS check builds this standalone GPUI workspace on a macOS 15 arm64 runner with Rust 1.98 and Xcode command line tools. GPUI uses Metal on macOS. The check compiles the application and runs headless tests; it does not verify native rendering, accessibility, clipboard behavior, packaging or macOS support. The Arch package remains a separate GTK build of `bookie-app`.
+The GitHub macOS check builds this standalone GPUI workspace on a macOS 15 arm64 runner with Rust 1.98 and Xcode command line tools. GPUI uses Metal on macOS. The check compiles the application and runs headless tests; it does not verify native rendering, accessibility, clipboard behavior, packaging or macOS support. The Arch package remains a separate build of `bookie-app` for the published Latest line.
 
 ## Scroll and memory measurement
 
@@ -131,7 +131,7 @@ The application prints `PROTOTYPE_FIRST_FRAME`, `PROTOTYPE_SCROLL_DONE steps=…
 
 ## Limits
 
-Features that the GTK app or the shared services have but GPUI does not yet expose are listed in [known limitations](../../docs/known-limitations.md#available-in-the-gtk-app-or-the-shared-services-but-not-yet-in-gpui).
+Features that the linux-v0.2.12 tree or shared services have but GPUI does not yet expose are listed in [archive/gtk/gpui-feature-gaps.md](../../docs/archive/gtk/gpui-feature-gaps.md).
 
 - The default source is synthetic. A saved connection can also be opened from the Home page. An empty catalog opens a query tab on the live connection. Set `BOOKIE_PROTOTYPE_TABLE` and either `BOOKIE_PROTOTYPE_FILE` for SQLite or DuckDB or `BOOKIE_PROTOTYPE_CONNECTION` for a saved connection to load a live table through `ReadSession`. A table opened with `BOOKIE_PROTOTYPE_FILE` is read-only; writes need a saved writable connection. Live data is capped at 100,000 rows and subject to the shared decoded-byte and cell budgets. The status marks results that may be incomplete. PostgreSQL table loads use a read-only repeatable-read cursor for the duration of each load. Other drivers use separate page reads, and the status warns that concurrent changes may skip or repeat rows.
 - Cells are `bookie_core::Value` throughout (`Cell` is a type alias), so driver values and synthetic values use the same type. Tests cover typed round trips and bounded JSON previews.

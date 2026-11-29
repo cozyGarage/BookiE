@@ -80,7 +80,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/ssh`: SSH tunnels through built-in `russh` or system OpenSSH.
 - `crates/transport`: connection assembly for the GUI and `agentd`: driver options, SSH chain, tunnel and the service endpoint used for certificate verification.
 - `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values) that depends only on `crates/core` ([ADR 0037](docs/decisions/0037-results-crate-split.md)); `crates/app-services` re-exports it.
-- `crates/app-services`: UI-free application logic shared by both frontends and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of `apps/linux/app/src/services` in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
+- `crates/app-services`: UI-free application logic shared by GPUI, the linux-v0.2.12 tree while it remains, and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of `apps/linux/app/src/services` in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
 - `crates/dump`: vendor-tool supervision and PostgreSQL dump and restore requests. Depends on `core` only.
 - `crates/checks`: TCP reachability checks and their result history. No workspace dependency.
 - `crates/pg-sessions`: the PostgreSQL session list query and its row type. Depends on `core` only.
@@ -90,7 +90,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/agentd`: headless MCP process and composition root without GTK.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
-- `apps/linux/app`: GTK composition root (in tree until cutover; see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
+- `apps/linux/app`: composition root for the published Latest package line (in tree until cutover; see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
 - `apps/gpui`: the primary GPUI application and composition root, in its own Cargo workspace. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
@@ -99,11 +99,9 @@ Dependencies point toward `core`. Domain and driver crates never import GTK or R
 ## UI and async rules
 
 - Before changing UI, read [docs/ui-design.md](docs/ui-design.md) (including its review checklist) and [DESIGN.md](DESIGN.md). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
-- GTK widgets belong to the glib main context. Database and blocking work never run on the GTK thread.
-- Relm4 messages drive state transitions; component-scoped commands own work whose lifetime belongs to a component. Async outcomes return to the update loop before touching widgets. Keep logic out of widget construction so it can be unit-tested.
-- Production GTK UI code does not wait synchronously with `std::thread::sleep` or `block_on`; `scripts/check-gtk-blocking.py` checks this boundary and excludes `#[cfg(test)]` code.
-- Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
+- Database and blocking work never run on the UI thread. Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
 - Late results never replace state from a newer connection, query or request: use a generation or request id.
+- Relm4/GLib ownership, blocking checks and async diagrams for `apps/linux/` live in the [GTK archive](docs/archive/gtk/async-ownership.md) and [state management](docs/archive/gtk/state-management.md); `scripts/check-gtk-blocking.py` still guards that tree.
 
 ## Security invariants
 
