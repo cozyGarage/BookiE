@@ -33,6 +33,18 @@ pub struct StreamedResult {
     pub(super) resident_pages: ResidentPageStore,
 }
 
+#[cfg(test)]
+pub(in crate::ui) fn resident_pages_from(
+    pages: impl IntoIterator<Item = (u64, Arc<QueryResult>)>,
+) -> ResidentPageStore {
+    let store = ResidentPageStore::default();
+    for (index, page) in pages {
+        let lease = store.retain(&page).expect("test page fits the result budget");
+        store.insert(index, page, lease, true);
+    }
+    store
+}
+
 pub(super) struct StreamPageCache {
     pages: VecDeque<(
         u64,

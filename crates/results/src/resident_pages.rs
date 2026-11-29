@@ -37,31 +37,6 @@ impl ResidentPageStore {
         Self::with_budget(self.1.clone())
     }
 
-    pub fn from_pages(pages: impl IntoIterator<Item = (u64, Arc<QueryResult>)>) -> Self {
-        let budget = crate::stream_page_budget::StreamPageBudget::default();
-        Self(
-            Arc::new(Mutex::new(
-                pages
-                    .into_iter()
-                    .filter_map(|(index, page)| {
-                        budget.retain(&page).map(|lease| {
-                            (
-                                index,
-                                ResidentPage {
-                                    result: page,
-                                    lease,
-                                    cached: true,
-                                    visible: 0,
-                                },
-                            )
-                        })
-                    })
-                    .collect(),
-            )),
-            budget,
-        )
-    }
-
     pub fn insert(
         &self,
         index: u64,

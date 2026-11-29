@@ -30,7 +30,7 @@ fn an_incomplete_stream_does_not_offer_full_result_export() {
         export: Some(request.clone()),
         generation: 0,
         spool: None,
-        resident_pages: super::super::super::stream_pages::ResidentPageStore::from_pages([(2, page.clone())]),
+        resident_pages: super::super::super::stream_pages::resident_pages_from([(2, page.clone())]),
     };
     let outcome = super::super::StatementOutcome {
         identity: StatementIdentity {
@@ -179,7 +179,7 @@ fn a_filtered_result_exports_only_its_own_saved_rows() {
     let StatementOutcomeKind::Streamed(mut derived) = outcome.kind.clone() else {
         panic!("a derived outcome is streamed");
     };
-    derived.resident_pages = super::super::super::stream_pages::ResidentPageStore::from_pages([(
+    derived.resident_pages = super::super::super::stream_pages::resident_pages_from([(
         0,
         std::sync::Arc::new(cursor_page(&[3], false).result),
     )]);

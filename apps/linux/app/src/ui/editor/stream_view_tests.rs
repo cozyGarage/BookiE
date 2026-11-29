@@ -68,7 +68,7 @@ fn streamed(indices: &[u64], pages: Vec<Arc<QueryResult>>, total_rows: usize) ->
         .collect();
     let columns = pages.first().map_or_else(Vec::new, |page| page.columns.clone());
     let retained_rows = pages.iter().map(|page| page.rows.len()).sum();
-    let resident_pages = ResidentPageStore::from_pages(indices.iter().copied().zip(pages.iter().cloned()));
+    let resident_pages = super::stream_pages::resident_pages_from(indices.iter().copied().zip(pages.iter().cloned()));
     let result = StreamedResult {
         pages: pages.iter().map(Arc::downgrade).collect(),
         page_indices: indices.to_vec(),
