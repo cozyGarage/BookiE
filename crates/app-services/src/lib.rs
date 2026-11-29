@@ -55,7 +55,6 @@ pub mod foreign_key_nav;
 pub mod health_report;
 pub mod i18n;
 pub mod interactive_session;
-pub mod json_format;
 pub mod mcp_service;
 pub mod open_failure;
 pub mod read_session;

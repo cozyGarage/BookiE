@@ -24,6 +24,7 @@ pub mod highlight_match;
 pub mod highlight_settings;
 pub mod image_preview;
 pub mod import_queue;
+pub(crate) mod json_format;
 pub mod launch_version;
 pub mod mcp_service;
 pub mod named_filter_presets;
