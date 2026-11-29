@@ -1167,6 +1167,9 @@ impl GridView {
         self.connection_form.testing = true;
         self.connection_form.status = "Testing…".into();
         let generation = self.connection_form.request_generation;
+        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let outcome = cx
@@ -1179,7 +1182,7 @@ impl GridView {
                         &draft,
                         tokio_util::sync::CancellationToken::new(),
                         Some(&audit),
-                        bookie_gpui::host_key::prompter(),
+                        Some(prompter),
                     ))
                 })
                 .await;
