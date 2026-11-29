@@ -431,6 +431,12 @@ fn value_for(text: &str, column: &ColumnInfo, options: &CsvImportOptions, driver
 }
 
 fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver_id: &str) -> Result<Value, CellError> {
+    if driver_id == "mysql"
+        && kind == ColumnKind::Int
+        && let Some(value) = mysql_boolean_alias_integer(text, &column.data_type)
+    {
+        return Ok(Value::Int(value));
+    }
     if crate::import::text_kind::is_unsigned_64(column, driver_id) {
         return text
             .trim()
@@ -494,6 +500,30 @@ fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver
         }
         Ok(value) => Ok(value),
         Err(error) => parse_sqlite_affinity_fallback(text, kind, driver_id).unwrap_or(Err(error)),
+    }
+}
+
+/// MySQL normalizes both `BOOLEAN` and `TINYINT(1)` to the same catalog type.
+/// Keep the integer classification so stored values such as `2` and `-1`
+/// remain importable, while accepting the `true`/`false` spellings emitted
+/// when a boolean value is exported from BookiE.
+fn mysql_boolean_alias_integer(text: &str, data_type: &str) -> Option<i64> {
+    let lowered = data_type.trim().to_ascii_lowercase();
+    let suffix = lowered.strip_prefix("tinyint(1)")?;
+    if !suffix
+        .split_whitespace()
+        .all(|modifier| matches!(modifier, "signed" | "unsigned" | "zerofill"))
+    {
+        return None;
+    }
+
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("true") {
+        Some(1)
+    } else if text.eq_ignore_ascii_case("false") {
+        Some(0)
+    } else {
+        None
     }
 }
 
