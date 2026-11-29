@@ -1,6 +1,6 @@
 # Architecture
 
-**BookiE** is an independent native database client. GPUI (`apps/gpui`) is the primary frontend for new work and the 0.3.0 path. [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release. The GTK app (`apps/linux/app`) is historical maintenance only until the GPUI supported-release cutover in [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md). Frontends (the GPUI and GTK desktop apps and the headless MCP daemon) share one governed path: resolve credentials → open a tunnel if needed → wrap the driver in `PolicyGuard` → classify and evaluate → approve when required → write required audit intent → execute → mask eligible returned results → write terminal audit → return bounded results. There is no browser UI, no runtime driver plugin ABI, and no remote entitlement gate.
+**BookiE** is an independent native database client. GPUI (`apps/gpui`) is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Frontends and the headless MCP daemon share one governed path: resolve credentials → open a tunnel if needed → wrap the driver in `PolicyGuard` → classify and evaluate → approve when required → write required audit intent → execute → mask eligible returned results → write terminal audit → return bounded results. There is no browser UI, no runtime driver plugin ABI, and no remote entitlement gate.
 
 The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). BookiE is a fully autonomous project with its own architecture, development lifecycle, and product roadmap.
 
@@ -9,7 +9,7 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
 - **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie-app`, `bookie-agentd`, `bookie-askpass`, `bookie-audit` and, in the separate `apps/gpui` workspace, `bookie-gpui`.
 - **Packaging names**: Meson and distro packages install `bookie`, `bookie-agentd` and `bookie-askpass`. The GPUI preview tarball contains `bookie-gpui`.
-- **Application ID & D-Bus**: `com.bookie.linux`. Both frontends use this app id.
+- **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
 - **Secret Service schema**: `com.bookie.linux.Password`
 
@@ -24,14 +24,14 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | GTK-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on GTK. |
-| `apps/linux/` | The historical GTK application (`app/`) that last shipped as [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12), and what only it needs: `data/`, `po/`, `flatpak/`, `packaging/`. |
+| `apps/linux/` | GTK application tree (`app/`, `data/`, `po/`, `flatpak/`, `packaging/`) still in the workspace until cutover. |
 | `apps/gpui/` | The primary GPUI frontend and 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). A separate Cargo workspace with its own `Cargo.lock`, built through `scripts/gpui-cargo.sh`. Tagged releases add an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
 | root | `Cargo.toml` workspace, toolchain and lint config, `meson.build`, this file, `AGENTS.md`, `README.md`. |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
-Keep GTK-only presentation and state in `apps/linux/app/src/services`. It owns the GTK import queue, remembered CSV mappings, grid highlights, image previews, editor bookmarks and recent-tab navigation. Both frontends use the shared crates for typed values, governed database operations and common persistence. GTK installs its gettext translator during startup. Shared messages and GPUI use the source strings when no translator is installed.
+Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
 
 This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constrain behaviour; [AGENTS.md](./AGENTS.md) owns contributor rules; [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own sequencing. Capability behaviour extracted from code lives under [`specs/`](specs/README.md).
 
@@ -51,15 +51,15 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 
 | Mode | Process | Notes |
 |---|---|---|
-| Desktop (GTK, historical) | `bookie` (`bookie-app`) | Last shipped as [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). GTK on the GLib main context; DB work on Tokio via Relm4 commands |
-| Desktop (GPUI, primary) | `bookie-gpui` (`apps/gpui`) | Primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
+| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
+| Desktop (`bookie`) | `bookie` (`bookie-app`) | Binary from `apps/linux/` while that tree remains; published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
 | Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Meson does not install it |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
 | Development profile | Any binary built with `BOOKIE_PROFILE=development` | Uses `bookie-devel` XDG paths and a separate keyring schema. GPUI's settings and window files under `$XDG_CONFIG_HOME/bookie-gpui/` ignore the profile |
 | Validation | Scripts under `scripts/` | Local checks and required CI checks ([playbook](docs/validation-playbook.md#ci-tiers)) |
 
-The native library floor in [ADR 0021](docs/decisions/archive/0021-toolkit-floor.md) (GTK 4.24, libadwaita 1.10, GtkSourceView 5.22) applies to the GTK app only; see [platforms](docs/platforms.md). GPUI needs Vulkan graphics on Linux and Metal on macOS.
+GPUI needs Vulkan graphics on Linux and Metal on macOS. Package and toolkit floors for published artifacts are in [platforms](docs/platforms.md).
 
 ## System context
 
@@ -69,8 +69,8 @@ One actor: the person at their desktop or an MCP client they run. BookiE stays o
 flowchart LR
     user["Local user<br/>DBA / developer"]
     mcpClient["MCP client<br/>agent / IDE"]
-    bookie["bookie<br/>GTK (historical)"]
-    gpui["bookie-gpui<br/>GPUI (primary)"]
+    bookie["bookie<br/>desktop (linux-v0.2.12)"]
+    gpui["bookie-gpui<br/>GPUI"]
     agentd["bookie-agentd<br/>MCP host"]
     keyring["Secret Service / Keyring"]
     bastion["SSH bastion"]
@@ -100,8 +100,8 @@ Production dependencies point downward. `bookie-core` is the contract layer and 
 ```mermaid
 flowchart TB
     subgraph roots["Composition roots"]
-        app["bookie-app<br/>bookie (GTK, historical)"]
-        gpui["bookie-gpui<br/>apps/gpui (GPUI, primary)"]
+        app["bookie-app<br/>bookie (apps/linux)"]
+        gpui["bookie-gpui<br/>apps/gpui"]
         agentd["bookie-agentd<br/>bookie-agentd (MCP)"]
     end
 
@@ -328,7 +328,7 @@ Rules that keep this sound:
 | You are changing | Put it here |
 |---|---|
 | New UI feature, design change or frontend architecture | `apps/gpui` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
-| GTK security, data-integrity or release-blocking fix | `apps/linux/app` (main context only for widgets). No new features; GTK-only issues use the `gtk-historical` label |
+| Fix in the in-tree GTK app | `apps/linux/app` (see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
 | Application state or service logic shared by frontends | `crates/app-services` (no GTK, GLib, Relm4 or GPUI dependency) |
 | Pure result logic (paging, find, filter, compare, spool) | `crates/results` |
 | Headless MCP process wiring | `crates/agentd` |
@@ -438,87 +438,17 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 
 ## UI and async ownership
 
-Both frontends follow the same rule: database work runs off the UI thread, and a late reply applies only while its generation still matches.
+Database work runs off the UI thread, and a late reply applies only while its generation still matches.
 
 In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches.
 
-The diagrams and table below describe the GTK app (historical).
-
-### GTK (historical)
-
-```mermaid
-sequenceDiagram
-    autonumber
-    box rgba(31, 79, 72, 0.15) GLib Main Context (GTK Thread)
-        participant UI as GTK4 / Libadwaita Widgets
-        participant Comp as Relm4 Component Model
-    end
-    box rgba(14, 36, 33, 0.25) Tokio Async Runtime (Threadpool)
-        participant Cmd as Relm4 Async Command
-        participant Guard as PolicyGuard
-        participant Driver as Database Driver
-    end
-
-    UI->>Comp: User Action (e.g. Run Query, Seek Page)
-    Comp->>Cmd: Spawn Command with Generation ID & CancellationToken
-    Note over Comp,Cmd: GTK thread remains non-blocking & responsive
-    Cmd->>Guard: Execute Statement
-    Guard->>Driver: Run Query on Tokio Worker Pool
-    Driver-->>Guard: Raw Stream / Paged Rows
-    Guard-->>Cmd: Masked Result Set
-    Cmd->>Comp: Component Message (Result, Generation ID)
-    alt Generation ID Matches Current View
-        Comp->>UI: Update RowStore (gio::ListModel) / GtkColumnView
-    else Generation Stale (User switched tab / cancelled)
-        Comp->>Comp: Drop Result (Prevents UI Desynchronization)
-    end
-```
-
-### Result streaming and memory spooling
-
-This diagram applies to the GTK SQL editor. GPUI materializes results instead ([trait boundaries](#trait-boundaries)).
-
-```mermaid
-flowchart TD
-    subgraph Engine ["PostgreSQL Driver"]
-        Cursor["Server-Side Cursor (SELECT)"]
-    end
-
-    subgraph MemoryBudget ["64 MiB In-Memory Budget"]
-        PageNew["Newest Retained Page"]
-        PageRecent["Recent Pages"]
-    end
-
-    subgraph DiskSpool ["Transient Result Spool (1 GiB quota)"]
-        Spool["Process-Local Encrypted Spool<br/>(Up to 4,096 evicted pages)"]
-    end
-
-    subgraph UIView ["GTK ColumnView Grid"]
-        Store["RowStore (gio::ListModel)"]
-        Pager["Result Pager Controls<br/>(Previous / Next Retained Page)"]
-    end
-
-    Cursor -->|Stream Pages| MemoryBudget
-    MemoryBudget -->|Over 64 MiB Budget| Spool
-    Pager -->|Navigate Back| Spool
-    Spool -->|Restore Page| UIView
-    MemoryBudget --> UIView
-```
-
-| Rule | Detail |
-|---|---|
-| Threading | GTK objects stay on the GLib main context. DB and blocking work run on Tokio via Relm4 commands; results return as component messages. |
-| Command scope | Component-scoped commands for tab/component lifetime. Detached Relm4 tasks only for independent persistence/cleanup. |
-| Tabs | `AdwTabView` workspaces; Relm4 controllers keyed by tab UUID. Session membership, tab↔connection maps and open-sessions restore live in `bookie-app-services::window_sessions` ([ADR 0040](docs/decisions/0040-multi-session-window-workspace.md)); each live connection is a distinct `PolicyGuard`. |
-| Browse grid | Bounded pages in `RowStore` (`gio::ListModel`); weakly cached `RowObject`s. |
-| SQL editor results | Supported single-statement PostgreSQL `SELECT`s stream guarded cursor pages within a 64 MiB estimated-row budget; a newest page larger than the budget remains. Pins and overlapping snapshots may retain more. Other engines and query shapes use capped materialization; these estimates are not a process-memory ceiling ([ADR 0011](docs/decisions/0011-paged-query-results.md)). |
-| Identity | Sidebar refresh tokens hold a weak session reference. Tab results keep their tab UUID across connection switches. |
+GTK Relm4/GLib async diagrams and rules live in the [GTK archive](docs/archive/gtk/async-ownership.md).
 
 ## Persistence
 
 Config and history live under `$XDG_CONFIG_HOME/bookie/` (or `bookie-devel` in development builds). The audit journal is under `$XDG_DATA_HOME/bookie/`. Passwords and SSH secrets stay in Secret Service through `oo7`. Schema: `com.bookie.linux.Password` (`com.bookie.linux.Devel.Password` in development builds).
 
-GPUI shares saved connections, history, the audit journal and keyring entries with the GTK app. It also writes its own files:
+GPUI shares saved connections, history, the audit journal and keyring entries under the BookiE XDG paths. It also writes its own files:
 
 - `$XDG_CONFIG_HOME/bookie-gpui/settings.json` (fonts and theme) and `window.json` (window geometry). These paths ignore `BOOKIE_PROFILE`.
 - `gpui-keymap.json` and `diagram-layouts/<id>.json` under the BookiE config directory (`bookie` or `bookie-devel`).
@@ -533,12 +463,12 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 
 | Limit | Why |
 |---|---|
-| Last GTK ship is 0.2.12; 0.3.0 is GPUI | [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). GPUI is the primary frontend for new work and the 0.3.0 path; tagged releases ship it as an unsupported Linux x86_64 preview until it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate on each platform. UI-free crates serve GPUI, the historical GTK tree, the headless daemon and tests. |
+| GPUI is the 0.3.0 path | GPUI is the primary frontend for new work; tagged releases ship it as an unsupported Linux x86_64 preview until it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate on each platform. UI-free crates serve GPUI, the headless daemon and tests. |
 | Static drivers | Compile-time registration; no plugin ABI. |
-| No embedded browser | Native widgets only (GTK and GPUI). |
+| No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the last GTK Arch package and GTK AppImage; the release workflow can also attach the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Native package requirements, OpenSSL sonames and AppImage toolkit notes are in [platforms](docs/platforms.md). |
+| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the Arch package and AppImage; the release workflow can also attach the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Native package requirements, OpenSSL sonames and AppImage toolkit notes are in [platforms](docs/platforms.md). |
 
 ## How to read this architecture map
 
@@ -556,6 +486,6 @@ The workspace graph shows allowed dependency direction. The trait table identifi
 | Paged query results | [ADR 0011](docs/decisions/0011-paged-query-results.md) |
 | Adding a driver | [adding-drivers.md](docs/adding-drivers.md) |
 | Connections and TLS | [connections.md](docs/connections.md) |
-| State management | [state-management.md](docs/archive/gtk/state-management.md) |
+| GTK Relm4 state (archive) | [state-management.md](docs/archive/gtk/state-management.md) |
 | Error handling | [error-handling.md](docs/error-handling.md) |
 | Code conventions | [code-conventions.md](docs/code-conventions.md) |

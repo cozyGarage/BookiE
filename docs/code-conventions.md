@@ -73,13 +73,9 @@ Precision helps humans and models. Length only hurts when the name stops being a
 
 A name is too long when a reader (or an agent) must re-parse it to find the verb. A name is too short when two different behaviours could share it.
 
-## GTK construction is the known exception (historical)
+## Relm4 construction exception
 
-This exception applies only while the Relm4/GTK tree remains for maintenance of the line that ended at [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). New UI work targets GPUI and does not use it.
-
-Relm4 `init`, `update`, and `build_*` functions accumulate widget wiring that has no natural seam, and splitting them arbitrarily produces helpers that are called once and read worse than the original.
-
-The exception is narrow. It covers only widget construction and message dispatch. It does not cover logic that happens to sit inside them. When an `update` arm computes something, that computation moves to a free function in a sibling module and gets a unit test, which is the rule `AGENTS.md` already states as "keep reusable logic outside widget construction".
+While `apps/linux/` remains, Relm4 `init`, `update`, and `build_*` functions may accumulate widget wiring that has no natural seam. Splitting them arbitrarily produces helpers that are called once and read worse than the original. The exception covers only widget construction and message dispatch, not logic inside them. New UI work targets GPUI and does not use it. Details and patterns: [GTK archive](archive/gtk/state-management.md).
 
 The baseline file does not distinguish these from the rest, on purpose. A UI file at its baseline still cannot grow.
 

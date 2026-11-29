@@ -2,7 +2,7 @@
 
 These documents record the reasons behind major technical choices. Accepted decisions stay stable. A later decision may supersede an earlier one by linking to it explicitly.
 
-This index lists every decision with its status. Superseded and historical GTK-era records live under [`archive/`](archive/) while the index keeps a stable link. Active safety, type, policy and GPUI decisions stay in this directory.
+This index lists every decision with its status. Superseded and GTK-era records live under [`archive/`](archive/) while the index keeps a stable link. Active safety, type, policy and GPUI decisions stay in this directory. Live documentation must not re-add GTK filler; see [ADR 0060](0060-erase-gtk-from-live-docs.md).
 
 ## Lifecycle
 
@@ -106,6 +106,7 @@ Other options and why they were rejected.
 | [0056](0056-audited-reconciliation-of-unknown-write-outcomes.md) | Audited reconciliation of unknown write outcomes | Accepted | A human operator records committed, rolled back or still unknown with a reason as an appended, hash-chained record; the original Unknown stays and nothing clears it implicitly. |
 | [0057](0057-interactive-transactions-are-tab-owned-sessions.md) | Interactive transactions are tab-owned sessions in both frontends | Accepted | One shared session state machine for GTK and GPUI; a transaction belongs to one query tab; buttons and typed BEGIN/COMMIT/ROLLBACK take the same guarded path; Prod Commit needs its own approval; a 5-minute idle warning never ends the transaction. |
 | [0058](0058-gpui-primary-gtk-historical.md) | GPUI is the primary frontend; GTK is historical | Accepted | New frontend work targets GPUI; GTK gets security, data-integrity and release-blocking fixes; installed accessibility, packaging and acceptance gate the supported GPUI artifact cutover. |
+| [0060](0060-erase-gtk-from-live-docs.md) | Erase GTK from live documentation | Accepted | Live docs target GPUI; GTK prose lives under `docs/archive/gtk/` until code cutover; do not re-add GTK as current or historical filler on live pages. |
 
 Three records use "snapshot" for different things: ADR 0011 a read-only snapshot session, ADR 0014 the read snapshot a full export holds, and ADR 0015 a saved copy of a database.
 
@@ -119,7 +120,7 @@ The 0.3.0 docs reset plans to fold transitional and micro-crate ADRs into five n
 2. Cross-platform credential store (successor scope for 0004 once macOS Keychain and path seams land).
 3. GPUI design system (successor scope for 0042 / 0054 after the single visual language is the only active UI path).
 4. Auxiliary tools (`bookie-audit`, agentd packaging, dump and checks ownership).
-5. 0.3.0 GPUI release cutover (installed accessibility, packaging and acceptance gate that retires the GTK supported release).
+5. 0.3.0 GPUI release cutover (installed accessibility, packaging and acceptance gate that retires the GTK supported release). Numbering for that cutover ADR is reserved on the cutover branch; [ADR 0060](0060-erase-gtk-from-live-docs.md) covers live-doc erase only.
 
 ## Adding a decision
 

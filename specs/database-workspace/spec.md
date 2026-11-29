@@ -1,6 +1,6 @@
 # Database workspace
 
-Draft behavior extracted from the GPUI app in `apps/gpui` (primary frontend for new work; Linux and macOS are the first supported-platform targets once the installed release gate passes). [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. The historical GTK Linux app remains the supported release until that gate; GTK-only workspace behaviour belongs in [known limitations](../../docs/known-limitations.md) and [archive/gtk](../../docs/archive/gtk/README.md), not here ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md)).
+Draft behavior extracted from the GPUI app in `apps/gpui` (primary frontend for new work; Linux and macOS are the first supported-platform targets once the installed release gate passes). [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. GTK-only workspace notes belong in [known limitations](../../docs/known-limitations.md) and [archive/gtk](../../docs/archive/gtk/README.md), not here ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0060](../../docs/decisions/0060-erase-gtk-from-live-docs.md)).
 
 ## Purpose
 
@@ -34,7 +34,7 @@ Live query tabs are read-only outside the explicit transaction flow (Begin, run,
 
 **Ctrl+B** toggles the sidebar. The docked sidebar is resizable (default 340 px in `apps/gpui/src/sidebar/sidebar_state.rs`) and auto-collapses once when the window is narrower than 760 px. It shows a search box and a connection → database → table tree; typing filters tables and expands matching branches. Clicking a table can expand an inline field list. Structure opens as an overlay summary or CREATE script, not a separate Structure workspace tab. Right-click a table for Open data, Structure, Show CREATE, SELECT in the query editor, Copy name, Export table, and (on writable connections) Empty table / Drop table after an exact-name confirmation and the guarded review. Connection-bundle import and export live in the toolbar **Import / Export** menu, not the sidebar.
 
-The permanent Home tab shows Quick Start, shortcuts and query history. Table tabs are closable; reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state. GPUI keeps a last-closed query draft across restarts; it does not yet restore the full open-tab workspace that the historical GTK app stores through `WorkspaceStore`.
+The permanent Home tab shows Quick Start, shortcuts and query history. Table tabs are closable; reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state. GPUI keeps a last-closed query draft across restarts; it does not yet restore a full open-tab workspace through `WorkspaceStore`.
 
 Schema diagrams open from Commands on a live connection: layout save, Mermaid/DBML export, and guarded Create table / Add columns / Add relationship on eligible writable connections.
 

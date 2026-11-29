@@ -8,7 +8,7 @@ The only path a consumer may hold to a live database. Token scopes and connectio
 
 ## Scope
 
-- Wrapping a driver `Connection` in `PolicyGuard` before the GUI (GPUI primary; historical GTK), MCP or `bookie-agentd` issues a handle to a consumer.
+- Wrapping a driver `Connection` in `PolicyGuard` before the GUI, MCP or `bookie-agentd` issues a handle to a consumer.
 - Per-statement order: classify, evaluate rules, request approval when required, write required audit intent, execute, mask eligible consumer results, then write the terminal audit outcome.
 - Optional session query cursors for one read statement in a read-only snapshot. `PolicyGuard` authorizes once, masks each page, and records page and terminal outcomes under one operation. PostgreSQL is the only driver that supports cursors; the SQL editor uses this path for supported single-statement PostgreSQL `SELECT`s.
 - MCP token scopes (`tools_read` / `tools_write`; stored tokens hold `read_only` / `read_write` permissions), per-token rate limits and connection allowlists.

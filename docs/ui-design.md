@@ -1,6 +1,6 @@
 # UI design
 
-Read this before changing any widget, dialog, toolbar or colour in the GPUI app (the 0.3.0 path). It is short on purpose. Decision: [ADR 0054](decisions/0054-one-visual-language.md). Values: [DESIGN.md](../DESIGN.md). The [review checklist](#review-checklist) below is for every pull request that touches a GPUI widget. GTK-only review items for the historical frontend that ended at [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) live in the [GTK archive checklist](archive/gtk/ui-review-checklist.md).
+Read this before changing any widget, dialog, toolbar or colour in the GPUI app. It is short on purpose. Decision: [ADR 0054](decisions/0054-one-visual-language.md). Values: [DESIGN.md](../DESIGN.md). The [review checklist](#review-checklist) below is for every pull request that touches a GPUI widget. GTK-only review items live in the [GTK archive checklist](archive/gtk/ui-review-checklist.md).
 
 ## The look and the language
 
@@ -18,7 +18,7 @@ The look is dbx: near-monochrome neutrals, thin borders, 4 px control radius, 6 
 | Density | Two scales: 32 px form controls, 24 px compact toolbars, tabs and menus with 14 px icons. One scale per surface. Table rows compact by default. |
 | Zoom | Result views zoom (Ctrl+scroll, Ctrl+plus, Ctrl+minus, Ctrl+0). Chrome does not. |
 
-GPUI takes the tokens from its theme and follows `gpui-component`'s design and coding guides. The historical GTK app restyled libadwaita from `apps/linux/data/resources/style.css`; see the [GTK archive](archive/gtk/README.md).
+GPUI takes the tokens from its theme and follows `gpui-component`'s design and coding guides.
 
 ## Building rules
 
@@ -27,7 +27,7 @@ GPUI takes the tokens from its theme and follows `gpui-component`'s design and c
 3. **Spacing comes from the scale:** `ui::spacing` holds 2, 4, 8, 12, 16, 24 as named constants. A margin or spacing is written as a constant, never a number; a new size is a new constant with a reason in the pull request.
 4. **State is passed in.** No new `thread_local!` or static in UI code. A component takes the few inputs it needs, not the application object.
 5. **One owner per visible fact.** A fix to a message, a font or a zoom lands once, in the part that owns it.
-6. **Frontends render, services decide** ([ADR 0041](decisions/0041-frontends-render-services-decide.md)). GPUI (and the historical GTK shell) share vocabulary and rules through app-services, not widget code.
+6. **Frontends render, services decide** ([ADR 0041](decisions/0041-frontends-render-services-decide.md)). GPUI shares vocabulary and rules through app-services, not widget code.
 
 ## Where content goes (GPUI)
 
