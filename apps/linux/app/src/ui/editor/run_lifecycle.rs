@@ -194,7 +194,7 @@ impl SqlEditor {
 
         let (timing, messages) = super::outcome_detail::totals(&outcomes);
         self.status
-            .set_label(&bookie_app_services::server_messages_view::status_with_messages(
+            .set_label(&super::outcome_detail::status_with_messages(
                 &totals.summary(),
                 &messages,
             ));
