@@ -151,7 +151,7 @@ OpenSSH: force `StrictHostKeyChecking=ask` for the destination and every `ProxyJ
 |------|--------|
 | `UnknownHostKey::Learn` | First-seen keys may be written after the backend's learn/prompt path. |
 | `UnknownHostKey::Refuse` | First-seen keys fail. |
-| OpenSSH backend | Optional native-Linux route; still asks on unknown keys. Saved jump chains require the built-in backend. Older Flatpak OpenSSH notes: [packaging archive](../../docs/archive/gtk/platforms-packaging.md#flatpak-system-openssh-024-and-earlier). |
+| OpenSSH backend | Optional native-Linux route; still asks on unknown keys. Saved jump chains require the built-in backend. Older packaging notes: [packaging archive](../../docs/archive/gtk/platforms-packaging.md#flatpak-system-openssh-024-and-earlier). |
 
 ## Edge cases
 

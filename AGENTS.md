@@ -126,7 +126,7 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
 - Rust edition 2024, Rust 1.98, line width 120.
 - Stack versions (verify in root `Cargo.toml` before calling APIs; do not invent methods):
   sqlx 0.9, russh 0.65, thiserror 2, tokio 1, secrecy 0.10.
-  Latest-package UI crates in `apps/linux/`: gtk4 0.11, libadwaita 0.9, relm4 0.11, glib 0.22, sourceview5 0.11.
+  Latest-package UI crate pins for `apps/linux/`: [packaging archive](docs/archive/gtk/platforms-packaging.md#latest-package-ui-crate-pins).
 - Prefer borrowing (`&str`, `&[T]`) over owned inputs. Do not add `.clone()`, `Arc`, or `Rc`
   only to silence the borrow checker; change the signature or stop and ask.
 - Do not erase types to compile (`serde_json::Value` or `Box<dyn Any>` through a typed
