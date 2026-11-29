@@ -4,7 +4,7 @@ The standing principles. An explicit edit to this file is the only way to change
 
 - **Security first.** Validate input at system boundaries. Deny unsafe operations by default. Every consumer database handle is a `PolicyGuard`.
 - **No account gate.** Every shipped feature works without an account, license, subscription, paid tier or remote entitlement check.
-- **Linux-native client.** GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Live documentation targets GPUI ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)).
+- **Linux-native client.** GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); live docs: [ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)).
 - **Static drivers.** Engine support is a workspace crate registered at compile time, not a plugin ABI.
 - **One home per fact.** Write a rule or a number once. Link to it. If a restatement must exist, declare it.
 - **Decisions before construction.** Accepted ADRs bind work in their scope. Supersede a record; do not edit it into a different decision.

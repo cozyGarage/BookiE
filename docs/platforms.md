@@ -33,7 +33,7 @@ In this repository, the pin selects 1.98. Use `cargo +stable clippy ...` for the
 
 Use the [packaging guide](../apps/linux/packaging/README.md) to build Arch packages from the current source. The Arch builder retains checksummed sources and validates package contents. Its command does not create a release tag. The Debian builder remains as an internal staging step for the AppImage.
 
-The Arch package installs `bookie`, `bookie-agentd` and `bookie-askpass`. It replaces the legacy `tablepro` package; the first start copies legacy state, as described in the [storage guide](storage.md). Community AUR recipe and OpenSSL soname notes: [packaging archive](archive/gtk/platforms-packaging.md). After each tag, refresh the in-tree AUR copy per [release process](#release-process).
+The Arch package installs `bookie`, `bookie-agentd` and `bookie-askpass`. It replaces the legacy `tablepro` package; the first start copies legacy state, as described in the [storage guide](storage.md). Community AUR recipe, post-tag refresh and OpenSSL soname notes: [packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Accessibility
 
@@ -84,11 +84,11 @@ The preview release job launches the extracted archive under Xvfb, opens a dispo
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
-Artifact naming for the Arch package and AppImage, the historical 0.2.4 Debian and Flatpak assets, and installation notes are in the this page.
+Artifact naming for the Arch package and AppImage, the 0.2.4 Debian and Flatpak assets, and installation notes are on this page. AUR recipe refresh after a tag: [packaging archive](archive/gtk/platforms-packaging.md#community-aur-recipe).
 
 ### After publishing
 
-The tag run's `AUR recipe` job runs `scripts/update-aur-recipe.py` for the new tag and uploads the result as the `aur-recipe` workflow artifact. The file has `pkgver`, `pkgrel=1` and `_commit` (the commit the tag points at) set from the tag and nothing else changed. To refresh the in-tree copy, run `python3 scripts/update-aur-recipe.py linux-vX.Y.Z` and open a pull request, or download the artifact. Then build it with `makepkg` and push the same file to the AUR repository. Nothing in CI pushes to the AUR and CI holds no AUR key.
+Refresh the in-tree AUR recipe for the new tag and push it to the AUR when ready. Steps: [packaging archive](archive/gtk/platforms-packaging.md#community-aur-recipe).
 
 ### Recovering publication after successful package builds
 

@@ -9,7 +9,7 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
 - The rename is complete ([ADR 0027](docs/decisions/0027-complete-bookie-rename.md)): Cargo packages, binaries, crates, environment variables, application ID, paths and keyring schema are `bookie-*` / `BOOKIE_*` / `com.bookie.linux`. Legacy `tablepro` names appear only for upstream attribution and for reading old state. Do not reintroduce `tablepro` identifiers.
-- The primary frontend for new product work is GPUI in `apps/gpui`. GTK maintenance scope and the GPUI supported-release gate are in [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); do not re-add GTK filler to live docs ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Database drivers are static workspace crates registered at compile time.
+- The primary frontend for new product work is GPUI in `apps/gpui` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Database drivers are static workspace crates registered at compile time.
 - Every shipped feature works without an account, license key, subscription, paid tier or remote entitlement check.
 - The root [LICENSE](LICENSE) applies. User-facing changes add a `changelog.d` fragment ([changelog and commits](#changelog-and-commits)).
 
@@ -80,7 +80,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/ssh`: SSH tunnels through built-in `russh` or system OpenSSH.
 - `crates/transport`: connection assembly for the GUI and `agentd`: driver options, SSH chain, tunnel and the service endpoint used for certificate verification.
 - `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values) that depends only on `crates/core` ([ADR 0037](docs/decisions/0037-results-crate-split.md)); `crates/app-services` re-exports it.
-- `crates/app-services`: UI-free application logic shared by GPUI, the linux-v0.2.12 tree while it remains, and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of `apps/linux/app/src/services` in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
+- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of `apps/linux/app/src/services` in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
 - `crates/dump`: vendor-tool supervision and PostgreSQL dump and restore requests. Depends on `core` only.
 - `crates/checks`: TCP reachability checks and their result history. No workspace dependency.
 - `crates/pg-sessions`: the PostgreSQL session list query and its row type. Depends on `core` only.
@@ -90,18 +90,18 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/agentd`: headless MCP process and composition root without GTK.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
-- `apps/linux/app`: composition root for the published Latest package line (in tree until cutover; see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
+- `apps/linux/app`: composition root for the published Latest package line ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
 - `apps/gpui`: the primary GPUI application and composition root, in its own Cargo workspace. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
-Dependencies point toward `core`. Domain and driver crates never import GTK or Relm4. A new engine is a driver crate implementing the `core` contracts, added to `crates/registry`, with documented maturity ([adding drivers](docs/adding-drivers.md)) and tests against a real engine.
+Dependencies point toward `core`. Domain and driver crates never import a GUI toolkit. A new engine is a driver crate implementing the `core` contracts, added to `crates/registry`, with documented maturity ([adding drivers](docs/adding-drivers.md)) and tests against a real engine.
 
 ## UI and async rules
 
 - Before changing UI, read [DESIGN.md](DESIGN.md) (sole visual authority) and [docs/ui-design.md](docs/ui-design.md) (building rules, surface placement and review checklist). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
 - Database and blocking work never run on the UI thread. Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
 - Late results never replace state from a newer connection, query or request: use a generation or request id.
-- Relm4/GLib ownership, blocking checks and async diagrams for `apps/linux/` live in the [GTK archive](docs/archive/gtk/async-ownership.md) and [state management](docs/archive/gtk/state-management.md); `scripts/check-gtk-blocking.py` still guards that tree.
+- `apps/linux/` Relm4/GLib rules: [GTK archive](docs/archive/gtk/async-ownership.md) and [state management](docs/archive/gtk/state-management.md). `scripts/check-gtk-blocking.py` still guards that tree.
 
 ## Security invariants
 

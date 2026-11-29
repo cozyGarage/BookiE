@@ -24,7 +24,7 @@ Read the actual traits before implementing a driver:
 
 Use an existing driver's implementation and manifest as the starting point. The actual trait definitions own the contract; an incomplete example can omit safety hooks. Unsupported defaults do not establish capability support.
 
-Production drivers depend on `bookie-core`, not a GUI toolkit, Relm4, policy, MCP, storage, transport or sibling drivers. Shared saved-credential assembly and tunnel ownership belong in `bookie-transport`; SSH backends belong in `bookie-ssh`. Policy wraps the raw handle in the composition root.
+Production drivers depend on `bookie-core`, not a GUI toolkit, policy, MCP, storage, transport or sibling drivers. Shared saved-credential assembly and tunnel ownership belong in `bookie-transport`; SSH backends belong in `bookie-ssh`. Policy wraps the raw handle in the composition root.
 
 ## Existing libraries
 
@@ -81,7 +81,7 @@ Return an exact SHA, commands, report paths and unrun gates. Keep run-specific r
 | Profile field | Current declaration | Category and use |
 | --- | --- | --- |
 | `maturity` | `maturity()` | Driver completeness shown in the connection picker and documented in the driver table. |
-| `enum_input_style` | `enum_input_style()` | Engine input semantics used by GTK-free enum parsing and browse-tab initialization. |
+| `enum_input_style` | `enum_input_style()` | Engine input semantics used by UI-free enum parsing and browse-tab initialization. |
 | `is_file_based` | `is_file_based()` | Engine connection shape used by the connection dialog and saved-file flow. |
 | `ddl_is_transactional` | `ddl_is_transactional()` | DDL rollback guarantee used by structure-save orchestration. |
 | `reports_rows_affected` | `reports_rows_affected()` | Driver guarantee used by optimistic grid writes. |
@@ -118,12 +118,12 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 | Declaration | Current code or documentation consumer |
 | --- | --- |
 | `maturity` | Connect dialog reads the typed profile in `apps/linux/app/src/ui/connect_dialog/mod.rs`; the driver maturity table lives in `adding-drivers.md`. |
-| `enum_input_style` | Browse-tab initialization and GTK-free grid/paste parser. This is the first consumer migrated to `capabilities()`. |
+| `enum_input_style` | Browse-tab initialization and UI-free grid/paste parser. This is the first consumer migrated to `capabilities()`. |
 | `is_file_based` | Connect dialog and duplicate-connection flow read the typed profile. |
 | `ddl_is_transactional` | Structure-save orchestration reads the typed profile. |
 | `reports_rows_affected` | Inline grid write handling reads the typed profile. |
 | `supports_database_listing` | Database switcher reads the typed profile. |
-| Integrated auth, local sockets and client TLS auth | The connect form reads the typed profile. GTK-free auth and endpoint visibility, plus file-versus-directory socket selection, live in `crates/app-services/src/connection_form.rs`; the form does not infer socket shape from an engine ID. Transport validation reads the declarations directly. |
+| Integrated auth, local sockets and client TLS auth | The connect form reads the typed profile. UI-free auth and endpoint visibility, plus file-versus-directory socket selection, live in `crates/app-services/src/connection_form.rs`; the form does not infer socket shape from an engine ID. Transport validation reads the declarations directly. |
 | `supports_explicit_auto_increment_values` | CSV import planning, preview mapping and saved mapping validation. The profile is passed at runtime; it is not stored in the saved mapping file. |
 | `supports_index_metadata`, `supports_foreign_key_metadata` | `crates/app-services/src/structure_metadata.rs` skips unsupported metadata reads, preserves supported empty results, and applies cancellation/deadline checks between reads. The Structure editor labels unsupported metadata as unavailable instead of showing the same blank list as a supported empty result. These flags describe metadata reads only; DDL mutation availability remains governed by the DDL builder and driver behavior. |
 | View metadata and catalog kinds | Deferred: profile construction and conformance tests read these fields, but no direct production consumer exists in the app or app-services. Keep the existing metadata methods and behavior; add a consumer only when a user-facing action has acceptance criteria that needs this distinction. Do not treat metadata support as proof the UI exposes it. |
@@ -140,7 +140,7 @@ Some engine behavior is not a static driver fact and stays at its current bounda
 
 ### Tests and consumers
 
-The registered-driver tests check the enum style consumed by the browse editor, compare every profile field against current declarations for every statically registered driver, and verify that the Structure editor's comment lifecycle matches the DDL capability mapping; each declared local-socket mode must have exactly one supported path shape. Structure tests distinguish unsupported index/foreign-key reads from supported empty results and verify the registered profiles reach the consumer. The app-services structure metadata tests cover unsupported-read skipping, supported empty results, error short-circuiting, cancellation between reads and expired deadlines. Installed PostgreSQL and ClickHouse scenarios in `apps/linux/app/tests/gtk_structure.py` verify supported empty/populated metadata and the unsupported-FK notice through the real driver/controller/view path. They run through `scripts/test-gtk-postgres.sh` and `scripts/test-gtk-clickhouse.sh`. The optional DuckDB assertion runs when that feature is enabled. GTK-free app-services tests cover auth and endpoint visibility, file and directory socket options, and refusal of ambiguous or inconsistent socket declarations. Core tests also cover a driver with no metadata declarations and a driver overriding every profile field.
+The registered-driver tests check the enum style consumed by the browse editor, compare every profile field against current declarations for every statically registered driver, and verify that the Structure editor's comment lifecycle matches the DDL capability mapping; each declared local-socket mode must have exactly one supported path shape. Structure tests distinguish unsupported index/foreign-key reads from supported empty results and verify the registered profiles reach the consumer. The app-services structure metadata tests cover unsupported-read skipping, supported empty results, error short-circuiting, cancellation between reads and expired deadlines. Installed PostgreSQL and ClickHouse scenarios in `apps/linux/app/tests/gtk_structure.py` verify supported empty/populated metadata and the unsupported-FK notice through the real driver/controller/view path. They run through `scripts/test-gtk-postgres.sh` and `scripts/test-gtk-clickhouse.sh`. The optional DuckDB assertion runs when that feature is enabled. UI-free app-services tests cover auth and endpoint visibility, file and directory socket options, and refusal of ambiguous or inconsistent socket declarations. Core tests also cover a driver with no metadata declarations and a driver overriding every profile field.
 
 When adding a consumer, preserve existing refusal and unsupported behavior. Tests must assert observable capability use and keep missing metadata distinct from supported-but-empty metadata.
 
