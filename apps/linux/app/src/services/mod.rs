@@ -1,6 +1,6 @@
 pub use bookie_app_services::{
     approval_wait, catalog, column_widths, config_io, connection_form, connection_save_turn, connection_service,
-    database_service, ordered_refresh, read_scopes, request_generation, single_flight, state_file,
+    database_service, request_generation, single_flight, state_file,
 };
 
 pub mod approval_grants;
@@ -30,11 +30,14 @@ pub mod named_filter_presets;
 pub mod open_request;
 pub mod open_sessions;
 pub mod operation_control;
+pub mod ordered_refresh;
 pub mod persistence_stores;
 pub mod preferences;
 pub mod query_parameters;
 pub mod quick_switcher;
+pub mod read_scopes;
 pub mod recent_tabs;
+pub mod reconnect_notice;
 pub mod sidebar_tree;
 pub mod single_instance;
 pub mod stream_page_validation;
