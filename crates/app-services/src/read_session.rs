@@ -533,12 +533,13 @@ impl ReadSession {
         &self,
         sql: &str,
         params: &[bookie_core::Value],
+        max_rows: usize,
         control: &OperationControl,
     ) -> Result<bookie_core::QueryResultBatch, DriverFailurePresentation> {
         self.refuse_free_form_on_a_writable_session()?;
         let guard = self.guard()?;
         guard
-            .query_result_sets_controlled(sql, params, control)
+            .query_result_sets_bounded_controlled(sql, params, max_rows, bookie_core::MAX_QUERY_RESULT_BYTES, control)
             .await
             .map_err(|error| classify(&error))
     }

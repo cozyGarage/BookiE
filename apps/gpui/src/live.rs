@@ -1651,6 +1651,7 @@ async fn bridge_query_detailed(
             session_id,
             sql: sql.to_owned(),
             params: params.to_vec(),
+            max_rows: ROW_CAP as usize,
         },
         control,
         epoch,
