@@ -66,10 +66,19 @@ fn mixed_scalar_bson_column_keeps_canonical_type_markers() {
 
     let json: serde_json::Value = serde_json::from_str(&bookie_core::export::render_json(&columns, &rows)).unwrap();
     let json_rows = json.as_array().unwrap();
-    assert_eq!(json_rows[0]["value"], "12345678901234567890.1234567890123");
     assert_eq!(
-        json_rows[1]["value"],
-        serde_json::json!({"$numberDecimal": "12345678901234567890.1234567890123"})
+        json_rows[0]["value"]["$bookie"],
+        serde_json::json!({
+            "type": "json",
+            "value": "12345678901234567890.1234567890123"
+        })
+    );
+    assert_eq!(
+        json_rows[1]["value"]["$bookie"],
+        serde_json::json!({
+            "type": "json",
+            "value": {"$numberDecimal": "12345678901234567890.1234567890123"}
+        })
     );
 
     let csv_text = bookie_core::export::render_csv(&columns, &rows, &bookie_core::export::CsvOptions::default());

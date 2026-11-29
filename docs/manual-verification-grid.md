@@ -19,7 +19,7 @@ Create `items(id int primary key, name text)`, `v_items` as `SELECT id, name FRO
 Open a result, then Export Results.
 
 - [ ] Scope appears before Format. For a browse tab it offers the current table page; for a completed SQL result it offers the visible page and the complete saved result.
-- [ ] The Format list offers CSV, JSON, JSON Lines, Markdown, HTML, XML, SQL and Excel. JSON Lines writes one object per physical line. Exact-source JSON cells retain whitespace, duplicate keys and number spelling inside a string; parsed JSON cells remain nested values. Repeat through Copy as JSON Lines.
+- [ ] The Format list offers CSV, JSON, JSON Lines, Markdown, HTML, XML, SQL and Excel. JSON and JSON Lines wrap JSON cells with `$bookie` type metadata: parsed values are nested, exact-source values retain their original text, and SQL NULL stays plain `null`. JSON Lines writes one object per physical line. Repeat through Copy as JSON Lines.
 - [ ] Leave Maximum rows empty, then export with a positive cap smaller than, equal to and larger than the source row count. The output contains at most the cap and reports omitted rows only when more exist. Zero, negative, fractional and overflowing values disable Export. Repeat for a current page and a completed saved result; a cap never enables an unsupported full-table scope.
 - [ ] Export CSV with `||` as the custom delimiter, including cells containing `||`, quotes, newlines and a delimiter prefix at the end. Reimport it and compare exact values. Quotes, line breaks and more than 8 characters in the delimiter are refused before export/import.
 - [ ] SQL is absent for a MongoDB or Redis connection, present for the others.
