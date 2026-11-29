@@ -931,6 +931,7 @@ impl GridView {
     fn invalidate_background(&mut self) {
         self.invalidate_load();
         self.tool_jobs.invalidate();
+        self.clear_fk_peek();
     }
 
     fn invalidate_load(&mut self) {

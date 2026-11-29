@@ -2365,6 +2365,21 @@ fn clearing_a_foreign_key_peek_cancels_work_and_rejects_stale_context(cx: &mut T
 }
 
 #[gpui::test]
+fn invalidating_background_work_cancels_a_pending_foreign_key_peek(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, _| {
+        let session = view.live.as_ref().unwrap().clone();
+        let table = view.catalog.grid_table.clone();
+        let generation = view.fk_peek_work.generation;
+        let cancel = view.fk_peek_work.cancel.clone();
+        assert!(view.fk_lookup_is_current(generation, &session, &table));
+        view.invalidate_background();
+        assert!(cancel.is_cancelled());
+        assert!(!view.fk_lookup_is_current(generation, &session, &table));
+    });
+}
+
+#[gpui::test]
 fn export_selection_or_page_copies_csv_to_clipboard(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
 
