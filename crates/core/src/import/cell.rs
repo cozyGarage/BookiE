@@ -511,10 +511,11 @@ fn mysql_tinyint_one_boolean_as_integer(text: &str, data_type: &str) -> Option<i
         return None;
     }
     let suffix = data_type.get(TINYINT_ONE.len()..)?;
-    if !suffix
-        .split_whitespace()
-        .all(|modifier| matches!(modifier, "signed" | "unsigned" | "zerofill"))
-    {
+    if !suffix.split_whitespace().all(|modifier| {
+        modifier.eq_ignore_ascii_case("signed")
+            || modifier.eq_ignore_ascii_case("unsigned")
+            || modifier.eq_ignore_ascii_case("zerofill")
+    }) {
         return None;
     }
 
