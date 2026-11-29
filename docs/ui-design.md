@@ -1,24 +1,8 @@
 # UI design
 
-Read this before changing any widget, dialog, toolbar or colour in the GPUI app. It is short on purpose. Decision: [ADR 0054](decisions/0054-one-visual-language.md). Values: [DESIGN.md](../DESIGN.md). The [review checklist](#review-checklist) below is for every pull request that touches a GPUI widget. GTK-only review items live in the [GTK archive checklist](archive/gtk/ui-review-checklist.md).
+Building rules, surface placement, shared GPUI parts and the review checklist for widget changes. Visual language and token values: [DESIGN.md](../DESIGN.md). Decision: [ADR 0054](decisions/0054-one-visual-language.md). GTK-only review items live in the [GTK archive checklist](archive/gtk/ui-review-checklist.md).
 
-## The look and the language
-
-The look is dbx: near-monochrome neutrals, thin borders, 4 px control radius, 6 px surface radius, compact density. The language is TablePro and macOS: quiet, icon first, few words.
-
-| Part | Rule |
-| --- | --- |
-| Toolbar | Icons with tooltips. A text label only for the one primary action (Run) or where an icon would be ambiguous. Secondary actions go in one overflow (⋮) menu. |
-| Buttons | One filled button per surface (the primary action). Everything else is flat. Destructive actions are red text and sit last in a menu. |
-| Mode switches | A segmented control (Data / Structure, Tree / Text), never two separate buttons. |
-| Dropdowns | A popover menu: icon, short label, shortcut on the right, a check for the current choice, separators between groups, at most seven items per group (a BookiE rule; GNOME allows 3 to 12 per menu). |
-| Colour | Semantic tokens only: background, surface, border, text, muted text, info, success, warning, destructive. The filled button is neutral, as in dbx; the system accent is for focus and selection only. No other blue, no raw hex in widget code. |
-| Text | Sentence case, one to two words on a control, the explanation goes in the tooltip. An error says what happened and what to do next. |
-| Badges | Small, one per fact (the environment, read-only). |
-| Density | Two scales: 32 px form controls, 24 px compact toolbars, tabs and menus with 14 px icons. One scale per surface. Table rows compact by default. |
-| Zoom | Result views zoom (Ctrl+scroll, Ctrl+plus, Ctrl+minus, Ctrl+0). Chrome does not. |
-
-GPUI takes the tokens from its theme and follows `gpui-component`'s design and coding guides.
+Read [DESIGN.md](../DESIGN.md) before changing colour, density, chrome language or control scale. GPUI takes those tokens from its theme and follows `gpui-component`'s coding guides for the component adapters.
 
 ## Building rules
 
@@ -91,7 +75,7 @@ In `apps/gpui`, these jobs have exactly one constructor in `surfaces.rs`. A view
 
 ## Review checklist
 
-Use it on every pull request that touches a GPUI widget. A reviewer ticks what applies; an unchecked item needs a reason in the pull request. Tokens: [DESIGN.md](../DESIGN.md). Sources include BookiE (`AGENTS.md`), gpui-component, dbx and Apple's HIG, restated in our words. GTK-only items are in the [archive checklist](archive/gtk/ui-review-checklist.md).
+Use it on every pull request that touches a GPUI widget. A reviewer ticks what applies; an unchecked item needs a reason in the pull request. Authority: [DESIGN.md](../DESIGN.md) and this page. GTK-only items are in the [archive checklist](archive/gtk/ui-review-checklist.md).
 
 ### Every view
 
