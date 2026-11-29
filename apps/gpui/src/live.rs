@@ -547,7 +547,7 @@ impl LiveSession {
         let (sql, params) = if where_sql.trim().is_empty() {
             (table_count_sql(&self.driver_id, table), Vec::new())
         } else {
-            let columns = self.table_columns(table)?;
+            let columns = self.read_columns(table, false, Duration::from_secs(10), cancellation)?;
             let filter = where_filter(where_sql);
             let query = browse_target(&self.driver_id, table, &columns, &filter)
                 .count()
@@ -586,19 +586,26 @@ impl LiveSession {
     }
 
     pub fn table_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, String> {
-        self.read_columns(table, false, Duration::from_secs(10))
+        self.read_columns(table, false, Duration::from_secs(10), &CancellationToken::new())
     }
 
     pub fn edit_columns(&self, table: &TableInfo) -> Result<(Vec<ColumnInfo>, ViewAccess), String> {
-        let editability = self.view_editability(table);
+        let editability = self.view_editability(table, &CancellationToken::new());
         Ok(view_plan(self.table_columns(table)?, editability))
     }
 
-    fn view_editability(&self, table: &TableInfo) -> Result<Option<bookie_core::ViewEditability>, String> {
+    fn view_editability(
+        &self,
+        table: &TableInfo,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bookie_core::ViewEditability>, String> {
         if self.writable.is_none() {
             return Ok(None);
         }
-        let control = OperationControl::with_timeout(Duration::from_secs(10));
+        let control = OperationControl::new(
+            cancellation.clone(),
+            Some(tokio::time::Instant::now() + Duration::from_secs(10)),
+        );
         self.runtime
             .block_on(self.sessions.read_view_editability(self.session_id, table, &control))
             .map_err(|failure| driver_failure_message(&failure))
@@ -615,7 +622,7 @@ impl LiveSession {
         if let Some(columns) = self.cached_columns(table) {
             return Ok(columns);
         }
-        self.read_columns(table, true, Duration::from_secs(1))
+        self.read_columns(table, true, Duration::from_secs(1), &CancellationToken::new())
     }
 
     pub fn cached_columns(&self, table: &TableInfo) -> Option<Vec<ColumnInfo>> {
@@ -639,12 +646,16 @@ impl LiveSession {
         table: &TableInfo,
         drop_if_superseded: bool,
         timeout: Duration,
+        cancellation: &CancellationToken,
     ) -> Result<Vec<ColumnInfo>, String> {
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         #[cfg(test)]
         if let Ok(mut cache) = self.column_cache.lock() {
             cache.reads += 1;
         }
-        let control = OperationControl::with_timeout(timeout);
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + timeout));
         let key = (table.schema.clone(), table.name.clone());
         let request = self.column_cache.lock().ok().map(|mut cache| cache.begin(key.clone()));
         let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
@@ -801,9 +812,12 @@ impl LiveSession {
         if max_rows == 0 || max_rows > ROW_CAP {
             return Err(format!("Row limit must be between 1 and {ROW_CAP}"));
         }
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         let table = find_table(&self.tables, table)?.clone();
-        let editability = self.view_editability(&table);
-        let (key, view_access) = match self.table_columns(&table) {
+        let editability = self.view_editability(&table, cancellation);
+        let (key, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation) {
             Ok(columns) => {
                 let (columns, access) = view_plan(columns, editability);
                 let key: Vec<String> = columns
@@ -815,6 +829,9 @@ impl LiveSession {
             }
             Err(_) => (Vec::new(), view_plan(Vec::new(), editability).1),
         };
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         if sort.is_some() && !self.supports_snapshot_cursor {
             return Err("Server-side table sorting is not available for this connection".into());
         }

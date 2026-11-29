@@ -506,6 +506,7 @@ fn value_search_bridge_refuses_a_closed_session() {
 #[test]
 fn a_cancelled_live_load_is_not_returned_as_a_complete_table() {
     let session = LiveSession::open(&fixture()).unwrap();
+    let metadata_reads = session.column_read_count();
     let cancellation = CancellationToken::new();
     cancellation.cancel();
     assert!(
@@ -520,6 +521,7 @@ fn a_cancelled_live_load_is_not_returned_as_a_complete_table() {
             )
             .is_err()
     );
+    assert_eq!(session.column_read_count(), metadata_reads);
 }
 
 #[test]
