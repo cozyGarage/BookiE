@@ -32,6 +32,37 @@ members = [
     "crates/drivers/redis",
     "crates/drivers/sqlite",
 ]
+default-members = [
+    "crates/app-services",
+    "crates/core",
+    "crates/registry",
+    "crates/policy",
+    "crates/results",
+    "tests/release",
+    "crates/mcp",
+    "crates/agentd",
+    "crates/audit",
+    "crates/ssh",
+    "crates/checks",
+    "crates/pg-sessions",
+    "crates/kafka-browser",
+    "crates/avro-container",
+    "crates/dump",
+    "crates/storage",
+    "crates/transport",
+    "tests/driver-tls",
+    "tests/data-integrity",
+    "crates/drivers/clickhouse",
+    "crates/drivers/duckdb",
+    "crates/drivers/mongodb",
+    "crates/drivers/mssql",
+    "crates/drivers/mysql",
+    "crates/drivers/oracle",
+    "crates/drivers/cassandra",
+    "crates/drivers/postgres",
+    "crates/drivers/redis",
+    "crates/drivers/sqlite",
+]
 [workspace.package]
 version = "0.2.12"
 edition = "2024"

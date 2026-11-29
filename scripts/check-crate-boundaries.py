@@ -132,6 +132,13 @@ def gpui_patch_problems(root):
     return problems
 
 
+def default_member_problems(metadata):
+    names = {package["id"]: package["name"] for package in metadata["packages"]}
+    return ["GTK must not be a default workspace member"] if any(
+        names[member] == APP for member in metadata["workspace_default_members"]
+    ) else []
+
+
 def unlisted_in_preflight(metadata, preflight):
     names = {package["id"]: package["name"] for package in metadata["packages"]}
     workspace = {names[member] for member in metadata["workspace_members"]}
@@ -170,6 +177,7 @@ def main():
     problems = (
         check(metadata)
         + unlisted_in_preflight(metadata, preflight)
+        + default_member_problems(metadata)
         + experiment_problems(experiments, gpui_app)
         + gpui_lock_problems(gpui_app / "Cargo.lock")
         + gpui_patch_problems(root)

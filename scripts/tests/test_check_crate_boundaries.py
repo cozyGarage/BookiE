@@ -155,6 +155,13 @@ class PreflightListTests(unittest.TestCase):
         metadata = graph(["bookie-core", "bookie-policy", "bookie-app", "bookie-driver-duckdb"], [], [])
         self.assertEqual(checker.unlisted_in_preflight(metadata, self.SCRIPT), [])
 
+    def test_the_gtk_app_is_not_a_default_workspace_member(self):
+        metadata = graph(["bookie-core", "bookie-app"], [], [])
+        metadata["workspace_default_members"] = ["bookie-core 0.1.0"]
+        self.assertEqual(checker.default_member_problems(metadata), [])
+        metadata["workspace_default_members"].append("bookie-app 0.1.0")
+        self.assertTrue(checker.default_member_problems(metadata))
+
 
 class ExperimentBoundaryTests(unittest.TestCase):
     def manifest(self, dependencies):

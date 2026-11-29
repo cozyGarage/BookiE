@@ -31,6 +31,8 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line Meson entry: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
+Root Cargo default members are the shared crates and headless tools. The historical GTK application remains a workspace member for explicit `-p bookie-app` and `--workspace` validation until the cutover removes it. GPUI remains in its own workspace.
+
 Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
 
 This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constrain behaviour; [AGENTS.md](./AGENTS.md) owns contributor rules; [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own sequencing. Capability behaviour extracted from code lives under [`specs/`](specs/README.md).
