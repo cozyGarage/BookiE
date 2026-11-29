@@ -1,4 +1,4 @@
-use bookie_app_services::release_updates::{self, LatestRelease, UpdateCheckOutcome};
+use bookie_app_services::release_updates::{LatestRelease, UpdateCheckOutcome};
 use gtk4::prelude::*;
 use relm4::ComponentSender;
 use relm4::adw;
