@@ -232,7 +232,8 @@ impl GridView {
             self.track_running_query(cx);
             return;
         }
-        self.add_run(None);
+        self.status = "Connect to a database before running a query".into();
+        cx.notify();
     }
 
     fn apply_query_outcome(

@@ -92,7 +92,7 @@ The gutter marks the current run target. The editor highlights matching parenthe
 
 The view reads rows, Find, filter and compare from a `ResultSource` trait (`src/source.rs`); implementations include the synthetic generator and a live table loaded through `bookie-app-services::ReadSession`. A test drives the whole view from a 3-row source that is not the generator. `BOOKIE_PROTOTYPE_START=query` opens the Query tab at start.
 
-Synthetic row counts are 150,000, 500,000 or 1,000,000 (the default) through `BOOKIE_PROTOTYPE_ROWS`. Keyboard, IME and mouse behavior is covered by `src/ui_tests.rs` and `src/ui_tests/`, the `*_tests.rs` files beside each feature, and `tests/saved_write.rs`, which runs a saved SQLite write in an isolated profile and checks its audit record. The UI tests drive the views through GPUI's `test-support` context. A window cannot be opened under Xvfb here (no DRI3 for the Vulkan surface), so how it looks and feels has not been checked by eye.
+Set `BOOKIE_PROTOTYPE_ROWS` to 150,000, 500,000 or 1,000,000 to open the synthetic benchmark dataset. A normal launch opens the connection screen without sample rows. Keyboard, IME and mouse behavior is covered by `src/ui_tests.rs` and `src/ui_tests/`, the `*_tests.rs` files beside each feature, and `tests/saved_write.rs`, which runs a saved SQLite write in an isolated profile and checks its audit record. The UI tests drive the views through GPUI's `test-support` context. A window cannot be opened under Xvfb here (no DRI3 for the Vulkan surface), so how it looks and feels has not been checked by eye.
 
 `BOOKIE_PROTOTYPE_WIDTH` and `BOOKIE_PROTOTYPE_HEIGHT` set the window size.
 

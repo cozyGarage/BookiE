@@ -322,6 +322,18 @@ impl GridView {
         Self::with_source(std::sync::Arc::new(Synthetic::new(total)), started, window, cx)
     }
 
+    fn new_home(started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let source = std::sync::Arc::new(catalog_nav::EmptySource("No connection".into()));
+        let mut view = Self::with_source(source, started, window, cx);
+        view.tabs = Tabs { items: vec![Tab::Home], active: 0 };
+        view.catalog.connection.clear();
+        view.catalog.database.clear();
+        view.catalog.tables.clear();
+        view.run_tabs.slots.clear();
+        view.run_tabs.next_number = 1;
+        view
+    }
+
     fn init_query_inputs(
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -840,7 +852,7 @@ impl GridView {
 
     fn note_frame(&mut self) {
         let now = Instant::now();
-        if !self.measure.first_frame_reported {
+        if !self.measure.first_frame_reported && std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some() {
             self.measure.first_frame_reported = true;
             let _ = writeln!(
                 std::io::stdout(),
@@ -1151,6 +1163,7 @@ fn main() {
     let started = Instant::now();
     init_logging();
     let total = rows_from(std::env::var("BOOKIE_PROTOTYPE_ROWS").ok().as_deref());
+    let synthetic = std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some();
     let live = live_source();
     let keymap = load_keymap();
     let connections = if live.is_some() {
@@ -1234,7 +1247,8 @@ fn main() {
                             view.attach_live(table);
                             view
                         }
-                        None => GridView::new(total, started, window, cx),
+                        None if synthetic => GridView::new(total, started, window, cx),
+                        None => GridView::new_home(started, window, cx),
                     });
                     view.update(cx, |view, cx| view.request_connection_info(cx));
                     let focus = view.read(cx).focus.clone();

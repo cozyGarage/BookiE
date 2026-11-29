@@ -25,6 +25,20 @@ mod themes;
 pub(crate) mod window_identity_tests;
 
 #[gpui::test]
+fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut TestAppContext) {
+    let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
+    view.update(cx, |view, cx| {
+        assert!(matches!(view.tabs.current(), bookie_gpui::shell::Tab::Home));
+        assert!(view.catalog.tables.is_empty());
+        assert_eq!(view.source.total(), 0);
+        assert!(view.run_tabs.slots.is_empty());
+        view.run_sql("SELECT 1".into(), cx);
+        assert!(view.run_tabs.slots.is_empty());
+        assert!(view.status.contains("Connect"));
+    });
+}
+
+#[gpui::test]
 fn the_grid_footer_owns_row_counts_and_paging(cx: &mut TestAppContext) {
     let (_view, cx) = open(cx);
     cx.run_until_parked();
