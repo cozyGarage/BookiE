@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. The GPUI frontend is the primary frontend for new work. The GTK app is historical and remains the supported Linux release until GPUI passes its release gate ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
+BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path. [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest); the in-tree GTK app is historical maintenance only ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
 
 <p align="center">
   <picture>
@@ -40,7 +40,7 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 | | |
 |---|---|
-| Platform | Linux. The supported release is the GTK4 desktop app. Tagged releases also include an unsupported GPUI Linux x86_64 preview. |
+| Platform | Linux. [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (Latest). The 0.3.0 path is GPUI; tagged builds may also ship an unsupported GPUI Linux x86_64 preview. |
 | Databases | **11 engines**: PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, and ClickHouse. DuckDB, MongoDB, and Redis. Read-only Oracle Database and Cassandra / ScyllaDB drivers (Experimental). See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
 | Cost | Free and open source under [AGPL-3.0-or-later](LICENSE). No accounts, subscriptions, license keys, paid tiers, or remote entitlement checks. |
 | Credentials | Securely stored in the system keyring (Secret Service via `oo7`). Plaintext files never hold passwords or passphrases. |
@@ -73,11 +73,12 @@ To build from source, see [Build and run](#build-and-run).
 
 ![BookiE Quickstart Workflow](docs/images/quickstart-flow.svg)
 
-1. In the GTK app, click the `+` in the window header, choose the database type and fill in the connection.
-2. Click **Test**, then **Connect**.
-3. Click a table in the sidebar to browse it, or press Ctrl+E to open a SQL editor.
+1. Install [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (last GTK ship) or build the GPUI app from `main` for 0.3.0 work.
+2. Add a connection (`+` in the GTK header, or New connection in GPUI), choose the database type and fill in the fields.
+3. Click **Test**, then **Connect**.
+4. Click a table in the sidebar to browse it, or open a SQL editor (Ctrl+E in the GTK app).
 
-The [user guide](docs/user-guide.md) has the engine list, walk-through, screenshots and keyboard shortcuts.
+The [user guide](docs/user-guide.md) has the engine list, shared product walk-through, screenshots and keyboard shortcuts. GPUI limits are in [known limitations](docs/known-limitations.md#gpui-frontend-appsgpui-unsupported-preview).
 
 ## Why BookiE?
 
@@ -93,7 +94,7 @@ The documentation describes current source behavior; a merged change may not be 
 
 ## Supported platforms
 
-The supported release is the historical Linux GTK4 and libadwaita desktop application. GPUI is the primary frontend for new work and ships only as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists the current native-library floor and published Linux artifacts.
+[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). GPUI is the primary frontend for new work and the 0.3.0 path; it ships as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists published artifacts and the GTK native-library floor for historical builds.
 
 ## Architecture
 

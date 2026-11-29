@@ -1,6 +1,6 @@
 # Design tokens
 
-The values both apps use. Rules, process and review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md).
+The values the GPUI app uses (and the historical GTK app shared). Rules, process and review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md). [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release; 0.3.0 work targets GPUI ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
 
 Token values follow the [dbx](https://github.com/t8y2/dbx) desktop styles (`apps/desktop/src/styles/tokens.css`, Apache-2.0). The control, toolbar and menu language follows TablePro (AGPL-3.0-or-later) and Apple's and GNOME's guidelines, restated in our own words.
 

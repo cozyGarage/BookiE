@@ -1,10 +1,10 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. GPUI is the primary frontend for new work, with Linux and macOS as its first targets. The GTK app is historical and remains the supported Linux release until GPUI passes the installed accessibility, packaging, security and manual acceptance gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Current Linux GTK source builds require GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). Arch Linux and Debian testing provide the native toolkit floor. Older native toolkit versions are unsupported.
+BookiE is a native desktop application. GPUI is the primary frontend for new work and the 0.3.0 path, with Linux and macOS as its first targets. [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). The in-tree GTK app is historical maintenance only until the GPUI supported-release cutover ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Current Linux GTK source builds require GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). Arch Linux and Debian testing provide the native toolkit floor. Older native toolkit versions are unsupported.
 
 ## Published artifacts
 
-The release workflow publishes an Arch package and an AppImage on the [GitHub releases](https://github.com/cozyGarage/BookiE/releases) page. Future tagged runs also include an unsupported GPUI Linux x86_64 preview tarball. Artifact names follow `bookie-<version>-1-x86_64.pkg.tar.zst`, `BookiE-<version>-x86_64.AppImage` and `bookie-gpui-linux-x86_64-<version>.tar.gz`.
+[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK ship and the current GitHub Latest release. Its Arch package and AppImage are the last GTK artifacts. The release workflow may also attach an unsupported GPUI Linux x86_64 preview tarball on tagged runs. Artifact names follow `bookie-<version>-1-x86_64.pkg.tar.zst`, `BookiE-<version>-x86_64.AppImage` and `bookie-gpui-linux-x86_64-<version>.tar.gz`.
 
 | Target | Architecture | Artifact pattern | Install or launch |
 |---|---|---|---|
@@ -63,11 +63,11 @@ The AppImage is built on Debian testing and bundles the libraries it links, incl
 
 ## Accessibility
 
-The application uses GTK and libadwaita controls. Manual checks for keyboard navigation, screen readers, high contrast, text scaling and native desktop interaction are listed in the [manual verification checklist](archive/gtk/manual-verification-0.2-features.md).
+Historical GTK packages use GTK and libadwaita controls. Manual checks for keyboard navigation, screen readers, high contrast, text scaling and native desktop interaction for that frontend are listed in the [GTK archive manual verification checklist](archive/gtk/manual-verification-0.2-features.md). GPUI accessibility remains part of the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) supported-release gate.
 
 ## Current release work
 
-The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the scope of the next release. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
+The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI; [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) closed the GTK ship line. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
 
 New UI work targets the GPUI app in `apps/gpui`. The GTK app receives only security, data-integrity and release-blocking fixes; GTK-only issues use the `gtk-historical` label ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Issues in shared crates do not get that label only because GTK also uses the code. GPUI becomes a supported release only after it passes the ADR 0058 gate.
 

@@ -1,6 +1,6 @@
 # UI design
 
-Read this before changing any widget, dialog, toolbar or colour in the GTK or GPUI app. It is short on purpose. Decision: [ADR 0054](decisions/0054-one-visual-language.md). Values: [DESIGN.md](../DESIGN.md). The [review checklist](#review-checklist) below is for every pull request that touches a widget.
+Read this before changing any widget, dialog, toolbar or colour in the GPUI app (the 0.3.0 path). It is short on purpose. Decision: [ADR 0054](decisions/0054-one-visual-language.md). Values: [DESIGN.md](../DESIGN.md). The [review checklist](#review-checklist) below is for every pull request that touches a GPUI widget. GTK-only review items for the historical frontend that ended at [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) live in the [GTK archive checklist](archive/gtk/ui-review-checklist.md).
 
 ## The look and the language
 
@@ -18,7 +18,7 @@ The look is dbx: near-monochrome neutrals, thin borders, 4 px control radius, 6 
 | Density | Two scales: 32 px form controls, 24 px compact toolbars, tabs and menus with 14 px icons. One scale per surface. Table rows compact by default. |
 | Zoom | Result views zoom (Ctrl+scroll, Ctrl+plus, Ctrl+minus, Ctrl+0). Chrome does not. |
 
-GTK uses libadwaita widgets restyled to these tokens in `apps/linux/data/resources/style.css`. GPUI takes the tokens from its theme and follows `gpui-component`'s design and coding guides.
+GPUI takes the tokens from its theme and follows `gpui-component`'s design and coding guides. The historical GTK app restyled libadwaita from `apps/linux/data/resources/style.css`; see the [GTK archive](archive/gtk/README.md).
 
 ## Building rules
 
@@ -27,7 +27,7 @@ GTK uses libadwaita widgets restyled to these tokens in `apps/linux/data/resourc
 3. **Spacing comes from the scale:** `ui::spacing` holds 2, 4, 8, 12, 16, 24 as named constants. A margin or spacing is written as a constant, never a number; a new size is a new constant with a reason in the pull request.
 4. **State is passed in.** No new `thread_local!` or static in UI code. A component takes the few inputs it needs, not the application object.
 5. **One owner per visible fact.** A fix to a message, a font or a zoom lands once, in the part that owns it.
-6. **Frontends render, services decide** ([ADR 0041](decisions/0041-frontends-render-services-decide.md)). GTK and GPUI share vocabulary and rules, not widget code.
+6. **Frontends render, services decide** ([ADR 0041](decisions/0041-frontends-render-services-decide.md)). GPUI (and the historical GTK shell) share vocabulary and rules through app-services, not widget code.
 
 ## Where content goes (GPUI)
 
@@ -91,7 +91,7 @@ In `apps/gpui`, these jobs have exactly one constructor in `surfaces.rs`. A view
 
 ## Review checklist
 
-Use it on every pull request that touches a widget in GTK or GPUI. A reviewer ticks what applies; an unchecked item needs a reason in the pull request. Tokens: [DESIGN.md](../DESIGN.md). Sources include BookiE (`AGENTS.md`, historical Relm4 [state management](archive/gtk/state-management.md)), gpui-component, dbx, the GNOME HIG, the libadwaita docs and Apple's HIG, restated in our words.
+Use it on every pull request that touches a GPUI widget. A reviewer ticks what applies; an unchecked item needs a reason in the pull request. Tokens: [DESIGN.md](../DESIGN.md). Sources include BookiE (`AGENTS.md`), gpui-component, dbx and Apple's HIG, restated in our words. GTK-only items are in the [archive checklist](archive/gtk/ui-review-checklist.md).
 
 ### Every view
 
@@ -115,8 +115,8 @@ Interaction
 - [ ] An icon-only control has an accessible name and a tooltip with the shortcut.
 - [ ] Status is never colour alone. Disabled and read-only look different.
 - [ ] High contrast and reduced motion are honoured.
-- [ ] A destructive action is confirmed in a centred dialog that names the object (GTK may also offer undo in a toast).
-- [ ] GPUI: content opens in the surface that [Where content goes](#where-content-goes-gpui) gives it.
+- [ ] A destructive action is confirmed in a centred dialog that names the object.
+- [ ] Content opens in the surface that [Where content goes](#where-content-goes-gpui) gives it.
 
 Copy
 - [ ] Sentence case, no final period; `…` only where the control opens a dialog or needs more input.
@@ -129,16 +129,13 @@ Copy
 - [ ] A filled button because it is the only action. Filled means one commitment per surface.
 - [ ] Tinted toolbar icons per feature, or a row of multicolour badges.
 - [ ] A strip of hover-only buttons instead of a menu; or everything hidden in menus so the main action disappears.
-- [ ] A text-only, linked, suggested or destructive button in a GTK header bar.
 - [ ] Icon plus label on a button outside a header bar or toolbar.
 - [ ] A segmented control mixing icons and text, or mixing selection with actions.
 - [ ] A menu over twelve items, a nested submenu, or actions mixed with check items in one group.
 - [ ] Zoom by font size alone; a fixed-height button with a larger label.
 - [ ] A custom height without moving the size tier.
 - [ ] `thread_local!` or static view state; blocking work on the UI thread; a strong clone of a view in a callback the view owns.
-- [ ] `choose_future` on an alert dialog; use the response helper.
 - [ ] Theme colour on chrome or on a container of selectable rows.
-- [ ] A hand-drawn widget where libadwaita has one.
 - [ ] A box-shadow on base control chrome; it erases the focus ring.
 - [ ] A disabled control that still reacts to hover.
 - [ ] GPUI app code with a literal `px(..)` or `rounded_*()`; use the theme tiers.

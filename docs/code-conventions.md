@@ -73,7 +73,9 @@ Precision helps humans and models. Length only hurts when the name stops being a
 
 A name is too long when a reader (or an agent) must re-parse it to find the verb. A name is too short when two different behaviours could share it.
 
-## GTK construction is the known exception
+## GTK construction is the known exception (historical)
+
+This exception applies only while the Relm4/GTK tree remains for maintenance of the line that ended at [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). New UI work targets GPUI and does not use it.
 
 Relm4 `init`, `update`, and `build_*` functions accumulate widget wiring that has no natural seam, and splitting them arbitrarily produces helpers that are called once and read worse than the original.
 
