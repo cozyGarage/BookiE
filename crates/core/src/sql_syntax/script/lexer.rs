@@ -19,17 +19,23 @@ pub(crate) struct Lexer<'a> {
     syntax: &'static ScriptSyntax,
     settings: LexicalSettings,
     pos: usize,
+    line_start: bool,
     missing_heredoc_closers: HashSet<&'a str>,
 }
 
 impl<'a> Lexer<'a> {
     pub fn new(text: &'a str, syntax: &'static ScriptSyntax, settings: LexicalSettings) -> Self {
+        Self::new_at(text, syntax, settings, true)
+    }
+
+    pub fn new_at(text: &'a str, syntax: &'static ScriptSyntax, settings: LexicalSettings, line_start: bool) -> Self {
         Self {
             text,
             bytes: text.as_bytes(),
             syntax,
             settings,
             pos: 0,
+            line_start,
             missing_heredoc_closers: HashSet::new(),
         }
     }
@@ -39,11 +45,12 @@ impl<'a> Lexer<'a> {
     }
 
     pub fn at_line_start(&self) -> bool {
-        self.pos == 0 || self.bytes.get(self.pos - 1) == Some(&b'\n')
+        self.line_start
     }
 
     pub fn skip_to(&mut self, end: usize) {
         self.pos = end.min(self.bytes.len());
+        self.line_start = self.pos == 0 || self.bytes.get(self.pos - 1) == Some(&b'\n');
     }
 
     pub fn next_token(&mut self, delimiter: Option<&str>) -> Option<LexedToken> {
@@ -56,6 +63,7 @@ impl<'a> Lexer<'a> {
             _ => self.lex_at(start, first, delimiter),
         };
         self.pos = token.range.end;
+        self.line_start = self.pos == 0 || self.bytes.get(self.pos - 1) == Some(&b'\n');
         Some(token)
     }
 

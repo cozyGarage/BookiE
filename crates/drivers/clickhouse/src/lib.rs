@@ -119,7 +119,15 @@ pub async fn open(opts: ConnectOptions) -> Result<ClickhouseConnection, DriverEr
     } else {
         opts.database
     };
-    Ok(open_connection(client, database, output_settings_allowed))
+    let datetime_zones = read_datetime_zones(&client)
+        .await
+        .unwrap_or_else(temporal::DateTimeZones::unknown);
+    Ok(open_connection(
+        client,
+        database,
+        output_settings_allowed,
+        datetime_zones,
+    ))
 }
 
 fn endpoint_url(scheme: &str, host: &str, port: u16) -> String {
@@ -145,17 +153,20 @@ pub struct ClickhouseConnection {
     client: clickhouse::Client,
     database: String,
     output_settings_allowed: bool,
+    datetime_zones: temporal::DateTimeZones,
 }
 
 fn open_connection(
     client: clickhouse::Client,
     database: String,
     output_settings_allowed: bool,
+    datetime_zones: temporal::DateTimeZones,
 ) -> ClickhouseConnection {
     ClickhouseConnection {
         client,
         database,
         output_settings_allowed,
+        datetime_zones,
     }
 }
 
@@ -168,6 +179,23 @@ async fn output_settings_allowed(client: &clickhouse::Client) -> bool {
             .as_deref(),
         Ok("0" | "2")
     )
+}
+
+#[derive(Debug, Deserialize, clickhouse::Row)]
+struct TimeZoneRow {
+    server_timezone: String,
+    session_timezone: String,
+}
+
+async fn read_datetime_zones(client: &clickhouse::Client) -> Option<temporal::DateTimeZones> {
+    let query = client
+        .query("SELECT serverTimeZone() AS server_timezone, timezone() AS session_timezone")
+        .fetch_one::<TimeZoneRow>();
+    let row = tokio::time::timeout(PROBE_TIMEOUT, query).await.ok()?.ok()?;
+    Some(temporal::DateTimeZones::new(
+        &row.server_timezone,
+        &row.session_timezone,
+    ))
 }
 
 pub fn commit_token() -> CommitToken {
@@ -556,7 +584,15 @@ impl Connection for ClickhouseConnection {
         limit: u64,
     ) -> Result<QueryResult, DriverError> {
         let sql = self.rows_page_sql(schema, table, offset, limit);
-        fetch_result(&self.client, &sql, limit as usize, None, self.output_settings_allowed).await
+        fetch_result(
+            &self.client,
+            &sql,
+            limit as usize,
+            None,
+            self.output_settings_allowed,
+            &self.datetime_zones,
+        )
+        .await
     }
 
     async fn fetch_rows_controlled(
@@ -578,13 +614,22 @@ impl Connection for ClickhouseConnection {
                 limit as usize,
                 Some(&query_id),
                 self.output_settings_allowed,
+                &self.datetime_zones,
             ),
         )
         .await
     }
 
     async fn query(&self, sql: &str) -> Result<QueryResult, DriverError> {
-        fetch_result(&self.client, sql, MAX_QUERY_ROWS, None, self.output_settings_allowed).await
+        fetch_result(
+            &self.client,
+            sql,
+            MAX_QUERY_ROWS,
+            None,
+            self.output_settings_allowed,
+            &self.datetime_zones,
+        )
+        .await
     }
 
     async fn query_controlled(&self, sql: &str, control: &OperationControl) -> Result<QueryResult, DriverError> {
@@ -596,6 +641,7 @@ impl Connection for ClickhouseConnection {
                 MAX_QUERY_ROWS,
                 Some(&query_id),
                 self.output_settings_allowed,
+                &self.datetime_zones,
             ),
             request_cancellation(&self.client, &query_id),
             confirms_cancellation,
@@ -774,13 +820,15 @@ async fn fetch_result(
     max_rows: usize,
     query_id: Option<&str>,
     output_settings_allowed: bool,
+    datetime_zones: &temporal::DateTimeZones,
 ) -> Result<QueryResult, DriverError> {
     let mut query = tag_query(client.query(&escape_bind_markers(sql)), query_id);
     if output_settings_allowed {
         query = query
             .with_setting("output_format_json_quote_64bit_integers", "0")
             .with_setting("output_format_json_quote_denormals", "1")
-            .with_setting("output_format_decimal_trailing_zeros", "1");
+            .with_setting("output_format_decimal_trailing_zeros", "1")
+            .with_setting("date_time_output_format", "iso");
     }
     let cursor = query.fetch_bytes(ROW_FORMAT).map_err(map_clickhouse_error)?;
     let mut reader = LineReader::new(cursor);
@@ -821,7 +869,7 @@ async fn fetch_result(
                     hint: None,
                 });
             }
-            response_row_into(raw, &columns, values, !output_settings_allowed)
+            response_row_into(raw, &columns, values, !output_settings_allowed, datetime_zones)
         })? {
             truncated = true;
             break;
@@ -866,7 +914,13 @@ fn response_columns(names: Vec<String>, types: Vec<String>) -> Result<Vec<Column
 #[cfg(test)]
 fn response_row(raw: Vec<RowCell>, columns: &[ColumnInfo]) -> Result<Vec<Value>, DriverError> {
     let mut values = Vec::with_capacity(columns.len());
-    response_row_into(raw, columns, &mut values, false)?;
+    response_row_into(
+        raw,
+        columns,
+        &mut values,
+        false,
+        &temporal::DateTimeZones::new("UTC", "UTC"),
+    )?;
     Ok(values)
 }
 
@@ -875,6 +929,7 @@ fn response_row_into(
     columns: &[ColumnInfo],
     values: &mut Vec<Value>,
     output_settings_forbidden: bool,
+    datetime_zones: &temporal::DateTimeZones,
 ) -> Result<(), DriverError> {
     if raw.len() != columns.len() {
         return Err(DriverError::Internal(format!(
@@ -884,12 +939,32 @@ fn response_row_into(
         )));
     }
     for (cell, column) in raw.into_iter().zip(columns) {
-        values.push(response_cell(cell, &column.data_type, output_settings_forbidden)?);
+        values.push(response_cell_with_zones(
+            cell,
+            &column.data_type,
+            output_settings_forbidden,
+            datetime_zones,
+        )?);
     }
     Ok(())
 }
 
+#[cfg(test)]
 fn response_cell(cell: RowCell, data_type: &str, output_settings_forbidden: bool) -> Result<Value, DriverError> {
+    response_cell_with_zones(
+        cell,
+        data_type,
+        output_settings_forbidden,
+        &temporal::DateTimeZones::new("UTC", "UTC"),
+    )
+}
+
+fn response_cell_with_zones(
+    cell: RowCell,
+    data_type: &str,
+    output_settings_forbidden: bool,
+    datetime_zones: &temporal::DateTimeZones,
+) -> Result<Value, DriverError> {
     if base_type(data_type) == "AggregateFunction" && !matches!(&cell, RowCell::Json(raw) if raw.is_null()) {
         return Ok(Value::Undecodable(data_type.to_owned()));
     }
@@ -901,10 +976,12 @@ fn response_cell(cell: RowCell, data_type: &str, output_settings_forbidden: bool
                 "ClickHouse returned an ambiguous null for a floating-point value on a read-only connection".into(),
             ))
         }
-        RowCell::Json(raw) if output_settings_forbidden && nested_has_64_bit_integer(data_type) => Ok(Value::Text(
-            raw.as_str().map(str::to_owned).unwrap_or_else(|| raw.to_string()),
-        )),
-        RowCell::Json(raw) => Ok(json_to_value(raw, data_type)),
+        RowCell::Json(raw) if !raw.is_null() && output_settings_forbidden && nested_has_64_bit_integer(data_type) => {
+            Ok(Value::Text(
+                raw.as_str().map(str::to_owned).unwrap_or_else(|| raw.to_string()),
+            ))
+        }
+        RowCell::Json(raw) => Ok(json_to_value_with_zones(raw, data_type, datetime_zones)),
         RowCell::StringBytes(bytes) if matches!(base_type(data_type), "String" | "FixedString") => {
             Ok(match String::from_utf8(bytes) {
                 Ok(text) => Value::Text(text),
@@ -918,7 +995,11 @@ fn response_cell(cell: RowCell, data_type: &str, output_settings_forbidden: bool
             if output_settings_forbidden && nested_has_64_bit_integer(data_type) {
                 return Ok(Value::Text(text));
             }
-            Ok(json_to_value(serde_json::Value::String(text), data_type))
+            Ok(json_to_value_with_zones(
+                serde_json::Value::String(text),
+                data_type,
+                datetime_zones,
+            ))
         }
     }
 }
@@ -1004,7 +1085,16 @@ fn unwrap_type<'a>(type_name: &'a str, wrapper: &str) -> Option<&'a str> {
         .map(str::trim)
 }
 
+#[cfg(test)]
 fn json_to_value(raw: serde_json::Value, type_name: &str) -> Value {
+    json_to_value_with_zones(raw, type_name, &temporal::DateTimeZones::new("UTC", "UTC"))
+}
+
+fn json_to_value_with_zones(
+    raw: serde_json::Value,
+    type_name: &str,
+    datetime_zones: &temporal::DateTimeZones,
+) -> Value {
     if raw.is_null() {
         return Value::Null;
     }
@@ -1038,7 +1128,7 @@ fn json_to_value(raw: serde_json::Value, type_name: &str) -> Value {
             .and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
             .map(Value::Date)
             .unwrap_or_else(|| fallback_text(&raw)),
-        "DateTime" | "DateTime64" => temporal::parse_datetime(&raw, type_name),
+        "DateTime" | "DateTime64" => temporal::parse_datetime(&raw, type_name, datetime_zones),
         "UUID" => raw
             .as_str()
             .and_then(|s| s.parse::<uuid::Uuid>().ok())

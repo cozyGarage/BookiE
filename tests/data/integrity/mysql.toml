@@ -337,10 +337,6 @@ carrier = "Json"
 rule = "json"
 param = "SELECT CAST(? AS JSON)"
 note = "MySQL stores JSON in a normalized binary form; the server's text rendering is the referee."
-known_failing = [
-    { route = "export_json", issue = 4223, expect = "server", reason = "JSON export cannot tell a JSON null document or json text from SQL NULL or text" },
-    { route = "export_json_lines", issue = 4223, expect = "server", reason = "JSON export cannot tell a JSON null document or json text from SQL NULL or text" },
-]
 
 [[case]]
 id = "json-mariadb"

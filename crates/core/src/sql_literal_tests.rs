@@ -217,6 +217,93 @@ fn clickhouse_datetime64_literal_uses_the_coarsest_exact_native_precision() {
 }
 
 #[test]
+fn clickhouse_timestamp_sql_export_matches_datetime_destination_type() {
+    let datetime_column = || ColumnInfo {
+        data_type: "Nullable(DateTime('UTC'))".into(),
+        ..column("stamp")
+    };
+    let stamp = chrono::DateTime::parse_from_rfc3339("2024-02-29T13:45:30Z")
+        .unwrap()
+        .to_utc();
+
+    assert_eq!(
+        build_insert_literal(
+            "clickhouse",
+            None,
+            "items",
+            &[datetime_column()],
+            &[Value::TimestampTz(stamp)]
+        )
+        .unwrap(),
+        "INSERT INTO `items` (`stamp`) VALUES (toDateTime('2024-02-29 13:45:30', 'UTC'));"
+    );
+    assert_eq!(
+        build_insert_literal(
+            "clickhouse",
+            None,
+            "items",
+            &[datetime_column()],
+            &[Value::DateTime(stamp.naive_utc())]
+        )
+        .unwrap(),
+        "INSERT INTO `items` (`stamp`) VALUES ('2024-02-29 13:45:30');"
+    );
+    assert!(matches!(
+        build_insert_literal(
+            "clickhouse",
+            None,
+            "items",
+            &[datetime_column()],
+            &[Value::TimestampTz(stamp + chrono::Duration::nanoseconds(1))]
+        ),
+        Err(BuildSqlError::UnrepresentableValue { column }) if column == "stamp"
+    ));
+    assert!(matches!(
+        build_insert_literal(
+            "clickhouse",
+            None,
+            "items",
+            &[datetime_column()],
+            &[Value::DateTime(stamp.naive_utc() + chrono::Duration::nanoseconds(1))]
+        ),
+        Err(BuildSqlError::UnrepresentableValue { column }) if column == "stamp"
+    ));
+    let last_second = chrono::DateTime::parse_from_rfc3339("2106-02-07T06:28:15Z")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        build_insert_literal(
+            "clickhouse",
+            None,
+            "items",
+            &[datetime_column()],
+            &[Value::TimestampTz(last_second)]
+        )
+        .unwrap(),
+        "INSERT INTO `items` (`stamp`) VALUES (toDateTime('2106-02-07 06:28:15', 'UTC'));"
+    );
+    for stamp in [
+        chrono::DateTime::parse_from_rfc3339("1969-12-31T23:59:59Z")
+            .unwrap()
+            .to_utc(),
+        chrono::DateTime::parse_from_rfc3339("2106-02-07T06:28:16Z")
+            .unwrap()
+            .to_utc(),
+    ] {
+        assert!(matches!(
+            build_insert_literal(
+                "clickhouse",
+                None,
+                "items",
+                &[datetime_column()],
+                &[Value::TimestampTz(stamp)]
+            ),
+            Err(BuildSqlError::UnrepresentableValue { column }) if column == "stamp"
+        ));
+    }
+}
+
+#[test]
 fn clickhouse_nested_json_export_requires_native_type_metadata() {
     assert_eq!(
         render_sql_literal(

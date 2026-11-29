@@ -37,3 +37,25 @@ fn json_artefacts_keep_number_spelling() {
     assert_eq!(cells[&3], Some("t".into()));
     assert_eq!(cells[&4], Some(r#"{"a":1,"a":2}"#.into()));
 }
+
+#[test]
+fn json_artefacts_keep_json_null_distinct_from_sql_null_and_json_text_exact() {
+    let source = " { \"same\": 1, \"same\": 2 } ";
+    let rows: Vec<RawRow> = serde_json::from_str(&format!(
+        r#"[
+          {{"id":1,"v":null}},
+          {{"id":2,"v":{{"$bookie":{{"type":"json","value":null}}}}}},
+          {{"id":3,"v":{{"$bookie":{{"type":"json_text","value":"null"}}}}}},
+          {{"id":4,"v":{{"$bookie":{{"type":"json_text","value":{}}}}}}}
+        ]"#,
+        serde_json::to_string(source).unwrap()
+    ))
+    .unwrap();
+
+    let cells = json_cells(&rows, false).unwrap();
+
+    assert_eq!(cells[&1], None);
+    assert_eq!(cells[&2], Some("null".into()));
+    assert_eq!(cells[&3], Some("null".into()));
+    assert_eq!(cells[&4], Some(source.into()));
+}

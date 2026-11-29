@@ -199,7 +199,8 @@ async fn value_contract_nested_collections_keep_exact_json_and_refuse_lossy_cons
         let json_output: serde_json::Value =
             serde_json::from_str(&bookie_core::export::render_json(&source.columns, &source.rows)).unwrap();
         assert_eq!(
-            json_output[0]["value"], oracle,
+            json_output[0]["value"]["$bookie"],
+            serde_json::json!({"type": "json", "value": oracle}),
             "JSON export must preserve nested {expected_type}"
         );
         let csv_output = bookie_core::export::render_csv(
@@ -375,8 +376,11 @@ async fn value_contract_clickhouse_nested_structures_decode_and_round_trip() {
     let json_output: serde_json::Value =
         serde_json::from_str(&bookie_core::export::render_json(&source.columns, &source.rows)).unwrap();
     assert_eq!(
-        json_output[0]["items.tags"],
-        serde_json::json!([["fruit", "sweet"], ["fruit", "yellow"]])
+        json_output[0]["items.tags"]["$bookie"],
+        serde_json::json!({
+            "type": "json",
+            "value": [["fruit", "sweet"], ["fruit", "yellow"]]
+        })
     );
     connection.query(&format!("DROP TABLE {table}")).await.unwrap();
 }

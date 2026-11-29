@@ -6,6 +6,7 @@ async fn open_session_is_refused() {
         client: clickhouse::Client::default(),
         database: "default".into(),
         output_settings_allowed: false,
+        datetime_zones: temporal::DateTimeZones::new("UTC", "UTC"),
     };
     assert!(matches!(conn.open_session().await, Err(DriverError::Unsupported(_))));
 }
@@ -228,6 +229,28 @@ fn clickhouse_string_types_decode_invalid_utf8_as_bytes_and_valid_utf8_as_text()
     assert_eq!(
         response_row(vec![RowCell::StringBytes(vec![0xff, 0x00])], &fixed).unwrap(),
         vec![Value::Bytes(vec![0xff, 0x00])]
+    );
+}
+
+#[test]
+fn response_rows_read_iso_datetime_as_an_instant() {
+    let columns = response_columns(vec!["created_at".into()], vec!["DateTime".into()]).unwrap();
+    let mut values = Vec::new();
+    response_row_into(
+        vec![RowCell::Json(serde_json::json!("2024-02-29T13:45:30Z"))],
+        &columns,
+        &mut values,
+        false,
+        &temporal::DateTimeZones::new("UTC", "America/New_York"),
+    )
+    .unwrap();
+    assert_eq!(
+        values,
+        vec![Value::TimestampTz(
+            chrono::DateTime::parse_from_rfc3339("2024-02-29T13:45:30Z")
+                .unwrap()
+                .to_utc()
+        )]
     );
 }
 

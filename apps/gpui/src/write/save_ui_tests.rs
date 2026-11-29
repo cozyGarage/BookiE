@@ -5,6 +5,7 @@ use gpui_kit::test::{TestQueryExt, TestWindowExt};
 
 use crate::live_ui_tests::open_live;
 use crate::text_input;
+use crate::ui::keys::Surface;
 use crate::ui_tests::test_kit::{Orders, add_rooted_grid, orders, until};
 use crate::{GridView, Work};
 use bookie_core::TableInfo;
@@ -1107,6 +1108,53 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
 }
 
 #[gpui::test]
+fn keyboard_actions_target_the_import_review_before_the_path_form(cx: &mut TestAppContext) {
+    let path = orders();
+    let file = csv_file("keyboard-import", "customer,total,ignored\nEnterOne,1.5,x\nEnterTwo,2.5,y\n");
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_import_bar(cx)));
+    set_import_path(&view, cx, &file);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.top_surface(), Some(Surface::SaveReview));
+        assert!(view.save.pending.is_some());
+    });
+
+    cx.simulate_keystrokes("escape");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.save.pending.is_none(), "Escape cancels the visible review");
+        assert!(view.import.open, "the path form remains available for correction");
+        assert_eq!(view.top_surface(), Some(Surface::Import));
+        assert_eq!(view.status, "Canceled the import; no rows were imported");
+    });
+    assert_eq!(order_count(&path), "6", "canceling the review imports no rows");
+
+    set_import_path(&view, cx, &file);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
+    settle_saving(cx);
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.simulate_keystrokes("enter");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.save.pending.is_none(), "Enter confirms the visible review: {}", view.status);
+        assert!(!view.import.open, "the path form closes after import");
+        assert_eq!(view.source.total(), 8);
+    });
+    assert_eq!(order_count(&path), "8");
+    std::fs::remove_file(&file).ok();
+}
+
+#[gpui::test]
 fn a_missing_or_unmatched_file_stops_the_review_keeps_the_bar_and_locks_editing(cx: &mut TestAppContext) {
     let path = orders();
     let unmatched = csv_file("unmatched", "alpha,beta\n1,2\n");
@@ -1835,7 +1883,10 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
             view.sync_grid_owner();
             view.tabs.open_table(&table);
             view.sync_grid_owner();
-            assert!(!reload.is_cancelled(), "switching tabs must leave the post-save reload running");
+            assert!(
+                !reload.is_cancelled(),
+                "switching tabs must leave the post-save reload running"
+            );
             view.begin_background(Work::Tool, cx, |_| (), |_, ()| {});
         })
     });
@@ -1844,6 +1895,84 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
         assert!(!std::sync::Arc::ptr_eq(&before, &view.table_source));
         assert!(!view.save.busy);
         assert_eq!(view.status, "Saved");
+    });
+}
+
+#[gpui::test]
+fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let before_table_source = view.read_with(cx, |view, _| view.table_source.clone());
+    let customers = TableInfo {
+        schema: None,
+        name: "customers".into(),
+    };
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_table_named(&customers, window, cx);
+            view.tabs.open_query();
+            view.sync_grid_owner();
+        })
+    });
+    let query_source = view.read_with(cx, |view, _| view.source.clone());
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Query);
+        assert!(view.grid_is_query);
+        assert_eq!(view.catalog.grid_table, customers);
+        assert!(view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
+        assert!(!std::sync::Arc::ptr_eq(&before_table_source, &view.table_source));
+        assert!(bookie_gpui::source::ResultSource::total(view.table_source.as_ref()) > 0);
+        assert!(std::sync::Arc::ptr_eq(&query_source, &view.source));
+    });
+}
+
+#[gpui::test]
+fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let before_table_source = view.read_with(cx, |view, _| view.table_source.clone());
+    let customers = TableInfo {
+        schema: None,
+        name: "customers".into(),
+    };
+    let other = bookie_gpui::shell::Tab::Table(TableInfo {
+        schema: None,
+        name: "other_table".into(),
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_table_named(&customers, window, cx);
+            view.tabs.items.push(other.clone());
+            view.tabs.active = view.tabs.items.len() - 1;
+            view.sync_grid_owner();
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(*view.tabs.current(), other);
+        assert_eq!(view.catalog.grid_table.name, "orders");
+        assert!(std::sync::Arc::ptr_eq(&before_table_source, &view.table_source));
+    });
+}
+
+#[gpui::test]
+fn a_post_save_reload_keeps_home_active_and_refreshes_the_table_source(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let before = view.read_with(cx, |view, _| view.table_source.clone());
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.reload_after_save("Saved".into(), cx);
+            view.tabs.open_home();
+            view.sync_grid_owner();
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Home);
+        assert!(!view.save.busy);
+        assert!(!std::sync::Arc::ptr_eq(&before, &view.table_source));
     });
 }
 
@@ -2976,6 +3105,45 @@ fn closing_over_pending_edits_asks_and_escape_keeps_the_window(cx: &mut TestAppC
         assert_eq!(view.status, "Kept the window open");
     });
     assert!(cx.debug_bounds("close-confirm-dialog").is_none());
+}
+
+#[gpui::test]
+fn the_in_app_close_control_asks_before_discarding_edits(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.cell_edit
+                .edits
+                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+        })
+    });
+    cx.update(|window, cx| view.update(cx, |view, cx| view.request_window_close(window, cx)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.debug_bounds("close-confirm-dialog").is_some(),
+        "the in-app Close control must use the same close guard as the window manager"
+    );
+    view.read_with(cx, |view, _| {
+        assert!(view.close_confirm);
+        assert_eq!(view.cell_edit.edits.len(), 1, "the edits stay until the user chooses");
+    });
+}
+
+#[gpui::test]
+fn the_in_app_close_control_blocks_while_a_save_is_running(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| view.update(cx, |view, _| view.save.busy = true));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.request_window_close(window, cx)));
+    view.read_with(cx, |view, _| {
+        assert!(!view.close_confirm);
+        assert_eq!(
+            view.status,
+            "A save is running; wait for it to finish before closing the window"
+        );
+    });
 }
 
 #[gpui::test]

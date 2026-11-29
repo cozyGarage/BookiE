@@ -11,6 +11,7 @@ use crate::ui_tests::test_kit::{MEDIUM, NARROW, WIDE, add_rooted_grid};
 use crate::ui_theme::ThemeExt;
 use crate::{GridView, Work};
 
+mod accessibility_tree_tests;
 mod failed_runs;
 mod full_value_editor;
 pub(crate) mod icon_tooltip_tests;
@@ -611,6 +612,27 @@ fn applying_a_filter_does_not_discard_a_pending_load(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn clearing_a_filter_clears_its_expression_and_restores_all_rows(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.search
+            .filter
+            .update(cx, |input, cx| input.set_content("label contains 7", cx));
+        view.apply_filter(cx);
+    });
+    cx.run_until_parked();
+
+    view.update(cx, |view, cx| view.clear_filter(cx));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, cx| {
+        assert!(view.search.filter.read(cx).content().is_empty());
+        assert!(matches!(view.mode, crate::Mode::All));
+        assert!(view.status.is_empty());
+    });
+}
+
+#[gpui::test]
 fn switching_grid_owner_does_not_cancel_a_pending_table_load(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let (applied, mark) = flag();
@@ -745,6 +767,32 @@ fn changing_filter_text_discards_a_pending_filter(cx: &mut TestAppContext) {
         assert!(matches!(view.mode, crate::Mode::All));
         assert_ne!(view.status, "Filtering…");
     });
+}
+
+#[gpui::test]
+fn applying_an_empty_loaded_row_filter_is_a_no_op(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.search.filter_visible = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    for text in ["", "   "] {
+        view.update(cx, |view, cx| {
+            view.search.filter.update(cx, |input, cx| input.set_content(text, cx));
+        });
+        cx.run_until_parked();
+        let previous_status = view.read_with(cx, |view, _| view.status.clone());
+        let apply = cx.debug_bounds("apply").expect("Apply button is visible");
+        cx.simulate_click(apply.center(), Default::default());
+        cx.run_until_parked();
+
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.status, previous_status);
+            assert!(matches!(view.mode, crate::Mode::All));
+        });
+    }
 }
 
 #[gpui::test]
@@ -1788,6 +1836,38 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestAppContext) {
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx)
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, _| {
+        view.local_order = Some(std::sync::Arc::new(vec![1, 2, 0]));
+        view.cell_cursor = Some(Cursor { row: 0, column: 1 });
+    });
+    cx.update(|window, cx| {
+        let focus = view.read(cx).search.find.read(cx).focus_handle_for_tests();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_input("tiny 2");
+    cx.simulate_keystrokes("enter");
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.selection.map(|selection| selection.focus), Some(1));
+        assert_eq!(view.cell_cursor, Some(Cursor { row: 1, column: 1 }));
+        assert_eq!(
+            view.detail_target(),
+            Some((
+                "label".into(),
+                bookie_gpui::detail::Detail::Text("tiny 2".into())
+            ))
+        );
+    });
+}
+
+#[gpui::test]
 fn ctrl_t_opens_one_query_tab_and_ctrl_enter_adds_a_run_with_its_own_result(cx: &mut TestAppContext) {
     use bookie_gpui::shell::Tab;
     let (view, cx) = open(cx);
@@ -2162,22 +2242,24 @@ fn the_command_palette_navigates_between_results(cx: &mut TestAppContext) {
 fn a_match_in_filtered_rows_uses_its_filtered_position_for_paging(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
                 label: "filtered".into(),
             });
             view.search.cursor.set(vec![20_000]);
-            view.step_match(true);
+            view.step_match(true, cx);
             assert_eq!(view.pager.page, 0);
             assert_eq!(view.selection.map(|selection| selection.focus), Some(1_000));
+            assert_eq!(view.cell_cursor, Some(Cursor { row: 1_000, column: 0 }));
             view.search.cursor.set(vec![110_000]);
-            view.step_match(true);
+            view.step_match(true, cx);
             assert_eq!(view.pager.page, 1);
             assert_eq!(view.selection.map(|selection| selection.focus), Some(5_500));
+            assert_eq!(view.cell_cursor, Some(Cursor { row: 500, column: 0 }));
             view.search.cursor.set(vec![1]);
-            view.step_match(true);
+            view.step_match(true, cx);
             assert_eq!(view.pager.page, 1);
             assert_eq!(view.status, "Match is outside the filtered rows");
         });

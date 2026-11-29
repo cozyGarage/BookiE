@@ -620,7 +620,7 @@ async fn mixed_string_decimal128_exports_preserve_bson_kind() {
     assert_eq!(value_for_id("text"), serde_json::json!(decimal_text));
     assert_eq!(
         value_for_id("decimal"),
-        serde_json::json!({"$numberDecimal": decimal_text})
+        serde_json::json!({"$bookie": {"type": "json", "value": {"$numberDecimal": decimal_text}}})
     );
 
     let directory = tempfile::tempdir().unwrap();

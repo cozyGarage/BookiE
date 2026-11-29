@@ -465,6 +465,12 @@ fn value_for(text: &str, column: &ColumnInfo, options: &CsvImportOptions, driver
 }
 
 fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver_id: &str) -> Result<Value, CellError> {
+    if driver_id == "mysql"
+        && kind == ColumnKind::Int
+        && let Some(value) = mysql_tinyint_one_boolean_as_integer(text, &column.data_type)
+    {
+        return Ok(Value::Int(value));
+    }
     if crate::import::text_kind::is_unsigned_64(column, driver_id) {
         return text
             .trim()
@@ -528,6 +534,32 @@ fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver
         }
         Ok(value) => Ok(value),
         Err(error) => parse_sqlite_affinity_fallback(text, kind, driver_id).unwrap_or(Err(error)),
+    }
+}
+
+fn mysql_tinyint_one_boolean_as_integer(text: &str, data_type: &str) -> Option<i64> {
+    const TINYINT_ONE: &str = "tinyint(1)";
+    let data_type = data_type.trim();
+    let prefix = data_type.get(..TINYINT_ONE.len())?;
+    if !prefix.eq_ignore_ascii_case(TINYINT_ONE) {
+        return None;
+    }
+    let suffix = data_type.get(TINYINT_ONE.len()..)?;
+    if !suffix.split_whitespace().all(|modifier| {
+        modifier.eq_ignore_ascii_case("signed")
+            || modifier.eq_ignore_ascii_case("unsigned")
+            || modifier.eq_ignore_ascii_case("zerofill")
+    }) {
+        return None;
+    }
+
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("true") {
+        Some(1)
+    } else if text.eq_ignore_ascii_case("false") {
+        Some(0)
+    } else {
+        None
     }
 }
 

@@ -341,8 +341,12 @@ mod tests {
         assert_eq!(
             lines,
             [
-                serde_json::json!({"payload": source}),
-                serde_json::json!({"payload": {"nested": [true, null]}})
+                serde_json::json!({
+                    "payload": {"$bookie": {"type": "json_text", "value": source}}
+                }),
+                serde_json::json!({
+                    "payload": {"$bookie": {"type": "json", "value": {"nested": [true, null]}}}
+                })
             ]
         );
     }
