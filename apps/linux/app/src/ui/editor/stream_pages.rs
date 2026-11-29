@@ -1,4 +1,6 @@
-use std::sync::{Arc, Weak};
+#[cfg(test)]
+use std::sync::Arc;
+use std::sync::Weak;
 
 use bookie_app_services::stream_result_spool::StreamResultSpool;
 use bookie_core::{ColumnInfo, QueryResult};
