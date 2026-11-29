@@ -25,6 +25,10 @@ pub const MAX_STREAM_RESULT_SPOOL_BYTES: u64 = 1024 * 1024 * 1024;
 pub enum StreamResultSpoolError {
     #[error("result page arrived out of order")]
     OutOfOrder,
+    #[error("result page schema changed")]
+    SchemaChanged,
+    #[error("result page has an invalid row width")]
+    InvalidRowWidth,
     #[error("result spool page limit reached")]
     PageLimit,
     #[error("result spool quota reached")]
@@ -87,6 +91,7 @@ struct SpoolInner {
 struct SpoolFile {
     file: File,
     pages: Vec<PageLocation>,
+    columns: Option<Vec<ColumnInfo>>,
     next_nonce: u64,
 }
 
@@ -323,6 +328,7 @@ impl StreamResultSpoolManager {
                 file: Mutex::new(SpoolFile {
                     file,
                     pages: Vec::new(),
+                    columns: None,
                     next_nonce: 0,
                 }),
                 #[cfg(test)]
@@ -461,9 +467,13 @@ fn append_page_blocking(inner: &SpoolInner, index: u64, page: &QueryResult) -> R
     if page_index >= MAX_STREAM_RESULT_SPOOL_PAGES {
         return Err(StreamResultSpoolError::PageLimit);
     }
-    if index != spool.pages.len() as u64 {
-        return Err(StreamResultSpoolError::OutOfOrder);
-    }
+    crate::stream_page_validation::validate_page(index, spool.pages.len() as u64, spool.columns.as_deref(), page)
+        .map_err(|error| match error {
+            crate::stream_page_validation::PageAppendError::OutOfOrder => StreamResultSpoolError::OutOfOrder,
+            crate::stream_page_validation::PageAppendError::SchemaChanged => StreamResultSpoolError::SchemaChanged,
+            crate::stream_page_validation::PageAppendError::InvalidRowWidth => StreamResultSpoolError::InvalidRowWidth,
+            crate::stream_page_validation::PageAppendError::RetentionLimit => StreamResultSpoolError::QuotaExceeded,
+        })?;
     append_serialized_page(
         inner,
         &mut spool,
@@ -472,7 +482,11 @@ fn append_page_blocking(inner: &SpoolInner, index: u64, page: &QueryResult) -> R
             rows: &page.rows,
             truncated: page.truncated,
         },
-    )
+    )?;
+    if spool.columns.is_none() {
+        spool.columns = Some(page.columns.clone());
+    }
+    Ok(())
 }
 
 fn append_serialized_page<T: Serialize>(

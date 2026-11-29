@@ -10,6 +10,31 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 #[tokio::test]
+async fn invalid_pages_are_rejected_without_consuming_a_page_or_spool_quota() {
+    let manager = StreamResultSpoolManager::default();
+    let spool = manager.create().unwrap();
+    let first = result(vec![Value::Int(1)]);
+    spool.append_page(0, first.clone()).await.unwrap();
+    let reserved = manager.reserved_bytes();
+    let mut wrong_schema = (*first).clone();
+    wrong_schema.columns[0].name = "other".into();
+    assert_eq!(
+        spool.append_page(1, Arc::new(wrong_schema)).await,
+        Err(StreamResultSpoolError::SchemaChanged)
+    );
+    let mut wrong_width = (*first).clone();
+    wrong_width.columns.clear();
+    assert_eq!(
+        spool.append_page(1, Arc::new(wrong_width)).await,
+        Err(StreamResultSpoolError::InvalidRowWidth)
+    );
+    assert_eq!(spool.page_count(), 1);
+    assert_eq!(manager.reserved_bytes(), reserved);
+    spool.append_page(1, first).await.unwrap();
+    assert_eq!(spool.page_count(), 2);
+}
+
+#[tokio::test]
 async fn cancelled_page_write_keeps_its_reservation_until_the_blocking_worker_finishes() {
     use std::future::Future;
     use std::task::Poll;
