@@ -566,6 +566,28 @@ fn a_late_test_result_does_not_replace_the_new_connection_status(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn closing_or_resetting_a_connection_form_cancels_its_test(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let cancel = tokio_util::sync::CancellationToken::new();
+            view.connection_form.testing = true;
+            view.connection_form.test_cancellation = Some(cancel.clone());
+            let old_generation = view.connection_form.request_generation;
+            view.close_connection_dialog(cx);
+            assert!(cancel.is_cancelled());
+            assert!(!view.connection_form.testing);
+            assert!(!view.connection_form.is_current_request(old_generation));
+
+            let next = tokio_util::sync::CancellationToken::new();
+            view.connection_form.test_cancellation = Some(next.clone());
+            view.reset_connection_form(cx);
+            assert!(next.is_cancelled());
+        })
+    });
+}
+
+#[gpui::test]
 fn a_successful_delete_clears_the_form_so_save_cannot_reuse_stored_secrets(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let deleted = uuid::Uuid::from_u128(4222);

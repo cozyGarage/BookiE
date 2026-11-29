@@ -33,6 +33,7 @@ pub(crate) struct ConnectionForm {
     validation_error: Option<(gpui::EntityId, String)>,
     pub saving: bool,
     pub testing: bool,
+    pub(crate) test_cancellation: Option<tokio_util::sync::CancellationToken>,
     file_picker_active: bool,
     pub confirm_delete: bool,
     pub editing: Option<uuid::Uuid>,
@@ -50,6 +51,14 @@ pub(crate) struct ConnectionForm {
     pub focus_validation: Option<gpui::FocusHandle>,
     pub restore_focus: bool,
     pub request_generation: u64,
+}
+
+impl Drop for ConnectionForm {
+    fn drop(&mut self) {
+        if let Some(cancel) = self.test_cancellation.take() {
+            cancel.cancel();
+        }
+    }
 }
 
 impl ConnectionForm {
@@ -97,6 +106,7 @@ impl ConnectionForm {
             validation_error: None,
             saving: false,
             testing: false,
+            test_cancellation: None,
             file_picker_active: false,
             confirm_delete: false,
             editing: None,
@@ -122,6 +132,9 @@ impl ConnectionForm {
     }
 
     pub(crate) fn next_request_generation(&mut self) -> u64 {
+        if let Some(cancel) = self.test_cancellation.take() {
+            cancel.cancel();
+        }
         self.request_generation = self.request_generation.wrapping_add(1);
         self.request_generation
     }
@@ -319,6 +332,8 @@ impl GridView {
         if self.connection_form.saving {
             return;
         }
+        self.connection_form.next_request_generation();
+        self.connection_form.testing = false;
         self.connection_form.open = false;
         self.connection_form.file_picker_active = false;
         self.connection_form.confirm_delete = false;
@@ -1165,6 +1180,8 @@ impl GridView {
             return;
         }
         self.connection_form.testing = true;
+        let cancellation = tokio_util::sync::CancellationToken::new();
+        self.connection_form.test_cancellation = Some(cancellation.clone());
         self.connection_form.status = "Testing…".into();
         let generation = self.connection_form.request_generation;
         let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
@@ -1180,7 +1197,7 @@ impl GridView {
                     block_on(connection_save::test(
                         &registry,
                         &draft,
-                        tokio_util::sync::CancellationToken::new(),
+                        cancellation,
                         Some(&audit),
                         Some(prompter),
                     ))
@@ -1203,6 +1220,7 @@ impl GridView {
             return;
         }
         self.connection_form.testing = false;
+        self.connection_form.test_cancellation = None;
         self.connection_form.status = outcome.unwrap_or_else(|error| error.to_string());
         cx.notify();
     }
