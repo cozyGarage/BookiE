@@ -395,6 +395,7 @@ impl GridView {
             Command::RunAtCursor => {}
             Command::RunQuery if matches!(self.tabs.current(), Tab::Query) => self.run_query(cx),
             Command::RunQuery => {}
+            Command::ToggleResults => self.toggle_results(),
             Command::ToggleDetail => self.toggle_detail(),
             Command::CloseTab => {
                 let index = self.tabs.active;

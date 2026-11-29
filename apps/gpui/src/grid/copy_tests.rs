@@ -130,7 +130,7 @@ fn a_command_has_one_name_in_the_palette_and_the_shortcut_list(cx: &mut TestAppC
     let actions = view.read_with(cx, |view, _| view.palette_actions());
     let mismatched: Vec<(String, &str)> = actions
         .iter()
-        .filter(|action| !matches!(action.id, "sidebar" | "detail"))
+        .filter(|action| !matches!(action.id, "sidebar" | "detail" | "results"))
         .filter_map(|action| Command::for_action(action.id).map(|command| (action.label.clone(), command.title())))
         .filter(|(label, title)| label != title)
         .collect();

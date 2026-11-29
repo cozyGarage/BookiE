@@ -2,6 +2,19 @@ use gpui::TestAppContext;
 
 use crate::ui_tests::test_kit::{NARROW, WIDE};
 
+fn assert_results_panel_state(
+    view: &gpui::Entity<crate::GridView>,
+    cx: &mut gpui::VisualTestContext,
+    expected_open: bool,
+    selected_run: usize,
+) {
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.open, expected_open);
+        assert_eq!(view.run_tabs.active, selected_run);
+        assert_eq!(view.run_tabs.slots.len(), 2, "toggling does not rerun SQL");
+    });
+}
+
 #[gpui::test]
 fn hiding_results_cancels_explain_and_drops_its_late_result(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
@@ -24,6 +37,35 @@ fn hiding_results_cancels_explain_and_drops_its_late_result(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     view.read_with(cx, |view, _| assert_eq!(view.status, "Canceled the explain"));
+}
+
+#[gpui::test]
+fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.add_run(None);
+            view.add_run(None);
+            view.select_run(0);
+            view.panel.open = true;
+            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+        })
+    });
+
+    let selected = view.read_with(cx, |view, _| view.run_tabs.active);
+    cx.simulate_keystrokes("ctrl-j");
+    cx.run_until_parked();
+    assert_results_panel_state(&view, cx, false, selected);
+
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-j");
+    cx.run_until_parked();
+    assert_results_panel_state(&view, cx, true, selected);
 }
 
 #[gpui::test]
