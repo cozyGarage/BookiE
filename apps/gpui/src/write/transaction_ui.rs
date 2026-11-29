@@ -206,8 +206,11 @@ impl GridView {
         }
         match ran {
             Ok(table) => {
-                self.add_run(Some(Arc::new(table)));
-                self.status = "Ran in the transaction (not committed yet)".into();
+                if self.add_run(Some(Arc::new(table))) {
+                    self.status = "Ran in the transaction (not committed yet)".into();
+                } else {
+                    self.status = "Statement ran in the transaction (not committed yet), but its result could not be kept. Close unused result tabs.".into();
+                }
             }
             Err(message) if cancelled.is_some() => {
                 self.status = format!("The transaction statement was cancelled: {message}");

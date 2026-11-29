@@ -106,7 +106,9 @@ impl GridView {
             },
             move |this, (elapsed, result)| match result {
                 Ok(table) => {
-                    this.add_run(Some(std::sync::Arc::new(table)));
+                    if !this.add_run(Some(std::sync::Arc::new(table))) {
+                        return;
+                    }
                     if let Some(slot) = this.run_tabs.slots.last_mut() {
                         slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
                     }

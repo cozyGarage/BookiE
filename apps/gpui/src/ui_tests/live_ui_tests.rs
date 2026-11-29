@@ -1739,6 +1739,27 @@ pub(crate) fn open_live(
 }
 
 #[gpui::test]
+fn a_query_that_cannot_be_retained_reports_it_without_replacing_the_previous_result(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        assert!(view.add_run(None));
+        view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
+        view.run_tabs.slots[view.run_tabs.active].run.elapsed_ms = Some(123);
+        view.run_sql("SELECT 42".into(), cx);
+    });
+    until(&view, cx, "the query finishes", |view| {
+        view.status.contains("Result could not be kept")
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.run_tabs.slots.len(), 1);
+        assert_eq!(view.run_tabs.slots[0].run.elapsed_ms, Some(123));
+        assert!(view.status.contains("Result could not be kept"));
+    });
+}
+
+#[gpui::test]
 fn running_a_query_with_ctrl_enter_does_not_add_a_line(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_keystrokes("ctrl-t");
@@ -2913,7 +2934,10 @@ fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppC
 
     let rows = cx.debug_bounds("export-rows").expect("export scopes are shown");
     let dialog = cx.debug_bounds("bar-dialog").expect("export dialog is shown");
-    assert!(rows.origin.x >= dialog.origin.x, "rows start outside the dialog: {rows:?} {dialog:?}");
+    assert!(
+        rows.origin.x >= dialog.origin.x,
+        "rows start outside the dialog: {rows:?} {dialog:?}"
+    );
     assert!(
         rows.origin.x + rows.size.width <= dialog.origin.x + dialog.size.width,
         "rows extend outside the dialog: {rows:?} {dialog:?}"
