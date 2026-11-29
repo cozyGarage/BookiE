@@ -390,7 +390,7 @@ async fn dispatch_subscription(
     control: &OperationControl,
     sink: &dyn EventSink,
 ) -> Result<(), DispatchError> {
-    let outcome = sessions.sample_subscription(session_id, request, control).await;
+    let outcome = Box::pin(sessions.sample_subscription(session_id, request, control)).await;
     sink.try_emit(Event::SubscriptionSampled { epoch, outcome })?;
     Ok(())
 }
