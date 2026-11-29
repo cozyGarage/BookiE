@@ -23,7 +23,7 @@ fn remove_abandoned(runtime_dir: &Path) {
             continue;
         }
         let owner_gone = match rest.strip_prefix('p').and_then(|rest| rest.split('-').next()) {
-            Some(pid) if pid.parse::<u32>().is_ok() => !Path::new("/proc").join(pid).exists(),
+            Some(pid) if pid.parse::<u32>().is_ok() => process_is_gone(pid),
             _ => entry
                 .metadata()
                 .and_then(|meta| meta.modified())
@@ -33,6 +33,16 @@ fn remove_abandoned(runtime_dir: &Path) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn process_is_gone(pid: &str) -> bool {
+    !Path::new("/proc").join(pid).exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_is_gone(_pid: &str) -> bool {
+    false
 }
 
 #[derive(Debug)]
@@ -123,7 +133,10 @@ mod tests {
 
         let _fresh = PassFile::create(dir.path(), &SecretString::from("secret")).unwrap();
 
+        #[cfg(target_os = "linux")]
         assert!(!dead.exists(), "a file whose process is gone is removed");
+        #[cfg(not(target_os = "linux"))]
+        assert!(dead.exists(), "the owner cannot be checked through procfs");
         assert!(!old_legacy.exists(), "an old file without a process id is removed");
         assert!(live.exists(), "a file of a running process is kept");
         assert!(new_legacy.exists(), "a recent file without a process id is kept");
