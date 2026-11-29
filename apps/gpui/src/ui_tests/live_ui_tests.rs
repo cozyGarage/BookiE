@@ -939,7 +939,8 @@ pub(crate) fn sqlite_fixture(statements: &[&str]) -> SqliteFixture {
 #[gpui::test]
 fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContext) {
     let fixture = sqlite_fixture(&["CREATE TABLE seed (id INTEGER)", "DROP TABLE seed"]);
-    let (view, cx) = open(cx);
+    cx.update(text_input::bind_keys);
+    let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
     let origin = bookie_gpui::live::Origin::File(fixture.0.clone());
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
