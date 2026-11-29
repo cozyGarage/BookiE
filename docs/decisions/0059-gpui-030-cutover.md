@@ -17,6 +17,8 @@ The 0.2.12 release is the planned final GTK release. BookiE needs one integrated
 - Keep the supported-platform gate in [ADR 0058](0058-gpui-primary-gtk-historical.md). Approve Linux and macOS independently using their packaged candidates. Additional platforms require the same evidence before they can be listed as supported.
 - Track parity and release readiness in [#4049](https://github.com/cozyGarage/BookiE/issues/4049) and [#4048](https://github.com/cozyGarage/BookiE/issues/4048). Record any feature intentionally deferred from 0.3 there and document the affected workflow.
 
+The GTK editor can use the shared generation types directly during the cutover. This replaces the GTK-specific `request_ticket` export retained by [ADR 0049](0049-command-event-bridge.md).
+
 ## Consequences
 
 The 0.2.12 workflow keeps the release contract of its tag. GTK remains available through the final legacy release. A failing GPUI installed acceptance check blocks publishing the affected supported artifact.

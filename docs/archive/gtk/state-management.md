@@ -43,7 +43,7 @@ Naming:
 
 ## Late results and request tickets
 
-Async loads must not apply a reply after a newer request has started. Shared helpers live in `bookie-app-services::request_ticket` (and the modules it re-exports). Relm4 commands and any future non-GTK task bridge should ask these helpers whether a reply is still current; do not add a second sequencer API in the shell.
+Async loads must not apply a reply after a newer request has started. Shared helpers live in `bookie-app-services::request_generation`. Relm4 commands and any future non-GTK task bridge should ask these helpers whether a reply is still current; do not add a second sequencer API in the shell.
 
 | Helper | Use when |
 |---|---|
