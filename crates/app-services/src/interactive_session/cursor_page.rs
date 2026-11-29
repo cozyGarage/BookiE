@@ -20,7 +20,9 @@ pub struct SpooledCursorPage {
 }
 
 pub async fn spool_retained_page(spool: &StreamResultSpool, index: u64, page: RetainedCursorPage) -> SpooledCursorPage {
-    let spool_result = spool.append_page(index, page.result.clone()).await;
+    let spool_result = spool
+        .append_page_retained(index, page.result.clone(), page.lease.clone())
+        .await;
     SpooledCursorPage { page, spool_result }
 }
 

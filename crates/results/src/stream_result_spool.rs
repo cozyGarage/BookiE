@@ -73,6 +73,8 @@ impl fmt::Debug for StreamResultSpool {
 struct SpoolInner {
     file: Mutex<SpoolFile>,
     #[cfg(test)]
+    append_worker_started: std::sync::atomic::AtomicBool,
+    #[cfg(test)]
     load_worker_started: std::sync::atomic::AtomicBool,
     #[cfg(test)]
     cipher_initializations: AtomicU64,
@@ -326,6 +328,8 @@ impl StreamResultSpoolManager {
                 #[cfg(test)]
                 load_worker_started: std::sync::atomic::AtomicBool::new(false),
                 #[cfg(test)]
+                append_worker_started: std::sync::atomic::AtomicBool::new(false),
+                #[cfg(test)]
                 cipher_initializations: AtomicU64::new(0),
                 key: SecretBox::new(Box::new(key)),
                 budget: self.budget.clone(),
@@ -376,6 +380,23 @@ impl StreamResultSpool {
         tokio::task::spawn_blocking(move || append_page_blocking(&inner, index, &page))
             .await
             .map_err(|_| StreamResultSpoolError::Worker)?
+    }
+
+    pub async fn append_page_retained(
+        &self,
+        index: u64,
+        page: Arc<QueryResult>,
+        lease: crate::stream_page_budget::StreamPageLease,
+    ) -> Result<(), StreamResultSpoolError> {
+        let inner = self.inner.clone();
+        tokio::task::spawn_blocking(move || {
+            let _lease = lease;
+            #[cfg(test)]
+            inner.append_worker_started.store(true, Ordering::Release);
+            append_page_blocking(&inner, index, &page)
+        })
+        .await
+        .map_err(|_| StreamResultSpoolError::Worker)?
     }
 
     pub async fn load_page(
