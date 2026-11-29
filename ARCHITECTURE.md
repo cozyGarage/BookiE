@@ -33,7 +33,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 
 Keep GTK-only presentation and state in `apps/linux/app/src/services`. It owns the GTK import queue, remembered CSV mappings, grid highlights, image previews, editor bookmarks and recent-tab navigation. Both frontends use the shared crates for typed values, governed database operations and common persistence. GTK installs its gettext translator during startup. Shared messages and GPUI use the source strings when no translator is installed.
 
-This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constrain behaviour; [AGENTS.md](./AGENTS.md) owns contributor rules; the [post-release backlog](docs/backlog.md) owns sequencing. Capability behaviour extracted from code lives under [`specs/`](specs/README.md).
+This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constrain behaviour; [AGENTS.md](./AGENTS.md) owns contributor rules; [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own sequencing. Capability behaviour extracted from code lives under [`specs/`](specs/README.md).
 
 | If you want to… | Read |
 |---|---|
@@ -341,7 +341,7 @@ Rules that keep this sound:
 | A database engine | New `crates/drivers/<engine>` + the registry (`crates/registry`) used by every composition root ([adding drivers](docs/adding-drivers.md)) |
 | Architecture or behaviour rule | An [ADR](docs/decisions/README.md); do not invent a parallel rule in a board |
 | Current capability description extracted from code | [`specs/`](specs/README.md) (draft until reviewed; ADRs and AGENTS rank above it) |
-| Open work and owner | The [ledger](docs/known-issues.md) and Project #3 |
+| Open work and owner | GitHub Issues, [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) |
 
 Helpers stay in the crate that owns the behaviour. Do not grow a cross-crate “utils” layer to avoid a decision about ownership.
 

@@ -5,7 +5,7 @@ description: >-
   review finding or plain description, find the real cause, write the failing test, fix it,
   run the repository checks and verify the required pull request checks for its exact head.
   Use for bugs, behaviour gaps and small features, whether phrased as "fix #1171", an issue URL,
-  a ledger ID such as RV-3, or a pasted complaint (including Vietnamese, for example "sửa lỗi ...").
+  a historical label such as RV-3, or a pasted complaint (including Vietnamese, for example "sửa lỗi ...").
   Not for release publication or work that needs a new ADR first.
 ---
 
@@ -34,7 +34,7 @@ Never, even in an authorized run: force-push, rebase a shared branch, merge a pu
 
 ## Phase 0: Intake
 
-1. **Read the report.** `gh issue view <n> -R cozyGarage/BookiE --comments`. Note the ledger ID in [docs/known-issues.md](../../../docs/known-issues.md). A review-sourced issue (for example RV-*) is source reading only: the failing test decides whether it is real.
+1. **Read the report.** `gh issue view <n> -R cozyGarage/BookiE --comments`. Open work lives on GitHub Issues with Project #3 and the release milestone; there is no separate markdown ledger. A review-sourced issue (for example RV-*) is source reading only: the failing test decides whether it is real.
 2. **Make a worktree** beside the main checkout, never inside another agent's. Inspect `git remote -v` and identify the remote whose fetch and push URLs name `cozyGarage/BookiE` on GitHub. Replace `<bookie-remote>` below with that remote name; do not assume `origin` points to BookiE. If no matching remote exists, add one with an unused name and the BookiE GitHub URL.
    ```bash
    git fetch <bookie-remote> main
@@ -78,7 +78,7 @@ Run unpiped, narrow first, from the tree (`AGENTS.md`, Validation):
 ```bash
 bash scripts/preflight.sh
 bash scripts/test-gtk-widgets.sh                                        # GTK code changed
-python3 scripts/check-known-issues.py && python3 scripts/check-doc-links.py   # docs changed
+python3 scripts/check-doc-links.py                                          # docs changed
 cargo deny check                                                        # dependencies changed
 ```
 

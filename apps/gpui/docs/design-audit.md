@@ -1,6 +1,6 @@
 # GPUI design audit
 
-Date: 2026-11-18. Against [DESIGN.md](../../../DESIGN.md), [docs/ui-review-checklist.md](../../../docs/ui-review-checklist.md) and [ADR 0054](../../../docs/decisions/0054-one-visual-language.md), at `main` plus this change.
+Date: 2026-11-18. Against [DESIGN.md](../../../DESIGN.md), [docs/ui-design.md](../../../docs/ui-design.md#review-checklist) and [ADR 0054](../../../docs/decisions/0054-one-visual-language.md), at `main` plus this change.
 
 ## Method
 

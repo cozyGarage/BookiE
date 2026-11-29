@@ -111,6 +111,16 @@ Three records use "snapshot" for different things: ADR 0011 a read-only snapshot
 
 Decisions 0007–0009 extract established product and compatibility rules. Accepted means the architecture choice is recorded; implementation and acceptance remain separate from the decision itself.
 
+## Planned 0.3.0 consolidations (not written yet)
+
+The 0.3.0 docs reset plans to fold transitional and micro-crate ADRs into five new records once the architecture work they describe is decided in code. Titles below are placeholders only; do not invent bodies until the content is ready:
+
+1. Unified workspace and GPUI architecture (workspace fold, `GridView` / session model, command bridge successors of 0037–0041 / 0045–0049 where still transitional).
+2. Cross-platform credential store (successor scope for 0004 once macOS Keychain and path seams land).
+3. GPUI design system (successor scope for 0042 / 0054 after the single visual language is the only active UI path).
+4. Auxiliary tools (`bookie-audit`, agentd packaging, dump and checks ownership).
+5. 0.3.0 GPUI release cutover (installed accessibility, packaging and acceptance gate that retires the GTK supported release).
+
 ## Adding a decision
 
 1. Use the next number.
