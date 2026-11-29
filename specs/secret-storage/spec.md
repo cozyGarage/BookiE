@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Distinguish "no item stored" from "keyring unavailable, locked or cancelled", and keep credentials out of application JSON. Shared XDG layout, history and bundle crypto stay in the [storage guide](../../docs/storage.md). Frontend direction for who consumes these APIs is [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md): GPUI is the primary GUI on Linux and macOS; GTK remains the historical Linux release consumer of the same storage crate.
+Distinguish "no item stored" from "keyring unavailable, locked or cancelled", and keep credentials out of application JSON. Shared XDG layout, history and bundle crypto stay in the [storage guide](../../docs/storage.md). GUI and headless consumers share this crate. Frontend direction is [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md).
 
 ## Scope
 

@@ -10,8 +10,8 @@ flowchart LR
     B --> C["Implement Connection & Session"]
     C --> D["Wrap in PolicyGuard"]
     D --> E["Register in Composition Roots"]
-    E --> F["bookie-app (GTK GUI)"]
-    E --> H["bookie-gpui (GPUI Frontend)"]
+    E --> H["bookie-gpui (GPUI)"]
+    E --> F["bookie-app (linux-v0.2.12 tree)"]
     E --> G["bookie-agentd (MCP)"]
 ```
 
@@ -24,7 +24,7 @@ Read the actual traits before implementing a driver:
 
 Use an existing driver's implementation and manifest as the starting point. The actual trait definitions own the contract; an incomplete example can omit safety hooks. Unsupported defaults do not establish capability support.
 
-Production drivers depend on `bookie-core`, not GTK, Relm4, policy, MCP, storage, transport or sibling drivers. Shared saved-credential assembly and tunnel ownership belong in `bookie-transport`; SSH backends belong in `bookie-ssh`. Policy wraps the raw handle in the composition root.
+Production drivers depend on `bookie-core`, not a GUI toolkit, Relm4, policy, MCP, storage, transport or sibling drivers. Shared saved-credential assembly and tunnel ownership belong in `bookie-transport`; SSH backends belong in `bookie-ssh`. Policy wraps the raw handle in the composition root.
 
 ## Existing libraries
 

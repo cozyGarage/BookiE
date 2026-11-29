@@ -119,12 +119,14 @@ Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app I
 
 ## Build requirements
 
+Rust 1.98 and the native libraries listed in [platforms](docs/platforms.md). For the published Latest package line (`linux-v0.2.12` / `bookie-app`), that includes GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](docs/decisions/archive/0021-toolkit-floor.md)): Arch Linux or Debian testing. Example package sets:
+
 ```bash
 # Debian testing
 sudo apt install -y build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
   libgtksourceview-5-dev libssl-dev libsecret-1-dev libkrb5-dev libsqlite3-dev clang
 
-# Fedora (build from source on a release that meets the toolkit floor below)
+# Fedora (on a release that meets the toolkit floor)
 sudo dnf install -y gcc pkg-config gtk4-devel libadwaita-devel \
   gtksourceview5-devel openssl-devel libsecret-devel krb5-devel clang
 
@@ -133,10 +135,6 @@ sudo pacman -S --needed base-devel pkg-config gtk4 libadwaita \
   gtksourceview5 openssl libsecret krb5 sqlite clang
 ```
 
-BookiE needs GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](docs/decisions/archive/0021-toolkit-floor.md)): Arch Linux or Debian testing. Ubuntu and Debian stable releases ship older libraries.
-
-Check the native libraries and Rust toolchain:
-
 ```bash
 pkg-config --modversion gtk4 libadwaita-1 gtksourceview-5
 rustc --version
@@ -144,23 +142,22 @@ rustc --version
 
 ## Build and run
 
-From the repository root:
+From the repository root, prefer the GPUI app for 0.3.0 work:
 
 ```bash
-# GTK application (historical, current Linux release)
-cargo run -p bookie-app
-
-# GPUI application (primary frontend)
 scripts/gpui-cargo.sh run --locked
 ```
 
-The GPUI wrapper shares Cargo output across linked BookiE worktrees and uses `sccache` for Rust and DuckDB C/C++ compilation when installed. The first build compiles the bundled DuckDB engine; later builds reuse it while its inputs stay unchanged.
+The wrapper shares Cargo output across linked BookiE worktrees and uses `sccache` for Rust and DuckDB C/C++ compilation when installed. The first build compiles the bundled DuckDB engine; later builds reuse it while its inputs stay unchanged.
 
-A plain `cargo run` shares settings, saved connections, the keyring entries and the single-instance lock with an installed BookiE. To keep test data apart, build with the development profile, which uses `~/.config/bookie-devel` and its own keyring schema. GPUI settings in `~/.config/bookie-gpui/` are shared across profiles:
+To run the in-tree `bookie-app` binary used by the published Latest package line:
 
 ```bash
+cargo run -p bookie-app
 BOOKIE_PROFILE=development cargo run -p bookie-app
 ```
+
+A plain `cargo run -p bookie-app` shares settings, saved connections, the keyring entries and the single-instance lock with an installed BookiE. The development profile uses `~/.config/bookie-devel` and its own keyring schema. GPUI settings in `~/.config/bookie-gpui/` are shared across profiles.
 
 Starting a second copy of the same profile asks the running one to show its window and then exits.
 
@@ -178,7 +175,7 @@ Local cheap checks from the repository root:
 bash scripts/preflight.sh
 ```
 
-`preflight.sh` covers size and panic guards, formatting, Clippy, unit tests on non-GTK crates (it skips `bookie-app`) and the sandbox tier. It does not run the installed GTK suite. Deeper layers (Docker drivers, GTK widgets, installed GTK, release fixture) are documented in [`docs/validation-playbook.md`](docs/validation-playbook.md) and [`docs/testing.md`](docs/testing.md).
+`preflight.sh` covers size and panic guards, formatting, Clippy, unit tests on the non-`bookie-app` crate list and the sandbox tier. Deeper layers (Docker drivers, widgets, installed safety, release fixture) are documented in [`docs/validation-playbook.md`](docs/validation-playbook.md) and [`docs/testing.md`](docs/testing.md).
 
 From the repository root:
 

@@ -2,7 +2,7 @@
 
 Behavior by capability, extracted from the current code. These specifications are drafts until reviewed. When a specification and the code disagree, check the code and update the specification. The specifications do not override [AGENTS.md](../AGENTS.md) or accepted ADRs.
 
-Frontend-facing workspace and secret-storage drafts describe GPUI on Linux and macOS as the primary GUI path; GTK remains historical per [ADR 0058](../docs/decisions/0058-gpui-primary-gtk-historical.md). Shared policy and transport specs stay frontend-agnostic.
+Frontend-facing workspace and secret-storage drafts describe GPUI on Linux and macOS ([ADR 0058](../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0060](../docs/decisions/0060-erase-gtk-from-live-docs.md)). Shared policy and transport specs stay frontend-agnostic.
 
 | Capability | Serves | Specification |
 |---|---|---|---|

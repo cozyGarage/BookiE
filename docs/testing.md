@@ -7,9 +7,9 @@ Start with the [validation playbook](validation-playbook.md) for the executable 
 ```mermaid
 flowchart TD
     subgraph Tiers ["BookiE Validation Tiers"]
-        Installed["Installed GTK & Wayland Suite<br/>(scripts/test-gtk-safety.sh)"]
+        Installed["Installed safety suite<br/>(scripts/test-gtk-safety.sh)"]
         Keyring["Keyring & Secret Service<br/>(scripts/test-secret-service.sh)"]
-        Widgets["GTK Widgets Isolated<br/>(scripts/test-gtk-widgets.sh)"]
+        Widgets["Isolated widgets<br/>(scripts/test-gtk-widgets.sh)"]
         Release["PostgreSQL Release Fixture<br/>(scripts/test-postgres-release.sh)"]
         TLS["Driver TLS Fixture<br/>(scripts/test-driver-tls.sh)"]
         Drivers["Driver Integration (Docker)<br/>(scripts/ci-local.sh integration)"]
@@ -161,7 +161,7 @@ Run all configured Docker suites with:
 ./scripts/ci-local.sh integration
 ```
 
-This gate also runs the MCP MongoDB Extended JSON target and PostgreSQL policy session rollback/commit regressions. The app parser, typed grid-edit and mixed BSON metadata contracts need GTK build libraries as well as Docker:
+This gate also runs the MCP MongoDB Extended JSON target and PostgreSQL policy session rollback/commit regressions. The app parser, typed grid-edit and mixed BSON metadata contracts need the workspace native build libraries as well as Docker:
 
 ```bash
 python3 scripts/run-test-layer.py app-server
@@ -169,17 +169,13 @@ python3 scripts/run-test-layer.py app-server
 
 The exact driver list and supplementary targets are owned by [`ci-local.sh::run_integration`](../scripts/ci-local.sh). It includes six network drivers, MCP BSON, policy PostgreSQL sessions, Unix sockets and SSH. Reuse that script rather than a copied list that can omit newly registered targets.
 
-To find UI-thread stalls while profiling or testing by hand, set `BOOKIE_UI_STALL_MS=50` (any positive number of milliseconds). The app then logs a `UI thread stalled` warning with the stall length whenever the GTK main loop is late by at least that long. It is off by default and logs no content. It reports that a stall happened, not its cause; pair it with a profiler.
-
 The synthetic SQL completion benchmark measures catalog sizes and script sizes at early, middle and end cursor positions:
 
 ```bash
 cargo run --release -p bookie-app-services --example completion_benchmark
 ```
 
-It reports host lookup timings without GTK rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive GTK latency.
-
-Every clickable control on the SQL editor screen must have a registered keyboard path in `apps/linux/app/tests/keyboard_paths.py`: a shortcut, a menu entry, a tab stop, or a `gap:` entry naming what is missing. The GTK scenario `sql_editor_clickables_all_have_a_keyboard_path` fails when a new button appears without an entry. Add an entry rather than widening a pattern.
+It reports host lookup timings without UI rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive UI latency. Installed-app keyboard path rules and stall monitoring live in the [GTK test archive](archive/gtk/testing-gtk.md).
 
 Disposable PostgreSQL fixtures use tmpfs and disable `fsync`, `synchronous_commit` and `full_page_writes`. MySQL and MariaDB use tmpfs and disable transaction-log, doublewrite and binlog syncing; SQL Server uses tmpfs with writable permissions for its non-root service account. Lost-ack, crash and restart cases use durable containers so they still exercise persistent storage. The Docker tests assert the database settings and mounted filesystem.
 
@@ -209,7 +205,7 @@ export BOOKIE_FIXTURE_MATERIALS="$PWD/tests/fixtures/postgres-release/materials"
 cargo build --release --locked -p bookie-release-tests --example column_metadata_benchmark --example catalog_listing_benchmark
 ```
 
-Run `target/release/examples/column_metadata_benchmark 1024 rich` or `target/release/examples/catalog_listing_benchmark 5000`. These measurements cover driver calls and decoding, not GTK sidebar construction, accessibility or painting. Stop only the fixture project started for the profile:
+Run `target/release/examples/column_metadata_benchmark 1024 rich` or `target/release/examples/catalog_listing_benchmark 5000`. These measurements cover driver calls and decoding, not sidebar construction, accessibility or painting. Stop only the fixture project started for the profile:
 
 ```bash
 docker compose --project-name bookie-meta-profile --project-directory tests/fixtures/postgres-release -f tests/fixtures/postgres-release/docker-compose.yml down --volumes --remove-orphans
@@ -217,7 +213,7 @@ docker compose --project-name bookie-meta-profile --project-directory tests/fixt
 
 `tests/fixtures/postgres-release/README.md` documents the topology, generated materials, and `BOOKIE_FIXTURE_KEEP_UP=1` for keeping the containers running.
 
-The CPU-only `bookie-app-services` sidebar search benchmark measures tree construction and repeated filtering separately from GTK and database access:
+The CPU-only `bookie-app-services` sidebar search benchmark measures tree construction and repeated filtering separately from UI and database access:
 
 ```bash
 BOOKIE_SIDEBAR_PROFILE_OUTPUT="$PWD/target/quality/sidebar-search-5000.jsonl" \
@@ -226,23 +222,7 @@ BOOKIE_SIDEBAR_PROFILE_OUTPUT="$PWD/target/quality/sidebar-search-50000.jsonl" \
   cargo bench --locked -p bookie-app-services --bench sidebar_search -- 50000
 ```
 
-It runs 101 samples for a specific match, a schema-prefix match, and a broad match. The output includes the number of visible nodes and median/p95 time in nanoseconds. It measures the tree algorithm only; use the GTK profile below to measure GTK model readiness, created list-item objects and accessibility.
-
-The opt-in GTK scenario `postgres_sidebar_catalog_profile` measures connected-window availability, sidebar model readiness, search-filter accessibility, tree-model construction time, created `GtkListView` item objects, UI-thread stalls, and app process memory before and after loading a synthetic catalog. Its JSON also reports estimated active-sidebar and session-catalog payload bytes separately from RSS/PSS, using metadata struct sizes and string capacities; these estimates omit collection allocations, GTK objects and allocator overhead. It enables the existing 16 ms UI-stall monitor and samples the model and item-object metrics before the search measurement. Start a disposable PostgreSQL database containing the named target table, then run:
-
-```bash
-BOOKIE_GTK_POSTGRES_PORT=15432 \
-BOOKIE_GTK_CATALOG_TARGET=profile_schema_0001.profile_table_00001 \
-BOOKIE_GTK_CATALOG_TABLES=1000 \
-BOOKIE_GTK_PROFILE_OUTPUT="$PWD/target/quality/sidebar-catalog.json" \
-BOOKIE_GTK_SCENARIO=postgres_sidebar_catalog_profile \
-bash scripts/test-gtk-safety.sh
-```
-
-`BOOKIE_GTK_CATALOG_TARGET` must use the schema-qualified accessible row name. The scenario searches for this row after measuring the unfiltered model. The memory sample is the BookiE process RSS/PSS and private pages; the GTK scenario runs with AT-SPI enabled, so compare runs under the same test environment. The connected-window timing is an accessibility-observed window-title milestone, not a native presentation timestamp. This is an end-to-end GTK measurement and is separate from the driver-only catalog benchmark above.
-The app logs the sidebar node count, tree-model construction time and number of list-item objects created by the factory at debug level; the GTK scenario records these values in its JSON output.
-
-The opt-in `postgres_multi_table_export_writes_each_selected_table` scenario exercises the GTK selection, folder chooser, row limit, completion message and CSV output against PostgreSQL. Use a disposable `bookie_test` database containing exactly two public tables, `export_alpha` and `export_beta`, each with a single `value text` column. Insert two `alpha` rows into the first and two `beta` rows into the second; row order is unspecified. Supply its port and password through `BOOKIE_GTK_POSTGRES_PORT` and `BOOKIE_GTK_POSTGRES_PASSWORD`, then run with `BOOKIE_GTK_MULTI_TABLE_FIXTURE=1` and `BOOKIE_GTK_SCENARIO=postgres_multi_table_export_writes_each_selected_table`. The test exports into its isolated temporary home; do not point this fixture at a real database.
+It runs 101 samples for a specific match, a schema-prefix match, and a broad match. The output includes the number of visible nodes and median/p95 time in nanoseconds. It measures the tree algorithm only. End-to-end catalog and multi-table export profiles for the linux-v0.2.12 app live in the [GTK test archive](archive/gtk/testing-gtk.md).
 
 ## Local PostgreSQL smoke test
 
@@ -272,9 +252,9 @@ It runs `pg_dump` and `pg_restore` from the `postgres:18-alpine` image through w
 
 ## Manual verification
 
-The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed GTK workflows and layouts that need visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
+The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed workflows and layouts for the published Latest package line that need visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
 
-The [GPUI app](../apps/gpui/README.md) has its own tests. Run them when changing it; headless tests do not replace installed accessibility, packaging or database acceptance. On GitHub, the `gpui` layer runs in the Linux gate; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes. GPUI becomes a supported release only after the gate in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) passes.
+The [GPUI app](../apps/gpui/README.md) has its own tests. Run them when changing it; headless tests do not replace installed accessibility, packaging or database acceptance. On GitHub, the `gpui` layer runs in the Linux gate; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes.
 
 ## Regression case selection
 
@@ -350,30 +330,10 @@ A first `plan` job runs `scripts/ci-nightly-plan.py` and every other job reads i
 ## Other test documents
 
 - [Validation playbook](validation-playbook.md) (executable layer catalog and required checks)
-- [Historical GTK tests](archive/gtk/testing-gtk.md)
-- [Historical GTK manual verification](archive/gtk/manual-verification-0.2-features.md)
+- [GTK test archive](archive/gtk/testing-gtk.md) (installed safety, profiles, CSS triage, grid abort diagnosis)
+- [GTK manual verification](archive/gtk/manual-verification-0.2-features.md)
 - [Data-integrity suite](data-integrity.md)
 
 ## Recording classification expectations
 
 Run `BOOKIE_RECORD=1 cargo test -p bookie-policy --test classification_corpus` to record intentional classification changes. Review the diff before committing. Recording is refused when `CI` is set; more than 20 changed lines additionally require `BOOKIE_RECORD_FORCE=1`.
-
-
-## GTK grid abort diagnosis
-
-On a disposable Debian testing desktop with GDB installed, point `BOOKIE_GTK_BINARY`
-at the installed candidate. Run the affected scenarios with retries disabled:
-
-```bash
-BOOKIE_GTK_NATIVE_BACKTRACE=1 BOOKIE_GTK_SCENARIO_RETRIES=0 BOOKIE_GTK_SCENARIO=active_cell_edit_escape_cancels_uncommitted_text,paste_past_the_loaded_rows_changes_nothing BOOKIE_GTK_BINARY=/usr/bin/bookie bash scripts/test-gtk-safety.sh
-```
-
-For the CI-built Debian fixture, use the same environment variables with
-`DISTRO_FLOOR_PACKAGE` set to the source-pinned package and run
-`bash scripts/test-distro-floor.sh debian:testing`. That disposable container
-installs GDB only in diagnostic mode.
-
-Repeat under the same package and record its source SHA and checksum. If the
-inferior stops on a signal, the captured application log includes native thread
-stacks. Attach the sanitized stack and failing scenario to issue #4271. A clean
-soak does not establish the cause of the intermittent failure.

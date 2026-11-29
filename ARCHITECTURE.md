@@ -23,8 +23,8 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 
 | Path | Holds |
 | --- | --- |
-| `crates/` | GTK-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on GTK. |
-| `apps/linux/` | GTK application tree (`app/`, `data/`, `po/`, `flatpak/`, `packaging/`) still in the workspace until cutover. |
+| `crates/` | UI-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on a GUI toolkit. |
+| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `flatpak/`, `packaging/`) while it remains in the workspace. |
 | `apps/gpui/` | The primary GPUI frontend and 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). A separate Cargo workspace with its own `Cargo.lock`, built through `scripts/gpui-cargo.sh`. Tagged releases add an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
@@ -91,7 +91,7 @@ flowchart LR
     bastion --> db
 ```
 
-All three composition roots (GTK, GPUI and `bookie-agentd`) register the same static drivers through `default_registry()` and must obtain a `PolicyGuard` before any consumer sees a live database handle.
+All three composition roots (`bookie-app`, GPUI and `bookie-agentd`) register the same static drivers through `default_registry()` and must obtain a `PolicyGuard` before any consumer sees a live database handle.
 
 ## Containers (crates)
 
@@ -196,7 +196,7 @@ flowchart TB
 
 | Crate | Role |
 |---|---|
-| `bookie-app` | Historical GTK composition root. Cargo binary `bookie-app`; installed as `bookie`. |
+| `bookie-app` | Composition root for the published Latest package line. Cargo binary `bookie-app`; installed as `bookie`. |
 | `bookie-gpui` | Primary GPUI composition root (`apps/gpui`, separate Cargo workspace). Cargo binary `bookie-gpui`. Depends on `core`, `results`, `app-services` and `driver-registry` only. |
 | `bookie-agentd` | Headless MCP composition root. Cargo binary `bookie-agentd`; installed as `bookie-agentd`. |
 | `bookie-audit` | Local, non-MCP command that lists unknown write outcomes in the audit journal and records a person's decision on one ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). It is the only route for a global (all-connection) block when no GUI is running. Depends on `app-services`; starts no server. |
@@ -207,7 +207,7 @@ flowchart TB
 | `bookie-storage` | Saved connections, Secret Service, query history, audit journal. |
 | `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend. |
 | `bookie-transport` | Saved-connection → dial options, SSH chain, tunnel, TLS service identity. |
-| `bookie-dump` | GTK-free vendor-tool supervision, private password files and PostgreSQL dump/restore requests. Application services run backup and restore through `PolicyGuard::run_administrative`. Depends on `core`; [ADR 0019](docs/decisions/0019-database-tooling-without-sidecars.md) governs the feature. |
+| `bookie-dump` | UI-free vendor-tool supervision, private password files and PostgreSQL dump/restore requests. Application services run backup and restore through `PolicyGuard::run_administrative`. Depends on `core`; [ADR 0019](docs/decisions/0019-database-tooling-without-sidecars.md) governs the feature. |
 | `bookie-mcp` | MCP auth, scopes, connection allowlists, rate limits, tools. Never exposes a raw driver connection. |
 | `bookie-driver-*` | One static crate per engine. |
 | `bookie-driver-registry` | Registers every static driver in one `default_registry()` for the three composition roots (`app`, `agentd`, `apps/gpui`). Also re-exports the PostgreSQL LISTEN and Redis pub/sub sampling helpers. |
@@ -217,7 +217,7 @@ flowchart TB
 | `bookie-avro-container` | Bounded Avro object container decoding for [ADR 0050](docs/decisions/0050-avro-container-decode.md). No crate depends on it yet. |
 | `bookie-driver-tls-tests` / `bookie-release-tests` | Test-only fixtures. |
 
-`crates/drivers/shared/` holds shared test helpers and is not a workspace member. Domain and driver crates never import GTK or Relm4.
+`crates/drivers/shared/` holds shared test helpers and is not a workspace member. Domain and driver crates never import a GUI toolkit or Relm4.
 
 ## Trait boundaries
 
@@ -235,7 +235,7 @@ These traits are the seams that keep engines and UI replaceable. Behaviour detai
 
 Adding an engine means implementing `DatabaseDriver` + `Connection` behind those traits, not teaching the UI a new driver id ([ADR 0001](docs/decisions/0001-no-plugin-system.md)).
 
-The optional cursor path is governed by `PolicyGuard`: it accepts one read statement in a read-only session snapshot, masks and audits each fetched page under the same operation, and closes the cursor on terminal outcomes. PostgreSQL is the only driver that supports it today. The GTK SQL editor uses this path for supported single-statement PostgreSQL `SELECT`s and retains pages within a 64 MiB estimated-row budget, except that the newest page remains when it alone exceeds the budget. The cache budget applies per streamed result. A process-local encrypted spool makes fetched pages revisitable after eviction, with a shared 1 GiB quota and 4,096 pages per result ([ADR 0025](docs/decisions/0025-transient-result-page-spool.md)). Pinned results and overlapping snapshots can retain additional pages. Other engines and unsupported query shapes use materialized results and their existing caps ([ADR 0011](docs/decisions/0011-paged-query-results.md)). GPUI does not use the query cursor path or its page spool. Its table loads and query results are materialized and capped at 100,000 rows (`ROW_CAP` in `apps/gpui/src/live.rs`).
+The optional cursor path is governed by `PolicyGuard`: it accepts one read statement in a read-only session snapshot, masks and audits each fetched page under the same operation, and closes the cursor on terminal outcomes. PostgreSQL is the only driver that supports it today. The linux-v0.2.12 SQL editor uses this path for supported single-statement PostgreSQL `SELECT`s and retains pages within a 64 MiB estimated-row budget, except that the newest page remains when it alone exceeds the budget. The cache budget applies per streamed result. A process-local encrypted spool makes fetched pages revisitable after eviction, with a shared 1 GiB quota and 4,096 pages per result ([ADR 0025](docs/decisions/0025-transient-result-page-spool.md)). Pinned results and overlapping snapshots can retain additional pages. Other engines and unsupported query shapes use materialized results and their existing caps ([ADR 0011](docs/decisions/0011-paged-query-results.md)). GPUI does not use the query cursor path or its page spool. Its table loads and query results are materialized and capped at 100,000 rows (`ROW_CAP` in `apps/gpui/src/live.rs`).
 
 ## Governed request pipeline
 
@@ -314,11 +314,11 @@ bookie-driver-*   ──► core
 bookie-core       ──► (no workspace crate)
 ```
 
-`scripts/check-crate-boundaries.py` enforces these edges for every root-workspace crate except the GTK app, refuses any dependency on the GTK app or, outside it, on GTK crates, and limits `apps/gpui` to `core`, `results`, `app-services` and `driver-registry`.
+`scripts/check-crate-boundaries.py` enforces these edges for every root-workspace crate except `bookie-app`, refuses any dependency on `bookie-app` or, outside it, on its GUI crates, and limits `apps/gpui` to `core`, `results`, `app-services` and `driver-registry`.
 
 Rules that keep this sound:
 
-1. **Three production composition roots.** `app`, `agentd` and `apps/gpui` register drivers and assemble services. Domain crates do not construct GTK or GPUI widgets or start Relm4. Test crates may assemble drivers to exercise their contracts against real engines.
+1. **Three production composition roots.** `app`, `agentd` and `apps/gpui` register drivers and assemble services. Domain crates do not construct desktop widgets or start Relm4. Test crates may assemble drivers to exercise their contracts against real engines.
 2. **One governance seam.** Every live database handle a consumer sees is a `PolicyGuard`. Token scopes and connection allowlists never replace it.
 3. **Static drivers.** Engines are linked at build time and registered in code. There is no plugin discovery ABI ([ADR 0001](docs/decisions/0001-no-plugin-system.md)).
 4. **Trust at the edges.** MCP input, saved connection files, imported files, environment variables and database metadata are untrusted input.
@@ -328,8 +328,8 @@ Rules that keep this sound:
 | You are changing | Put it here |
 |---|---|
 | New UI feature, design change or frontend architecture | `apps/gpui` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
-| Fix in the in-tree GTK app | `apps/linux/app` (see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
-| Application state or service logic shared by frontends | `crates/app-services` (no GTK, GLib, Relm4 or GPUI dependency) |
+| Fix in the in-tree `bookie-app` package line | `apps/linux/app` (see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)) |
+| Application state or service logic shared by consumers | `crates/app-services` (no GUI toolkit, GLib, Relm4 or GPUI dependency) |
 | Pure result logic (paging, find, filter, compare, spool) | `crates/results` |
 | Headless MCP process wiring | `crates/agentd` |
 | Local audit reconciliation command | `crates/audit` |
@@ -347,7 +347,7 @@ Helpers stay in the crate that owns the behaviour. Do not grow a cross-crate “
 
 ## Boundary checklist
 
-- Dependencies point toward `core`. No cycles. Drivers and domain crates never import GTK or Relm4.
+- Dependencies point toward `core`. No cycles. Drivers and domain crates never import a GUI toolkit or Relm4.
 - Consumers never hold a raw driver `Connection`; only a `PolicyGuard`.
 - Saved database and SSH secrets stay in Secret Service / `secrecy` until their driver or SSH boundary. MCP tokens follow their issuance path in [storage](docs/storage.md). Secrets never go in connection JSON, argv, traces or audit fields.
 - Dial target and TLS verify hostname are separate fields under SSH ([transport](#transport-and-service-identity)).
@@ -392,10 +392,9 @@ MCP may ask policy whether a statement needs write capability for a scope check;
 | Live tunnel / dial target + TLS identity | `bookie-transport` / `bookie-ssh` |
 | Policy decision + audit terminal outcome | `bookie-policy` + audit journal |
 | MCP token hash, scopes, allowlist | `bookie-mcp` |
-| GTK widgets / Relm4 component state | `bookie-app` (main context only) |
-| Tab UUID, dirty rows, result generation | `bookie-app` tab controllers |
 | GPUI view state, staged edits and work generations | `GridView` in `apps/gpui/src/main.rs` |
-| Query result rows | `bookie-core::QueryRows` stores cells contiguously with row offsets; the GTK `RowStore` refers to source rows by index and creates row objects on demand |
+| linux-v0.2.12 widget / Relm4 state | `bookie-app` (see [GTK archive](docs/archive/gtk/async-ownership.md)) |
+| Query result rows | `bookie-core::QueryRows` stores cells contiguously with row offsets |
 | Driver protocol connection | Inner `Connection` behind `PolicyGuard` |
 
 ## Transport and service identity
@@ -425,7 +424,7 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 |---|---|---|
 | PostgreSQL | SQLx | Cancel sends a protocol CancelRequest through `PgCancelToken`; release fixture |
 | MySQL / MariaDB | SQLx | Cancel runs `KILL QUERY` from a separate cancellation pool; driver + TLS fixtures |
-| SQLite | SQLx | Local and GTK tests |
+| SQLite | SQLx | Local and installed-app tests |
 | SQL Server | Tiberius | Driver + TLS fixtures; cancel sends a TDS Attention through `cancel_query` and keeps the connection usable; Kerberos optional |
 | ClickHouse | `clickhouse` | Driver + TLS fixtures |
 | Redis | `redis` | Experimental; one host and port. Sentinel and Cluster are unsupported. |
@@ -463,7 +462,7 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 
 | Limit | Why |
 |---|---|
-| GPUI is the 0.3.0 path | GPUI is the primary frontend for new work; tagged releases ship it as an unsupported Linux x86_64 preview until it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate on each platform. UI-free crates serve GPUI, the headless daemon and tests. |
+| GPUI is the 0.3.0 path | Tagged releases ship an unsupported Linux x86_64 preview until it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate. UI-free crates serve GPUI, the headless daemon and tests. |
 | Static drivers | Compile-time registration; no plugin ABI. |
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
