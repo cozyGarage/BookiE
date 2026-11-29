@@ -1,1 +1,1 @@
-ClickHouse DateTime results retain their exact instant across session time zones.
+ClickHouse DateTime results no longer silently shift when server and session time zones differ.
