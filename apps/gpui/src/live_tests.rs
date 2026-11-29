@@ -72,23 +72,14 @@ fn table_pages_reject_schema_changes_and_wrong_row_widths() {
     assert!(accept_page_schema(&mut columns, &page("name", vec![bookie_core::Value::Int(2)])).is_err());
     assert!(accept_page_schema(&mut columns, &page("id", vec![])).is_err());
     assert!(accept_page_schema(&mut columns, &page("id", vec![bookie_core::Value::Int(3)])).is_ok());
-}
-
-#[test]
-fn an_empty_initial_schema_is_not_replaced_by_a_later_page() {
-    let mut columns = None;
+    let mut empty_columns = None;
     let empty = QueryResult {
         columns: vec![],
         rows: QueryRows::new(),
         truncated: false,
     };
-    accept_page_schema(&mut columns, &empty).unwrap();
-    let invalid = QueryResult {
-        columns: vec![],
-        rows: QueryRows::from_rows(vec![vec![bookie_core::Value::Int(1)]]),
-        truncated: false,
-    };
-    assert!(accept_page_schema(&mut columns, &invalid).is_err());
+    accept_page_schema(&mut empty_columns, &empty).unwrap();
+    assert!(accept_page_schema(&mut empty_columns, &page("id", vec![bookie_core::Value::Int(4)])).is_err());
 }
 
 #[test]
