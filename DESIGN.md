@@ -1,6 +1,6 @@
 # Design
 
-BookiE's visual language for the GPUI app. Building rules, surface placement, shared parts and the review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md).
+Sole visual authority for BookiE's GPUI look and language. Building rules, surface placement, shared parts and the review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md).
 
 Near-monochrome neutrals, thin borders, compact density. Quiet chrome: icons before words, few labels, one primary action per surface. Token values live in `apps/gpui` themes (`src/theme.rs`); sizes are theme tiers, not scattered literals.
 

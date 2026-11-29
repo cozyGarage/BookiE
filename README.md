@@ -119,24 +119,9 @@ Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app I
 
 ## Build requirements
 
-Rust 1.98 and the native libraries listed in [platforms](docs/platforms.md). For the published Latest package line (`linux-v0.2.12` / `bookie-app`), that includes GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](docs/decisions/archive/0021-toolkit-floor.md)): Arch Linux or Debian testing. Example package sets:
+Rust 1.98. GPUI work uses `scripts/gpui-cargo.sh` and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets and `pkg-config` checks for the published Latest line (`linux-v0.2.12` / `bookie-app`) live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 ```bash
-# Debian testing
-sudo apt install -y build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
-  libgtksourceview-5-dev libssl-dev libsecret-1-dev libkrb5-dev libsqlite3-dev clang
-
-# Fedora (on a release that meets the toolkit floor)
-sudo dnf install -y gcc pkg-config gtk4-devel libadwaita-devel \
-  gtksourceview5-devel openssl-devel libsecret-devel krb5-devel clang
-
-# Arch
-sudo pacman -S --needed base-devel pkg-config gtk4 libadwaita \
-  gtksourceview5 openssl libsecret krb5 sqlite clang
-```
-
-```bash
-pkg-config --modversion gtk4 libadwaita-1 gtksourceview-5
 rustc --version
 ```
 

@@ -5,12 +5,13 @@ BookiE is a Linux-first native database client. GPUI is the primary frontend for
 ## Start here
 
 - Read [`AGENTS.md`](AGENTS.md) for contributor rules, worktrees, tests, security, commits and review workflow.
+- Visual language and tokens: [`DESIGN.md`](DESIGN.md) (sole visual authority). Building rules, surface placement and the review checklist: [docs/ui-design.md](docs/ui-design.md).
 - Read the [documentation map](docs/README.md) and choose work from [Project #3](https://github.com/users/cozyGarage/projects/3). Each issue lists its acceptance criteria.
 - The Cargo workspace is at the repository root. [Architecture](ARCHITECTURE.md) explains crate boundaries and data flow.
 
 ## Development setup
 
-Install the Rust toolchain and native libraries listed in the [README](README.md) and [platform guide](docs/platforms.md). Replace `OWNER` with your GitHub account, then clone your fork and check the environment:
+Install Rust 1.98 and follow the [README](README.md) and [platform guide](docs/platforms.md). Replace `OWNER` with your GitHub account, then clone your fork and check the environment:
 
 ```bash
 git clone https://github.com/OWNER/BookiE.git
@@ -20,7 +21,7 @@ rustc --version
 scripts/gpui-cargo.sh check --locked
 ```
 
-Building or packaging the published Latest (`bookie-app`) line still needs the toolkit floor in [platforms](docs/platforms.md) (`pkg-config --modversion gtk4 libadwaita-1 gtksourceview-5`).
+Building or packaging the published Latest (`bookie-app`) line needs the toolkit floor and host notes in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 ## Validation
 
