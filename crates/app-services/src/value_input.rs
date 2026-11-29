@@ -143,9 +143,6 @@ pub fn parse_input_for_driver_with_style(
     if let Some(result) = parse_special_driver_input(trimmed, col, hooks) {
         return result;
     }
-    if preserves_temporal_text(col, hooks) {
-        return Ok(Value::Text(text.to_owned()));
-    }
     if hooks.capabilities.numeric_affinity_input
         && col.is_some_and(|column| {
             classify_type(&column.data_type.to_ascii_lowercase()) == TypeKind::Text
@@ -337,6 +334,9 @@ pub fn parse_input_for_grid_cell_with_style(
             Some(Value::Text(_)) => return Ok(Value::Text(text.to_owned())),
             _ => {}
         }
+    }
+    if !text.is_empty() && preserves_temporal_text(col, hooks) {
+        return Ok(Value::Text(text.to_owned()));
     }
     parse_input_for_driver_with_style(text, col, hooks)
 }

@@ -185,6 +185,10 @@ fn sqlite_temporal_edits_keep_the_entered_spelling() {
             parse_grid_cell_input_with_style(text, Some(&column(kind)), &sqlite_hooks(), Some(&Value::Null)).unwrap();
         assert_eq!(value, Value::Text(text.into()));
     }
+    assert!(
+        parse_input_for_driver_with_style("2026-09-29T18:04:56.789+05:30", Some(&column("DATE")), &sqlite_hooks())
+            .is_err()
+    );
 }
 
 fn nullable(data_type: &str) -> ColumnInfo {

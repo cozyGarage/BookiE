@@ -60,9 +60,7 @@ impl ResultWriter for XlsxWriter {
         self.tagged_columns = columns
             .iter()
             .map(|column| {
-                crate::sqlite_any_csv::is_any_type(&column.data_type)
-                    || (self.preserve_sqlite_result_types
-                        && crate::sqlite_any_csv::should_preserve_type(&column.data_type))
+                self.preserve_sqlite_result_types && crate::sqlite_any_csv::should_preserve_type(&column.data_type)
             })
             .collect();
         for (index, info) in columns.iter().enumerate() {

@@ -101,24 +101,31 @@ fn xlsx_round_trip_preserves_trailing_all_null_rows() {
 }
 
 #[test]
-fn sqlite_result_type_preserving_workbook_tags_unknown_column_values() {
+fn sqlite_result_type_preserving_workbook_tags_unknown_and_any_column_values() {
     let mut writer = XlsxWriter::new(1, true).unwrap();
     let mut output = Vec::new();
+    let mut any = column("any");
+    any.data_type = "ANY".into();
     writer
         .begin(
             &mut output,
-            &[ColumnInfo {
-                data_type: String::new(),
-                ..column("value")
-            }],
+            &[
+                ColumnInfo {
+                    data_type: String::new(),
+                    ..column("value")
+                },
+                any,
+            ],
         )
         .unwrap();
-    writer.write_row(&mut output, 0, &[Value::Int(7)]).unwrap();
+    writer
+        .write_row(&mut output, 0, &[Value::Int(7), Value::Text("42".into())])
+        .unwrap();
     writer.finish(&mut output).unwrap();
 
     assert_eq!(
         crate::import::xlsx_to_csv(&output).unwrap(),
-        b"value\nbookie:sqlite-any:v1:integer:7\n"
+        b"value,any\nbookie:sqlite-any:v1:integer:7,bookie:sqlite-any:v1:text:42\n"
     );
 }
 
