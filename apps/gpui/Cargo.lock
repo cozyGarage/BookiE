@@ -1422,6 +1422,7 @@ name = "bookie-dump"
 version = "0.2.12"
 dependencies = [
  "bookie-core",
+ "rustix",
  "secrecy",
  "thiserror 2.0.21",
  "tokio",

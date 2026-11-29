@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 secrecy.workspace = true
+rustix = { version = "1", features = ["process"] }
 bookie-core = { path = "../core" }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "process", "fs"] }
