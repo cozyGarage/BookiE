@@ -1531,9 +1531,7 @@ async fn collect_pages(
         }
         let incomplete = bound_page(&mut page, &mut budget);
         let count = page.rows.len() as u64;
-        for row in page.rows.into_rows() {
-            rows.push(row);
-        }
+        rows.append(&mut page.rows);
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
