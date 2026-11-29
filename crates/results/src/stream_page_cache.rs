@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use crate::resident_pages::ResidentPageStore;
 use crate::stream_page_validation::PageAppendError;
@@ -14,6 +14,19 @@ pub struct StreamPageCache {
     resident_pages: ResidentPageStore,
     unspooled_page: Option<u64>,
     page_budget: crate::stream_page_budget::StreamPageBudget,
+}
+
+#[derive(Clone)]
+pub struct StreamPageSnapshot {
+    pub pages: Vec<Weak<QueryResult>>,
+    pub page_indices: Vec<u64>,
+    pub page_row_counts: Vec<usize>,
+    pub page_row_starts: Vec<usize>,
+    pub retained_rows: usize,
+    pub columns: Vec<ColumnInfo>,
+    pub total_pages: u64,
+    pub total_rows: usize,
+    pub resident_pages: ResidentPageStore,
 }
 
 impl Default for StreamPageCache {
@@ -134,6 +147,20 @@ impl StreamPageCache {
     pub fn resident_pages(&self) -> &ResidentPageStore {
         &self.resident_pages
     }
+
+    pub fn snapshot(&self) -> StreamPageSnapshot {
+        StreamPageSnapshot {
+            pages: self.pages.iter().map(|(_, page, _, _)| Arc::downgrade(page)).collect(),
+            page_indices: self.pages.iter().map(|(index, _, _, _)| *index).collect(),
+            page_row_counts: self.index.row_counts().to_vec(),
+            page_row_starts: self.index.row_starts().to_vec(),
+            retained_rows: self.retained_rows,
+            columns: self.columns.clone().unwrap_or_default(),
+            total_pages: self.index.total_pages(),
+            total_rows: self.index.total_rows(),
+            resident_pages: self.resident_pages.clone(),
+        }
+    }
     pub fn release_spooled_pages(&mut self) {
         let keep_index = self.unspooled_page;
         let mut retained = VecDeque::new();
@@ -151,5 +178,32 @@ impl StreamPageCache {
         self.pages = retained;
         self.retained_bytes = retained_bytes;
         self.retained_rows = retained_rows;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::result_test_support::{numbered, page};
+    use crate::stream_page_budget::StreamPageBudget;
+
+    #[test]
+    fn snapshot_keeps_page_index_and_releases_owners() {
+        let budget = StreamPageBudget::new(1024 * 1024);
+        let mut cache = StreamPageCache::with_budget(budget.clone());
+        let first = Arc::new(page(numbered(0, 2)));
+        let second = Arc::new(page(numbered(2, 1)));
+        cache.append(0, first.clone()).unwrap();
+        cache.append(1, second.clone()).unwrap();
+        let snapshot = cache.snapshot();
+        assert_eq!(snapshot.page_row_counts, [2, 1]);
+        assert_eq!(snapshot.page_row_starts, [1, 3]);
+        assert_eq!(snapshot.total_rows, 3);
+        assert_eq!(snapshot.page_indices, [0, 1]);
+        drop(first);
+        drop(second);
+        cache.release_spooled_pages();
+        assert!(snapshot.pages.iter().all(|page| page.upgrade().is_none()));
+        assert_eq!(budget.used_bytes(), 0);
     }
 }

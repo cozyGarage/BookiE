@@ -95,25 +95,21 @@ impl StreamPageCache {
         } else {
             None
         };
+        let pages = self.0.snapshot();
         StreamedResult {
-            pages: self
-                .0
-                .pages()
-                .iter()
-                .map(|(_, page, _, _)| Arc::downgrade(page))
-                .collect(),
-            page_indices: self.0.pages().iter().map(|(index, _, _, _)| *index).collect(),
-            page_row_counts: self.0.index().row_counts().to_vec(),
-            page_row_starts: self.0.index().row_starts().to_vec(),
-            retained_rows: self.0.retained_rows(),
-            columns: self.0.columns().map(<[_]>::to_vec).unwrap_or_default(),
-            total_pages: self.0.index().total_pages(),
-            total_rows: self.0.index().total_rows(),
+            pages: pages.pages,
+            page_indices: pages.page_indices,
+            page_row_counts: pages.page_row_counts,
+            page_row_starts: pages.page_row_starts,
+            retained_rows: pages.retained_rows,
+            columns: pages.columns,
+            total_pages: pages.total_pages,
+            total_rows: pages.total_rows,
             terminal,
             export,
             generation,
             spool,
-            resident_pages: self.0.resident_pages().clone(),
+            resident_pages: pages.resident_pages,
         }
     }
 }
