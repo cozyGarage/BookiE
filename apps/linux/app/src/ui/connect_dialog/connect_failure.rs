@@ -2,7 +2,7 @@ use bookie_app_services::open_failure::OpenFailure;
 use bookie_app_services::tls_failure::TlsFailureKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum TlsRemedy {
+pub(crate) enum TlsRemedy {
     ChooseCertificateAuthority,
     CheckServerName,
     DisableTls,
