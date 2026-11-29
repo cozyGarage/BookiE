@@ -1,49 +1,67 @@
 # Database workspace
 
-Draft behavior extracted from the historical GTK Linux app (the supported release until the [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) gate). [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. GPUI is the primary frontend for new work; rewrite this spec for GPUI when that gate lands.
+Draft behavior extracted from the GPUI app in `apps/gpui` (primary frontend for new work; Linux and macOS are the first supported-platform targets once the installed release gate passes). [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. The historical GTK Linux app remains the supported release until that gate; GTK-only workspace behaviour belongs in [known limitations](../../docs/known-limitations.md) and [archive/gtk](../../docs/archive/gtk/README.md), not here ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md)).
+
+## Purpose
+
+Describe the GPUI window: SQL editor, result tabs, sidebar catalog, grid, export and the live session path through `bookie-app-services` and `PolicyGuard`.
+
+## Scope
+
+- Query and table tabs in one GPUI window (`apps/gpui`).
+- Run selected text, statement at caret, and run-all.
+- Sidebar catalog tree, structure and schema diagram entry points.
+- Grid paging, filter, find, compare, staged edits and guarded Save.
+- File and clipboard export of loaded rows.
+- Synthetic default source and live connection bootstrap.
+
+## Out of scope
+
+- What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
+- SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
+- Credential storage ([secret-storage](../secret-storage/spec.md)).
+- GTK Relm4 workspace, GtkSourceView editor and ColumnView grid (historical).
 
 ## Editor
 
-**Run** and `Ctrl+Enter` execute the selected text when a non-blank selection exists, otherwise the whole buffer. The Run menu also exposes the current statement at the cursor, equivalent to `Ctrl+Shift+Enter`. Existing admission guards refuse overlapping runs. The same statement planner, parameter binding, policy and audit pipeline handles both actions ([ADR 0016](../../docs/decisions/0016-governed-consumer-seam.md)).
+**Ctrl+Enter** (`RunAtCursor`) runs a non-blank selection when one exists; otherwise the statement that contains the caret (`run_target` in `apps/gpui/src/editor/run_cursor_ui.rs`). An empty selection or a caret outside a complete statement reports a status message and does not dispatch SQL. **Ctrl+Shift+Enter** (`RunQuery` / Run all) executes the whole buffer one statement at a time, at most 64 statements; the run stops at the first failure and the status names the failed statement. Several statements with parameters are refused; run them one at a time. Overlapping runs are refused while a query is already running. Escape in the SQL editor or **Stop query** cancels the in-flight run; a stopped run is kept as a cancelled result tab, not shown as an error.
 
-When the owned editor session reports an open transaction, a separate row offers commit-and-close and rollback-and-close. Actions capture the session UUID and recheck live connection identity, transaction state, execution, lexing, opening and teardown state before dispatch. These are the existing controlled session-end operations, not autocommit switches or shared-connection transaction SQL ([ADR 0008](../../docs/decisions/0008-connection-and-session-ownership.md)). The reported commit outcome is preserved.
+Live query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback) ([ADR 0057](../../docs/decisions/0057-interactive-transactions-are-tab-owned-sessions.md)). The same statement planner, parameter binding, policy and audit pipeline handles editor execution ([ADR 0016](../../docs/decisions/0016-governed-consumer-seam.md)).
 
-File output choices identify a statement and result set from the latest run. Loaded-result export captures that result snapshot and does not rerun SQL. Pinned older runs are excluded. A completed streamed result offers a separate all-row action that reads the saved page spool without re-executing SQL. There is no direct execution-to-file mode for arbitrary scripts.
+**Ctrl+T** opens the Query tab (SQL editor above a draggable split, result pane below). Each successful or failed statement of a run that produces a result gets its own result tab within the shared retention budget (at most 64 result tabs and 256 MiB estimated retained bytes across them). The gutter marks the current run target. Matching parentheses, selected-word occurrences and server error positions (when the submitted SQL still matches the buffer) are highlighted. **Ctrl+Space** requests SQL and catalog suggestions.
 
 ## Navigation
 
-The header toggle controls the sidebar in both layouts. A docked sidebar uses `GtkPaned` and its pointer/keyboard handle. It is constrained to 220–520 pixels while preserving at least 600 pixels for the workspace. At the existing 960sp breakpoint, the same sidebar moves into the adaptive overlay. Automatic post-connect reveal keeps a narrow overlay closed; explicit Reveal in Sidebar opens it.
+**Ctrl+B** toggles the sidebar. The docked sidebar is resizable (default 340 px in `apps/gpui/src/sidebar/sidebar_state.rs`). It shows a search box and a connection → database → table tree; typing filters tables and expands matching branches. Right-click a table for Open data, Structure, Show CREATE, SELECT in the query editor, Copy name, Export table, and (on writable connections) Empty table / Drop table after an exact-name confirmation and the guarded review. Connection-bundle import and export live in the toolbar **Import / Export** menu, not the sidebar.
 
-Each table or view has a separate field expander. The request uses its captured guarded connection identity, a controlled timeout and cancellation. Collapse cancels the request and releases retained previews. Reply serial and connection identity are checked before display. A component removed by catalog rebuild cannot update its replacement. Four requests may run concurrently; no waiting queue is added. The UI retains at most 256 fields per object and 2,048 fields across the sidebar, with name/type previews bounded to 512 characters each. Limit, loading and failure states are explicit; collapse/expand retries. These limits bound UI retention, not the driver's initial metadata allocation.
+The permanent Home tab shows Quick Start, shortcuts and query history. Table tabs are closable; reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state. GPUI keeps a query draft across restarts; it does not yet restore the full open-tab workspace that the historical GTK app stores through `WorkspaceStore`.
 
-Name and engine type are separate labels in expanded fields; type is secondary and exact case is retained. The full Structure view remains available. The existing explicit-node ListBox remains a partial implementation of [ADR 0012](../../docs/decisions/archive/0012-sidebar-object-tree.md); this does not claim its TreeListModel migration is complete.
+Schema diagrams open from Commands on a live connection: layout save, Mermaid/DBML export, and guarded Create table / Add columns / Add relationship on eligible writable connections.
 
-Grid headers use the public ColumnView title and header-menu APIs. The name precedes the exact engine type on a second line; comments move into Column details alongside key and nullability metadata. No private GTK child hierarchy is inspected.
+## Grid and results
+
+The grid uses the `DataTable` component from `gpui-kit` (`apps/gpui/src/grid/grid_table.rs`). A cell cursor is always present while rows are shown. Arrow keys, Page Up/Down, Home/End and Ctrl+Home/End move the cursor; Space selects the row; Enter or F2 edits. Visible cell text is capped at 512 Unicode characters; editing and copy use full values up to the editor limits.
+
+Table tabs send a WHERE clause and sort through the shared browse query (server-side). A separate filter row (Ctrl+F) applies only to loaded rows. Find (10,000-match cap), Show matching rows and compare run on the background executor; stale replies are dropped by generation. Copy is limited to 5,000 rows as tab-separated text through `bookie-app-services::result_copy`.
+
+Live table loads and query results are held in memory and capped at 100,000 rows (`ROW_CAP` in `apps/gpui/src/live.rs`), within shared decoded-byte and cell budgets. GPUI does not yet stream or spool result pages into the production path; a `StreamResultSpoolManager` exists in `apps/gpui/src/source.rs` but live loads remain materialised. The status marks a result that may be incomplete. PostgreSQL table loads use a read-only repeatable-read cursor for the duration of each load; other drivers use separate page reads.
+
+By default the window shows a synthetic `ResultSource` (`Synthetic` in `apps/gpui/src/source.rs`) with no database. `BOOKIE_PROTOTYPE_CONNECTION` / `BOOKIE_PROTOTYPE_FILE` / `BOOKIE_PROTOTYPE_TABLE` select a live or file-backed table through app-services. Production builds still print `PROTOTYPE_FIRST_FRAME` on first paint.
+
+Staged edits on an eligible live table show an amber underline and reach the database only through the guarded review and Save flow. Query tabs refuse writes outside the transaction flow. Boolean and enum/set cells use dedicated pickers where the column metadata supplies values. Foreign-key candidate pickers and session temporary tables in the sidebar are not yet exposed in GPUI (see known limitations).
 
 ## Export
 
-One preferences dialog presents Scope before Format. Table page and loaded query result are explicit request contexts; table context is preserved for grid-menu exports as well as the bottom toolbar. A table page is already filtered and sorted by its browse request. Query output retains result columns, including joined and computed values.
+Clipboard export copies the current page or selection as CSV (or other copy formats from the palette). File export opens a dialog with CSV (comma, semicolon, tab or pipe), JSON, JSON Lines, Markdown, HTML, XML, SQL INSERT (table results on engines that support SQL literals) and Excel (when rows fit one worksheet). Row scopes are Selected rows, Current page, Filtered / loaded rows and Full result; Full result is offered only when the result is complete and, for a table, the load used one snapshot. Export never fetches rows that are not already loaded, except the separate Export Tables as CSV path that uses shared snapshot export where the driver supports it ([ADR 0014](../../docs/decisions/0014-full-table-export-snapshot.md)).
 
-On PostgreSQL, all matching table rows use one guarded repeatable-read snapshot with the browse filter and sort. When a qualified snapshot source is unavailable, choosing that scope displays the refusal and disables Export; current page remains available ([ADR 0014](../../docs/decisions/0014-full-table-export-snapshot.md)). Exporting a saved result reads its captured pages without rerunning SQL. Existing format-specific options, NULL markers, spreadsheet safety, column-fetch checks and cursor cleanup remain in force.
+Palette commands `csv delimiter <text>` (1–8 characters, no quote or line break) and `export limit <n>` (whole number ≥ 1) apply until the app closes; they never enable an unsupported snapshot scope.
 
-The optional maximum-row input accepts an empty value or a positive whole number. Invalid input disables Export. Loaded and paged sources stop at that cap and report omitted rows; the cap never enables an unsupported snapshot scope. One request targets one table or result. JSON Lines file and clipboard output preserve exact-source JSON as text and parsed JSON as nested values. CSV import and export accept validated custom delimiters of 1 to 8 characters without quotes or line breaks.
+CSV/XLSX import for eligible saved writable connections uses the guarded review flow; the import preview is capped at 1,000 rows per run and confirming applies the import in one transaction.
 
-## Grid choices and session catalogs
+## Settings and persistence
 
-Single-column foreign keys load up to 100 candidate values through controlled guarded reads and reuse the cell choice popover. Composite foreign keys are skipped. Scalar enum/set choices, foreign-key navigation and tab-separated paste use the normal staged-edit path. Unfiltered PostgreSQL, MySQL/MariaDB and SQL Server browse counts prefer engine estimates; unavailable estimates and active filters use exact counts. The pager distinguishes estimates from exact totals.
-
-PostgreSQL and SQLite editor sessions expose their own temporary tables in the sidebar. Selecting a temporary table reads rows through its owning editor session. Switching the active session changes the visible group; session close removes it. Session-aware Structure editing and other-engine support remain outside the implemented slice.
+Settings pages: Appearance, Fonts, Keyboard and MCP. Fonts and theme are saved in `$XDG_CONFIG_HOME/bookie-gpui/settings.json`, window geometry in `window.json` beside it; these paths ignore `BOOKIE_PROFILE`. Saved connections, policy, history and Secret Service credentials still use the shared `bookie-storage` XDG layout described in [storage](../../docs/storage.md).
 
 ## Validation
 
-Automated tests cover run-scope dispatch, transaction actions, sidebar expansion, divider transitions, metadata reply ownership, field budgets, export scope and snapshot refusal. Installed desktop and accessibility behavior requires separate manual checks.
-
-## Editor bottom panel
-
-The existing vertical editor/result split has a persistent Results toggle, a result-set view action, an Errors view and maximize/restore controls. Ctrl+J is captured within the owning editor subtree, including its result grid. Hiding changes widget visibility only and never dispatches SQL or rebuilds the result. Native divider resizing retains a bounded desired panel height during the open editor lifetime; maximize/hide transitions preserve that height and restore SQL focus through a weak widget reference. App restart persistence is not provided.
-
-Errors reflect the latest accepted outcomes, including streamed failure and timeout. Positioned query failures retain their numeric server position through materialized and streamed outcomes. The result and Errors views offer Go to error when the sent SQL matches the original statement. The action restores a maximized editor and checks the originating buffer revision, execution generation and physical connection identity before moving the caret. Missing, invalid or rewritten positions retain readable, copyable error text. Error controls remain above scrollable error text in the result view.
-
-Existing terminal status and result rendering remain authoritative. Supported buffered statements deliver bounded server messages as described in [known limitations](../../docs/known-limitations.md#interface); streamed/session delivery remains separate work. A shell terminal is not part of this panel. A longer-timeout rerun has no source anchor and does not offer error navigation.
-
-For known SQL grammars, gutter marks use the planner's source ranges too, so matching SQL inside comments is not mistaken for an executed statement. Engines without a script grammar retain their existing gutter fallback.
+Headless GPUI unit and UI tests cover run-at-cursor targets, keymap chords, export scopes, grid edit staging and saved write audit records (`scripts/gpui-cargo.sh test`). Native rendering, accessibility and system clipboard need a desktop session and are part of the [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) gate, not this draft's automated coverage.

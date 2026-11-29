@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Distinguish "no item stored" from "keyring unavailable, locked or cancelled", and keep credentials out of application JSON. XDG layout, history and bundle crypto stay in the [storage guide](../../docs/storage.md).
+Distinguish "no item stored" from "keyring unavailable, locked or cancelled", and keep credentials out of application JSON. Shared XDG layout, history and bundle crypto stay in the [storage guide](../../docs/storage.md). Frontend direction for who consumes these APIs is [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md): GPUI is the primary GUI on Linux and macOS; GTK remains the historical Linux release consumer of the same storage crate.
 
 ## Scope
 
@@ -13,13 +13,19 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 - Typed `KeyringFailure` (`crates/storage/src/error.rs`).
 - Transport refusing assembly on keyring failure (`secret_error` in `crates/transport/src/lib.rs`).
 - The invariant that `SavedConnection` JSON omits password fields.
+- GUI (GPUI and historical GTK) and `bookie-agentd` MCP token plaintext handling.
 
 ## Out of scope
 
 - What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - XDG paths, query history, audit journal, preferences and bundle crypto ([storage guide](../../docs/storage.md)).
-- Secret Service behavior under packaging sandboxes.
+- GPUI appearance/font files under `$XDG_CONFIG_HOME/bookie-gpui/` (not a credential store).
+- A future OS `CredentialStore` that adds macOS Keychain (planned for the 0.3.0 cross-platform seam; not present in current code). ADR 0004 remains the accepted Linux Secret Service decision until that consolidation ADR is written.
+
+## Platform reality
+
+Current `bookie-storage` opens the desktop keyring through `oo7` (`Keyring::new` and, when needed, `oo7::dbus::Service::new` against the default collection). That API is the Linux Secret Service D-Bus path. Schema strings remain `com.bookie.linux.Password` / `com.bookie.linux.Devel.Password` for both development profiles of every frontend. There is no macOS Keychain backend in tree yet; GPUI macOS CI uses in-memory `isolated-test-state` rather than a real keyring. Product packaging and path seams for macOS are tracked under Phase 1 of the 0.3.0 plan and the planned Cross-platform credential store ADR stub in [decisions/README.md](../../docs/decisions/README.md).
 
 ## Core concepts
 
@@ -60,6 +66,7 @@ Connection-scoped kind attributes (`crates/storage/src/secrets.rs`):
 | `ssh_password` | `store_ssh_password` / `load_ssh_password` / `delete_ssh_password` |
 | `ssh_passphrase` | `store_ssh_passphrase` / `load_ssh_passphrase` / `delete_ssh_passphrase` |
 | `mcp_token` | `store_mcp_token` / `load_mcp_token` / `delete_mcp_token` |
+| `audit_sql_hash_key` | Internal audit hashing key helpers |
 
 Per-hop SSH secrets add `hop-id` and `credential-revision`:
 
@@ -101,10 +108,11 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 2. Address items by attributes, never by embedding the secret in `connections.json`.
 3. On load: missing item → `None`; service error → typed `KeyringFailure`.
 4. On transport: propagate keyring failure. Callers may offer an explicit prompt as recovery, not a file fallback.
+5. On first read, a missing BookiE schema item may be copied forward from the matching legacy `com.tablepro.linux.*` schema ([ADR 0027](../../docs/decisions/0027-complete-bookie-rename.md)); that copy is read-path migration only.
 
 ## Requirements
 
-- The desktop application MUST store database passwords, SSH passwords, SSH key passphrases and per-hop SSH secrets through Secret Service, not in connection JSON. GUI-issued MCP token plaintext is returned once and storage through Secret Service is attempted; issuance succeeds if this best-effort save fails. `TokenStore` persists only the token hash.
+- The desktop application (GPUI preview and historical GTK release) MUST store database passwords, SSH passwords, SSH key passphrases and per-hop SSH secrets through Secret Service, not in connection JSON. GUI-issued MCP token plaintext is returned once and storage through Secret Service is attempted; issuance succeeds if this best-effort save fails. `TokenStore` persists only the token hash.
 - `bookie-agentd` MUST persist only the MCP token hash in its token registry and MUST emit newly issued plaintext once to stdout or an explicitly selected owner-only token file.
 - An absent item MUST return `Ok(None)`.
 - Unavailable, locked or cancelled keyring access MUST return `StorageError::Keyring` with the matching `KeyringFailure`.
@@ -122,18 +130,20 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 | Flag | Effect |
 |------|--------|
 | `BOOKIE_PROFILE=development` (compile-time) | `com.bookie.linux.Devel.Password` and `bookie-devel` XDG dir name. |
-| Desktop Secret Service | Required for persistent credentials. |
+| Desktop Secret Service | Required for persistent credentials on Linux sessions that expose it. |
+| Isolated test state | Test helpers may substitute an in-memory directory; they do not implement a second credential file format. |
 
 ## Edge cases
 
 - Opening the keyring with an unclassified error is reported as `Unavailable` (`open` in `secrets.rs`).
 - Per-hop secrets bind `connection-id`, `hop-id`, `credential-revision` and kind so a revision bump uses a different attribute set.
 - Encrypted connection bundles may carry secrets; plaintext bundles must not. MCP tokens are not exported in bundles ([storage guide](../../docs/storage.md)).
+- GPUI PostgreSQL backup/restore currently requires `XDG_RUNTIME_DIR` for the private runtime directory (`apps/gpui/src/live.rs`); that is a path seam, not a credential-store API.
 
 ## Trust boundaries
 
 - The desktop keyring is trusted local state. BookiE does not implement a second encrypted credential file.
-- Connection JSON, preferences and audit records must never be a credential store.
+- Connection JSON, preferences, GPUI `bookie-gpui` settings and audit records must never be a credential store.
 - Bundle import that remaps a connection id must not assume the old keyring items apply to the new id.
 
 ## Cross-capability interactions
