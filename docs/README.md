@@ -2,7 +2,7 @@
 
 Rules for contributors are in [AGENTS.md](../AGENTS.md). Accepted ADRs define architecture and behavior; GitHub Issues with [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own selected work and acceptance criteria.
 
-Frontend direction, GTK's historical maintenance scope, and the GPUI release and artifact cutover gate are defined by [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md).
+Frontend direction, GTK's historical maintenance scope, and the GPUI release and artifact cutover gate are defined by [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release; the 0.3.0 path on `main` is GPUI.
 
 ## Documents by audience
 
@@ -11,7 +11,7 @@ Frontend direction, GTK's historical maintenance scope, and the GPUI release and
 | People using BookiE | [User guide](user-guide.md), [platforms](platforms.md) (install, packages and release cut), [root README](../README.md) |
 | Contributors | [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [contributor avatars](../CONTRIBUTORS.md), [architecture](../ARCHITECTURE.md), [GPUI app](../apps/gpui/README.md), [code conventions](code-conventions.md), [adding drivers](adding-drivers.md), [value contract rules](value-contract-rules.md), [connections](connections.md) (includes disconnect/cancel contracts), [storage](storage.md), [error handling](error-handling.md), [vendor patches](../vendor/README.md) |
 | Testing | [Validation playbook](validation-playbook.md), [testing](testing.md) (includes CI contract and test design rules), [data-integrity suite](data-integrity.md) |
-| Historical GTK (shipping packages until GPUI cutover) | [GTK archive index](archive/gtk/README.md) |
+| Historical GTK (ended at 0.2.12; archive until GPUI cutover) | [GTK archive index](archive/gtk/README.md) |
 | Current work | [Project #3](https://github.com/users/cozyGarage/projects/3), [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6), [current release work](platforms.md#current-release-work), [known limitations](known-limitations.md), [changelog](../CHANGELOG.md) |
 | Product and security | [PRODUCT.md](../PRODUCT.md), [personas](personas.md), [PRINCIPLES.md](../PRINCIPLES.md), [SECURITY.md](../SECURITY.md), [capability specs](../specs/README.md) |
 | UI design | [UI design](ui-design.md) (includes review checklist), [tokens](../DESIGN.md) |

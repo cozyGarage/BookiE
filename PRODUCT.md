@@ -19,7 +19,7 @@ flowchart TD
 
 ## Product constraints
 
-- GPUI is the primary frontend for new work. The GTK4/libadwaita Linux app is historical and remains the supported Linux release until GPUI passes the installed accessibility, packaging, security and manual acceptance gate ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases ship an unsupported GPUI Linux preview ([PRINCIPLES.md](PRINCIPLES.md)).
+- GPUI is the primary frontend for new work and the 0.3.0 path. [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). The GTK4/libadwaita Linux app is historical maintenance only until the GPUI supported-release cutover ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases ship an unsupported GPUI Linux preview ([PRINCIPLES.md](PRINCIPLES.md)).
 - Database drivers are linked at build time and implement shared Rust contracts.
 - Self-contained desktop client with no external telemetry or remote entitlement checks.
 - The GUI and MCP consumers do not receive raw driver connections.

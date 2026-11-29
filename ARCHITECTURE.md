@@ -1,6 +1,6 @@
 # Architecture
 
-**BookiE** is an independent native database client. GPUI (`apps/gpui`) is the primary frontend for new work. The GTK app (`apps/linux/app`) is historical and remains the supported Linux release until GPUI passes the release gate in [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md). Frontends (the GPUI and GTK desktop apps and the headless MCP daemon) share one governed path: resolve credentials → open a tunnel if needed → wrap the driver in `PolicyGuard` → classify and evaluate → approve when required → write required audit intent → execute → mask eligible returned results → write terminal audit → return bounded results. There is no browser UI, no runtime driver plugin ABI, and no remote entitlement gate.
+**BookiE** is an independent native database client. GPUI (`apps/gpui`) is the primary frontend for new work and the 0.3.0 path. [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release. The GTK app (`apps/linux/app`) is historical maintenance only until the GPUI supported-release cutover in [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md). Frontends (the GPUI and GTK desktop apps and the headless MCP daemon) share one governed path: resolve credentials → open a tunnel if needed → wrap the driver in `PolicyGuard` → classify and evaluate → approve when required → write required audit intent → execute → mask eligible returned results → write terminal audit → return bounded results. There is no browser UI, no runtime driver plugin ABI, and no remote entitlement gate.
 
 The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). BookiE is a fully autonomous project with its own architecture, development lifecycle, and product roadmap.
 
@@ -24,8 +24,8 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | GTK-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on GTK. |
-| `apps/linux/` | The historical GTK application (`app/`), still the supported Linux release, and what only it needs: `data/`, `po/`, `flatpak/`, `packaging/`. |
-| `apps/gpui/` | The primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). A separate Cargo workspace with its own `Cargo.lock`, built through `scripts/gpui-cargo.sh`. Tagged releases add an unsupported Linux x86_64 preview tarball. |
+| `apps/linux/` | The historical GTK application (`app/`) that last shipped as [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12), and what only it needs: `data/`, `po/`, `flatpak/`, `packaging/`. |
+| `apps/gpui/` | The primary GPUI frontend and 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). A separate Cargo workspace with its own `Cargo.lock`, built through `scripts/gpui-cargo.sh`. Tagged releases add an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
 | root | `Cargo.toml` workspace, toolchain and lint config, `meson.build`, this file, `AGENTS.md`, `README.md`. |
@@ -51,8 +51,8 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 
 | Mode | Process | Notes |
 |---|---|---|
-| Desktop (GTK, historical) | `bookie` (`bookie-app`) | Current supported Linux release. GTK on the GLib main context; DB work on Tokio via Relm4 commands |
-| Desktop (GPUI, primary) | `bookie-gpui` (`apps/gpui`) | Primary frontend for new work ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
+| Desktop (GTK, historical) | `bookie` (`bookie-app`) | Last shipped as [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). GTK on the GLib main context; DB work on Tokio via Relm4 commands |
+| Desktop (GPUI, primary) | `bookie-gpui` (`apps/gpui`) | Primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
 | Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Meson does not install it |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
@@ -533,12 +533,12 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 
 | Limit | Why |
 |---|---|
-| Supported release is Linux GTK | The supported release is the historical GTK/libadwaita Linux client and its packaging. GPUI is the primary frontend for new work, but tagged releases ship it only as an unsupported Linux x86_64 preview tarball. It becomes a supported release only after it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate on each platform. UI-free crates serve both frontends, the headless daemon and tests. |
+| Last GTK ship is 0.2.12; 0.3.0 is GPUI | [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). GPUI is the primary frontend for new work and the 0.3.0 path; tagged releases ship it as an unsupported Linux x86_64 preview until it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate on each platform. UI-free crates serve GPUI, the historical GTK tree, the headless daemon and tests. |
 | Static drivers | Compile-time registration; no plugin ABI. |
 | No embedded browser | Native widgets only (GTK and GPUI). |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Current GitHub releases provide a GTK Arch package and a GTK AppImage; the release workflow also attaches the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Native package requirements, OpenSSL sonames and AppImage toolkit notes are in [platforms](docs/platforms.md). |
+| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the last GTK Arch package and GTK AppImage; the release workflow can also attach the unsupported GPUI Linux preview tarball. 0.2.4 also has Debian and Flatpak (ADRs 0031 and 0032). Native package requirements, OpenSSL sonames and AppImage toolkit notes are in [platforms](docs/platforms.md). |
 
 ## How to read this architecture map
 
