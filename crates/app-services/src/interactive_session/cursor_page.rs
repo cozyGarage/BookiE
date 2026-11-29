@@ -81,6 +81,101 @@ mod tests {
     use super::*;
     use crate::interactive_session::StatementTarget;
 
+    struct CursorSession {
+        events: Arc<std::sync::Mutex<Vec<&'static str>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl bookie_core::Session for CursorSession {
+        async fn query_params_controlled(
+            &mut self,
+            sql: &str,
+            _params: &[bookie_core::Value],
+            _control: &OperationControl,
+        ) -> Result<QueryResult, DriverError> {
+            self.events
+                .lock()
+                .unwrap()
+                .push(if sql == "ROLLBACK" { "rollback" } else { "begin" });
+            Ok(QueryResult {
+                columns: vec![],
+                rows: Default::default(),
+                truncated: false,
+            })
+        }
+
+        async fn open_query_cursor_controlled(
+            &mut self,
+            _sql: &str,
+            _params: &[bookie_core::Value],
+            _control: &OperationControl,
+        ) -> Result<bookie_core::QueryCursorId, DriverError> {
+            self.events.lock().unwrap().push("open");
+            Ok(bookie_core::QueryCursorId::new())
+        }
+
+        async fn fetch_query_cursor_page_controlled(
+            &mut self,
+            _cursor: bookie_core::QueryCursorId,
+            _control: &OperationControl,
+        ) -> Result<bookie_core::QueryCursorPage, DriverError> {
+            self.events.lock().unwrap().push("fetch");
+            Ok(bookie_core::QueryCursorPage {
+                result: QueryResult {
+                    columns: vec![],
+                    rows: Default::default(),
+                    truncated: false,
+                },
+                has_next_page: false,
+                messages: Default::default(),
+            })
+        }
+
+        async fn close_query_cursor_controlled(
+            &mut self,
+            _cursor: bookie_core::QueryCursorId,
+            _control: &OperationControl,
+        ) -> Result<(), DriverError> {
+            self.events.lock().unwrap().push("close");
+            Ok(())
+        }
+
+        fn is_usable(&self) -> bool {
+            true
+        }
+        fn transaction_open(&self) -> bool {
+            false
+        }
+        async fn close(self: Box<Self>) -> Result<(), DriverError> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn spooled_cursor_closes_and_rolls_back_the_snapshot() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+                Box::new(CursorSession { events: events.clone() }),
+            )))),
+        };
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+        let cursor = target
+            .open_query_cursor_with_audit("SELECT 1", &[], &control)
+            .await
+            .result
+            .unwrap()
+            .unwrap();
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let (page, _) = cursor.fetch_spooled_page(&spool, 0, &control).await;
+        assert!(page.unwrap().spool_result.is_ok());
+        cursor.finish_with_audit(true).await.result.unwrap();
+        assert_eq!(*events.lock().unwrap(), ["begin", "open", "fetch", "close", "rollback"]);
+    }
+
     #[tokio::test]
     async fn spooling_keeps_the_page_and_lease_even_when_the_write_fails() {
         let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
