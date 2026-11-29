@@ -1596,6 +1596,7 @@ dependencies = [
  "bookie-ssh",
  "bookie-storage",
  "libc",
+ "rustix",
  "rustls",
  "rustls-pki-types",
  "secrecy",
