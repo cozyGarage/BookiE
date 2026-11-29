@@ -72,6 +72,18 @@ class CrateBoundaryTests(unittest.TestCase):
         metadata = graph(BASE, ["gtk4"], [("bookie-core", "gtk4", "dev")])
         self.assertTrue(checker.check(metadata))
 
+    def test_headless_crates_cannot_reach_gpui_directly_or_through_dependencies(self):
+        for package in ("gpui", "gpui-pre", "gpui-component", "gpui-kit"):
+            for kind in (None, "build", "dev"):
+                with self.subTest(package=package, kind=kind):
+                    direct = graph(BASE, [package], [("bookie-app-services", package, kind)])
+                    self.assertTrue(checker.check(direct))
+                    transitive = graph(
+                        BASE, ["helper", package],
+                        [("bookie-core", "helper", kind), ("helper", package, None)],
+                    )
+                    self.assertTrue(checker.check(transitive))
+
     def test_shared_services_cannot_reach_native_gettext(self):
         metadata = graph(
             BASE, ["helper", "gettext-sys"],

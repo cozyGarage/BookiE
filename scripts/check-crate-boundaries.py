@@ -2,7 +2,7 @@
 """Fail when a workspace crate depends on a layer it may not use.
 
 The allowed direction is the one in AGENTS.md "Workspace architecture" and ADR 0018: dependencies point
-toward `core`, only the GTK application may depend on a GUI crate or native gettext, and nothing depends on the application.
+toward `core`, shared crates may not depend on a GUI toolkit or native gettext, and nothing depends on the application.
 Normal and build dependencies are checked against an allowlist, and so is every crate they pull in
 transitively. Development dependencies may add test-only edges to other workspace crates, but never to the
 application or to a GUI crate.
@@ -79,7 +79,10 @@ def check(metadata):
                 problems.append(f"{name} may not depend on {target}")
         if name != APP:
             dependencies = closure(ids[name], nodes, names)
-            for gui in sorted(dependencies & GUI):
+            gui_dependencies = dependencies & GUI | {
+                dependency for dependency in dependencies if dependency == "gpui" or dependency.startswith("gpui-")
+            }
+            for gui in sorted(gui_dependencies):
                 problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
             for gettext in sorted(dependencies & GTK_GETTEXT):
                 problems.append(f"{name} reaches native gettext package {gettext}; GTK owns gettext")
