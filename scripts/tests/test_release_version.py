@@ -34,10 +34,15 @@ class ReleaseVersionTests(unittest.TestCase):
         )
 
     def fixture(self, root):
-        (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*"]\n[workspace.package]\nversion = "0.2.0"\n')
+        (root / "Cargo.toml").write_text(
+            '[workspace]\nmembers = ["crates/*", "apps/linux/app"]\n[workspace.package]\nversion = "0.2.0"\n'
+        )
         crate = root / "crates/core/Cargo.toml"
         crate.parent.mkdir(parents=True)
         crate.write_text('[package]\nname = "fixture"\nversion.workspace = true\n')
+        gtk = root / "apps/linux/app/Cargo.toml"
+        gtk.parent.mkdir(parents=True)
+        gtk.write_text('[package]\nname = "bookie-app"\nversion.workspace = true\n')
         (root / "meson.build").write_text("project('bookie', version: '0.2.0')\n")
         metadata = root / "apps/linux/flatpak/com.bookie.linux.metainfo.xml"
         metadata.parent.mkdir(parents=True)
@@ -54,6 +59,36 @@ class ReleaseVersionTests(unittest.TestCase):
             self.fixture(root)
             self.assertEqual(VERSION.release_version(root), "0.2.0")
             self.assertEqual(VERSION.problems(root), [])
+
+    def test_archived_gtk_metadata_is_optional_after_gtk_leaves_the_workspace(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, metainfo = self.fixture(root)
+            metainfo.unlink()
+            with self.assertRaises(FileNotFoundError):
+                VERSION.problems(root)
+            (root / "meson.build").unlink()
+            (root / "apps/linux/app/Cargo.toml").unlink()
+            workspace = root / "Cargo.toml"
+            workspace.write_text(workspace.read_text().replace(', "apps/linux/app"', ""))
+            self.assertEqual(VERSION.problems(root), [])
+            workspace.write_text(workspace.read_text().replace('"crates/*"', '"crates/*", "apps/typo"'))
+            self.assertIn("workspace member pattern apps/typo matches no package", VERSION.problems(root))
+
+    def test_unified_gpui_uses_the_root_lock_and_inherits_the_release_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            workspace = root / "Cargo.toml"
+            workspace.write_text(workspace.read_text().replace('"apps/linux/app"', '"apps/gpui"'))
+            gpui = root / "apps/gpui"
+            (gpui / "Cargo.toml").write_text('[package]\nname = "bookie-gpui"\nversion.workspace = true\n')
+            (gpui / "Cargo.lock").rename(root / "Cargo.lock")
+            self.assertEqual(VERSION.problems(root), [])
+            (root / "Cargo.lock").write_text('[[package]]\nname = "bookie-gpui"\nversion = "0.2.1"\n')
+            self.assertEqual(VERSION.problems(root), [
+                "Cargo.lock bookie-gpui version differs from the workspace version",
+            ])
 
     def test_rejects_independent_crate_gpui_meson_and_appstream_drift(self):
         for target in ("crate", "gpui", "meson", "appstream"):

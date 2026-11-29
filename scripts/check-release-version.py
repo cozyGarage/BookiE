@@ -14,23 +14,40 @@ def release_version(root):
 
 
 def problems(root):
-    manifest = tomllib.loads((root / "Cargo.toml").read_text())
-    version = release_version(root)
+    workspace = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]
+    version = workspace["package"]["version"]
     errors = []
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         errors.append("workspace version must be a release version such as 0.2.0")
-    for member in manifest["workspace"]["members"]:
-        for directory in sorted(root.glob(member)):
+    members = set()
+    for member in workspace["members"]:
+        directories = sorted(root.glob(member))
+        if not directories:
+            errors.append(f"workspace member pattern {member} matches no package")
+        for directory in directories:
+            relative = directory.relative_to(root).as_posix()
+            members.add(relative)
             package = tomllib.loads((directory / "Cargo.toml").read_text())["package"]
             if package.get("version") != {"workspace": True}:
-                errors.append(f"{directory.relative_to(root)}/Cargo.toml must inherit the workspace version")
-    gpui = tomllib.loads((root / "apps/gpui/Cargo.toml").read_text())["package"]
-    if gpui.get("version") != version:
-        errors.append("apps/gpui/Cargo.toml version differs from the workspace version")
-    lock = tomllib.loads((root / "apps/gpui/Cargo.lock").read_text())
+                errors.append(f"{relative}/Cargo.toml must inherit the workspace version")
+    if "apps/gpui" in members:
+        lock_path = "Cargo.lock"
+    else:
+        gpui = tomllib.loads((root / "apps/gpui/Cargo.toml").read_text())["package"]
+        if gpui.get("version") != version:
+            errors.append("apps/gpui/Cargo.toml version differs from the workspace version")
+        lock_path = "apps/gpui/Cargo.lock"
+    lock = tomllib.loads((root / lock_path).read_text())
     entries = [package for package in lock.get("package", []) if package.get("name") == "bookie-gpui"]
     if len(entries) != 1 or entries[0].get("version") != version:
-        errors.append("apps/gpui/Cargo.lock bookie-gpui version differs from the workspace version")
+        errors.append(f"{lock_path} bookie-gpui version differs from the workspace version")
+    if "apps/linux/app" in members:
+        errors.extend(gtk_metadata_problems(root, version))
+    return errors
+
+
+def gtk_metadata_problems(root, version):
+    errors = []
     meson = (root / "meson.build").read_text()
     match = re.search(r"project\([^,]+,\s*version:\s*['\"]([^'\"]+)['\"]", meson)
     if not match or match.group(1) != version:
