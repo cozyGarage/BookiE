@@ -71,9 +71,7 @@ impl StreamPageCache {
         generation: u64,
         spool: Option<StreamResultSpool>,
     ) -> StreamedResult {
-        if !matches!(&terminal, StreamTerminal::Loading) && spool.is_some() {
-            self.0.release_spooled_pages();
-        }
+        let pages = self.0.snapshot_for_terminal(&terminal, spool.is_some());
         let export = if matches!(terminal, StreamTerminal::Complete) && spool.is_some() {
             query.zip(self.0.columns().map(<[_]>::to_vec)).map(|(query, columns)| {
                 crate::ui::export_dialog::StreamExportRequest {
@@ -88,7 +86,6 @@ impl StreamPageCache {
         } else {
             None
         };
-        let pages = self.0.snapshot();
         StreamedResult {
             pages: pages.pages,
             page_indices: pages.page_indices,

@@ -170,6 +170,17 @@ impl StreamPageCache {
             resident_pages: self.resident_pages.clone(),
         }
     }
+
+    pub fn snapshot_for_terminal<Failure>(
+        &mut self,
+        terminal: &StreamTerminal<Failure>,
+        has_spool: bool,
+    ) -> StreamPageSnapshot {
+        if !matches!(terminal, StreamTerminal::Loading) && has_spool {
+            self.release_spooled_pages();
+        }
+        self.snapshot()
+    }
     pub fn release_spooled_pages(&mut self) {
         let keep_index = self.unspooled_page;
         let mut retained = VecDeque::new();
@@ -195,6 +206,28 @@ mod tests {
     use super::*;
     use crate::result_test_support::{numbered, page};
     use crate::stream_page_budget::StreamPageBudget;
+
+    #[test]
+    fn terminal_snapshot_releases_only_spooled_pages_after_loading() {
+        let mut cache = StreamPageCache::default();
+        let first = Arc::new(page(numbered(0, 2)));
+        let unspooled = Arc::new(page(numbered(2, 1)));
+        cache.append(0, first.clone()).unwrap();
+        cache.append_with_storage_status(1, unspooled.clone(), false).unwrap();
+        drop(first);
+        drop(unspooled);
+
+        let loading = cache.snapshot_for_terminal(&StreamTerminal::<()>::Loading, true);
+        assert_eq!(loading.page_indices, [0, 1]);
+        let without_spool = cache.snapshot_for_terminal(&StreamTerminal::<()>::Complete, false);
+        assert_eq!(without_spool.page_indices, [0, 1]);
+        let finished = cache.snapshot_for_terminal(&StreamTerminal::<()>::Cancelled, true);
+        assert_eq!(finished.page_indices, [1]);
+        assert_eq!(finished.page_row_counts, [2, 1]);
+        assert_eq!(finished.total_rows, 3);
+        assert!(loading.pages[0].upgrade().is_none());
+        assert!(loading.pages[1].upgrade().is_some());
+    }
 
     #[test]
     fn snapshot_keeps_page_index_and_releases_owners() {
