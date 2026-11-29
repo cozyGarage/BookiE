@@ -365,7 +365,7 @@ impl GridView {
         }
         self.status = "Reading the data dictionary…".into();
         self.begin_background(
-            Work::Tool,
+            Work::Tool(crate::ToolKind::Dictionary),
             cx,
             move |cancel| {
                 let started = Instant::now();

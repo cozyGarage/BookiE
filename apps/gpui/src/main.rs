@@ -79,11 +79,23 @@ enum Mode {
 #[derive(Clone, Copy)]
 enum Work {
     Load,
-    Tool,
+    Tool(ToolKind),
     Query,
     Scan,
     Count,
     Chart,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+enum ToolKind {
+    SchemaCompare,
+    PubSub,
+    Kafka,
+    Tcp,
+    ValueSearch,
+    Filter,
+    Dictionary,
+    Health,
 }
 
 struct Ticket {
@@ -228,7 +240,7 @@ struct GridView {
     export: panel_state::ExportState,
     measure: measure::Measure,
     loads: Ticket,
-    tool_jobs: Ticket,
+    tool_jobs: HashMap<ToolKind, Ticket>,
     queries: Ticket,
     scans: Ticket,
     counts: Ticket,
@@ -700,7 +712,7 @@ impl GridView {
             connections: Vec::new(),
             check_histories: Vec::new(),
             loads: Ticket::new(),
-            tool_jobs: Ticket::new(),
+            tool_jobs: HashMap::new(),
             queries: Ticket::new(),
             scans: Ticket::new(),
             counts: Ticket::new(),
@@ -892,7 +904,7 @@ impl GridView {
     ) {
         match work_kind {
             Work::Load => self.invalidate_load(),
-            Work::Tool => self.tool_jobs.invalidate(),
+            Work::Tool(kind) => self.tool_jobs.entry(kind).or_default().invalidate(),
             Work::Query => self.invalidate_query(),
             Work::Scan => self.invalidate_scans(),
             Work::Count => self.counts.invalidate(),
@@ -900,7 +912,7 @@ impl GridView {
         }
         let ticket = match work_kind {
             Work::Load => &mut self.loads,
-            Work::Tool => &mut self.tool_jobs,
+            Work::Tool(kind) => self.tool_jobs.entry(kind).or_default(),
             Work::Query => &mut self.queries,
             Work::Scan => &mut self.scans,
             Work::Count => &mut self.counts,
@@ -913,14 +925,14 @@ impl GridView {
             let result = cx.background_executor().spawn(async move { work(cancel) }).await;
             this.update(cx, |this, cx| {
                 let current = match work_kind {
-                    Work::Load => this.loads.generation,
-                    Work::Tool => this.tool_jobs.generation,
-                    Work::Query => this.queries.generation,
-                    Work::Scan => this.scans.generation,
-                    Work::Count => this.counts.generation,
-                    Work::Chart => this.charts.generation,
+                    Work::Load => Some(this.loads.generation),
+                    Work::Tool(kind) => this.tool_jobs.get(&kind).map(|ticket| ticket.generation),
+                    Work::Query => Some(this.queries.generation),
+                    Work::Scan => Some(this.scans.generation),
+                    Work::Count => Some(this.counts.generation),
+                    Work::Chart => Some(this.charts.generation),
                 };
-                if current == generation {
+                if current == Some(generation) {
                     apply(this, result, cx);
                     cx.notify();
                 }
@@ -932,8 +944,14 @@ impl GridView {
 
     fn invalidate_background(&mut self) {
         self.invalidate_load();
-        self.tool_jobs.invalidate();
+        self.invalidate_tools();
         self.clear_fk_peek();
+    }
+
+    fn invalidate_tools(&mut self) {
+        for ticket in self.tool_jobs.values_mut() {
+            ticket.invalidate();
+        }
     }
 
     fn invalidate_load(&mut self) {

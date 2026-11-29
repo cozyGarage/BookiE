@@ -95,7 +95,7 @@ impl GridView {
         }
         self.status = format!("Reading {}…", report_label(report).to_lowercase());
         self.begin_background(
-            Work::Tool,
+            Work::Tool(crate::ToolKind::Health),
             cx,
             move |cancel| {
                 let started = Instant::now();

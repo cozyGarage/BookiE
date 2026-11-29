@@ -765,13 +765,77 @@ fn starting_a_tool_does_not_discard_a_pending_query(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.begin_background(Work::Query, cx, |_| (), move |_, ()| mark.set(true));
             let query = view.queries.cancel.clone();
-            view.begin_background(Work::Tool, cx, |_| (), |_, ()| {});
+            view.begin_background(Work::Tool(crate::ToolKind::Tcp), cx, |_| (), |_, ()| {});
             assert!(!query.is_cancelled(), "a tool task must not cancel a query");
         });
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     assert!(applied.get(), "the query result was dropped by a tool task");
+}
+
+#[gpui::test]
+fn independent_tools_finish_and_replacing_one_cancels_only_its_own_work(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (old_applied, old_mark) = flag();
+    let (new_applied, new_mark) = flag();
+    let (other_applied, other_mark) = flag();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| old_mark.set(true),
+            );
+            let old = view.tool_jobs.get(&crate::ToolKind::Tcp).unwrap().cancel.clone();
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Kafka),
+                cx,
+                |_| (),
+                move |_, ()| other_mark.set(true),
+            );
+            let other = view.tool_jobs.get(&crate::ToolKind::Kafka).unwrap().cancel.clone();
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| new_mark.set(true),
+            );
+            assert!(old.is_cancelled());
+            assert!(!other.is_cancelled());
+        });
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!old_applied.get());
+    assert!(new_applied.get());
+    assert!(other_applied.get());
+}
+
+#[gpui::test]
+fn invalidating_background_cancels_every_tool_kind(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (applied, mark) = flag();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| mark.set(true),
+            );
+            view.begin_background(Work::Tool(crate::ToolKind::Kafka), cx, |_| (), |_, ()| {});
+            let tcp = view.tool_jobs.get(&crate::ToolKind::Tcp).unwrap().cancel.clone();
+            let kafka = view.tool_jobs.get(&crate::ToolKind::Kafka).unwrap().cancel.clone();
+            view.invalidate_background();
+            assert!(tcp.is_cancelled());
+            assert!(kafka.is_cancelled());
+        });
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!applied.get());
 }
 
 #[gpui::test]
@@ -782,7 +846,7 @@ fn starting_a_tool_does_not_discard_a_pending_table_load(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.begin_background(Work::Load, cx, |_| (), move |_, ()| mark.set(true));
             let load = view.loads.cancel.clone();
-            view.begin_background(Work::Tool, cx, |_| (), |_, ()| {});
+            view.begin_background(Work::Tool(crate::ToolKind::Tcp), cx, |_| (), |_, ()| {});
             assert!(!load.is_cancelled(), "a tool task must not cancel a table load");
         });
     });
@@ -797,8 +861,13 @@ fn starting_a_table_load_does_not_discard_a_pending_tool(cx: &mut TestAppContext
     let (applied, mark) = flag();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.begin_background(Work::Tool, cx, |_| (), move |_, ()| mark.set(true));
-            let tool = view.tool_jobs.cancel.clone();
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| mark.set(true),
+            );
+            let tool = view.tool_jobs.get(&crate::ToolKind::Tcp).unwrap().cancel.clone();
             view.begin_background(Work::Load, cx, |_| (), |_, ()| {});
             assert!(!tool.is_cancelled(), "a table load must not cancel a tool task");
         });

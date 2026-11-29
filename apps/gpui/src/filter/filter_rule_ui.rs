@@ -137,7 +137,7 @@ impl GridView {
         self.search.rule.open = false;
         self.status = "Filtering…".into();
         self.begin_background(
-            Work::Tool,
+            Work::Tool(crate::ToolKind::Filter),
             cx,
             move |cancel| {
                 let started = Instant::now();
