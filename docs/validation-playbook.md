@@ -4,7 +4,7 @@ Use this page to select checks and hand off work. The executable catalog is [tes
 
 ## Current desktop target
 
-New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Where the layer catalog names GTK 4.24, that is the toolkit development-library floor of [ADR 0021](decisions/archive/0021-toolkit-floor.md) for builds that still compile `apps/linux/` ([packaging archive](archive/gtk/platforms-packaging.md)). Keep automated Linux checks and record unavailable environments in private verification records.
+New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Layer-catalog toolkit floors for `apps/linux/` builds: [packaging archive](archive/gtk/platforms-packaging.md) ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). Keep automated Linux checks and record unavailable environments in private verification records.
 
 ## Start here
 

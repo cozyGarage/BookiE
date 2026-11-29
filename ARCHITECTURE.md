@@ -8,7 +8,7 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
 - **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie-app`, `bookie-agentd`, `bookie-askpass`, `bookie-audit` and, in the separate `apps/gpui` workspace, `bookie-gpui`.
-- **Packaging names**: Meson and distro packages install `bookie`, `bookie-agentd` and `bookie-askpass`. The GPUI preview tarball contains `bookie-gpui`.
+- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Meson layout for the Latest line: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie-gpui`.
 - **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
 - **Secret Service schema**: `com.bookie.linux.Password`
@@ -24,7 +24,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | UI-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on a GUI toolkit. |
-| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `packaging/`; leftover `flatpak/` metadata remains until cutover). |
+| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `packaging/`). |
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Separate Cargo workspace and `Cargo.lock`; build through `scripts/gpui-cargo.sh`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |

@@ -135,6 +135,12 @@ For the CI-built Debian fixture, use the same environment variables with `DISTRO
 
 Repeat under the same package and record its source SHA and checksum. If the inferior stops on a signal, the captured application log includes native thread stacks. Attach the sanitized stack and failing scenario to issue #4271. A clean soak does not establish the cause of the intermittent failure.
 
+## Structure and connect consumers
+
+Installed PostgreSQL and ClickHouse scenarios in `apps/linux/app/tests/gtk_structure.py` verify supported empty/populated metadata and the unsupported-FK notice through the real driver/controller/view path. They run through `scripts/test-gtk-postgres.sh` and `scripts/test-gtk-clickhouse.sh`. The optional DuckDB assertion runs when that feature is enabled.
+
+The Latest-package connect dialog reads driver maturity from the typed profile in `apps/linux/app/src/ui/connect_dialog/mod.rs`. Live driver capability consumers stay in [adding drivers](../../adding-drivers.md#current-consumers).
+
 ## SonarCloud GTK CSS node selectors
 
 SonarCloud reports eight “Unknown type selector” findings on `apps/linux/data/resources/style.css:25-26` for `columnview`, `listview`, `row` and `cell`.
