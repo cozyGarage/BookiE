@@ -167,3 +167,7 @@ Workspace metadata destinations are validated before draft staging. Reused draft
 While `apps/linux/` remains, Relm4 `init`, `update`, and `build_*` functions may accumulate widget wiring that has no natural seam. Splitting them arbitrarily produces helpers that are called once and read worse than the original. The exception covers only widget construction and message dispatch, not logic inside them. New UI work targets GPUI and does not use it.
 
 The baseline file does not distinguish these from the rest, on purpose. A UI file at its baseline still cannot grow.
+
+## Unsafe sites
+
+Current Latest-package `unsafe` sites in `apps/linux/app` are forced by native APIs: `qdata` access, `libc::flock` and locale initialisation. Keep each block to the one call, behind a safe function, and cover the wrapper with a test. Live code-convention rules stay on [code conventions](../../code-conventions.md#lints-unsafe-and-the-toolchain).

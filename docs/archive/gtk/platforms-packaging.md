@@ -14,6 +14,10 @@ Verify in the `apps/linux/` manifests before calling APIs; do not invent methods
 
 The packaged mark lives at `apps/linux/flatpak/icons/scalable/com.bookie.linux.svg`. The file name matches the application ID so Arch and AppImage installers (and older Flatpak/Debian trees) can resolve it. It renders identically to [`docs/brand/bookie-mark.svg`](../../brand/bookie-mark.svg), which carries a title and description for web use. Brand colours and wordmark rules stay on the live [brand](../../brand/README.md) page.
 
+## Latest-package preferences and updates
+
+Published Latest Preferences can set font family, size and weight independently for the application interface, SQL editor, result grid and error text. Blank family, size 0 and System weight restore each default. Row density modes (compact, comfortable, spacious) configure cell spacing through CSS classes on the result grid. System high-contrast mode (`prefers-contrast: more`) increases border and focus visibility. **Check for Updates** from the primary menu reports whether a newer release is available; a quieter startup check can show a dismissible banner. Live GPUI Settings stay on the [user guide](../../user-guide.md#preferences-and-updates).
+
 ## Release version sync (Meson and AppStream)
 
 A Latest-package release change sets the Meson project version and the newest AppStream release entry to the same `X.Y.Z` as the Cargo workspace version. On first launch of a new installed version, the What's-new dialog shows that version's AppStream notes.

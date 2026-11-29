@@ -28,7 +28,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Separate Cargo workspace and `Cargo.lock`; build through `scripts/gpui-cargo.sh`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
-| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line Meson entry: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
+| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line packaging entry points: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
 Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
@@ -393,7 +393,6 @@ MCP may ask policy whether a statement needs write capability for a scope check;
 | Policy decision + audit terminal outcome | `bookie-policy` + audit journal |
 | MCP token hash, scopes, allowlist | `bookie-mcp` |
 | GPUI view state, staged edits and work generations | `GridView` in `apps/gpui/src/main.rs` |
-| Latest-package widget state | `bookie-app` ([GTK archive](docs/archive/gtk/async-ownership.md)) |
 | Query result rows | `bookie-core::QueryRows` stores cells contiguously with row offsets |
 | Driver protocol connection | Inner `Connection` behind `PolicyGuard` |
 
@@ -440,8 +439,6 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 Database work runs off the UI thread, and a late reply applies only while its generation still matches.
 
 In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches.
-
-Latest-package UI/async diagrams: [GTK archive](docs/archive/gtk/async-ownership.md).
 
 ## Persistence
 

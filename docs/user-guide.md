@@ -150,11 +150,9 @@ A search covers at most 200 tables, 24 columns in each table and 25 matching row
 
 ## Preferences and updates
 
-Open **Preferences** from the primary menu.
+In GPUI, open **Settings** from the palette or the chrome menu. Pages cover Appearance (colour theme and Dark theme), Fonts (UI and editor family and size), Keyboard (shortcuts) and MCP (local server and tokens). Fonts and theme save under `$XDG_CONFIG_HOME/bookie-gpui/`; details and limits: [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview).
 
-- **Default page size** sets how many rows a new browse tab loads (1 to 5,000).
-- **Appearance** can set font family, size and weight independently for the application interface, SQL editor, result grid and error text. Blank family, size 0 and System weight restore each default. Row density modes (compact, comfortable, spacious) configure cell spacing, and system high-contrast mode (`prefers-contrast: more`) increases border and focus visibility.
-- **Check for Updates** reports whether a newer release is available. A quieter startup check can show a dismissible banner when a newer release exists. Latest-package What's-new notes: [packaging archive](archive/gtk/platforms-packaging.md#release-version-sync-meson-and-appstream).
+Shared default page size (1 to 5,000 rows for a new browse tab) remains a product preference. Latest-package Preferences chrome, row density, contrast queries, Check for Updates and What's-new: [packaging archive](archive/gtk/platforms-packaging.md#latest-package-preferences-and-updates).
 
 ## Safety
 
