@@ -1,5 +1,7 @@
 # DBX layout and result presentation: what to learn
 
+Archived peer research from the GPUI experiment. Not current design authority; see [archive index](README.md) and [DESIGN.md](../../../DESIGN.md).
+
 Read from DBX 0.6.65 (MIT, <https://github.com/t8y2/dbx>, `apps/desktop/src`) on 2026-11-04, plus a screenshot of the installed application's start screen. These are observations of structure and numbers, not copied code. Where a figure comes from a constant in DBX's source the file is named. Anything not read from source is marked as inferred.
 
 ## Where things sit

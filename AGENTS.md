@@ -98,7 +98,7 @@ Dependencies point toward `core`. Domain and driver crates never import GTK or R
 
 ## UI and async rules
 
-- Before changing UI, read [docs/ui-design.md](docs/ui-design.md) (including its review checklist) and [DESIGN.md](DESIGN.md). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
+- Before changing UI, read [DESIGN.md](DESIGN.md) and [docs/ui-design.md](docs/ui-design.md) (building rules and review checklist). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
 - Database and blocking work never run on the UI thread. Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
 - Late results never replace state from a newer connection, query or request: use a generation or request id.
 - Relm4/GLib ownership, blocking checks and async diagrams for `apps/linux/` live in the [GTK archive](docs/archive/gtk/async-ownership.md) and [state management](docs/archive/gtk/state-management.md); `scripts/check-gtk-blocking.py` still guards that tree.
