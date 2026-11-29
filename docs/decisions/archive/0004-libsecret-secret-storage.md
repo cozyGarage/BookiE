@@ -1,6 +1,6 @@
 # 0004: Secret Service through oo7
 
-- **Status**: Accepted
+- **Status**: Superseded by 0062; archived under `docs/decisions/archive/`
 - **Date**: 2026-04-26
 
 ## Context

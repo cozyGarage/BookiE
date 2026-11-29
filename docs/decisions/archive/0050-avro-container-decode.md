@@ -1,6 +1,6 @@
 # 0050: Avro object container files are decoded with their own schema
 
-- **Status**: Accepted (2026-11-15)
+- **Status**: Superseded by 0064; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-10
 
 ## Context

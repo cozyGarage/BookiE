@@ -1,6 +1,6 @@
 # Design
 
-Sole visual authority for BookiE's GPUI look and language. Building rules, surface placement, shared parts and the review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md).
+Sole visual authority for BookiE's GPUI look and language. Building rules, surface placement, shared parts and the review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0063](docs/decisions/0063-gpui-design-system.md).
 
 Near-monochrome neutrals, thin borders, compact density. Quiet chrome: icons before words, few labels, one primary action per surface. Token values live in `apps/gpui` themes (`src/theme.rs`); sizes are theme tiers, not scattered literals.
 
@@ -81,4 +81,4 @@ Status tints are the colour mixed into the background at 12% (light) or 16% (dar
 
 ## Provenance
 
-This page is the sole visual authority. Adopted token values, type-colour pairs and related notices are recorded only in [adopted-code attribution](docs/adopted-code-attribution.md). Starting-point decisions live in [ADR 0042](docs/decisions/0042-dbx-visual-reference-for-gpui.md) and [ADR 0054](docs/decisions/0054-one-visual-language.md). Peer product names are not standing guides for new UI work.
+This page is the sole visual authority. Adopted token values, type-colour pairs and related notices are recorded only in [adopted-code attribution](docs/adopted-code-attribution.md). Starting-point history: [ADR 0042](docs/decisions/archive/0042-dbx-visual-reference-for-gpui.md) and [ADR 0054](docs/decisions/archive/0054-one-visual-language.md); standing decision [ADR 0063](docs/decisions/0063-gpui-design-system.md). Peer product names are not standing guides for new UI work.

@@ -1,11 +1,11 @@
 # 0049: Frontends talk to app-services through typed commands and events
 
-- **Status**: Accepted (2026-11-10)
+- **Status**: Superseded by 0061; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-10
 
 ## Context
 
-Each frontend calls app-services directly and handles its own loading and staleness. GTK does this through `bookie-app-services::request_ticket` ([state management](../archive/gtk/state-management.md)); GPUI calls `ReadSession` and `LiveSession` from its own background tasks and drops replies that arrive after a newer request. The GPUI plan lists a command/event bridge for GTK, GPUI, the CLI and MCP. [ADR 0041](0041-frontends-render-services-decide.md) says services decide and frontends render, so the bridge must not move decisions into either frontend. The TablePro and red research point to a command enum with epochs; red is GPL-3.0, so this ADR records the idea and no code is copied.
+Each frontend calls app-services directly and handles its own loading and staleness. GTK does this through `bookie-app-services::request_ticket` ([state management](../../archive/gtk/state-management.md)); GPUI calls `ReadSession` and `LiveSession` from its own background tasks and drops replies that arrive after a newer request. The GPUI plan lists a command/event bridge for GTK, GPUI, the CLI and MCP. [ADR 0041](0041-frontends-render-services-decide.md) says services decide and frontends render, so the bridge must not move decisions into either frontend. The TablePro and red research point to a command enum with epochs; red is GPL-3.0, so this ADR records the idea and no code is copied.
 
 ## Decision
 
