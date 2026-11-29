@@ -279,8 +279,8 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 | Copy as TSV and paste back | covered | covered except #4221 | covered except #4221 | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
 | Export CSV, JSON, JSON Lines, re-read | covered | covered | covered | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
 | Export SQL INSERT, run into an empty table | covered | covered | covered | covered except #4214 | covered except #4237 | not applicable |
-| Export to CSV or XLSX, import into an empty table | covered except #4206 | covered | covered except #4220 | covered | covered except #4226, #4227, #4237 | not applicable |
-| Grid edit, paste, set cells, insert row | covered except #4206 | covered | covered; NULL cells store text by rule | covered | not yet (MergeTree rows have no unique key) | not yet |
+| Export to CSV or XLSX, import into an empty table | covered | covered | covered except #4220 | covered | covered except #4226, #4227, #4237 | not applicable |
+| Grid edit, paste, set cells, insert row | covered | covered | covered; NULL cells store text by rule | covered | not yet (MergeTree rows have no unique key) | not yet |
 | No-op edit, table unchanged | covered | covered | covered | covered | not yet | not yet |
 | GPUI and GTK display formatting | not covered by this suite | not covered | not covered | not covered | not covered | not covered |
 
