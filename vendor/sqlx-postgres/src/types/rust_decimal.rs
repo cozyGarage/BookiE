@@ -46,13 +46,13 @@ impl TryFrom<&'_ PgNumeric> for Decimal {
             }
         };
 
-        if digits.is_empty() {
-            // Postgres returns an empty digit array for 0
-            return Ok(Decimal::ZERO);
-        }
+        let scale = u32::try_from(scale).map_err(|_| format!("invalid scale value for Pg NUMERIC: {scale}"))?;
 
-        let scale = u32::try_from(scale)
-            .map_err(|_| format!("invalid scale value for Pg NUMERIC: {scale}"))?;
+        if digits.is_empty() {
+            let mut zero = Decimal::ZERO;
+            zero.rescale(scale);
+            return Ok(zero);
+        }
 
         let mut value = Decimal::ZERO;
 
@@ -95,10 +95,6 @@ impl From<&'_ Decimal> for PgNumeric {
     // Impl has been manually validated.
     #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
     fn from(decimal: &Decimal) -> Self {
-        if Decimal::is_zero(decimal) {
-            return PgNumeric::ZERO;
-        }
-
         assert!(
             (0u32..=28).contains(&decimal.scale()),
             "decimal scale out of range {:?}",
@@ -107,6 +103,18 @@ impl From<&'_ Decimal> for PgNumeric {
 
         // Cannot overflow: always in the range [0, 28]
         let scale = decimal.scale() as u16;
+
+        if decimal.is_zero() {
+            if scale == 0 {
+                return PgNumeric::ZERO;
+            }
+            return PgNumeric::Number {
+                sign: PgNumericSign::Positive,
+                scale: scale as i16,
+                weight: 0,
+                digits: vec![],
+            };
+        }
 
         let mut mantissa = decimal.mantissa().unsigned_abs();
 
@@ -202,6 +210,19 @@ mod tests {
         assert_eq!(PgNumeric::from(&zero), PgNumeric::ZERO,);
 
         assert_eq!(Decimal::try_from(&PgNumeric::ZERO).unwrap(), Decimal::ZERO);
+    }
+
+    #[test]
+    fn zero_preserves_its_scale() {
+        let zero: Decimal = "0.00".parse().unwrap();
+        let numeric = PgNumeric::Number {
+            sign: PgNumericSign::Positive,
+            scale: 2,
+            weight: 0,
+            digits: vec![],
+        };
+        assert_eq!(PgNumeric::from(&zero), numeric);
+        assert_eq!(Decimal::try_from(&numeric).unwrap().scale(), 2);
     }
 
     #[test]

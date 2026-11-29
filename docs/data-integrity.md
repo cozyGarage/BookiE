@@ -231,7 +231,7 @@ Read routes by type family. "Covered" means every read route passes on every lis
 | Family | PostgreSQL | MySQL 8.4 | MariaDB 11 |
 | --- | --- | --- | --- |
 | Integers, signed and unsigned, boundaries | covered (`oid` as exact text) | covered | covered |
-| Exact decimals, max precision, beyond rust_decimal, unsigned | covered, including negative scale; bound zero loses scale on `param_select`: known-failing [#4206](https://github.com/cozyGarage/BookiE/issues/4206) | covered (wide values as exact text) | covered |
+| Exact decimals, max precision, beyond rust_decimal, unsigned | covered, including negative scale | covered (wide values as exact text) | covered |
 | Floats: -0, subnormal, infinity, NaN, `DOUBLE UNSIGNED` | covered | covered | covered |
 | Boolean, bit, varbit, comparison expression | covered | covered; a bound Bool echoes as an integer because the server reports a plain integer column | as MySQL |
 | Text: Unicode, padding, trailing spaces, NUL where allowed, 'NULL' vs NULL vs '', collations, `TINYTEXT` to `LONGTEXT` | covered | covered | covered |
@@ -273,7 +273,7 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 | Route | PostgreSQL 16 | MySQL 8.4, MariaDB 11 | SQLite | DuckDB | ClickHouse 24.8 | Redis |
 | --- | --- | --- | --- | --- | --- | --- |
 | Read through `PolicyGuard`: query, browse, param_where | covered | covered | covered | covered except #4214 and #4231 | covered except #4235, #4236, #4237 | covered (command, full_value, browse) |
-| Read through `PolicyGuard`: param_select | covered except [#4206](https://github.com/cozyGarage/BookiE/issues/4206) | covered except MySQL 8.4 binary echo [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered | covered except #4214 | covered except #4215; nested values are refused as expected | not applicable |
+| Read through `PolicyGuard`: param_select | covered | covered except MySQL 8.4 binary echo [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered | covered except #4214 | covered except #4215; nested values are refused as expected | not applicable |
 | App read session: `cursor_browse` | planned | not applicable | not applicable | not applicable | not applicable | not applicable |
 | Interactive editor session: `session_query` | planned | planned | planned | planned | planned | planned |
 | Copy as TSV and paste back | covered | covered except #4221 | covered except #4221 | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
