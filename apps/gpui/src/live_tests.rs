@@ -65,6 +65,18 @@ fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
 }
 
 #[test]
+fn multi_result_drivers_keep_the_batch_row_budget() {
+    let registry = drivers_registry::default_registry();
+    for name in ["mysql", "mssql"] {
+        let driver = registry.get(name).unwrap();
+        assert_eq!(
+            query_batch_row_limit(driver.returns_at_most_one_result_set()),
+            bookie_core::MAX_QUERY_ROWS
+        );
+    }
+}
+
+#[test]
 fn buffered_results_find_and_filter_across_page_boundaries() {
     use crate::model::{Op, Predicate};
     let count = PAGE_ROWS as usize * 2 + 1;

@@ -84,6 +84,7 @@ pub struct ReadSession {
     id: Uuid,
     generation: Uuid,
     supports_snapshot_cursor: bool,
+    single_result_set: bool,
     supports_updatable_views: bool,
     writable: bool,
     pub driver_id: String,
@@ -270,6 +271,10 @@ impl ReadSession {
         self.supports_snapshot_cursor
     }
 
+    pub fn returns_at_most_one_result_set(&self) -> bool {
+        self.single_result_set
+    }
+
     pub async fn open(
         mut saved: SavedConnection,
         registry: Arc<DriverRegistry>,
@@ -283,6 +288,9 @@ impl ReadSession {
             saved.read_only = true;
         }
         let capabilities = registry.get(&saved.driver_id).map(|driver| driver.capabilities());
+        let single_result_set = registry
+            .get(&saved.driver_id)
+            .is_some_and(|driver| driver.returns_at_most_one_result_set());
         let supports_snapshot_cursor = capabilities.is_some_and(|capabilities| capabilities.supports_snapshot_export);
         let supports_updatable_views = capabilities.is_some_and(|capabilities| capabilities.supports_updatable_views);
         let prepared = open_saved(
@@ -308,6 +316,7 @@ impl ReadSession {
             id,
             generation,
             supports_snapshot_cursor,
+            single_result_set,
             supports_updatable_views,
             writable,
             driver_id: activated.driver_id,

@@ -120,6 +120,7 @@ pub struct LiveSession {
     pub writable: Option<uuid::Uuid>,
     pub stamp: Option<String>,
     supports_snapshot_cursor: bool,
+    single_result_set: bool,
     column_cache: std::sync::Mutex<ColumnCache>,
 }
 
@@ -211,6 +212,7 @@ impl LiveSession {
             writable,
             stamp,
             supports_snapshot_cursor: opened.supports_snapshot_cursor,
+            single_result_set: opened.single_result_set,
         }))
     }
 
@@ -406,7 +408,7 @@ impl LiveSession {
                     bridge_query_detailed(
                         &self.sessions,
                         self.session_id,
-                        (sql, params, query_batch_row_limit(&self.driver_id)),
+                        (sql, params, query_batch_row_limit(self.single_result_set)),
                         control,
                         epoch,
                         &AtomicU64::new(0),
@@ -1785,10 +1787,11 @@ fn bound_query_result(result: &mut QueryResult, cap: usize, budget: &mut QueryRe
     truncated
 }
 
-fn query_batch_row_limit(driver_id: &str) -> usize {
-    match driver_id {
-        "postgres" | "sqlite" => ROW_CAP as usize,
-        _ => bookie_core::MAX_QUERY_ROWS,
+fn query_batch_row_limit(single_result_set: bool) -> usize {
+    if single_result_set {
+        ROW_CAP as usize
+    } else {
+        bookie_core::MAX_QUERY_ROWS
     }
 }
 
