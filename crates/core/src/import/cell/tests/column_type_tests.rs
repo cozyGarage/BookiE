@@ -82,6 +82,11 @@ fn mysql_boolean_spellings_round_trip_through_tinyint_one_without_losing_integer
             "MySQL BOOLEAN export spelling {text:?} should import as its TINYINT(1) value"
         );
     }
+    assert_eq!(
+        import_one(column("active", "TINYINT(1)"), "true", "mysql"),
+        Ok(Value::Int(1)),
+        "catalog type matching is case-insensitive"
+    );
 
     for (text, expected) in [("2", 2), ("-1", -1)] {
         assert_eq!(

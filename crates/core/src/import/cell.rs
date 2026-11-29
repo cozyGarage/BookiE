@@ -504,8 +504,13 @@ fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver
 }
 
 fn mysql_tinyint_one_boolean_as_integer(text: &str, data_type: &str) -> Option<i64> {
-    let lowered = data_type.trim().to_ascii_lowercase();
-    let suffix = lowered.strip_prefix("tinyint(1)")?;
+    const TINYINT_ONE: &str = "tinyint(1)";
+    let data_type = data_type.trim();
+    let prefix = data_type.get(..TINYINT_ONE.len())?;
+    if !prefix.eq_ignore_ascii_case(TINYINT_ONE) {
+        return None;
+    }
+    let suffix = data_type.get(TINYINT_ONE.len()..)?;
     if !suffix
         .split_whitespace()
         .all(|modifier| matches!(modifier, "signed" | "unsigned" | "zerofill"))
