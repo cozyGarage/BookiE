@@ -1,6 +1,6 @@
 # 0003: Relm4 for application architecture
 
-- **Status**: Accepted
+- **Status**: Accepted; archived under `docs/decisions/archive/`
 - **Date**: 2026-04-26
 
 ## Context

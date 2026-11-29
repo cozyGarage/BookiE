@@ -6,7 +6,7 @@
 
 ## Context
 
-[ADR 0022](0022-release-notes-from-merge-commits.md) takes release notes from `Release-Note:` trailers in squash commits. That needs a pull request body, a body check and a release workflow, and a squash commit cannot be amended afterwards: assembling 0.2.6 and 0.2.7 dropped or rewrote commits with a missing trailer, an unknown category or an unfilled template line. The maintainer wants releases and changelog entries that do not depend on pull requests or Actions.
+[ADR 0022](archive/0022-release-notes-from-merge-commits.md) takes release notes from `Release-Note:` trailers in squash commits. That needs a pull request body, a body check and a release workflow, and a squash commit cannot be amended afterwards: assembling 0.2.6 and 0.2.7 dropped or rewrote commits with a missing trailer, an unknown category or an unfilled template line. The maintainer wants releases and changelog entries that do not depend on pull requests or Actions.
 
 ## Decision
 

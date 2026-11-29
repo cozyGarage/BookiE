@@ -63,7 +63,7 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 ## Install
 
-Install the Arch package or the AppImage from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). From 0.2.5 onward each release ships only those two artifacts ([ADR 0031](docs/decisions/0031-stop-publishing-the-debian-package.md), [ADR 0032](docs/decisions/0032-stop-publishing-the-flatpak.md)); the [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still includes a Debian package and a Flatpak bundle. Library requirements, OpenSSL sonames and install acceptance are in [platforms](docs/platforms.md).
+Install the Arch package or the AppImage from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). From 0.2.5 onward each release ships only those two artifacts ([ADR 0031](docs/decisions/archive/0031-stop-publishing-the-debian-package.md), [ADR 0032](docs/decisions/archive/0032-stop-publishing-the-flatpak.md)); the [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still includes a Debian package and a Flatpak bundle. Library requirements, OpenSSL sonames and install acceptance are in [platforms](docs/platforms.md).
 
 Prefer the Arch package on Arch or Omarchy when OpenSSL 4 is available. Use the AppImage to try BookiE without installing a package, or when the host OpenSSL does not match the Arch package.
 
@@ -77,7 +77,7 @@ To build from source, see [Build and run](#build-and-run).
 2. Click **Test**, then **Connect**.
 3. Click a table in the sidebar to browse it, or press Ctrl+E to open a SQL editor.
 
-The [user guide](docs/user-guide.md) has the full walk-through and the keyboard shortcuts. The [feature list](docs/features.md) shows what BookiE can do, with screenshots.
+The [user guide](docs/user-guide.md) has the engine list, walk-through, screenshots and keyboard shortcuts.
 
 ## Why BookiE?
 
@@ -132,7 +132,7 @@ sudo pacman -S --needed base-devel pkg-config gtk4 libadwaita \
   gtksourceview5 openssl libsecret krb5 sqlite clang
 ```
 
-BookiE needs GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](docs/decisions/0021-toolkit-floor.md)): Arch Linux or Debian testing. Ubuntu and Debian stable releases ship older libraries.
+BookiE needs GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 or newer ([ADR 0021](docs/decisions/archive/0021-toolkit-floor.md)): Arch Linux or Debian testing. Ubuntu and Debian stable releases ship older libraries.
 
 Check the native libraries and Rust toolchain:
 
@@ -205,8 +205,7 @@ Start at [the documentation map](docs/README.md) for audience and ownership. Com
 | Product / personas / principles | [PRODUCT.md](PRODUCT.md), [docs/personas.md](docs/personas.md), [PRINCIPLES.md](PRINCIPLES.md) |
 | Capability specs (drafts) | [specs/](specs/README.md) |
 | Architecture | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| User guide | [docs/user-guide.md](docs/user-guide.md) |
-| Feature list with screenshots | [docs/features.md](docs/features.md) |
+| User guide (engines, walk-through, shortcuts) | [docs/user-guide.md](docs/user-guide.md) |
 | Brand: logo, colours, screenshots | [docs/brand/README.md](docs/brand/README.md) |
 | Contributing / agent rules | [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) |
 | Contributors | [CONTRIBUTORS.md](CONTRIBUTORS.md) |

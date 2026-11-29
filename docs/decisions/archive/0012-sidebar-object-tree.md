@@ -1,6 +1,6 @@
 # 0012: Show database objects in a collapsible sidebar tree
 
-- **Status**: Accepted
+- **Status**: Accepted; archived under `docs/decisions/archive/`
 - **Date**: 2026-10-07
 - **Implementation**: Shipped. The catalog sidebar is a `GtkListView` over `GtkTreeListModel` (`apps/linux/app` sidebar tree). Older Relm4 `GtkListBox` factories remain only for non-catalog lists.
 

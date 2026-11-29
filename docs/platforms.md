@@ -1,6 +1,6 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. GPUI is the primary frontend for new work, with Linux and macOS as its first targets. The GTK app is historical and remains the supported Linux release until GPUI passes the installed accessibility, packaging, security and manual acceptance gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Current Linux GTK source builds require GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](decisions/0021-toolkit-floor.md)). Arch Linux and Debian testing provide the native toolkit floor. Older native toolkit versions are unsupported.
+BookiE is a native desktop application. GPUI is the primary frontend for new work, with Linux and macOS as its first targets. The GTK app is historical and remains the supported Linux release until GPUI passes the installed accessibility, packaging, security and manual acceptance gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Current Linux GTK source builds require GTK 4.24, libadwaita 1.10, GtkSourceView 5.22 and GLib 2.88 or newer ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). Arch Linux and Debian testing provide the native toolkit floor. Older native toolkit versions are unsupported.
 
 ## Published artifacts
 
@@ -14,7 +14,7 @@ The release workflow publishes an Arch package and an AppImage on the [GitHub re
 
 The GPUI Linux preview is a plain tarball, not an AppImage or a supported platform release. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Its keyboard and screen-reader accessibility are not verified. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) for the preview boundary.
 
-From 0.2.5 the release workflow no longer publishes a Debian package ([ADR 0031](decisions/0031-stop-publishing-the-debian-package.md)) or a Flatpak bundle ([ADR 0032](decisions/0032-stop-publishing-the-flatpak.md)). The [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still carries both (`bookie.flatpak` and a `.deb`). The workflow builds the Arch package against current Arch packages and the AppImage against Debian testing. Current source requirements are listed above.
+From 0.2.5 the release workflow no longer publishes a Debian package ([ADR 0031](decisions/archive/0031-stop-publishing-the-debian-package.md)) or a Flatpak bundle ([ADR 0032](decisions/archive/0032-stop-publishing-the-flatpak.md)). The [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still carries both (`bookie.flatpak` and a `.deb`). The workflow builds the Arch package against current Arch packages and the AppImage against Debian testing. Current source requirements are listed above.
 
 The Arch package uses the host GTK 4 and libadwaita stack. The AppImage bundles Debian-testing GTK and libadwaita through linuxdeploy, so chrome and spacing can differ from an Arch install on the same machine. The AppImage launch path does not force `GTK_THEME=Adwaita`, so libadwaita CSS and the application colour-scheme preference apply.
 
@@ -63,4 +63,4 @@ The AppImage is built on Debian testing and bundles the libraries it links, incl
 
 ## Accessibility
 
-The application uses GTK and libadwaita controls. Manual checks for keyboard navigation, screen readers, high contrast, text scaling and native desktop interaction are listed in the [manual verification checklist](manual-verification-0.2-features.md).
+The application uses GTK and libadwaita controls. Manual checks for keyboard navigation, screen readers, high contrast, text scaling and native desktop interaction are listed in the [manual verification checklist](archive/gtk/manual-verification-0.2-features.md).

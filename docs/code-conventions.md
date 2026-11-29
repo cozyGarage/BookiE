@@ -134,8 +134,8 @@ These are the choices that have been made more than once. They are settled. If y
 | Question | Settled answer | Recorded |
 | --- | --- | --- |
 | Where should a driver panic be caught? | At the `PolicyGuard` consumer boundary | [ADR 0006](decisions/0006-driver-panic-containment.md) |
-| How does a service reach a component? | An `Arc`-shared service handle, not a global | [state-management](state-management.md) |
-| Whole-value state versus per-key state | `StateFile<T>` for whole documents, `WorkspaceStore` for per-connection merge | [state-management](state-management.md) |
+| How does a service reach a component? | An `Arc`-shared service handle, not a global | [state-management](archive/gtk/state-management.md) |
+| Whole-value state versus per-key state | `StateFile<T>` for whole documents, `WorkspaceStore` for per-connection merge | [state-management](archive/gtk/state-management.md) |
 | Is a comment allowed? | Only for behaviour outside this repository | `AGENTS.md` |
 | Optional behaviour on a trait | Existing capability first; shared extension requires concrete callers and wrapper review | this document |
 | A cell the driver could not decode | `Value::Undecodable` carrying the type name, never `Value::Null` | [ADR 0007](decisions/0007-type-and-value-preservation.md) |

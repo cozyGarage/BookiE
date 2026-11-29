@@ -16,7 +16,7 @@ The header toggle controls the sidebar in both layouts. A docked sidebar uses `G
 
 Each table or view has a separate field expander. The request uses its captured guarded connection identity, a controlled timeout and cancellation. Collapse cancels the request and releases retained previews. Reply serial and connection identity are checked before display. A component removed by catalog rebuild cannot update its replacement. Four requests may run concurrently; no waiting queue is added. The UI retains at most 256 fields per object and 2,048 fields across the sidebar, with name/type previews bounded to 512 characters each. Limit, loading and failure states are explicit; collapse/expand retries. These limits bound UI retention, not the driver's initial metadata allocation.
 
-Name and engine type are separate labels in expanded fields; type is secondary and exact case is retained. The full Structure view remains available. The existing explicit-node ListBox remains a partial implementation of [ADR 0012](../../docs/decisions/0012-sidebar-object-tree.md); this does not claim its TreeListModel migration is complete.
+Name and engine type are separate labels in expanded fields; type is secondary and exact case is retained. The full Structure view remains available. The existing explicit-node ListBox remains a partial implementation of [ADR 0012](../../docs/decisions/archive/0012-sidebar-object-tree.md); this does not claim its TreeListModel migration is complete.
 
 Grid headers use the public ColumnView title and header-menu APIs. The name precedes the exact engine type on a second line; comments move into Column details alongside key and nullability metadata. No private GTK child hierarchy is inspected.
 
