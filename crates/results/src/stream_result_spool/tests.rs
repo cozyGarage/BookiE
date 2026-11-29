@@ -35,6 +35,21 @@ async fn invalid_pages_are_rejected_without_consuming_a_page_or_spool_quota() {
 }
 
 #[tokio::test]
+async fn a_saved_page_cannot_be_loaded_under_a_different_schema() {
+    let spool = StreamResultSpoolManager::default().create().unwrap();
+    let page = result(vec![Value::Int(7)]);
+    spool.append_page(0, page.clone()).await.unwrap();
+    let mut other = page.columns.clone();
+    other[0].name = "different".into();
+    assert!(matches!(
+        spool.load_page(0, other).await,
+        Err(StreamResultSpoolError::SchemaChanged)
+    ));
+    let loaded = spool.load_page(0, page.columns.clone()).await.unwrap();
+    assert_eq!(loaded.rows, page.rows);
+}
+
+#[tokio::test]
 async fn cancelled_page_write_keeps_its_reservation_until_the_blocking_worker_finishes() {
     use std::future::Future;
     use std::task::Poll;

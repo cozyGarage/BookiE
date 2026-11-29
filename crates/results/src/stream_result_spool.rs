@@ -692,6 +692,9 @@ fn load_page_blocking(
             .pages
             .get(usize::try_from(index).map_err(|_| StreamResultSpoolError::MissingPage)?)
             .ok_or(StreamResultSpoolError::MissingPage)?;
+        if spool.columns.as_deref() != Some(columns.as_slice()) {
+            return Err(StreamResultSpoolError::SchemaChanged);
+        }
         spool
             .file
             .seek(SeekFrom::Start(location.offset))
