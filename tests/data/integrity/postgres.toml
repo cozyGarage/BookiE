@@ -270,10 +270,6 @@ literals = ["'{\"b\":1,\"a\":2}'", "'{\"a\":1,\"a\":2}'", "'{\"n\": 123456789012
 carrier = "JsonText"
 rule = "exact"
 note = "json keeps its source text exactly: key order, duplicate keys, number spelling and whitespace."
-known_failing = [
-    { route = "export_json", issue = 4223, expect = "server", reason = "JSON export cannot tell a JSON null document or json text from SQL NULL or text" },
-    { route = "export_json_lines", issue = 4223, expect = "server", reason = "JSON export cannot tell a JSON null document or json text from SQL NULL or text" },
-]
 
 [[case]]
 id = "jsonb"
@@ -282,10 +278,6 @@ literals = ["'{\"b\":1,\"a\":2}'", "'{\"a\":1,\"a\":2}'", "'{\"n\": 123456789012
 carrier = "Json"
 rule = "json"
 note = "jsonb is normalized by the server (key order, duplicate keys); the referee is that normalized document."
-known_failing = [
-    { route = "export_json", issue = 4223, expect = "server", reason = "JSON export cannot tell a JSON null document or json text from SQL NULL or text" },
-    { route = "export_json_lines", issue = 4223, expect = "server", reason = "JSON export cannot tell a JSON null document or json text from SQL NULL or text" },
-]
 
 [[case]]
 id = "int-array"

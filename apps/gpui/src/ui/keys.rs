@@ -14,6 +14,12 @@ impl GridView {
             if key == "escape" {
                 self.surface_key(key, cx);
                 cx.stop_propagation();
+            } else if key == "enter"
+                && top == Some(Surface::SaveReview)
+                && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive)
+            {
+                self.surface_key(key, cx);
+                cx.stop_propagation();
             } else if !matches!(key, "tab" | "enter" | "space") {
                 cx.stop_propagation();
             }
@@ -483,10 +489,10 @@ impl Surface {
         Surface::DeleteConnection,
         Surface::ConnectionForm,
         Surface::Notifications,
+        Surface::SaveReview,
         Surface::Import,
         Surface::ExportFile,
         Surface::SchemaDiagram,
-        Surface::SaveReview,
         Surface::Insert,
         Surface::DataCompare,
         Surface::Structure,

@@ -197,10 +197,6 @@ literals = ["'{\"b\":1,\"a\":2}'", "'{\"a\":1,\"a\":2}'", "'[1, 2.50, 1e400]'", 
 carrier = "JsonText"
 rule = "exact"
 note = "DuckDB JSON keeps its source text exactly."
-known_failing = [
-    { route = "export_json", issue = 4223, expect = "server", reason = "JSON export writes a JSON null document like SQL NULL" },
-    { route = "export_json_lines", issue = 4223, expect = "server", reason = "JSON export writes a JSON null document like SQL NULL" },
-]
 
 [[case]]
 id = "list"
