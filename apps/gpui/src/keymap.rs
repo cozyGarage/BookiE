@@ -22,6 +22,7 @@ pub enum Command {
     NewQuery,
     RunQuery,
     RunAtCursor,
+    ToggleResults,
     ToggleDetail,
     CloseTab,
     ReopenTab,
@@ -29,7 +30,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 24] = [
+    pub const ALL: [Command; 25] = [
         Command::Palette,
         Command::QuickSwitcher,
         Command::JumpColumn,
@@ -50,6 +51,7 @@ impl Command {
         Command::NewQuery,
         Command::RunQuery,
         Command::RunAtCursor,
+        Command::ToggleResults,
         Command::ToggleDetail,
         Command::CloseTab,
         Command::ReopenTab,
@@ -78,6 +80,7 @@ impl Command {
             Command::NewQuery => "new-query",
             Command::RunQuery => "run-query",
             Command::RunAtCursor => "run-at-cursor",
+            Command::ToggleResults => "toggle-results",
             Command::ToggleDetail => "toggle-detail",
             Command::CloseTab => "close-tab",
             Command::ReopenTab => "reopen-tab",
@@ -107,6 +110,7 @@ impl Command {
             Command::NewQuery => "New query",
             Command::RunQuery => "Run all",
             Command::RunAtCursor => "Run statement",
+            Command::ToggleResults => "Show or hide Results panel",
             Command::ToggleDetail => "Show or hide detail panel",
             Command::CloseTab => "Close the current tab",
             Command::ReopenTab => "Reopen the last closed tab",
@@ -118,6 +122,7 @@ impl Command {
         let name = match id {
             "query" => "new-query",
             "run" => "run-query",
+            "results" => "toggle-results",
             "sidebar" => "toggle-sidebar",
             "detail" => "toggle-detail",
             "undo-edit" => "undo",
@@ -270,6 +275,7 @@ impl Default for Keymap {
                 (Command::NewQuery, chord(true, false, "t")),
                 (Command::RunAtCursor, chord(true, false, "enter")),
                 (Command::RunQuery, chord(true, true, "enter")),
+                (Command::ToggleResults, chord(true, false, "j")),
                 (Command::ToggleDetail, chord(false, false, "f3")),
                 (Command::CloseTab, chord(true, false, "w")),
                 (Command::ReopenTab, chord(true, true, "t")),
@@ -393,11 +399,16 @@ mod tests {
             keymap.resolve(&Chord::parse("ctrl-shift-enter").unwrap()),
             Some(Command::RunQuery)
         );
+        assert_eq!(
+            keymap.resolve(&Chord::parse("ctrl-j").unwrap()),
+            Some(Command::ToggleResults)
+        );
     }
 
     #[test]
     fn the_detail_panel_command_uses_the_toggle_detail_shortcut() {
         assert_eq!(Command::for_action("detail"), Some(Command::ToggleDetail));
+        assert_eq!(Command::for_action("results"), Some(Command::ToggleResults));
         assert_eq!(full_value_chord().label(), "Alt+Enter");
         assert_eq!(completion_chord().label(), "Ctrl+Space");
     }

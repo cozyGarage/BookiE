@@ -788,7 +788,7 @@ impl GridView {
             "previous-run" => self.activate_run(self.run_tabs.active - 1),
             "next-run" => self.activate_run(self.run_tabs.active + 1),
             "close-run" => self.close_run(self.run_tabs.active),
-            "results" => self.toggle_results(),
+            "results" => self.run_command(bookie_gpui::keymap::Command::ToggleResults, window, cx),
             "table" => {
                 let name = self.catalog.grid_table.clone();
                 self.open_table_named(&name, window, cx);

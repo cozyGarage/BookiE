@@ -27,6 +27,43 @@ fn hiding_results_cancels_explain_and_drops_its_late_result(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.add_run(None);
+            view.add_run(None);
+            view.select_run(0);
+            view.panel.open = true;
+            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+        })
+    });
+
+    let selected = view.read_with(cx, |view, _| view.run_tabs.slots[view.run_tabs.active].run.number);
+    cx.simulate_keystrokes("ctrl-j");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.panel.open, "Ctrl+J hides the Results panel");
+        assert_eq!(view.run_tabs.slots[view.run_tabs.active].run.number, selected);
+        assert_eq!(view.run_tabs.slots.len(), 2, "hiding does not discard result sets");
+    });
+
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-j");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.panel.open, "Ctrl+J reopens the Results panel");
+        assert_eq!(view.run_tabs.slots[view.run_tabs.active].run.number, selected);
+        assert_eq!(view.run_tabs.slots.len(), 2, "reopening does not rerun the query");
+    });
+}
+
+#[gpui::test]
 fn format_rewrites_the_editor_with_the_shared_formatter_and_leaves_empty_text_alone(cx: &mut TestAppContext) {
     let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
     let original = "select id, customer from orders where total > 1 order by id";
