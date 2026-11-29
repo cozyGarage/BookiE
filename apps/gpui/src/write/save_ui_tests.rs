@@ -5,6 +5,7 @@ use gpui_kit::test::{TestQueryExt, TestWindowExt};
 
 use crate::live_ui_tests::open_live;
 use crate::text_input;
+use crate::ui::keys::Surface;
 use crate::ui_tests::test_kit::{Orders, add_rooted_grid, orders, until};
 use crate::{GridView, Work};
 use bookie_core::TableInfo;
@@ -1100,6 +1101,53 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
     view.read_with(cx, |view, _| {
         assert_eq!(view.save.banner, Some(("Imported 2 row(s)".to_string(), false)));
         assert!(!view.import.open, "the bar closes once the rows are saved");
+        assert_eq!(view.source.total(), 8);
+    });
+    assert_eq!(order_count(&path), "8");
+    std::fs::remove_file(&file).ok();
+}
+
+#[gpui::test]
+fn keyboard_actions_target_the_import_review_before_the_path_form(cx: &mut TestAppContext) {
+    let path = orders();
+    let file = csv_file("keyboard-import", "customer,total,ignored\nEnterOne,1.5,x\nEnterTwo,2.5,y\n");
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_import_bar(cx)));
+    set_import_path(&view, cx, &file);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.top_surface(), Some(Surface::SaveReview));
+        assert!(view.save.pending.is_some());
+    });
+
+    cx.simulate_keystrokes("escape");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.save.pending.is_none(), "Escape cancels the visible review");
+        assert!(view.import.open, "the path form remains available for correction");
+        assert_eq!(view.top_surface(), Some(Surface::Import));
+        assert_eq!(view.status, "Canceled the import; no rows were imported");
+    });
+    assert_eq!(order_count(&path), "6", "canceling the review imports no rows");
+
+    set_import_path(&view, cx, &file);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
+    settle_saving(cx);
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.simulate_keystrokes("enter");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.save.pending.is_none(), "Enter confirms the visible review: {}", view.status);
+        assert!(!view.import.open, "the path form closes after import");
         assert_eq!(view.source.total(), 8);
     });
     assert_eq!(order_count(&path), "8");

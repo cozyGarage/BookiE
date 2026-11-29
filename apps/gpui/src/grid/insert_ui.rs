@@ -141,6 +141,7 @@ impl GridView {
         let labels = ReviewLabels {
             title: format!("Insert 1 row into {}?", self.catalog.grid_table.name),
             done: "Inserted 1 row".into(),
+            cancelled: "Canceled the insert; no row was added",
             review: "Review the new row, then insert or cancel".into(),
             confirm: "Insert",
             destructive: false,
