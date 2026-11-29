@@ -143,6 +143,23 @@ mod tests {
     }
 
     #[test]
+    fn a_checked_out_page_keeps_its_budget_after_cache_removal() {
+        let page = page();
+        let bytes = page.estimated_row_bytes();
+        let budget = crate::stream_page_budget::StreamPageBudget::new(bytes);
+        let store = ResidentPageStore::with_budget(budget.clone());
+        store.insert(0, page.clone(), budget.retain(&page).unwrap(), true);
+
+        let retained = store.get_with_lease(0).unwrap();
+        store.remove(0);
+        assert!(store.get_with_lease(0).is_none());
+        assert_eq!(budget.used_bytes(), bytes);
+        assert!(budget.retain(&page).is_some());
+        drop(retained);
+        assert_eq!(budget.used_bytes(), 0);
+    }
+
+    #[test]
     fn a_visible_page_keeps_its_budget_lease_after_cache_eviction() {
         let page = page();
         let budget = crate::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
