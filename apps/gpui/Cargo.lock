@@ -1192,7 +1192,6 @@ dependencies = [
  "bookie-storage",
  "bookie-transport",
  "chrono",
- "quick-xml 0.42.0",
  "rust_decimal",
  "secrecy",
  "serde",
