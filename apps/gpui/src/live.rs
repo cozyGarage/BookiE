@@ -181,13 +181,21 @@ impl LiveSession {
     }
 
     pub fn open_controlled(origin: &Origin, cancellation: &CancellationToken) -> Result<Arc<LiveSession>, String> {
+        Self::open_controlled_with_prompter(origin, cancellation, crate::host_key::prompter())
+    }
+
+    pub fn open_controlled_with_prompter(
+        origin: &Origin,
+        cancellation: &CancellationToken,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+    ) -> Result<Arc<LiveSession>, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
             .build()
             .map_err(|error| error.to_string())?;
         let (sessions, opened, saved, writable, stamp) =
-            runtime.block_on(open_session(origin, cancellation.clone()))?;
+            runtime.block_on(open_session(origin, cancellation.clone(), prompter))?;
         let writable = saved.as_ref().filter(|_| writable).map(|(id, _)| *id);
         Ok(Arc::new(LiveSession {
             driver_id: opened.driver_id.clone(),
@@ -1087,9 +1095,17 @@ type OpenedParts = (
     Option<String>,
 );
 
-async fn open_session(origin: &Origin, cancellation: CancellationToken) -> Result<OpenedParts, String> {
+async fn open_session(
+    origin: &Origin,
+    cancellation: CancellationToken,
+    prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+) -> Result<OpenedParts, String> {
     let registry = Arc::new(drivers_registry::default_registry());
-    let sessions = ReadSessionStore::new(registry, crate::host_key::database_service())
+    let database = bookie_app_services::database_service::DatabaseService::new();
+    if let Some(prompter) = prompter {
+        database.enable_builtin_ssh_prompter(prompter);
+    }
+    let sessions = ReadSessionStore::new(registry, Arc::new(database))
         .with_subscription_sampler(Arc::new(RegistrySubscriptionSampler));
     let epoch = Epoch(1);
     let current_epoch = AtomicU64::new(epoch.0);
