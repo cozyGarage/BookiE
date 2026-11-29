@@ -1516,7 +1516,7 @@ async fn collect_pages(
     cancellation: &CancellationToken,
     cursor: &mut Option<bookie_app_services::read_session::PostgresTableCursor>,
 ) -> Result<QueryResult, String> {
-    let mut infos: Vec<ColumnInfo> = Vec::new();
+    let mut infos: Option<Vec<ColumnInfo>> = None;
     let mut rows = QueryRows::new();
     let mut truncated = false;
     let mut budget = QueryResultBudget::default();
@@ -1524,10 +1524,8 @@ async fn collect_pages(
         let limit = PAGE_ROWS.min(max_rows - rows.len() as u64);
         let (mut page, has_next_page) =
             next_result_page(reader, table, rows.len() as u64, limit, cancellation, cursor).await?;
+        accept_page_schema(&mut infos, &page)?;
         cap_page_rows(&mut page, limit);
-        if infos.is_empty() {
-            infos.clone_from(&page.columns);
-        }
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
@@ -1549,10 +1547,19 @@ async fn collect_pages(
         truncated = (rows.len() as u64) >= max_rows;
     }
     Ok(QueryResult {
-        columns: infos,
+        columns: infos.unwrap_or_default(),
         rows,
         truncated,
     })
+}
+
+fn accept_page_schema(columns: &mut Option<Vec<ColumnInfo>>, page: &QueryResult) -> Result<(), String> {
+    bookie_results::stream_page_validation::validate_page(0, 0, columns.as_deref(), page)
+        .map_err(|_| "The database returned a result page with an inconsistent schema".to_owned())?;
+    if columns.is_none() {
+        *columns = Some(page.columns.clone());
+    }
+    Ok(())
 }
 
 async fn next_result_page(

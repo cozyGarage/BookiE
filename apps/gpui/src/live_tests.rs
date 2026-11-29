@@ -48,6 +48,50 @@ fn a_write_session_is_refused_when_the_saved_connection_changed_since_the_table_
 use super::*;
 
 #[test]
+fn table_pages_reject_schema_changes_and_wrong_row_widths() {
+    let column = |name: &str| ColumnInfo {
+        name: name.into(),
+        data_type: "integer".into(),
+        nullable: true,
+        primary_key: false,
+        is_auto_increment: false,
+        default_value: None,
+        is_generated: false,
+        comment: None,
+        collation: None,
+        enum_type: None,
+        domain_type: None,
+    };
+    let page = |name: &str, row: Vec<bookie_core::Value>| QueryResult {
+        columns: vec![column(name)],
+        rows: QueryRows::from_rows(vec![row]),
+        truncated: false,
+    };
+    let mut columns = None;
+    accept_page_schema(&mut columns, &page("id", vec![bookie_core::Value::Int(1)])).unwrap();
+    assert!(accept_page_schema(&mut columns, &page("name", vec![bookie_core::Value::Int(2)])).is_err());
+    assert!(accept_page_schema(&mut columns, &page("id", vec![])).is_err());
+    assert!(accept_page_schema(&mut columns, &page("id", vec![bookie_core::Value::Int(3)])).is_ok());
+}
+
+#[test]
+fn an_empty_initial_schema_is_not_replaced_by_a_later_page() {
+    let mut columns = None;
+    let empty = QueryResult {
+        columns: vec![],
+        rows: QueryRows::new(),
+        truncated: false,
+    };
+    accept_page_schema(&mut columns, &empty).unwrap();
+    let invalid = QueryResult {
+        columns: vec![],
+        rows: QueryRows::from_rows(vec![vec![bookie_core::Value::Int(1)]]),
+        truncated: false,
+    };
+    assert!(accept_page_schema(&mut columns, &invalid).is_err());
+}
+
+#[test]
 fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
     let session = LiveSession::open(&fixture()).unwrap();
     let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
