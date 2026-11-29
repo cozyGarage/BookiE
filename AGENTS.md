@@ -4,12 +4,12 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 
 ## Project
 
-**BookiE** is a native database client. GPUI is the primary frontend for new work; GTK is the historical frontend and the current supported Linux release ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.98 Cargo workspace at the repository root (`crates/`, `apps/linux/`, `tests/`, `scripts/`, `docs/`). `apps/gpui` is a separate Cargo workspace with its own `Cargo.lock`; build and test it through `scripts/gpui-cargo.sh`.
+**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.98 Cargo workspace at the repository root (`crates/`, `apps/linux/`, `tests/`, `scripts/`, `docs/`). `apps/gpui` is a separate Cargo workspace with its own `Cargo.lock`; build and test it through `scripts/gpui-cargo.sh`.
 
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
 - The rename is complete ([ADR 0027](docs/decisions/0027-complete-bookie-rename.md)): Cargo packages, binaries, crates, environment variables, application ID, paths and keyring schema are `bookie-*` / `BOOKIE_*` / `com.bookie.linux`. Legacy `tablepro` names appear only for upstream attribution and for reading old state. Do not reintroduce `tablepro` identifiers.
-- The primary frontend for new product work is GPUI in `apps/gpui`; GTK4, libadwaita, GtkSourceView and Relm4 form the historical Linux frontend. GTK receives security, data-integrity and release-blocking fixes, not new features or parity work. The GPUI supported-release gate and GTK package cutover are defined by [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md). Database drivers are static workspace crates registered at compile time.
+- The primary frontend for new product work is GPUI in `apps/gpui`. GTK maintenance scope and the GPUI supported-release gate are in [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); do not re-add GTK filler to live docs ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Database drivers are static workspace crates registered at compile time.
 - Every shipped feature works without an account, license key, subscription, paid tier or remote entitlement check.
 - The root [LICENSE](LICENSE) applies. User-facing changes add a `changelog.d` fragment ([changelog and commits](#changelog-and-commits)).
 
@@ -52,7 +52,7 @@ The [`fix-issue` skill](.claude/skills/fix-issue/SKILL.md) runs these steps in o
 
 ## Reuse before building
 
-1. Before writing a UI control, grid, editor, settings page or protocol client, check the ready-made crate or component already in the dependency graph: `gpui-component` (table, editor, setting, tree, dialog, sidebar) for the GPUI app, and the GTK stack for the GTK app. Read its installed source; do not invent its API.
+1. Before writing a UI control, grid, editor, settings page or protocol client, check the ready-made crate or component already in the dependency graph: `gpui-component` (table, editor, setting, tree, dialog, sidebar) for the GPUI app. Read its installed source; do not invent its API.
 2. Adopt a component through its crate. Our code is only the adapter: it maps our `ResultSource`, `Connection` and policy types onto the component. Do not copy component source into this repository.
 3. Adopting a component that is not yet a dependency needs an ADR and the licence and advisory review in [Validation](#validation), in the same pull request.
 4. A replacement lands as one pull request. It adds the adapter, moves every caller, deletes the code it replaces, and keeps the tests that proved the old behaviour. Two paths for the same feature are not allowed after a merge.
@@ -90,7 +90,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/agentd`: headless MCP process and composition root without GTK.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
-- `apps/linux/app`: the historical GTK application and composition root.
+- `apps/linux/app`: GTK composition root (in tree until cutover; see [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
 - `apps/gpui`: the primary GPUI application and composition root, in its own Cargo workspace. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 

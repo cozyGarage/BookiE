@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. The GPUI frontend is the primary frontend for new work. The GTK app is historical and remains the supported Linux release until GPUI passes its release gate ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
+BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The published Latest release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
 
 <p align="center">
   <picture>
@@ -40,7 +40,7 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 | | |
 |---|---|
-| Platform | Linux. The supported release is the GTK4 desktop app. Tagged releases also include an unsupported GPUI Linux x86_64 preview. |
+| Platform | Linux. Latest package set: [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). The 0.3.0 path is GPUI; tagged builds may also ship an unsupported GPUI Linux x86_64 preview. |
 | Databases | **11 engines**: PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, and ClickHouse. DuckDB, MongoDB, and Redis. Read-only Oracle Database and Cassandra / ScyllaDB drivers (Experimental). See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
 | Cost | Free and open source under [AGPL-3.0-or-later](LICENSE). No accounts, subscriptions, license keys, paid tiers, or remote entitlement checks. |
 | Credentials | Securely stored in the system keyring (Secret Service via `oo7`). Plaintext files never hold passwords or passphrases. |
@@ -73,11 +73,12 @@ To build from source, see [Build and run](#build-and-run).
 
 ![BookiE Quickstart Workflow](docs/images/quickstart-flow.svg)
 
-1. In the GTK app, click the `+` in the window header, choose the database type and fill in the connection.
-2. Click **Test**, then **Connect**.
-3. Click a table in the sidebar to browse it, or press Ctrl+E to open a SQL editor.
+1. Install [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) or build the GPUI app from `main` for 0.3.0 work.
+2. Add a connection, choose the database type and fill in the fields.
+3. Click **Test**, then **Connect**.
+4. Click a table in the sidebar to browse it, or open a SQL editor.
 
-The [user guide](docs/user-guide.md) has the engine list, walk-through, screenshots and keyboard shortcuts.
+The [user guide](docs/user-guide.md) has the engine list, shared product walk-through, screenshots and keyboard shortcuts. GPUI limits are in [known limitations](docs/known-limitations.md#gpui-frontend-appsgpui-unsupported-preview).
 
 ## Why BookiE?
 
@@ -93,19 +94,19 @@ The documentation describes current source behavior; a merged change may not be 
 
 ## Supported platforms
 
-The supported release is the historical Linux GTK4 and libadwaita desktop application. GPUI is the primary frontend for new work and ships only as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists the current native-library floor and published Linux artifacts.
+GPUI is the primary frontend for new work and the 0.3.0 path; it ships as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists published artifacts and install requirements.
 
 ## Architecture
 
 ![BookiE architecture overview: the desktop app and the headless MCP host reach every database through one PolicyGuard, then routing and static drivers](docs/images/architecture-overview.svg)
 
-Every database handle that the desktop apps, the MCP tools and `bookie-agentd` receive is a `PolicyGuard`. Token scopes and connection allowlists do not replace it. Drivers are linked at build time, and both frontends (GPUI, and the historical GTK4/libadwaita app) run with no embedded browser. Both use `bookie-app-services` and `bookie-core` for UI-agnostic application state and service logic.
+Every database handle that the desktop apps, the MCP tools and `bookie-agentd` receive is a `PolicyGuard`. Token scopes and connection allowlists do not replace it. Drivers are linked at build time. The desktop apps and headless host use `bookie-app-services` and `bookie-core` for UI-agnostic application state and service logic, with no embedded browser.
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) has the crate map, the request pipeline, trait boundaries and deliberate limits.
 
 ## Development
 
-The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE), and current development is on the `main` branch. BookiE is built with Rust, GTK4, libadwaita, GtkSourceView, Relm4, and GPUI. The root Cargo workspace contains `crates/`, `apps/linux/` and `tests/` and requires Rust 1.98. The GPUI application has a separate workspace in `apps/gpui/`.
+The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE), and current development is on the `main` branch. BookiE is built with Rust and GPUI. The root Cargo workspace contains `crates/`, `apps/linux/` and `tests/` and requires Rust 1.98. The GPUI application has a separate workspace in `apps/gpui/`.
 
 Start with the [documentation map](docs/README.md) and [Project #3](https://github.com/users/cozyGarage/projects/3) for selected work and acceptance criteria.
 
