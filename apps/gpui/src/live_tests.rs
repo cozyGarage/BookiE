@@ -954,10 +954,14 @@ fn older_column_reads_cannot_replace_newer_results_or_failed_reads() {
     let older = cache.begin(key.clone());
     let newest = cache.begin(key.clone());
     let independent = cache.begin(other.clone());
-    cache.finish(key.clone(), &newest, Some(&[]));
-    cache.finish(key.clone(), &older, None);
+    let mut older_columns = crate::core_bridge::column_infos();
+    let mut newer_columns = older_columns.clone();
+    older_columns[0].name = "old_name".into();
+    newer_columns[0].name = "new_name".into();
+    cache.finish(key.clone(), &newest, Some(&newer_columns));
+    cache.finish(key.clone(), &older, Some(&older_columns));
     cache.finish(other.clone(), &independent, Some(&[]));
-    assert!(cache.get(&key).is_some());
+    assert_eq!(cache.get(&key), Some(&newer_columns));
     assert!(cache.get(&other).is_some());
     cache.forget();
     let stale = cache.begin(key.clone());
