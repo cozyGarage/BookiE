@@ -38,8 +38,8 @@ impl GridView {
         if MODIFIER_KEYS.contains(&key) {
             return true;
         }
-        self.recording_shortcut = None;
         if key == "escape" {
+            self.recording_shortcut = None;
             self.status = "Shortcut unchanged".into();
             cx.notify();
             return true;
@@ -47,6 +47,12 @@ impl GridView {
         let modifiers = stroke.modifiers;
         let control = modifiers.control || (cfg!(target_os = "macos") && modifiers.platform);
         let chord = Chord::new(control, modifiers.shift, modifiers.alt, key);
+        if let Err(error) = Chord::parse(&chord.spec()) {
+            self.status = error;
+            cx.notify();
+            return true;
+        }
+        self.recording_shortcut = None;
         let displaced = self.keymap.rebind_taking(command, chord.clone());
         self.status = if displaced.is_empty() {
             format!("{} is now {}", command.title(), chord.label())

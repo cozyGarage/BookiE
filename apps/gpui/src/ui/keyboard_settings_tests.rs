@@ -51,6 +51,28 @@ fn a_recorded_shortcut_replaces_the_old_one_and_names_the_command_it_takes_from(
 }
 
 #[gpui::test]
+fn recording_refuses_typing_keys_and_keeps_the_previous_binding(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    for stroke in ["k", "shift-k"] {
+        record(&view, cx, Command::Filter, stroke);
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.keymap, Keymap::default());
+            assert_eq!(view.recording_shortcut, Some(Command::Filter));
+            assert!(view.status.contains("ctrl, alt or a function key"));
+        });
+    }
+    cx.simulate_keystrokes("ctrl-g");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.keymap.binding(Command::Filter),
+            Some(&Chord::parse("ctrl-g").unwrap())
+        );
+        assert_eq!(view.recording_shortcut, None);
+    });
+}
+
+#[gpui::test]
 fn the_palette_opens_settings_on_the_keyboard_page(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(900.0)));
