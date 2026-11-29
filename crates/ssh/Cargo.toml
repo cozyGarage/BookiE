@@ -17,6 +17,7 @@ path = "src/bin/bookie-askpass.rs"
 [dependencies]
 async-trait.workspace = true
 libc.workspace = true
+rustix = { version = "1", features = ["process"] }
 russh.workspace = true
 secrecy.workspace = true
 thiserror.workspace = true

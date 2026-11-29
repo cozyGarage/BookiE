@@ -71,8 +71,8 @@ async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
         .ok_or_else(|| "the MCP socket path has no directory".to_string())?;
     match std::fs::symlink_metadata(directory) {
         Ok(metadata) => {
-            let ours = std::fs::metadata("/proc/self").map(|own| own.uid()).ok();
-            if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 || Some(metadata.uid()) != ours {
+            let ours = rustix::process::geteuid().as_raw();
+            if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 || metadata.uid() != ours {
                 return Err(format!(
                     "{} must be a directory that only you own and can open (mode 0700)",
                     directory.display()
@@ -214,7 +214,7 @@ mod tests {
     }
 
     fn own_uid() -> u32 {
-        std::fs::metadata("/proc/self").unwrap().uid()
+        rustix::process::geteuid().as_raw()
     }
 
     #[tokio::test]
