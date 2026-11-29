@@ -248,6 +248,9 @@ impl LiveSession {
 
     pub fn with_driver_id(self: &Arc<Self>, driver_id: &str) -> Arc<Self> {
         let registry = Arc::new(drivers_registry::default_registry());
+        let single_result_set = registry
+            .get(driver_id)
+            .is_some_and(|driver| driver.returns_at_most_one_result_set());
         let sessions = ReadSessionStore::new(
             registry,
             Arc::new(bookie_app_services::database_service::DatabaseService::new()),
@@ -269,6 +272,7 @@ impl LiveSession {
             writable: self.writable,
             stamp: self.stamp.clone(),
             supports_snapshot_cursor: self.supports_snapshot_cursor,
+            single_result_set,
         })
     }
 
