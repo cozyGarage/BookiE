@@ -113,6 +113,13 @@ mod tests {
     }
 
     #[test]
+    fn unknown_or_live_processes_are_never_assumed_dead() {
+        assert!(!process_is_gone(&std::process::id().to_string()));
+        assert!(!process_is_gone("0"));
+        assert!(!process_is_gone("4294967000"));
+    }
+
+    #[test]
     fn a_new_password_file_sweeps_the_ones_a_crash_left_behind() {
         let dir = tempfile::tempdir().unwrap();
         let dead = write(dir.path(), "bookie-pgpass-p2147483647-aaaa");
