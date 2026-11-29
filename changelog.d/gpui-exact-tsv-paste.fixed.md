@@ -1,1 +1,1 @@
-GPUI preserves formula-like text and literal apostrophes when pasting grid rows from BookiE on clipboards that retain grid metadata.
+GPUI and GTK preserve formula-like text and literal apostrophes when pasting rows from BookiE on clipboards that retain grid data.

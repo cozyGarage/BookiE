@@ -1,8 +1,9 @@
 use relm4::ComponentSender;
 use relm4::gtk::{self, gdk, glib};
 
+#[cfg(test)]
 pub(super) use bookie_app_services::clipboard_grid::parse_clipboard_grid;
-use bookie_app_services::clipboard_grid::{PasteCell, paste_plan};
+use bookie_app_services::clipboard_grid::{PasteCell, parse_grid_clipboard, paste_plan};
 
 use super::value_parse::parse_pasted_cell_with_style;
 use super::*;
@@ -33,6 +34,7 @@ pub(in crate::ui) struct PasteTextInput {
     pub(in crate::ui) col: usize,
     pub(in crate::ui) row_key: Vec<Value>,
     pub(in crate::ui) text: String,
+    pub(in crate::ui) exact_rows: Option<Vec<Vec<Option<String>>>>,
     pub(in crate::ui) displayed: Option<Vec<usize>>,
     pub(in crate::ui) snapshot: PasteSnapshot,
 }
@@ -105,22 +107,29 @@ impl BrowseTab {
         let clipboard = display.clipboard();
         let snapshot = self.capture_paste_snapshot();
         glib::spawn_future_local(async move {
-            if let Ok(Some(text)) = clipboard.read_text_future().await {
-                if !paste_size_allowed(text.len()) {
-                    let _ = sender.output(BrowseTabOutput::ShowToast(bookie_app_services::tr!(
-                        "Clipboard text is too large to paste; nothing was pasted"
-                    )));
-                    return;
-                }
-                sender.input(BrowseTabInput::PasteText(PasteTextInput {
-                    row,
-                    col,
-                    row_key,
-                    text: text.to_string(),
-                    displayed,
-                    snapshot,
-                }));
+            let exact_rows = crate::ui::clipboard_grid::read_exact_rows(&clipboard).await;
+            let text = if exact_rows.is_some() {
+                String::new()
+            } else if let Ok(Some(text)) = clipboard.read_text_future().await {
+                text.to_string()
+            } else {
+                return;
+            };
+            if !paste_size_allowed(text.len()) {
+                let _ = sender.output(BrowseTabOutput::ShowToast(bookie_app_services::tr!(
+                    "Clipboard text is too large to paste; nothing was pasted"
+                )));
+                return;
             }
+            sender.input(BrowseTabInput::PasteText(PasteTextInput {
+                row,
+                col,
+                row_key,
+                text,
+                exact_rows,
+                displayed,
+                snapshot,
+            }));
         });
     }
 
@@ -155,6 +164,7 @@ impl BrowseTab {
             col,
             row_key,
             text,
+            exact_rows,
             displayed,
             snapshot,
         } = input;
@@ -167,7 +177,8 @@ impl BrowseTab {
         }
         let loaded = self.row_count_loaded();
         let displayed = displayed.unwrap_or_else(|| (0..self.current_columns.len()).collect());
-        let cells = match paste_plan(row, col, &parse_clipboard_grid(&text), loaded, &displayed) {
+        let grid = exact_rows.unwrap_or_else(|| parse_grid_clipboard(&text, None));
+        let cells = match paste_plan(row, col, &grid, loaded, &displayed) {
             Ok(cells) => cells,
             Err(message) => {
                 let _ = sender.output(BrowseTabOutput::ShowToast(message));

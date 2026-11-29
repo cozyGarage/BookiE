@@ -167,6 +167,7 @@ fn read_only_tab_rejects_mutations_from_toolbar_context_actions_and_bulk_selecti
             col: 1,
             row_key: vec![Value::Int(1)],
             text: "changed".into(),
+            exact_rows: None,
             displayed: None,
             snapshot: controller.model().capture_paste_snapshot(),
         }))
@@ -620,6 +621,7 @@ fn invalid_cell_in_multi_cell_paste_leaves_every_target_unchanged() {
             col: 1,
             row_key: vec![Value::Int(1)],
             text: "\tchanged".into(),
+            exact_rows: None,
             displayed: None,
             snapshot,
         }))
@@ -691,6 +693,7 @@ fn stale_row_edit_null_delete_and_paste_messages_do_not_mutate_the_rebound_row()
             col: 1,
             row_key: vec![Value::Int(2)],
             text: "stale paste".into(),
+            exact_rows: None,
             displayed: None,
             snapshot,
         }))
@@ -1159,6 +1162,7 @@ fn draft_mutation_routes_are_ignored_during_a_save() {
             col: 1,
             row_key: vec![Value::Int(1)],
             text: "pasted".into(),
+            exact_rows: None,
             displayed: None,
             snapshot,
         }),

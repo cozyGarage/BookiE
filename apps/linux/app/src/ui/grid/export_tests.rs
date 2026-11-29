@@ -141,7 +141,15 @@ fn clipboard_tsv_is_published_and_keeps_null_and_formula_cells_distinct() {
     let tsv = bookie_core::export::render_tsv(&columns, &rows, false);
     let window = gtk::Window::new();
     let clipboard = window.clipboard();
-    clipboard.set_text(&tsv);
+    crate::ui::clipboard_grid::copy_rows(&clipboard, &columns, &rows, false);
+    let exact_rows = gtk::glib::MainContext::default()
+        .block_on(crate::ui::clipboard_grid::read_exact_rows(&clipboard))
+        .unwrap();
+    let originals: Vec<_> = rows
+        .iter()
+        .map(|row| row.iter().map(bookie_core::export::value_to_text).collect())
+        .collect();
+    assert_eq!(exact_rows, originals);
 
     let received = gtk::glib::MainContext::default()
         .block_on(clipboard.read_text_future())

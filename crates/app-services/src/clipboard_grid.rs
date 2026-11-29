@@ -2,6 +2,7 @@ use bookie_core::QueryRowSet;
 
 const GRID_METADATA_PREFIX: &str = "bookie-grid-v1:";
 const MAX_GRID_METADATA_BYTES: usize = 1024 * 1024;
+pub const MAX_ENCODED_GRID_BYTES: usize = MAX_GRID_METADATA_BYTES + GRID_METADATA_PREFIX.len();
 
 pub fn exact_grid_metadata<R: QueryRowSet + ?Sized>(
     columns: &[bookie_core::ColumnInfo],
@@ -36,10 +37,16 @@ pub fn exact_grid_metadata<R: QueryRowSet + ?Sized>(
 
 pub fn parse_grid_clipboard(text: &str, metadata: Option<&str>) -> Vec<Vec<Option<String>>> {
     metadata
-        .and_then(|metadata| metadata.strip_prefix(GRID_METADATA_PREFIX))
-        .filter(|payload| payload.len() <= MAX_GRID_METADATA_BYTES)
-        .and_then(|payload| serde_json::from_str(payload).ok())
+        .and_then(decode_grid_metadata)
         .unwrap_or_else(|| parse_grid_text(text, false))
+}
+
+pub fn decode_grid_metadata(metadata: &str) -> Option<Vec<Vec<Option<String>>>> {
+    let payload = metadata.strip_prefix(GRID_METADATA_PREFIX)?;
+    if payload.len() > MAX_GRID_METADATA_BYTES {
+        return None;
+    }
+    serde_json::from_str(payload).ok()
 }
 
 pub const MAX_PASTE_CELLS: usize = 5_000;
