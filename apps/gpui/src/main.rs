@@ -325,7 +325,10 @@ impl GridView {
     fn new_home(started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let source = std::sync::Arc::new(catalog_nav::EmptySource("No connection".into()));
         let mut view = Self::with_source(source, started, window, cx);
-        view.tabs = Tabs { items: vec![Tab::Home], active: 0 };
+        view.tabs = Tabs {
+            items: vec![Tab::Home],
+            active: 0,
+        };
         view.catalog.connection.clear();
         view.catalog.database.clear();
         view.catalog.tables.clear();
@@ -852,13 +855,15 @@ impl GridView {
 
     fn note_frame(&mut self) {
         let now = Instant::now();
-        if !self.measure.first_frame_reported && std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some() {
+        if !self.measure.first_frame_reported {
             self.measure.first_frame_reported = true;
-            let _ = writeln!(
-                std::io::stdout(),
-                "PROTOTYPE_FIRST_FRAME ms={}",
-                self.measure.started.elapsed().as_millis()
-            );
+            if std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some() {
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "PROTOTYPE_FIRST_FRAME ms={}",
+                    self.measure.started.elapsed().as_millis()
+                );
+            }
         }
         if let (true, Some(last)) = (self.measure.measuring, self.measure.last_frame) {
             self.measure.frame_intervals.push(now - last);

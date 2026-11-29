@@ -27,6 +27,7 @@ pub(crate) mod window_identity_tests;
 #[gpui::test]
 fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut TestAppContext) {
     let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
+    cx.run_until_parked();
     view.update(cx, |view, cx| {
         assert!(matches!(view.tabs.current(), bookie_gpui::shell::Tab::Home));
         assert!(view.catalog.tables.is_empty());
@@ -36,6 +37,7 @@ fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut Test
         assert!(view.run_tabs.slots.is_empty());
         assert!(view.status.contains("Connect"));
     });
+    cx.run_until_parked();
 }
 
 #[gpui::test]
@@ -1855,9 +1857,8 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
 #[gpui::test]
 fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestAppContext) {
     cx.update(text_input::bind_keys);
-    let (view, cx) = cx.add_window_view(|window, cx| {
-        GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx)
-    });
+    let (view, cx) =
+        cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
     cx.run_until_parked();
     view.update(cx, |view, _| {
         view.local_order = Some(std::sync::Arc::new(vec![1, 2, 0]));
@@ -1876,10 +1877,7 @@ fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestApp
         assert_eq!(view.cell_cursor, Some(Cursor { row: 1, column: 1 }));
         assert_eq!(
             view.detail_target(),
-            Some((
-                "label".into(),
-                bookie_gpui::detail::Detail::Text("tiny 2".into())
-            ))
+            Some(("label".into(), bookie_gpui::detail::Detail::Text("tiny 2".into())))
         );
     });
 }
