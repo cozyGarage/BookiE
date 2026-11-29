@@ -1,6 +1,6 @@
 # 0032: Stop publishing the Flatpak
 
-- **Status**: Accepted (2026-11-04)
+- **Status**: Accepted (2026-11-04); archived under `docs/decisions/archive/`
 - **Date**: 2026-11-04
 
 ## Context

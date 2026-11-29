@@ -2,8 +2,6 @@
 
 Start with the [validation playbook](validation-playbook.md) for the executable layer catalog, local commands, CI ownership, contributor handoffs and regression intake. Run-specific test records are maintained outside the public source tree.
 
-Test design rules for ownership, runner parsers, oracles and guard changes are in [test design rules](test-design-rules.md).
-
 ## Executable gates
 
 ```mermaid
@@ -28,7 +26,7 @@ flowchart TD
     Keyring --> Installed
 ```
 
-`scripts/ci-local.sh` remains the shared local/CI entry for full, widgets and integration modes. Registrations for isolated GTK and keyring tests live in `scripts/isolated-tests.json`; zero selected tests is a failure. Each run saves its HEAD, worktree status, tracked diff digest, untracked input paths and digest, tool versions and logs under `target/quality/`. The runner hashes non-ignored untracked file paths and contents; Git-ignored build outputs are excluded. A clean tree skips the untracked scan. Reports still do not archive untracked file contents, so commit tested changes before handing them off for exact-source acceptance. Release mode does not certify package installation, Wayland, upgrade/rollback or retry-free candidate soak. See the [packaging guide](../apps/linux/packaging/README.md) and [manual checklist](manual-verification-0.2-features.md).
+`scripts/ci-local.sh` remains the shared local/CI entry for full, widgets and integration modes. Registrations for isolated GTK and keyring tests live in `scripts/isolated-tests.json`; zero selected tests is a failure. Each run saves its HEAD, worktree status, tracked diff digest, untracked input paths and digest, tool versions and logs under `target/quality/`. The runner hashes non-ignored untracked file paths and contents; Git-ignored build outputs are excluded. A clean tree skips the untracked scan. Reports still do not archive untracked file contents, so commit tested changes before handing them off for exact-source acceptance. Release mode does not certify package installation, Wayland, upgrade/rollback or retry-free candidate soak. See the [packaging guide](../apps/linux/packaging/README.md) and [manual checklist](archive/gtk/manual-verification-0.2-features.md).
 
 The script harness checks selected documented Rust declarations against source and generates the gettext template in memory and fails if extraction breaks. The template (`bookie.pot`) and `POTFILES.in` are build outputs, ignored by git; run `python3 scripts/update-translations.py` to write them. The catalog check needs GNU `xgettext` and does not load GTK GIR bindings or a desktop session.
 
@@ -36,7 +34,7 @@ Test-layer reports are written under the ignored `target/quality/` directory. Th
 
 ## What a container run proves
 
-Database fixtures, GTK scenarios and distro-floor jobs run in containers or virtual displays. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](manual-verification-0.2-features.md).
+Database fixtures, GTK scenarios and distro-floor jobs run in containers or virtual displays. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
 
 ## Remote lab and connection-fault checks
 
@@ -274,7 +272,7 @@ It runs `pg_dump` and `pg_restore` from the `postgres:18-alpine` image through w
 
 ## Manual verification
 
-The [manual checklist](manual-verification-0.2-features.md) records installed GTK workflows and layouts that need visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
+The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed GTK workflows and layouts that need visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
 
 The [GPUI app](../apps/gpui/README.md) has its own tests. Run them when changing it; headless tests do not replace installed accessibility, packaging or database acceptance. On GitHub, the `gpui` layer runs in the Linux gate; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes. The GTK frontend is historical and receives security, data-integrity and release-blocking fixes. GPUI becomes the supported primary release only after the gate in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) passes.
 
@@ -295,17 +293,73 @@ Lower a baseline in the same change when an oversized file shrinks.
 
 When inline unit tests push a production module over the limit, move them to a sibling `tests.rs` and declare it with `#[cfg(test)] mod tests;`. Import the parent with `use super::*;` so private behavior stays directly testable without carrying the test bodies in the production file.
 
+## Test design rules
+
+Rules that earlier audits paid for. Each one names the failure it prevents. The test layers and gates are in the [validation playbook](validation-playbook.md) and this page.
+
+### Ownership and execution
+
+- **An ignored or isolated test has an owner.** Registering it in the inventory is not enough: a job must run it. When adding or auditing an `#[ignore]` test, name the script and CI job that executes it, and keep a workflow regression that fails if the runner is disconnected.
+- **A green workflow proves only its own scope.** A packaging run that builds both profiles and runs no regression suite says nothing about behaviour. Say which suite ran when quoting a result.
+
+### Runners and evidence parsers
+
+- **A runner test must reject wrong input.** Cover a wrong test name, repeated output, an ignored count, a nonzero exit and a registration that never ran.
+- **Parse stdout and stderr separately.** Retain both; parse only the test's stdout. Driver and graphics diagnostics can interleave with unfinished lines and break a strict parser.
+- **Never mark an unavailable path as passed.** If raw evidence is missing, retrieve the exact-SHA artifact or rerun the gate. A hash cannot recover missing output, and a passing diagnostic probe is not a passing regression.
+
+### Oracles and assertions
+
+- **A parser is not its own oracle.** Testing a lexer or decoder only against itself hides shared mistakes. Take expected values from the engine or another independent source ([ADR 0007](decisions/0007-type-and-value-preservation.md)).
+- **Assert concrete boundaries and both branches.** Mutation checks exposed symbolic constants in assertions and tests that exercised only one branch. Use the literal boundary value, and test the refusal as well as the accepted case.
+- **Unviable mutants are not catches.** A mutant that does not compile is neither a coverage success nor an equivalent mutant; report it separately, and report a missing mutation report as unavailable, not as zeros.
+- **A negative test proves a trusted control first.** For TLS and similar failures, show the same setup succeeds, then assert the specific error. `is_err()` lets an unrelated failure pass.
+- **Test the race, not only the error.** For cancellation and similar features, cover caller drop, a deadline during dispatch, a delayed stop after completion, a transport failure, pool reuse and shutdown, and assert the server's behaviour as well as the returned error ([ADR 0005](decisions/0005-server-side-cancellation.md)).
+
+### Escaping and decoding
+
+- **Every dialect's literal rendering needs a hostile-value test.** A rendered INSERT that escaped only quotes let a value ending in a backslash close the literal early on MySQL and ClickHouse, and MySQL evaluated the rest as SQL. Test backslashes, quotes and each dialect's escape modes against a real server.
+- **Fix a loss at its source, not by accepting the symptom.** Every SQLite column with no declared type once decoded as NULL, so expressions such as `count(*)` showed an empty cell (same record). Do not make a test pass by treating the empty result as expected.
+
+### Changing a test or guard
+
+- **Do not delete a test that pins a wrong expectation.** Amend it, and say in the commit why the expectation changed. Write the failing regression first. Crate-boundary checks must keep permitted dev edges (driver to policy) distinct from forbidden GUI edges.
+- **Weakening a contract guardrail needs the contract owner's agreement** ([AGENTS.md](../AGENTS.md)).
+
+## CI checks
+
+This page summarizes the contributor-facing CI contract. Test tiers and local commands are listed in the [validation playbook](validation-playbook.md#ci-tiers).
+
+Required pull-request checks apply to the exact proposed commit. Passing a fast check does not certify test tiers it did not run. A skipped, pending or failed required check is not a pass. Maintainers confirm acceptance and handle merging.
+
+CI results apply only to the source revision they tested. Keep fixtures and test inputs isolated, and include any needed test or workflow changes in the pull request.
+
+### Nightly workflow
+
+`.forgejo/workflows/nightly.yml` runs every night at 23:00 UTC (`schedule`) and can also be started with `workflow_dispatch`.
+
+A first `plan` job runs `scripts/ci-nightly-plan.py` and every other job reads its result. The planner looks up the last green nightly through the Forgejo API using `FORGEJO_API` and `FORGEJO_TOKEN`; if the API URL is missing or the lookup fails, the nightly runs everything planned for the weekday. It skips the run when nothing changed since then or only Markdown, `docs/` or `changelog.d/` changed. Unit-tier coverage runs every night, Docker driver coverage and mutation shards rotate by weekday, and Sunday runs everything. Mutation for a crate with a baseline in `baselines/mutants/` is limited to its changed files.
+
+- Edit the rotation in the tables at the top of `scripts/ci-nightly-plan.py`; `scripts/tests/test_ci_nightly_plan.py` fails when a driver or mutation shard is missing or repeated.
+- Every matrix runs at most `MAX_PARALLEL` jobs (3) at a time. The workflow repeats the number as a literal, and `scripts/tests/test_ci_workflow.py` fails if the two differ. Jobs run in stages (coverage, Docker, mutation, then the Sunday extras), so the nightly holds at most three runners.
+- Time budget, as the sum of each stage's job timeouts, which the planner checks: weeknights 7 hours, Sunday 16 hours. A new nightly cancels the one still running for the same ref.
+- Runner use: the nightly may hold at most 7 of the 15 runners (50%) at once. Its jobs use `runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}`, so they run on any `any-host` runner until the variable is set. The widest stage is 5 jobs, and a contract test fails if the stages sum to more than 7.
+- To confine the nightly to a reserved set: label 7 runners `nightly` in the Forgejo runner settings, then set the repository variable `NIGHTLY_LABEL` to `nightly`. Set the variable only after the runners carry the label, because a job that asks for a label no runner has waits and is cancelled.
+- Dispatch with `full` to run everything, or with `plan_only` to print the plan in the `plan` job log and start nothing else.
+
 ## Other test documents
 
-- [GTK tests](testing-gtk.md)
-- [CI tests and gates](testing-ci.md)
+- [Validation playbook](validation-playbook.md) (executable layer catalog and required checks)
+- [Historical GTK tests](archive/gtk/testing-gtk.md)
+- [Historical GTK manual verification](archive/gtk/manual-verification-0.2-features.md)
+- [Data-integrity suite](data-integrity.md)
 
-### Recording classification expectations
+## Recording classification expectations
 
 Run `BOOKIE_RECORD=1 cargo test -p bookie-policy --test classification_corpus` to record intentional classification changes. Review the diff before committing. Recording is refused when `CI` is set; more than 20 changed lines additionally require `BOOKIE_RECORD_FORCE=1`.
 
 
-### GTK grid abort diagnosis
+## GTK grid abort diagnosis
 
 On a disposable Debian testing desktop with GDB installed, point `BOOKIE_GTK_BINARY`
 at the installed candidate. Run the affected scenarios with retries disabled:

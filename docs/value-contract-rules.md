@@ -9,7 +9,7 @@ These rules apply [ADR 0007](decisions/0007-type-and-value-preservation.md) by v
 - **Never substitute a different literal.** An SQL export that writes `/* ... omitted */ NULL` for a value it cannot represent produces executable SQL with a different value. Refuse instead.
 - **Absent is not null.** A missing source field stays distinguishable from an explicit NULL, and a distinguishable cell cannot be rebound as an explicit null.
 - **Empty text follows the SQL mode.** Any path that restores a value (CSV import, keyed grid edit, SQL-file export) must write empty text as empty, not NULL, in every supported mode. MariaDB's `EMPTY_STRING_IS_NULL` mode needs `SPACE(0)` for empty ENUM, SET and character columns.
-- **Display is never the source of truth.** A truncated or labelled display value is not read back for editing ([state management](state-management.md#anti-patterns-to-flag-in-review)).
+- **Display is never the source of truth.** A truncated or labelled display value is not read back for editing ([state management](archive/gtk/state-management.md#anti-patterns-to-flag-in-review)).
 
 ## Temporal
 
@@ -47,4 +47,4 @@ These rules apply [ADR 0007](decisions/0007-type-and-value-preservation.md) by v
 
 ## When you add a rule
 
-Write the failing test first, take the expected value from the engine ([test design rules](test-design-rules.md)), and add only a current rule that is not already stated in ADR 0007.
+Write the failing test first, take the expected value from the engine ([test design rules](testing.md#test-design-rules)), and add only a current rule that is not already stated in ADR 0007.

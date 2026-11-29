@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-11-01)
 - **Date**: 2026-11-01
-- **Supersedes**: [0009](0009-persistence-and-identity-compatibility.md) for identifiers
+- **Supersedes**: [0009](archive/0009-persistence-and-identity-compatibility.md) for identifiers
 
 ## Context
 

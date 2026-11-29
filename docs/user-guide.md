@@ -1,6 +1,23 @@
 # BookiE user guide
 
-BookiE is a native database client. This guide describes everyday use of the historical GTK Linux app, which remains the supported release until GPUI passes its release gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). GPUI is the primary frontend for new work and ships as an unsupported preview; its limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview). BookiE opens PostgreSQL, MySQL and MariaDB, SQLite, SQL Server, ClickHouse, MongoDB, Redis and (when built with it) DuckDB. Developer documentation starts at [docs/README.md](README.md).
+BookiE is a native database client. This guide covers everyday use of the historical GTK Linux app, which remains the supported release until GPUI passes its release gate ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)), and lists the engines and capabilities that release ships. GPUI is the primary frontend for new work and ships as an unsupported preview; its limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview) and the [GPUI README](../apps/gpui/README.md). Published artifact versions and package requirements are in [platforms](platforms.md). Limits are in [known limitations](known-limitations.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
+
+## Databases
+
+| Engine | Maturity | Notes |
+|---|---|---|
+| PostgreSQL | Stable | Broadest test coverage, including server-confirmed cancellation and verified TLS through SSH. |
+| MySQL and MariaDB | Stable | Unix socket connections are supported. |
+| SQLite | Stable | File based. Additional database files can be attached under custom schema aliases. |
+| SQL Server | Stable | Kerberos sign-in is available. Stop sends a TDS Attention and keeps the connection for queries and statements. |
+| ClickHouse | Stable | Mutations are awaited, so saved edits show up in the grid. |
+| MongoDB | Experimental | Collections, find and aggregate. An optional authentication database can be set. |
+| Redis | Experimental | One host and port. Sentinel and Cluster are not supported. |
+| DuckDB | Experimental | Built in. |
+| Cassandra / ScyllaDB | Experimental | Read-only browsing and SELECT queries over plain TCP, on the one node you connect to. TLS, writes, row offsets beyond 100,000 and server-side cancel are not available. |
+| Oracle Database | Experimental | Read-only browsing and SELECT queries over plain TCP. TLS, writes and server-side cancel are not available. |
+
+Drivers are linked at build time. There is no plugin system ([ADR 0001](decisions/0001-no-plugin-system.md)).
 
 ## Connect
 
@@ -253,6 +270,15 @@ Press Ctrl+? for the full list. The most used:
 Each SQL editor keeps its own bottom panel. **Results** or **Ctrl+J** hides or shows it from the SQL editor or result grid. Hiding preserves the loaded rows, selection and current result set; it does not run SQL. **Ctrl+Alt+G** focuses the visible result grid for the selected query or browse tab and reopens a hidden Results panel; **Ctrl+Alt+E** returns focus to the SQL editor. Neither chord runs a query. **Results** and **Errors** form a switcher with the active view marked: choosing **Results** while Errors is shown returns to the existing result selector, and choosing it again hides the panel. **Errors** shows a count when statements fail, listing errors with a **Go to error** action that jumps directly to the failing statement in the SQL buffer. Below statement results, a dedicated **Messages** section renders server-emitted notices, warnings, and `PRINT` output with severity markers and copy actions.
 
 Drag the divider to resize the panel. **Maximize results** hides the SQL area; **Restore editor** returns to the previous divider position and SQL focus. Hiding a maximized panel also restores the editor. Panel size is retained within the open editor, not across an application restart. Closing the query releases its panel with the rest of that editor.
+
+## What BookiE does not include
+
+- No account, hosted service or paid tier.
+- No browser interface and no runtime driver plugins.
+- No database snapshots. [ADR 0015](decisions/0015-database-snapshots.md) records the accepted design; snapshots are not available in the current application.
+- Supported packages are Linux GTK builds ([platforms](platforms.md)). The GPUI frontend ships only as an unsupported Linux preview until it passes the release gate in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md).
+
+Keyboard shortcuts are listed above. Limits are in [known limitations](known-limitations.md).
 
 ## Third-party license notices
 

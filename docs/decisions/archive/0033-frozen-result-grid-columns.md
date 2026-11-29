@@ -1,6 +1,6 @@
 # 0033: Frozen leading columns in the result grid
 
-- **Status**: Accepted (2026-11-18)
+- **Status**: Accepted (2026-11-18); archived under `docs/decisions/archive/`
 - **Date**: 2026-11-04
 
 ## Context

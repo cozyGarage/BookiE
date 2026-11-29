@@ -1,6 +1,6 @@
 # 0036: Experimental frontends may read a disposable SQLite fixture
 
-- **Status**: Superseded by 0052
+- **Status**: Superseded by 0052; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-04
 
 ## Context

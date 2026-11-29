@@ -1,6 +1,6 @@
 # 0028: Isolate frontend experiments from the shipped application
 
-- **Status**: Superseded by 0052
+- **Status**: Superseded by 0052; archived under `docs/decisions/archive/`
 - **Date**: 2026-11-03
 
 ## Context

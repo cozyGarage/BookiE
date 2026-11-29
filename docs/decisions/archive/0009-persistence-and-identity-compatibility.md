@@ -1,6 +1,6 @@
 # 0009: Preserve durable identity and recoverable state during evolution
 
-- **Status**: Superseded by 0027 for identifiers
+- **Status**: Superseded by 0027 for identifiers; archived under `docs/decisions/archive/`
 - **Date**: 2026-10-03
 
 ## Context
@@ -15,7 +15,7 @@ Version persisted formats and validate supported versions. Before upgrading pref
 
 GSettings preferences/geometry retain their JSON fallback and rollback mirrors. Whole-document `StateFile` and locked per-connection `WorkspaceStore` merges remain different writer contracts. Coalescing must preserve ordering and settle flush waiters; a whole-map replacement must not lose another window's entries. Shutdown must flush persistence and settle governed operations.
 
-Operational restoration steps belong in [storage](../storage.md) and [state management](../state-management.md).
+Operational restoration steps belong in [storage](../../storage.md) and [state management](../../archive/gtk/state-management.md).
 
 ## Rationale
 

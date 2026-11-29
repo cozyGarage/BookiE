@@ -31,7 +31,7 @@ Explicit owners prevent a saved UUID from authorizing a stale handle or write. R
 
 ## Consequences
 
-Cross-owner changes require coordinated core/policy/transport/daemon/UI work. Tests need stale generations, no dispatch/replay, cleanup and database/audit postconditions. Safe refusal remains until the owning task proves recovery. Installed desktop scenarios remain documented in the [manual checklist](../manual-verification-0.2-features.md).
+Cross-owner changes require coordinated core/policy/transport/daemon/UI work. Tests need stale generations, no dispatch/replay, cleanup and database/audit postconditions. Safe refusal remains until the owning task proves recovery. Installed desktop scenarios remain documented in the [manual checklist](../archive/gtk/manual-verification-0.2-features.md).
 
 ## Alternatives considered
 

@@ -59,7 +59,7 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 | Development profile | Any binary built with `BOOKIE_PROFILE=development` | Uses `bookie-devel` XDG paths and a separate keyring schema. GPUI's settings and window files under `$XDG_CONFIG_HOME/bookie-gpui/` ignore the profile |
 | Validation | Scripts under `scripts/` | Local checks and required CI checks ([playbook](docs/validation-playbook.md#ci-tiers)) |
 
-The native library floor in [ADR 0021](docs/decisions/0021-toolkit-floor.md) (GTK 4.24, libadwaita 1.10, GtkSourceView 5.22) applies to the GTK app only; see [platforms](docs/platforms.md). GPUI needs Vulkan graphics on Linux and Metal on macOS.
+The native library floor in [ADR 0021](docs/decisions/archive/0021-toolkit-floor.md) (GTK 4.24, libadwaita 1.10, GtkSourceView 5.22) applies to the GTK app only; see [platforms](docs/platforms.md). GPUI needs Vulkan graphics on Linux and Metal on macOS.
 
 ## System context
 
@@ -426,7 +426,7 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 | PostgreSQL | SQLx | Cancel sends a protocol CancelRequest through `PgCancelToken`; release fixture |
 | MySQL / MariaDB | SQLx | Cancel runs `KILL QUERY` from a separate cancellation pool; driver + TLS fixtures |
 | SQLite | SQLx | Local and GTK tests |
-| SQL Server | Tiberius | Driver + TLS fixtures; BookiE does not yet use the driver's `cancel_query` API; Kerberos optional |
+| SQL Server | Tiberius | Driver + TLS fixtures; cancel sends a TDS Attention through `cancel_query` and keeps the connection usable; Kerberos optional |
 | ClickHouse | `clickhouse` | Driver + TLS fixtures |
 | Redis | `redis` | Experimental; one host and port. Sentinel and Cluster are unsupported. |
 | MongoDB | `mongodb` | Experimental |
@@ -434,7 +434,7 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 | Cassandra / ScyllaDB | `scylla` | Experimental, read-only; plain TCP only |
 | Oracle Database | `oracledb` | Experimental, read-only; plain TCP only |
 
-`rust_decimal` is the shared decimal carrier; exact support is recorded per type/consumer under [ADR 0007](docs/decisions/0007-type-and-value-preservation.md). Session trust: [ADR 0008](docs/decisions/0008-connection-and-session-ownership.md). Durable identity: [ADR 0009](docs/decisions/0009-persistence-and-identity-compatibility.md). Registration: [adding drivers](docs/adding-drivers.md).
+`rust_decimal` is the shared decimal carrier; exact support is recorded per type/consumer under [ADR 0007](docs/decisions/0007-type-and-value-preservation.md). Session trust: [ADR 0008](docs/decisions/0008-connection-and-session-ownership.md). Durable identity: [ADR 0009](docs/decisions/archive/0009-persistence-and-identity-compatibility.md). Registration: [adding drivers](docs/adding-drivers.md).
 
 ## UI and async ownership
 
@@ -523,7 +523,7 @@ GPUI shares saved connections, history, the audit journal and keyring entries wi
 - `$XDG_CONFIG_HOME/bookie-gpui/settings.json` (fonts and theme) and `window.json` (window geometry). These paths ignore `BOOKIE_PROFILE`.
 - `gpui-keymap.json` and `diagram-layouts/<id>.json` under the BookiE config directory (`bookie` or `bookie-devel`).
 
-Details: [storage.md](docs/storage.md), [ADR 0009](docs/decisions/0009-persistence-and-identity-compatibility.md).
+Details: [storage.md](docs/storage.md), [ADR 0009](docs/decisions/archive/0009-persistence-and-identity-compatibility.md).
 
 ## Build and validation
 
@@ -552,10 +552,10 @@ The workspace graph shows allowed dependency direction. The trait table identifi
 | SSH host-key trust | [specs/ssh-transport](specs/ssh-transport/spec.md) |
 | Type and value preservation | [ADR 0007](docs/decisions/0007-type-and-value-preservation.md) |
 | Connection and session ownership | [ADR 0008](docs/decisions/0008-connection-and-session-ownership.md) |
-| Persistence and identity | [ADR 0009](docs/decisions/0009-persistence-and-identity-compatibility.md), [storage.md](docs/storage.md) |
+| Persistence and identity | [ADR 0009](docs/decisions/archive/0009-persistence-and-identity-compatibility.md), [storage.md](docs/storage.md) |
 | Paged query results | [ADR 0011](docs/decisions/0011-paged-query-results.md) |
 | Adding a driver | [adding-drivers.md](docs/adding-drivers.md) |
 | Connections and TLS | [connections.md](docs/connections.md) |
-| State management | [state-management.md](docs/state-management.md) |
+| State management | [state-management.md](docs/archive/gtk/state-management.md) |
 | Error handling | [error-handling.md](docs/error-handling.md) |
 | Code conventions | [code-conventions.md](docs/code-conventions.md) |

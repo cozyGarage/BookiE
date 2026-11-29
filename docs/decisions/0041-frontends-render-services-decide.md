@@ -5,7 +5,7 @@
 
 ## Context
 
-[ADR 0018](0018-headless-app-services-crate.md) moved GTK-free logic into `bookie-app-services`, and [ADR 0037](0037-results-crate-split.md) split the pure result logic into `bookie-results`. The GPUI experiment ([ADR 0028](0028-isolated-frontend-experiments.md), [ADR 0039](0039-gpui-source-for-experiments.md)) still keeps its own paging, find, filter, edit-tracking and column-width logic in `experiments/gpui-grid-prototype/src/model.rs`, next to versions in app-services that the GTK application uses. Two copies drift. The upstream client this project adopted code from separates its UI-free `core` crates from its one GTK crate on purpose: replacing the GUI framework rewrites only that crate (upstream ADR notes, read 2026-11-09).
+[ADR 0018](0018-headless-app-services-crate.md) moved GTK-free logic into `bookie-app-services`, and [ADR 0037](0037-results-crate-split.md) split the pure result logic into `bookie-results`. The GPUI experiment ([ADR 0028](archive/0028-isolated-frontend-experiments.md), [ADR 0039](0039-gpui-source-for-experiments.md)) still keeps its own paging, find, filter, edit-tracking and column-width logic in `experiments/gpui-grid-prototype/src/model.rs`, next to versions in app-services that the GTK application uses. Two copies drift. The upstream client this project adopted code from separates its UI-free `core` crates from its one GTK crate on purpose: replacing the GUI framework rewrites only that crate (upstream ADR notes, read 2026-11-09).
 
 ## Decision
 

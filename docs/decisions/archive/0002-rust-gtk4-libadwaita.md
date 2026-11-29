@@ -1,6 +1,6 @@
 # 0002: Rust, GTK4, and libadwaita
 
-- **Status**: Accepted; native-library floors superseded by [0021](0021-toolkit-floor.md); frontend direction superseded by [0058](0058-gpui-primary-gtk-historical.md)
+- **Status**: Accepted; native-library floors superseded by [0021](0021-toolkit-floor.md); frontend direction superseded by [0058](../0058-gpui-primary-gtk-historical.md); archived under `docs/decisions/archive/`
 - **Date**: 2026-04-26
 - **Updated**: 2026-11-29
 
@@ -19,7 +19,7 @@ Changing the GUI stack after product development starts would require a large re
 
 ## Decision
 
-BookiE uses Rust and the gtk-rs stack for its historical supported Linux application. Rust bindings come from the gtk-rs project, and Rust 1.98 is the language floor. The native-library floor is one line, set by [ADR 0021](0021-toolkit-floor.md): GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 ([platforms](../platforms.md), [packaging](../../apps/linux/packaging/README.md)). GPUI is the primary frontend for new work ([ADR 0058](0058-gpui-primary-gtk-historical.md)).
+BookiE uses Rust and the gtk-rs stack for its historical supported Linux application. Rust bindings come from the gtk-rs project, and Rust 1.98 is the language floor. The native-library floor is one line, set by [ADR 0021](0021-toolkit-floor.md): GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 ([platforms](../../platforms.md), [packaging](../../../apps/linux/packaging/README.md)). GPUI is the primary frontend for new work ([ADR 0058](../0058-gpui-primary-gtk-historical.md)).
 
 ## Rationale
 
@@ -33,7 +33,7 @@ Rust provides the async and database libraries used by the static driver crates.
 
 Accepted:
 
-- Shipped packages currently focus on Linux first. GPUI is the primary frontend for new work and ships as an unsupported preview until it passes the release gate ([ADR 0058](0058-gpui-primary-gtk-historical.md)).
+- Shipped packages currently focus on Linux first. GPUI is the primary frontend for new work and ships as an unsupported preview until it passes the release gate ([ADR 0058](../0058-gpui-primary-gtk-historical.md)).
 - GNOME behavior is the primary desktop reference.
 - KDE Plasma is supported through GTK and standard desktop services.
 - Wayland is the primary display path. X11 remains supported by GTK.

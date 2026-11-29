@@ -7,7 +7,7 @@
 
 Application state and database-facing logic sit beside GTK widgets. The UI needs a headless boundary so state transitions and service behavior can be tested without a display, while widgets remain owned by the GTK application.
 
-[ADR 0016](0016-governed-consumer-seam.md) defines a shared service facade for GUI and agent consumers. [ADR 0003](0003-relm4-architecture.md) keeps reusable state logic outside widget construction. This decision defines that boundary.
+[ADR 0016](0016-governed-consumer-seam.md) defines a shared service facade for GUI and agent consumers. [ADR 0003](archive/0003-relm4-architecture.md) keeps reusable state logic outside widget construction. This decision defines that boundary.
 
 ## Decision
 
