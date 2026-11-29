@@ -253,6 +253,22 @@ fn a_sql_preview_scrolls_within_its_height() {
     );
 }
 
+#[test]
+fn dropdown_carets_follow_text_or_stand_alone() {
+    assert!(
+        !MenuTrigger::new("More", Bar::Small)
+            .icon("ellipsis")
+            .shows_dropdown_caret()
+    );
+    assert!(
+        MenuTrigger::new("File", Bar::Small)
+            .icon("folder")
+            .label("File")
+            .shows_dropdown_caret()
+    );
+    assert!(MenuTrigger::new("Run options", Bar::Small).shows_dropdown_caret());
+}
+
 struct BarMenuProbe;
 
 impl Render for BarMenuProbe {

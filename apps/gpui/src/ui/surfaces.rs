@@ -207,6 +207,10 @@ impl<'a> MenuTrigger<'a> {
         self
     }
 
+    fn shows_dropdown_caret(&self) -> bool {
+        self.label.is_some() || self.leading.is_none()
+    }
+
     pub(crate) fn accessible_name(mut self, name: impl Into<SharedString>) -> Self {
         self.accessible_name = Some(name.into());
         self
@@ -217,6 +221,7 @@ pub(crate) fn menu_button(id: impl Into<ElementId>, trigger: MenuTrigger<'_>, th
     let id = id.into();
     let selector = id.to_string();
     let marker = icon_selector(&selector, &trigger.tooltip);
+    let show_caret = trigger.shows_dropdown_caret();
     let name = trigger.accessible_name.unwrap_or_else(|| trigger.tooltip.clone());
     let leading = trigger.leading.map(|leading| match leading {
         Leading::Icon(name) => icon(name, theme.muted_foreground).into_any_element(),
@@ -244,7 +249,7 @@ pub(crate) fn menu_button(id: impl Into<ElementId>, trigger: MenuTrigger<'_>, th
         .small()
         .accessibility_label(name)
         .tooltip(trigger.tooltip)
-        .dropdown_caret(true);
+        .dropdown_caret(show_caret);
     let button = if trigger.bar == Bar::Compact {
         button.compact()
     } else {
