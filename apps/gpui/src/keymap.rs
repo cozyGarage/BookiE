@@ -110,7 +110,7 @@ impl Command {
             Command::NewQuery => "New query",
             Command::RunQuery => "Run all",
             Command::RunAtCursor => "Run statement",
-            Command::ToggleResults => "Show or hide Results panel",
+            Command::ToggleResults => "Show or hide results panel",
             Command::ToggleDetail => "Show or hide detail panel",
             Command::CloseTab => "Close the current tab",
             Command::ReopenTab => "Reopen the last closed tab",

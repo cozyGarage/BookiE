@@ -2,6 +2,19 @@ use gpui::TestAppContext;
 
 use crate::ui_tests::test_kit::{NARROW, WIDE};
 
+fn assert_results_panel_state(
+    view: &gpui::Entity<crate::GridView>,
+    cx: &mut gpui::VisualTestContext,
+    expected_open: bool,
+    selected_run: usize,
+) {
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.open, expected_open);
+        assert_eq!(view.run_tabs.active, selected_run);
+        assert_eq!(view.run_tabs.slots.len(), 2, "toggling does not rerun SQL");
+    });
+}
+
 #[gpui::test]
 fn hiding_results_cancels_explain_and_drops_its_late_result(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
@@ -41,14 +54,10 @@ fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppC
         })
     });
 
-    let selected = view.read_with(cx, |view, _| view.run_tabs.slots[view.run_tabs.active].run.number);
+    let selected = view.read_with(cx, |view, _| view.run_tabs.active);
     cx.simulate_keystrokes("ctrl-j");
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(!view.panel.open, "Ctrl+J hides the Results panel");
-        assert_eq!(view.run_tabs.slots[view.run_tabs.active].run.number, selected);
-        assert_eq!(view.run_tabs.slots.len(), 2, "hiding does not discard result sets");
-    });
+    assert_results_panel_state(&view, cx, false, selected);
 
     cx.update(|window, cx| {
         let focus = view.read(cx).focus.clone();
@@ -56,11 +65,7 @@ fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppC
     });
     cx.simulate_keystrokes("ctrl-j");
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.panel.open, "Ctrl+J reopens the Results panel");
-        assert_eq!(view.run_tabs.slots[view.run_tabs.active].run.number, selected);
-        assert_eq!(view.run_tabs.slots.len(), 2, "reopening does not rerun the query");
-    });
+    assert_results_panel_state(&view, cx, true, selected);
 }
 
 #[gpui::test]
