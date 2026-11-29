@@ -168,7 +168,7 @@ crates/storage/src/audit_journal.rs 9
 crates/storage/src/audit_journal_tests.rs 6
 crates/storage/src/connection_bundle.rs 43
 crates/storage/src/connection_bundle_crypto.rs 17
-crates/storage/src/connection_color.rs 12
+crates/storage/src/connection_color.rs 7
 crates/storage/src/connection_organization.rs 29
 crates/storage/src/connection_url.rs 12
 crates/storage/src/connections.rs 33

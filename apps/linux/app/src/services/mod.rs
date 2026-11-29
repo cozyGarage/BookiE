@@ -9,6 +9,7 @@ pub mod approval_grants;
 pub mod approval_router;
 pub mod audit_view;
 pub mod change_tracker;
+pub mod connection_color;
 pub mod csv_import_mappings;
 pub(crate) mod driver_diagnostics;
 pub mod edit_error_text;
