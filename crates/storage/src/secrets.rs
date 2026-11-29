@@ -9,6 +9,10 @@ use crate::error::StorageError;
 #[cfg_attr(not(target_os = "macos"), path = "secret_service.rs")]
 mod secret_service;
 
+#[path = "credential_store.rs"]
+mod credential_store;
+use credential_store::{CredentialStore, PlatformCredentialStore};
+
 const KIND_DB_PASSWORD: &str = "db_password";
 const KIND_SSH_PASSWORD: &str = "ssh_password";
 const KIND_SSH_PASSPHRASE: &str = "ssh_passphrase";
@@ -175,7 +179,7 @@ pub(crate) async fn load_or_create_audit_sql_hash_key() -> Result<AuditSqlHashKe
     if let Some(key) = crate::test_state::with_memory(load_or_create_audit_sql_hash_key_in_memory) {
         return key;
     }
-    secret_service::load_or_create_audit_sql_hash_key().await
+    PlatformCredentialStore.load_or_create_audit_sql_hash_key().await
 }
 
 fn load_or_create_audit_sql_hash_key_in_memory(
@@ -244,7 +248,7 @@ async fn store_secret_with_attrs(
     if crate::test_state::with_memory(|memory| memory.store(attrs, value)).is_some() {
         return Ok(());
     }
-    secret_service::store(attrs, value, label).await
+    PlatformCredentialStore.store(attrs, value, label).await
 }
 
 async fn load_secret(id: Uuid, kind: &str) -> Result<Option<SecretString>, StorageError> {
@@ -255,7 +259,7 @@ async fn load_secret_with_attrs(attrs: &HashMap<&'static str, String>) -> Result
     if let Some(value) = crate::test_state::with_memory(|memory| memory.load(attrs)) {
         return Ok(value);
     }
-    secret_service::load(attrs).await
+    PlatformCredentialStore.load(attrs).await
 }
 
 async fn delete_secret(id: Uuid, kind: &str) -> Result<(), StorageError> {
@@ -266,7 +270,7 @@ async fn delete_secret_with_attrs(attrs: &HashMap<&'static str, String>) -> Resu
     if crate::test_state::with_memory(|memory| memory.delete(attrs)).is_some() {
         return Ok(());
     }
-    secret_service::delete(attrs).await
+    PlatformCredentialStore.delete(attrs).await
 }
 
 fn attrs_for(id: Uuid, kind: &str) -> HashMap<&'static str, String> {
