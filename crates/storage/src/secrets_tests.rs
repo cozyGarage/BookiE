@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn keyring_failures_are_told_apart() {
     use oo7::dbus::{Error as DBus, ServiceError};
@@ -15,6 +16,7 @@ fn keyring_failures_are_told_apart() {
     ));
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_missing_secret_service_is_recognised_from_the_dbus_error_text() {
     assert!(names_missing_service(
@@ -24,6 +26,7 @@ fn a_missing_secret_service_is_recognised_from_the_dbus_error_text() {
     assert!(!names_missing_service("org.freedesktop.Secret.Error.IsLocked"));
 }
 
+#[cfg(not(target_os = "macos"))]
 use super::secret_service::{keyring_failure, legacy_attrs, map_err, names_missing_service, open};
 use super::*;
 
@@ -128,6 +131,7 @@ async fn malformed_audit_sql_hash_key_fallback_is_rejected_without_replacement()
     assert_eq!(std::fs::read(path).unwrap(), b"not-a-key");
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn map_err_keeps_the_underlying_message_for_an_unclassified_failure() {
     let oo7_err: oo7::Error = oo7::dbus::Error::Deleted.into();
@@ -167,6 +171,7 @@ fn attrs_for_includes_uuid_in_canonical_lowercase_hyphenated_form() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 #[ignore = "needs a fresh Secret Service with no default collection: dbus-run-session, then gnome-keyring-daemon --daemonize --components=secrets without --unlock"]
 async fn reading_a_missing_password_does_not_create_a_keyring() {
@@ -186,6 +191,7 @@ async fn reading_a_missing_password_does_not_create_a_keyring() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 #[ignore = "requires a running Secret Service; scripts/test-secret-service.sh provides one"]
 async fn round_trip_via_secret_service() {
@@ -202,6 +208,7 @@ async fn round_trip_via_secret_service() {
     assert!(after.is_none());
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 #[ignore = "requires a running Secret Service; scripts/test-secret-service.sh provides one"]
 async fn a_credential_saved_under_the_legacy_schema_is_found_copied_forward_and_deleted_with_it() {

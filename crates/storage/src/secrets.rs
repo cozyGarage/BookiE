@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use crate::error::StorageError;
 
-#[path = "secret_service.rs"]
+#[cfg_attr(target_os = "macos", path = "macos_keychain.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "secret_service.rs")]
 mod secret_service;
 
 const KIND_DB_PASSWORD: &str = "db_password";
