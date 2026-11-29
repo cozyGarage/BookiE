@@ -27,6 +27,14 @@ TRIM_SPEC.loader.exec_module(gtk_allocator_trim)
 
 
 class GtkProcessCaptureTests(unittest.TestCase):
+    def test_native_debugger_is_opt_in_and_captures_all_thread_stacks(self):
+        self.assertEqual(gtk_process.application_command("/fixture/bookie", {}), ["/fixture/bookie"])
+        debug = gtk_process.application_command("/fixture/bookie", {"BOOKIE_GTK_NATIVE_BACKTRACE": "1"})
+        self.assertEqual(debug[0], "gdb")
+        self.assertEqual(debug[-2:], ["--args", "/fixture/bookie"])
+        self.assertTrue(any("thread apply all bt" in arg for arg in debug))
+
+
     def harness(self, marker):
         source = Path(__file__).resolve().parents[2] / "apps/linux/app/tests/gtk_safety.py"
         tree = ast.parse(source.read_text())

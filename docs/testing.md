@@ -303,3 +303,23 @@ When inline unit tests push a production module over the limit, move them to a s
 ### Recording classification expectations
 
 Run `BOOKIE_RECORD=1 cargo test -p bookie-policy --test classification_corpus` to record intentional classification changes. Review the diff before committing. Recording is refused when `CI` is set; more than 20 changed lines additionally require `BOOKIE_RECORD_FORCE=1`.
+
+
+### GTK grid abort diagnosis
+
+On a disposable Debian testing desktop with GDB installed, point `BOOKIE_GTK_BINARY`
+at the installed candidate. Run the affected scenarios with retries disabled:
+
+```bash
+BOOKIE_GTK_NATIVE_BACKTRACE=1 BOOKIE_GTK_SCENARIO_RETRIES=0 BOOKIE_GTK_SCENARIO=active_cell_edit_escape_cancels_uncommitted_text,paste_past_the_loaded_rows_changes_nothing BOOKIE_GTK_BINARY=/usr/bin/bookie bash scripts/test-gtk-safety.sh
+```
+
+For the CI-built Debian fixture, use the same environment variables with
+`DISTRO_FLOOR_PACKAGE` set to the source-pinned package and run
+`bash scripts/test-distro-floor.sh debian:testing`. That disposable container
+installs GDB only in diagnostic mode.
+
+Repeat under the same package and record its source SHA and checksum. If the
+inferior stops on a signal, the captured application log includes native thread
+stacks. Attach the sanitized stack and failing scenario to issue #4271. A clean
+soak does not establish the cause of the intermittent failure.

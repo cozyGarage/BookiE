@@ -57,11 +57,18 @@ for base in "${images[@]}"; do
     sleep "$((attempt * 20 + RANDOM % 15))"
   done
   rm -f "$build_log"
-  docker run --rm "${package_interactive[@]}" ${CARGO_BUILD_JOBS:+-e CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS"} "${package_env[@]}" -e BOOKIE_GTK_SHARD="${BOOKIE_GTK_SHARD:-}" -e DISTRO_FLOOR_INSTALLED="${DISTRO_FLOOR_INSTALLED:-0}" ${BOOKIE_GTK_Y_OFFSET:+-e BOOKIE_GTK_Y_OFFSET="$BOOKIE_GTK_Y_OFFSET"} ${BOOKIE_GTK_WAIT_SECONDS:+-e BOOKIE_GTK_WAIT_SECONDS="$BOOKIE_GTK_WAIT_SECONDS"} ${BOOKIE_GTK_SCENARIO_RETRIES:+-e BOOKIE_GTK_SCENARIO_RETRIES="$BOOKIE_GTK_SCENARIO_RETRIES"} "${source_mounts[@]}" "${build_mounts[@]}" "${build_environment[@]}" "$tag" bash -ceu -o pipefail '
+  debug_environment=()
+  if [[ "${BOOKIE_GTK_NATIVE_BACKTRACE:-0}" == 1 ]]; then
+    debug_environment=(-e BOOKIE_GTK_NATIVE_BACKTRACE=1 -e BOOKIE_GTK_SCENARIO)
+  fi
+  docker run --rm "${debug_environment[@]}" "${package_interactive[@]}" ${CARGO_BUILD_JOBS:+-e CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS"} "${package_env[@]}" -e BOOKIE_GTK_SHARD="${BOOKIE_GTK_SHARD:-}" -e DISTRO_FLOOR_INSTALLED="${DISTRO_FLOOR_INSTALLED:-0}" ${BOOKIE_GTK_Y_OFFSET:+-e BOOKIE_GTK_Y_OFFSET="$BOOKIE_GTK_Y_OFFSET"} ${BOOKIE_GTK_WAIT_SECONDS:+-e BOOKIE_GTK_WAIT_SECONDS="$BOOKIE_GTK_WAIT_SECONDS"} ${BOOKIE_GTK_SCENARIO_RETRIES:+-e BOOKIE_GTK_SCENARIO_RETRIES="$BOOKIE_GTK_SCENARIO_RETRIES"} "${source_mounts[@]}" "${build_mounts[@]}" "${build_environment[@]}" "$tag" bash -ceu -o pipefail '
     if [ -n "${DISTRO_FLOOR_DEB_NAME:-}" ]; then
       tar -xf - -C /
       apt-get update
       apt install -y /tmp/bookie.deb
+      if [ "${BOOKIE_GTK_NATIVE_BACKTRACE:-0}" = 1 ]; then
+        apt install -y --no-install-recommends gdb
+      fi
       status=0
       BOOKIE_GTK_BINARY=/usr/bin/bookie bash /src/scripts/test-gtk-safety.sh 2>&1 | tee /tmp/gtk-safety.log || status=$?
       if [ "$status" -ne 0 ]; then
