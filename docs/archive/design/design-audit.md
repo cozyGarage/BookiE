@@ -1,6 +1,8 @@
 # GPUI design audit
 
-Date: 2026-11-18. Against [DESIGN.md](../../../DESIGN.md), [docs/ui-design.md](../../../docs/ui-design.md#review-checklist) and [ADR 0054](../../../docs/decisions/0054-one-visual-language.md), at `main` plus this change.
+Archived point-in-time audit. Not current design authority; see [archive index](README.md), [DESIGN.md](../../../DESIGN.md) and [UI design](../../ui-design.md).
+
+Date: 2026-11-18. Against [DESIGN.md](../../../DESIGN.md), [UI design](../../ui-design.md#review-checklist) and [ADR 0054](../../decisions/0054-one-visual-language.md), at `main` plus this change.
 
 ## Method
 

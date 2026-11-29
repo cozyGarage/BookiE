@@ -1,13 +1,28 @@
-# Design tokens
+# Design
 
-The values the GPUI app uses. Rules, process and review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md).
+BookiE's visual language for the GPUI app. Building rules, surface placement, shared parts and the review checklist: [docs/ui-design.md](docs/ui-design.md). Decision: [ADR 0054](docs/decisions/0054-one-visual-language.md).
 
-Token values follow the [dbx](https://github.com/t8y2/dbx) desktop styles (`apps/desktop/src/styles/tokens.css`, Apache-2.0). The control, toolbar and menu language follows TablePro (AGPL-3.0-or-later) and Apple's and GNOME's guidelines, restated in our own words.
+Near-monochrome neutrals, thin borders, compact density. Quiet chrome: icons before words, few labels, one primary action per surface. Token values live in `apps/gpui` themes (`src/theme.rs`); sizes are theme tiers, not scattered literals.
+
+## Look and language
+
+| Part | Rule |
+| --- | --- |
+| Toolbar | Icons with tooltips. A text label only for the one primary action (Run) or where an icon would be ambiguous. Secondary actions go in one overflow (⋮) menu. |
+| Buttons | One filled button per surface (the primary action). Everything else is flat. Destructive actions are red text and sit last in a menu. |
+| Mode switches | A segmented control (Data / Structure, Tree / Text), never two separate buttons. |
+| Dropdowns | A popover menu: icon, short label, shortcut on the right, a check for the current choice, separators between groups, at most seven items per group. |
+| Colour | Semantic tokens only: background, surface, border, text, muted text, info, success, warning, destructive. The filled button is neutral; the system accent is for focus and selection only. No other blue, no raw hex in widget code. |
+| Text | Sentence case, one to two words on a control, the explanation goes in the tooltip. An error says what happened and what to do next. |
+| Badges | Small, one per fact (the environment, read-only). |
+| Density | Two scales: 32 px form controls, 24 px compact toolbars, tabs and menus with 14 px icons. One scale per surface. Table rows compact by default. |
+| Zoom | Result views zoom (Ctrl+scroll, Ctrl+plus, Ctrl+minus, Ctrl+0). Chrome does not. |
+| Grid | Compact rows; numeric values and row numbers align to the right; NULL is muted italic. |
 
 ## Decisions
 
-- **The filled button is neutral**, near-black in light and light grey in dark, as in dbx. The system accent is for focus, text selection and the connection-environment dots only. Blue is not decoration.
-- **Two control scales, as dbx has:** form controls and dialog buttons are 32 px; toolbars, tab bars, tree rows and menus are compact at 24 px with 14 px icons. A surface uses one scale.
+- **The filled button is neutral**, near-black in light and light grey in dark. The system accent is for focus, text selection and the connection-environment dots only. Blue is not decoration.
+- **Two control scales:** form controls and dialog buttons are 32 px; toolbars, tab bars, tree rows and menus are compact at 24 px with 14 px icons. A surface uses one scale.
 - **Toolbar icons are muted foreground**, never tinted per feature.
 - **GPUI expresses sizes as theme tokens** (size tiers), not literal pixels; its radius and font defaults are overridden to 4 and 6.
 
@@ -63,3 +78,7 @@ Status tints are the colour mixed into the background at 12% (light) or 16% (dar
 | Disabled | 50% opacity, no hover |
 | Tooltip | inverted colours, 12 px, carries the name and the shortcut |
 | Elevation | none, except popover, menu and dialog (1 px ring, soft shadow) |
+
+## Provenance
+
+This page is the current design authority. Adopted token values, type-colour pairs and related notices are recorded only in [adopted-code attribution](docs/adopted-code-attribution.md). Historical starting-point decisions live in [ADR 0042](docs/decisions/0042-dbx-visual-reference-for-gpui.md) and [ADR 0054](docs/decisions/0054-one-visual-language.md). Peer product names are not standing guides for new UI work.

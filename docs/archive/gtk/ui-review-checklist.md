@@ -10,4 +10,4 @@ Archived from the live [UI design](../../ui-design.md) review list. These items 
 
 ## Historical notes
 
-GTK used libadwaita widgets restyled to the shared tokens in `apps/linux/data/resources/style.css`. Relm4 patterns for that shell live in [state-management.md](state-management.md). Shared visual language and GPUI surface rules stay in [docs/ui-design.md](../../ui-design.md) and [DESIGN.md](../../../DESIGN.md).
+GTK used libadwaita widgets restyled to the shared tokens in `apps/linux/data/resources/style.css`. Relm4 patterns for that shell live in [state-management.md](state-management.md). Current visual language is [DESIGN.md](../../../DESIGN.md); GPUI building rules and checklist are in [docs/ui-design.md](../../ui-design.md).
