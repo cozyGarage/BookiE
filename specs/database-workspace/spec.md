@@ -20,7 +20,7 @@ Describe the GPUI window: SQL editor, result tabs, sidebar catalog, grid, export
 - What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - Credential storage ([secret-storage](../secret-storage/spec.md)).
-- Latest-package Relm4 chrome in `apps/linux/` ([GTK archive](../../docs/archive/gtk/README.md)).
+- Latest-package chrome in `apps/linux/` ([GTK archive](../../docs/archive/gtk/README.md)).
 
 ## Editor
 

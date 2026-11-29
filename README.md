@@ -63,7 +63,7 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 ## Install
 
-Install the Arch package or the AppImage from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). From 0.2.5 onward each release ships only those two artifacts ([ADR 0031](docs/decisions/archive/0031-stop-publishing-the-debian-package.md), [ADR 0032](docs/decisions/archive/0032-stop-publishing-the-flatpak.md)); the [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still includes a Debian package and a Flatpak bundle. Library requirements, OpenSSL sonames and install acceptance are in [platforms](docs/platforms.md).
+Install the Arch package or the AppImage from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). Library requirements, OpenSSL sonames and install acceptance are in [platforms](docs/platforms.md). Stopped Debian/Flatpak publishing notes: [packaging archive](docs/archive/gtk/platforms-packaging.md#stopped-debian-and-flatpak-publishing).
 
 Prefer the Arch package on Arch or Omarchy when OpenSSL 4 is available. Use the AppImage to try BookiE without installing a package, or when the host OpenSSL does not match the Arch package.
 

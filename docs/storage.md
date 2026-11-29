@@ -4,7 +4,7 @@ BookiE uses XDG files for local state, SQLite for query history, a JSONL audit j
 
 ## Legacy `tablepro` state
 
-On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` under `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_STATE_HOME` to `bookie` and `bookie-devel`. The copy is staged then renamed, skips symlinks and does nothing when the new directory exists. The legacy directory is never modified, so a package rollback finds its data intact. A credential missing under the `com.bookie.linux.Password` keyring schema (or `com.bookie.linux.Devel.Password` in a development build) is copied from the matching `com.tablepro.linux.Password` / `com.tablepro.linux.Devel.Password` schema on first read. Connection bundles exported by earlier builds still import. GSettings values stored only under the old schema path are not copied; `preferences.json` carries the rest. Flatpak data under `~/.var/app/com.tablepro.linux` must be moved by hand. Decision: [ADR 0027](decisions/0027-complete-bookie-rename.md).
+On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` under `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_STATE_HOME` to `bookie` and `bookie-devel`. The copy is staged then renamed, skips symlinks and does nothing when the new directory exists. The legacy directory is never modified, so a package rollback finds its data intact. A credential missing under the `com.bookie.linux.Password` keyring schema (or `com.bookie.linux.Devel.Password` in a development build) is copied from the matching `com.tablepro.linux.Password` / `com.tablepro.linux.Devel.Password` schema on first read. Connection bundles exported by earlier builds still import. Prefs stored only under a legacy GSettings schema path are not copied; `preferences.json` carries the rest. Data under `~/.var/app/com.tablepro.linux` must be moved by hand. Decision: [ADR 0027](decisions/0027-complete-bookie-rename.md).
 
 ## Locations
 
@@ -12,7 +12,7 @@ On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` unde
 graph TD
     subgraph XDG_CONFIG ["$XDG_CONFIG_HOME/bookie/ (or bookie-devel)"]
         Conn["connections.json<br/>(No Credentials)"]
-        Prefs["preferences.json<br/>+ GSettings"]
+        Prefs["preferences.json<br/>(+ Latest-package GSettings)"]
         History["history.db<br/>(SQLite + FTS5)"]
         Favs["favorites.json"]
         Policy["policy.toml"]
@@ -37,8 +37,9 @@ graph TD
 | Data | Format | Default path |
 |---|---|---|
 | Saved connections | Versioned JSON | `$XDG_CONFIG_HOME/bookie/connections.json` |
-| Preferences | GSettings with JSON rollback mirror | `com.bookie.linux` and `$XDG_CONFIG_HOME/bookie/preferences.json` |
-| Window state | GSettings geometry with JSON rollback mirror | `com.bookie.linux` and `$XDG_CONFIG_HOME/bookie/window.json` |
+| Preferences (shared JSON; Latest package may also use GSettings) | JSON (+ GSettings mirror on Latest package) | `$XDG_CONFIG_HOME/bookie/preferences.json`; see [GSettings archive](archive/gtk/storage-gsettings.md) |
+| Window state (shared JSON; Latest package may also use GSettings) | JSON (+ GSettings mirror on Latest package) | `$XDG_CONFIG_HOME/bookie/window.json`; see [GSettings archive](archive/gtk/storage-gsettings.md) |
+| GPUI fonts, theme and window geometry | JSON | `$XDG_CONFIG_HOME/bookie-gpui/settings.json` and `window.json` (ignores `BOOKIE_PROFILE`) |
 | Open sessions (multi-window restore keys) | JSON | `$XDG_CONFIG_HOME/bookie/open-sessions.json` |
 | Workspace tabs | JSON | `$XDG_CONFIG_HOME/bookie/workspace_state.json` |
 | Column widths | JSON | `$XDG_CONFIG_HOME/bookie/column_widths.json` |
@@ -71,9 +72,7 @@ Connection records contain host, port, database, username, TLS mode, read-only s
 
 ## Preferences and UI state
 
-Shared application services own workspace records and column-width storage. The GTK app owns its preferences, window geometry, and remembered table filters. These stores read from the XDG config directory and have different error handling for unreadable state. Preferences and window geometry use GSettings when its schema is installed; the development build has a separate `com.bookie.linux.Devel` schema. The last connection id remains in `window.json`. On first use, legacy `preferences.json` and `window.json` are copied to private `*.before-gsettings.json` files before migration. Every later save also writes the JSON files, so an older package can read current values after rollback. Preferences validate migration writes by reading them back, refuse future migration versions, and block edits when a legacy source is malformed. A failed JSON mirror write rolls back the preferences update. Cargo compiles the same schema used by packages for source-tree runs. If the schema is unavailable, the JSON files remain the source of both settings. To restore the original pre-migration values, copy `preferences.before-gsettings.json` over `preferences.json` after closing BookiE, then restart the newer package; it imports the restored JSON values. For window state, use the matching `window.before-gsettings.json` backup and reset `window-migrated`.
-
-Window state stores size, maximize flag, and the last connection id. Closing a window keeps that id so the next launch can reopen the same connection. An explicit disconnect or deleting that saved connection clears it. Geometry writes do not drop the last connection id.
+Shared application services own workspace records and column-width storage. The GTK app owns its preferences, window geometry and remembered table filters. These stores read from the XDG config directory; unreadable persisted state must not be assumed to reset safely to defaults. GTK GSettings migration and rollback mirrors are documented in the [archive](archive/gtk/storage-gsettings.md). GPUI fonts, theme and window geometry stay under `$XDG_CONFIG_HOME/bookie-gpui/` (see intro).
 
 `open-sessions.json` follows the ADR 0040 record: saved connection keys grouped by window, parsed by `bookie-app-services::window_sessions`. Each window rewrites its group when a session opens or closes. At startup the first window reopens, one after another, the saved connections of the group that holds `last_connection_id` from `window.json`, and opens that connection last so that it is in front. Every other group in the record opens in a new window, each reopening its own connections in order. A connection that is no longer saved is skipped, and a window left with nothing to open is not created. A connection appears in one window only: the first group that lists it wins. A window that is closed while others stay open drops its group from the record. Without a usable record (missing, unreadable or a version this build does not know), only `last_connection_id` is restored, which keeps older single-key state readable. When the record does not hold `last_connection_id`, that connection opens alone in the first window and the recorded groups still open in their own windows. Per-connection workspace tab records remain keyed by saved connection id below; ADR 0040 does not rewrite that format.
 

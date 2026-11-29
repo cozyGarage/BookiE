@@ -87,7 +87,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/kafka-browser`: read-only Kafka topic listing and bounded record tail. No workspace dependency.
 - `crates/avro-container`: bounded Avro object container decoding ([ADR 0050](docs/decisions/0050-avro-container-decode.md)). No workspace dependency.
 - `crates/mcp`: MCP authentication, scopes, connection allowlists, rate limits, tools and transport.
-- `crates/agentd`: headless MCP process and composition root without GTK.
+- `crates/agentd`: headless MCP process and composition root.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
 - `apps/linux/app`: composition root for the published Latest package line ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
@@ -101,7 +101,7 @@ Dependencies point toward `core`. Domain and driver crates never import a GUI to
 - Before changing UI, read [DESIGN.md](DESIGN.md) (sole visual authority) and [docs/ui-design.md](docs/ui-design.md) (building rules, surface placement and review checklist). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
 - Database and blocking work never run on the UI thread. Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
 - Late results never replace state from a newer connection, query or request: use a generation or request id.
-- `apps/linux/` Relm4/GLib rules: [GTK archive](docs/archive/gtk/async-ownership.md) and [state management](docs/archive/gtk/state-management.md). `scripts/check-gtk-blocking.py` still guards that tree.
+- Latest-package UI/async rules for `apps/linux/`: [GTK archive](docs/archive/gtk/async-ownership.md) and [state management](docs/archive/gtk/state-management.md). `scripts/check-gtk-blocking.py` still guards that tree.
 
 ## Security invariants
 
@@ -125,8 +125,8 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
 
 - Rust edition 2024, Rust 1.98, line width 120.
 - Stack versions (verify in root `Cargo.toml` before calling APIs; do not invent methods):
-  gtk4 0.11, libadwaita 0.9, relm4 0.11, glib 0.22, sourceview5 0.11,
   sqlx 0.9, russh 0.65, thiserror 2, tokio 1, secrecy 0.10.
+  Latest-package UI crates in `apps/linux/`: gtk4 0.11, libadwaita 0.9, relm4 0.11, glib 0.22, sourceview5 0.11.
 - Prefer borrowing (`&str`, `&[T]`) over owned inputs. Do not add `.clone()`, `Arc`, or `Rc`
   only to silence the borrow checker; change the signature or stop and ask.
 - Do not erase types to compile (`serde_json::Value` or `Box<dyn Any>` through a typed
@@ -147,7 +147,7 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
 
 ## Tests
 
-Unit tests sit next to pure logic; integration tests live in each crate's `tests/`. Driver behaviour is tested against a real database (testcontainers or an isolated local database); filesystem tests use `tempfile`. Policy and MCP changes test denied and allowed cases, scopes, allowlists, approval, masking, timeouts and audit terminal states. GTK-only behaviour that automation cannot reach gets manual steps in [manual verification](docs/archive/gtk/manual-verification-0.2-features.md). Never change a test to accept incorrect behaviour; confirm a new regression test fails on the unfixed code.
+Unit tests sit next to pure logic; integration tests live in each crate's `tests/`. Driver behaviour is tested against a real database (testcontainers or an isolated local database); filesystem tests use `tempfile`. Policy and MCP changes test denied and allowed cases, scopes, allowlists, approval, masking, timeouts and audit terminal states. Latest-package behaviour that automation cannot reach gets manual steps in the [GTK archive](docs/archive/gtk/manual-verification-0.2-features.md). Never change a test to accept incorrect behaviour; confirm a new regression test fails on the unfixed code.
 
 [Contract guardrail tests](docs/testing.md#contract-guardrails) pin invariants other code relies on. When one fails, fix the change, not the guardrail; weakening one needs the contract owner's agreement.
 

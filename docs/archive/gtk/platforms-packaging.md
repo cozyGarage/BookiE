@@ -1,6 +1,6 @@
 # GTK Latest package packaging notes
 
-Archived from the live [platforms](../../platforms.md) guide ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). These notes apply to the published Latest line [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (Arch package and AppImage) and to building `apps/linux/`. Live platforms keeps the artifact table, GPUI preview boundary, toolchain and release process.
+Archived from the live [platforms](../../platforms.md) guide ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)). These notes apply to the published Latest line [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) (Arch package and AppImage) and to building `apps/linux/`. Live platforms keeps the artifact table, GPUI preview boundary, toolchain, glibc floor sentence and release process.
 
 ## Toolkit floor
 
@@ -58,6 +58,10 @@ The Arch package links OpenSSL 4 (`libssl.so.4`, `libcrypto.so.4`) and depends o
 
 The AppImage is built on Debian testing and bundles the libraries it links, including OpenSSL from that build host, so it can run when the Arch package cannot install because of an OpenSSL soname mismatch. Prefer the Arch package on Arch or Omarchy when OpenSSL 4 is available; use the AppImage when the host OpenSSL does not match.
 
+## Stopped Debian and Flatpak publishing
+
+From 0.2.5 the release workflow no longer publishes a Debian package ([ADR 0031](../../decisions/archive/0031-stop-publishing-the-debian-package.md)) or a Flatpak bundle ([ADR 0032](../../decisions/archive/0032-stop-publishing-the-flatpak.md)). The [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still carries both (`bookie.flatpak` and a `.deb`). Debian tooling remains an internal AppImage staging input; it is not a published delivery path.
+
 ## Flatpak system OpenSSH (0.2.4 and earlier)
 
-From 0.2.5 the release workflow no longer publishes a Flatpak bundle ([ADR 0032](../../decisions/archive/0032-stop-publishing-the-flatpak.md)). On a Flatpak install of an older release, selecting system OpenSSH fails with an explicit message before resolving saved SSH credentials or dispatching the database driver. The client does not switch to built-in SSH; select that backend explicitly if it is wanted.
+On a Flatpak install of an older release, selecting system OpenSSH fails with an explicit message before resolving saved SSH credentials or dispatching the database driver. The client does not switch to built-in SSH; select that backend explicitly if it is wanted.
