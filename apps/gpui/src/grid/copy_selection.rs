@@ -66,7 +66,11 @@ impl GridView {
         let columns = column_infos_for(self.source.columns());
         let rows = self.selected_row_set(selection);
         let text = result_copy::tsv(&columns, &rows, with_headers);
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(&columns, &rows, with_headers) {
+            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
+            None => ClipboardItem::new_string(text),
+        };
+        cx.write_to_clipboard(item);
         let noun = if selection.count() == 1 { "row" } else { "rows" };
         self.status = format!(
             "Copied {} {noun}{}",

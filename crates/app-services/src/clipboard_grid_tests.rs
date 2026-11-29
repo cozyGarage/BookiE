@@ -213,3 +213,22 @@ mod roundtrip {
         }
     }
 }
+
+#[test]
+fn exact_grid_metadata_distinguishes_guarded_text_from_a_literal_apostrophe() {
+    use bookie_core::Value;
+
+    let cells = ["\r\n", "'\r\n", "=a\t\"b\"", "'=1", "", "\\N"];
+    let mut row = cells.iter().map(|text| Value::Text((*text).into())).collect::<Vec<_>>();
+    row.push(Value::Null);
+    let rows = [row];
+    let text = bookie_core::export::render_tsv(&[], &rows, false);
+    let metadata = exact_grid_metadata(&[], &rows, false).unwrap();
+    let mut expected: Vec<_> = cells.into_iter().map(|text| Some(text.to_owned())).collect();
+    expected.push(None);
+    assert_eq!(parse_grid_clipboard(&text, Some(&metadata)), vec![expected]);
+    assert_eq!(
+        parse_grid_clipboard("\"'=1\"\t\"'=a\tb\"", None),
+        grid(&[&["\"'=1\"", "'=a\tb"]])
+    );
+}

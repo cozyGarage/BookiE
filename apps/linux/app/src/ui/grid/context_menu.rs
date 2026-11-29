@@ -460,7 +460,7 @@ where
             let Some(view) = view.upgrade() else { return };
             match super::column_select::projected_rows(&view, &selection, &columns) {
                 super::column_select::Projection::Rows(picked, rows) => {
-                    send_rendered_copy(&sender, render(&picked, &rows));
+                    copy_menu_rows(name, &sender, &view, &picked, &rows, &render);
                     return;
                 }
                 super::column_select::Projection::Incomplete => {
@@ -473,9 +473,27 @@ where
                 sender.send(GridMsg::IncompleteRowData).ok();
                 return;
             };
-            send_rendered_copy(&sender, render(&columns, &rows));
+            copy_menu_rows(name, &sender, &view, &columns, &rows, &render);
         })
         .build()
+}
+
+fn copy_menu_rows(
+    name: &str,
+    sender: &relm4::Sender<GridMsg>,
+    view: &gtk::ColumnView,
+    columns: &[ColumnInfo],
+    rows: &[Vec<Value>],
+    render: impl FnOnce(&[ColumnInfo], &[Vec<Value>]) -> Result<String, String>,
+) {
+    if matches!(name, "copy-rows" | "copy-rows-headers") {
+        crate::ui::clipboard_grid::copy_rows(&view.clipboard(), columns, rows, name == "copy-rows-headers");
+        sender
+            .send(GridMsg::ShowToast(bookie_app_services::tr!("Copied to clipboard")))
+            .ok();
+    } else {
+        send_rendered_copy(sender, render(columns, rows));
+    }
 }
 
 fn send_rendered_copy(sender: &relm4::Sender<GridMsg>, rendered: Result<String, String>) {

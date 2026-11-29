@@ -547,8 +547,12 @@ impl BrowseTab {
         if rows.is_empty() {
             return;
         }
-        let tsv = bookie_core::export::render_tsv(&self.current_columns, &rows, false);
-        let _ = sender.output(BrowseTabOutput::CopyToClipboard(tsv));
+        if let Some(display) = gtk::gdk::Display::default() {
+            crate::ui::clipboard_grid::copy_rows(&display.clipboard(), &self.current_columns, &rows, false);
+            let _ = sender.output(BrowseTabOutput::ShowToast(bookie_app_services::tr!(
+                "Copied to clipboard"
+            )));
+        }
     }
 
     pub(super) fn handle_paste_not_supported(&mut self, sender: ComponentSender<Self>) {
