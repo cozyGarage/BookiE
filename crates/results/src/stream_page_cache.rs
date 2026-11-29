@@ -38,21 +38,6 @@ pub struct StreamPageSnapshot {
     pub resident_pages: ResidentPageStore,
 }
 
-impl StreamPageSnapshot {
-    pub fn page_for_row(&self, row: usize) -> Option<(u64, usize)> {
-        if row >= self.total_rows {
-            return None;
-        }
-        let position = row.checked_add(1)?;
-        let page = self
-            .page_row_starts
-            .partition_point(|start| *start <= position)
-            .checked_sub(1)?;
-        let offset = position.checked_sub(*self.page_row_starts.get(page)?)?;
-        (offset < *self.page_row_counts.get(page)?).then_some((u64::try_from(page).ok()?, offset))
-    }
-}
-
 impl Default for StreamPageCache {
     fn default() -> Self {
         Self::with_budget(crate::stream_page_budget::StreamPageBudget::default())
@@ -224,28 +209,10 @@ mod tests {
         assert_eq!(snapshot.page_row_starts, [1, 3]);
         assert_eq!(snapshot.total_rows, 3);
         assert_eq!(snapshot.page_indices, [0, 1]);
-        assert_eq!(snapshot.page_for_row(0), Some((0, 0)));
-        assert_eq!(snapshot.page_for_row(1), Some((0, 1)));
-        assert_eq!(snapshot.page_for_row(2), Some((1, 0)));
-        assert_eq!(snapshot.page_for_row(3), None);
         drop(first);
         drop(second);
         cache.release_spooled_pages();
         assert!(snapshot.pages.iter().all(|page| page.upgrade().is_none()));
         assert_eq!(budget.used_bytes(), 0);
-    }
-
-    #[test]
-    fn row_lookup_skips_empty_pages_and_rejects_out_of_range_rows() {
-        let mut cache = StreamPageCache::default();
-        cache.append(0, Arc::new(page(numbered(0, 1)))).unwrap();
-        cache.append(1, Arc::new(page(vec![]))).unwrap();
-        cache.append(2, Arc::new(page(numbered(1, 2)))).unwrap();
-        let snapshot = cache.snapshot();
-        assert_eq!(snapshot.page_for_row(0), Some((0, 0)));
-        assert_eq!(snapshot.page_for_row(1), Some((2, 0)));
-        assert_eq!(snapshot.page_for_row(2), Some((2, 1)));
-        assert_eq!(snapshot.page_for_row(3), None);
-        assert_eq!(snapshot.page_for_row(usize::MAX), None);
     }
 }
