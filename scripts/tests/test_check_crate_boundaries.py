@@ -208,6 +208,22 @@ class ExperimentBoundaryTests(unittest.TestCase):
             "GPUI lockfile includes GTK-owned package gtk4-sys",
         ])
 
+    def test_gpui_uses_the_same_vendor_patch_for_resolved_packages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gpui = root / "apps" / "gpui"
+            gpui.mkdir(parents=True)
+            (root / "Cargo.toml").write_text('[patch.crates-io]\nduckdb = { path = "vendor/duckdb" }\n')
+            (gpui / "Cargo.toml").write_text('[patch.crates-io]\n')
+            (gpui / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "duckdb"\n')
+            self.assertTrue(checker.gpui_patch_problems(root))
+            (gpui / "Cargo.toml").write_text('[patch.crates-io]\nduckdb = { path = "../../vendor/duckdb" }\n')
+            self.assertEqual(checker.gpui_patch_problems(root), [])
+            (gpui / "Cargo.toml").write_text('[patch.crates-io]\nduckdb = { path = "../../vendor/other" }\n')
+            self.assertTrue(checker.gpui_patch_problems(root))
+            (gpui / "Cargo.lock").write_text('version = 4\n')
+            self.assertEqual(checker.gpui_patch_problems(root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

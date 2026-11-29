@@ -113,6 +113,25 @@ def gpui_lock_problems(lockfile):
     ]
 
 
+def gpui_patch_problems(root):
+    gpui = root / "apps" / "gpui"
+    root_manifest = tomllib.loads((root / "Cargo.toml").read_text())
+    gpui_manifest = tomllib.loads((gpui / "Cargo.toml").read_text())
+    packages = {package["name"] for package in tomllib.loads((gpui / "Cargo.lock").read_text()).get("package", [])}
+    root_patches = root_manifest.get("patch", {}).get("crates-io", {})
+    gpui_patches = gpui_manifest.get("patch", {}).get("crates-io", {})
+    problems = []
+    for name, patch in root_patches.items():
+        if name not in packages or not isinstance(patch, dict) or "path" not in patch:
+            continue
+        gpui_patch = gpui_patches.get(name, {})
+        if not isinstance(gpui_patch, dict) or "path" not in gpui_patch or (
+            (root / patch["path"]).resolve() != (gpui / gpui_patch["path"]).resolve()
+        ):
+            problems.append(f"GPUI must use the root workspace vendor patch for {name}")
+    return problems
+
+
 def unlisted_in_preflight(metadata, preflight):
     names = {package["id"]: package["name"] for package in metadata["packages"]}
     workspace = {names[member] for member in metadata["workspace_members"]}
@@ -153,6 +172,7 @@ def main():
         + unlisted_in_preflight(metadata, preflight)
         + experiment_problems(experiments, gpui_app)
         + gpui_lock_problems(gpui_app / "Cargo.lock")
+        + gpui_patch_problems(root)
     )
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)
