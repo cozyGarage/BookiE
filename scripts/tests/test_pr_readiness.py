@@ -229,6 +229,9 @@ class PullRequestReadinessTests(unittest.TestCase):
             def pull_request_paths(self, _pull_number):
                 return ["crates/core/src/query.rs"]
 
+            def pull_request_is_current(self, _pull_number, _head_sha):
+                return True
+
             def check_runs_for_pull_request(self, _pull_number, _head_sha):
                 return [
                     {"name": name, "status": "completed", "conclusion": "success", "id": index}
@@ -267,6 +270,9 @@ class PullRequestReadinessTests(unittest.TestCase):
 
             def pull_request_paths(self, _pull_number):
                 return ["README.md"]
+
+            def pull_request_is_current(self, _pull_number, _head_sha):
+                return True
 
             def check_runs_for_pull_request(self, _pull_number, _head_sha):
                 self.attempts += 1
@@ -458,6 +464,9 @@ class PullRequestReadinessTests(unittest.TestCase):
             def pull_request_paths(self, _pull_number):
                 return ["README.md"]
 
+            def pull_request_is_current(self, _pull_number, _head_sha):
+                return True
+
             def check_runs_for_pull_request(self, _pull_number, _head_sha):
                 return [
                     {
@@ -476,6 +485,9 @@ class PullRequestReadinessTests(unittest.TestCase):
             def pull_request_paths(self, _pull_number):
                 return ["README.md"]
 
+            def pull_request_is_current(self, _pull_number, _head_sha):
+                return True
+
             def check_runs_for_pull_request(self, _pull_number, _head_sha):
                 return []
 
@@ -492,6 +504,35 @@ class PullRequestReadinessTests(unittest.TestCase):
                 monotonic=lambda: next(times),
             )
         self.assertEqual(sleeps, [0.5])
+
+    def test_wait_for_checks_stops_when_the_pull_request_is_no_longer_current(self):
+        polls = []
+        times = iter((0, 0, 1))
+
+        class ClosedClient:
+            def pull_request_paths(self, _pull_number):
+                return ["README.md"]
+
+            def pull_request_is_current(self, _pull_number, _head_sha):
+                return False
+
+            def check_runs_for_pull_request(self, _pull_number, _head_sha):
+                polls.append(1)
+                return []
+
+        self.assertEqual(
+            readiness.wait_for_checks(
+                ClosedClient(),
+                7,
+                "a" * 40,
+                timeout_seconds=1,
+                poll_seconds=0.5,
+                sleep=lambda _seconds: None,
+                monotonic=lambda: next(times, 1),
+            ),
+            0,
+        )
+        self.assertEqual(polls, [])
 
     def test_main_uses_the_exact_pull_request_head_and_validates_inputs(self):
         values = {
@@ -558,6 +599,7 @@ class PullRequestReadinessTests(unittest.TestCase):
         self.assertIn("permissions: {}", workflow)
         self.assertIn("      checks: write", workflow)
         self.assertNotIn("contents: write", workflow)
+        self.assertIn("cancel-in-progress: true", workflow)
 
     def test_rerun_workflow_only_follows_workflows_that_exist(self):
         workflow = (ROOT / ".github/workflows/linux-pr-readiness-rerun.yml").read_text()
@@ -574,6 +616,14 @@ class PullRequestReadinessTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(name, names)
 
+    def test_release_note_trailer_workflow_stays_retired_for_changelog_fragments(self):
+        workflows = ROOT / ".github/workflows"
+        self.assertFalse((workflows / "release-note-check.yml").exists())
+        self.assertNotIn("- Release note", (workflows / "linux-pr-readiness-rerun.yml").read_text())
+        self.assertIn("scripts/release-notes.py", (workflows / "release.yml").read_text())
+        self.assertTrue((ROOT / "scripts/release-notes.py").is_file())
+        self.assertTrue((ROOT / "changelog.d").is_dir())
+
     def test_workflow_run_recheck_publishes_a_check_on_the_exact_pull_request_head(self):
         class Api(readiness.GitHubApi):
             def __init__(self):
@@ -585,7 +635,7 @@ class PullRequestReadinessTests(unittest.TestCase):
                 if method == "POST":
                     return {"id": 42}
                 if path.endswith("/pulls/7"):
-                    return {"changed_files": 1}
+                    return {"state": "open", "head": {"sha": "a" * 40}, "changed_files": 1}
                 if "/files?" in path:
                     return [{"filename": "README.md"}]
                 if "/check-runs?" in path:
@@ -612,7 +662,7 @@ class PullRequestReadinessTests(unittest.TestCase):
             self.assertEqual(readiness.main(), 0)
 
         wait.assert_called_once_with(client, 7, "a" * 40)
-        created = client.requests[0]
+        created = next(request for request in client.requests if request[1] == "POST")
         completed = client.requests[-1]
         self.assertEqual(created[0], "/repos/cozyGarage/BookiE/check-runs")
         self.assertEqual(created[1], "POST")
@@ -629,6 +679,8 @@ class PullRequestReadinessTests(unittest.TestCase):
 
             def request(self, path, method="GET", body=None):
                 self.requests.append((path, method, body))
+                if path.endswith("/pulls/7"):
+                    return {"state": "open", "head": {"sha": "a" * 40}}
                 return {"id": 43} if method == "POST" else {}
 
         values = {
@@ -652,6 +704,68 @@ class PullRequestReadinessTests(unittest.TestCase):
         self.assertEqual(client.requests[-1][1], "PATCH")
         self.assertEqual(client.requests[-1][2]["conclusion"], "failure")
         self.assertEqual(client.requests[-1][2]["output"]["summary"], "required check failed")
+
+    def test_workflow_run_recheck_skips_closed_pull_requests(self):
+        class Api(readiness.GitHubApi):
+            def __init__(self):
+                super().__init__("cozyGarage/BookiE", "token", "https://api.github.com")
+                self.requests = []
+
+            def request(self, path, method="GET", body=None):
+                self.requests.append((path, method, body))
+                if path.endswith("/pulls/7"):
+                    return {"state": "closed", "head": {"sha": "a" * 40}}
+                raise AssertionError(f"unexpected request {method} {path}")
+
+        values = {
+            "GITHUB_REPOSITORY": "cozyGarage/BookiE",
+            "GITHUB_TOKEN": "token",
+            "PR_NUMBER": "7",
+            "PR_HEAD_SHA": "a" * 40,
+            "READINESS_RECHECK": "true",
+            "READINESS_CHECK_EXTERNAL_ID": "run-3",
+        }
+        client = Api()
+        with (
+            patch.dict(os.environ, values, clear=True),
+            patch.object(readiness, "GitHubApi", return_value=client),
+            patch.object(readiness, "wait_for_checks") as wait,
+        ):
+            self.assertEqual(readiness.main(), 0)
+
+        wait.assert_not_called()
+        self.assertEqual(client.requests, [("/repos/cozyGarage/BookiE/pulls/7", "GET", None)])
+
+    def test_workflow_run_recheck_skips_stale_head_sha(self):
+        class Api(readiness.GitHubApi):
+            def __init__(self):
+                super().__init__("cozyGarage/BookiE", "token", "https://api.github.com")
+                self.requests = []
+
+            def request(self, path, method="GET", body=None):
+                self.requests.append((path, method, body))
+                if path.endswith("/pulls/7"):
+                    return {"state": "open", "head": {"sha": "b" * 40}}
+                raise AssertionError(f"unexpected request {method} {path}")
+
+        values = {
+            "GITHUB_REPOSITORY": "cozyGarage/BookiE",
+            "GITHUB_TOKEN": "token",
+            "PR_NUMBER": "7",
+            "PR_HEAD_SHA": "a" * 40,
+            "READINESS_RECHECK": "true",
+            "READINESS_CHECK_EXTERNAL_ID": "run-4",
+        }
+        client = Api()
+        with (
+            patch.dict(os.environ, values, clear=True),
+            patch.object(readiness, "GitHubApi", return_value=client),
+            patch.object(readiness, "wait_for_checks") as wait,
+        ):
+            self.assertEqual(readiness.main(), 0)
+
+        wait.assert_not_called()
+        self.assertEqual(client.requests, [("/repos/cozyGarage/BookiE/pulls/7", "GET", None)])
 
 
 if __name__ == "__main__":

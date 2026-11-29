@@ -198,6 +198,11 @@ class GitHubApi:
                 return collected
             page += 1
 
+    def pull_request_is_current(self, pull_number, head_sha):
+        pull = self.get(f"/repos/{self.repository}/pulls/{pull_number}")
+        head = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+        return pull.get("state") == "open" and head.get("sha") == head_sha
+
     def pull_request_paths(self, pull_number):
         base = f"/repos/{self.repository}/pulls/{pull_number}"
         pull = self.get(base)
@@ -250,6 +255,15 @@ def wait_for_checks(
     monotonic=time.monotonic,
 ):
     deadline = monotonic() + timeout_seconds
+    if not retry_transient(
+        lambda: client.pull_request_is_current(pull_number, head_sha),
+        deadline,
+        poll_seconds,
+        sleep,
+        monotonic,
+    ):
+        print(f"Pull request #{pull_number} is closed or no longer at {head_sha}; stopping")
+        return 0
     paths = retry_transient(
         lambda: client.pull_request_paths(pull_number), deadline, poll_seconds, sleep, monotonic
     )
@@ -257,6 +271,15 @@ def wait_for_checks(
     print(f"Checking PR #{pull_number} head {head_sha}")
     print(f"Applicable check contexts: {', '.join(required)}")
     while True:
+        if not retry_transient(
+            lambda: client.pull_request_is_current(pull_number, head_sha),
+            deadline,
+            poll_seconds,
+            sleep,
+            monotonic,
+        ):
+            print(f"Pull request #{pull_number} is closed or no longer at {head_sha}; stopping")
+            return 0
         runs = retry_transient(
             lambda: client.check_runs_for_pull_request(pull_number, head_sha),
             deadline,
@@ -291,6 +314,9 @@ def main():
         raise ReadinessError("Pull request readiness inputs are incomplete")
     client = GitHubApi(repository, token, os.environ.get("GITHUB_API_URL", "https://api.github.com"))
     if os.environ.get("READINESS_RECHECK") == "true":
+        if not client.pull_request_is_current(int(pull_number), head_sha):
+            print(f"Skipping readiness recheck for PR #{pull_number}: closed or head moved")
+            return 0
         check_id = client.create_readiness_check(
             int(pull_number), head_sha, os.environ.get("READINESS_CHECK_EXTERNAL_ID", "")
         )
