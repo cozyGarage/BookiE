@@ -110,7 +110,7 @@ Editor failures carry only audit receipts returned by the exact guarded statemen
 
 ## State that does not belong in a component
 
-Streamed-page order, row width, schema validation and row offsets live in `app-services`. The editor owns the page cache and only updates it after validation succeeds.
+The GTK editor validates streamed-page order, row width, schema and offsets before updating its page cache. Shared result storage and page accounting live in `bookie-results`.
 
 Some state outlives any single component: open connections, user preferences, query history, the workspace cache and the MCP bridge. The application owns these as `Arc`s and passes them explicitly into each window, tab and dialog that needs them. They were global singletons before explicit ownership was introduced, and the `Arc` handles replaced them.
 
@@ -118,7 +118,7 @@ Some state outlives any single component: open connections, user preferences, qu
 
 Workspace serialization, restoration, draft files and the background writer live in `bookie-app-services::workspace_state`. The app supplies configuration and draft-directory paths through its `workspace_state` adapter. GTK page ordering, snapshot collection and persistence timers remain in the app; the saved format and directory names are unchanged.
 
-Per-tab editing state is the deliberate exception. The headless `change_tracker` and `structure_tracker` modules and the app-owned `window_registry` keep a `thread_local!` registry keyed by tab or window id. The app bridges change-tracker events into Relm4 through an event sink. That is sound because each is confined to the GTK main thread by the Relm4 contract, which is also why they use `RefCell` rather than `Mutex`. Threading a registry handle through every grid cell binding would cost more in the hot `connect_bind` path than it buys. Tests construct a fresh registry rather than sharing the thread-local one.
+Each GTK window owns its editing registries and passes their `Rc<RefCell<_>>` handles to its tabs. The GTK app owns the structure draft registry and the per-tab read cancellation scopes. Closing a tab cancels its reads, and disconnecting cancels all reads in that workspace. Shared row-edit types and operations remain in `bookie-app-services::change_tracker`; the GTK adapter delivers edit events to Relm4. The separate GTK window registry tracks windows on the main thread.
 
 ## Two persistence primitives, deliberately not one
 

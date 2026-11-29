@@ -953,7 +953,7 @@ impl App {
     ) -> Option<String> {
         let live = self.multi.dial.get(&target_id)?;
         let next = prepared.dial_identity()?;
-        bookie_app_services::dial_identity::reconnect_notice(&live.changed_settings(next))
+        crate::services::reconnect_notice::reconnect_notice(&live.changed_settings(next))
     }
 
     pub(super) fn finish_activate_prepared_connection(&mut self, sender: ComponentSender<Self>) {

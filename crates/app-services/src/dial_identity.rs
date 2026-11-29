@@ -22,28 +22,6 @@ pub enum DialSetting {
     AttachedDatabases,
 }
 
-impl DialSetting {
-    pub fn label(self) -> String {
-        match self {
-            Self::Host => crate::tr!("host"),
-            Self::Port => crate::tr!("port"),
-            Self::Database => crate::tr!("database"),
-            Self::Username => crate::tr!("user name"),
-            Self::Password => crate::tr!("password"),
-            Self::Socket => crate::tr!("socket"),
-            Self::Encryption => crate::tr!("encryption"),
-            Self::Authentication => crate::tr!("authentication method"),
-            Self::SshTunnel => crate::tr!("SSH tunnel"),
-            Self::ReadOnly => crate::tr!("read-only mode"),
-            Self::Environment => crate::tr!("environment"),
-            Self::QueryTimeout => crate::tr!("query timeout"),
-            Self::ConnectTimeout => crate::tr!("connect timeout"),
-            Self::AuthSource => crate::tr!("authentication source"),
-            Self::AttachedDatabases => crate::tr!("attached databases"),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DialIdentity {
     record: SavedConnection,
@@ -113,21 +91,6 @@ impl DialIdentity {
     }
 }
 
-pub fn reconnect_notice(changes: &[DialSetting]) -> Option<String> {
-    if changes.is_empty() {
-        return None;
-    }
-    let names = changes
-        .iter()
-        .map(|setting| setting.label())
-        .collect::<Vec<_>>()
-        .join(", ");
-    Some(crate::tr!(
-        "Saved. The open session still uses the previous {settings}. Disconnect and connect again to apply the change."
-    )
-    .replace("{settings}", &names))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,7 +136,6 @@ mod tests {
         next.name = "renamed".into();
         next.last_opened_at = Some(chrono::Utc::now());
         assert!(live.changed_settings(&identity(&next, "pw")).is_empty());
-        assert_eq!(reconnect_notice(&[]), None);
     }
 
     #[test]
@@ -220,11 +182,5 @@ mod tests {
             live.changed_settings(&identity(&next, "pw")),
             vec![DialSetting::Encryption]
         );
-    }
-
-    #[test]
-    fn the_notice_lists_every_changed_setting() {
-        let text = reconnect_notice(&[DialSetting::Host, DialSetting::Password]).unwrap();
-        assert!(text.contains("host, password"));
     }
 }

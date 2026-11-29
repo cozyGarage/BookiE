@@ -1,13 +1,9 @@
-//! Per-tab cache of pending operations, recomputed by StructureTab from
-//! its loaded snapshot and live model for GTK-independent close and save flows.
-
 use std::collections::HashMap;
 
 use uuid::Uuid;
 
 use bookie_core::sql_ddl::{BuildDdlError, StructureOp, materialize_ops};
 
-/// Cached operations from the tab's latest model diff.
 #[derive(Debug, Default)]
 pub struct StructureChangeTracker {
     ops: Vec<StructureOp>,
@@ -22,7 +18,6 @@ impl StructureChangeTracker {
         &self.ops
     }
 
-    /// Store the latest diff emitted by StructureTab.
     pub fn set_ops(&mut self, ops: Vec<StructureOp>) {
         self.ops = ops;
     }
