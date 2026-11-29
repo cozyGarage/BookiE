@@ -43,11 +43,11 @@ thiserror.workspace = true
 bookie-ssh = { path = "../../../crates/ssh" }
 bookie-storage = { path = "../../../crates/storage" }
 bookie-transport = { path = "../../../crates/transport" }
-gtk4.workspace = true
-libadwaita.workspace = true
-sourceview5.workspace = true
-glib.workspace = true
-relm4.workspace = true
+gtk4 = { version = "0.11", features = ["gnome_50", "v4_24"] }
+libadwaita = { version = "0.9", features = ["v1_10"] }
+sourceview5 = { version = "0.11", features = ["v5_22"] }
+glib = { version = "0.22", features = ["v2_88"] }
+relm4 = { version = "0.11", default-features = false, features = ["macros", "libadwaita"] }
 secrecy.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -72,7 +72,7 @@ zip = { version = "9.1", default-features = false, features = ["deflate"] }
 sha2.workspace = true
 
 [build-dependencies]
-glib-build-tools.workspace = true
+glib-build-tools = "0.22"
 
 [lints]
 workspace = true
