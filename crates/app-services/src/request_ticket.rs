@@ -1,4 +1,3 @@
-pub use crate::ordered_refresh::after_mutation;
 pub use crate::request_generation::{
     Generation, LatestApplied, RevisionedGeneration, RevisionedTicket, is_current, replace_in_flight,
     replace_scoped_in_flight,
