@@ -9,6 +9,7 @@ pub mod approval_grants;
 pub mod approval_router;
 pub mod audit_view;
 pub mod busy_jobs;
+pub mod catalog_changes;
 pub mod change_tracker;
 pub mod column_selection;
 pub mod connection_color;

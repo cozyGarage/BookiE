@@ -87,7 +87,7 @@ pub(crate) fn apply_font_preferences(preferences: &crate::services::preferences:
 
 pub struct SqlEditor {
     last_edit: std::rc::Rc<std::cell::Cell<Option<i32>>>,
-    catalog_changes: crate::services::catalog::CatalogChanges,
+    catalog_changes: crate::services::catalog_changes::CatalogChanges,
     catalog_origin: Option<crate::services::catalog::CatalogOrigin>,
     navigation_origin: Option<crate::services::catalog::CatalogOrigin>,
     diagnostics: diagnostics::Diagnostics,

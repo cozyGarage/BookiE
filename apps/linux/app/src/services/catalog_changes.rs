@@ -48,6 +48,20 @@ mod tests {
     use super::CatalogChanges;
     use bookie_core::{DriverError, SessionCommitOutcome};
 
+    #[test]
+    fn committed_ddl_refreshes_but_rollback_and_savepoint_do_not_publish() {
+        let mut changes = CatalogChanges::default();
+        assert!(!changes.succeeded("/* start */ BEGIN", "postgres"));
+        assert!(!changes.succeeded("CREATE VIEW v AS SELECT 1", "postgres"));
+        assert!(!changes.succeeded("ROLLBACK TO SAVEPOINT s", "postgres"));
+        assert!(changes.succeeded("COMMIT AND CHAIN", "postgres"));
+        assert!(!changes.succeeded("DROP VIEW v", "postgres"));
+        assert!(!changes.succeeded("ROLLBACK", "postgres"));
+        assert!(!changes.succeeded("COMMIT", "postgres"));
+        assert!(changes.succeeded("CREATE VIEW v AS SELECT 1", "postgres"));
+        assert!(!changes.succeeded("SELECT 'CREATE TABLE x'", "postgres"));
+    }
+
     fn pending_ddl() -> CatalogChanges {
         let mut changes = CatalogChanges::default();
         assert!(!changes.succeeded("BEGIN", "sqlite"));

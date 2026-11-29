@@ -44,8 +44,6 @@ pub struct CatalogOrigin {
     pub identity: ConnectionIdentity,
 }
 
-pub use crate::catalog_changes::CatalogChanges;
-
 impl CatalogOrigin {
     pub fn capture(id: Option<Uuid>, database: &DatabaseService) -> Option<Self> {
         let id = id?;
@@ -144,18 +142,5 @@ mod tests {
         );
         assert!(!origin.matches(Some(Uuid::new_v4()), Some(&old_identity)));
         assert!(!origin.matches(None, None));
-    }
-    #[test]
-    fn committed_ddl_refreshes_but_rollback_and_savepoint_do_not_publish() {
-        let mut changes = CatalogChanges::default();
-        assert!(!changes.succeeded("/* start */ BEGIN", "postgres"));
-        assert!(!changes.succeeded("CREATE VIEW v AS SELECT 1", "postgres"));
-        assert!(!changes.succeeded("ROLLBACK TO SAVEPOINT s", "postgres"));
-        assert!(changes.succeeded("COMMIT AND CHAIN", "postgres"));
-        assert!(!changes.succeeded("DROP VIEW v", "postgres"));
-        assert!(!changes.succeeded("ROLLBACK", "postgres"));
-        assert!(!changes.succeeded("COMMIT", "postgres"));
-        assert!(changes.succeeded("CREATE VIEW v AS SELECT 1", "postgres"));
-        assert!(!changes.succeeded("SELECT 'CREATE TABLE x'", "postgres"));
     }
 }

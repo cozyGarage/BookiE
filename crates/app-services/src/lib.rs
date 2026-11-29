@@ -15,7 +15,6 @@ pub mod about;
 pub mod approval_prompt;
 pub mod audit_view;
 pub mod catalog;
-pub mod catalog_changes;
 pub mod closed_drafts;
 pub mod column_widths;
 pub mod command_bridge;
