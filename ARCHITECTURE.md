@@ -24,7 +24,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | UI-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on a GUI toolkit. |
-| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `flatpak/`, `packaging/`). |
+| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `packaging/`; leftover `flatpak/` metadata remains until cutover). |
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Separate Cargo workspace and `Cargo.lock`; build through `scripts/gpui-cargo.sh`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
@@ -441,7 +441,7 @@ Database work runs off the UI thread, and a late reply applies only while its ge
 
 In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches.
 
-Latest-package Relm4/GLib diagrams: [GTK archive](docs/archive/gtk/async-ownership.md).
+Latest-package UI/async diagrams: [GTK archive](docs/archive/gtk/async-ownership.md).
 
 ## Persistence
 
@@ -485,6 +485,6 @@ The workspace graph shows allowed dependency direction. The trait table identifi
 | Paged query results | [ADR 0011](docs/decisions/0011-paged-query-results.md) |
 | Adding a driver | [adding-drivers.md](docs/adding-drivers.md) |
 | Connections and TLS | [connections.md](docs/connections.md) |
-| Latest-package Relm4 state (archive) | [state-management.md](docs/archive/gtk/state-management.md) |
+| Latest-package UI state (archive) | [state-management.md](docs/archive/gtk/state-management.md) |
 | Error handling | [error-handling.md](docs/error-handling.md) |
 | Code conventions | [code-conventions.md](docs/code-conventions.md) |

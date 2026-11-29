@@ -14,7 +14,7 @@ BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decis
 
 The GPUI Linux preview is a plain tarball, not an AppImage or a supported platform release. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Its keyboard and screen-reader accessibility are not verified. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) for the preview boundary.
 
-From 0.2.5 the release workflow no longer publishes a Debian package ([ADR 0031](decisions/archive/0031-stop-publishing-the-debian-package.md)) or a Flatpak bundle ([ADR 0032](decisions/archive/0032-stop-publishing-the-flatpak.md)). The [0.2.4 release](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.4) still carries both (`bookie.flatpak` and a `.deb`). The workflow builds the Arch package against current Arch packages and the AppImage against Debian testing. AppImage requires glibc 2.43 or newer; portal, keyring and launch constraints are in the [packaging archive](archive/gtk/platforms-packaging.md).
+The workflow builds the Arch package against current Arch packages and the AppImage against Debian testing. AppImage requires glibc 2.43 or newer; portal, keyring, launch constraints and stopped Debian/Flatpak publishing notes are in the [packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Rust toolchain
 
@@ -84,7 +84,7 @@ The preview release job launches the extracted archive under Xvfb, opens a dispo
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
-Artifact naming for the Arch package and AppImage, the 0.2.4 Debian and Flatpak assets, and installation notes are on this page. AUR recipe refresh after a tag: [packaging archive](archive/gtk/platforms-packaging.md#community-aur-recipe).
+Artifact naming for the Arch package and AppImage is in the table above. Older Debian/Flatpak assets and AUR recipe refresh after a tag: [packaging archive](archive/gtk/platforms-packaging.md).
 
 ### After publishing
 

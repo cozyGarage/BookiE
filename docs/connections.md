@@ -36,7 +36,7 @@ The GUI defaults to `UnknownHostKey::Refuse` and installs a prompter. An unknown
 
 A saved tunnel can select `client: open_ssh`. Its ControlMaster/forward lives in a private runtime directory; `StrictHostKeyChecking=ask` applies to the destination and every `ProxyJump` hop. GUI prompts explicitly and agentd declines unanswered prompts. Saved passwords/passphrases answer only a matching destination/key prompt. Jump routing comes from `~/.ssh/config`/`ProxyJump`; effective `ProxyCommand` routes are refused. Saved per-hop chains are refused for this backend. Built-in SSH supports saved chains and ssh-agent.
 
-Native Linux builds can use system OpenSSH. Other targets refuse this backend because BookiE cannot guarantee its child exits when BookiE stops; select the built-in SSH client instead. The executable `bookie-askpass` helper must be installed beside the app or on PATH. Flatpak-era OpenSSH refusal notes for older releases are in the [packaging archive](archive/gtk/platforms-packaging.md#flatpak-system-openssh-024-and-earlier).
+Native Linux builds can use system OpenSSH. Other targets refuse this backend because BookiE cannot guarantee its child exits when BookiE stops; select the built-in SSH client instead. The executable `bookie-askpass` helper must be installed beside the app or on PATH. Older packaging OpenSSH notes: [packaging archive](archive/gtk/platforms-packaging.md#flatpak-system-openssh-024-and-earlier).
 
 ## Daemon session cache and DuckDB flat files
 

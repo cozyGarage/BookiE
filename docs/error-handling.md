@@ -76,7 +76,7 @@ Do not display raw `Debug` or `Display` for domain errors. Always go through a m
 
 ## Logging
 
-Use the `tracing` crate. `app::logging::init` installs a `tracing_subscriber` formatter that writes to stderr; the desktop session journals that for package installs, so panics and logs interleave in order without a journald writer. `RUST_LOG` overrides the per-profile default level. SQL statement text from sqlx (target `sqlx::query`) is always switched off, because it can carry passwords and row values; name the target explicitly in `RUST_LOG` (for example `RUST_LOG=info,sqlx::query=debug`) to see it while debugging. Levels:
+Use the `tracing` crate. Composition roots install a `tracing_subscriber` formatter that writes to stderr; package installs capture that stream through the desktop session, so panics and logs interleave in order without a journald writer. `RUST_LOG` overrides the per-profile default level. SQL statement text from sqlx (target `sqlx::query`) is always switched off, because it can carry passwords and row values; name the target explicitly in `RUST_LOG` (for example `RUST_LOG=info,sqlx::query=debug`) to see it while debugging. Levels:
 
 - `error!`: something the user must see, or a contract was violated.
 - `warn!`: recoverable but suspicious.

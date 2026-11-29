@@ -84,7 +84,7 @@ Loaded values are `secrecy::SecretString`.
 `open`, `load_secret_with_attrs` and `keyring_failure` in `crates/storage/src/secrets.rs`.
 
 1. **Store** opens with `Keyring::new()`. A non-classified open failure becomes `KeyringFailure::Unavailable` (`open_error` also collapses `Other` to `Unavailable`).
-2. **Load / delete** open with `open_without_creating_a_keyring` (D-Bus default collection, or `Keyring::new` under Flatpak). When no collection is present, load returns `Ok(None)` rather than inventing a keyring.
+2. **Load / delete** open with `open_without_creating_a_keyring` (D-Bus default collection, or `Keyring::new` when `/.flatpak-info` is present). When no collection is present, load returns `Ok(None)` rather than inventing a keyring.
 3. Address items with `xdg:schema`, `connection-id` and `kind` (plus hop fields when scoped).
 4. Return `Ok(None)` when search finds no item.
 5. Map D-Bus `Dismissed` → `UnlockCancelled`, `IsLocked` → `Locked`, missing-service markers → `Unavailable`.
