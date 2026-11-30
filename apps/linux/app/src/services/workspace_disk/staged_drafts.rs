@@ -3,8 +3,8 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use super::super::config_io::prepare_private_file;
 use super::{ConnectionWorkspaceState, Uuid, WorkspaceState, WorkspaceTabRecord};
-use crate::config_io::prepare_private_file;
 
 pub(super) struct DraftBatch {
     files: Vec<tempfile::TempPath>,

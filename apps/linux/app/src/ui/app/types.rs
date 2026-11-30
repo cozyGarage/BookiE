@@ -127,7 +127,7 @@ impl WorkspaceTab {
     }
 }
 
-pub use bookie_app_services::workspace::OpenMode;
+pub use crate::services::workspace::OpenMode;
 
 fn workspace_tab_id_quark() -> glib::Quark {
     static QUARK: std::sync::OnceLock<glib::Quark> = std::sync::OnceLock::new();
@@ -193,7 +193,7 @@ impl StatusKind {
     }
 }
 
-impl bookie_app_services::workspace::TabContent for WorkspaceTab {
+impl crate::services::workspace::TabContent for WorkspaceTab {
     fn table_target(&self) -> Option<(Option<&str>, &str)> {
         match self {
             Self::Table(slot) => Some((slot.schema.as_deref(), &slot.table)),

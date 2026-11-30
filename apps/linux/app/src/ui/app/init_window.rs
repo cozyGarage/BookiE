@@ -1,4 +1,4 @@
-use bookie_app_services::workspace::CloseAfterSave;
+use crate::services::workspace::CloseAfterSave;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 

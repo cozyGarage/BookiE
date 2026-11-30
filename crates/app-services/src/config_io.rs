@@ -48,7 +48,7 @@ pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write_durably(path, bytes)
 }
 
-pub(super) fn prepare_private_file(path: &Path) -> std::io::Result<()> {
+pub fn prepare_private_file(path: &Path) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
         std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;

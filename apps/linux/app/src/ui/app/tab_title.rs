@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use relm4::gtk::{gdk, gio, glib};
 
-use bookie_app_services::tab_mark::{TabColor, TabMark};
+use crate::services::tab_mark::{TabColor, TabMark};
 
 const DIRTY_PREFIX: &str = "• ";
 
