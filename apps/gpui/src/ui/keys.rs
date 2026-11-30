@@ -267,6 +267,28 @@ impl GridView {
             || self.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value)
     }
 
+    fn typing_target_focused(&self, window: &Window, cx: &App) -> bool {
+        self.cell_edit.active.is_some()
+            || self.sql_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.search.find.read(cx).focus_handle(cx).is_focused(window)
+            || self.search.filter.read(cx).focus_handle(cx).is_focused(window)
+            || self.palette.input.read(cx).focus_handle(cx).is_focused(window)
+            || self.sidebar.search.read(cx).focus_handle(cx).is_focused(window)
+            || self.row_detail_filter.read(cx).focus_handle(cx).is_focused(window)
+            || self
+                .cell_edit
+                .editor
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+            || self
+                .cell_edit
+                .value_editor
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+    }
+
     pub(crate) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.approval.current.is_some() || self.save.pending.is_some() {
             if !matches!(event.keystroke.key.as_str(), "tab" | "enter" | "space") {
@@ -328,6 +350,9 @@ impl GridView {
         }
         let chord = Chord::new(control, modifiers.shift, modifiers.alt, key);
         if let Some(command) = self.keymap.resolve(&chord) {
+            if !chord.allows_while_typing() && self.typing_target_focused(window, cx) {
+                return;
+            }
             self.run_command(command, window, cx);
             cx.notify();
             return;

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use bookie_app_services::cell_save_plan::{CellChange, CellSavePlan, SaveTarget, plan_cell_saves, plan_row_insert};
-use bookie_app_services::clipboard_grid::parse_clipboard_grid;
+use bookie_app_services::clipboard_grid::{exact_grid_metadata, parse_grid_clipboard};
 use bookie_app_services::csv_import_plan::{ImportChoices, plan_csv_import};
 use bookie_app_services::result_copy;
 use bookie_app_services::set_cells::{SetCellTarget, SetCellsRequest, SetCellsValue, plan_set_cells};
@@ -222,7 +222,8 @@ async fn columns_of(governed: &Governed, dialect: &Dialect, table: &str) -> Resu
 fn copy_tsv(result: &QueryResult) -> Cells {
     let text = result_copy::tsv(&result.columns, &result.rows, false);
     let mut cells = BTreeMap::new();
-    for row in parse_clipboard_grid(&text) {
+    let metadata = exact_grid_metadata(&result.columns, &result.rows, false);
+    for row in parse_grid_clipboard(&text, metadata.as_deref()) {
         let id = row
             .first()
             .cloned()
