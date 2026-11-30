@@ -411,7 +411,21 @@ impl LiveSession {
             .runtime
             .block_on(async {
                 if let Some(shared) = shared {
-                    let mut handle = shared.lock().await;
+                    let mut handle = tokio::select! {
+                        biased;
+                        _ = control.cancellation_token().cancelled() => {
+                            return Err(QueryFailure::from(bookie_app_services::driver_error_presentation::DriverFailurePresentation::Cancelled));
+                        }
+                        _ = async {
+                            match control.deadline() {
+                                Some(deadline) => tokio::time::sleep_until(deadline).await,
+                                None => std::future::pending().await,
+                            }
+                        } => {
+                            return Err(QueryFailure::from(bookie_app_services::driver_error_presentation::DriverFailurePresentation::TimedOut));
+                        }
+                        handle = shared.lock() => handle,
+                    };
                     let session = handle
                         .as_mut()
                         .ok_or_else(|| QueryFailure::from("The query session closed".to_owned()))?;

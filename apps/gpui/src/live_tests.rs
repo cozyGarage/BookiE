@@ -106,6 +106,46 @@ fn opening_an_editor_session_honors_an_expired_deadline() {
 }
 
 #[test]
+fn editor_query_honors_cancellation_and_deadline_while_waiting_for_the_session_lock() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let open = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let shared = session.open_editor_session(&open).unwrap();
+    for cancelled in [false, true] {
+        let guard = shared.clone().try_lock_owned().unwrap();
+        let session = session.clone();
+        let shared = shared.clone();
+        let (send, receive) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let token = tokio_util::sync::CancellationToken::new();
+            if cancelled {
+                token.cancel();
+            }
+            let deadline = (!cancelled).then(|| tokio::time::Instant::now() - std::time::Duration::from_secs(1));
+            let control = bookie_core::OperationControl::new(token, deadline);
+            let result = session.run_editor_batch(
+                Some(&shared),
+                "SELECT 1",
+                &[],
+                &control,
+                &mut bookie_core::QueryResultBudget::default(),
+            );
+            send.send(result.err().map(|error| (error.cancelled, error.message)))
+                .unwrap();
+        });
+        let result = receive.recv_timeout(std::time::Duration::from_secs(2));
+        drop(guard);
+        worker.join().unwrap();
+        let (was_cancelled, message) = result
+            .expect("the query must stop before the session lock is released")
+            .unwrap();
+        assert_eq!(was_cancelled, cancelled);
+        if !cancelled {
+            assert!(message.to_ascii_lowercase().contains("timed out"));
+        }
+    }
+}
+
+#[test]
 fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
     let session = LiveSession::open(&fixture()).unwrap();
     let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
