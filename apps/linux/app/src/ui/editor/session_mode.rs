@@ -206,7 +206,11 @@ impl SqlEditor {
             let result = guard
                 .open_session_with_audit()
                 .await
-                .map(|session| OpenedSession(Arc::new(tokio::sync::Mutex::new(Some(SessionHandle::Audited(session))))))
+                .map(|session| {
+                    OpenedSession(bookie_app_services::interactive_session::SharedSession::new(Some(
+                        SessionHandle::Audited(session),
+                    )))
+                })
                 .map_err(|error| session_open_message(&error));
             sender.input(SqlEditorInput::SessionOpened {
                 connection_id,
@@ -562,13 +566,15 @@ impl SqlEditor {
         relm4::spawn(async move {
             let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
             let result = {
-                let mut session = shared.lock().await;
-                match session.as_mut() {
-                    Some(session) => session
-                        .list_temporary_tables_controlled(&control)
-                        .await
-                        .map_err(|error| crate::services::error_text::driver_message(&error)),
-                    None => Ok(Vec::new()),
+                match lock_session(&shared, &control).await {
+                    Ok(mut guard) => match guard.as_mut() {
+                        Some(session) => session
+                            .list_temporary_tables_controlled(&control)
+                            .await
+                            .map_err(|error| crate::services::error_text::driver_message(&error)),
+                        None => Ok(Vec::new()),
+                    },
+                    Err(error) => Err(crate::services::error_text::driver_message(&error)),
                 }
             };
             sender.input(super::SqlEditorInput::TemporaryTablesLoaded { session_id, result });

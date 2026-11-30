@@ -1373,11 +1373,16 @@ impl WriteSession {
     pub fn transaction_is_open(&self, shared: &bookie_app_services::interactive_session::SharedSession) -> bool {
         use bookie_core::Session as _;
         self.runtime.block_on(async {
-            shared
-                .lock()
+            let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+            bookie_app_services::interactive_session::lock_session(shared, &control)
                 .await
-                .as_ref()
-                .is_some_and(|session| session.is_usable() && session.transaction_open())
+                .ok()
+                .and_then(|guard| {
+                    guard
+                        .as_ref()
+                        .map(|session| session.is_usable() && session.transaction_open())
+                })
+                .unwrap_or(false)
         })
     }
 

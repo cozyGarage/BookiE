@@ -15,7 +15,60 @@ pub use cursor_page::{
     SpooledCursorPage, spool_retained_page, stream_cursor_pages, wait_for_stream_ack,
 };
 
-pub type SharedSession = Arc<tokio::sync::Mutex<Option<SessionHandle>>>;
+#[derive(Clone)]
+pub struct SharedSession {
+    inner: Arc<SharedSessionInner>,
+}
+
+struct SharedSessionInner {
+    session: tokio::sync::Mutex<Option<SessionHandle>>,
+    retired: tokio_util::sync::CancellationToken,
+}
+
+impl SharedSession {
+    pub fn new(session: Option<SessionHandle>) -> Self {
+        Self {
+            inner: Arc::new(SharedSessionInner {
+                session: tokio::sync::Mutex::new(session),
+                retired: tokio_util::sync::CancellationToken::new(),
+            }),
+        }
+    }
+
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
+    pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Option<SessionHandle>> {
+        let mut guard = self.inner.session.lock().await;
+        if self.inner.retired.is_cancelled()
+            && let Some(session) = guard.take()
+        {
+            tokio::spawn(async move {
+                if let Err(error) = Box::new(session).close().await {
+                    crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+                }
+            });
+        }
+        guard
+    }
+
+    fn retire(&self) {
+        if self.inner.retired.is_cancelled() {
+            return;
+        }
+        self.inner.retired.cancel();
+        let shared = self.clone();
+        tokio::spawn(async move {
+            let session = shared.inner.session.lock().await.take();
+            if let Some(session) = session
+                && let Err(error) = Box::new(session).close().await
+            {
+                crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+            }
+        });
+    }
+}
 
 pub async fn lock_session<'a>(
     shared: &'a SharedSession,
@@ -24,6 +77,7 @@ pub async fn lock_session<'a>(
     bookie_core::check_pre_dispatch(control)?;
     tokio::select! {
         biased;
+        _ = shared.inner.retired.cancelled() => Err(retired_session_error()),
         _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
         _ = async {
             match control.deadline() {
@@ -31,7 +85,13 @@ pub async fn lock_session<'a>(
                 None => std::future::pending().await,
             }
         } => Err(DriverError::TimedOut),
-        guard = shared.lock() => Ok(guard),
+        guard = shared.lock() => {
+            if shared.inner.retired.is_cancelled() {
+                Err(retired_session_error())
+            } else {
+                Ok(guard)
+            }
+        },
     }
 }
 
@@ -297,7 +357,10 @@ impl StatementCursor {
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
         let mut guard = match lock_session(shared, &control).await {
             Ok(guard) => guard,
-            Err(error) => return audited_error(error),
+            Err(error) => {
+                shared.retire();
+                return audited_error(error);
+            }
         };
         let Some(session) = guard.as_mut() else {
             return audited_error(DriverError::Unsupported("the session was closed".into()));
@@ -359,7 +422,7 @@ impl StatementTarget {
         match self {
             Self::Pool(connection) => {
                 let session = connection.open_session().await?;
-                let shared = Arc::new(tokio::sync::Mutex::new(Some(SessionHandle::plain(session))));
+                let shared = crate::interactive_session::SharedSession::new(Some(SessionHandle::plain(session)));
                 Ok(Some((
                     Self::Session {
                         id: Uuid::new_v4(),
@@ -370,7 +433,7 @@ impl StatementTarget {
             }
             Self::GuardedPool(guard) => {
                 let session = guard.open_session_with_audit().await?;
-                let shared = Arc::new(tokio::sync::Mutex::new(Some(SessionHandle::Audited(session))));
+                let shared = crate::interactive_session::SharedSession::new(Some(SessionHandle::Audited(session)));
                 Ok(Some((
                     Self::Session {
                         id: Uuid::new_v4(),

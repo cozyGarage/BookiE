@@ -186,7 +186,7 @@ impl GridView {
         ended: Option<Option<String>>,
         cx: &mut Context<Self>,
     ) {
-        let Some(transaction) = self.transaction.as_mut().filter(|t| Arc::ptr_eq(&t.shared, owner)) else {
+        let Some(transaction) = self.transaction.as_mut().filter(|t| t.shared.ptr_eq(owner)) else {
             return;
         };
         let cancelled = transaction

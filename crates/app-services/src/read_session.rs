@@ -561,9 +561,9 @@ impl ReadSession {
             .open_session_with_audit()
             .await
             .map_err(|error| classify(&error))?;
-        Ok(Arc::new(tokio::sync::Mutex::new(Some(
+        Ok(crate::interactive_session::SharedSession::new(Some(
             crate::interactive_session::SessionHandle::Audited(session),
-        ))))
+        )))
     }
 
     pub async fn run_query(

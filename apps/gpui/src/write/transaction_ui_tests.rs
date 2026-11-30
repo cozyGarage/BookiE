@@ -522,12 +522,12 @@ fn a_denied_commit_keeps_the_transaction_available_for_rollback(cx: &mut TestApp
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let rolled_back = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let shared = std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+    let shared = bookie_app_services::interactive_session::SharedSession::new(Some(
         bookie_app_services::interactive_session::SessionHandle::plain(Box::new(DeniedCommit {
             result: CommitResult::Denied,
             rolled_back: rolled_back.clone(),
         })),
-    )));
+    ));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.transaction = Some(crate::transaction_ui::TransactionState {
@@ -596,12 +596,12 @@ fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut Test
     ] {
         let path = orders();
         let (view, cx) = saving_view(cx, &path);
-        let shared = std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+        let shared = bookie_app_services::interactive_session::SharedSession::new(Some(
             bookie_app_services::interactive_session::SessionHandle::plain(Box::new(DeniedCommit {
                 result,
                 rolled_back: Default::default(),
             })),
-        )));
+        ));
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.transaction = Some(crate::transaction_ui::TransactionState {

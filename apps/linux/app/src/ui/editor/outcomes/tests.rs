@@ -498,9 +498,9 @@ fn cursor_target(
     };
     StatementTarget::Session {
         id: uuid::Uuid::new_v4(),
-        shared: std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+        shared: bookie_app_services::interactive_session::SharedSession::new(Some(
             super::super::session_mode::SessionHandle::plain(Box::new(session)),
-        ))),
+        )),
     }
 }
 

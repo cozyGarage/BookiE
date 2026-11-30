@@ -296,6 +296,7 @@ mod tests {
         reject_cursor: bool,
         reject_rollback: bool,
         begin_sync: Option<(tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>)>,
+        close_count: Option<Arc<std::sync::atomic::AtomicUsize>>,
     }
 
     #[async_trait::async_trait]
@@ -380,6 +381,9 @@ mod tests {
             false
         }
         async fn close(self: Box<Self>) -> Result<(), DriverError> {
+            if let Some(count) = &self.close_count {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
             Ok(())
         }
     }
@@ -393,10 +397,11 @@ mod tests {
                 reject_cursor: true,
                 reject_rollback,
                 begin_sync: None,
+                close_count: None,
             };
-            let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+            let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
                 Box::new(session),
-            ))));
+            )));
             let target = StatementTarget::Session {
                 id: uuid::Uuid::new_v4(),
                 shared: shared.clone(),
@@ -418,14 +423,15 @@ mod tests {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let (started, ready) = tokio::sync::oneshot::channel();
         let (resume, resumed) = tokio::sync::oneshot::channel();
-        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
             Box::new(CursorSession {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
                 begin_sync: Some((started, resumed)),
+                close_count: None,
             }),
-        ))));
+        )));
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
             shared: shared.clone(),
@@ -458,7 +464,7 @@ mod tests {
 
     #[tokio::test]
     async fn waiting_for_a_busy_session_stops_before_dispatch() {
-        let shared = Arc::new(tokio::sync::Mutex::new(None));
+        let shared = crate::interactive_session::SharedSession::new(None);
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
@@ -493,14 +499,15 @@ mod tests {
     #[tokio::test]
     async fn cursor_setup_honors_cancellation_while_the_session_is_busy() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
             Box::new(CursorSession {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
                 begin_sync: None,
+                close_count: None,
             }),
-        ))));
+        )));
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
@@ -524,14 +531,15 @@ mod tests {
     #[tokio::test]
     async fn cursor_begin_cancelled_before_dispatch_does_not_rollback_the_borrowed_session() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
             Box::new(CursorSession {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
                 begin_sync: None,
+                close_count: None,
             }),
-        ))));
+        )));
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
@@ -554,7 +562,7 @@ mod tests {
 
     #[tokio::test]
     async fn cancelling_a_waiting_query_does_not_dispatch_or_wait_for_the_lock() {
-        let shared = Arc::new(tokio::sync::Mutex::new(None));
+        let shared = crate::interactive_session::SharedSession::new(None);
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
@@ -581,14 +589,15 @@ mod tests {
     #[tokio::test]
     async fn a_commit_timeout_before_dispatch_keeps_the_session_for_retry() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
             Box::new(CursorSession {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
                 begin_sync: None,
+                close_count: None,
             }),
-        ))));
+        )));
         let guard = shared.lock().await;
         let control = OperationControl::new(
             tokio_util::sync::CancellationToken::new(),
@@ -610,14 +619,15 @@ mod tests {
     #[tokio::test]
     async fn a_busy_session_timeout_never_dispatches_and_the_next_query_can_run() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
             Box::new(CursorSession {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
                 begin_sync: None,
+                close_count: None,
             }),
-        ))));
+        )));
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
@@ -644,13 +654,14 @@ mod tests {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
-            shared: Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
-                Box::new(CursorSession {
+            shared: crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(Box::new(
+                CursorSession {
                     events: events.clone(),
                     reject_cursor: false,
                     reject_rollback: false,
                     begin_sync: None,
-                }),
+                    close_count: None,
+                },
             )))),
         };
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
@@ -672,14 +683,15 @@ mod tests {
     #[tokio::test]
     async fn failed_cursor_rollback_retires_a_borrowed_session() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
             Box::new(CursorSession {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: true,
                 begin_sync: None,
+                close_count: None,
             }),
-        ))));
+        )));
         let cursor = StatementCursor {
             target: StatementTarget::Session {
                 id: uuid::Uuid::new_v4(),
@@ -691,6 +703,59 @@ mod tests {
         assert!(matches!(cursor.finish(true).await, Err(DriverError::Internal(_))));
         assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
         assert!(shared.lock().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn cursor_cleanup_timeout_retires_the_busy_session_before_it_unlocks() {
+        let close_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: Arc::new(std::sync::Mutex::new(Vec::new())),
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: None,
+                close_count: Some(close_count.clone()),
+            }),
+        )));
+        let guard = shared.lock().await;
+        let cursor = StatementCursor {
+            target: StatementTarget::Session {
+                id: uuid::Uuid::new_v4(),
+                shared: shared.clone(),
+            },
+            id: bookie_core::QueryCursorId::new(),
+            owned_session: false,
+        };
+        tokio::time::pause();
+        let waiting_shared = shared.clone();
+        let waiting = tokio::spawn(async move {
+            let control = OperationControl::with_timeout(std::time::Duration::from_secs(60));
+            let retired = matches!(
+                super::super::lock_session(&waiting_shared, &control).await,
+                Err(DriverError::Unsupported(_))
+            );
+            retired
+        });
+        let task = tokio::spawn(async move { cursor.finish(true).await });
+        tokio::task::yield_now().await;
+        tokio::time::advance(std::time::Duration::from_secs(11)).await;
+        assert!(matches!(task.await.unwrap(), Err(DriverError::TimedOut)));
+        assert!(waiting.await.unwrap());
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(1));
+        assert!(matches!(
+            super::super::lock_session(&shared, &control).await,
+            Err(DriverError::Unsupported(_))
+        ));
+        drop(guard);
+        assert!(shared.lock().await.is_none());
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while close_count.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(close_count.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
@@ -741,7 +806,7 @@ mod tests {
         let cursor = StatementCursor {
             target: StatementTarget::Session {
                 id: uuid::Uuid::new_v4(),
-                shared: Arc::new(tokio::sync::Mutex::new(None)),
+                shared: crate::interactive_session::SharedSession::new(None),
             },
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
@@ -843,12 +908,12 @@ mod tests {
         StatementCursor {
             target: StatementTarget::Session {
                 id: uuid::Uuid::new_v4(),
-                shared: Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+                shared: crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
                     Box::new(StreamingCursorSession {
                         events,
                         pages: pages.into_iter().collect(),
                     }),
-                )))),
+                ))),
             },
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
