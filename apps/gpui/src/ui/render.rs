@@ -58,6 +58,7 @@ impl GridView {
         let tab = self.tabs.current();
         window.set_window_title(&format!("{} — BookiE", tab.title()));
         self.window_title_tab = Some(tab.clone());
+        self.flush_approval_attention(window);
         if self.keystroke_hook.is_none() {
             let view = cx.entity();
             self.keystroke_hook = Some(cx.intercept_keystrokes(move |event, window, cx| {

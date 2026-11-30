@@ -887,10 +887,12 @@ impl GridView {
         }
     }
 
-    pub fn settings_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+    fn appearance_settings_page(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::component::setting::SettingPage {
         let view = cx.entity();
-        let fonts = self.font_group(view.clone(), cx);
-        let mcp = self.mcp.group(view.clone());
         let dark_mode = gpui_kit::component::setting::SettingField::switch(
             |cx| Theme::current(cx).dark,
             move |on, cx| {
@@ -898,6 +900,16 @@ impl GridView {
                     Theme::current(cx).toggled().install(cx);
                 }
                 view.update(cx, |this, _| this.dark_mode = on);
+            },
+        );
+        let attention_read = cx.entity();
+        let attention_write = cx.entity();
+        let approval_attention = gpui_kit::component::setting::SettingField::switch(
+            move |cx| attention_read.read(cx).fonts.settings.approval_attention,
+            move |on, cx| {
+                attention_write.update(cx, |this, cx| {
+                    this.edit_fonts(|fonts| fonts.approval_attention = on, cx);
+                });
             },
         );
         let chosen = if self.fonts.settings.theme.is_empty() {
@@ -920,20 +932,36 @@ impl GridView {
                 })
             })
         });
-        let keyboard = self.keyboard_group(cx.entity(), theme);
         let themes = self.theme_group(cx.entity(), theme, cx);
-        let pages = [
-            gpui_kit::component::setting::SettingPage::new("Appearance")
-                .default_open(true)
-                .group(
-                    gpui_kit::component::setting::SettingGroup::new()
-                        .item(
-                            gpui_kit::component::setting::SettingItem::new("Color theme", colour_theme)
-                                .description(format!("Current: {chosen}")),
+        gpui_kit::component::setting::SettingPage::new("Appearance")
+            .default_open(true)
+            .group(
+                gpui_kit::component::setting::SettingGroup::new()
+                    .item(
+                        gpui_kit::component::setting::SettingItem::new("Color theme", colour_theme)
+                            .description(format!("Current: {chosen}")),
+                    )
+                    .item(gpui_kit::component::setting::SettingItem::new("Dark theme", dark_mode))
+                    .item(
+                        gpui_kit::component::setting::SettingItem::new(
+                            "Alert when a write needs approval",
+                            approval_attention,
                         )
-                        .item(gpui_kit::component::setting::SettingItem::new("Dark theme", dark_mode)),
-                )
-                .group(themes),
+                        .description(
+                            "Ask the desktop to mark this window when approval arrives while BookiE is in the background",
+                        ),
+                    ),
+            )
+            .group(themes)
+    }
+
+    pub fn settings_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let view = cx.entity();
+        let fonts = self.font_group(view.clone(), cx);
+        let mcp = self.mcp.group(view.clone());
+        let keyboard = self.keyboard_group(cx.entity(), theme);
+        let pages = [
+            self.appearance_settings_page(theme, cx),
             gpui_kit::component::setting::SettingPage::new("Fonts").group(fonts),
             gpui_kit::component::setting::SettingPage::new("Keyboard").group(keyboard),
             gpui_kit::component::setting::SettingPage::new("MCP").group(mcp),
