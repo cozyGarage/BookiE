@@ -208,8 +208,9 @@ fn calls_only_read_only_functions(sql: &str) -> bool {
     })
 }
 
-pub fn stream_candidate(sql: &str, driver_id: &str, cursor_supported: bool) -> bool {
-    cursor_supported
+pub fn stream_candidate(sql: &str, driver_id: &str, cursor_supported: bool, single_statement: bool) -> bool {
+    single_statement
+        && cursor_supported
         && crate::result_editability::grammar_for_driver(driver_id) == Some(SqlGrammar::PostgreSql)
         && bookie_policy::classify(sql, driver_id).is_single_read()
         && calls_only_read_only_functions(sql)
@@ -250,21 +251,28 @@ mod tests {
     }
     #[test]
     fn only_reads_the_cursor_guard_accepts_and_known_functions_are_streamed() {
-        assert!(stream_candidate("SELECT id, lower(name) FROM items", "postgres", true));
+        assert!(stream_candidate(
+            "SELECT id, lower(name) FROM items",
+            "postgres",
+            true,
+            true
+        ));
         for sql in [
             "SELECT archive_rows()",
             "SELECT set_config('search_path', 'x', false)",
             "SELECT * FROM items FOR UPDATE",
             "SELECT 1; SELECT 2",
         ] {
-            assert!(!stream_candidate(sql, "postgres", true), "{sql}");
+            assert!(!stream_candidate(sql, "postgres", true, true), "{sql}");
             assert!(
-                !stream_candidate(sql, "postgres", true) || bookie_policy::classify(sql, "postgres").is_single_read(),
+                !stream_candidate(sql, "postgres", true, true)
+                    || bookie_policy::classify(sql, "postgres").is_single_read(),
                 "{sql}"
             );
         }
-        assert!(!stream_candidate("SELECT id FROM items", "mysql", true));
-        assert!(!stream_candidate("SELECT id FROM items", "duckdb", false));
-        assert!(!stream_candidate("SELECT id FROM items", "postgres", false));
+        assert!(!stream_candidate("SELECT id FROM items", "mysql", true, true));
+        assert!(!stream_candidate("SELECT id FROM items", "duckdb", false, true));
+        assert!(!stream_candidate("SELECT id FROM items", "postgres", false, true));
+        assert!(!stream_candidate("SELECT id FROM items", "postgres", true, false));
     }
 }
