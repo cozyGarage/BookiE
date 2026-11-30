@@ -56,8 +56,6 @@ def create(bundle, messages, revision, group, archive=None, archive_only=False, 
     if bundle.exists():
         raise ValueError('bundle destination already exists')
     metadata_command = ['cargo', 'metadata', '--locked', '--no-deps', '--format-version=1']
-    if group == 'gpui':
-        metadata_command.extend(['--manifest-path', str(ROOT / 'apps/gpui/Cargo.toml')])
     metadata = json.loads(subprocess.check_output(metadata_command, cwd=ROOT))
     packages = {package['id']: package for package in metadata['packages']}
     bundle.mkdir(parents=True)

@@ -86,6 +86,20 @@ fn a_composite_reference_filters_every_referenced_column_from_the_same_row() {
 }
 
 #[test]
+fn incomplete_foreign_key_metadata_never_produces_a_partial_lookup() {
+    let keys = [foreign_key(&["tenant", "customer"], &["tenant_id"], None)];
+    assert!(
+        reference_targets(
+            &keys,
+            None,
+            "tenant",
+            &row(&[("tenant", Value::Int(3)), ("customer", Value::Int(9))]),
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn a_shared_column_returns_every_matching_foreign_key_target() {
     let mut organization_key = foreign_key(&["tenant", "organization"], &["tenant_id", "id"], Some("orgs"));
     organization_key.ref_table = "organizations".into();
@@ -198,6 +212,18 @@ fn referencing_targets_handles_composite_keys() {
     assert_eq!(targets[0].filter.rules.len(), 2);
     assert_eq!(targets[0].filter.rules[0].column, "parent_tenant");
     assert_eq!(targets[0].filter.rules[1].column, "parent_id");
+}
+
+#[test]
+fn incomplete_inbound_key_metadata_never_produces_a_partial_lookup() {
+    let keys = [inbound_foreign_key(
+        "broken",
+        None,
+        "child",
+        &["tenant", "id"],
+        &["tenant_id"],
+    )];
+    assert!(referencing_targets(&keys, &row(&[("tenant_id", Value::Int(3))])).is_err());
 }
 
 #[test]

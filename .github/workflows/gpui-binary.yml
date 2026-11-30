@@ -37,7 +37,7 @@ jobs:
       # A test binary for manual verification, never a published release, so a cache is acceptable here.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # zizmor: ignore[cache-poisoning]
         with:
-          workspaces: apps/gpui
+          workspaces: .
           prefix-key: gpui-binary
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install the GPUI build dependencies
@@ -47,7 +47,7 @@ jobs:
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev
       - name: Build
-        run: cargo build --release --locked --manifest-path apps/gpui/Cargo.toml
+        run: cargo build --release --locked -p bookie-gpui
       - name: Package
         id: package
         run: |

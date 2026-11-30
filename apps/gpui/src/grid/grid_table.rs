@@ -1420,7 +1420,10 @@ fn measure_visible_columns(
     (columns, selected): (&[(String, f32)], Range<usize>),
     kinds: &[(String, bool)],
     edits: &Edits,
-    MeasureSample { rows: sample, max_cells }: MeasureSample,
+    MeasureSample {
+        rows: sample,
+        max_cells,
+    }: MeasureSample,
     mut measure: impl FnMut(&str) -> f32,
 ) -> Vec<f32> {
     let Some(columns) = columns.get(selected.clone()) else {

@@ -86,7 +86,13 @@ impl GridView {
             return Vec::new();
         }
         let source_rows = self.source.total();
-        if !self.selection_stats_cache.matches(selection, cursor.column, &self.source, source_rows, self.save.generation) {
+        if !self.selection_stats_cache.matches(
+            selection,
+            cursor.column,
+            &self.source,
+            source_rows,
+            self.save.generation,
+        ) {
             let items = {
                 let rows = self.selected_row_set(selection);
                 let columns = column_infos_for(self.source.columns());
