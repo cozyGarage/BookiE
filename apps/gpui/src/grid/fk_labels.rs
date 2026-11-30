@@ -59,7 +59,9 @@ pub(crate) fn load_batch(
         .filter_map(|row| {
             let cells = result.row(row);
             match (cells.first(), cells.get(1)) {
-                (Some(key), Some(Value::Text(label))) => Some((key.clone(), label.clone())),
+            (Some(key), Some(label @ Value::Text(_))) => {
+                Some((key.clone(), bookie_gpui::preview::cell_preview(label)))
+            }
                 _ => None,
             }
         })
