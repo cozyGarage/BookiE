@@ -72,7 +72,7 @@ impl Execution {
     }
 
     pub fn run(self, session: &Arc<LiveSession>, cancel: CancellationToken) -> Vec<Outcome> {
-        let control = bounded_with(30, cancel);
+        let control = statement_control(&cancel);
         let mut outcomes = Vec::new();
         let mut budget = QueryResultBudget::default();
         let needs_session = self.schema.is_some() || self.statements.len() > 1;
@@ -85,7 +85,8 @@ impl Execution {
             None
         };
         if let Some(schema) = self.schema.as_deref()
-            && let Err(mut error) = session.run_editor_batch(shared.as_ref(), schema, &[], &control, &mut budget)
+            && let Err(mut error) =
+                session.run_editor_batch(shared.as_ref(), schema, &[], &statement_control(&cancel), &mut budget)
         {
             error.message = format!("Could not apply the selected schema or database: {}", error.message);
             error.position = None;
@@ -95,6 +96,7 @@ impl Execution {
         if outcomes.is_empty() {
             for (index, sql) in self.statements.into_iter().enumerate() {
                 let (started, clock) = (Instant::now(), SystemTime::now());
+                let control = statement_control(&cancel);
                 let result = session.run_editor_batch(shared.as_ref(), &sql, &self.params, &control, &mut budget);
                 let elapsed = started.elapsed();
                 let rows = result
@@ -120,6 +122,10 @@ impl Execution {
     }
 }
 
+fn statement_control(cancel: &CancellationToken) -> bookie_core::OperationControl {
+    bounded_with(30, cancel.clone())
+}
+
 fn name_failed_statement(mut error: QueryFailure, index: usize, total: usize) -> QueryFailure {
     if total > 1 {
         error.message = format!("Statement {} of {total} failed: {}", index + 1, error.message);
@@ -138,6 +144,18 @@ fn failure(sql: &str, error: QueryFailure) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_statement_gets_a_fresh_deadline_and_shares_cancellation() {
+        let cancel = CancellationToken::new();
+        let first = statement_control(&cancel);
+        std::thread::sleep(Duration::from_millis(5));
+        let second = statement_control(&cancel);
+        assert!(second.deadline() > first.deadline());
+        cancel.cancel();
+        assert!(first.cancellation_token().is_cancelled());
+        assert!(second.cancellation_token().is_cancelled());
+    }
 
     #[test]
     fn mssql_runs_one_batch_without_sending_the_go_directive() {
