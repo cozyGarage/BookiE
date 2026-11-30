@@ -270,6 +270,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_global_unknown_is_visible_without_a_connection_and_from_each_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let (journal, connection_id, _) = journal_with_unknown(&dir).await;
+        let outcome = write(Uuid::nil(), AuditRecordPhase::Outcome, AuditTerminalStatus::Unknown);
+        let operation_id = outcome.operation_id;
+        journal.record(outcome).await.unwrap();
+
+        let all = list_in(&journal, None).await.unwrap();
+        assert_eq!(all.len(), 2);
+        let connection = list_in(&journal, Some(connection_id)).await.unwrap();
+        assert_eq!(connection.len(), 2);
+        let other = list_in(&journal, Some(Uuid::new_v4())).await.unwrap();
+        assert_eq!(other.len(), 1);
+        assert_eq!(other[0].operation_id, operation_id);
+        resolve_in(
+            &journal,
+            operation_id,
+            OutcomeDecision::Committed,
+            "checked independently",
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(list_in(&journal, None).await.unwrap().len(), 1);
+        assert!(list_in(&journal, Some(Uuid::new_v4())).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn an_unknown_write_is_listed_with_its_record_and_gone_once_decided() {
         let dir = tempfile::tempdir().unwrap();
         let (journal, connection_id, operation_id) = journal_with_unknown(&dir).await;

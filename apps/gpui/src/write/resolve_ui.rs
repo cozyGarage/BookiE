@@ -11,6 +11,7 @@ pub(crate) struct ResolveState {
     pub open: bool,
     pub busy: bool,
     pub items: Vec<UnknownOutcome>,
+    scope: Option<uuid::Uuid>,
     pub choice: Option<OutcomeDecision>,
     pub checked: bool,
     pub reason: Option<Entity<TextInput>>,
@@ -29,7 +30,7 @@ pub(crate) fn decision_status(decided: &Result<(), UnknownOutcomeError>, decisio
 
 impl GridView {
     pub(crate) fn resolve_enabled(&self) -> bool {
-        self.is_writable() && !self.resolve.open
+        !self.resolve.open && !self.resolve.busy
     }
 
     #[cfg(test)]
@@ -45,25 +46,21 @@ impl GridView {
     }
 
     pub(crate) fn open_resolve_panel(&mut self, cx: &mut Context<Self>) {
-        let Some(connection_id) = self.saved_connection_id() else {
-            return;
-        };
         if !self.resolve_enabled() {
             return;
         }
+        let scope = self.saved_connection_id();
+        self.resolve.busy = true;
         self.status = "Reading the audit journal…".into();
         cx.spawn(async move |this, cx| {
             let listed = cx
                 .background_executor()
                 .spawn(async move {
-                    block_on(async move {
-                        list_unknown_outcomes(Some(connection_id))
-                            .await
-                            .map_err(|error| error.to_string())
-                    })
+                    block_on(async move { list_unknown_outcomes(scope).await.map_err(|error| error.to_string()) })
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.resolve.busy = false;
                 match listed {
                     Ok(items) if items.is_empty() => this.status = "No write outcome is waiting to be resolved".into(),
                     Ok(items) => {
@@ -72,6 +69,7 @@ impl GridView {
                         });
                         reason.update(cx, |input, cx| input.set_content("", cx));
                         this.resolve.items = items;
+                        this.resolve.scope = scope;
                         this.resolve.open = true;
                         this.status = "Decide what happened to the write below".into();
                     }
@@ -97,7 +95,7 @@ impl GridView {
             return;
         }
         self.resolve.busy = true;
-        let connection_id = item.connection_id;
+        let scope = self.resolve.scope;
         let checked = self.resolve.checked;
         cx.spawn(async move |this, cx| {
             let outcome = cx
@@ -105,9 +103,7 @@ impl GridView {
                 .spawn(async move {
                     block_on(async move {
                         let decided = resolve_unknown_outcome(item.operation_id, decision, &text, checked).await;
-                        let left = list_unknown_outcomes(Some(connection_id))
-                            .await
-                            .map_err(|error| error.to_string())?;
+                        let left = list_unknown_outcomes(scope).await.map_err(|error| error.to_string())?;
                         Ok::<_, String>((decided, left))
                     })
                 })
