@@ -178,7 +178,9 @@ impl GridView {
             Surface::SqlFile => self.run_sql_file(cx),
             Surface::TablesExport => self.start_tables_export(cx),
             Surface::ConnectionBundle if self.connection_bundle.pending.is_none() => self.unlock_connection_import(cx),
-            Surface::Notifications | Surface::ConnectionForm => return false,
+            Surface::FilterRule => self.run_filter_rule(cx),
+            Surface::ValueSearch => self.run_value_search(cx),
+            Surface::Notifications | Surface::ConnectionForm | Surface::StructureInfo => return false,
             _ => {}
         }
         true
