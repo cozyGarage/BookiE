@@ -2,6 +2,11 @@ use bookie_core::sql_syntax::SqlGrammar;
 use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings, ScriptPlan};
 
 use crate::result_editability::grammar_for_driver as grammar_for;
+pub use bookie_policy::TransactionControl;
+
+pub fn transaction_control(sql: &str, driver: &str) -> Option<TransactionControl> {
+    bookie_policy::transaction_control(sql, driver)
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Lexing<'a> {

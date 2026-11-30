@@ -1,7 +1,7 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use bookie_core::sql_dialect::{explain_statement, quote_ident};
+use bookie_core::sql_dialect::{IdentError, MAX_IDENT_BYTES, explain_statement, quote_ident, validate_ident};
 use bookie_core::{
     ColumnInfo, Connection, DriverError, ForeignKeyInfo, IndexInfo, OperationControl, QueryResult, QueryResultBatch,
     TableInfo, Value, check_pre_dispatch, estimated_row_size,
@@ -25,7 +25,6 @@ pub trait ConnectionProvider: Send + Sync {
     async fn connection(&self, connection_id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String>;
 }
 
-const MAX_IDENTIFIER_BYTES: usize = 256;
 const PREVIEW_CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
 
 tokio::task_local! {
@@ -641,22 +640,20 @@ pub(crate) fn nontransactional_engine_check(driver_id: &str, sql: &str) -> Engin
 }
 
 fn table_clause(parts: &[String]) -> Option<String> {
+    let literal =
+        |text: &String| bookie_core::sql_literal::render_sql_literal("mysql", &Value::Text(text.clone())).ok();
     match parts {
         [] => None,
         [table] => Some(format!(
-            "(table_schema = DATABASE() AND table_name = '{}')",
-            escape_literal(table)
+            "(table_schema = DATABASE() AND table_name = {})",
+            literal(table)?
         )),
         [.., schema, table] => Some(format!(
-            "(table_schema = '{}' AND table_name = '{}')",
-            escape_literal(schema),
-            escape_literal(table)
+            "(table_schema = {} AND table_name = {})",
+            literal(schema)?,
+            literal(table)?
         )),
     }
-}
-
-fn escape_literal(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('\'', "''")
 }
 
 fn split_qualified_name(name: &str) -> Vec<String> {
@@ -698,15 +695,11 @@ async fn touches_nontransactional_table(
 
 pub(crate) fn validated_identifier(name: &str) -> Result<String, String> {
     let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err("identifier must not be empty".into());
-    }
-    if trimmed.len() > MAX_IDENTIFIER_BYTES {
-        return Err(format!("identifier exceeds {MAX_IDENTIFIER_BYTES} bytes"));
-    }
-    if trimmed.chars().any(char::is_control) {
-        return Err("identifier must not contain control characters".into());
-    }
+    validate_ident(trimmed).map_err(|error| match error {
+        IdentError::Empty => "identifier must not be empty".to_string(),
+        IdentError::TooLong => format!("identifier exceeds {MAX_IDENT_BYTES} bytes"),
+        IdentError::ControlCharacter => "identifier must not contain control characters".to_string(),
+    })?;
     Ok(trimmed.to_string())
 }
 

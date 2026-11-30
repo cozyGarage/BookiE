@@ -67,15 +67,7 @@ async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
         .parent()
         .ok_or_else(|| "the MCP socket path has no directory".to_string())?;
     match std::fs::symlink_metadata(directory) {
-        Ok(metadata) => {
-            let ours = rustix::process::geteuid().as_raw();
-            if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 || metadata.uid() != ours {
-                return Err(format!(
-                    "{} must be a directory that only you own and can open (mode 0700)",
-                    directory.display()
-                ));
-            }
-        }
+        Ok(_) => ensure_private_directory(directory)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             std::fs::DirBuilder::new()
                 .recursive(true)
@@ -99,11 +91,28 @@ async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
     Ok(listener)
 }
 
+fn ensure_private_directory(directory: &Path) -> Result<(), String> {
+    let metadata = std::fs::symlink_metadata(directory)
+        .map_err(|error| format!("cannot use {} for the MCP socket: {error}", directory.display()))?;
+    let ours = rustix::process::geteuid().as_raw();
+    if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 || metadata.uid() != ours {
+        return Err(format!(
+            "{} must be a directory that only you own and can open (mode 0700)",
+            directory.display()
+        ));
+    }
+    Ok(())
+}
+
 pub async fn relay_to_socket<R, W>(path: &Path, input: R, output: W, token: Option<String>) -> Result<(), String>
 where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin,
 {
+    let directory = path
+        .parent()
+        .ok_or_else(|| "the MCP socket path has no directory".to_string())?;
+    ensure_private_directory(directory)?;
     let stream = UnixStream::connect(path)
         .await
         .map_err(|error| format!("cannot reach the BookiE MCP socket {}: {error}", path.display()))?;

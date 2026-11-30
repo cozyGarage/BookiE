@@ -154,6 +154,23 @@ async fn a_directory_other_users_can_open_is_refused() {
 }
 
 #[tokio::test]
+async fn the_relay_refuses_a_socket_in_a_directory_other_users_can_open() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = directory.path().join("mcp.sock");
+    let _listener = tokio::net::UnixListener::bind(&path).unwrap();
+    let (_client_in, relay_in) = tokio::io::duplex(64);
+    let (relay_out, _client_out) = tokio::io::duplex(64);
+
+    let error = relay_to_socket(&path, relay_in, relay_out, Some("secret-token".into()))
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("only you own"), "{error}");
+}
+
+#[tokio::test]
 async fn the_relay_carries_a_request_from_stdin_to_the_socket_and_the_answer_back() {
     let server = start().await;
     let request = format!(

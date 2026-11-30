@@ -855,3 +855,86 @@ fn malformed_mysql_delimited_routine_blocks_the_whole_script() {
         "{configured_human_decision:?}"
     );
 }
+
+mod policy_agreement {
+    use super::super::script_statements;
+    use bookie_policy::{StatementClass, classify};
+
+    const DRIVERS: [&str; 6] = ["postgres", "mysql", "sqlite", "mssql", "clickhouse", "duckdb"];
+    const BATCH_DRIVERS: [&str; 1] = ["mssql"];
+
+    const SCRIPTS: &[&str] = &[
+        "SELECT 1; SELECT 2",
+        "SELECT ';' AS a; DELETE FROM t WHERE id = 1",
+        "SELECT 1 -- ; DELETE FROM t\n; SELECT 2",
+        "SELECT 1 /* ; DROP TABLE t; */ ; SELECT 2",
+        "SELECT 1 /* outer /* inner ; */ still */; SELECT 2",
+        "SELECT $$;$$; SELECT 2",
+        "SELECT $tag$ a ; b $tag$; SELECT 2",
+        "SELECT 'it''s; fine'; SELECT 2",
+        "SELECT 'back\\'slash;'; SELECT 2",
+        "SELECT \"semi;colon\" FROM t; SELECT 2",
+        "SELECT `semi;colon` FROM t; SELECT 2",
+        "SELECT [semi;colon] FROM t; SELECT 2",
+        "SELECT 1;\nDELETE FROM t;\nUPDATE t SET a = 1 WHERE b = 2",
+        "SELECT 1 # ; DELETE FROM t\n; SELECT 2",
+        "BEGIN; UPDATE t SET a = 1 WHERE id = 1; COMMIT",
+    ];
+
+    fn inputs() -> Vec<(&'static str, String)> {
+        let corpus = include_str!("../../policy/tests/classification_corpus.txt");
+        let mut inputs: Vec<(&str, String)> = corpus
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.split('|');
+                let name = fields.next()?;
+                let driver = DRIVERS.iter().find(|known| **known == name)?;
+                Some((*driver, fields.next()?.to_string()))
+            })
+            .collect();
+        for driver in DRIVERS {
+            inputs.extend(SCRIPTS.iter().map(|script| (driver, (*script).to_string())));
+        }
+        inputs
+    }
+
+    #[test]
+    fn policy_never_reads_an_editor_split_script_as_one_parseable_statement() {
+        let mut disagreements = Vec::new();
+        for (driver, sql) in inputs() {
+            let Ok(plan) = script_statements(&sql, driver) else {
+                continue;
+            };
+            if plan.statements.len() < 2 {
+                continue;
+            }
+            let whole = classify(&sql, driver);
+            if !whole.is_multi_statement && whole.class != StatementClass::Unparseable {
+                disagreements.push(format!(
+                    "{driver}: {sql:?} -> {} editor statements",
+                    plan.statements.len()
+                ));
+            }
+        }
+        assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
+    }
+
+    #[test]
+    fn policy_reads_each_editor_statement_as_a_single_statement_outside_batch_engines() {
+        let mut disagreements = Vec::new();
+        for (driver, sql) in inputs()
+            .into_iter()
+            .filter(|(driver, _)| !BATCH_DRIVERS.contains(driver))
+        {
+            let Ok(plan) = script_statements(&sql, driver) else {
+                continue;
+            };
+            for statement in &plan.statements {
+                if classify(statement, driver).is_multi_statement {
+                    disagreements.push(format!("{driver}: {statement:?} (from {sql:?})"));
+                }
+            }
+        }
+        assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
+    }
+}

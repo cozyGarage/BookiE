@@ -3542,3 +3542,28 @@ fn the_session_helpers_follow_the_live_table_and_its_saved_connection(cx: &mut T
         assert!(!view.shows_live_table(), "a query result is not a table");
     });
 }
+
+#[gpui::test]
+fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.fonts.settings.foreign_key_labels = true;
+            view.grid_is_query = false;
+            view.fk_label_requests.request = None;
+            view.fk_label_requests.failed = Some(view.source.clone());
+            view.start_fk_labels_for(vec![0, 1], cx);
+            assert!(
+                view.fk_label_requests.request.is_none(),
+                "a failed lookup is not repeated for the same result"
+            );
+
+            view.fk_label_requests.failed = Some(std::sync::Arc::new(bookie_gpui::source::Synthetic::new(1)));
+            view.start_fk_labels_for(vec![0, 1], cx);
+            assert!(
+                view.fk_label_requests.request.is_some(),
+                "another result gets a fresh lookup"
+            );
+        });
+    });
+}

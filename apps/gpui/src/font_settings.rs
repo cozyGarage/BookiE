@@ -155,6 +155,20 @@ mod tests {
     }
 
     #[test]
+    fn test_runs_keep_gpui_settings_out_of_the_users_config() {
+        let isolated = bookie_app_services::isolated_test_state_dir().expect("tests run with isolated state");
+        for name in ["settings.json", "window.json"] {
+            let path = bookie_app_services::gpui_config_path(name).expect("gpui config path");
+            assert!(
+                path.starts_with(isolated),
+                "{} is outside {}",
+                path.display(),
+                isolated.display()
+            );
+        }
+    }
+
+    #[test]
     fn a_missing_or_broken_file_gives_the_defaults() {
         assert_eq!(parse(""), FontSettings::default());
         assert_eq!(parse("{not json"), FontSettings::default());
