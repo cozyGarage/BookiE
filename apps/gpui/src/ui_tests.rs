@@ -2749,6 +2749,7 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     let before = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    cx.simulate_mouse_move(gpui::point(gpui::px(700.0), gpui::px(300.0)), None, Default::default());
     cx.simulate_event(gpui::ScrollEvent {
         position: gpui::point(gpui::px(700.0), gpui::px(300.0)),
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-3000.0))),
