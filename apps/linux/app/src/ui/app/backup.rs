@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use bookie_app_services::database_backup::{BackupJob, SavedBackupContext, run_saved_backup_job};
 use bookie_core::{DriverError, OperationControl};
 use bookie_policy::Principal;
@@ -99,7 +97,7 @@ impl App {
         };
         let saved = self.saved_connections.iter().find(|saved| saved.id == id).cloned();
         let guard = self.database.guard(id, Principal::human_gui());
-        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+        let runtime_dir = bookie_storage::runtime_dir().ok();
         let (Some(saved), Some(guard), Some(runtime_dir)) = (saved, guard, runtime_dir) else {
             self.show_error_alert(
                 &bookie_app_services::tr!("Can't start"),
