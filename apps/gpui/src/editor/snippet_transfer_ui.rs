@@ -1,0 +1,146 @@
+use std::path::Path;
+
+use bookie_app_services::snippets::{MAX_IMPORT_BYTES, SnippetStore};
+use bookie_gpui::messages::plural;
+
+use crate::*;
+
+impl GridView {
+    pub(crate) fn pick_snippet_export(&mut self, cx: &mut Context<Self>) {
+        self.status = "Choose where to save the snippets".into();
+        cx.spawn(async move |this, cx| {
+            let selected = rfd::AsyncFileDialog::new()
+                .set_file_name("bookie-snippets.json")
+                .add_filter("Snippet file", &["json"])
+                .save_file()
+                .await
+                .map(|file| file.path().to_path_buf());
+            let Some(path) = selected else {
+                this.update(cx, |this, cx| {
+                    this.status = "Canceled the snippet export".into();
+                    cx.notify();
+                })
+                .ok();
+                return;
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move { export_snippets(&path) })
+                .await;
+            this.update(cx, |this, cx| {
+                match result {
+                    Ok(count) => {
+                        this.status = format!("Exported {}", plural(count, "snippet", "snippets"));
+                        this.notices
+                            .push(this.status.clone(), crate::notifications::NoticeKind::Success);
+                    }
+                    Err(message) => this.report_failure("export snippets", &message),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn pick_snippet_import(&mut self, cx: &mut Context<Self>) {
+        self.status = "Choose a snippet file to import".into();
+        cx.spawn(async move |this, cx| {
+            let selected = rfd::AsyncFileDialog::new()
+                .add_filter("Snippet file", &["json", "code-snippets"])
+                .pick_file()
+                .await
+                .map(|file| file.path().to_path_buf());
+            let Some(path) = selected else {
+                this.update(cx, |this, cx| {
+                    this.status = "Canceled the snippet import".into();
+                    cx.notify();
+                })
+                .ok();
+                return;
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move { import_snippets(&path) })
+                .await;
+            this.update(cx, |this, cx| {
+                match result {
+                    Ok(count) => {
+                        this.status = format!("Imported {}", plural(count, "snippet", "snippets"));
+                        this.notices
+                            .push(this.status.clone(), crate::notifications::NoticeKind::Success);
+                        GridView::load_sql_snippets(cx);
+                    }
+                    Err(message) => this.report_failure("import snippets", &message),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+fn store() -> Result<SnippetStore, String> {
+    SnippetStore::open().ok_or_else(|| "the snippet file location is not available".to_string())
+}
+
+pub(crate) fn export_snippets(path: &Path) -> Result<usize, String> {
+    let store = store()?;
+    let count = store.list().len();
+    std::fs::write(path, store.export_json()).map_err(|error| error.to_string())?;
+    Ok(count)
+}
+
+pub(crate) fn import_snippets(path: &Path) -> Result<usize, String> {
+    let size = std::fs::metadata(path).map_err(|error| error.to_string())?.len();
+    if size > MAX_IMPORT_BYTES as u64 {
+        return Err(format!(
+            "the file is larger than {} MiB",
+            MAX_IMPORT_BYTES / (1024 * 1024)
+        ));
+    }
+    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let store = store()?;
+    let count = store.import_json(&text)?;
+    store.flush()?;
+    Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_exported_snippet_file_imports_back_and_a_bad_file_changes_nothing() {
+        let snippets = store().expect("isolated snippet store");
+        let name = format!("transfer-{}", std::process::id());
+        assert!(snippets.save(&name, "SELECT * FROM $0;").is_ok());
+        assert!(snippets.flush().is_ok());
+        let directory = tempfile::tempdir().expect("temp dir");
+        let exported = directory.path().join("snippets.json");
+
+        assert!(export_snippets(&exported).expect("export") >= 1);
+        let text = std::fs::read_to_string(&exported).expect("exported file");
+        assert!(text.contains(&name), "{text}");
+
+        let bad = directory.path().join("bad.json");
+        std::fs::write(&bad, r#"{"version": 1, "snippets": [{"name": "", "body": "x"}]}"#).expect("write");
+        let before = store().expect("store").list();
+        assert!(import_snippets(&bad).is_err());
+        assert_eq!(store().expect("store").list(), before);
+
+        let editor = directory.path().join("editor.code-snippets");
+        let imported = format!("{name}-editor");
+        std::fs::write(
+            &editor,
+            format!(r#"{{"{imported}": {{"body": ["SELECT 1", "FROM $0"]}}}}"#),
+        )
+        .expect("write");
+        assert_eq!(import_snippets(&editor), Ok(1));
+        assert_eq!(
+            store().expect("store").get(&imported).expect("imported").body,
+            "SELECT 1\nFROM $0"
+        );
+    }
+}

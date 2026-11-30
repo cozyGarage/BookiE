@@ -114,3 +114,76 @@ fn expansion_never_runs_anything_or_reads_the_environment() {
     let expansion = expand("$HOME ${USER} $(whoami) `id`");
     assert_eq!(expansion.text, "$HOME ${USER} $(whoami) `id`");
 }
+
+#[test]
+fn an_export_imports_back_into_another_store_unchanged() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = store(&directory);
+    source.save("sel", "SELECT * FROM $0;").unwrap();
+    source.save("Count", "SELECT count(*) FROM $0;").unwrap();
+    let exported = source.export_json();
+
+    let other = tempfile::tempdir().unwrap();
+    let target = store(&other);
+    assert_eq!(target.import_json(&exported), Ok(2));
+
+    assert_eq!(target.list(), source.list());
+    assert!(exported.contains("\"version\": 1"), "{exported}");
+}
+
+#[test]
+fn the_common_editor_snippet_format_imports_with_joined_body_lines() {
+    let directory = tempfile::tempdir().unwrap();
+    let snippets = store(&directory);
+    let editor = r#"{
+        "Top rows": { "prefix": "top", "body": ["SELECT *", "FROM $0", "LIMIT 10;"], "description": "first rows" },
+        "Count": { "prefix": "cnt", "body": "SELECT count(*) FROM $0;" }
+    }"#;
+
+    assert_eq!(snippets.import_json(editor), Ok(2));
+
+    assert_eq!(snippets.get("top rows").unwrap().body, "SELECT *\nFROM $0\nLIMIT 10;");
+    assert_eq!(snippets.get("count").unwrap().body, "SELECT count(*) FROM $0;");
+}
+
+#[test]
+fn a_malformed_import_changes_nothing_and_says_why() {
+    let directory = tempfile::tempdir().unwrap();
+    let snippets = store(&directory);
+    snippets.save("keep", "SELECT 1").unwrap();
+    let cases = [
+        ("not json", "not valid JSON"),
+        (r#"{"version": 2, "snippets": []}"#, "version 2"),
+        (
+            r#"{"version": 1, "snippets": [{"name": "ok", "body": "SELECT 2"}, {"name": "", "body": "SELECT 3"}]}"#,
+            "entry 2",
+        ),
+        (
+            r#"{"version": 1, "snippets": [{"name": "a", "body": "x"}, {"name": "A", "body": "y"}]}"#,
+            "twice",
+        ),
+    ];
+    for (text, reason) in cases {
+        let error = snippets.import_json(text).expect_err(text);
+        assert!(error.contains(reason), "{text}: {error}");
+    }
+    let oversized = "x".repeat(MAX_IMPORT_BYTES + 1);
+    assert!(snippets.import_json(&oversized).is_err());
+
+    let names: Vec<String> = snippets.list().into_iter().map(|snippet| snippet.name).collect();
+    assert_eq!(names, ["keep"]);
+}
+
+#[test]
+fn an_import_that_would_pass_the_snippet_limit_writes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let snippets = store(&directory);
+    for index in 0..MAX_SNIPPETS {
+        snippets.save(&format!("s{index}"), "SELECT 1").unwrap();
+    }
+    let error = snippets
+        .import_json(r#"{"version": 1, "snippets": [{"name": "new", "body": "SELECT 2"}]}"#)
+        .expect_err("over the limit");
+    assert!(error.contains(&MAX_SNIPPETS.to_string()), "{error}");
+    assert!(snippets.get("new").is_none());
+}
