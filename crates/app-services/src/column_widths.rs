@@ -23,25 +23,6 @@ pub struct ColumnWidthStore {
     order: Arc<StateFile<HiddenColumns>>,
 }
 
-pub fn saved_column_order(names: &[String], saved: &[String]) -> Vec<usize> {
-    let mut order: Vec<usize> = Vec::with_capacity(names.len());
-    for name in saved {
-        let Some(index) = names.iter().position(|candidate| candidate == name) else {
-            continue;
-        };
-        if !order.contains(&index) {
-            order.push(index);
-        }
-    }
-    let missing: Vec<usize> = (0..names.len()).filter(|index| !order.contains(index)).collect();
-    order.extend(missing);
-    order
-}
-
-pub fn may_hide(total: usize, already_hidden: usize) -> bool {
-    total > 0 && already_hidden + 1 < total
-}
-
 impl ColumnWidthStore {
     pub fn open() -> Option<Self> {
         Some(Self::load_at(

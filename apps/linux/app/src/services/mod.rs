@@ -1,5 +1,5 @@
 pub use bookie_app_services::{
-    column_widths, config_io, connection_save_turn, connection_service, database_service, state_file,
+    config_io, connection_save_turn, connection_service, database_service, state_file,
 };
 
 pub mod approval_grants;
@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod catalog_changes;
 pub mod change_tracker;
 pub mod column_selection;
+pub mod column_widths;
 #[cfg(test)]
 mod column_width_policy;
 pub mod connection_color;
