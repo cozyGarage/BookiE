@@ -145,7 +145,18 @@ where
         let spooled = page.spool_result.is_ok();
         let truncated = page.page.result.truncated;
         let has_next_page = page.page.has_next_page;
-        if !on_page(index, page).await {
+        let accepted = tokio::select! {
+            biased;
+            _ = control.cancellation_token().cancelled() => break CursorStreamTerminal::Cancelled,
+            _ = async {
+                match control.deadline() {
+                    Some(deadline) => tokio::time::sleep_until(deadline).await,
+                    None => std::future::pending().await,
+                }
+            } => break CursorStreamTerminal::TimedOut,
+            accepted = on_page(index, page) => accepted,
+        };
+        if !accepted {
             break CursorStreamTerminal::Cancelled;
         }
         if !spooled {
@@ -678,6 +689,52 @@ mod tests {
 
         assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
         assert_eq!(spool.page_count(), 1);
+        assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_cancellation_interrupts_a_pending_page_acknowledgement() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, true)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let token = tokio_util::sync::CancellationToken::new();
+        let control = OperationControl::new(token.clone(), None);
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let mut started = Some(started);
+            stream_cursor_pages(cursor, &spool, &control, |_, _| {
+                let _ = started.take().unwrap().send(());
+                std::future::pending()
+            })
+            .await
+        });
+        ready.await.unwrap();
+        token.cancel();
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
+        assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_deadline_interrupts_a_pending_page_acknowledgement() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, true)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            stream_cursor_pages(cursor, &spool, &control, |_, _| std::future::pending()),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::TimedOut));
         assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
     }
 
