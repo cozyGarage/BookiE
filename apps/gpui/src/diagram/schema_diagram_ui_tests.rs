@@ -99,35 +99,24 @@ fn each_format_renders_its_tables_and_the_relation() {
     assert!(dbml.contains("Ref"), "{dbml}");
 }
 
-#[gpui::test]
-fn cancelling_a_diagram_export_whose_schema_read_waits_writes_nothing_and_a_later_export_works(
-    cx: &mut gpui::TestAppContext,
-) {
-    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+/// A live session over the scripted driver with one table, `orders`, whose
+/// column read is `columns_reply`.
+fn scripted_live(columns_reply: bookie_app_services::scripted_driver::Reply) -> std::sync::Arc<bookie_gpui::live::LiveSession> {
+    use bookie_app_services::scripted_driver::{Script, ScriptedDriver};
     use std::sync::Arc;
     let script = Script::new();
     script.set_tables(vec![bookie_core::TableInfo {
         schema: None,
         name: "orders".into(),
     }]);
-    let gate = Arc::new(tokio::sync::Notify::new());
-    script.on(
-        "COLUMNS",
-        Reply::AfterGate(
-            gate.clone(),
-            Box::new(Reply::Rows {
-                columns: vec!["id".into()],
-                rows: Vec::new(),
-            }),
-        ),
-    );
+    script.on("COLUMNS", columns_reply);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
         .build()
         .expect("runtime");
     let mut registry = bookie_core::DriverRegistry::new();
-    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    registry.register(Arc::new(ScriptedDriver(script)));
     let sessions = bookie_app_services::read_session_store::ReadSessionStore::new(
         Arc::new(registry),
         Arc::new(bookie_app_services::database_service::DatabaseService::new_isolated()),
@@ -136,22 +125,44 @@ fn cancelling_a_diagram_export_whose_schema_read_waits_writes_nothing_and_a_late
     let opened = runtime
         .block_on(sessions.open_scripted_for_tests(&control))
         .expect("scripted session");
-    let live = bookie_gpui::live::LiveSession::from_store(runtime, sessions, opened);
+    bookie_gpui::live::LiveSession::from_store(runtime, sessions, opened)
+}
+
+fn export_diagram_to(
+    view: &gpui::Entity<crate::GridView>,
+    cx: &mut gpui::VisualTestContext,
+    live: &std::sync::Arc<bookie_gpui::live::LiveSession>,
+    path: &Path,
+) {
+    view.update(cx, |view, cx| {
+        view.live = Some(live.clone());
+        view.open_schema_diagram_bar(cx);
+        let input = view.search.diagram.input.clone().expect("export input");
+        input.update(cx, |input, cx| input.set_content(&path.display().to_string(), cx));
+        view.write_schema_diagram(cx);
+    });
+}
+
+fn id_rows() -> bookie_app_services::scripted_driver::Reply {
+    bookie_app_services::scripted_driver::Reply::Rows {
+        columns: vec!["id".into()],
+        rows: Vec::new(),
+    }
+}
+
+#[gpui::test]
+fn cancelling_a_diagram_export_whose_schema_read_waits_writes_nothing_and_a_later_export_works(
+    cx: &mut gpui::TestAppContext,
+) {
+    use bookie_app_services::scripted_driver::Reply;
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    let live = scripted_live(Reply::AfterGate(gate.clone(), Box::new(id_rows())));
     let directory = tempfile::tempdir().unwrap();
     let cancelled = directory.path().join("cancelled.mmd");
     let later = directory.path().join("later.mmd");
     let (view, cx) = crate::ui_tests::open(cx);
-    let export = |view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTestContext, path: &Path| {
-        view.update(cx, |view, cx| {
-            view.live = Some(live.clone());
-            view.open_schema_diagram_bar(cx);
-            let input = view.search.diagram.input.clone().expect("export input");
-            input.update(cx, |input, cx| input.set_content(&path.display().to_string(), cx));
-            view.write_schema_diagram(cx);
-        });
-    };
 
-    export(&view, cx, &cancelled);
+    export_diagram_to(&view, cx, &live, &cancelled);
     view.update(cx, |view, _| view.close_schema_diagram_export());
     gate.notify_one();
     cx.run_until_parked();
@@ -162,8 +173,29 @@ fn cancelling_a_diagram_export_whose_schema_read_waits_writes_nothing_and_a_late
         assert!(view.search.diagram.export_phase.is_none());
     });
 
-    export(&view, cx, &later);
+    export_diagram_to(&view, cx, &live, &later);
     cx.run_until_parked();
 
     assert!(later.exists(), "the next export still writes its file");
+}
+
+#[gpui::test]
+fn a_diagram_export_whose_write_fails_after_the_read_reports_the_failure(cx: &mut gpui::TestAppContext) {
+    let live = scripted_live(id_rows());
+    let directory = tempfile::tempdir().unwrap();
+    let unwritable = directory.path().join("missing-directory").join("diagram.mmd");
+    let (view, cx) = crate::ui_tests::open(cx);
+
+    export_diagram_to(&view, cx, &live, &unwritable);
+    cx.run_until_parked();
+
+    assert!(!unwritable.exists());
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status.starts_with("Could not export the diagram:"),
+            "{}",
+            view.status
+        );
+        assert!(view.search.diagram.export_phase.is_none(), "the export is no longer running");
+    });
 }
