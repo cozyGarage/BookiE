@@ -1,6 +1,6 @@
 use super::*;
-use bookie_app_services::stream_result_spool::StreamResultSpoolManager;
 use bookie_core::{ColumnInfo, QueryResult, Value};
+use bookie_results::stream_result_spool::StreamResultSpoolManager;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
@@ -20,11 +20,32 @@ fn column() -> ColumnInfo {
     }
 }
 
-fn fixture() -> (
-    StreamResultSpool,
-    Vec<ColumnInfo>,
-    crate::services::export_pages::PageRunner,
-) {
+struct PageFetcher(Box<dyn FnMut() -> Result<Option<bookie_core::export::RowPage>, ExportError> + Send>);
+impl PageFetcher {
+    fn next_page(&mut self) -> Result<Option<bookie_core::export::RowPage>, ExportError> {
+        (self.0)()
+    }
+    fn finish(self) -> Result<(), ExportError> {
+        Ok(())
+    }
+}
+fn spool_export_factory_with_runner(
+    spool: StreamResultSpool,
+    columns: Vec<ColumnInfo>,
+    expected_rows: usize,
+    runner: crate::export_pages::PageRunner,
+) -> impl Fn(CancellationToken) -> PageFetcher {
+    move |cancel| {
+        PageFetcher(Box::new(spool_page_fetcher(
+            spool.clone(),
+            columns.clone(),
+            expected_rows,
+            runner.clone(),
+            cancel,
+        )))
+    }
+}
+fn fixture() -> (StreamResultSpool, Vec<ColumnInfo>, crate::export_pages::PageRunner) {
     let runtime = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -41,7 +62,7 @@ fn fixture() -> (
         });
         runtime.block_on(spool.append_page(index as u64, result)).unwrap();
     }
-    let run = Arc::new(move |future: bookie_app_services::export_pages::PageFuture| runtime.block_on(future));
+    let run = Arc::new(move |future: crate::export_pages::PageFuture| runtime.block_on(future));
     (spool, columns, run)
 }
 

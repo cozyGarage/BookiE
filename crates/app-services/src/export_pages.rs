@@ -9,6 +9,9 @@ use tokio_util::sync::CancellationToken;
 use crate::browse_query::{BrowseTarget, PageQuery};
 use crate::operation_control;
 
+mod spool;
+pub use spool::spool_page_fetcher;
+
 pub const EXPORT_PAGE_ROWS: u64 = 5_000;
 
 pub type PageFuture = Pin<Box<dyn Future<Output = Result<RowPage, ExportError>> + Send>>;
