@@ -660,7 +660,17 @@ fn next_export_page(
             }
             let source_row = mapped_source_row(index, map)
                 .ok_or_else(|| ExportError::Source("the filtered row range changed during export".into()))?;
+            if source_row >= source.total() {
+                return Err(ExportError::Source(
+                    "a selected row is no longer available for export".into(),
+                ));
+            }
             let mut row = source.row(source_row);
+            if row.len() != source.columns().len() {
+                return Err(ExportError::Source(
+                    "a result row is unavailable or has an invalid column count".into(),
+                ));
+            }
             for (column, value) in row.iter_mut().enumerate() {
                 if let Some(edited) = edits.get(&(source_row, column)) {
                     *value = edited.clone();
@@ -780,6 +790,23 @@ mod tests {
             !export_formats("postgres", bookie_core::export::MAX_WORKBOOK_ROWS as u64 + 1, true)
                 .contains(&ResultFormat::Xlsx)
         );
+    }
+
+    #[test]
+    fn export_rejects_a_stale_filtered_row() {
+        let source: bookie_gpui::source::Source = Arc::new(bookie_gpui::source::Synthetic::new(2));
+        let map = Some(Arc::new(vec![2]));
+        let mut next = 0;
+        let result = next_export_page(
+            &source,
+            &map,
+            &Default::default(),
+            &CancellationToken::new(),
+            &mut next,
+            1,
+        );
+        assert!(matches!(result, Err(ExportError::Source(_))));
+        assert_eq!(next, 0);
     }
 
     #[test]
