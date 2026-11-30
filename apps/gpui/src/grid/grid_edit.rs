@@ -69,7 +69,7 @@ impl GridView {
         };
         if self.save.pending.is_some() || self.save.busy {
             self.status = "Save or cancel the review before editing more cells".into();
-            self.stop_edit(window, cx);
+            cx.notify();
             return;
         }
         let full_value = editing.full_value;
@@ -152,6 +152,17 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.cell_edit.active.as_ref().is_some_and(|editing| {
+            editing.row == row && editing.column == column && (mode != EditMode::Full || editing.full_value)
+        }) {
+            return;
+        }
+        if self.cell_edit.active.is_some() {
+            self.commit_edit(window, cx);
+            if self.cell_edit.active.is_some() {
+                return;
+            }
+        }
         self.cell_edit.choice_request = self.cell_edit.choice_request.wrapping_add(1);
         if self.form_open() {
             self.status = "Finish or cancel the open form before editing cells".into();

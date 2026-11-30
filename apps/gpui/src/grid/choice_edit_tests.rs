@@ -114,8 +114,8 @@ fn a_menu_pick_preserves_two_apostrophes_as_a_literal_member() {
 fn connect_flags(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut gpui::VisualTestContext, SqliteFixture) {
     use bookie_gpui::live::{LiveSession, Origin};
     let fixture = sqlite_fixture(&[
-        "CREATE TABLE flags (id INTEGER PRIMARY KEY, done BOOLEAN NOT NULL, maybe BOOLEAN)",
-        "INSERT INTO flags VALUES (1, 1, NULL)",
+        "CREATE TABLE flags (id INTEGER PRIMARY KEY, done BOOLEAN NOT NULL, maybe BOOLEAN, label TEXT, rank INTEGER)",
+        "INSERT INTO flags VALUES (1, 1, NULL, 'first', 7)",
     ]);
     let mut session = LiveSession::open(&Origin::File(fixture.0.clone())).expect("open");
     std::sync::Arc::get_mut(&mut session).expect("not shared").writable = Some(uuid::Uuid::new_v4());
@@ -218,5 +218,51 @@ fn starting_a_second_cell_edit_discards_the_first_choice_reply(cx: &mut TestAppC
     view.read_with(cx, |view, _| {
         assert_eq!(view.cell_at(0, 1), Cell::Bool(true));
         assert_eq!(view.cell_at(0, 2), Cell::Bool(true));
+    });
+}
+
+#[gpui::test]
+fn starting_another_cell_commits_the_active_text_edit_first(cx: &mut TestAppContext) {
+    let (view, cx, _fixture) = connect_flags(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("updated");
+    cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 4, window, cx)));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_at(0, 3), Cell::Text("updated".into()));
+        let editing = view.cell_edit.active.as_ref().expect("the requested cell is open");
+        assert_eq!(editing.column, 4);
+        assert_eq!(view.cell_edit.editor.read(cx).content(), "7");
+    });
+}
+
+#[gpui::test]
+fn invalid_active_text_refuses_to_switch_cells_and_keeps_the_editor(cx: &mut TestAppContext) {
+    let (view, cx, _fixture) = connect_flags(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 4, window, cx)));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("not an integer");
+    cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
+    view.read_with(cx, |view, cx| {
+        let editing = view.cell_edit.active.as_ref().expect("invalid text keeps its editor");
+        assert_eq!(editing.column, 4);
+        assert_eq!(view.cell_edit.editor.read(cx).content(), "not an integer");
+        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.status.contains("Not applied"), "{}", view.status);
+    });
+}
+
+#[gpui::test]
+fn reopening_the_same_cell_keeps_its_unstaged_text(cx: &mut TestAppContext) {
+    let (view, cx, _fixture) = connect_flags(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("keep this draft");
+    cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
+    view.read_with(cx, |view, cx| {
+        let editing = view.cell_edit.active.as_ref().expect("the editor stays open");
+        assert_eq!(editing.column, 3);
+        assert_eq!(view.cell_edit.editor.read(cx).content(), "keep this draft");
+        assert!(view.cell_edit.edits.is_empty());
     });
 }
