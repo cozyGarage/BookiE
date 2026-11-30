@@ -12,6 +12,7 @@ pub struct FontSettings {
     pub editor_size: f32,
     pub theme: String,
     pub approval_attention: bool,
+    pub foreign_key_labels: bool,
 }
 
 impl Default for FontSettings {
@@ -23,6 +24,7 @@ impl Default for FontSettings {
             editor_size: DEFAULT_SIZE,
             theme: String::new(),
             approval_attention: true,
+            foreign_key_labels: false,
         }
     }
 }
@@ -56,6 +58,7 @@ pub fn parse(text: &str) -> FontSettings {
         editor_size: size(value.get("buffer_font_size")),
         theme: family(value.get("theme")),
         approval_attention: flag(value.get("approval_attention"), true),
+        foreign_key_labels: flag(value.get("foreign_key_labels"), false),
     }
 }
 
@@ -67,6 +70,7 @@ pub fn to_json(settings: &FontSettings) -> String {
         "buffer_font_size": settings.editor_size,
         "theme": settings.theme,
         "approval_attention": settings.approval_attention,
+        "foreign_key_labels": settings.foreign_key_labels,
     })
     .to_string()
 }
@@ -208,6 +212,7 @@ mod tests {
             editor_size: 13.5,
             theme: "Nord".into(),
             approval_attention: false,
+            foreign_key_labels: true,
         };
         assert_eq!(parse(&to_json(&settings)), settings);
     }
@@ -217,5 +222,12 @@ mod tests {
         assert!(FontSettings::default().approval_attention);
         assert!(parse(r#"{"ui_font_size":14}"#).approval_attention);
         assert!(!parse(r#"{"approval_attention":false}"#).approval_attention);
+    }
+
+    #[test]
+    fn foreign_key_labels_default_off_for_existing_settings() {
+        assert!(!FontSettings::default().foreign_key_labels);
+        assert!(!parse(r#"{"ui_font_size":14}"#).foreign_key_labels);
+        assert!(parse(r#"{"foreign_key_labels":true}"#).foreign_key_labels);
     }
 }

@@ -1273,18 +1273,46 @@ impl WriteSession {
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
+        let database = bookie_app_services::database_service::DatabaseService::new();
+        if let Some(prompter) = prompter {
+            database.enable_builtin_ssh_prompter(prompter);
+        }
+        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), Arc::new(database));
+        Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions, cancellation)
+    }
+
+    #[cfg(test)]
+    #[doc(hidden)]
+    pub fn open_saved_for_tests(
+        connection_id: uuid::Uuid,
+        approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
+        opened_with: Option<&str>,
+        sessions: ReadSessionStore,
+    ) -> Result<WriteSession, String> {
+        Self::open_saved_with_sessions(
+            connection_id,
+            approvals,
+            opened_with,
+            sessions,
+            &CancellationToken::new(),
+        )
+    }
+
+    fn open_saved_with_sessions(
+        connection_id: uuid::Uuid,
+        approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
+        opened_with: Option<&str>,
+        sessions: ReadSessionStore,
+        cancellation: &CancellationToken,
+    ) -> Result<WriteSession, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
             .build()
             .map_err(|error| error.to_string())?;
-        let database = bookie_app_services::database_service::DatabaseService::new();
-        if let Some(prompter) = prompter {
-            database.enable_builtin_ssh_prompter(prompter);
-        }
-        let database = Arc::new(database);
-        database.set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
-        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), database);
+        sessions
+            .database_service()
+            .set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
         let control = OperationControl::new(
             cancellation.clone(),
             Some(tokio::time::Instant::now() + Duration::from_secs(30)),

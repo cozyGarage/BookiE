@@ -8,6 +8,93 @@ fn a_driver_cancelled_result_is_distinct_from_an_unconfirmed_write() {
 }
 
 #[test]
+fn saved_write_with_a_lost_ack_is_audited_as_unknown_not_success() {
+    if std::env::var_os("BOOKIE_SAVED_WRITE_UNKNOWN_CHILD").is_some() {
+        run_saved_write_with_lost_ack();
+        return;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--exact")
+        .arg("live::tests::saved_write_with_a_lost_ack_is_audited_as_unknown_not_success")
+        .env("BOOKIE_SAVED_WRITE_UNKNOWN_CHILD", "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn run_saved_write_with_lost_ack() {
+    use bookie_app_services::database_service::DatabaseService;
+    use bookie_app_services::read_session_store::ReadSessionStore;
+    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+    use bookie_core::DriverRegistry;
+    use std::sync::Arc;
+
+    let mut saved = bookie_app_services::scripted_driver::saved_connection();
+    saved.read_only = false;
+    let connection_id = saved.id;
+    let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
+        "bookie-devel"
+    } else {
+        "bookie"
+    };
+    let state = bookie_app_services::isolated_test_state_dir().unwrap();
+    let config = state.join("config").join(profile);
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("connections.json"),
+        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [saved]})).unwrap(),
+    )
+    .unwrap();
+
+    let sql = "UPDATE orders SET status = 'paid' WHERE id = 1";
+    let script = Script::new();
+    script.on(
+        "UPDATE orders",
+        Reply::AppliedThenUnknown("commit acknowledgement was lost".into()),
+    );
+    let mut registry = DriverRegistry::new();
+    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    let database = Arc::new(DatabaseService::new_isolated());
+    let audit = database.audit_journal_path_for_test();
+    let store = ReadSessionStore::new(Arc::new(registry), database);
+    let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
+    let session = super::WriteSession::open_saved_for_tests(connection_id, sender, None, store).unwrap();
+
+    let failure = session
+        .apply(
+            &[(sql.into(), Vec::new())],
+            &[0],
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .expect_err("a lost acknowledgement is not a successful save");
+
+    assert!(failure.outcome_unknown, "{}", failure.message);
+    assert!(
+        failure.message.contains("could not be confirmed"),
+        "{}",
+        failure.message
+    );
+    assert_eq!(
+        script.applied(),
+        [sql],
+        "the scripted server applied the write before losing its acknowledgement"
+    );
+
+    let records: Vec<serde_json::Value> = std::fs::read_to_string(audit)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(
+        records.iter().any(|record| {
+            record["event"]["connection_id"] == connection_id.to_string()
+                && record["event"]["terminal_status"] == "unknown"
+        }),
+        "missing unknown audit for {connection_id}: {records:?}"
+    );
+}
+
+#[test]
 fn query_failure_preserves_server_position_without_inventing_one() {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
     let error = super::QueryFailure::from(Failure::Query {
