@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use bookie_core::{FilterValueKind, QueryResult, QueryRows, Value, filter_value_kind};
 use bookie_results::result_compare::{CompareError, CompareInput, CompareReport, CompareRequest, compare_results};
-use bookie_results::result_find::FindError;
+use bookie_results::result_find::{FindError, find_matches_with_cap};
 use bookie_results::result_predicate::{CellTally, ColumnScope, ResultPredicate};
 use bookie_results::result_scan::{ScanProgress, ScanSource, scan_pages};
 use bookie_results::stream_result_spool::StreamResultSpoolManager;
@@ -316,31 +316,13 @@ pub fn find_in(
     cancel: &CancellationToken,
 ) -> Result<FindResult, &'static str> {
     validate_find(query, cap)?;
-    let predicate = contains(None, query)
-        .prepare(scan.columns().len())
-        .map_err(|error| find_message(error.into()))?;
-    let mut result = FindResult {
-        matches: Vec::new(),
-        capped: false,
-        scanned: 0,
-    };
-    let mut tally = CellTally::default();
-    scan_pages(scan, cancel, &ScanProgress::default(), |_, page| {
-        for row in page.rows.iter() {
-            let index = result.scanned;
-            result.scanned += 1;
-            if predicate.matches(row, &mut tally) {
-                if result.matches.len() == cap {
-                    result.capped = true;
-                    return Ok(std::ops::ControlFlow::Break(()));
-                }
-                result.matches.push(index);
-            }
-        }
-        Ok(std::ops::ControlFlow::Continue(()))
+    let report = find_matches_with_cap(scan, contains(None, query), cancel, &ScanProgress::default(), cap)
+        .map_err(find_message)?;
+    Ok(FindResult {
+        matches: report.matches.iter().map(|hit| hit.absolute_row).collect(),
+        capped: report.capped,
+        scanned: report.rows_scanned,
     })
-    .map_err(|error| find_message(error.into()))?;
-    Ok(result)
 }
 
 fn prepare_filter(

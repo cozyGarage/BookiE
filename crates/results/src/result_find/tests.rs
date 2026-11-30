@@ -22,7 +22,14 @@ fn find(source: &ScanSource, predicate: ResultPredicate) -> Result<FindReport, F
 fn matches_report_the_page_and_row_that_hold_them() {
     let source = source_of(vec![numbered(0, 3), numbered(3, 3), numbered(6, 3)]);
     let report = find(&source, contains("row 4")).unwrap();
-    assert_eq!(report.matches, vec![FindMatch { page: 1, row: 1 }]);
+    assert_eq!(
+        report.matches,
+        vec![FindMatch {
+            page: 1,
+            row: 1,
+            absolute_row: 4
+        }]
+    );
     assert!(!report.capped);
     assert_eq!(report.rows_scanned, 9);
 }
@@ -33,6 +40,34 @@ fn matches_keep_result_order_across_pages() {
     let report = find(&source, contains("row")).unwrap();
     let positions: Vec<(usize, usize)> = report.matches.iter().map(|hit| (hit.page, hit.row)).collect();
     assert_eq!(positions, vec![(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]);
+}
+
+#[test]
+fn absolute_positions_and_cap_follow_uneven_pages() {
+    let source = source_of(vec![numbered(0, 2), vec![], numbered(2, 1)]);
+    let report = find_matches_with_cap(
+        &source,
+        contains("row"),
+        &CancellationToken::new(),
+        &ScanProgress::default(),
+        2,
+    )
+    .unwrap();
+    assert_eq!(
+        report.matches.iter().map(|hit| hit.absolute_row).collect::<Vec<_>>(),
+        [0, 1]
+    );
+    assert!(report.capped);
+    assert_eq!(report.rows_scanned, 3);
+    let last = find(&source, contains("row 2")).unwrap();
+    assert_eq!(
+        last.matches[0],
+        FindMatch {
+            page: 2,
+            row: 0,
+            absolute_row: 2
+        }
+    );
 }
 
 #[test]
@@ -55,7 +90,14 @@ fn a_typed_equality_finds_only_the_exact_value() {
         value: Value::Int(2),
     };
     let report = find(&source, predicate).unwrap();
-    assert_eq!(report.matches, vec![FindMatch { page: 0, row: 2 }]);
+    assert_eq!(
+        report.matches,
+        vec![FindMatch {
+            page: 0,
+            row: 2,
+            absolute_row: 2
+        }]
+    );
     let text_two = ResultPredicate::Equals {
         column: 0,
         value: Value::Text("2".into()),
