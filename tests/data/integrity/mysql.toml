@@ -1,14 +1,6 @@
 engine = "mysql"
 servers = ["mysql-8.4", "mariadb-11"]
 
-[[known_failing]]
-cases = ["bit64-beyond-i64", "binary", "varbinary", "blob", "longblob", "varchar-charset-binary", "geometry"]
-route = "param_select"
-servers = ["mysql-8.4"]
-issue = 4228
-expect = "expected carrier Bytes, BookiE has"
-reason = "MySQL 8.4 describes SELECT ? with a bound byte string as a character VARCHAR column, so the echo reads as text or Undecodable(VARCHAR)"
-
 [[case]]
 id = "tinyint"
 type = "TINYINT"
@@ -130,7 +122,8 @@ literals = ["b'1010101010101010101010101010101010101010101010101010101010101010'
 carrier = "Bytes"
 rule = "bytes"
 referee = "LPAD(HEX({v}), 16, '0')"
-note = "Bits past i64::MAX keep their eight raw bytes."
+param = "SELECT CAST(? AS BINARY)"
+note = "Bits past i64::MAX keep their eight raw bytes. MySQL 8.4 types bare SELECT ? of those bytes as character VARCHAR; CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 [[case]]
 id = "decimal-scaled"
@@ -230,7 +223,8 @@ type = "BINARY(4)"
 literals = ["x'DEADBEEF'", "x'00'", "''", "NULL"]
 carrier = "Bytes"
 rule = "bytes"
-note = "BINARY pads with 0x00 to its width; the stored padded bytes are the referee."
+param = "SELECT CAST(? AS BINARY)"
+note = "BINARY pads with 0x00 to its width; the stored padded bytes are the referee. MySQL 8.4 types bare SELECT ? of a bound byte string as character VARCHAR (Text or Undecodable); CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 [[case]]
 id = "varbinary"
@@ -238,6 +232,8 @@ type = "VARBINARY(16)"
 literals = ["x'DEADBEEF'", "x'00'", "''", "x'00FF00'"]
 carrier = "Bytes"
 rule = "bytes"
+param = "SELECT CAST(? AS BINARY)"
+note = "MySQL 8.4 types bare SELECT ? of a bound byte string as character VARCHAR (Text or Undecodable); CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 [[case]]
 id = "blob"
@@ -245,6 +241,8 @@ type = "MEDIUMBLOB"
 literals = ["REPEAT(UNHEX('FF'), 70000)", "x'00'", "''", "NULL"]
 carrier = "Bytes"
 rule = "bytes"
+param = "SELECT CAST(? AS BINARY)"
+note = "MySQL 8.4 types bare SELECT ? of a bound byte string as character VARCHAR (Text or Undecodable); CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 [[case]]
 id = "enum"
@@ -351,7 +349,8 @@ text_referee = "ST_AsText({v})"
 literals = ["ST_GeomFromText('POINT(1 2)')", "ST_GeomFromText('LINESTRING(0 0, 1 1)', 4326)"]
 carrier = "Bytes"
 rule = "bytes"
-note = "The referee is the stored internal format: a 4-byte SRID followed by WKB."
+param = "SELECT CAST(? AS BINARY)"
+note = "The referee is the stored internal format: a 4-byte SRID followed by WKB. MySQL 8.4 types bare SELECT ? of those bytes as character VARCHAR; CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 
 [[case]]
@@ -440,6 +439,8 @@ type = "LONGBLOB"
 literals = ["REPEAT(UNHEX('00FF'), 200000)", "''"]
 carrier = "Bytes"
 rule = "bytes"
+param = "SELECT CAST(? AS BINARY)"
+note = "MySQL 8.4 types bare SELECT ? of a bound byte string as character VARCHAR (Text or Undecodable); CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 [[case]]
 id = "varchar-charset-binary"
@@ -447,7 +448,8 @@ type = "VARCHAR(20) CHARACTER SET binary"
 literals = ["x'DEADBEEF'", "'abc'", "''"]
 carrier = "Bytes"
 rule = "bytes"
-note = "CHARACTER SET binary makes the column VARBINARY: the value is bytes even when they happen to be valid text."
+param = "SELECT CAST(? AS BINARY)"
+note = "CHARACTER SET binary makes the column VARBINARY: the value is bytes even when they happen to be valid text. MySQL 8.4 types bare SELECT ? of those bytes as character VARCHAR; CAST(? AS BINARY) keeps the typed echo as Bytes."
 
 [[case]]
 id = "double-unsigned"
