@@ -3,6 +3,7 @@
 - **Status**: Accepted (2026-11-26)
 - **Date**: 2026-11-26
 - **Supersedes**: [ADR 0052](archive/0052-gpui-is-the-cross-platform-frontend.md)
+- **Amended by**: [ADR 0059](0059-gpui-030-cutover.md) (release artifacts, tags, package and tree cutover)
 
 ## Context
 

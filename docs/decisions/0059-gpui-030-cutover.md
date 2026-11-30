@@ -1,9 +1,9 @@
 # 0059: 0.3.0 GPUI release cutover
 
-- **Status**: Proposed (2026-11-29)
+- **Status**: Accepted (2026-11-30)
 - **Date**: 2026-11-29
 - **Amends**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (release artifacts and cutover)
-- **Related**: [ADR 0060](0060-erase-gtk-from-live-docs.md) (live-doc erase only), [ADR 0061](0061-unified-workspace-and-gpui-architecture.md), [ADR 0062](0062-cross-platform-credential-store.md), [ADR 0064](0064-auxiliary-tools.md)
+- **Related**: [ADR 0060](0060-erase-gtk-from-live-docs.md) (live-doc erase only), [ADR 0061](0061-unified-workspace-and-gpui-architecture.md), [ADR 0062](0062-cross-platform-credential-store.md), [ADR 0063](0063-gpui-design-system.md), [ADR 0064](0064-auxiliary-tools.md)
 
 ## Context
 
@@ -51,5 +51,5 @@ A single proposed cutover record keeps tag, package, tree and gate rules togethe
 
 - The 0.2.12 workflow keeps the release contract of its tag.
 - A failing GPUI installed acceptance check blocks publishing the affected supported artifact.
-- Maintainers accept this ADR when the cutover checklist and evidence are ready to execute; until then status stays Proposed.
+- This record is Accepted as the locked cutover decision. Execution (package and CI switch, GTK job removal, and `apps/linux/` deletion) remains gated by the cutover checklist on [#4328](https://github.com/cozyGarage/BookiE/pull/4328) and installed acceptance [#4048](https://github.com/cozyGarage/BookiE/issues/4048). Accepting does not merge that pull request, publish packages, or delete the GTK tree.
 - Implementation stays on the dedicated cutover change; ordinary docs or feature pull requests must not delete `apps/linux/` “because 0059 exists.”
