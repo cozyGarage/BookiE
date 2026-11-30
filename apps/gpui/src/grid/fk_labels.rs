@@ -100,7 +100,7 @@ pub(crate) fn load_batch(
     use bookie_gpui::source::ResultSource;
     let (sql, params) = batch_statement(&session.driver_id, table, columns, keys, label, values)?;
     let row_limit = u64::try_from(values.len()).map_err(|_| "Foreign key label batch is too large")?;
-    let result = session.run_query_bound(&sql, &params, row_limit, cancel)?;
+    let result = session.run_side_query_bound(&sql, &params, row_limit, cancel)?;
     if result.is_partial() {
         return Err("Foreign key label lookup was truncated".into());
     }
@@ -188,6 +188,7 @@ pub(crate) fn load_labels(
                 &values,
                 cancel,
             ) else {
+                labels.incomplete = true;
                 continue;
             };
             for (index, key) in batch {
@@ -303,6 +304,9 @@ impl GridView {
                     return;
                 }
                 if let Ok(labels) = result {
+                    if labels.incomplete {
+                        this.fk_label_request = None;
+                    }
                     this.table.update(cx, |table, cx| {
                         let delegate = table.delegate_mut();
                         if delegate.fk_labels.matches_source(&source) {
@@ -327,6 +331,7 @@ impl GridView {
 pub(crate) struct ForeignKeyLabels {
     cells: HashMap<(u64, usize), CachedLabel>,
     source: Option<bookie_gpui::source::Source>,
+    pub(crate) incomplete: bool,
 }
 
 #[derive(Clone)]
@@ -343,6 +348,7 @@ impl ForeignKeyLabels {
         Self {
             cells: HashMap::new(),
             source: Some(source),
+            incomplete: false,
         }
     }
 
