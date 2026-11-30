@@ -62,7 +62,10 @@ impl GridView {
     }
 
     pub(crate) fn export_file_enabled(&self) -> bool {
-        !self.export.file.open && self.export.file.cancel.is_none() && self.dataset_count() > 0
+        !self.export.file.open
+            && self.export.file.cancel.is_none()
+            && self.dataset_count() > 0
+            && self.status_shows_grid()
     }
 
     pub(crate) fn close_export_file_bar(&mut self) {
