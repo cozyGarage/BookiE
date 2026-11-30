@@ -174,12 +174,21 @@ pub fn build_filter_where(
     columns: &[ColumnInfo],
     set: &FilterSet,
 ) -> Result<Option<(String, Vec<Value>)>, BuildFilterError> {
+    build_filter_where_with_offset(driver_id, columns, set, 0)
+}
+
+pub fn build_filter_where_with_offset(
+    driver_id: &str,
+    columns: &[ColumnInfo],
+    set: &FilterSet,
+    parameter_offset: usize,
+) -> Result<Option<(String, Vec<Value>)>, BuildFilterError> {
     let extra = set.extra_sql.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if set.rules.is_empty() && extra.is_none() {
         return Ok(None);
     }
     let mut params: Vec<Value> = Vec::new();
-    let mut placeholder_idx: usize = 0;
+    let mut placeholder_idx = parameter_offset;
     let mut clauses: Vec<String> = Vec::with_capacity(set.rules.len() + 1);
     for rule in &set.rules {
         let col = columns
