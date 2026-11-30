@@ -666,11 +666,6 @@ fn next_export_page(
                 ));
             }
             let mut row = source.row(source_row);
-            if row.len() != source.columns().len() {
-                return Err(ExportError::Source(
-                    "a result row is unavailable or has an invalid column count".into(),
-                ));
-            }
             for (column, value) in row.iter_mut().enumerate() {
                 if let Some(edited) = edits.get(&(source_row, column)) {
                     *value = edited.clone();
@@ -807,6 +802,39 @@ mod tests {
         );
         assert!(matches!(result, Err(ExportError::Source(_))));
         assert_eq!(next, 0);
+
+        let directory = std::env::temp_dir().join(format!("bookie-gpui-stale-export-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("out.csv");
+        let columns = bookie_gpui::core_bridge::column_infos_for(source.columns());
+        let csv = bookie_core::export::CsvOptions::default();
+        let export = bookie_core::export::ResultExport {
+            format: ResultFormat::Csv,
+            csv: &csv,
+            sql: None,
+        };
+        let result = bookie_core::export::write_paged_file_no_replace(
+            &path,
+            &columns,
+            1,
+            &export,
+            || {
+                next_export_page(
+                    &source,
+                    &map,
+                    &Default::default(),
+                    &CancellationToken::new(),
+                    &mut next,
+                    1,
+                )
+            },
+            || false,
+            |_| {},
+        );
+        assert!(matches!(result, Err(ExportError::Source(_))));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+        std::fs::remove_dir(&directory).unwrap();
     }
 
     #[test]
