@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn mongodb_find_shell_is_a_read_and_write_shell_stays_a_write() {
+    for command in [
+        "db.people.find({})",
+        "db.people.find()",
+        r#"db.people.find({"team":"core"}).limit(10)"#,
+        r#"db["my-coll"].find({}).skip(1).limit(5)"#,
+    ] {
+        let facts = classify(command, "mongodb");
+        assert_eq!(facts.class, StatementClass::Select, "{command}");
+        assert!(!facts.writes(), "{command}");
+        assert!(facts.effects.contains(Effects::READS), "{command}");
+    }
+    for command in [
+        "db.people.insertOne({\"name\":\"x\"})",
+        "db.people.deleteMany({})",
+        "db.people.updateOne({}, {\"$set\":{\"a\":1}})",
+        "db.people.drop()",
+        "NOT A MONGO COMMAND",
+    ] {
+        assert!(classify(command, "mongodb").writes(), "{command}");
+    }
+}
+
+#[test]
 fn redis_only_classifies_known_read_commands_as_reads() {
     assert_eq!(
         classify("SELECT \"Value\" FROM \"db12\" WHERE \"Key\" = ?", "redis").class,

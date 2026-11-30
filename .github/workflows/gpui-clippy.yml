@@ -55,8 +55,8 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          workspaces: apps/gpui
+          workspaces: .
           prefix-key: gpui-clippy
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Lint the GPUI application
-        run: cargo clippy --manifest-path apps/gpui/Cargo.toml --all-targets --locked -- -D warnings
+        run: cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings

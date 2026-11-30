@@ -325,10 +325,33 @@ impl LiveSession {
         max_rows: u64,
         cancellation: &CancellationToken,
     ) -> Result<LiveTable, QueryFailure> {
+        let epoch = self.next_epoch();
+        self.query_at_epoch(sql, params, max_rows, cancellation, epoch)
+    }
+
+    pub fn run_side_query_bound(
+        self: &Arc<Self>,
+        sql: &str,
+        params: &[bookie_core::Value],
+        max_rows: u64,
+        cancellation: &CancellationToken,
+    ) -> Result<LiveTable, String> {
+        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        self.query_at_epoch(sql, params, max_rows, cancellation, epoch)
+            .map_err(|error| error.message)
+    }
+
+    fn query_at_epoch(
+        self: &Arc<Self>,
+        sql: &str,
+        params: &[bookie_core::Value],
+        max_rows: u64,
+        cancellation: &CancellationToken,
+        epoch: Epoch,
+    ) -> Result<LiveTable, QueryFailure> {
         if max_rows == 0 || max_rows > ROW_CAP {
             return Err(format!("Row limit must be between 1 and {ROW_CAP}").into());
         }
-        let epoch = self.next_epoch();
         let started = std::time::Instant::now();
         let (result, messages) = self
             .runtime
@@ -1156,6 +1179,11 @@ pub struct SaveFailure {
     pub outcome_unknown: bool,
 }
 
+fn save_outcome_is_unknown(failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation) -> bool {
+    use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
+    matches!(failure, Failure::OperationOutcomeUnknown(_))
+}
+
 pub struct WriteSession {
     runtime: tokio::runtime::Runtime,
     sessions: ReadSessionStore,
@@ -1178,14 +1206,36 @@ impl WriteSession {
         approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
         opened_with: Option<&str>,
     ) -> Result<WriteSession, String> {
+        let database = crate::host_key::database_service();
+        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), database);
+        Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions)
+    }
+
+    #[cfg(test)]
+    #[doc(hidden)]
+    pub fn open_saved_for_tests(
+        connection_id: uuid::Uuid,
+        approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
+        opened_with: Option<&str>,
+        sessions: ReadSessionStore,
+    ) -> Result<WriteSession, String> {
+        Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions)
+    }
+
+    fn open_saved_with_sessions(
+        connection_id: uuid::Uuid,
+        approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
+        opened_with: Option<&str>,
+        sessions: ReadSessionStore,
+    ) -> Result<WriteSession, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
             .build()
             .map_err(|error| error.to_string())?;
-        let database = crate::host_key::database_service();
-        database.set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
-        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), database);
+        sessions
+            .database_service()
+            .set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
         let control = OperationControl::with_timeout(Duration::from_secs(30));
         let stamp = runtime
             .block_on(ReadSessionStore::saved_connection_stamp(connection_id))
@@ -1330,12 +1380,7 @@ impl WriteSession {
             )
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),
-                outcome_unknown: matches!(
-                    failure,
-                    bookie_app_services::driver_error_presentation::DriverFailurePresentation::OperationOutcomeUnknown(
-                        _
-                    ) | bookie_app_services::driver_error_presentation::DriverFailurePresentation::TimedOut
-                ),
+                outcome_unknown: save_outcome_is_unknown(&failure),
             })
     }
 }
@@ -2099,9 +2144,8 @@ fn run_backup_on(
     job: bookie_app_services::database_backup::BackupJob,
     cancellation: &CancellationToken,
 ) -> Result<(), String> {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .ok_or("The private runtime directory is not available")?;
+    let runtime_dir =
+        bookie_app_services::runtime_dir().map_err(|_| "The private runtime directory is not available")?;
     let control = OperationControl::new(cancellation.clone(), None);
     runtime
         .block_on(sessions.run_backup_job(session_id, job, &runtime_dir, &control))

@@ -44,7 +44,7 @@ pub enum StorageError {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KeyringFailure {
-    #[error("no Secret Service keyring is running")]
+    #[error("no credential keyring is available")]
     Unavailable,
     #[error("the keyring is locked")]
     Locked,

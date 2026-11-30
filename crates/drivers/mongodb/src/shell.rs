@@ -2,6 +2,7 @@ use mongodb::bson::Document;
 
 use super::codec::serde_json_to_document;
 use bookie_core::MAX_QUERY_ROWS;
+use bookie_core::mongo_shell::{extract_balanced, parse_find_shape, split_collection_call};
 
 pub(super) struct FindQuery {
     pub(super) collection: String,
@@ -16,40 +17,18 @@ pub(super) struct AggregateQuery {
     pub(super) pipeline: Vec<Document>,
 }
 
-/// Parse `db.coll.find({...})` / `db["coll"].find({...}).skip(n).limit(m)`.
 pub(super) fn parse_find_shell(input: &str) -> Option<FindQuery> {
-    let input = input.trim().trim_end_matches(';');
-    let (collection, rest) = split_collection_call(input, "find")?;
-    let (filter_src, after_filter) = extract_balanced(rest.trim_start(), '(', ')')?;
-    let filter = if filter_src.trim().is_empty() {
+    let shape = parse_find_shape(input)?;
+    let filter = if shape.filter_src.trim().is_empty() {
         Document::new()
     } else {
-        serde_json_to_document(filter_src).ok()?
+        serde_json_to_document(shape.filter_src).ok()?
     };
-    let mut skip = 0u64;
-    let mut limit = MAX_QUERY_ROWS as i64;
-    let mut remaining = after_filter;
-    while let Some(chained) = remaining.trim_start().strip_prefix('.') {
-        remaining = chained;
-        if let Some(rest) = remaining.strip_prefix("skip") {
-            let (n, after) = extract_balanced(rest.trim_start(), '(', ')')?;
-            skip = n.trim().parse().ok()?;
-            remaining = after;
-        } else {
-            let rest = remaining.strip_prefix("limit")?;
-            let (n, after) = extract_balanced(rest.trim_start(), '(', ')')?;
-            limit = n.trim().parse().ok()?;
-            remaining = after;
-        }
-    }
-    if !remaining.trim().is_empty() {
-        return None;
-    }
     Some(FindQuery {
-        collection,
+        collection: shape.collection,
         filter,
-        skip,
-        limit,
+        skip: shape.skip,
+        limit: shape.limit.unwrap_or(MAX_QUERY_ROWS as i64),
         sort: Document::new(),
     })
 }
@@ -114,66 +93,6 @@ pub(super) fn parse_drop_table_sql(input: &str) -> Option<String> {
         }
     }
     chars.as_str().trim().is_empty().then_some(name)
-}
-
-fn split_collection_call<'a>(input: &'a str, method: &str) -> Option<(String, &'a str)> {
-    let rest = input.strip_prefix("db")?;
-    let (collection, after) = if let Some(rest) = rest.strip_prefix('.') {
-        let end = rest.find('.')?;
-        let name = &rest[..end];
-        if !is_simple_ident(name) {
-            return None;
-        }
-        (name.to_string(), &rest[end..])
-    } else if let Some(rest) = rest.strip_prefix("[\"") {
-        let end = rest.find("\"]")?;
-        let name = rest[..end].to_string();
-        let after = &rest[end + 2..];
-        (name, after)
-    } else {
-        let rest = rest.strip_prefix("['")?;
-        let end = rest.find("']")?;
-        let name = rest[..end].to_string();
-        let after = &rest[end + 2..];
-        (name, after)
-    };
-    let after = after.strip_prefix('.')?;
-    let after = after.strip_prefix(method)?;
-    Some((collection, after))
-}
-
-fn extract_balanced(input: &str, open: char, close: char) -> Option<(&str, &str)> {
-    let input = input.trim_start();
-    if !input.starts_with(open) {
-        return None;
-    }
-    let mut depth = 0usize;
-    let mut in_string = None::<char>;
-    let mut escaped = false;
-    for (i, c) in input.char_indices() {
-        if let Some(q) = in_string {
-            if escaped {
-                escaped = false;
-            } else if c == '\\' {
-                escaped = true;
-            } else if c == q {
-                in_string = None;
-            }
-            continue;
-        }
-        match c {
-            '"' | '\'' => in_string = Some(c),
-            c if c == open => depth += 1,
-            c if c == close => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some((&input[1..i], &input[i + 1..]));
-                }
-            }
-            _ => {}
-        }
-    }
-    None
 }
 
 fn is_simple_ident(s: &str) -> bool {

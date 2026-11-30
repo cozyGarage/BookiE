@@ -2769,9 +2769,7 @@ fn a_prompt_the_sink_gave_up_on_disappears_and_the_next_one_is_shown(cx: &mut Te
         );
         assert!(
             view.notices.items.iter().any(|notice| {
-                !notice.read
-                    && notice.text.contains("Approval lapsed")
-                    && notice.text.contains("DELETE FROM a")
+                !notice.read && notice.text.contains("Approval lapsed") && notice.text.contains("DELETE FROM a")
             }),
             "a lapsed request leaves an unread notice"
         );
@@ -3054,7 +3052,10 @@ fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppC
 
     let rows = cx.debug_bounds("export-rows").expect("export scopes are shown");
     let dialog = cx.debug_bounds("bar-dialog").expect("export dialog is shown");
-    assert!(rows.origin.x >= dialog.origin.x, "rows start outside the dialog: {rows:?} {dialog:?}");
+    assert!(
+        rows.origin.x >= dialog.origin.x,
+        "rows start outside the dialog: {rows:?} {dialog:?}"
+    );
     assert!(
         rows.origin.x + rows.size.width <= dialog.origin.x + dialog.size.width,
         "rows extend outside the dialog: {rows:?} {dialog:?}"
@@ -3502,5 +3503,30 @@ fn the_session_helpers_follow_the_live_table_and_its_saved_connection(cx: &mut T
         assert_eq!(view.row_change_enabled(), view.is_writable() && view.source.editable());
         view.grid_is_query = true;
         assert!(!view.shows_live_table(), "a query result is not a table");
+    });
+}
+
+#[gpui::test]
+fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.fonts.settings.foreign_key_labels = true;
+            view.grid_is_query = false;
+            view.fk_label_requests.request = None;
+            view.fk_label_requests.failed = Some(view.source.clone());
+            view.start_fk_labels_for(vec![0, 1], cx);
+            assert!(
+                view.fk_label_requests.request.is_none(),
+                "a failed lookup is not repeated for the same result"
+            );
+
+            view.fk_label_requests.failed = Some(std::sync::Arc::new(bookie_gpui::source::Synthetic::new(1)));
+            view.start_fk_labels_for(vec![0, 1], cx);
+            assert!(
+                view.fk_label_requests.request.is_some(),
+                "another result gets a fresh lookup"
+            );
+        });
     });
 }

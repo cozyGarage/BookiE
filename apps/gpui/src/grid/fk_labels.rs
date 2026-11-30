@@ -100,7 +100,7 @@ pub(crate) fn load_batch(
     use bookie_gpui::source::ResultSource;
     let (sql, params) = batch_statement(&session.driver_id, table, columns, keys, label, values)?;
     let row_limit = u64::try_from(values.len()).map_err(|_| "Foreign key label batch is too large")?;
-    let result = session.run_query_bound(&sql, &params, row_limit, cancel)?;
+    let result = session.run_side_query_bound(&sql, &params, row_limit, cancel)?;
     if result.is_partial() {
         return Err("Foreign key label lookup was truncated".into());
     }
@@ -191,6 +191,7 @@ pub(crate) fn load_labels(
                 &values,
                 cancel,
             ) else {
+                labels.incomplete = true;
                 continue;
             };
             for (index, key) in batch {
@@ -265,24 +266,35 @@ impl GridView {
 
     pub(crate) fn start_fk_labels_for(&mut self, indices: Vec<u64>, cx: &mut Context<Self>) {
         let indices = requested_indices(indices, self.source.total());
-        if indices.is_empty() {
+        if indices.is_empty()
+            || self
+                .fk_label_requests
+                .failed
+                .as_ref()
+                .is_some_and(|failed| std::sync::Arc::ptr_eq(failed, &self.source))
+        {
             return;
         }
-        if self.fk_label_request.as_ref().is_some_and(|(source, previous)| {
-            std::sync::Arc::ptr_eq(source, &self.source) && indices.iter().all(|index| previous.contains(index))
-        }) && self.fonts.settings.foreign_key_labels
+        if self
+            .fk_label_requests
+            .request
+            .as_ref()
+            .is_some_and(|(source, previous)| {
+                std::sync::Arc::ptr_eq(source, &self.source) && indices.iter().all(|index| previous.contains(index))
+            })
+            && self.fonts.settings.foreign_key_labels
             && !self.grid_is_query
         {
             return;
         }
         self.fk_label_work.invalidate();
         if !self.fonts.settings.foreign_key_labels || self.grid_is_query {
-            self.fk_label_request = None;
+            self.fk_label_requests.request = None;
             return;
         }
         let Some(session) = self.live.clone() else { return };
         self.fk_label_work.cancel = tokio_util::sync::CancellationToken::new();
-        self.fk_label_request = Some((self.source.clone(), indices.clone()));
+        self.fk_label_requests.request = Some((self.source.clone(), indices.clone()));
         let generation = self.fk_label_work.generation;
         let cancel = self.fk_label_work.cancel.clone();
         let table = self.catalog.grid_table.clone();
@@ -306,6 +318,9 @@ impl GridView {
                     return;
                 }
                 if let Ok(labels) = result {
+                    if labels.incomplete {
+                        this.fk_label_requests.request = None;
+                    }
                     this.table.update(cx, |table, cx| {
                         let delegate = table.delegate_mut();
                         if delegate.fk_labels.matches_source(&source) {
@@ -317,7 +332,8 @@ impl GridView {
                     });
                     cx.notify();
                 } else {
-                    this.fk_label_request = None;
+                    this.fk_label_requests.request = None;
+                    this.fk_label_requests.failed = Some(source);
                 }
             })
             .ok();
@@ -326,10 +342,17 @@ impl GridView {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct LabelRequests {
+    pub(crate) request: Option<(bookie_gpui::source::Source, Vec<u64>)>,
+    pub(crate) failed: Option<bookie_gpui::source::Source>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct ForeignKeyLabels {
     cells: HashMap<(u64, usize), CachedLabel>,
     source: Option<bookie_gpui::source::Source>,
+    pub(crate) incomplete: bool,
 }
 
 #[derive(Clone)]
@@ -346,6 +369,7 @@ impl ForeignKeyLabels {
         Self {
             cells: HashMap::new(),
             source: Some(source),
+            incomplete: false,
         }
     }
 

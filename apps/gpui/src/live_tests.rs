@@ -8,6 +8,94 @@ fn a_driver_cancelled_result_is_distinct_from_an_unconfirmed_write() {
 }
 
 #[test]
+fn a_timeout_before_write_dispatch_is_not_reported_as_an_unknown_outcome() {
+    use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
+    assert!(!super::save_outcome_is_unknown(&Failure::TimedOut));
+    assert!(super::save_outcome_is_unknown(&Failure::OperationOutcomeUnknown(Box::new(
+        Failure::TimedOut
+    ))));
+}
+
+#[test]
+fn saved_write_with_a_lost_ack_is_audited_as_unknown_not_success() {
+    if std::env::var_os("BOOKIE_SAVED_WRITE_UNKNOWN_CHILD").is_some() {
+        run_saved_write_with_lost_ack();
+        return;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--exact")
+        .arg("live::tests::saved_write_with_a_lost_ack_is_audited_as_unknown_not_success")
+        .env("BOOKIE_SAVED_WRITE_UNKNOWN_CHILD", "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn run_saved_write_with_lost_ack() {
+    use bookie_app_services::database_service::DatabaseService;
+    use bookie_app_services::read_session_store::ReadSessionStore;
+    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+    use bookie_core::DriverRegistry;
+    use std::sync::Arc;
+
+    let mut saved = bookie_app_services::scripted_driver::saved_connection();
+    saved.read_only = false;
+    let connection_id = saved.id;
+    let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
+        "bookie-devel"
+    } else {
+        "bookie"
+    };
+    let state = bookie_app_services::isolated_test_state_dir().unwrap();
+    let config = state.join("config").join(profile);
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("connections.json"),
+        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [saved]})).unwrap(),
+    )
+    .unwrap();
+
+    let sql = "UPDATE orders SET status = 'paid' WHERE id = 1";
+    let script = Script::new();
+    script.on(
+        "UPDATE orders",
+        Reply::AppliedThenUnknown("commit acknowledgement was lost".into()),
+    );
+    let mut registry = DriverRegistry::new();
+    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    let database = Arc::new(DatabaseService::new_isolated());
+    let audit = database.audit_journal_path_for_test();
+    let store = ReadSessionStore::new(Arc::new(registry), database);
+    let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
+    let session = super::WriteSession::open_saved_for_tests(connection_id, sender, None, store).unwrap();
+
+    let failure = session
+        .apply(&[(sql.into(), Vec::new())], &[0], &tokio_util::sync::CancellationToken::new())
+        .expect_err("a lost acknowledgement is not a successful save");
+
+    assert!(failure.outcome_unknown, "{}", failure.message);
+    assert!(failure.message.contains("could not be confirmed"), "{}", failure.message);
+    assert_eq!(
+        script.applied(),
+        [sql],
+        "the scripted server applied the write before losing its acknowledgement"
+    );
+
+    let records: Vec<serde_json::Value> = std::fs::read_to_string(audit)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert!(
+        records.iter().any(|record| {
+            record["event"]["connection_id"] == connection_id.to_string()
+                && record["event"]["terminal_status"] == "unknown"
+        }),
+        "missing unknown audit for {connection_id}: {records:?}"
+    );
+}
+
+#[test]
 fn query_failure_preserves_server_position_without_inventing_one() {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
     let error = super::QueryFailure::from(Failure::Query {
@@ -907,4 +995,53 @@ fn a_view_plan_keys_an_updatable_view_and_names_why_others_are_read_only() {
         assert!(refusal.starts_with("This view cannot be edited: "), "{refusal}");
         assert_eq!(access.insert_refusal(), Some(refusal));
     }
+}
+
+#[test]
+fn a_side_read_does_not_supersede_the_users_running_read() {
+    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+    use std::sync::Arc;
+    let script = Script::new();
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let rows = Reply::Rows {
+        columns: vec!["n".into()],
+        rows: vec![vec![bookie_core::Value::Int(1)]],
+    };
+    script.on("SELECT main", Reply::AfterGate(gate.clone(), Box::new(rows.clone())));
+    script.on("SELECT side", rows);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let mut registry = bookie_core::DriverRegistry::new();
+    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    let sessions = bookie_app_services::read_session_store::ReadSessionStore::new(
+        Arc::new(registry),
+        Arc::new(bookie_app_services::database_service::DatabaseService::new_isolated()),
+    );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let opened = runtime
+        .block_on(sessions.open_scripted_for_tests(&control))
+        .expect("scripted session");
+    let live = super::LiveSession::from_store(runtime, sessions, opened);
+
+    let main_session = live.clone();
+    let main = std::thread::spawn(move || {
+        main_session
+            .run_query_bound("SELECT main", &[], 10, &tokio_util::sync::CancellationToken::new())
+            .map(|_| ())
+    });
+    while !script.calls().iter().any(|call| call.contains("SELECT main")) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    live.run_side_query_bound("SELECT side", &[], 10, &tokio_util::sync::CancellationToken::new())
+        .expect("the side read succeeds");
+    gate.notify_one();
+
+    assert_eq!(
+        main.join().expect("main read thread"),
+        Ok(()),
+        "the user's read was superseded"
+    );
 }

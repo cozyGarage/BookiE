@@ -18,7 +18,7 @@ git clone https://github.com/OWNER/BookiE.git
 cd BookiE
 git checkout main
 rustc --version
-scripts/gpui-cargo.sh check --locked
+cargo check -p bookie-gpui --locked
 ```
 
 Building or packaging the published Latest (`bookie-app`) line: [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).

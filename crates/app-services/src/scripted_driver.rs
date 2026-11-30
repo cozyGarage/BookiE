@@ -15,6 +15,7 @@ pub enum Reply {
         columns: Vec<String>,
         rows: Vec<Vec<Value>>,
     },
+    AppliedThenUnknown(String),
     Fail(String),
     Hold,
     AfterGate(Arc<Notify>, Box<Reply>),
@@ -25,6 +26,7 @@ pub struct Script {
     rules: Mutex<Vec<(String, Reply)>>,
     tables: Mutex<Vec<TableInfo>>,
     calls: Mutex<Vec<String>>,
+    applied: Mutex<Vec<String>>,
     abandoned: AtomicUsize,
 }
 
@@ -43,6 +45,10 @@ impl Script {
 
     pub fn calls(&self) -> Vec<String> {
         lock(&self.calls).clone()
+    }
+
+    pub fn applied(&self) -> Vec<String> {
+        lock(&self.applied).clone()
     }
 
     pub fn abandoned(&self) -> usize {
@@ -65,6 +71,9 @@ impl Script {
     async fn run(&self, sql: &str) -> Result<QueryResult, DriverError> {
         lock(&self.calls).push(sql.to_string());
         let reply = self.reply_for(sql);
+        if matches!(&reply, Reply::AppliedThenUnknown(_)) {
+            lock(&self.applied).push(sql.to_string());
+        }
         let mut abandon = Abandon(Some(&self.abandoned));
         let result = answer(reply).await;
         abandon.0 = None;
@@ -100,6 +109,11 @@ async fn answer(mut reply: Reply) -> Result<QueryResult, DriverError> {
                     sqlstate: None,
                     position: None,
                     hint: None,
+                });
+            }
+            Reply::AppliedThenUnknown(message) => {
+                return Err(DriverError::OperationOutcomeUnknown {
+                    source: Box::new(DriverError::query(message)),
                 });
             }
             Reply::Rows { columns, rows } => {
@@ -177,6 +191,10 @@ impl DatabaseDriver for ScriptedDriver {
     async fn connect(&self, _opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
         Ok(Box::new(ScriptedConnection(self.0.clone())))
     }
+
+    fn supports_integrated_auth(&self) -> bool {
+        true
+    }
 }
 
 struct ScriptedConnection(Arc<Script>);
@@ -220,6 +238,21 @@ impl Connection for ScriptedConnection {
         let mut counts = Vec::with_capacity(statements.len());
         for (sql, _) in statements {
             counts.push(self.execute(sql).await?.rows_affected);
+        }
+        Ok(counts)
+    }
+
+    async fn execute_in_transaction_checked(
+        &self,
+        statements: &[(String, Vec<Value>)],
+        expect_one: &[usize],
+    ) -> Result<Vec<u64>, DriverError> {
+        let counts = self.execute_in_transaction(statements).await?;
+        if expect_one
+            .iter()
+            .any(|&index| counts.get(index).is_none_or(|&count| count != 1))
+        {
+            return Err(DriverError::ConcurrentModification);
         }
         Ok(counts)
     }

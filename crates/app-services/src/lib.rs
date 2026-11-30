@@ -5,7 +5,9 @@ pub use bookie_results::{
     result_compare, result_filter, result_find, result_predicate, result_scan, sidebar_tree, stream_result_spool,
     text_match, value_exact,
 };
-pub use bookie_storage::{isolated_test_state_active, isolated_test_state_dir, use_user_state};
+pub use bookie_storage::{
+    gpui_config_path, isolated_test_state_active, isolated_test_state_dir, runtime_dir, use_user_state,
+};
 pub use bookie_transport::install_crypto_provider as initialize_process_crypto;
 
 #[cfg(test)]
@@ -13,7 +15,6 @@ mod value_exact_agreement_tests;
 
 pub mod about;
 pub mod approval_prompt;
-pub mod approval_wait;
 pub mod audit_view;
 pub mod catalog;
 pub mod catalog_changes;
@@ -57,13 +58,9 @@ pub mod i18n;
 pub mod interactive_session;
 pub mod mcp_service;
 pub mod open_failure;
-pub mod preparation;
 pub mod read_session;
 pub mod read_session_store;
-pub mod referencing_tables;
 pub mod release_updates;
-pub mod request_generation;
-pub mod request_ticket;
 pub mod result_chart;
 pub mod schema_compare;
 pub mod schema_context;
@@ -75,7 +72,6 @@ pub mod server_messages_view;
 pub mod server_process;
 pub mod service_runtime;
 pub mod set_cells;
-pub mod single_flight;
 pub mod snapshot_export;
 pub mod snippets;
 pub mod ssh_chain_connect;

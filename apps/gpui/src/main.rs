@@ -79,9 +79,7 @@ type QueryInputs = (
 
 enum Mode {
     All,
-    Filtered {
-        kept: std::sync::Arc<Vec<u32>>,
-    },
+    Filtered { kept: std::sync::Arc<Vec<u32>> },
 }
 
 #[derive(Clone, Copy)]
@@ -178,7 +176,7 @@ struct GridView {
     pub(crate) fk_peek: Option<fk_peek_ui::FkPeekState>,
     fk_peek_work: Ticket,
     fk_label_work: Ticket,
-    fk_label_request: Option<(Source, Vec<u64>)>,
+    fk_label_requests: grid::fk_labels::LabelRequests,
     connection_info: Option<bookie_gpui::live::ServerInfo>,
     closed_drafts: Option<bookie_app_services::closed_drafts::ClosedDraftStore>,
     last_edit: Option<gpui_kit::component::input::Position>,
@@ -247,6 +245,7 @@ struct GridView {
     pending_cancel_process: bool,
     close_confirm: bool,
     cancel_confirm: Option<(i64, String)>,
+    transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
     selection: Option<Selection>,
@@ -334,10 +333,7 @@ impl GridView {
         Self::with_source(std::sync::Arc::new(Synthetic::new(total)), started, window, cx)
     }
 
-    fn init_query_inputs(
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> QueryInputs {
+    fn init_query_inputs(window: &mut Window, cx: &mut Context<Self>) -> QueryInputs {
         let find = cx.new(|cx| TextInput::new("Find in loaded rows", cx));
         let filter = cx.new(|cx| TextInput::new("label contains 7", cx));
         cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {
@@ -658,7 +654,7 @@ impl GridView {
             fk_peek: None,
             fk_peek_work: Ticket::new(),
             fk_label_work: Ticket::new(),
-            fk_label_request: None,
+            fk_label_requests: Default::default(),
             connection_info: None,
             closed_drafts: Self::closed_draft_store(),
             last_edit: None,
@@ -698,6 +694,7 @@ impl GridView {
             pending_cancel_process: false,
             close_confirm: false,
             cancel_confirm: None,
+            transaction_confirm: None,
             status: String::new(),
         };
         if !cfg!(test) {
@@ -1041,6 +1038,17 @@ mod tests {
         assert_eq!(render::page_summary(40, false, None), "40 rows");
         assert_eq!(render::page_summary(1_500, true, None), "≥ 1,500 rows");
         assert_eq!(render::page_summary(0, false, None), "0 rows");
+    }
+
+    #[test]
+    fn the_compact_pager_label_keeps_the_range_and_an_honest_total() {
+        assert_eq!(
+            render::compact_page_summary(1_000_000, true, Some((1, 5_000))),
+            "1–5,000 of ≥ 1,000,000"
+        );
+        assert_eq!(render::compact_page_summary(40, false, Some((1, 20))), "1–20 of 40");
+        assert_eq!(render::compact_page_summary(1_500, true, None), "≥ 1,500 rows");
+        assert_eq!(render::compact_page_summary(7, false, None), "7 rows");
     }
 
     #[test]

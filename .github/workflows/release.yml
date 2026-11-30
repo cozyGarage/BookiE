@@ -17,7 +17,6 @@ on:
       - "scripts/update-appimage-native-notices.py"
       - "scripts/build-deb.sh"
       - "apps/gpui/Cargo.toml"
-      - "apps/gpui/Cargo.lock"
       - "docs/decisions/0058-gpui-primary-gtk-historical.md"
       - "docs/platforms.md"
       - "scripts/tests/test_release_publication.py"
@@ -252,7 +251,7 @@ jobs:
           dpkg --compare-versions "$glibc" ge 2.39 || { echo "Ubuntu 24.04 build requires glibc 2.39; found $glibc" >&2; exit 1; }
           echo "GPUI Linux preview runtime floor: glibc 2.39 or newer" >> "$GITHUB_STEP_SUMMARY"
       - name: Build GPUI
-        run: cargo build --release --locked --manifest-path apps/gpui/Cargo.toml
+        run: cargo build --release --locked -p bookie-gpui
       - name: Package GPUI preview
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
