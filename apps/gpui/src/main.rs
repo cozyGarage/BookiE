@@ -681,11 +681,7 @@ impl GridView {
             fk_peek: None,
             fk_peek_work: Ticket::new(),
             connection_info: None,
-            closed_drafts: if cfg!(test) {
-                Some(bookie_app_services::closed_drafts::ClosedDraftStore::memory())
-            } else {
-                bookie_app_services::closed_drafts::ClosedDraftStore::open()
-            },
+            closed_drafts: Self::closed_draft_store(),
             last_edit: None,
             table_sizes: Default::default(),
             row_inspector: Default::default(),
@@ -728,6 +724,14 @@ impl GridView {
             GridView::load_sql_snippets(cx);
         }
         view
+    }
+
+    fn closed_draft_store() -> Option<bookie_app_services::closed_drafts::ClosedDraftStore> {
+        if cfg!(test) {
+            Some(bookie_app_services::closed_drafts::ClosedDraftStore::memory())
+        } else {
+            bookie_app_services::closed_drafts::ClosedDraftStore::open()
+        }
     }
 
     fn install_prompts(cx: &mut Context<Self>) -> (approval_ui::ApprovalUi, host_key_ui::HostKeyUi) {
