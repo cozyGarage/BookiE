@@ -1,6 +1,5 @@
-use bookie_app_services::cell_save_plan::CellSavePlan;
 use bookie_core::TableInfo;
-use bookie_core::sql_ddl::{DraftColumn, StructureOp, materialize_ops};
+use bookie_core::sql_ddl::DraftColumn;
 
 use crate::save_ui::ReviewLabels;
 use crate::surfaces::{ButtonKind, compact_button, segment, segmented};
@@ -54,41 +53,6 @@ fn column(name: &str, data_type: &str) -> DraftColumn {
     }
 }
 
-fn plan_ddl(driver: &str, table: &TableInfo, columns: Vec<DraftColumn>, create: bool) -> Result<CellSavePlan, String> {
-    if columns.is_empty()
-        || columns
-            .iter()
-            .any(|column| column.name.is_empty() || column.data_type.is_empty())
-    {
-        return Err("Enter a name and SQL type for every column".into());
-    }
-    let ops = if create {
-        vec![StructureOp::CreateTable {
-            schema: table.schema.clone(),
-            table: table.name.clone(),
-            columns,
-            indexes: Vec::new(),
-            fks: Vec::new(),
-            default_collation: None,
-        }]
-    } else {
-        columns
-            .into_iter()
-            .map(|column| StructureOp::AddColumn {
-                schema: table.schema.clone(),
-                table: table.name.clone(),
-                column,
-            })
-            .collect()
-    };
-    let sql = materialize_ops(&ops, driver).map_err(|error| error.to_string())?;
-    Ok(CellSavePlan {
-        preview: sql.join(";\n"),
-        statements: sql.into_iter().map(|statement| (statement, Vec::new())).collect(),
-        expect_one: Vec::new(),
-    })
-}
-
 impl GridView {
     pub(crate) fn diagram_can_draft(&self) -> bool {
         self.is_writable()
@@ -102,7 +66,7 @@ impl GridView {
             && self.save.pending.is_none()
     }
 
-    pub(crate) fn begin_diagram_ddl(&mut self, table: Option<TableInfo>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn begin_diagram_ddl(&mut self, table: Option<TableInfo>, cx: &mut Context<Self>) {
         if !self.diagram_can_draft() || self.form_open() {
             return;
         }
@@ -115,7 +79,7 @@ impl GridView {
         let name = cx.new(|cx| TextInput::new("Table name", cx));
         let columns = vec![DraftFields::new(cx)];
         let field = if table.is_some() { &columns[0].name } else { &name };
-        window.focus(&field.read(cx).focus_handle(cx), cx);
+        self.search.diagram.draft_focus = Some(field.clone());
         self.search.diagram.relationship = None;
         self.search.diagram.ddl = Some(DiagramDdl {
             table,
@@ -126,7 +90,7 @@ impl GridView {
         cx.notify();
     }
 
-    fn review_diagram_ddl(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn review_diagram_ddl(&mut self, cx: &mut Context<Self>) {
         let (Some(draft), Some(live)) = (self.search.diagram.ddl.as_ref(), self.live.clone()) else {
             return;
         };
@@ -147,14 +111,6 @@ impl GridView {
             return;
         }
         let columns = draft.columns.iter().map(|fields| fields.column(cx)).collect();
-        let plan = match plan_ddl(&live.driver_id, &table, columns, create) {
-            Ok(plan) => plan,
-            Err(message) => {
-                self.status = message;
-                cx.notify();
-                return;
-            }
-        };
         let name = bookie_core::sql_dialect::qualified_table(&live.driver_id, table.schema.as_deref(), &table.name);
         let labels = ReviewLabels {
             title: if create {
@@ -174,7 +130,35 @@ impl GridView {
             note: Some(crate::structure_ui::STRUCTURE_CHANGE_NOTE),
             reconnect: create.then(|| table.clone()),
         };
-        self.prepare_diagram_ddl(live, table, create, plan, labels, cx);
+        self.prepare_diagram_ddl(live, table, create, columns, labels, cx);
+    }
+
+    pub(crate) fn focus_diagram_draft_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = self.search.diagram.draft_focus.take() {
+            window.focus(&input.read(cx).focus_handle(cx), cx);
+        }
+    }
+
+    pub(crate) fn diagram_draft_open(&self) -> bool {
+        self.search.diagram.ddl.is_some() || self.search.diagram.relationship.is_some()
+    }
+
+    pub(crate) fn submit_diagram_draft(&mut self, cx: &mut Context<Self>) {
+        if self.search.diagram.ddl.is_some() {
+            self.review_diagram_ddl(cx);
+        } else {
+            self.prepare_diagram_relationship(cx);
+        }
+    }
+
+    pub(crate) fn diagram_draft_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
+        self.diagram_ddl_editor(theme, cx)
+            .or_else(|| {
+                let view = self.search.diagram.view.as_ref()?;
+                self.diagram_relationship_editor(view, theme, cx)
+                    .map(|editor| div().child(editor))
+            })
+            .map(|editor| div().p_2().child(editor))
     }
 
     pub(crate) fn diagram_ddl_editor(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -183,10 +167,7 @@ impl GridView {
             div()
                 .flex()
                 .flex_col()
-                .flex_1()
-                .min_h_0()
                 .gap_2()
-                .p_2()
                 .child(crate::surfaces::section_header(
                     if draft.table.is_some() {
                         "Add columns"
@@ -321,6 +302,84 @@ mod tests {
     use super::*;
 
     #[gpui::test]
+    fn the_diagram_refuses_duplicate_columns_and_constraint_types_before_review(cx: &mut gpui::TestAppContext) {
+        use crate::save_ui_tests::{saving_view, settle_saving};
+        use crate::ui_tests::test_kit::orders;
+        let path = orders();
+        let (view, cx) = saving_view(cx, &path);
+        for (name, data_type, refusal) in [
+            ("note", "text", "already has a column"),
+            ("flag", "integer CHECK (flag > 0)", "constraints and defaults are not supported"),
+        ] {
+            cx.update(|_, cx| {
+                view.update(cx, |view, cx| {
+                    view.tabs.open_diagram();
+                    let table = TableInfo {
+                        schema: None,
+                        name: "orders".into(),
+                    };
+                    view.begin_diagram_ddl(Some(table), cx);
+                    let draft = view.search.diagram.ddl.as_ref().expect("draft");
+                    draft.columns[0].name.update(cx, |input, cx| input.set_content(name, cx));
+                    draft.columns[0]
+                        .data_type
+                        .update(cx, |input, cx| input.set_content(data_type, cx));
+                    view.review_diagram_ddl(cx);
+                })
+            });
+            settle_saving(cx);
+            view.read_with(cx, |view, _| {
+                assert!(view.save.pending.is_none(), "{name}: nothing is queued for review");
+                assert!(view.status.contains(refusal), "{name}: {}", view.status);
+                assert!(view.search.diagram.ddl.is_some(), "{name}: the draft stays open to fix");
+            });
+            cx.update(|_, cx| {
+                view.update(cx, |view, _| view.search.diagram.ddl = None);
+            });
+        }
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[gpui::test]
+    fn the_draft_opens_as_a_dialog_that_escape_closes_and_blocks_keys_behind_it(cx: &mut gpui::TestAppContext) {
+        use crate::save_ui_tests::{saving_view, settle_saving};
+        use crate::ui::keys::Surface;
+        use gpui_kit::test::TestWindowExt;
+        use crate::ui_tests::test_kit::orders;
+        let path = orders();
+        let (view, cx) = saving_view(cx, &path);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.tabs.open_diagram();
+                view.begin_diagram_ddl(None, cx);
+            })
+        });
+        settle_saving(cx);
+        cx.update(|window, cx| window.render_frame(cx));
+        assert!(cx.debug_bounds("bar-dialog").is_some(), "the draft opens as a dialog");
+        view.read_with(cx, |view, _| assert_eq!(view.top_surface(), Some(Surface::DiagramDraft)));
+
+        cx.simulate_keystrokes("ctrl-w");
+        settle_saving(cx);
+        view.read_with(cx, |view, _| {
+            assert!(matches!(view.tabs.current(), Tab::Diagram), "Ctrl+W does not close the tab behind it");
+            assert!(view.search.diagram.ddl.is_some(), "the draft is kept");
+        });
+        let allowed = cx.update(|_, cx| view.update(cx, |view, cx| view.should_allow_window_close(cx)));
+        assert!(!allowed, "closing the window waits for the draft");
+
+        cx.simulate_keystrokes("escape");
+        settle_saving(cx);
+        cx.update(|window, cx| window.render_frame(cx));
+        view.read_with(cx, |view, _| {
+            assert!(view.search.diagram.ddl.is_none(), "Escape closes the draft");
+            assert!(matches!(view.tabs.current(), Tab::Diagram));
+        });
+        assert!(cx.debug_bounds("bar-dialog").is_none());
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[gpui::test]
     fn diagram_creation_waits_for_review_and_refreshes_the_diagram(cx: &mut gpui::TestAppContext) {
         use crate::save_ui_tests::{saving_view, settle_saving, write_session};
         use crate::ui_tests::test_kit::{orders, until};
@@ -328,13 +387,13 @@ mod tests {
         let path = orders();
         let (view, cx) = saving_view(cx, &path);
         let write = write_session(&path, false);
-        cx.update(|window, cx| {
+        cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.search.origin = Some(Origin::File(path.to_path_buf()));
                 view.tabs.open_diagram();
                 let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
                 view.save.write = Some((id, write));
-                view.begin_diagram_ddl(None, window, cx);
+                view.begin_diagram_ddl(None, cx);
                 let draft = view.search.diagram.ddl.as_ref().expect("draft");
                 draft.name.update(cx, |input, cx| input.set_content("draft table", cx));
                 draft.columns[0]
@@ -385,10 +444,10 @@ mod tests {
         use crate::ui_tests::test_kit::orders;
         let path = orders();
         let (view, cx) = saving_view(cx, &path);
-        cx.update(|window, cx| {
+        cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_diagram();
-                view.begin_diagram_ddl(None, window, cx);
+                view.begin_diagram_ddl(None, cx);
             })
         });
         settle_saving(cx);
@@ -409,25 +468,5 @@ mod tests {
             assert!(column.primary_key && !column.nullable);
         });
         assert_eq!(bounds(cx, "Nullable"), nullable, "the nullable choice keeps its place");
-    }
-
-    #[test]
-    fn diagram_ddl_quotes_exact_targets_and_rejects_sql_in_types() {
-        let table = TableInfo {
-            schema: Some("tenant.one".into()),
-            name: "Order Items".into(),
-        };
-        let plan = plan_ddl("postgres", &table, vec![column("Line Number", "integer")], true).unwrap();
-        assert!(plan.preview.contains("\"tenant.one\".\"Order Items\""));
-        assert!(plan.preview.contains("\"Line Number\""));
-        assert!(
-            plan_ddl(
-                "postgres",
-                &table,
-                vec![column("line", "int); DROP TABLE users; --")],
-                false
-            )
-            .is_err()
-        );
     }
 }

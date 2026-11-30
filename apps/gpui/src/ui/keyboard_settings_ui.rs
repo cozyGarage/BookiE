@@ -9,8 +9,10 @@ use crate::surfaces::{ButtonKind, button};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
     Appearance,
+    #[cfg(test)]
     Fonts,
     Keyboard,
+    #[cfg(test)]
     Mcp,
 }
 
@@ -110,7 +112,7 @@ impl GridView {
             bookie_app_services::config_io::atomic_write_bytes(&path, self.keymap.overrides_json().as_bytes())
         {
             tracing::warn!(%error, "could not save keyboard shortcuts");
-            self.status = format!("Could not save keyboard shortcuts: {error}");
+            self.report_failure("save keyboard shortcuts", &error.to_string());
         }
     }
 

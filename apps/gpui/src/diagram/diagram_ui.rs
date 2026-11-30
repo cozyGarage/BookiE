@@ -382,6 +382,7 @@ impl GridView {
         self.focus_value_search_input(window, cx);
         self.focus_schema_diagram_input(window, cx);
         self.focus_filter_rule_input(window, cx);
+        self.focus_diagram_draft_input(window, cx);
         self.prepare_server_filter(cx);
         self.focus_backup_input(window, cx);
         self.focus_sql_file_input(window, cx);
@@ -468,7 +469,7 @@ impl GridView {
             .children(state.view.as_ref().map(|_| self.diagram_layout_menu(theme, cx)))
             .children(self.diagram_can_draft().then(|| {
                 compact_button(ButtonKind::Ghost, "diagram-create-table", "Create table", theme)
-                    .on_click(cx.listener(|this, _, window, cx| this.begin_diagram_ddl(None, window, cx)))
+                    .on_click(cx.listener(|this, _, _, cx| this.begin_diagram_ddl(None, cx)))
             }))
             .child(
                 compact_icon_button("diagram-refresh", "refresh-cw", "Refresh schema diagram", theme)
@@ -487,28 +488,24 @@ impl GridView {
             (None, true) => Some(ListState::Loading("Loading schema…")),
             (None, false) => None,
         };
-        let body = if let Some(form) = self.diagram_ddl_editor(theme, cx) {
-            form
-        } else {
-            match &state.view {
-                Some(view) => div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        div()
-                            .id("diagram-scroll")
-                            .track_scroll(&state.scroll)
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .overflow_scroll()
-                            .bg(rgb(theme.background))
-                            .child(diagram_canvas(view, theme, cx)),
-                    )
-                    .child(self.diagram_inspector(view, theme, cx)),
-                None => div().flex_1().min_h_0(),
-            }
+        let body = match &state.view {
+            Some(view) => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .child(
+                    div()
+                        .id("diagram-scroll")
+                        .track_scroll(&state.scroll)
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_scroll()
+                        .bg(rgb(theme.background))
+                        .child(diagram_canvas(view, theme, cx)),
+                )
+                .child(self.diagram_inspector(view, theme, cx)),
+            None => div().flex_1().min_h_0(),
         };
         div()
             .flex_1()
@@ -541,9 +538,6 @@ impl GridView {
             .children(find.cloned());
         if let Some(table) = selected {
             inspector = inspector.child(self.diagram_card_actions(view, table, theme, cx));
-        }
-        if let Some(draft) = self.diagram_relationship_editor(view, theme, cx) {
-            return inspector.child(draft);
         }
         if !searching && let Some(table) = selected {
             return inspector.child(self.diagram_table_details(view, table, theme, cx));
@@ -658,15 +652,15 @@ impl GridView {
                     )
                     .children(self.diagram_can_draft().then(|| {
                         compact_button(ButtonKind::Ghost, "diagram-add-column", "Add columns", theme).on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                this.begin_diagram_ddl(Some(column_target.clone()), window, cx);
+                            cx.listener(move |this, _, _, cx| {
+                                this.begin_diagram_ddl(Some(column_target.clone()), cx);
                             }),
                         )
                     }))
                     .children(can_add_relationship.then(|| {
                         compact_button(ButtonKind::Ghost, "diagram-add-relationship", "Add relationship", theme)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.begin_diagram_relationship(relationship_source.clone(), window, cx);
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.begin_diagram_relationship(relationship_source.clone(), cx);
                             }))
                     }))
                     .child(

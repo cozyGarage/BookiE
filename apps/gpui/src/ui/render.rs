@@ -312,7 +312,7 @@ impl GridView {
             .child(
                 compact_icon_button("show", "sliders-horizontal", "Show matching rows only", theme).on_click(
                     cx.listener(|this, _, _, cx| {
-                        this.show_matching(cx);
+                        this.show_matching();
                         cx.notify();
                     }),
                 ),
@@ -453,10 +453,10 @@ impl GridView {
         &self,
         theme: Theme,
         strip: Stateful<Div>,
-        bars: (Option<Div>, Option<Div>, Option<Div>),
+        bars: (Option<Div>, Option<Div>),
         cx: &mut Context<Self>,
     ) -> Div {
-        let (filter_row, compare_bar, insert_form) = bars;
+        let (filter_row, compare_bar) = bars;
         let grid = div()
             .flex_1()
             .flex()
@@ -466,8 +466,17 @@ impl GridView {
             .child(strip)
             .children(filter_row)
             .children(compare_bar)
-            .children(insert_form)
-            .child(self.data_table(cx))
+            .child(
+                div()
+                    .id("grid-frame")
+                    .debug_selector(|| "grid-frame".into())
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .child(self.data_table(cx)),
+            )
             .child(self.grid_pager(theme, cx));
         div()
             .flex_1()
@@ -477,13 +486,13 @@ impl GridView {
             .children(self.detail_sidebar(theme, cx))
     }
 
-    fn main_layout(&self, sidebar: Option<Div>, tab_row: Stateful<Div>, content: Div) -> Div {
+    fn main_layout(&self, sidebar: Option<Div>, tab_row: Option<Stateful<Div>>, content: Div) -> Div {
         div()
             .flex_1()
             .flex()
             .min_h_0()
             .children(sidebar)
-            .child(div().flex_1().flex().flex_col().min_w_0().child(tab_row).child(content))
+            .child(div().flex_1().flex().flex_col().min_w_0().children(tab_row).child(content))
     }
 
     fn full_value_editor_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
@@ -576,6 +585,9 @@ impl GridView {
             .or_else(|| self.insert_form(theme, cx))
             .or_else(|| self.data_compare_bar(theme, cx))
             .or_else(|| self.one_shot_bar(theme, cx))
+            .or_else(|| self.structure_info_panel(theme, cx))
+            .or_else(|| self.late_bars(theme, cx))
+            .or_else(|| self.diagram_draft_bar(theme, cx))
             .map(|bar| {
                 let dialog = bar_dialog(theme, bar);
                 if let Some(surface) = self.top_surface() {
@@ -665,10 +677,7 @@ impl GridView {
                 .children(self.grid_filter_row(theme, cx)),
         );
         let compare_bar = self.grid_compare_bar(theme, cx);
-        let insert_form = self
-            .structure_info_panel(theme, cx)
-            .or_else(|| self.late_bars(theme, cx));
-        self.grid_pane(theme, strip, (filter_row, compare_bar, insert_form), cx)
+        self.grid_pane(theme, strip, (filter_row, compare_bar), cx)
     }
 }
 
@@ -677,6 +686,9 @@ impl Render for GridView {
         self.ensure_row_inspector(cx);
         self.sync_surface_focus(window, cx);
         self.sync_render_state(window, cx);
+        if self.tabs.current() == &Tab::Home {
+            self.sync_home_focus(window, cx);
+        }
         if std::mem::take(&mut self.connection_form.focus_on_open) {
             let name = gpui::Focusable::focus_handle(self.connection_form.name.read(cx), cx);
             window.focus(&name, cx);
@@ -716,7 +728,7 @@ impl Render for GridView {
         };
         let sidebar = self.sidebar.open.then(|| self.sidebar(sidebar_width, theme, cx));
         let toolbar = self.toolbar(theme, window, cx);
-        let tab_row = self.tab_bar(theme, cx);
+        let tab_row = self.has_work_tabs().then(|| self.tab_bar(theme, cx));
         div()
             .size_full()
             .relative()
@@ -952,6 +964,15 @@ fn show_all_columns_label(hidden: usize) -> String {
     format!("Show hidden columns ({hidden})")
 }
 
+fn matched_label(query: &str, label: &str) -> gpui::StyledText {
+    let bold = gpui::HighlightStyle {
+        font_weight: Some(gpui::FontWeight::BOLD),
+        ..Default::default()
+    };
+    let ranges = bookie_gpui::palette::match_ranges(query, label);
+    gpui::StyledText::new(label.to_string()).with_highlights(ranges.into_iter().map(|range| (range, bold)))
+}
+
 #[cfg(test)]
 mod show_all_columns_tests {
     #[test]
@@ -960,13 +981,4 @@ mod show_all_columns_tests {
         assert!(label.contains('2'));
         assert!(!label.starts_with("Columns"));
     }
-}
-
-fn matched_label(query: &str, label: &str) -> gpui::StyledText {
-    let bold = gpui::HighlightStyle {
-        font_weight: Some(gpui::FontWeight::BOLD),
-        ..Default::default()
-    };
-    let ranges = bookie_gpui::palette::match_ranges(query, label);
-    gpui::StyledText::new(label.to_string()).with_highlights(ranges.into_iter().map(|range| (range, bold)))
 }

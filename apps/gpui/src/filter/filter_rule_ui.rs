@@ -34,24 +34,13 @@ pub(crate) fn filter_statement(
     Ok((format!("SELECT * FROM {target} WHERE {clause}"), params))
 }
 
+#[derive(Default)]
 pub(crate) struct FilterRuleState {
     pub open: bool,
     pub focus: bool,
     pub operator: usize,
     pub column: Option<Entity<TextInput>>,
     pub value: Option<Entity<TextInput>>,
-}
-
-impl Default for FilterRuleState {
-    fn default() -> Self {
-        Self {
-            open: false,
-            focus: false,
-            operator: 0,
-            column: None,
-            value: None,
-        }
-    }
 }
 
 const OPERATOR_GROUPS: [std::ops::Range<usize>; 3] = [0..6, 6..13, 13..OPERATORS.len()];

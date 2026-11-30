@@ -54,15 +54,13 @@ impl GridView {
         self.search.find.read(cx).content().to_string()
     }
 
-    pub(crate) fn show_matching(&mut self, cx: &App) {
+    pub(crate) fn show_matching(&mut self) {
         if self.search.cursor.matches.is_empty() {
             return;
         }
         let kept = self.search.cursor.matches.iter().map(|row| *row as u32).collect();
-        let label = format!("FILTER {}", self.find_text(cx));
         self.set_mode(Mode::Filtered {
             kept: std::sync::Arc::new(kept),
-            label,
         });
         self.status = format!("Showing {} matching rows", thousands(self.dataset_count()));
     }
@@ -73,17 +71,16 @@ impl GridView {
             return;
         }
         match parse_predicate(&content, self.source.columns()) {
-            Ok(predicate) => self.apply_predicate(predicate, &content, cx),
+            Ok(predicate) => self.apply_predicate(predicate, cx),
             Err(message) => self.status = message,
         }
     }
 
-    pub(crate) fn apply_predicate(&mut self, predicate: Predicate, line: &str, cx: &mut Context<Self>) {
+    pub(crate) fn apply_predicate(&mut self, predicate: Predicate, cx: &mut Context<Self>) {
         if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
             return;
         }
         let source = self.source.clone();
-        let label = format!("Filter {line}");
         self.status = "Filtering…".into();
         self.begin_background(
             Work::Scan,
@@ -99,7 +96,6 @@ impl GridView {
                 };
                 this.set_mode(Mode::Filtered {
                     kept: std::sync::Arc::new(kept),
-                    label,
                 });
                 this.status = format!("Showing {} matching rows", thousands(this.dataset_count()));
             },

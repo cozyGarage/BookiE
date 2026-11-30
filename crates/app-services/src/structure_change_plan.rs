@@ -107,6 +107,74 @@ pub fn plan_structure_change(
     })
 }
 
+pub fn plan_add_columns(
+    target: SaveTarget<'_>,
+    columns: Vec<DraftColumn>,
+) -> Result<StructureChangePlan, StructureChangeError> {
+    check_draft_columns(&columns)?;
+    for column in &columns {
+        refuse_duplicate(target.columns, &column.name)?;
+    }
+    let ops: Vec<StructureOp> = columns
+        .into_iter()
+        .map(|column| StructureOp::AddColumn {
+            schema: target.schema.map(str::to_string),
+            table: target.table.to_string(),
+            column,
+        })
+        .collect();
+    draft_plan(&ops, target.driver_id)
+}
+
+pub fn plan_create_table(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    columns: Vec<DraftColumn>,
+) -> Result<StructureChangePlan, StructureChangeError> {
+    check_draft_columns(&columns)?;
+    let op = StructureOp::CreateTable {
+        schema: schema.map(str::to_string),
+        table: table.to_string(),
+        columns,
+        indexes: Vec::new(),
+        fks: Vec::new(),
+        default_collation: None,
+    };
+    draft_plan(&[op], driver_id)
+}
+
+fn check_draft_columns(columns: &[DraftColumn]) -> Result<(), StructureChangeError> {
+    if columns.is_empty()
+        || columns
+            .iter()
+            .any(|column| column.name.is_empty() || column.data_type.is_empty())
+    {
+        return Err(StructureChangeError::Input(
+            "Enter a name and SQL type for every column".into(),
+        ));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for column in columns {
+        refuse_unplain_type(&column.data_type)?;
+        if !seen.insert(column.name.to_lowercase()) {
+            return Err(StructureChangeError::Input(format!(
+                "The draft names the column {} twice",
+                column.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn draft_plan(ops: &[StructureOp], driver_id: &str) -> Result<StructureChangePlan, StructureChangeError> {
+    let sql = materialize_ops(ops, driver_id).map_err(describe)?;
+    Ok(StructureChangePlan {
+        preview: sql.join(";\n"),
+        statements: sql.into_iter().map(|statement| (statement, Vec::new())).collect(),
+    })
+}
+
 pub fn plan_foreign_key(
     target: SaveTarget<'_>,
     key: ForeignKeyInfo,
@@ -637,6 +705,47 @@ mod tests {
             }],
         };
         plan_structure_change(target, kind, text, &structure)
+    }
+
+    #[test]
+    fn drafted_columns_get_the_same_checks_as_a_single_added_column() {
+        let existing = [column("id"), column("note")];
+        let target = SaveTarget {
+            driver_id: "sqlite",
+            schema: None,
+            table: "orders",
+            columns: &existing,
+        };
+        let draft = |name: &str, data_type: &str| DraftColumn {
+            original: None,
+            name: name.into(),
+            data_type: data_type.into(),
+            nullable: true,
+            primary_key: false,
+            auto_increment: false,
+            default_value: None,
+            comment: None,
+            collation: None,
+        };
+        let added = plan_add_columns(target, vec![draft("flag", "INTEGER"), draft("memo", "TEXT")]).unwrap();
+        assert_eq!(added.statements.len(), 2, "{}", added.preview);
+        for refused in [
+            vec![draft("Note", "TEXT")],
+            vec![draft("flag", "int REFERENCES other(id)")],
+            vec![draft("flag", "integer CHECK (flag > 0)")],
+            vec![draft("flag", "INTEGER"), draft("FLAG", "TEXT")],
+            vec![draft("", "TEXT")],
+            Vec::new(),
+        ] {
+            assert!(plan_add_columns(target, refused).is_err());
+        }
+        let created = plan_create_table("sqlite", None, "Order Items", vec![draft("Line Number", "integer")]).unwrap();
+        assert!(created.preview.contains("\"Order Items\""), "{}", created.preview);
+        assert!(
+            plan_create_table("sqlite", None, "t", vec![draft("a", "int); DROP TABLE users; --")]).is_err(),
+            "SQL in a type is refused"
+        );
+        assert!(plan_create_table("sqlite", None, "t", vec![draft("a", "int"), draft("A", "int")]).is_err());
     }
 
     #[test]

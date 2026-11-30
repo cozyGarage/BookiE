@@ -153,7 +153,7 @@ impl GridView {
             op: model_op(op),
             text,
         };
-        self.apply_predicate(predicate, &line, cx);
+        self.apply_predicate(predicate, cx);
     }
 
     pub(crate) fn delete_saved_filter(&mut self, name: &str, cx: &mut Context<Self>) {

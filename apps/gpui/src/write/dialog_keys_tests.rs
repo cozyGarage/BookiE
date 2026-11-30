@@ -37,6 +37,9 @@ fn openers() -> Vec<(Surface, Opener)> {
         (Surface::Backup, |view, _| view.search.backup.open = true),
         (Surface::TablesExport, |view, _| view.search.tables_export.open = true),
         (Surface::Resolve, |view, _| view.resolve.open = true),
+        (Surface::StructureInfo, |view, _| view.structure.info = Some("Column details".into())),
+        (Surface::FilterRule, |view, cx| view.open_filter_rule_bar(cx)),
+        (Surface::ValueSearch, |view, cx| view.open_value_search_bar(cx)),
     ]
 }
 
@@ -420,5 +423,50 @@ fn escape_closes_notifications_above_the_palette_first(cx: &mut TestAppContext) 
     });
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |view, _| assert!(!view.palette.open));
+    std::fs::remove_file(&path).ok();
+}
+
+#[gpui::test]
+fn enter_runs_the_value_search_dialog(cx: &mut TestAppContext) {
+    let fixture = orders();
+    let path = fixture.to_path_buf();
+    let (view, cx) = saving_view(cx, &path);
+    open_surface(&view, cx, |view, cx| view.open_value_search_bar(cx));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let input = view.search.values.input.clone().expect("value search input");
+            input.update(cx, |input, cx| input.set_content("1", cx));
+        })
+    });
+    cx.simulate_keystrokes("enter");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(!view.search.values.open, "Enter runs the search and closes the dialog");
+    });
+    std::fs::remove_file(&path).ok();
+}
+
+#[gpui::test]
+fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
+    let fixture = orders();
+    let path = fixture.to_path_buf();
+    let (view, cx) = saving_view(cx, &path);
+    open_surface(&view, cx, |view, cx| view.open_filter_rule_bar(cx));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let column = view.source.columns()[0].name.clone();
+            let (column_input, value_input) = (
+                view.search.rule.column.clone().expect("column input"),
+                view.search.rule.value.clone().expect("value input"),
+            );
+            column_input.update(cx, |input, cx| input.set_content(&column, cx));
+            value_input.update(cx, |input, cx| input.set_content("1", cx));
+        })
+    });
+    cx.simulate_keystrokes("enter");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(!view.search.rule.open, "Enter runs the rule and closes the dialog: {}", view.status);
+    });
     std::fs::remove_file(&path).ok();
 }

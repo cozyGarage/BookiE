@@ -199,7 +199,7 @@ pub(crate) fn field(theme: Theme, label: impl Into<gpui::SharedString>, input: &
             div()
                 .w(px(size::FORM_LABEL_WIDTH))
                 .text_color(rgb(theme.muted_foreground))
-                .child(gpui::SharedString::from(label.into())),
+                .child(label.into()),
         )
         .child(div().flex_1().h(px(size::FORM_CONTROL)).child(input.clone()))
 }
@@ -242,7 +242,7 @@ pub(crate) fn labelled_row(theme: Theme, label: impl Into<gpui::SharedString>, c
             div()
                 .w(px(size::FORM_LABEL_WIDTH))
                 .text_color(rgb(theme.muted_foreground))
-                .child(gpui::SharedString::from(label.into())),
+                .child(label.into()),
         )
         .child(div().flex_1().min_w_0().flex().child(control))
 }
@@ -963,16 +963,15 @@ impl GridView {
     }
 
     pub(crate) fn clear_resolved_connection_error(&mut self, cx: &mut Context<Self>) {
-        if let Some((_, message)) = &self.connection_form.validation_error {
-            if connection_save::validate(&self.connection_form.draft(cx))
+        if let Some((_, message)) = &self.connection_form.validation_error
+            && connection_save::validate(&self.connection_form.draft(cx))
                 .map_err(|error| error.to_string())
                 .as_ref()
                 .err()
                 != Some(message)
-            {
-                self.connection_form.validation_error = None;
-                self.connection_form.status.clear();
-            }
+        {
+            self.connection_form.validation_error = None;
+            self.connection_form.status.clear();
         }
     }
 

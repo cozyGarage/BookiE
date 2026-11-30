@@ -70,7 +70,7 @@ impl GridView {
                 }
                 match columns {
                     Ok(columns) => this.show_insert_form(&columns, cx),
-                    Err(message) => this.status = format!("Cannot add a row: {message}"),
+                    Err(message) => this.report_failure("add a row", &message),
                 }
                 cx.notify();
             })
