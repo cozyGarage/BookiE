@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::Path;
 
 use bookie_app_services::snippets::{MAX_IMPORT_BYTES, SnippetStore};
@@ -100,22 +101,39 @@ pub(crate) fn import_snippets(path: &Path) -> Result<usize, String> {
 }
 
 fn import_into(store: &SnippetStore, path: &Path) -> Result<usize, String> {
-    let size = std::fs::metadata(path).map_err(|error| error.to_string())?.len();
-    if size > MAX_IMPORT_BYTES as u64 {
-        return Err(format!(
-            "the file is larger than {} MiB",
-            MAX_IMPORT_BYTES / (1024 * 1024)
-        ));
-    }
-    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let text = read_snippet_import(file)?;
     let count = store.import_json(&text)?;
     store.flush()?;
     Ok(count)
 }
 
+fn read_snippet_import(reader: impl Read) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_IMPORT_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > MAX_IMPORT_BYTES {
+        return Err(format!(
+            "the file is larger than {} MiB",
+            MAX_IMPORT_BYTES / (1024 * 1024)
+        ));
+    }
+    String::from_utf8(bytes).map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snippet_reader_stops_after_the_size_limit() {
+        let bytes = vec![b'x'; MAX_IMPORT_BYTES + 1024];
+        let mut reader = std::io::Cursor::new(bytes);
+        assert!(read_snippet_import(&mut reader).is_err());
+        assert_eq!(reader.position(), (MAX_IMPORT_BYTES + 1) as u64);
+    }
 
     #[test]
     fn an_exported_snippet_file_imports_back_and_a_bad_file_changes_nothing() {
@@ -134,6 +152,11 @@ mod tests {
         std::fs::write(&bad, r#"{"version": 1, "snippets": [{"name": "", "body": "x"}]}"#).expect("write");
         let before = snippets.list();
         assert!(import_into(&snippets, &bad).is_err());
+        assert_eq!(snippets.list(), before);
+
+        let oversized = directory.path().join("oversized.json");
+        std::fs::write(&oversized, vec![b'x'; MAX_IMPORT_BYTES + 1]).expect("write");
+        assert!(import_into(&snippets, &oversized).is_err());
         assert_eq!(snippets.list(), before);
 
         let editor = directory.path().join("editor.code-snippets");
