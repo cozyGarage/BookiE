@@ -667,7 +667,14 @@ impl GridView {
             .p_4()
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Execution summary"))
             .children(self.live.is_none().then(|| format!("Statement: {}", SQL.join(" "))))
-            .child(format!("Rows returned: {}", thousands(run.rows)))
+            .child(if self.source.is_partial() {
+                format!(
+                    "Rows returned: at least {} (the result was capped)",
+                    thousands(run.rows)
+                )
+            } else {
+                format!("Rows returned: {}", thousands(run.rows))
+            })
             .child({
                 let line = match run.measured() {
                     Some(took) => format!("Elapsed: {took}"),
