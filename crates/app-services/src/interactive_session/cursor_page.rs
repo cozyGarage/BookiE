@@ -45,6 +45,13 @@ pub async fn wait_for_stream_ack(
     control: &OperationControl,
     acknowledgement: impl std::future::Future<Output = bool>,
 ) -> Result<bool, DriverError> {
+    wait_for_stream_control(control, acknowledgement).await
+}
+
+async fn wait_for_stream_control<T>(
+    control: &OperationControl,
+    operation: impl std::future::Future<Output = T>,
+) -> Result<T, DriverError> {
     tokio::select! {
         biased;
         _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
@@ -54,7 +61,7 @@ pub async fn wait_for_stream_ack(
                 None => std::future::pending().await,
             }
         } => Err(DriverError::TimedOut),
-        accepted = acknowledgement => Ok(accepted),
+        result = operation => Ok(result),
     }
 }
 
@@ -143,7 +150,7 @@ where
     let mut index = 0_u64;
     let mut close_cursor = true;
     let terminal = loop {
-        let (page, receipts) = cursor.fetch_spooled_page(spool, index, control).await;
+        let (page, receipts) = cursor.fetch_retained_page(&spool.page_budget(), control).await;
         merge_receipts(&mut audit_receipts, receipts);
         let page = match page {
             Ok(page) => page,
@@ -160,6 +167,14 @@ where
             Err(error) => {
                 close_cursor = !matches!(error, CursorPageError::Driver(_));
                 break CursorStreamTerminal::Failed(CursorStreamFailure::Page(error));
+            }
+        };
+        let page = match wait_for_stream_control(control, spool_retained_page(spool, index, page)).await {
+            Ok(page) => page,
+            Err(DriverError::Cancelled) => break CursorStreamTerminal::Cancelled,
+            Err(DriverError::TimedOut) => break CursorStreamTerminal::TimedOut,
+            Err(error) => {
+                break CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::Driver(error)));
             }
         };
         let spooled = page.spool_result.is_ok();
@@ -232,6 +247,25 @@ mod tests {
         assert!(matches!(
             wait_for_stream_ack(&control, async { true }).await,
             Err(DriverError::Cancelled)
+        ));
+    }
+
+    #[tokio::test]
+    async fn pending_spool_wait_honours_cancellation_and_deadline() {
+        let token = tokio_util::sync::CancellationToken::new();
+        let control = OperationControl::new(token.clone(), None);
+        let cancellation = async {
+            token.cancel();
+            std::future::pending::<SpooledCursorPage>().await
+        };
+        assert!(matches!(
+            wait_for_stream_control(&control, cancellation).await,
+            Err(DriverError::Cancelled)
+        ));
+        let control = OperationControl::with_timeout(std::time::Duration::ZERO);
+        assert!(matches!(
+            wait_for_stream_control(&control, std::future::pending::<SpooledCursorPage>()).await,
+            Err(DriverError::TimedOut)
         ));
     }
 
