@@ -17,6 +17,10 @@ fn the_new_window_runs_the_same_program_and_does_not_inherit_the_launch_target()
         "BOOKIE_PROTOTYPE_CONNECTION",
         "BOOKIE_PROTOTYPE_TABLE",
         "BOOKIE_PROTOTYPE_START",
+        "BOOKIE_PROTOTYPE_ROWS",
+        "BOOKIE_PROTOTYPE_AUTOSCROLL",
+        "BOOKIE_PROTOTYPE_AUTOSCROLL_PACING",
+        "BOOKIE_PROTOTYPE_AUTOSCROLL_SCOPE",
     ] {
         assert!(
             cleared.iter().any(|cleared| cleared == name),

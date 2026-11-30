@@ -3,11 +3,15 @@ use std::process::{Command, Stdio};
 
 use crate::*;
 
-const LAUNCH_VARIABLES: [&str; 4] = [
+const LAUNCH_VARIABLES: [&str; 8] = [
     "BOOKIE_PROTOTYPE_FILE",
     "BOOKIE_PROTOTYPE_CONNECTION",
     "BOOKIE_PROTOTYPE_TABLE",
     "BOOKIE_PROTOTYPE_START",
+    "BOOKIE_PROTOTYPE_ROWS",
+    "BOOKIE_PROTOTYPE_AUTOSCROLL",
+    "BOOKIE_PROTOTYPE_AUTOSCROLL_PACING",
+    "BOOKIE_PROTOTYPE_AUTOSCROLL_SCOPE",
 ];
 
 pub(crate) fn new_window_command(executable: &Path) -> Command {
