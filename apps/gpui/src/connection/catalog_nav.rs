@@ -619,6 +619,7 @@ impl GridView {
     }
 
     fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) {
+        self.row_inspector.reset();
         self.catalog.grid_table = identity.clone();
         self.table_source = table.clone();
         if !self.grid_is_query {
@@ -638,6 +639,7 @@ impl GridView {
             return false;
         }
         self.clear_fk_peek();
+        self.row_inspector.reset();
         self.edits_changed();
         self.reset_edit_history();
         self.close_insert_form();
@@ -730,6 +732,36 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[gpui::test]
+    fn reloading_a_table_discards_references_from_its_previous_rows(cx: &mut gpui::TestAppContext) {
+        let path = crate::ui_tests::test_kit::orders();
+        let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
+        view.update(cx, |view, _| {
+            let table = view.catalog.grid_table.clone();
+            let source = view.source.clone();
+            view.row_inspector
+                .references
+                .push(crate::row_inspector_ui::ReferenceCount {
+                    label: "old row".into(),
+                    count: Ok((2, false)),
+                    sql: "SELECT 1".into(),
+                    params: Vec::new(),
+                });
+            assert!(view.show_loaded_table(table, source));
+            assert!(view.row_inspector.references.is_empty());
+            view.row_inspector
+                .references
+                .push(crate::row_inspector_ui::ReferenceCount {
+                    label: "old row".into(),
+                    count: Ok((2, false)),
+                    sql: "SELECT 1".into(),
+                    params: Vec::new(),
+                });
+            view.cache_loaded_table(view.catalog.grid_table.clone(), view.table_source.clone());
+            assert!(view.row_inspector.references.is_empty());
+        });
+    }
 
     #[test]
     fn a_cancelled_connection_request_does_not_open_its_file() {
