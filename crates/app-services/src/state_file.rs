@@ -32,8 +32,8 @@ impl<T: Default + Clone + Serialize + DeserializeOwned + Send + 'static> StateFi
     }
 
     pub fn load(path: PathBuf) -> Self {
-        let loaded = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| error.to_string()),
+        let loaded = match std::fs::File::open(&path) {
+            Ok(file) => serde_json::from_reader(std::io::BufReader::new(file)).map_err(|error| error.to_string()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
             Err(error) => Err(error.to_string()),
         };
@@ -178,6 +178,15 @@ mod tests {
         release.send(()).unwrap();
         file.flush().unwrap();
         assert_eq!(*values.lock().unwrap(), vec![1, 100]);
+    }
+
+    #[test]
+    fn loaded_state_preserves_exact_unicode_and_json_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "[\"é\",\"雪\",\"line\\nend\"]  ").unwrap();
+        let file = StateFile::<Vec<String>>::load(path);
+        assert_eq!(file.read(|values| values.clone()).unwrap(), ["é", "雪", "line\nend"]);
     }
 
     #[test]
