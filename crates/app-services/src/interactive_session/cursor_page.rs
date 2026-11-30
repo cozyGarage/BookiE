@@ -125,7 +125,7 @@ where
                 break CursorStreamTerminal::TimedOut;
             }
             Err(error) => {
-                close_cursor = false;
+                close_cursor = !matches!(error, CursorPageError::Driver(_));
                 break CursorStreamTerminal::Failed(CursorStreamFailure::Page(error));
             }
         };
@@ -666,6 +666,26 @@ mod tests {
         assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
         assert_eq!(spool.page_count(), 1);
         assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_closes_the_cursor_when_page_budget_is_exhausted() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let budget = spool.page_budget();
+        let _lease = budget.reserve(budget.limit_bytes()).unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await;
+
+        assert!(matches!(
+            outcome.terminal,
+            CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::BudgetFull))
+        ));
+        assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
     }
 
     #[tokio::test]
