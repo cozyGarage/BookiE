@@ -40,7 +40,7 @@ bookie-driver-postgres = { path = "../drivers/postgres" }
 bookie-driver-mysql = { path = "../drivers/mysql" }
 testcontainers.workspace = true
 testcontainers-modules = { workspace = true, features = ["mongo", "postgres", "mysql"] }
-mongodb = { version = "3.8", default-features = false, features = ["compat-3-0-0", "rustls-tls", "dns-resolver"] }
+mongodb = { version = "3.8", default-features = false, features = ["compat-3-0-0", "rustls-tls-aws-lc", "dns-resolver"] }
 secrecy.workspace = true
 
 [lints]
