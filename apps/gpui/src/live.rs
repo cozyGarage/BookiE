@@ -1193,6 +1193,20 @@ pub struct SaveFailure {
     pub outcome_unknown: bool,
 }
 
+#[derive(Debug)]
+pub enum TransactionStatementError {
+    BeforeDispatch(String),
+    Session(String),
+}
+
+impl TransactionStatementError {
+    pub fn message(self) -> String {
+        match self {
+            Self::BeforeDispatch(message) | Self::Session(message) => message,
+        }
+    }
+}
+
 pub struct WriteSession {
     runtime: tokio::runtime::Runtime,
     sessions: ReadSessionStore,
@@ -1288,7 +1302,7 @@ impl WriteSession {
             let _ = self
                 .runtime
                 .block_on(bookie_app_services::interactive_session::close_for_teardown(shared));
-            return Err(error);
+            return Err(error.message());
         }
         Ok(shared)
     }
@@ -1298,18 +1312,20 @@ impl WriteSession {
         shared: &bookie_app_services::interactive_session::SharedSession,
         sql: &str,
         cancellation: &CancellationToken,
-    ) -> Result<QueryResult, String> {
+    ) -> Result<QueryResult, TransactionStatementError> {
         use bookie_core::Session as _;
         let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
         self.runtime.block_on(async {
             let mut guard = bookie_app_services::interactive_session::lock_session(shared, &control)
                 .await
-                .map_err(|error| error.to_string())?;
-            let session = guard.as_mut().ok_or("The transaction session is closed")?;
+                .map_err(|error| TransactionStatementError::BeforeDispatch(error.to_string()))?;
+            let session = guard
+                .as_mut()
+                .ok_or_else(|| TransactionStatementError::Session("The transaction session is closed".into()))?;
             session
                 .query_params_controlled(sql, &[], &control)
                 .await
-                .map_err(|error| error.to_string())
+                .map_err(|error| TransactionStatementError::Session(error.to_string()))
         })
     }
 

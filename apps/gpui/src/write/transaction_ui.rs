@@ -155,10 +155,15 @@ impl GridView {
             let (ran, ended, cleanup) = cx
                 .background_executor()
                 .spawn(async move {
-                    let ran = write
-                        .run_in_transaction(&shared, &sql, &cancel)
+                    let result = write.run_in_transaction(&shared, &sql, &cancel);
+                    let before_dispatch = matches!(
+                        &result,
+                        Err(bookie_gpui::live::TransactionStatementError::BeforeDispatch(_))
+                    );
+                    let ran = result
+                        .map_err(bookie_gpui::live::TransactionStatementError::message)
                         .and_then(|result| live.table_from_result(result, &sql, &cancel));
-                    let ended = !write.transaction_is_open(&shared);
+                    let ended = !before_dispatch && !write.transaction_is_open(&shared);
                     let cleanup = if ended { write.close_transaction(&shared) } else { None };
                     (ran, ended, cleanup)
                 })

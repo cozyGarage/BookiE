@@ -49,7 +49,10 @@ fn a_cancelled_transaction_wait_does_not_dispatch_the_write() {
     let result = receive.recv_timeout(std::time::Duration::from_secs(2));
     drop(guard);
     worker.join().unwrap();
-    assert!(result.expect("cancellation must not wait for the lock").is_some());
+    assert!(matches!(
+        result.expect("cancellation must not wait for the lock"),
+        Some(bookie_gpui::live::TransactionStatementError::BeforeDispatch(_))
+    ));
     write.rollback_transaction(&shared).expect("roll back");
     assert_eq!(saved_customer(&path, 1), original);
 }
