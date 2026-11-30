@@ -144,6 +144,10 @@ impl StreamPageCache {
         self.columns.as_deref()
     }
 
+    pub fn has_unspooled_page(&self) -> bool {
+        self.unspooled_page.is_some()
+    }
+
     pub fn retained_bytes(&self) -> usize {
         self.retained_bytes
     }

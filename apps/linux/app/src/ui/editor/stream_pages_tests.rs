@@ -213,6 +213,26 @@ fn a_stream_with_an_unspooled_page_cannot_export_as_complete() {
 }
 
 #[test]
+fn retained_only_rows_are_never_offered_as_a_complete_spool_export() {
+    let spool = bookie_app_services::stream_result_spool::StreamResultSpoolManager::default()
+        .create()
+        .unwrap();
+    let mut cache = StreamPageCache::default();
+    cache.append_with_storage_status(0, page(&["id"], &[1]), false).unwrap();
+    let snapshot = cache.snapshot_with_spool(
+        StreamTerminal::Complete,
+        Some(crate::ui::export_dialog::StreamExportQuery {
+            driver_id: "postgres".into(),
+            suggested_name: "items".into(),
+        }),
+        0,
+        Some(spool),
+    );
+    assert_eq!(snapshot.retained_rows, 1);
+    assert!(snapshot.export.is_none());
+}
+
+#[test]
 fn page_row_starts_keep_short_and_empty_page_offsets() {
     assert_eq!(page_row_starts_from_counts(&[2, 0, 1, 3]), vec![1, 3, 3, 4]);
 }
