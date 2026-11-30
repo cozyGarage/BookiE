@@ -207,7 +207,10 @@ mod tests {
         };
         let stored = spool_retained_page(&spool, 0, page).await;
         assert!(stored.spool_result.is_ok());
-        assert_eq!(spool.load_page(0, result.columns.clone()).await.unwrap().rows, result.rows);
+        assert_eq!(
+            spool.load_page(0, result.columns.clone()).await.unwrap().rows,
+            result.rows
+        );
         let failed = spool_retained_page(&spool, 0, stored.page).await;
         assert!(matches!(failed.spool_result, Err(StreamResultSpoolError::OutOfOrder)));
         assert_eq!(failed.page.result.rows, result.rows);
