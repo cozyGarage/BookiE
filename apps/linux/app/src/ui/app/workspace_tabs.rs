@@ -961,7 +961,9 @@ fn remember_closed_editor(
 }
 
 fn stored_draft(drafts: Option<&bookie_app_services::closed_drafts::ClosedDraftStore>) -> Option<String> {
-    drafts.and_then(|drafts| drafts.take_latest()).map(|draft| draft.sql)
+    drafts
+        .and_then(|drafts| drafts.take_latest().ok().flatten())
+        .map(|draft| draft.sql)
 }
 
 fn push_closed_tab(

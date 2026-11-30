@@ -15,9 +15,9 @@ fn the_newest_closed_draft_comes_back_first_and_blank_or_repeated_drafts_are_ski
     store.remember(draft("SELECT 2")).unwrap();
     store.remember(draft("SELECT 2")).unwrap();
     assert_eq!(store.len(), 2);
-    assert_eq!(store.take_latest(), Some(draft("SELECT 2")));
-    assert_eq!(store.take_latest(), Some(draft("SELECT 1")));
-    assert_eq!(store.take_latest(), None);
+    assert_eq!(store.take_latest().unwrap(), Some(draft("SELECT 2")));
+    assert_eq!(store.take_latest().unwrap(), Some(draft("SELECT 1")));
+    assert_eq!(store.take_latest().unwrap(), None);
 }
 
 #[test]
@@ -28,7 +28,10 @@ fn the_store_preserves_existing_drafts_when_the_count_limit_is_reached() {
     }
     assert!(store.remember(draft("SELECT extra")).is_err());
     assert_eq!(store.len(), MAX_DRAFTS);
-    assert_eq!(store.take_latest(), Some(draft(&format!("SELECT {}", MAX_DRAFTS - 1))));
+    assert_eq!(
+        store.take_latest().unwrap(),
+        Some(draft(&format!("SELECT {}", MAX_DRAFTS - 1)))
+    );
     assert!(store.remember(draft(&"x".repeat(MAX_DRAFT_BYTES + 1))).is_err());
     assert_eq!(store.len(), MAX_DRAFTS - 1);
 }
@@ -43,8 +46,8 @@ fn large_editor_drafts_do_not_evict_existing_drafts_when_the_byte_limit_is_reach
     store.remember(draft(&second)).unwrap();
     assert!(store.remember(draft(&third)).is_err());
     assert_eq!(store.len(), 2);
-    assert_eq!(store.take_latest(), Some(draft(&second)));
-    assert_eq!(store.take_latest(), Some(draft(&first)));
+    assert_eq!(store.take_latest().unwrap(), Some(draft(&second)));
+    assert_eq!(store.take_latest().unwrap(), Some(draft(&first)));
 }
 
 #[test]
@@ -54,8 +57,8 @@ fn identical_sql_for_different_connections_is_not_deduplicated() {
     other.connection = Some(uuid::Uuid::new_v4());
     store.remember(draft("SELECT 1")).unwrap();
     store.remember(other.clone()).unwrap();
-    assert_eq!(store.take_latest(), Some(other));
-    assert_eq!(store.take_latest(), Some(draft("SELECT 1")));
+    assert_eq!(store.take_latest().unwrap(), Some(other));
+    assert_eq!(store.take_latest().unwrap(), Some(draft("SELECT 1")));
 }
 
 #[test]
@@ -73,7 +76,7 @@ fn drafts_survive_a_reload_from_the_same_file() {
     drop(store);
     let reloaded = ClosedDraftStore::at(path);
     assert_eq!(
-        reloaded.take_latest(),
+        reloaded.take_latest().unwrap(),
         Some(ClosedDraft {
             sql: "UPDATE t SET a = 1".into(),
             connection: Some(uuid::Uuid::nil()),
@@ -89,7 +92,7 @@ fn reopening_a_draft_in_the_same_session_drops_only_its_stored_copy() {
     store.forget_latest_if("SELECT 1", None);
     assert_eq!(store.len(), 2, "only the newest draft can be the one reopened");
     store.forget_latest_if("SELECT 2", None);
-    assert_eq!(store.take_latest(), Some(draft("SELECT 1")));
+    assert_eq!(store.take_latest().unwrap(), Some(draft("SELECT 1")));
 }
 
 #[test]
@@ -100,5 +103,16 @@ fn reopening_a_query_does_not_forget_an_identical_draft_from_another_connection(
     other.connection = Some(connection);
     store.remember(other.clone()).unwrap();
     store.forget_latest_if("SELECT 1", None);
-    assert_eq!(store.take_latest(), Some(other));
+    assert_eq!(store.take_latest().unwrap(), Some(other));
+}
+
+#[test]
+fn an_unreadable_draft_file_reports_the_error_and_preserves_the_original() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("closed-drafts.json");
+    let original = b"not valid json";
+    std::fs::write(&path, original).unwrap();
+    let store = ClosedDraftStore::at(path.clone());
+    assert!(store.take_latest().unwrap_err().contains("could not be read"));
+    assert_eq!(std::fs::read(path).unwrap(), original);
 }

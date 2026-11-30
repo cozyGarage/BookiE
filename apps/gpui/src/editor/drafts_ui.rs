@@ -46,8 +46,16 @@ impl GridView {
             self.status = "Close the current query before reopening a saved draft".into();
             return true;
         }
-        let Some(draft) = self.closed_drafts.as_ref().and_then(|drafts| drafts.take_latest()) else {
+        let Some(drafts) = self.closed_drafts.as_ref() else {
             return false;
+        };
+        let draft = match drafts.take_latest() {
+            Ok(Some(draft)) => draft,
+            Ok(None) => return false,
+            Err(error) => {
+                self.status = format!("Could not reopen the query draft: {error}");
+                return true;
+            }
         };
         let different_connection = draft.connection.is_some() && draft.connection != self.saved_connection_id();
         self.tabs.open_query();

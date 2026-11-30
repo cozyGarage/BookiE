@@ -67,10 +67,10 @@ impl ClosedDraftStore {
         Ok(())
     }
 
-    pub fn take_latest(&self) -> Option<ClosedDraft> {
+    pub fn take_latest(&self) -> Result<Option<ClosedDraft>, String> {
         let mut taken = None;
-        self.file.update(|drafts| taken = drafts.pop()).ok()?;
-        taken
+        self.file.update(|drafts| taken = drafts.pop())?;
+        Ok(taken)
     }
 
     pub fn forget_latest_if(&self, sql: &str, connection: Option<Uuid>) {

@@ -4,6 +4,22 @@ use gpui_kit::component::input::Position;
 use crate::live_ui_tests::open_live;
 
 #[gpui::test]
+fn reopening_an_unreadable_draft_reports_the_error_and_preserves_the_file(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("closed-drafts.json");
+    std::fs::write(&path, b"not valid json").unwrap();
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.closed_drafts = Some(bookie_app_services::closed_drafts::ClosedDraftStore::at(path.clone()));
+            view.reopen_closed_tab(window, cx);
+            assert!(view.status.contains("Could not reopen the query draft"));
+        })
+    });
+    assert_eq!(std::fs::read(path).unwrap(), b"not valid json");
+}
+
+#[gpui::test]
 fn reopening_a_draft_from_a_different_connection_warns_before_execution(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
@@ -156,7 +172,7 @@ fn closing_the_window_keeps_the_query_text_for_reopen_but_not_an_empty_editor(cx
     assert!(cx.simulate_close());
     assert_eq!(store.len(), 1);
     assert_eq!(
-        store.take_latest().map(|draft| draft.sql).as_deref(),
+        store.take_latest().unwrap().map(|draft| draft.sql).as_deref(),
         Some("SELECT 'before quit'")
     );
 }
