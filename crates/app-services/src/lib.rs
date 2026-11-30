@@ -92,6 +92,7 @@ pub mod value_input;
 mod value_input_tests;
 pub mod value_search;
 pub mod view_edit;
+pub mod window_sessions;
 
 pub mod browse_query;
 
