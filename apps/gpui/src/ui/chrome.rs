@@ -1086,6 +1086,7 @@ impl GridView {
             div().id("home-page-scroll").size_full().overflow_y_scroll().flex().justify_center().child(
             div()
                 .relative()
+                .flex_none()
                 .pt(px(size::HOME_TOP))
                 .w(px(size::HOME_WIDTH))
                 .max_w_full()
