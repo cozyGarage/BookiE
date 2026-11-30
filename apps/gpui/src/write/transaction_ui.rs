@@ -455,6 +455,9 @@ impl GridView {
 
     pub(crate) fn transaction_controls(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> Div {
         let Some(transaction) = self.transaction.as_ref() else {
+            if !self.live.as_ref().is_some_and(|live| live.saved.is_some()) {
+                return div();
+            }
             return div().child(
                 button(ButtonKind::Ghost, "begin-transaction", "Begin transaction", theme).on_click(cx.listener(
                     |this, _, _, cx| {

@@ -282,8 +282,7 @@ impl GridView {
                 .dropdown_menu(crate::menus::command_menu(cx.entity().downgrade(), columns)),
             )
             .children(
-                self.live
-                    .is_none()
+                (self.live.is_none() && self.run_tabs.slots.len() > 1)
                     .then(|| self.grid_icon("compare", "git-compare", "Compare results", theme, cx)),
             )
             .child(self.export_menu_button(theme, cx))

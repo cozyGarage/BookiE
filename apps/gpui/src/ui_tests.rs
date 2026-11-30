@@ -302,7 +302,6 @@ fn query_controls_and_result_views_fit_at_narrow_widths_in_both_themes(cx: &mut 
                     "sql-editor-tools",
                     "query-file-menu",
                     "query-context-menu",
-                    "begin-transaction",
                 ]
             } else {
                 &[
@@ -311,7 +310,6 @@ fn query_controls_and_result_views_fit_at_narrow_widths_in_both_themes(cx: &mut 
                     "sql-editor-tools",
                     "query-file-menu",
                     "query-connection-chip",
-                    "begin-transaction",
                 ]
             };
             for id in toolbar_ids {
