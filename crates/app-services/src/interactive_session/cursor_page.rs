@@ -140,11 +140,30 @@ pub async fn stream_cursor_pages<F, Fut>(
     cursor: StatementCursor,
     spool: &StreamResultSpool,
     control: &OperationControl,
-    mut on_page: F,
+    on_page: F,
 ) -> CursorStreamResult
 where
     F: FnMut(u64, SpooledCursorPage) -> Fut,
     Fut: std::future::Future<Output = bool>,
+{
+    stream_cursor_pages_with(cursor, spool, control, on_page, |index, page| {
+        spool_retained_page(spool, index, page)
+    })
+    .await
+}
+
+async fn stream_cursor_pages_with<F, Fut, S, SpoolFuture>(
+    cursor: StatementCursor,
+    spool: &StreamResultSpool,
+    control: &OperationControl,
+    mut on_page: F,
+    mut store: S,
+) -> CursorStreamResult
+where
+    F: FnMut(u64, SpooledCursorPage) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+    S: FnMut(u64, RetainedCursorPage) -> SpoolFuture,
+    SpoolFuture: std::future::Future<Output = SpooledCursorPage>,
 {
     let mut audit_receipts = Vec::new();
     let mut index = 0_u64;
@@ -169,7 +188,7 @@ where
                 break CursorStreamTerminal::Failed(CursorStreamFailure::Page(error));
             }
         };
-        let page = match wait_for_stream_control(control, spool_retained_page(spool, index, page)).await {
+        let page = match wait_for_stream_control(control, store(index, page)).await {
             Ok(page) => page,
             Err(DriverError::Cancelled) => break CursorStreamTerminal::Cancelled,
             Err(DriverError::TimedOut) => break CursorStreamTerminal::TimedOut,
@@ -779,7 +798,54 @@ mod tests {
             })
             .await
         });
-        ready.await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), ready)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(budget.used_pages(), 1);
+        token.cancel();
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
+        assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+        assert_eq!(budget.used_pages(), 0);
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_cancellation_interrupts_a_pending_spool_and_closes_its_session() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, true)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let budget = spool.page_budget();
+        let token = tokio_util::sync::CancellationToken::new();
+        let control = OperationControl::new(token.clone(), None);
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let mut started = Some(started);
+            stream_cursor_pages_with(
+                cursor,
+                &spool,
+                &control,
+                |_, _| async { true },
+                |_, page| {
+                    let _ = started.take().unwrap().send(());
+                    async move {
+                        let result = std::future::pending::<SpooledCursorPage>().await;
+                        drop(page);
+                        result
+                    }
+                },
+            )
+            .await
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(2), ready)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(budget.used_pages(), 1);
         token.cancel();
         let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), task)
