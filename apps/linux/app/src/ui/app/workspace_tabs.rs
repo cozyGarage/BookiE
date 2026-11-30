@@ -987,7 +987,7 @@ impl App {
         match descriptor {
             ClosedTabDescriptor::Editor { query } => {
                 if let Some(drafts) = &self.closed_drafts {
-                    drafts.forget_latest_if(&query);
+                    drafts.forget_latest_if(&query, Some(front));
                 }
                 let initial = if query.is_empty() { None } else { Some(query) };
                 self.append_editor_tab(initial, sender);

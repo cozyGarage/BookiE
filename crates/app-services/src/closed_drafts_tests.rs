@@ -85,8 +85,19 @@ fn reopening_a_draft_in_the_same_session_drops_only_its_stored_copy() {
     let store = ClosedDraftStore::memory();
     store.remember(draft("SELECT 1")).unwrap();
     store.remember(draft("SELECT 2")).unwrap();
-    store.forget_latest_if("SELECT 1");
+    store.forget_latest_if("SELECT 1", None);
     assert_eq!(store.len(), 2, "only the newest draft can be the one reopened");
-    store.forget_latest_if("SELECT 2");
+    store.forget_latest_if("SELECT 2", None);
     assert_eq!(store.take_latest(), Some(draft("SELECT 1")));
+}
+
+#[test]
+fn reopening_a_query_does_not_forget_an_identical_draft_from_another_connection() {
+    let store = ClosedDraftStore::memory();
+    let connection = uuid::Uuid::new_v4();
+    let mut other = draft("SELECT 1");
+    other.connection = Some(connection);
+    store.remember(other.clone()).unwrap();
+    store.forget_latest_if("SELECT 1", None);
+    assert_eq!(store.take_latest(), Some(other));
 }

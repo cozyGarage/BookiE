@@ -34,7 +34,7 @@ impl GridView {
 
     pub(crate) fn forget_reopened_draft(&mut self, cx: &App) {
         if let Some(drafts) = &self.closed_drafts {
-            drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref());
+            drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref(), self.saved_connection_id());
         }
     }
 

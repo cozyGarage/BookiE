@@ -69,9 +69,12 @@ impl ClosedDraftStore {
         taken
     }
 
-    pub fn forget_latest_if(&self, sql: &str) {
+    pub fn forget_latest_if(&self, sql: &str, connection: Option<Uuid>) {
         let _ = self.file.update(|drafts| {
-            if drafts.last().is_some_and(|last| last.sql == sql) {
+            if drafts
+                .last()
+                .is_some_and(|last| last.sql == sql && last.connection == connection)
+            {
                 drafts.pop();
             }
         });
