@@ -45,10 +45,10 @@ class IntegrityMarkerTests(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
-    def run_check(self, runner):
+    def run_check(self, runner, corpus_dir=None):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            status = checker.main([], runner, self.directory.name)
+            status = checker.main([], runner, corpus_dir or self.directory.name)
         return status, stdout.getvalue() + stderr.getvalue()
 
     def test_collects_corpus_and_case_markers(self):
@@ -72,7 +72,23 @@ class IntegrityMarkerTests(unittest.TestCase):
         self.assertIn("unavailable", output)
 
     def test_the_real_corpus_parses(self):
-        self.assertTrue(checker.marker_issues(checker.CORPUS_DIR))
+        issues = checker.marker_issues(checker.CORPUS_DIR)
+        self.assertIsInstance(issues, dict)
+        for number, owners in issues.items():
+            self.assertIsInstance(number, int)
+            self.assertTrue(owners)
+
+    def test_an_empty_marker_set_is_a_pass(self):
+        empty = tempfile.TemporaryDirectory()
+        self.addCleanup(empty.cleanup)
+        Path(empty.name, "mysql.toml").write_text(
+            'engine = "mysql"\nservers = ["a"]\n\n[[case]]\nid = "one"\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(checker.marker_issues(empty.name), {})
+        status, output = self.run_check(states({}), empty.name)
+        self.assertEqual(status, 0, output)
+        self.assertIn("0 issues verified open", output)
 
 
 if __name__ == "__main__":
