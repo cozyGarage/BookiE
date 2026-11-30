@@ -21,7 +21,7 @@ pub struct SharedSession {
 }
 
 struct SharedSessionInner {
-    session: tokio::sync::Mutex<Option<SessionHandle>>,
+    session: Arc<tokio::sync::Mutex<Option<SessionHandle>>>,
     retired: tokio_util::sync::CancellationToken,
 }
 
@@ -29,7 +29,7 @@ impl SharedSession {
     pub fn new(session: Option<SessionHandle>) -> Self {
         Self {
             inner: Arc::new(SharedSessionInner {
-                session: tokio::sync::Mutex::new(session),
+                session: Arc::new(tokio::sync::Mutex::new(session)),
                 retired: tokio_util::sync::CancellationToken::new(),
             }),
         }
@@ -47,6 +47,14 @@ impl SharedSession {
 
     pub fn try_is_closed(&self) -> Option<bool> {
         self.inner.session.try_lock().ok().map(|guard| guard.is_none())
+    }
+
+    pub fn try_lock_owned(&self) -> Option<tokio::sync::OwnedMutexGuard<Option<SessionHandle>>> {
+        if self.inner.retired.is_cancelled() {
+            return None;
+        }
+        let guard = self.inner.session.clone().try_lock_owned().ok()?;
+        (!self.inner.retired.is_cancelled()).then_some(guard)
     }
 
     fn clear_retired(&self, guard: &mut Option<SessionHandle>) {
