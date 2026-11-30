@@ -427,27 +427,43 @@ impl StatementTarget {
         params: &[Value],
         control: &OperationControl,
     ) -> Audited<QueryResultBatch> {
+        self.query_with_dispatch(sql, params, control).await.0
+    }
+
+    async fn query_with_dispatch(
+        &self,
+        sql: &str,
+        params: &[Value],
+        control: &OperationControl,
+    ) -> (Audited<QueryResultBatch>, bool) {
         match self {
-            Self::Pool(connection) => Audited {
-                result: connection.query_result_sets_controlled(sql, params, control).await,
-                audit_receipts: Vec::new(),
-            },
-            Self::GuardedPool(guard) => {
+            Self::Pool(connection) => (
+                Audited {
+                    result: connection.query_result_sets_controlled(sql, params, control).await,
+                    audit_receipts: Vec::new(),
+                },
+                true,
+            ),
+            Self::GuardedPool(guard) => (
                 guard
                     .query_result_sets_controlled_with_audit(sql, params, control)
-                    .await
-            }
+                    .await,
+                true,
+            ),
             Self::Session { shared, .. } => match lock_session(shared, control).await {
                 Ok(mut guard) => match guard.as_mut() {
                     Some(session) if session.is_usable() => {
-                        session.query_result_sets_with_audit(sql, params, control).await
+                        (session.query_result_sets_with_audit(sql, params, control).await, true)
                     }
-                    Some(_) => audited_error(retired_session_error()),
-                    None => audited_error(DriverError::Unsupported("the session was closed".into())),
+                    Some(_) => (audited_error(retired_session_error()), false),
+                    None => (
+                        audited_error(DriverError::Unsupported("the session was closed".into())),
+                        false,
+                    ),
                 },
-                Err(error) => audited_error(error),
+                Err(error) => (audited_error(error), false),
             },
-            Self::Retired { .. } => audited_error(retired_session_error()),
+            Self::Retired { .. } => (audited_error(retired_session_error()), false),
         }
     }
 
@@ -489,13 +505,20 @@ pub async fn open_query_cursor_on_target(
     params: &[Value],
     control: &OperationControl,
 ) -> Audited<Option<StatementCursor>> {
-    let begin = target
-        .query_with_audit("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", &[], control)
+    let (begin, dispatched) = target
+        .query_with_dispatch("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", &[], control)
         .await;
     let mut audit_receipts = begin.audit_receipts;
     if let Err(error) = begin.result {
-        let cleanup = StatementTarget::release_cursor_session(&target, owned_session).await;
-        merge_audit_receipts(&mut audit_receipts, cleanup.audit_receipts);
+        if dispatched {
+            let cleanup = StatementTarget::release_cursor_session(&target, owned_session).await;
+            merge_audit_receipts(&mut audit_receipts, cleanup.audit_receipts);
+        } else if owned_session
+            && let StatementTarget::Session { shared, .. } = &target
+            && let Err(cleanup_error) = close_for_teardown(shared.clone()).await
+        {
+            crate::driver_diagnostics::warn_driver_cleanup(&cleanup_error, "setup_close");
+        }
         return Audited {
             result: Err(error),
             audit_receipts,

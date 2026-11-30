@@ -470,6 +470,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cursor_begin_cancelled_before_dispatch_does_not_rollback_the_borrowed_session() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+            }),
+        ))));
+        let guard = shared.lock().await;
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let token = tokio_util::sync::CancellationToken::new();
+        token.cancel();
+        let control = OperationControl::new(token, None);
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            super::super::open_query_cursor_on_target(target, false, "SELECT 1", &[], &control),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(outcome.result, Err(DriverError::Cancelled)));
+        assert!(events.lock().unwrap().is_empty());
+        drop(guard);
+        assert!(shared.lock().await.is_some());
+    }
+
+    #[tokio::test]
     async fn cancelling_a_waiting_query_does_not_dispatch_or_wait_for_the_lock() {
         let shared = Arc::new(tokio::sync::Mutex::new(None));
         let guard = shared.lock().await;
