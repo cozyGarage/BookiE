@@ -58,11 +58,7 @@ fn target_id(table: &DiagramTable) -> TableInfo {
 }
 
 impl GridView {
-    pub(crate) fn begin_diagram_relationship(
-        &mut self,
-        source: TableInfo,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn begin_diagram_relationship(&mut self, source: TableInfo, cx: &mut Context<Self>) {
         if self.transaction_open() {
             self.status = "Finish the transaction before editing relationships".into();
             cx.notify();

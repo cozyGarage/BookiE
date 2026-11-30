@@ -157,9 +157,7 @@ impl Chord {
     }
 
     pub fn function_key(&self) -> bool {
-        self.key.len() >= 2
-            && self.key.starts_with('f')
-            && self.key[1..].chars().all(|digit| digit.is_ascii_digit())
+        self.key.len() >= 2 && self.key.starts_with('f') && self.key[1..].chars().all(|digit| digit.is_ascii_digit())
     }
 
     pub fn allows_while_typing(&self) -> bool {
@@ -499,7 +497,9 @@ mod tests {
         assert!(Keymap::from_overrides(r#"{"nope":"ctrl-b"}"#).is_err());
         assert!(Keymap::from_overrides(r#"{"filter":"ctrl-t"}"#).is_err());
         assert_eq!(
-            Keymap::from_overrides(r#"{"filter":"x"}"#).unwrap().binding(Command::Filter),
+            Keymap::from_overrides(r#"{"filter":"x"}"#)
+                .unwrap()
+                .binding(Command::Filter),
             Keymap::default().binding(Command::Filter)
         );
         assert!(Keymap::from_overrides("not json").is_err());

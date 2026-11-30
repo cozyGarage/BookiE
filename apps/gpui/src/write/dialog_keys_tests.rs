@@ -37,7 +37,9 @@ fn openers() -> Vec<(Surface, Opener)> {
         (Surface::Backup, |view, _| view.search.backup.open = true),
         (Surface::TablesExport, |view, _| view.search.tables_export.open = true),
         (Surface::Resolve, |view, _| view.resolve.open = true),
-        (Surface::StructureInfo, |view, _| view.structure.info = Some("Column details".into())),
+        (Surface::StructureInfo, |view, _| {
+            view.structure.info = Some("Column details".into())
+        }),
         (Surface::FilterRule, |view, cx| view.open_filter_rule_bar(cx)),
         (Surface::ValueSearch, |view, cx| view.open_value_search_bar(cx)),
     ]
@@ -466,7 +468,11 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert!(!view.search.rule.open, "Enter runs the rule and closes the dialog: {}", view.status);
+        assert!(
+            !view.search.rule.open,
+            "Enter runs the rule and closes the dialog: {}",
+            view.status
+        );
     });
     std::fs::remove_file(&path).ok();
 }
