@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
@@ -97,6 +98,7 @@ async fn the_shipped_relay_command_carries_an_mcp_session_to_the_socket() {
 #[test]
 fn the_relay_says_so_and_fails_when_no_app_is_listening() {
     let directory = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let output = Command::new(relay_binary())
         .arg("--connect-socket")
         .arg(directory.path().join("missing.sock"))
