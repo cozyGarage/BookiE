@@ -406,7 +406,7 @@ impl GridView {
                 self.paste_cells(cx)
             }
             Command::PasteCells => {}
-            Command::ToggleSidebar => self.sidebar.open = !self.sidebar.open,
+            Command::ToggleSidebar => self.toggle_sidebar(),
             Command::NewQuery => {
                 self.tabs.open_query();
                 self.sync_grid_owner();
