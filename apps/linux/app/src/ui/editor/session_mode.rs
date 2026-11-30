@@ -14,6 +14,52 @@ use super::{SqlEditor, SqlEditorInput};
 
 mod toolbar;
 
+pub fn retired_connection_matches(retired: Option<(Uuid, Uuid)>, active: Option<Uuid>) -> bool {
+    active.is_some_and(|active| retired.is_some_and(|(connection, _)| connection == active))
+}
+
+pub struct EditorSession {
+    pub id: Uuid,
+    pub shared: SharedSession,
+    pub connection_id: Uuid,
+    pub connection_identity: Option<ConnectionIdentity>,
+    pub transaction_open: bool,
+}
+
+pub fn session_callback_matches(callback_id: Uuid, current_id: Option<Uuid>) -> bool {
+    current_id == Some(callback_id)
+}
+
+pub fn open_callback_matches(
+    callback_id: Uuid,
+    pending_id: Option<Uuid>,
+    callback_connection_id: Uuid,
+    current_connection_id: Option<Uuid>,
+) -> bool {
+    session_callback_matches(callback_id, pending_id) && Some(callback_connection_id) == current_connection_id
+}
+
+pub fn commit_callback_matches(callback_id: Uuid, current_id: Option<Uuid>, ending_id: Option<Uuid>) -> bool {
+    session_callback_matches(callback_id, current_id) && Some(callback_id) == ending_id
+}
+
+pub fn apply_transaction_state(session: &mut EditorSession, callback_id: Uuid, transaction_open: bool) -> bool {
+    if !session_callback_matches(callback_id, Some(session.id)) {
+        return false;
+    }
+    session.transaction_open = transaction_open;
+    true
+}
+
+pub fn can_start_session_close(
+    teardown_active: bool,
+    close_running: bool,
+    open_running: bool,
+    query_running: bool,
+) -> bool {
+    teardown_active && !close_running && !open_running && !query_running
+}
+
 fn session_end_dialog(button: &gtk::ToggleButton, on_end: impl Fn(bool) + 'static) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(
         Some(&bookie_app_services::tr!("End the session with an open transaction?")),
