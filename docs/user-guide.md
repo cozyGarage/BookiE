@@ -163,6 +163,7 @@ flowchart TD
 
 - Writes on a read-only connection are refused.
 - Depending on the connection's environment and your policy, risky statements (for example a `DELETE` without `WHERE`, or schema changes in production) ask for your approval first. The time spent waiting for approval is not counted in the statement's elapsed time.
+- In GPUI the approval dialog names who is asking (you, or an agent client with a shortened token fingerprint) and shows the request's place in the queue (`Request 2 of 3`). A request that lapses or is withdrawn before you answer leaves an unread entry in the notification centre. **Settings → Appearance → Alert when a write needs approval** asks the desktop to mark the window when a request arrives while BookiE is in the background.
 - BookiE records governed operation outcomes in a local audit journal when it is available. MCP and operations that require audit persistence are refused if the journal is unavailable. A Local or Dev policy may allow a human write to continue after audit-intent failure; that write may succeed without being recorded.
 
 ## Back up and restore PostgreSQL
@@ -221,7 +222,7 @@ The tool list carries read-only and destructive hints for MCP clients. Only the 
 
 ## Keyboard shortcuts
 
-In GPUI, open **Settings → Keyboard** for overrides and the command palette (`Ctrl+Shift+P`) for the full command list. Common chords:
+In GPUI, open **Settings → Keyboard** for overrides and the command palette (`Ctrl+Shift+P`) for the full command list. With an empty search the palette lists your five most recent palette commands first; letters that match your search are shown in bold. A shortcut must use Ctrl, Alt or a function key, so recording a plain letter is refused, and one invalid entry in a saved keymap no longer resets the others. Common chords:
 
 | Keys | Action |
 |---|---|
@@ -232,7 +233,7 @@ In GPUI, open **Settings → Keyboard** for overrides and the command palette (`
 | Ctrl+Z / Ctrl+Y | Undo / redo a pending change |
 | Ctrl+F | Filter loaded rows |
 | Ctrl+Space | SQL/catalog suggestions (GPUI); column selection on some Latest grids |
-| Ctrl+B | Toggle the sidebar (GPUI) |
+| Ctrl+B | Toggle the sidebar (GPUI). In a window too narrow for the sidebar, the grid and the detail panel together, the sidebar steps aside while the detail panel is open; showing it again closes the detail panel. |
 | Ctrl+J | Toggle the results panel |
 | Ctrl+D | Save query as favorite |
 | Ctrl+Shift+B | Open saved queries (favorites) |
