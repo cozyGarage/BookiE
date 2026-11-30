@@ -12,6 +12,7 @@ pub const MAX_FIND_MATCHES: usize = 10_000;
 pub struct FindMatch {
     pub page: usize,
     pub row: usize,
+    pub absolute_row: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +37,16 @@ pub fn find_matches(
     cancel: &CancellationToken,
     progress: &ScanProgress,
 ) -> Result<FindReport, FindError> {
+    find_matches_with_cap(source, predicate, cancel, progress, MAX_FIND_MATCHES)
+}
+
+pub fn find_matches_with_cap(
+    source: &ScanSource,
+    predicate: ResultPredicate,
+    cancel: &CancellationToken,
+    progress: &ScanProgress,
+    cap: usize,
+) -> Result<FindReport, FindError> {
     let predicate = predicate.prepare(source.columns().len())?;
     let mut report = FindReport {
         matches: Vec::new(),
@@ -49,7 +60,7 @@ pub fn find_matches(
             if !predicate.matches(row, &mut tally) {
                 continue;
             }
-            if report.matches.len() == MAX_FIND_MATCHES {
+            if report.matches.len() == cap.min(MAX_FIND_MATCHES) {
                 report.capped = true;
                 report.rows_scanned = report.rows_scanned.saturating_add(row_index as u64 + 1);
                 return Ok(ControlFlow::Break(()));
@@ -57,6 +68,7 @@ pub fn find_matches(
             report.matches.push(FindMatch {
                 page: index,
                 row: row_index,
+                absolute_row: report.rows_scanned.saturating_add(row_index as u64),
             });
         }
         report.rows_scanned = report.rows_scanned.saturating_add(page.rows.len() as u64);
