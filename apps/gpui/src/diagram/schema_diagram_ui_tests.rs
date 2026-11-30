@@ -99,8 +99,6 @@ fn each_format_renders_its_tables_and_the_relation() {
     assert!(dbml.contains("Ref"), "{dbml}");
 }
 
-/// A live session over the scripted driver with one table, `orders`, whose
-/// column read is `columns_reply`.
 fn scripted_live(columns_reply: bookie_app_services::scripted_driver::Reply) -> std::sync::Arc<bookie_gpui::live::LiveSession> {
     use bookie_app_services::scripted_driver::{Script, ScriptedDriver};
     use std::sync::Arc;

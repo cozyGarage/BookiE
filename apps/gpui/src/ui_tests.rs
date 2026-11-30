@@ -2931,3 +2931,21 @@ fn home_without_work_tabs_hides_the_empty_tab_strip(cx: &mut TestAppContext) {
         "the strip returns when a work tab exists, even with Home active"
     );
 }
+
+#[gpui::test]
+fn status_only_failures_and_completions_reach_the_notification_centre(cx: &mut TestAppContext) {
+    use crate::notifications::NoticeKind;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        let before = view.notices.items.len();
+        view.report_success("Exported 2 connections; passwords and SSH secrets were omitted".into());
+        view.report_failure("save font settings", "disk full");
+        view.report_failure("save keyboard shortcuts", "read-only file system");
+        let added = &view.notices.items[..view.notices.items.len() - before];
+        assert_eq!(added.len(), 3);
+        assert_eq!(added[2].kind, NoticeKind::Success);
+        assert!(added[..2].iter().all(|notice| notice.kind == NoticeKind::Error));
+        assert!(added[1].text.starts_with("Could not save font settings"));
+        assert_eq!(view.status, added[0].text);
+    });
+}

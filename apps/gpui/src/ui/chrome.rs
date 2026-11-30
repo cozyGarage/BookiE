@@ -789,7 +789,6 @@ impl GridView {
             }))
     }
 
-    /// Home is not drawn as a tab, so the strip is empty until a work tab exists (#4358).
     pub(crate) fn has_work_tabs(&self) -> bool {
         self.tabs.items.iter().any(|tab| *tab != Tab::Home)
     }
@@ -1123,7 +1122,7 @@ impl GridView {
                 .await;
             this.update(cx, |this, cx| {
                 if let Err(error) = saved {
-                    this.status = format!("Could not save font settings: {error}");
+                    this.report_failure("save font settings", &error.to_string());
                     cx.notify();
                 }
                 this.fonts.save = None;

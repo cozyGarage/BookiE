@@ -183,11 +183,22 @@ pub struct GridDelegate {
     manual_widths: HashMap<WidthScope, HashMap<String, f32>>,
 }
 
-/// Column names with widths, numeric flags, and (type label, primary key) pairs.
 type GridColumns = (Vec<(String, f32)>, Vec<bool>, Vec<(String, bool)>);
 
-#[expect(clippy::too_many_arguments, reason = "one value per menu entry; a parameter struct would only rename them")]
-fn header_menu(
+struct GridInputs<'a> {
+    source: &'a Source,
+    columns: &'a [(String, f32)],
+    numeric: &'a [bool],
+    kinds: &'a [(String, bool)],
+    map: &'a RowMap,
+    edits: &'a Edits,
+    editor: &'a Option<(usize, usize, gpui::AnyView)>,
+    sortable: bool,
+    sort: Option<&'a bookie_app_services::read_session::TableSort>,
+    binary_modes: &'a [crate::binary_mode::BinaryMode],
+}
+
+struct HeaderMenu {
     col_ix: usize,
     source_col: usize,
     column_name: String,
@@ -196,8 +207,19 @@ fn header_menu(
     has_hidden: bool,
     binary: bool,
     pin_action: Option<(gpui::Entity<TableState<GridDelegate>>, PinScope, bool)>,
-    theme: Theme,
-) -> impl IntoElement {
+}
+
+fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
+    let HeaderMenu {
+        col_ix,
+        source_col,
+        column_name,
+        owner,
+        sort,
+        has_hidden,
+        binary,
+        pin_action,
+    } = menu;
     use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 
     crate::surfaces::menu_button(
@@ -319,8 +341,10 @@ impl TableDelegate for GridDelegate {
             (&self.columns, source_col..source_col + 1),
             &self.kinds,
             &self.edits,
-            viewport_sample(self.visible_rows.start, self.visible_rows.len()),
-            MAX_MEASURE_CELLS,
+            MeasureSample {
+                rows: viewport_sample(self.visible_rows.start, self.visible_rows.len()),
+                max_cells: MAX_MEASURE_CELLS,
+            },
             |text| measure_text(text, window),
         );
         measured.first().copied().map(px)
@@ -430,16 +454,19 @@ impl TableDelegate for GridDelegate {
             .filter(|sort| sort.column == name)
             .map(|sort| sort.ascending);
         let menu = header_menu(
-            col_ix,
-            source_col,
-            name.clone(),
-            self.owner.clone(),
-            self.sortable.then_some(active_sort),
-            !self.hidden_columns.is_empty(),
-            binary,
-            self.pin_scope
-                .clone()
-                .map(|scope| (cx.entity(), scope, col_ix < self.pinned_columns)),
+            HeaderMenu {
+                col_ix,
+                source_col,
+                column_name: name.clone(),
+                owner: self.owner.clone(),
+                sort: self.sortable.then_some(active_sort),
+                has_hidden: !self.hidden_columns.is_empty(),
+                binary,
+                pin_action: self
+                    .pin_scope
+                    .clone()
+                    .map(|scope| (cx.entity(), scope, col_ix < self.pinned_columns)),
+            },
             theme,
         );
         div()
@@ -599,20 +626,21 @@ impl GridDelegate {
                 .is_some_and(|index| self.edits.contains_key(&(index, col_ix)))
     }
 
-    #[expect(clippy::too_many_arguments, reason = "compares every input the grid renders from")]
-    fn is_changed(
-        &self,
-        source: &Source,
-        columns: &[(String, f32)],
-        numeric: &[bool],
-        kinds: &[(String, bool)],
-        map: &RowMap,
-        edits: &Edits,
-        editor: &Option<(usize, usize, gpui::AnyView)>,
-        sortable: bool,
-        sort: Option<&bookie_app_services::read_session::TableSort>,
-        binary_modes: &[crate::binary_mode::BinaryMode],
-    ) -> bool {
+    fn is_changed(&self, inputs: &GridInputs) -> bool {
+        let GridInputs {
+            source,
+            columns,
+            numeric,
+            kinds,
+            map,
+            edits,
+            editor,
+            sortable,
+            sort,
+            binary_modes,
+        } = inputs;
+        let (columns, numeric, kinds, binary_modes, sortable) = (*columns, *numeric, *kinds, *binary_modes, *sortable);
+        let sort = *sort;
         let same_source = self.source.as_ref().is_some_and(|current| Arc::ptr_eq(current, source));
         !same_source
             || self.columns != columns
@@ -621,8 +649,8 @@ impl GridDelegate {
             || self.binary_modes != binary_modes
             || self.sortable != sortable
             || self.sort.as_ref() != sort
-            || self.map != *map
-            || self.edits != *edits
+            || self.map != **map
+            || self.edits != **edits
             || self.editor.as_ref().map(|(row, column, _)| (*row, *column))
                 != editor.as_ref().map(|(row, column, _)| (*row, *column))
     }
@@ -706,8 +734,10 @@ impl GridView {
             (&columns, 0..columns.len()),
             &delegate.kinds,
             &delegate.edits,
-            start..start.saturating_add(FIT_VISIBLE_ROWS),
-            FIT_VISIBLE_CELLS,
+            MeasureSample {
+                rows: start..start.saturating_add(FIT_VISIBLE_ROWS),
+                max_cells: FIT_VISIBLE_CELLS,
+            },
             |text| measure_text(text, window),
         );
         let visible_widths = (0..delegate.projection.len())
@@ -1018,8 +1048,10 @@ impl GridView {
                 (&columns, 0..columns.len()),
                 &kinds,
                 &self.cell_edit.edits,
-                viewport_sample(start, self.viewport_rows),
-                MAX_MEASURE_CELLS,
+                MeasureSample {
+                    rows: viewport_sample(start, self.viewport_rows),
+                    max_cells: MAX_MEASURE_CELLS,
+                },
                 |text| measure_text(text, window),
             )
         };
@@ -1074,18 +1106,18 @@ impl GridView {
                 .copied()
                 .unwrap_or(0)
                 .min(columns.len());
-            if !delegate.is_changed(
-                &self.source,
-                &columns,
-                &numeric,
-                &kinds,
-                &map,
-                &self.cell_edit.edits,
-                &editor,
+            if !delegate.is_changed(&GridInputs {
+                source: &self.source,
+                columns: &columns,
+                numeric: &numeric,
+                kinds: &kinds,
+                map: &map,
+                edits: &self.cell_edit.edits,
+                editor: &editor,
                 sortable,
-                sort.as_ref(),
-                &binary_modes,
-            ) && delegate.projection == projection
+                sort: sort.as_ref(),
+                binary_modes: &binary_modes,
+            }) && delegate.projection == projection
                 && delegate.pin_scope == pin_scope
                 && delegate.width_scope == width_scope
                 && delegate.pinned_columns == pinned_columns
@@ -1377,15 +1409,18 @@ fn measure_scroll_growth(
     grew
 }
 
-#[expect(clippy::too_many_arguments, reason = "sampling window and measuring callback are separate inputs")]
+struct MeasureSample {
+    rows: Range<usize>,
+    max_cells: usize,
+}
+
 fn measure_visible_columns(
     source: &Source,
     map: &RowMap,
     (columns, selected): (&[(String, f32)], Range<usize>),
     kinds: &[(String, bool)],
     edits: &Edits,
-    sample: Range<usize>,
-    max_cells: usize,
+    MeasureSample { rows: sample, max_cells }: MeasureSample,
     mut measure: impl FnMut(&str) -> f32,
 ) -> Vec<f32> {
     let Some(columns) = columns.get(selected.clone()) else {
@@ -1842,8 +1877,10 @@ mod tests {
             (&columns, 0..columns.len()),
             &[],
             &Edits::default(),
-            viewport_sample(0, 20),
-            MAX_MEASURE_CELLS,
+            MeasureSample {
+                rows: viewport_sample(0, 20),
+                max_cells: MAX_MEASURE_CELLS,
+            },
             |text| text.chars().count() as f32 * 8.5 + 12.0,
         );
 
@@ -1907,8 +1944,10 @@ mod tests {
                 (&columns, selected),
                 &[],
                 &edits,
-                0..64,
-                MAX_MEASURE_CELLS,
+                MeasureSample {
+                    rows: 0..64,
+                    max_cells: MAX_MEASURE_CELLS,
+                },
                 |text| {
                     calls += 1;
                     text.len() as f32 * 10.0

@@ -112,7 +112,7 @@ impl GridView {
             bookie_app_services::config_io::atomic_write_bytes(&path, self.keymap.overrides_json().as_bytes())
         {
             tracing::warn!(%error, "could not save keyboard shortcuts");
-            self.status = format!("Could not save keyboard shortcuts: {error}");
+            self.report_failure("save keyboard shortcuts", &error.to_string());
         }
     }
 

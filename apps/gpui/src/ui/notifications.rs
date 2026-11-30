@@ -75,6 +75,11 @@ impl GridView {
         cx.notify();
     }
 
+    pub(crate) fn report_success(&mut self, text: String) {
+        self.status = text.clone();
+        self.notices.push(text, NoticeKind::Success);
+    }
+
     pub(crate) fn report_failure(&mut self, what: &str, message: &str) {
         let text = format!("Could not {what}: {message}");
         self.status = text.clone();

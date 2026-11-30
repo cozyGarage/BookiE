@@ -336,10 +336,10 @@ impl GridView {
                 this.connection_bundle.busy = false;
                 match result {
                     Ok(count) => {
-                        this.status = format!(
+                        this.report_success(format!(
                             "Exported {}; passwords and SSH secrets were omitted",
                             plural(count, "connection", "connections")
-                        )
+                        ));
                     }
                     Err(message) => this.report_failure("export connections", &message),
                 }
