@@ -1,7 +1,6 @@
 use gpui::{Context, Entity};
 
 use crate::GridView;
-use crate::surfaces::{ButtonKind, button};
 use crate::text_input::TextInput;
 
 #[derive(Clone, Copy)]
@@ -14,10 +13,6 @@ pub(crate) enum PathPick {
         name: &'static str,
     },
     Folder,
-}
-
-pub(crate) fn browse_button(id: &'static str, theme: bookie_gpui::theme::Theme) -> crate::surfaces::Button {
-    button(ButtonKind::Ghost, id, "Browse…", theme)
 }
 
 pub(crate) fn browse_into(input: Entity<TextInput>, pick: PathPick, cx: &mut Context<GridView>) {

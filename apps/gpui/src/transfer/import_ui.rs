@@ -178,7 +178,7 @@ impl GridView {
                         .gap_2()
                         .child(div().flex_1().min_w_0().child(field(theme, "File", &input)))
                         .child(
-                            crate::transfer::path_picker::browse_button("browse-import-file", theme).on_click(
+                            crate::surfaces::button(crate::surfaces::ButtonKind::Ghost, "browse-import-file", "Browse…", theme).on_click(
                                 cx.listener({
                                     let input = input.clone();
                                     move |_, _, _, cx| {
