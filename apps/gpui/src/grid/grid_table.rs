@@ -565,7 +565,15 @@ impl TableDelegate for GridDelegate {
                         .cloned()
                         .or_else(|| source.row_ref(index).and_then(|row| row.get(source_col)).cloned())
                         .or_else(|| source.row(index).get(source_col).cloned())?;
-                    self.fk_labels.get(index, source_col, &value).map(str::to_owned)
+                    self.fk_labels
+                        .get(index, source_col, &value, |key_column| {
+                            self.edits
+                                .get(&(index, key_column))
+                                .cloned()
+                                .or_else(|| source.row_ref(index).and_then(|row| row.get(key_column)).cloned())
+                                .or_else(|| source.row(index).get(key_column).cloned())
+                        })
+                        .map(str::to_owned)
                 });
                 let link = self.cell_style.0.get(source_col).copied().unwrap_or(false);
                 let wrap = self.cell_style.1;
@@ -610,6 +618,12 @@ impl TableDelegate for GridDelegate {
 }
 
 impl GridDelegate {
+    fn sync_fk_label_source(&mut self, source: &Source) {
+        if !self.fk_labels.matches_source(source) {
+            self.fk_labels = crate::grid::fk_labels::ForeignKeyLabels::for_source(source.clone());
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn synced_source(&self) -> Option<&Source> {
         self.source.as_ref()
@@ -1116,9 +1130,7 @@ impl GridView {
             }
             let delegate = table.delegate_mut();
             delegate.cached = None;
-            if !delegate.fk_labels.matches_source(&self.source) {
-                delegate.fk_labels = crate::grid::fk_labels::ForeignKeyLabels::for_source(self.source.clone());
-            }
+            delegate.sync_fk_label_source(&self.source);
             if let Some(scope) = &width_scope {
                 for (name, width) in saved_widths {
                     remember_width_scope(&mut delegate.manual_widths, scope.clone(), name, width);

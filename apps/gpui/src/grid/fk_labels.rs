@@ -3,69 +3,133 @@ use bookie_core::Value;
 use std::collections::HashMap;
 
 const MAX_LABEL_ROWS: usize = 256;
+const MAX_LABEL_BIND_PARAMS: usize = 900;
+const LABEL_PREFETCH_STRIDE: u64 = (MAX_LABEL_ROWS / 2) as u64;
 
-/// Bound work to a visible batch rather than reading the entire result set.
 pub(crate) fn batch_range(start: u64, total: u64) -> std::ops::Range<u64> {
     start.min(total)..start.saturating_add(MAX_LABEL_ROWS as u64).min(total)
+}
+
+fn requested_indices(mut indices: Vec<u64>, total: u64) -> Vec<u64> {
+    indices.retain(|index| *index < total);
+    indices.sort_unstable();
+    indices.dedup();
+    indices.truncate(MAX_LABEL_ROWS);
+    let (Some(first), Some(last)) = (indices.first().copied(), indices.last().copied()) else {
+        return Vec::new();
+    };
+    let window_start = first / LABEL_PREFETCH_STRIDE * LABEL_PREFETCH_STRIDE;
+    let window_end = window_start.saturating_add(MAX_LABEL_ROWS as u64).min(total);
+    if last < window_end {
+        return (window_start..window_end).collect();
+    }
+    indices
+}
+
+fn batch_capacity(key_count: usize) -> Option<usize> {
+    if key_count == 0 || key_count > MAX_LABEL_BIND_PARAMS {
+        return None;
+    }
+    Some(MAX_LABEL_BIND_PARAMS / key_count)
 }
 
 pub(crate) fn batch_statement(
     driver: &str,
     table: &bookie_core::TableInfo,
     columns: &[bookie_core::ColumnInfo],
-    key: &str,
+    keys: &[String],
     label: &str,
-    values: &[Value],
+    values: &[Vec<Value>],
 ) -> Result<(String, Vec<Value>), String> {
-    if values.is_empty() || values.len() > MAX_LABEL_ROWS || !columns.iter().any(|c| c.name == label) {
+    if keys.is_empty()
+        || values.is_empty()
+        || values.len() > MAX_LABEL_ROWS
+        || keys
+            .iter()
+            .any(|key| columns.iter().filter(|column| column.name == *key).count() != 1)
+        || keys.iter().any(|key| key == label)
+        || columns.iter().filter(|column| column.name == label).count() != 1
+        || keys.iter().collect::<std::collections::HashSet<_>>().len() != keys.len()
+        || values.iter().any(|row| row.len() != keys.len())
+        || values.iter().flatten().any(|value| matches!(value, Value::Null))
+        || values.len().saturating_mul(keys.len()) > MAX_LABEL_BIND_PARAMS
+    {
         return Err("Invalid foreign key label batch".into());
     }
-    let rules = values
+    let mut clauses = Vec::with_capacity(values.len());
+    let mut params = Vec::with_capacity(values.len() * keys.len());
+    for row in values {
+        let rules = keys
+            .iter()
+            .zip(row)
+            .map(|(key, value)| bookie_core::equality_rule(key, value))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("Unsupported foreign key value")?;
+        let filter = bookie_core::FilterSet {
+            combinator: bookie_core::filter::Combinator::And,
+            rules,
+            extra_sql: None,
+        };
+        let (predicate, row_params) =
+            bookie_core::filter::build_filter_where_with_offset(driver, columns, &filter, params.len())
+                .map_err(|error| error.to_string())?
+                .ok_or("Empty foreign key label batch")?;
+        clauses.push(format!("({predicate})"));
+        params.extend(row_params);
+    }
+    let selected = keys
         .iter()
-        .map(|value| bookie_core::equality_rule(key, value))
-        .collect::<Option<Vec<_>>>()
-        .ok_or("Unsupported foreign key value")?;
-    let filter = bookie_core::FilterSet {
-        combinator: bookie_core::filter::Combinator::Or,
-        rules,
-        extra_sql: None,
-    };
-    let (predicate, params) = bookie_core::filter::build_filter_where(driver, columns, &filter)
-        .map_err(|error| error.to_string())?
-        .ok_or("Empty foreign key label batch")?;
-    let key = bookie_core::sql_dialect::quote_ident(driver, key);
-    let label = bookie_core::sql_dialect::quote_ident(driver, label);
+        .map(|key| bookie_core::sql_dialect::quote_ident(driver, key))
+        .chain(std::iter::once(bookie_core::sql_dialect::quote_ident(driver, label)))
+        .collect::<Vec<_>>()
+        .join(", ");
     let table = bookie_core::sql_dialect::qualified_table(driver, table.schema.as_deref(), &table.name);
-    Ok((format!("SELECT {key}, {label} FROM {table} WHERE {predicate}"), params))
+    let predicate = clauses.join(" OR ");
+    Ok((format!("SELECT {selected} FROM {table} WHERE {predicate}"), params))
 }
 
-/// Load one bounded single-column key batch through the normal guarded query path.
 pub(crate) fn load_batch(
     session: &std::sync::Arc<bookie_gpui::live::LiveSession>,
     table: &bookie_core::TableInfo,
-    key: &str,
+    columns: &[bookie_core::ColumnInfo],
+    keys: &[String],
     label: &str,
-    values: &[Value],
+    values: &[Vec<Value>],
     cancel: &tokio_util::sync::CancellationToken,
-) -> Result<Vec<(Value, String)>, String> {
+) -> Result<Vec<(Vec<Value>, String)>, String> {
     use bookie_gpui::source::ResultSource;
-    let columns = session.table_columns(table)?;
-    let (sql, params) = batch_statement(&session.driver_id, table, &columns, key, label, values)?;
-    let result = session.run_query_bound(&sql, &params, MAX_LABEL_ROWS as u64, cancel)?;
+    let (sql, params) = batch_statement(&session.driver_id, table, columns, keys, label, values)?;
+    let row_limit = u64::try_from(values.len()).map_err(|_| "Foreign key label batch is too large")?;
+    let result = session.run_query_bound(&sql, &params, row_limit, cancel)?;
     if result.is_partial() {
         return Err("Foreign key label lookup was truncated".into());
     }
-    Ok((0..result.total())
+    let rows = (0..result.total())
         .filter_map(|row| {
             let cells = result.row(row);
-            match (cells.first(), cells.get(1)) {
-                (Some(key), Some(label @ Value::Text(_))) => {
-                    Some((key.clone(), bookie_gpui::preview::cell_preview(label)))
-                }
-                _ => None,
-            }
+            let Some(Value::Text(label)) = cells.get(keys.len()) else {
+                return None;
+            };
+            let key = cells.iter().take(keys.len()).cloned().collect::<Vec<_>>();
+            Some((key, bookie_gpui::preview::cell_preview(&Value::Text(label.clone()))))
         })
-        .collect())
+        .collect::<Vec<_>>();
+    Ok(unique_labels(rows))
+}
+
+fn unique_labels(rows: impl IntoIterator<Item = (Vec<Value>, String)>) -> Vec<(Vec<Value>, String)> {
+    let mut matches: Vec<(Vec<Value>, Option<String>)> = Vec::new();
+    for (key, label) in rows {
+        if let Some((_, previous)) = matches.iter_mut().find(|(matched, _)| *matched == key) {
+            *previous = None;
+        } else {
+            matches.push((key, Some(label)));
+        }
+    }
+    matches
+        .into_iter()
+        .filter_map(|(key, label)| label.map(|label| (key, label)))
+        .collect()
 }
 
 pub(crate) fn load_labels(
@@ -81,59 +145,113 @@ pub(crate) fn load_labels(
         if cancel.is_cancelled() {
             return Err("Canceled foreign key labels".into());
         }
-        if fk.columns.len() != 1 || fk.ref_columns.len() != 1 {
-            continue;
-        }
-        if structure
-            .foreign_keys
-            .iter()
-            .filter(|other| other.columns.contains(&fk.columns[0]))
-            .count()
-            != 1
+        if !unambiguous_fk(&structure.foreign_keys, fk)
+            || fk.columns.is_empty()
+            || fk.columns.len() != fk.ref_columns.len()
+            || batch_capacity(fk.ref_columns.len()).is_none()
         {
             continue;
         }
-        let Some(column) = source.columns().iter().position(|column| column.name == fk.columns[0]) else {
+        let Some(source_columns) = source_column_indices(source.columns(), &fk.columns) else {
             continue;
         };
         let target = bookie_core::TableInfo {
             schema: fk.ref_schema.clone().or_else(|| table.schema.clone()),
             name: fk.ref_table.clone(),
         };
-        let columns = session.table_columns(&target)?;
-        let Some(label) = columns
-            .iter()
-            .find(|column| column.name == "name" && column.name != fk.ref_columns[0])
-        else {
+        let Ok(columns) = session.table_columns(&target) else {
             continue;
         };
-        let rows: Vec<_> = indices
+        let Some(label) = display_column(&columns, &fk.ref_columns) else {
+            continue;
+        };
+        let rows = indices
             .iter()
             .copied()
             .take(MAX_LABEL_ROWS)
-            .filter_map(|index| {
-                source
-                    .row_ref(index)
-                    .and_then(|row| row.get(column))
-                    .cloned()
-                    .or_else(|| source.row(index).get(column).cloned())
-                    .filter(|value| !matches!(value, Value::Null))
-                    .map(|value| (index, value))
-            })
-            .collect();
-        let values: Vec<_> = rows.iter().map(|(_, value)| value.clone()).collect();
-        if values.is_empty() {
+            .filter_map(|index| source_key_values(&source, index, &source_columns).map(|values| (index, values)))
+            .collect::<Vec<_>>();
+        let Some(batch_len) = batch_capacity(fk.ref_columns.len()) else {
             continue;
-        }
-        let matches = load_batch(session, &target, &fk.ref_columns[0], &label.name, &values, cancel)?;
-        for (index, value) in rows {
-            let mut matching = matches.iter().filter(|(key, _)| *key == value);
-            if let (Some((_, label)), None) = (matching.next(), matching.next()) {
-                labels.insert(index, column, value, label.clone());
+        };
+        for batch in rows.chunks(batch_len) {
+            if cancel.is_cancelled() {
+                return Err("Canceled foreign key labels".into());
+            }
+            let values = batch.iter().map(|(_, values)| values.clone()).collect::<Vec<_>>();
+            let Ok(matches) = load_batch(
+                session,
+                &target,
+                &columns,
+                &fk.ref_columns,
+                &label.name,
+                &values,
+                cancel,
+            ) else {
+                continue;
+            };
+            for (index, key) in batch {
+                if let Some((_, label)) = matches.iter().find(|(matched, _)| matched == key) {
+                    labels.insert(*index, source_columns[0], &source_columns, key, label.clone());
+                }
             }
         }
     }
     Ok(labels)
+}
+
+fn unambiguous_fk(foreign_keys: &[bookie_core::ForeignKeyInfo], fk: &bookie_core::ForeignKeyInfo) -> bool {
+    foreign_keys
+        .iter()
+        .filter(|other| other.columns.iter().any(|column| fk.columns.contains(column)))
+        .count()
+        == 1
+}
+
+fn source_column_indices(columns: &[bookie_gpui::model::ColumnMeta], names: &[String]) -> Option<Vec<usize>> {
+    names
+        .iter()
+        .map(|name| {
+            if names.iter().filter(|candidate| *candidate == name).count() != 1 {
+                return None;
+            }
+            let mut matches = columns.iter().enumerate().filter(|(_, column)| column.name == *name);
+            let (index, _) = matches.next()?;
+            matches.next().is_none().then_some(index)
+        })
+        .collect()
+}
+
+fn source_key_values(source: &bookie_gpui::source::Source, row: u64, columns: &[usize]) -> Option<Vec<Value>> {
+    let owned;
+    let cells = match source.row_ref(row) {
+        Some(cells) => cells,
+        None => {
+            owned = source.row(row);
+            &owned
+        }
+    };
+    columns
+        .iter()
+        .map(|column| {
+            cells
+                .get(*column)
+                .cloned()
+                .filter(|value| !matches!(value, Value::Null))
+        })
+        .collect()
+}
+
+fn display_column<'a>(columns: &'a [bookie_core::ColumnInfo], keys: &[String]) -> Option<&'a bookie_core::ColumnInfo> {
+    ["name", "label", "title", "display_name", "username"]
+        .into_iter()
+        .find_map(|name| {
+            let mut matching = columns.iter().filter(|column| {
+                column.name.eq_ignore_ascii_case(name) && !keys.iter().any(|key| key.eq_ignore_ascii_case(&column.name))
+            });
+            let column = matching.next()?;
+            matching.next().is_none().then_some(column)
+        })
 }
 
 impl GridView {
@@ -143,11 +261,13 @@ impl GridView {
     }
 
     pub(crate) fn start_fk_labels_for(&mut self, indices: Vec<u64>, cx: &mut Context<Self>) {
-        if self
-            .fk_label_request
-            .as_ref()
-            .is_some_and(|(source, previous)| std::sync::Arc::ptr_eq(source, &self.source) && *previous == indices)
-            && self.fonts.settings.foreign_key_labels
+        let indices = requested_indices(indices, self.source.total());
+        if indices.is_empty() {
+            return;
+        }
+        if self.fk_label_request.as_ref().is_some_and(|(source, previous)| {
+            std::sync::Arc::ptr_eq(source, &self.source) && indices.iter().all(|index| previous.contains(index))
+        }) && self.fonts.settings.foreign_key_labels
             && !self.grid_is_query
         {
             return;
@@ -184,7 +304,12 @@ impl GridView {
                 }
                 if let Ok(labels) = result {
                     this.table.update(cx, |table, cx| {
-                        table.delegate_mut().fk_labels = labels;
+                        let delegate = table.delegate_mut();
+                        if delegate.fk_labels.matches_source(&source) {
+                            delegate.fk_labels.merge(labels);
+                        } else {
+                            delegate.fk_labels = labels;
+                        }
                         table.refresh(cx);
                     });
                     cx.notify();
@@ -198,11 +323,16 @@ impl GridView {
     }
 }
 
-/// Display-only data, indexed by the original result row and column.
 #[derive(Clone, Default)]
 pub(crate) struct ForeignKeyLabels {
-    cells: HashMap<(u64, usize), (Value, String)>,
+    cells: HashMap<(u64, usize), CachedLabel>,
     source: Option<bookie_gpui::source::Source>,
+}
+
+#[derive(Clone)]
+struct CachedLabel {
+    keys: Vec<(usize, Value)>,
+    label: String,
 }
 
 impl ForeignKeyLabels {
@@ -222,14 +352,47 @@ impl ForeignKeyLabels {
             .is_some_and(|cached| std::sync::Arc::ptr_eq(cached, source))
     }
 
-    pub(crate) fn insert(&mut self, row: u64, column: usize, value: Value, label: String) {
-        self.cells.insert((row, column), (value, label));
+    pub(crate) fn insert(
+        &mut self,
+        row: u64,
+        column: usize,
+        key_columns: &[usize],
+        key_values: &[Value],
+        label: String,
+    ) {
+        if key_columns.len() != key_values.len() {
+            return;
+        }
+        let keys = key_columns.iter().copied().zip(key_values.iter().cloned()).collect();
+        self.cells.insert((row, column), CachedLabel { keys, label });
     }
 
-    pub(crate) fn get(&self, row: u64, column: usize, current: &Value) -> Option<&str> {
-        self.cells
-            .get(&(row, column))
-            .and_then(|(value, label)| (value == current).then_some(label.as_str()))
+    pub(crate) fn merge(&mut self, labels: Self) {
+        if self.source.as_ref().is_some_and(|source| labels.matches_source(source)) {
+            self.cells.extend(labels.cells);
+        }
+    }
+
+    pub(crate) fn get(
+        &self,
+        row: u64,
+        column: usize,
+        current: &Value,
+        mut other_key_value: impl FnMut(usize) -> Option<Value>,
+    ) -> Option<&str> {
+        let cached = self.cells.get(&(row, column))?;
+        cached
+            .keys
+            .iter()
+            .all(|(key_column, expected)| {
+                let actual = if *key_column == column {
+                    Some(current.clone())
+                } else {
+                    other_key_value(*key_column)
+                };
+                actual.as_ref() == Some(expected)
+            })
+            .then_some(cached.label.as_str())
     }
 }
 
@@ -240,11 +403,19 @@ mod tests {
     #[test]
     fn an_edit_cannot_display_the_previous_values_label() {
         let mut labels = ForeignKeyLabels::default();
-        labels.insert(7, 2, Value::Int(42), "Ada".into());
-        assert_eq!(labels.get(7, 2, &Value::Int(42)), Some("Ada"));
-        assert_eq!(labels.get(7, 2, &Value::Int(43)), None);
-        assert_eq!(labels.get(8, 2, &Value::Int(42)), None);
-        assert_eq!(labels.get(7, 2, &Value::Text("42".into())), None);
+        labels.insert(7, 2, &[2], &[Value::Int(42)], "Ada".into());
+        assert_eq!(labels.get(7, 2, &Value::Int(42), |_| None), Some("Ada"));
+        assert_eq!(labels.get(7, 2, &Value::Int(43), |_| None), None);
+        assert_eq!(labels.get(8, 2, &Value::Int(42), |_| None), None);
+        assert_eq!(labels.get(7, 2, &Value::Text("42".into()), |_| None), None);
+    }
+
+    #[test]
+    fn composite_label_is_hidden_when_any_key_component_changes() {
+        let mut labels = ForeignKeyLabels::default();
+        labels.insert(7, 2, &[2, 3], &[Value::Int(42), Value::Int(9)], "Ada".into());
+        assert_eq!(labels.get(7, 2, &Value::Int(42), |_| Some(Value::Int(9))), Some("Ada"));
+        assert_eq!(labels.get(7, 2, &Value::Int(42), |_| Some(Value::Int(10))), None);
     }
 
     #[test]
@@ -252,6 +423,21 @@ mod tests {
         assert_eq!(batch_range(0, 1_000), 0..256);
         assert_eq!(batch_range(999, 1_000), 999..1_000);
         assert_eq!(batch_range(u64::MAX, u64::MAX), u64::MAX..u64::MAX);
+    }
+
+    #[test]
+    fn visible_rows_reuse_a_bounded_prefetch_window() {
+        assert_eq!(
+            requested_indices(vec![130, 131, 132], 1_000),
+            (128..384).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            requested_indices(vec![250, 251, 260], 1_000),
+            (128..384).collect::<Vec<_>>()
+        );
+        assert_eq!(requested_indices(vec![380, 900], 1_000), [380, 900]);
+        assert_eq!(requested_indices(vec![130, 131], 200), (128..200).collect::<Vec<_>>());
+        assert!(requested_indices(vec![500], 1_000).len() <= MAX_LABEL_ROWS);
     }
 
     #[test]
@@ -278,13 +464,94 @@ mod tests {
             "postgres",
             &table,
             &[column("id"), column("name")],
-            "id",
+            &["id".into()],
             "name",
-            &[Value::Text(secret.into())],
+            &[vec![Value::Text(secret.into())]],
         )
         .unwrap();
         assert!(!sql.contains(secret));
         assert!(sql.contains("\"id\""));
         assert_eq!(params, [Value::Text(secret.into())]);
+    }
+
+    #[test]
+    fn composite_batches_keep_each_key_tuple_together_and_offset_parameters() {
+        let column = |name: &str| bookie_core::ColumnInfo {
+            name: name.into(),
+            data_type: "text".into(),
+            nullable: false,
+            primary_key: false,
+            is_auto_increment: false,
+            default_value: None,
+            is_generated: false,
+            comment: None,
+            collation: None,
+            enum_type: None,
+            domain_type: None,
+        };
+        let table = bookie_core::TableInfo {
+            schema: Some("sales".into()),
+            name: "customers".into(),
+        };
+        let keys = ["tenant_id".into(), "customer_id".into()];
+        let values = [
+            vec![Value::Text("tenant-a".into()), Value::Text("customer-1".into())],
+            vec![Value::Text("tenant-b".into()), Value::Text("customer-2".into())],
+        ];
+
+        let (sql, params) = batch_statement(
+            "postgres",
+            &table,
+            &[column("tenant_id"), column("customer_id"), column("name")],
+            &keys,
+            "name",
+            &values,
+        )
+        .unwrap();
+
+        assert!(sql.contains("\"tenant_id\" = $1 AND \"customer_id\" = $2"));
+        assert!(sql.contains("\"tenant_id\" = $3 AND \"customer_id\" = $4"));
+        assert_eq!(
+            params,
+            [
+                Value::Text("tenant-a".into()),
+                Value::Text("customer-1".into()),
+                Value::Text("tenant-b".into()),
+                Value::Text("customer-2".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn composite_batches_reject_incomplete_or_unbounded_keys() {
+        assert_eq!(batch_capacity(4), Some(225));
+        assert_eq!(batch_capacity(0), None);
+        assert_eq!(batch_capacity(MAX_LABEL_BIND_PARAMS + 1), None);
+    }
+
+    #[test]
+    fn composite_label_results_require_one_match_for_the_complete_key() {
+        let rows = [
+            (
+                vec![Value::Text("tenant-a".into()), Value::Text("customer-1".into())],
+                "Ada".into(),
+            ),
+            (
+                vec![Value::Text("tenant-a".into()), Value::Text("customer-1".into())],
+                "Ambiguous".into(),
+            ),
+            (
+                vec![Value::Text("tenant-b".into()), Value::Text("customer-1".into())],
+                "Grace".into(),
+            ),
+        ];
+
+        assert_eq!(
+            unique_labels(rows),
+            [(
+                vec![Value::Text("tenant-b".into()), Value::Text("customer-1".into())],
+                "Grace".into(),
+            )]
+        );
     }
 }

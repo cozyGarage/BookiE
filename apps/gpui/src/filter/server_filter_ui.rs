@@ -109,7 +109,7 @@ impl GridView {
         let active_tab = self.tabs.current().clone();
         let loading_status = format!("Loading {} from the server…", table_label(&table));
         self.status.clone_from(&loading_status);
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Load,
             cx,
             move |cancel| {
@@ -120,7 +120,7 @@ impl GridView {
                     .and_then(|sort| crate::local_sort::resort_loaded(source.as_ref(), sort, &cancel));
                 Ok::<_, String>(((identity, source), where_sql, order))
             },
-            move |this, result| {
+            move |this, result, cx| {
                 if !this.is_current_session(&current_session)
                     || this.tabs.current() != &active_tab
                     || this.grid_is_query

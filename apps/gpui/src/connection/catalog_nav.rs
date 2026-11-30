@@ -75,7 +75,7 @@ impl GridView {
         let where_sql = self.table_where(&table);
         let sorting_status = format!("Sorting {column}…");
         self.status.clone_from(&sorting_status);
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Load,
             cx,
             move |cancel| {
@@ -83,7 +83,7 @@ impl GridView {
                     .load_table_where_controlled(&table, ROW_CAP, sort.as_ref(), &where_sql, &cancel)
                     .map(|loaded| Arc::new(loaded) as Source)
             },
-            move |this, result| {
+            move |this, result, cx| {
                 if !this.is_current_session(&current_session)
                     || this.catalog.grid_table != current_table
                     || this.grid_is_query
