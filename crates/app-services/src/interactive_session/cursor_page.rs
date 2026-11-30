@@ -670,6 +670,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_cursor_rollback_retires_a_borrowed_session() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: true,
+                begin_sync: None,
+            }),
+        ))));
+        let cursor = StatementCursor {
+            target: StatementTarget::Session {
+                id: uuid::Uuid::new_v4(),
+                shared: shared.clone(),
+            },
+            id: bookie_core::QueryCursorId::new(),
+            owned_session: false,
+        };
+        assert!(matches!(cursor.finish(true).await, Err(DriverError::Internal(_))));
+        assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
+        assert!(shared.lock().await.is_none());
+    }
+
+    #[tokio::test]
     async fn spooling_keeps_the_page_and_lease_even_when_the_write_fails() {
         let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
             .create()

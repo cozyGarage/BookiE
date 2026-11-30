@@ -294,28 +294,40 @@ impl StatementCursor {
         let StatementTarget::Session { shared, .. } = &self.target else {
             return audited_error(DriverError::Internal("cursor target is not a session".into()));
         };
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+        let mut guard = match lock_session(shared, &control).await {
+            Ok(guard) => guard,
+            Err(error) => return audited_error(error),
+        };
+        let Some(session) = guard.as_mut() else {
+            return audited_error(DriverError::Unsupported("the session was closed".into()));
+        };
         let mut audit_receipts = Vec::new();
         let close = if close_cursor {
-            let mut session = shared.lock().await;
-            match session.as_mut() {
-                Some(session) => {
-                    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-                    let closed = session.close_cursor_with_audit(self.id, &control).await;
-                    merge_audit_receipts(&mut audit_receipts, closed.audit_receipts);
-                    closed.result
-                }
-                None => Ok(()),
-            }
+            let closed = session.close_cursor_with_audit(self.id, &control).await;
+            merge_audit_receipts(&mut audit_receipts, closed.audit_receipts);
+            closed.result
         } else {
             Ok(())
         };
         let rollback_control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-        let rollback = self.target.query_with_audit("ROLLBACK", &[], &rollback_control).await;
-        merge_audit_receipts(&mut audit_receipts, rollback.audit_receipts);
-        let session_close = if self.owned_session {
-            close_for_teardown(shared.clone()).await
+        let rollback = if session.is_usable() {
+            session
+                .query_result_sets_with_audit("ROLLBACK", &[], &rollback_control)
+                .await
         } else {
-            Ok(())
+            audited_error(retired_session_error())
+        };
+        merge_audit_receipts(&mut audit_receipts, rollback.audit_receipts);
+        let detached = if self.owned_session || rollback.result.is_err() {
+            guard.take()
+        } else {
+            None
+        };
+        drop(guard);
+        let session_close = match detached {
+            Some(session) => Box::new(session).close().await,
+            None => Ok(()),
         };
         Audited {
             result: close.and(rollback.result.map(|_| ())).and(session_close),
