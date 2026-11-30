@@ -15,6 +15,24 @@ pub use cursor_page::{CursorPageError, RetainedCursorPage, SpooledCursorPage, sp
 
 pub type SharedSession = Arc<tokio::sync::Mutex<Option<SessionHandle>>>;
 
+pub async fn lock_session<'a>(
+    shared: &'a SharedSession,
+    control: &OperationControl,
+) -> Result<tokio::sync::MutexGuard<'a, Option<SessionHandle>>, DriverError> {
+    bookie_core::check_pre_dispatch(control)?;
+    tokio::select! {
+        biased;
+        _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+        _ = async {
+            match control.deadline() {
+                Some(deadline) => tokio::time::sleep_until(deadline).await,
+                None => std::future::pending().await,
+            }
+        } => Err(DriverError::TimedOut),
+        guard = shared.lock() => Ok(guard),
+    }
+}
+
 pub enum SessionHandle {
     Audited(AuditedSession),
     Plain(Box<dyn Session>),
@@ -258,7 +276,10 @@ impl StatementCursor {
         let StatementTarget::Session { shared, .. } = &self.target else {
             return audited_error(DriverError::Internal("cursor target is not a session".into()));
         };
-        let mut session = shared.lock().await;
+        let mut session = match lock_session(shared, control).await {
+            Ok(session) => session,
+            Err(error) => return audited_error(error),
+        };
         match session.as_mut() {
             Some(session) => session.fetch_cursor_with_audit(self.id, control).await,
             None => audited_error(DriverError::Unsupported("the cursor session was closed".into())),
@@ -393,12 +414,15 @@ impl StatementTarget {
                     .query_result_sets_controlled_with_audit(sql, params, control)
                     .await
             }
-            Self::Session { shared, .. } => match shared.lock().await.as_mut() {
-                Some(session) if session.is_usable() => {
-                    session.query_result_sets_with_audit(sql, params, control).await
-                }
-                Some(_) => audited_error(retired_session_error()),
-                None => audited_error(DriverError::Unsupported("the session was closed".into())),
+            Self::Session { shared, .. } => match lock_session(shared, control).await {
+                Ok(mut guard) => match guard.as_mut() {
+                    Some(session) if session.is_usable() => {
+                        session.query_result_sets_with_audit(sql, params, control).await
+                    }
+                    Some(_) => audited_error(retired_session_error()),
+                    None => audited_error(DriverError::Unsupported("the session was closed".into())),
+                },
+                Err(error) => audited_error(error),
             },
             Self::Retired { .. } => audited_error(retired_session_error()),
         }
@@ -411,7 +435,7 @@ impl StatementTarget {
         match self {
             Self::Pool(connection) => connection.lexical_settings_controlled(control).await,
             Self::GuardedPool(guard) => guard.lexical_settings_controlled(control).await,
-            Self::Session { shared, .. } => match shared.lock().await.as_mut() {
+            Self::Session { shared, .. } => match lock_session(shared, control).await?.as_mut() {
                 Some(session) if session.is_usable() => session.lexical_settings_controlled(control).await,
                 Some(_) => Err(retired_session_error()),
                 None => Err(DriverError::Unsupported("the session was closed".into())),

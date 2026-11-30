@@ -152,6 +152,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn waiting_for_a_busy_session_stops_before_dispatch() {
+        let shared = Arc::new(tokio::sync::Mutex::new(None));
+        let guard = shared.lock().await;
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let control = OperationControl::new(
+            tokio_util::sync::CancellationToken::new(),
+            Some(tokio::time::Instant::now()),
+        );
+        let outcome = target.query_with_audit("SELECT 1", &[], &control).await;
+        assert!(matches!(outcome.result, Err(DriverError::TimedOut)));
+        assert!(outcome.audit_receipts.is_empty());
+        let cursor = StatementCursor {
+            target: target.clone(),
+            id: bookie_core::QueryCursorId::new(),
+            owned_session: false,
+        };
+        assert!(matches!(
+            cursor.fetch_page_with_audit(&control).await.result,
+            Err(DriverError::TimedOut)
+        ));
+        let cancelled = tokio_util::sync::CancellationToken::new();
+        cancelled.cancel();
+        let control = OperationControl::new(cancelled, None);
+        assert!(matches!(
+            target.lexical_settings(&control).await,
+            Err(DriverError::Cancelled)
+        ));
+        drop(guard);
+    }
+
+    #[tokio::test]
     async fn spooled_cursor_closes_and_rolls_back_the_snapshot() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let target = StatementTarget::Session {
