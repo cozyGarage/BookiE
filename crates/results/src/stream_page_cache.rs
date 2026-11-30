@@ -89,6 +89,9 @@ impl StreamPageCache {
         spooled: bool,
         lease: Option<crate::stream_page_budget::StreamPageLease>,
     ) -> Result<(), PageAppendError> {
+        if self.has_unspooled_page() {
+            return Err(PageAppendError::StorageIncomplete);
+        }
         if lease.is_none() && !spooled {
             crate::stream_page_validation::validate_page(
                 index,
@@ -217,6 +220,27 @@ mod tests {
     use super::*;
     use crate::result_test_support::{numbered, page};
     use crate::stream_page_budget::StreamPageBudget;
+
+    #[test]
+    fn no_page_can_follow_an_unspooled_page() {
+        let mut cache = StreamPageCache::default();
+        let first = Arc::new(page(numbered(0, 1)));
+        cache.append_with_storage_status(0, first.clone(), false).unwrap();
+        let next = Arc::new(page(numbered(1, 1)));
+        assert_eq!(
+            cache.append_with_storage_status(1, next.clone(), true),
+            Err(PageAppendError::StorageIncomplete)
+        );
+        assert_eq!(
+            cache.append_with_storage_status(1, next, false),
+            Err(PageAppendError::StorageIncomplete)
+        );
+        assert_eq!(cache.total_rows(), 1);
+        let snapshot = cache.snapshot_for_terminal(&StreamTerminal::<()>::Failed(()), true);
+        assert_eq!(snapshot.page_indices, [0]);
+        assert_eq!(snapshot.page_row_counts, [1]);
+        assert!(snapshot.pages[0].upgrade().is_some());
+    }
 
     #[test]
     fn an_empty_unspooled_page_is_still_incomplete() {
