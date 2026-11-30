@@ -699,18 +699,24 @@ mod tests {
         let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
             .create()
             .unwrap();
+        let budget = spool.page_budget();
         let token = tokio_util::sync::CancellationToken::new();
         let control = OperationControl::new(token.clone(), None);
         let (started, ready) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(async move {
             let mut started = Some(started);
-            stream_cursor_pages(cursor, &spool, &control, |_, _| {
+            stream_cursor_pages(cursor, &spool, &control, |_, page| {
                 let _ = started.take().unwrap().send(());
-                std::future::pending()
+                async move {
+                    std::future::pending::<()>().await;
+                    drop(page);
+                    false
+                }
             })
             .await
         });
         ready.await.unwrap();
+        assert_eq!(budget.used_pages(), 1);
         token.cancel();
         let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), task)
             .await
@@ -718,6 +724,7 @@ mod tests {
             .unwrap();
         assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
         assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+        assert_eq!(budget.used_pages(), 0);
     }
 
     #[tokio::test]
