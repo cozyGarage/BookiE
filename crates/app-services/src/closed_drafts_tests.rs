@@ -113,6 +113,7 @@ fn an_unreadable_draft_file_reports_the_error_and_preserves_the_original() {
     let original = b"not valid json";
     std::fs::write(&path, original).unwrap();
     let store = ClosedDraftStore::at(path.clone());
+    assert!(store.has_drafts().is_err());
     assert!(store.take_latest().unwrap_err().contains("could not be read"));
     assert_eq!(std::fs::read(path).unwrap(), original);
 }

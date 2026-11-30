@@ -12,6 +12,7 @@ fn reopening_an_unreadable_draft_reports_the_error_and_preserves_the_file(cx: &m
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.closed_drafts = Some(bookie_app_services::closed_drafts::ClosedDraftStore::at(path.clone()));
+            assert!(view.closed_tab_actions()[0].enabled);
             view.reopen_closed_tab(window, cx);
             assert!(view.status.contains("Could not reopen the query draft"));
         })
@@ -117,10 +118,15 @@ fn a_closed_query_comes_back_from_the_draft_store_when_no_closed_tab_is_left(cx:
             assert_eq!(view.closed_drafts.as_ref().map(|drafts| drafts.len()), Some(1));
             view.search.closed = Default::default();
             view.sql_input.update(cx, |input, cx| input.set_value("", window, cx));
+            assert!(
+                view.closed_tab_actions()[0].enabled,
+                "saved drafts must be reachable from the palette"
+            );
             view.reopen_closed_tab(window, cx);
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
             assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 'kept' AS draft");
             assert_eq!(view.closed_drafts.as_ref().map(|drafts| drafts.len()), Some(0));
+            assert!(!view.closed_tab_actions()[0].enabled);
         })
     });
 }

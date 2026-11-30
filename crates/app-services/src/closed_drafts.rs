@@ -92,6 +92,10 @@ impl ClosedDraftStore {
         self.len() == 0
     }
 
+    pub fn has_drafts(&self) -> Result<bool, String> {
+        self.file.read_checked(|drafts| !drafts.is_empty())
+    }
+
     pub fn flush(&self) -> Result<(), String> {
         self.file.flush()
     }

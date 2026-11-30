@@ -107,6 +107,14 @@ impl<T: Default + Clone + Serialize + DeserializeOwned + Send + 'static> StateFi
         self.shared.0.lock().ok().map(|state| read(&state.value))
     }
 
+    pub fn read_checked<R>(&self, read: impl FnOnce(&T) -> R) -> Result<R, String> {
+        let state = self.shared.0.lock().map_err(|_| "settings lock unavailable")?;
+        if let Some(error) = &state.read_error {
+            return Err(format!("The existing file could not be read: {error}"));
+        }
+        Ok(read(&state.value))
+    }
+
     pub fn update(&self, update: impl FnOnce(&mut T)) -> Result<(), String> {
         let (lock, wake) = &*self.shared;
         let mut state = lock.lock().map_err(|_| "settings lock unavailable")?;
