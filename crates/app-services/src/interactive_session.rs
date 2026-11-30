@@ -390,16 +390,25 @@ impl StatementTarget {
         }
     }
 
-    pub async fn release_cursor_session(target: &StatementTarget, owned_session: bool) {
+    pub async fn release_cursor_session(target: &StatementTarget, owned_session: bool) -> Audited<()> {
         let rollback_control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-        if let Err(error) = target.query("ROLLBACK", &[], &rollback_control).await {
-            crate::driver_diagnostics::warn_driver_cleanup(&error, "setup_rollback");
+        let rollback = target.query_with_audit("ROLLBACK", &[], &rollback_control).await;
+        if let Err(error) = &rollback.result {
+            crate::driver_diagnostics::warn_driver_cleanup(error, "setup_rollback");
         }
-        if owned_session
+        let close = if (owned_session || rollback.result.is_err())
             && let Self::Session { shared, .. } = target
-            && let Err(error) = close_for_teardown(shared.clone()).await
         {
-            crate::driver_diagnostics::warn_driver_cleanup(&error, "setup_close");
+            close_for_teardown(shared.clone()).await
+        } else {
+            Ok(())
+        };
+        if let Err(error) = &close {
+            crate::driver_diagnostics::warn_driver_cleanup(error, "setup_close");
+        }
+        Audited {
+            result: rollback.result.map(|_| ()).and(close),
+            audit_receipts: rollback.audit_receipts,
         }
     }
 
@@ -485,7 +494,8 @@ pub async fn open_query_cursor_on_target(
         .await;
     let mut audit_receipts = begin.audit_receipts;
     if let Err(error) = begin.result {
-        StatementTarget::release_cursor_session(&target, owned_session).await;
+        let cleanup = StatementTarget::release_cursor_session(&target, owned_session).await;
+        merge_audit_receipts(&mut audit_receipts, cleanup.audit_receipts);
         return Audited {
             result: Err(error),
             audit_receipts,
@@ -514,9 +524,12 @@ pub async fn open_query_cursor_on_target(
             audit_receipts,
         },
         Err(error) => {
-            StatementTarget::release_cursor_session(&target, owned_session).await;
+            let cleanup = StatementTarget::release_cursor_session(&target, owned_session).await;
+            merge_audit_receipts(&mut audit_receipts, cleanup.audit_receipts);
             Audited {
-                result: if matches!(error, DriverError::Unsupported(_)) {
+                result: if let Err(cleanup_error) = cleanup.result {
+                    Err(cleanup_error)
+                } else if matches!(error, DriverError::Unsupported(_)) {
                     Ok(None)
                 } else {
                     Err(error)

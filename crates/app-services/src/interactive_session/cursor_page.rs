@@ -293,6 +293,8 @@ mod tests {
 
     struct CursorSession {
         events: Arc<std::sync::Mutex<Vec<&'static str>>>,
+        reject_cursor: bool,
+        reject_rollback: bool,
     }
 
     #[async_trait::async_trait]
@@ -307,6 +309,9 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(if sql == "ROLLBACK" { "rollback" } else { "begin" });
+            if sql == "ROLLBACK" && self.reject_rollback {
+                return Err(DriverError::Internal("rollback failed".into()));
+            }
             Ok(QueryResult {
                 columns: vec![],
                 rows: Default::default(),
@@ -329,6 +334,9 @@ mod tests {
             _control: &OperationControl,
         ) -> Result<bookie_core::QueryCursorId, DriverError> {
             self.events.lock().unwrap().push("open");
+            if self.reject_cursor {
+                return Err(DriverError::Unsupported("cursor unavailable".into()));
+            }
             Ok(bookie_core::QueryCursorId::new())
         }
 
@@ -370,6 +378,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unsupported_cursor_falls_back_only_after_successful_rollback() {
+        for reject_rollback in [false, true] {
+            let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let session = CursorSession {
+                events: events.clone(),
+                reject_cursor: true,
+                reject_rollback,
+            };
+            let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+                Box::new(session),
+            ))));
+            let target = StatementTarget::Session {
+                id: uuid::Uuid::new_v4(),
+                shared: shared.clone(),
+            };
+            let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+            let outcome = target.open_query_cursor_with_audit("SELECT 1", &[], &control).await;
+            if reject_rollback {
+                assert!(matches!(outcome.result, Err(DriverError::Internal(_))));
+            } else {
+                assert!(matches!(outcome.result, Ok(None)));
+            }
+            assert_eq!(*events.lock().unwrap(), ["begin", "open", "rollback"]);
+            assert_eq!(shared.lock().await.is_none(), reject_rollback);
+        }
+    }
+
+    #[tokio::test]
     async fn waiting_for_a_busy_session_stops_before_dispatch() {
         let shared = Arc::new(tokio::sync::Mutex::new(None));
         let guard = shared.lock().await;
@@ -407,7 +443,11 @@ mod tests {
     async fn cursor_setup_honors_cancellation_while_the_session_is_busy() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
-            Box::new(CursorSession { events: events.clone() }),
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+            }),
         ))));
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
@@ -459,7 +499,11 @@ mod tests {
     async fn a_commit_timeout_before_dispatch_keeps_the_session_for_retry() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
-            Box::new(CursorSession { events: events.clone() }),
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+            }),
         ))));
         let guard = shared.lock().await;
         let control = OperationControl::new(
@@ -483,7 +527,11 @@ mod tests {
     async fn a_busy_session_timeout_never_dispatches_and_the_next_query_can_run() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
-            Box::new(CursorSession { events: events.clone() }),
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+            }),
         ))));
         let guard = shared.lock().await;
         let target = StatementTarget::Session {
@@ -512,7 +560,11 @@ mod tests {
         let target = StatementTarget::Session {
             id: uuid::Uuid::new_v4(),
             shared: Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
-                Box::new(CursorSession { events: events.clone() }),
+                Box::new(CursorSession {
+                    events: events.clone(),
+                    reject_cursor: false,
+                    reject_rollback: false,
+                }),
             )))),
         };
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
