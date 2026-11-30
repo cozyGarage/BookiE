@@ -66,6 +66,13 @@ pub fn quote_ident(driver_id: &str, name: &str) -> String {
     }
 }
 
+pub fn count_all_expression(driver_id: &str) -> &'static str {
+    match driver_id {
+        "mssql" => "COUNT_BIG(*)",
+        _ => "COUNT(*)",
+    }
+}
+
 pub fn set_schema_statement(driver_id: &str, schema: &str) -> Option<String> {
     let quoted = quote_ident(driver_id, schema);
     match driver_id {

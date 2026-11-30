@@ -94,11 +94,7 @@ impl BrowseTarget<'_> {
     }
 
     pub fn count(&self) -> Result<BoundQuery, BrowseQueryError> {
-        self.filtered_query(if self.driver_id == "mssql" {
-            "COUNT_BIG(*)"
-        } else {
-            "COUNT(*)"
-        })
+        self.filtered_query(bookie_core::sql_dialect::count_all_expression(self.driver_id))
     }
 
     pub fn estimated_count(&self) -> Option<BoundQuery> {

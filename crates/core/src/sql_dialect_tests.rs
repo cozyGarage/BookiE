@@ -159,6 +159,13 @@ fn quote_ident_mssql() {
 }
 
 #[test]
+fn count_all_uses_the_engine_integer_width() {
+    assert_eq!(count_all_expression("mssql"), "COUNT_BIG(*)");
+    assert_eq!(count_all_expression("postgres"), "COUNT(*)");
+    assert_eq!(count_all_expression("mysql"), "COUNT(*)");
+}
+
+#[test]
 fn qualified_table_quotes_schema_and_table_per_dialect() {
     assert_eq!(
         qualified_table("postgres", Some("public"), "users"),

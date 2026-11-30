@@ -18,7 +18,6 @@ apps/gpui/src/connection/services.rs 1
 apps/gpui/src/diagram/diagram_ddl.rs 1
 apps/gpui/src/diagram/schema_compare_ui.rs 1
 apps/gpui/src/grid/choice_ui.rs 1
-apps/gpui/src/live.rs 1
 apps/gpui/src/transfer/backup_ui.rs 1
 apps/gpui/src/transfer/export_file_ui.rs 1
 apps/gpui/src/ui/palette_actions.rs 2

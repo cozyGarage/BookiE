@@ -99,11 +99,7 @@ fn table_count_sql(driver_id: &str, table: &TableInfo) -> String {
         Some(schema) => format!("{}.{}", quote(schema), quote(&table.name)),
         None => quote(&table.name),
     };
-    let count = if driver_id == "mssql" {
-        "COUNT_BIG(*)"
-    } else {
-        "COUNT(*)"
-    };
+    let count = bookie_core::sql_dialect::count_all_expression(driver_id);
     format!("SELECT {count} FROM {target}")
 }
 
