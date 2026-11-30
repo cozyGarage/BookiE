@@ -4,6 +4,27 @@ use bookie_results::stream_result_spool::StreamResultSpoolManager;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+#[tokio::test]
+async fn cancellation_interrupts_a_pending_spool_page_load() {
+    let cancel = CancellationToken::new();
+    let worker_cancel = cancel.clone();
+    let (started, ready) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        cancel_page_load(&worker_cancel, async {
+            let _ = started.send(());
+            std::future::pending::<()>().await
+        })
+        .await
+    });
+    ready.await.unwrap();
+    cancel.cancel();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+        .await
+        .expect("cancelled load must finish")
+        .unwrap();
+    assert!(matches!(result, Err(ExportError::Cancelled)));
+}
+
 fn column() -> ColumnInfo {
     ColumnInfo {
         name: "value".into(),
