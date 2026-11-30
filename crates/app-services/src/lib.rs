@@ -61,6 +61,8 @@ pub mod release_updates;
 pub mod result_chart;
 pub mod schema_compare;
 pub mod schema_context;
+#[cfg(any(test, feature = "test-support"))]
+pub mod scripted_driver;
 pub mod selection_stats;
 pub mod sequence_value;
 pub mod server_messages_view;

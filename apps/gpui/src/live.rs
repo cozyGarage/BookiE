@@ -229,6 +229,28 @@ impl LiveSession {
         }))
     }
 
+    #[doc(hidden)]
+    pub fn from_store(
+        runtime: tokio::runtime::Runtime,
+        sessions: ReadSessionStore,
+        opened: OpenedSession,
+    ) -> Arc<LiveSession> {
+        Arc::new(LiveSession {
+            driver_id: opened.driver_id,
+            runtime,
+            sessions,
+            session_id: opened.session_id,
+            epoch: AtomicU64::new(0),
+            column_cache: std::sync::Mutex::new(ColumnCache::default()),
+            label: opened.label,
+            tables: opened.tables,
+            saved: None,
+            writable: None,
+            stamp: None,
+            supports_snapshot_cursor: opened.supports_snapshot_cursor,
+        })
+    }
+
     pub fn record_history(
         self: &Arc<Self>,
         sql: &str,

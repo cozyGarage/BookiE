@@ -179,6 +179,16 @@ impl ReadSessionStore {
         self.open(saved, label, control, SessionAccess::Writable).await
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn open_scripted_for_tests(
+        &self,
+        control: &OperationControl,
+    ) -> Result<OpenedSession, ReadSessionStoreError> {
+        let saved = crate::scripted_driver::saved_connection();
+        self.open(saved, "scripted".into(), control, SessionAccess::ReadOnly)
+            .await
+    }
+
     pub async fn open_file(
         &self,
         path: &std::path::Path,
@@ -509,6 +519,39 @@ impl ReadSessionStore {
 mod tests {
     use super::*;
     use bookie_core::DatabaseDriver;
+
+    #[tokio::test]
+    async fn cancelling_a_blocked_schema_read_stops_the_driver_call() {
+        use crate::scripted_driver::{Reply, Script, ScriptedDriver};
+        let script = Script::new();
+        script.set_tables(vec![bookie_core::TableInfo {
+            schema: None,
+            name: "orders".into(),
+        }]);
+        script.on("COLUMNS", Reply::Hold);
+        let mut registry = DriverRegistry::new();
+        registry.register(Arc::new(ScriptedDriver(script.clone())));
+        let store = ReadSessionStore::new(Arc::new(registry), Arc::new(DatabaseService::new_isolated()));
+        let control = OperationControl::with_timeout(Duration::from_secs(10));
+        let opened = store.open_scripted_for_tests(&control).await.expect("scripted session");
+
+        let read_control = OperationControl::with_timeout(Duration::from_secs(10));
+        let cancel = read_control.cancellation_token().clone();
+        let watcher = script.clone();
+        let canceller = async move {
+            while !watcher.calls().iter().any(|call| call.starts_with("COLUMNS")) {
+                tokio::task::yield_now().await;
+            }
+            cancel.cancel();
+        };
+        let (read, ()) = tokio::join!(
+            store.read_schema_diagram(opened.session_id, None, &read_control),
+            canceller
+        );
+
+        assert!(read.is_err(), "a cancelled schema read must not report a diagram");
+        assert!(script.abandoned() >= 1, "the blocked driver call was dropped");
+    }
 
     #[tokio::test]
     async fn opening_a_missing_file_preserves_the_rejection_kind() {
