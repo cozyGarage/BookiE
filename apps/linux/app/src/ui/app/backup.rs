@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use bookie_app_services::database_backup::{BackupJob, SavedBackupContext, run_saved_backup_job};
 use bookie_core::{DriverError, OperationControl};
 use bookie_policy::Principal;
