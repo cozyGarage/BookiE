@@ -578,7 +578,10 @@ async fn cancelling_a_stalled_stream_start_closes_the_cursor() {
         )
         .await
     });
-    ready.await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), ready)
+        .await
+        .expect("the stream must reach its start acknowledgement")
+        .unwrap();
     token.cancel();
     let result = tokio::time::timeout(std::time::Duration::from_secs(2), task)
         .await
