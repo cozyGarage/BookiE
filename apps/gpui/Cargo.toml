@@ -33,6 +33,9 @@ anyhow.workspace = true
 tempfile.workspace = true
 lsp-types.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+bookie-driver-registry = { workspace = true, features = ["kerberos"] }
+
 [dev-dependencies]
 async-trait.workspace = true
 bookie-app-services = { workspace = true, features = ["test-support", "isolated-test-state"] }

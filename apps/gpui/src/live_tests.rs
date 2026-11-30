@@ -164,6 +164,13 @@ fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
 }
 
 #[test]
+#[cfg(unix)]
+fn sql_server_driver_supports_integrated_authentication() {
+    let registry = drivers_registry::default_registry();
+    assert!(registry.get("mssql").unwrap().supports_integrated_auth());
+}
+
+#[test]
 fn multi_result_drivers_keep_the_batch_row_budget() {
     let registry = drivers_registry::default_registry();
     for name in ["mysql", "mssql"] {

@@ -4,4 +4,4 @@ set -euo pipefail
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-  libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev
+  libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev libkrb5-dev
