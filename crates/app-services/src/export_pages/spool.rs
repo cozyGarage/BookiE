@@ -8,6 +8,17 @@ use super::PageRunner;
 use bookie_core::export::RowPage;
 use tokio_util::sync::CancellationToken;
 
+async fn cancel_page_load<T>(
+    cancel: &CancellationToken,
+    load: impl std::future::Future<Output = T>,
+) -> Result<T, ExportError> {
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(ExportError::Cancelled),
+        result = load => Ok(result),
+    }
+}
+
 pub fn spool_page_fetcher(
     spool: StreamResultSpool,
     columns: Vec<ColumnInfo>,
@@ -38,15 +49,18 @@ pub fn spool_page_fetcher(
         let columns = columns.clone();
         let page_index = index as u64;
         let lease_holder = page_lease.clone();
+        let load_cancel = cancel.clone();
         let rows = runner(Box::pin(async move {
             let mut lease = spool
                 .page_budget()
                 .reserve(bookie_core::MAX_QUERY_RESULT_BYTES)
                 .ok_or_else(|| ExportError::Source("the result memory budget is full".into()))?;
-            let page = spool
-                .load_page_retained(page_index, columns, lease.clone())
-                .await
-                .map_err(|_| ExportError::Source("a saved result page could not be read".into()))?;
+            let page = cancel_page_load(
+                &load_cancel,
+                spool.load_page_retained(page_index, columns, lease.clone()),
+            )
+            .await?
+            .map_err(|_| ExportError::Source("a saved result page could not be read".into()))?;
             if !lease.resize_detached_page(&page) {
                 return Err(ExportError::Source("the result memory budget is full".into()));
             }
