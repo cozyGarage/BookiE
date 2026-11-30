@@ -1,4 +1,4 @@
-use bookie_app_services::workspace::WorkspaceTabs;
+use crate::services::workspace::WorkspaceTabs;
 use std::time::Duration;
 
 use relm4::ComponentController;

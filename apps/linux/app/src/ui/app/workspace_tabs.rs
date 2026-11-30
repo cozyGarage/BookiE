@@ -680,7 +680,7 @@ fn select_restored_page(tab_view: Option<&adw::TabView>, first_page: u32, active
 }
 
 impl App {
-    fn restore_tab_mark(&self, mark: bookie_app_services::tab_mark::TabMark) {
+    fn restore_tab_mark(&self, mark: crate::services::tab_mark::TabMark) {
         if let Some(page) = self.workspace_tab_view.as_ref().and_then(|view| view.selected_page()) {
             super::tab_title::apply_tab_mark(&page, mark);
         }
@@ -914,7 +914,7 @@ fn omitted_tabs_notice(count: u32) -> Option<String> {
     })
 }
 
-fn editor_titles(tabs: &bookie_app_services::workspace::WorkspaceTabs<WorkspaceTab>) -> Vec<String> {
+fn editor_titles(tabs: &crate::services::workspace::WorkspaceTabs<WorkspaceTab>) -> Vec<String> {
     tabs.values()
         .filter_map(|tab| match tab {
             WorkspaceTab::Editor(slot) => Some(slot.page.title().to_string()),

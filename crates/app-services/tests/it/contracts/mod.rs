@@ -8,6 +8,3 @@ mod interactive_commit_denial;
 mod no_gui_dependency;
 mod read_session;
 mod service_models;
-mod workspace_model;
-mod workspace_persistence;
-mod workspace_staging;

@@ -29,6 +29,7 @@ impl CloseAfterSave {
         self.pending.remove(tab);
     }
 
+    #[cfg(test)]
     pub fn remaining(&self, tab: &Uuid) -> Option<u32> {
         self.pending.get(tab).copied()
     }

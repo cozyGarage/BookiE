@@ -1,4 +1,4 @@
-use bookie_app_services::workspace::{close_other_page_indexes, close_page_indexes_to_right};
+use crate::services::workspace::{close_other_page_indexes, close_page_indexes_to_right};
 use relm4::adw::prelude::*;
 use relm4::{ComponentSender, adw};
 use uuid::Uuid;

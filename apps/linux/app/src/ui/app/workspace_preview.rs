@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::types::TableTabStart;
 use super::{App, OpenMode, WorkspaceTab};
-use bookie_app_services::workspace::{TableOpenPlan, TableOpenRequest};
+use crate::services::workspace::{TableOpenPlan, TableOpenRequest};
 
 impl App {
     pub(super) fn dispatch_select_table(

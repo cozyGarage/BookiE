@@ -102,7 +102,7 @@ pub struct AppInit {
     pub mcp_bridge: Option<Arc<bookie_mcp::McpBridge>>,
 }
 
-use bookie_app_services::workspace::{CloseAfterSave, WorkspaceTabs};
+use crate::services::workspace::{CloseAfterSave, WorkspaceTabs};
 
 pub struct App {
     change_trackers: crate::services::change_tracker::WorkspaceChangeTrackers,

@@ -92,6 +92,7 @@ impl<T: TabContent> WorkspaceTabs<T> {
         self.tabs.insert(id, Tab { content, preview }).map(|tab| tab.content)
     }
 
+    #[cfg(test)]
     pub fn plan_table_open(
         &self,
         request: TableOpenRequest<'_>,
@@ -161,3 +162,6 @@ pub enum TableOpenPlan {
 pub fn opens_as_preview(switch_or_append: bool, preview_tabs_enabled: bool) -> bool {
     switch_or_append && preview_tabs_enabled
 }
+
+#[cfg(test)]
+mod model_tests;

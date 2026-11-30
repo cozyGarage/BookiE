@@ -1,8 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use bookie_app_services::workspace::{
-    CloseAfterSave, OpenMode, TabContent, TableOpenPlan, TableOpenRequest, WorkspaceTabs,
-};
+use super::{CloseAfterSave, OpenMode, TabContent, TableOpenPlan, TableOpenRequest, WorkspaceTabs};
 use uuid::Uuid;
 
 struct Table(&'static str);

@@ -163,7 +163,7 @@ pub(super) fn load_connection_drafts(
 fn read_draft(path: &Path) -> std::io::Result<String> {
     use std::io::Read;
 
-    let limit = crate::sql_text::EDITOR_MAX_SQL_BYTES;
+    let limit = bookie_app_services::sql_text::EDITOR_MAX_SQL_BYTES;
     let mut text = String::new();
     std::fs::File::open(path)?
         .take(limit.saturating_add(1))
@@ -215,7 +215,7 @@ mod tests {
         );
         save(&path, &drafts, state).unwrap();
         let draft_path = drafts.join(connection.to_string()).join(format!("{draft}.sql"));
-        let limit = crate::sql_text::EDITOR_MAX_SQL_BYTES as usize;
+        let limit = bookie_app_services::sql_text::EDITOR_MAX_SQL_BYTES as usize;
 
         std::fs::write(&draft_path, "a".repeat(limit)).unwrap();
         assert!(load_connection(&path, &drafts, connection).is_ok());

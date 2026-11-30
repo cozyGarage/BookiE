@@ -60,10 +60,10 @@ gettext-rs = { version = "0.8", features = ["gettext-system"] }
 libc = "0.2"
 whoami = "2"
 async-trait.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 futures.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 bookie-app-services = { path = "../../../crates/app-services", features = ["test-support"] }
 testcontainers = { workspace = true, features = ["http_wait_plain"] }
