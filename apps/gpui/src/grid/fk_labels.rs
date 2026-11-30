@@ -682,10 +682,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_display_label_is_visual_only_for_copy_and_export(cx: &mut gpui::TestAppContext) {
+    fn the_display_label_is_visual_only_for_edit_copy_and_export(cx: &mut gpui::TestAppContext) {
         use gpui_kit::test::TestWindowExt as _;
 
-        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        let path = crate::ui_tests::test_kit::orders();
+        let (view, cx) = crate::write::save_ui_tests::saving_view(cx, &path);
         let (source, column, raw_text) = view.read_with(cx, |view, _| {
             let column = view
                 .source
@@ -717,6 +718,20 @@ mod tests {
         });
         cx.update(|window, cx| window.render_frame(cx));
         assert!(cx.debug_bounds("fk-display-label").is_some());
+
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.start_edit_mode(0, column, crate::grid_edit::EditMode::Full, window, cx);
+                assert_eq!(
+                    view.cell_edit.active.as_ref().map(|editing| editing.original.as_str()),
+                    Some(raw_text.as_str()),
+                    "the editor starts from the typed source value, not its display label; status: {}",
+                    view.status
+                );
+            })
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
 
         view.update(cx, |view, cx| view.copy_selection(false, cx));
         let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
