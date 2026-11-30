@@ -11,6 +11,7 @@ use gpui::{
     Context, Decorations, Div, MouseDownEvent, ScrollStrategy, Stateful, Window, WindowControls, div, prelude::*, px,
     rgb, uniform_list,
 };
+use gpui_component::scroll::ScrollableElement;
 use gpui_kit::TestSupportExt as _;
 
 use crate::GridView;
@@ -1083,7 +1084,7 @@ impl GridView {
                     .text_color(rgb(theme.border)),
             )
             .child(
-            div().id("home-page-scroll").size_full().overflow_y_scroll().flex().items_start().justify_center().child(
+            div().size_full().flex().items_start().justify_center().overflow_y_scrollbar().id("home-page-scroll").child(
             div()
                 .relative()
                 .flex_none()
