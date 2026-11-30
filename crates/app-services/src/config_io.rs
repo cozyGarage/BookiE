@@ -4,21 +4,27 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 pub fn xdg_config_path(filename: &str) -> Option<PathBuf> {
-    if let Some(dir) = bookie_storage::isolated_test_state_dir() {
+    config_path_in(
+        bookie_storage::isolated_test_state_dir(),
+        std::env::var_os("XDG_CONFIG_HOME"),
+        std::env::var_os("HOME"),
+        filename,
+    )
+}
+
+fn config_path_in(
+    isolated_state_dir: Option<&Path>,
+    xdg: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+    filename: &str,
+) -> Option<PathBuf> {
+    if let Some(dir) = isolated_state_dir {
         return Some(
             dir.join("config")
                 .join(bookie_storage::storage_dir_name())
                 .join(filename),
         );
     }
-    config_path_in(std::env::var_os("XDG_CONFIG_HOME"), std::env::var_os("HOME"), filename)
-}
-
-fn config_path_in(
-    xdg: Option<std::ffi::OsString>,
-    home: Option<std::ffi::OsString>,
-    filename: &str,
-) -> Option<PathBuf> {
     let base = xdg
         .map(PathBuf::from)
         .or_else(|| home.map(|h| PathBuf::from(h).join(".config")))?;
@@ -155,14 +161,28 @@ mod tests {
     fn the_config_directory_prefers_xdg_then_falls_back_to_home() {
         let name = bookie_storage::storage_dir_name();
         assert_eq!(
-            config_path_in(Some("/xdg".into()), Some("/home/me".into()), "f.json"),
+            config_path_in(None, Some("/xdg".into()), Some("/home/me".into()), "f.json"),
             Some(PathBuf::from("/xdg").join(name).join("f.json"))
         );
         assert_eq!(
-            config_path_in(None, Some("/home/me".into()), "f.json"),
+            config_path_in(None, None, Some("/home/me".into()), "f.json"),
             Some(PathBuf::from("/home/me/.config").join(name).join("f.json"))
         );
-        assert_eq!(config_path_in(None, None, "f.json"), None);
+        assert_eq!(config_path_in(None, None, None, "f.json"), None);
+    }
+
+    #[test]
+    fn the_isolated_test_config_directory_takes_precedence_over_user_config() {
+        let name = bookie_storage::storage_dir_name();
+        assert_eq!(
+            config_path_in(
+                Some(Path::new("/isolated")),
+                Some("/xdg".into()),
+                Some("/home/me".into()),
+                "f.json",
+            ),
+            Some(PathBuf::from("/isolated/config").join(name).join("f.json"))
+        );
     }
 
     #[test]
@@ -174,7 +194,12 @@ mod tests {
                     .join("f.json"),
             )
         } else {
-            config_path_in(std::env::var_os("XDG_CONFIG_HOME"), std::env::var_os("HOME"), "f.json")
+            config_path_in(
+                None,
+                std::env::var_os("XDG_CONFIG_HOME"),
+                std::env::var_os("HOME"),
+                "f.json",
+            )
         };
         assert_eq!(xdg_config_path("f.json"), expected);
     }
