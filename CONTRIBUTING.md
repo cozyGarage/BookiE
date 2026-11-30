@@ -1,6 +1,6 @@
 # Contributing to BookiE
 
-BookiE is a Linux-first native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); docs: [ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Current development happens on the `main` branch. Pull requests target `main` in [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE).
+BookiE is a Linux-first native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md); docs: [ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Current development happens on the `main` branch. Pull requests target `main` in [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE).
 
 ## Start here
 
