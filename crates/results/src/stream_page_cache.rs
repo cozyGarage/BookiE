@@ -149,7 +149,10 @@ impl StreamPageCache {
     }
 
     pub fn complete_spool_available<Failure>(&self, terminal: &StreamTerminal<Failure>, has_spool: bool) -> bool {
-        matches!(terminal, StreamTerminal::Complete) && has_spool && !self.has_unspooled_page()
+        matches!(terminal, StreamTerminal::Complete)
+            && has_spool
+            && self.columns.is_some()
+            && !self.has_unspooled_page()
     }
 
     pub fn retained_bytes(&self) -> usize {
@@ -229,12 +232,21 @@ mod tests {
     #[test]
     fn complete_export_requires_a_spool_and_a_complete_stream() {
         let mut cache = StreamPageCache::default();
+        assert!(!cache.complete_spool_available(&StreamTerminal::<()>::Complete, true));
         cache.append(0, Arc::new(page(numbered(0, 1)))).unwrap();
         assert!(cache.complete_spool_available(&StreamTerminal::<()>::Complete, true));
         assert!(!cache.complete_spool_available(&StreamTerminal::<()>::Complete, false));
         assert!(!cache.complete_spool_available(&StreamTerminal::<()>::Loading, true));
         assert!(!cache.complete_spool_available(&StreamTerminal::<()>::Cancelled, true));
         assert!(!cache.complete_spool_available(&StreamTerminal::Failed(()), true));
+    }
+
+    #[test]
+    fn a_complete_empty_result_can_be_exported_after_its_page_is_spooled() {
+        let mut cache = StreamPageCache::default();
+        cache.append(0, Arc::new(page(vec![]))).unwrap();
+        assert!(cache.complete_spool_available(&StreamTerminal::<()>::Complete, true));
+        assert_eq!(cache.total_rows(), 0);
     }
 
     #[test]
