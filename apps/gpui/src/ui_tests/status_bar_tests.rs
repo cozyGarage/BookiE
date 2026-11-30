@@ -68,6 +68,33 @@ fn bounds(cx: &mut gpui::VisualTestContext, selector: &'static str) -> gpui::Bou
 }
 
 #[gpui::test]
+fn the_filter_indicator_survives_status_changes_and_clears_with_the_filter(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&bookie_core::TableInfo {
+            schema: None,
+            name: "orders".into(),
+        });
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+            label: "Filter id = 1".into(),
+        });
+        view.status = "Row 1".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("status-filter").is_some());
+    view.update(cx, |view, cx| {
+        view.set_mode(crate::Mode::All);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("status-filter").is_none());
+}
+
+#[gpui::test]
 fn a_long_status_message_never_overlaps_the_status_chips(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     for width in [WIDE, NARROW] {
