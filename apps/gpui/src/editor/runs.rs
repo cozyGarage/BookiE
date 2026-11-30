@@ -10,6 +10,7 @@ const MAX_RESULT_TABS: usize = 64;
 const MAX_RETAINED_RESULT_BYTES: usize = 256 * 1024 * 1024;
 const RUNNING_STATUS: &str = "Running…";
 const FINISHED_STATUS: &str = "Query finished";
+const LONG_RUNNING_STATUS_PREFIX: &str = "Query is still running after the ";
 const RETENTION_FAILED: &str = "Result could not be kept. Close unused result tabs before running more queries.";
 
 pub(crate) struct RunSlot {
@@ -202,12 +203,13 @@ impl GridView {
                 move |this, outcomes, cx| {
                     if !this.is_current_session(&current_session) {
                         this.invalidate_query();
-                        if this.status == RUNNING_STATUS {
+                        if query_status_is_running(&this.status) {
                             this.status = FINISHED_STATUS.into();
                         }
                         return;
                     }
                     this.panel.running = None;
+                    this.panel.long_running_notice_sent = false;
                     this.panel.explaining = false;
                     let activate = this.can_activate_query_result(selected) && this.cell_edit.active.is_none();
                     let original = (sql, source, mapping);
@@ -231,7 +233,7 @@ impl GridView {
                         if let Some(message) = error_status {
                             this.status = message;
                         }
-                    } else if !activate || this.status == RUNNING_STATUS {
+                    } else if !activate || query_status_is_running(&this.status) {
                         this.status = error_status.unwrap_or_else(|| FINISHED_STATUS.into());
                     }
                     if retention_failed {
@@ -328,16 +330,24 @@ impl GridView {
     }
 
     fn track_running_query(&mut self, cx: &mut Context<Self>) {
-        let running = (self.queries.generation, Instant::now());
+        self.track_running_query_from(Instant::now(), cx);
+    }
+
+    pub(crate) fn track_running_query_from(&mut self, started: Instant, cx: &mut Context<Self>) {
+        let running = (self.queries.generation, started);
         self.panel.running = Some(running);
+        self.panel.long_running_notice_sent = false;
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let still_running = this
                     .update(cx, |view, cx| {
                         let still_running = view.panel.running == Some(running);
-                        if still_running && matches!(view.tabs.current(), Tab::Query) {
-                            cx.notify();
+                        if still_running {
+                            view.announce_long_running_query(running, cx);
+                            if matches!(view.tabs.current(), Tab::Query) {
+                                cx.notify();
+                            }
                         }
                         still_running
                     })
@@ -348,6 +358,29 @@ impl GridView {
             }
         })
         .detach();
+    }
+
+    fn announce_long_running_query(&mut self, running: (u64, Instant), cx: &mut Context<Self>) {
+        let deadline = Duration::from_secs(u64::from(crate::editor::query_execution::QUERY_READ_DEADLINE_SECS));
+        if self.panel.running != Some(running)
+            || self.panel.long_running_notice_sent
+            || !self.query_running()
+            || running.1.elapsed() < deadline
+        {
+            return;
+        }
+        self.panel.long_running_notice_sent = true;
+        let seconds = crate::editor::query_execution::QUERY_READ_DEADLINE_SECS;
+        if self.status == RUNNING_STATUS {
+            self.status = format!("Query is still running after the {seconds}-second read timeout");
+        }
+        self.notices.push(
+            format!(
+                "Query passed its {seconds}-second read timeout without finishing. Writes can outlive the read timeout; use Stop to request cancellation."
+            ),
+            crate::notifications::NoticeKind::LongRunning,
+        );
+        cx.notify();
     }
 
     pub(crate) fn stop_query(&mut self) {
@@ -658,6 +691,10 @@ impl GridView {
         let next = index.min(self.run_tabs.slots.len() - 1);
         self.show_run(next, self.run_tabs.slots[next].run);
     }
+}
+
+fn query_status_is_running(status: &str) -> bool {
+    status == RUNNING_STATUS || status.starts_with(LONG_RUNNING_STATUS_PREFIX)
 }
 
 fn strip_position(tab_index: usize) -> usize {

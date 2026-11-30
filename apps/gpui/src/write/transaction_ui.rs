@@ -20,6 +20,7 @@ pub(crate) struct TransactionState {
 pub(crate) struct RunningStatement {
     pub started: Instant,
     pub cancel: CancellationToken,
+    pub long_running_notice_sent: bool,
 }
 
 impl RunningStatement {
@@ -27,6 +28,7 @@ impl RunningStatement {
         Self {
             started: Instant::now(),
             cancel: CancellationToken::new(),
+            long_running_notice_sent: false,
         }
     }
 }
@@ -233,13 +235,29 @@ impl GridView {
         }
     }
 
-    fn tick_transaction_statement(&self, cx: &mut Context<Self>) {
+    pub(crate) fn tick_transaction_statement(&self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
                 let running = this
                     .update(cx, |view, cx| {
                         let running = view.transaction_statement_running();
+                        if let Some(seconds) = view.mark_long_transaction_statement()
+                            && running
+                        {
+                            if view.status == "Running in the transaction…" {
+                                view.status = format!(
+                                    "Transaction statement is still running after {seconds} seconds"
+                                );
+                            }
+                            view.push_notice(
+                                format!(
+                                    "A transaction statement passed {seconds} seconds without finishing. Use Stop to request cancellation while it is active."
+                                ),
+                                crate::notifications::NoticeKind::LongRunning,
+                                cx,
+                            );
+                        }
                         if running && matches!(view.tabs.current(), Tab::Query) {
                             cx.notify();
                         }
@@ -252,6 +270,20 @@ impl GridView {
             }
         })
         .detach();
+    }
+
+    fn mark_long_transaction_statement(&mut self) -> Option<u64> {
+        let deadline =
+            std::time::Duration::from_secs(u64::from(crate::editor::query_execution::QUERY_READ_DEADLINE_SECS));
+        let statement = self.transaction.as_mut()?.running.as_mut()?;
+        if statement.long_running_notice_sent
+            || statement.cancel.is_cancelled()
+            || statement.started.elapsed() < deadline
+        {
+            return None;
+        }
+        statement.long_running_notice_sent = true;
+        Some(statement.started.elapsed().as_secs())
     }
 
     pub(crate) fn transaction_statement_running(&self) -> bool {

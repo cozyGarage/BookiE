@@ -1249,7 +1249,6 @@ impl TransactionStatementError {
         }
     }
 }
-
 fn save_outcome_is_unknown(
     failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation,
 ) -> bool {

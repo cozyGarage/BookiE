@@ -10,6 +10,7 @@ use bookie_gpui::source::ResultSource;
 use tokio_util::sync::CancellationToken;
 
 const MAX_SCRIPT_STATEMENTS: usize = 64;
+pub(crate) const QUERY_READ_DEADLINE_SECS: u32 = 30;
 
 pub(crate) struct Execution {
     statements: Vec<String>,

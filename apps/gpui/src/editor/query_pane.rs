@@ -85,12 +85,15 @@ impl GridView {
 
     fn query_run_controls(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> Div {
         let selected = !self.sql_input.read(cx).selected_range().is_empty();
-        let running = self
+        let running_started = self
             .panel
             .running
             .map(|(_, at)| at)
-            .or_else(|| self.transaction_statement().map(|statement| statement.started))
-            .map(|at| at.elapsed().as_secs());
+            .or_else(|| self.transaction_statement().map(|statement| statement.started));
+        let running = running_started.map(|at| at.elapsed().as_secs());
+        let long_running = running_started.is_some_and(|at| {
+            at.elapsed() >= std::time::Duration::from_secs(u64::from(super::query_execution::QUERY_READ_DEADLINE_SECS))
+        });
         let stopping = match self.transaction_statement() {
             Some(statement) => statement.cancel.is_cancelled(),
             None => self.queries.cancel.is_cancelled(),
@@ -148,13 +151,10 @@ impl GridView {
             })
             .children(running.map(|seconds| {
                 div()
+                    .debug_selector(|| "query-running-status".into())
                     .text_color(rgb(theme.muted_foreground))
                     .whitespace_nowrap()
-                    .child(if compact {
-                        format!("{seconds} s")
-                    } else {
-                        format!("Running · {seconds} s")
-                    })
+                    .child(query_running_status_text(seconds, long_running, compact))
             }))
             .when(running.is_some(), |bar| {
                 if stopping {
@@ -802,6 +802,16 @@ impl GridView {
         ((f32::from(window.viewport_size().height) - 250.0) / crate::ROW_HEIGHT)
             .floor()
             .max(1.0) as usize
+    }
+}
+
+pub(crate) fn query_running_status_text(seconds: u64, long_running: bool, compact: bool) -> String {
+    if long_running {
+        format!("Still running · {seconds} s")
+    } else if compact {
+        format!("{seconds} s")
+    } else {
+        format!("Running · {seconds} s")
     }
 }
 

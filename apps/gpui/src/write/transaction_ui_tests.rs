@@ -137,6 +137,83 @@ fn compact_query_toolbar_keeps_transaction_controls_visible(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn a_long_transaction_statement_is_notified_once_and_remains_stoppable(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    open_transaction(&view, cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.transaction.as_mut().unwrap().running = Some(crate::transaction_ui::RunningStatement {
+                started: Instant::now() - std::time::Duration::from_secs(31),
+                cancel: tokio_util::sync::CancellationToken::new(),
+                long_running_notice_sent: false,
+            });
+            view.status = "Running in the transaction…".into();
+            view.tick_transaction_statement(cx);
+        })
+    });
+
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.status.contains("still running"), "{}", view.status);
+        assert!(view.can_stop_query());
+        assert_eq!(view.notices.items.len(), 1);
+        assert_eq!(
+            view.notices.items[0].kind,
+            crate::notifications::NoticeKind::LongRunning
+        );
+    });
+
+    cx.executor().advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.notices.items.len(), 1));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.transaction.as_mut().unwrap().running = None;
+            view.end_transaction(false, cx);
+        })
+    });
+    until(&view, cx, "the test transaction rollback", |view| {
+        view.transaction.is_none()
+    });
+}
+
+#[gpui::test]
+fn a_long_transaction_notice_does_not_replace_a_newer_status(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    open_transaction(&view, cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.transaction.as_mut().unwrap().running = Some(crate::transaction_ui::RunningStatement {
+                started: Instant::now() - std::time::Duration::from_secs(31),
+                cancel: tokio_util::sync::CancellationToken::new(),
+                long_running_notice_sent: false,
+            });
+            view.status = "Cancellation requested…".into();
+            view.tick_transaction_statement(cx);
+        })
+    });
+
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Cancellation requested…");
+        assert_eq!(view.notices.items.len(), 1);
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.transaction.as_mut().unwrap().running = None;
+            view.end_transaction(false, cx);
+        })
+    });
+    until(&view, cx, "the test transaction rollback", |view| {
+        view.transaction.is_none()
+    });
+}
+
+#[gpui::test]
 fn typed_transaction_end_clears_the_toolbar(cx: &mut TestAppContext) {
     for sql in ["COMMIT", "ROLLBACK"] {
         let path = orders();
