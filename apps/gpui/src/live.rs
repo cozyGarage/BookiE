@@ -1156,7 +1156,9 @@ pub struct SaveFailure {
     pub outcome_unknown: bool,
 }
 
-fn save_outcome_is_unknown(failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation) -> bool {
+fn save_outcome_is_unknown(
+    failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation,
+) -> bool {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
     matches!(failure, Failure::OperationOutcomeUnknown(_))
 }

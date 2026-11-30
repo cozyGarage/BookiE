@@ -11,9 +11,9 @@ fn a_driver_cancelled_result_is_distinct_from_an_unconfirmed_write() {
 fn a_timeout_before_write_dispatch_is_not_reported_as_an_unknown_outcome() {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
     assert!(!super::save_outcome_is_unknown(&Failure::TimedOut));
-    assert!(super::save_outcome_is_unknown(&Failure::OperationOutcomeUnknown(Box::new(
-        Failure::TimedOut
-    ))));
+    assert!(super::save_outcome_is_unknown(&Failure::OperationOutcomeUnknown(
+        Box::new(Failure::TimedOut)
+    )));
 }
 
 #[test]
@@ -70,11 +70,19 @@ fn run_saved_write_with_lost_ack() {
     let session = super::WriteSession::open_saved_for_tests(connection_id, sender, None, store).unwrap();
 
     let failure = session
-        .apply(&[(sql.into(), Vec::new())], &[0], &tokio_util::sync::CancellationToken::new())
+        .apply(
+            &[(sql.into(), Vec::new())],
+            &[0],
+            &tokio_util::sync::CancellationToken::new(),
+        )
         .expect_err("a lost acknowledgement is not a successful save");
 
     assert!(failure.outcome_unknown, "{}", failure.message);
-    assert!(failure.message.contains("could not be confirmed"), "{}", failure.message);
+    assert!(
+        failure.message.contains("could not be confirmed"),
+        "{}",
+        failure.message
+    );
     assert_eq!(
         script.applied(),
         [sql],
