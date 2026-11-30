@@ -695,4 +695,24 @@ mod tests {
         assert_eq!(*delivered.lock().unwrap(), Some((bookie_core::Value::Int(10), false)));
         assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
     }
+
+    #[tokio::test]
+    async fn truncated_cursor_page_is_delivered_then_stops_the_stream() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut truncated = integer_page(10, true);
+        truncated.result.truncated = true;
+        let cursor = streaming_cursor([truncated, integer_page(20, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await;
+
+        assert!(matches!(
+            outcome.terminal,
+            CursorStreamTerminal::Failed(CursorStreamFailure::Truncated)
+        ));
+        assert_eq!(spool.page_count(), 1);
+        assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+    }
 }
