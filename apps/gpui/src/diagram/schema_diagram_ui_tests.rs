@@ -98,3 +98,72 @@ fn each_format_renders_its_tables_and_the_relation() {
     );
     assert!(dbml.contains("Ref"), "{dbml}");
 }
+
+#[gpui::test]
+fn cancelling_a_diagram_export_whose_schema_read_waits_writes_nothing_and_a_later_export_works(
+    cx: &mut gpui::TestAppContext,
+) {
+    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+    use std::sync::Arc;
+    let script = Script::new();
+    script.set_tables(vec![bookie_core::TableInfo {
+        schema: None,
+        name: "orders".into(),
+    }]);
+    let gate = Arc::new(tokio::sync::Notify::new());
+    script.on(
+        "COLUMNS",
+        Reply::AfterGate(
+            gate.clone(),
+            Box::new(Reply::Rows {
+                columns: vec!["id".into()],
+                rows: Vec::new(),
+            }),
+        ),
+    );
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let mut registry = bookie_core::DriverRegistry::new();
+    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    let sessions = bookie_app_services::read_session_store::ReadSessionStore::new(
+        Arc::new(registry),
+        Arc::new(bookie_app_services::database_service::DatabaseService::new_isolated()),
+    );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let opened = runtime
+        .block_on(sessions.open_scripted_for_tests(&control))
+        .expect("scripted session");
+    let live = bookie_gpui::live::LiveSession::from_store(runtime, sessions, opened);
+    let directory = tempfile::tempdir().unwrap();
+    let cancelled = directory.path().join("cancelled.mmd");
+    let later = directory.path().join("later.mmd");
+    let (view, cx) = crate::ui_tests::open(cx);
+    let export = |view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTestContext, path: &Path| {
+        view.update(cx, |view, cx| {
+            view.live = Some(live.clone());
+            view.open_schema_diagram_bar(cx);
+            let input = view.search.diagram.input.clone().expect("export input");
+            input.update(cx, |input, cx| input.set_content(&path.display().to_string(), cx));
+            view.write_schema_diagram(cx);
+        });
+    };
+
+    export(&view, cx, &cancelled);
+    view.update(cx, |view, _| view.close_schema_diagram_export());
+    gate.notify_one();
+    cx.run_until_parked();
+
+    assert!(!cancelled.exists(), "a cancelled export publishes nothing");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Canceled the diagram export");
+        assert!(view.search.diagram.export_phase.is_none());
+    });
+
+    export(&view, cx, &later);
+    cx.run_until_parked();
+
+    assert!(later.exists(), "the next export still writes its file");
+}

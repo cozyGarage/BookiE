@@ -71,7 +71,7 @@ fn paging_options_change_the_page_size_and_keep_the_visible_row(cx: &mut TestApp
     });
 }
 
-pub(super) fn open(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut VisualTestContext) {
+pub(crate) fn open(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut VisualTestContext) {
     cx.update(text_input::bind_keys);
     let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new(150_000, Instant::now(), window, cx));
     cx.update(|window, cx| {
