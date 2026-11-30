@@ -7,12 +7,31 @@ pub fn pretty_json(text: &str, max_bytes: usize) -> Result<String, serde_json::E
         )));
     }
     serde_json::from_str::<&serde_json::value::RawValue>(text)?;
-    let mut output = vec![0; max_bytes];
-    let mut remaining = output.as_mut_slice();
-    write_pretty(text.as_bytes(), &mut remaining).map_err(serde_json::Error::io)?;
-    let length = max_bytes - remaining.len();
-    output.truncate(length);
-    String::from_utf8(output).map_err(|error| serde_json::Error::io(io::Error::other(error)))
+    let mut output = BoundedOutput {
+        bytes: Vec::with_capacity(text.len()),
+        max_bytes,
+    };
+    write_pretty(text.as_bytes(), &mut output).map_err(serde_json::Error::io)?;
+    String::from_utf8(output.bytes).map_err(|error| serde_json::Error::io(io::Error::other(error)))
+}
+
+struct BoundedOutput {
+    bytes: Vec<u8>,
+    max_bytes: usize,
+}
+
+impl Write for BoundedOutput {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if data.len() > self.max_bytes.saturating_sub(self.bytes.len()) {
+            return Err(io::Error::other("JSON exceeds the formatting byte limit"));
+        }
+        self.bytes.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 fn write_pretty(text: &[u8], output: &mut impl Write) -> io::Result<()> {
@@ -127,5 +146,19 @@ mod tests {
         assert!(pretty_json("[0]", formatted.len() - 1).is_err());
         assert!(pretty_json(" [0] ", 4).is_err());
         assert!(pretty_json("0", 0).is_err());
+    }
+
+    #[test]
+    fn bounded_output_grows_on_demand_and_refuses_excess() {
+        let mut output = BoundedOutput {
+            bytes: Vec::new(),
+            max_bytes: 8,
+        };
+        output.write_all(b"abc").unwrap();
+        assert_eq!(output.bytes, b"abc");
+        assert!(output.write_all(b"123456").is_err());
+        assert_eq!(output.bytes, b"abc");
+        output.write_all(b"12345").unwrap();
+        assert_eq!(output.bytes, b"abc12345");
     }
 }

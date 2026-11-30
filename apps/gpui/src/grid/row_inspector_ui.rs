@@ -268,13 +268,15 @@ fn reference_statements(
 }
 
 pub(crate) fn pretty_single_row(json: &str) -> String {
-    match serde_json::from_str::<serde_json::Value>(json) {
-        Ok(serde_json::Value::Array(mut rows)) if rows.len() == 1 => {
-            serde_json::to_string_pretty(&rows.remove(0)).unwrap_or_else(|_| json.to_string())
-        }
-        Ok(other) => serde_json::to_string_pretty(&other).unwrap_or_else(|_| json.to_string()),
-        Err(_) => json.to_string(),
+    const MAX_FORMAT_BYTES: usize = 1024 * 1024;
+    if json.len() > MAX_FORMAT_BYTES {
+        return json.to_owned();
     }
+    let input = match serde_json::from_str::<Vec<&serde_json::value::RawValue>>(json) {
+        Ok(rows) if rows.len() == 1 => rows[0].get(),
+        _ => json,
+    };
+    bookie_app_services::json_format::pretty_json(input, MAX_FORMAT_BYTES).unwrap_or_else(|_| input.to_owned())
 }
 
 pub(crate) fn count_label(count: &Result<(usize, bool), String>) -> String {
