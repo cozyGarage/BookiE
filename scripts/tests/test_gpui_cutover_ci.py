@@ -1,12 +1,45 @@
 import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class GpuiCutoverCiTests(unittest.TestCase):
+    def test_hosted_harness_runs_gpui_notice_generation_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            shutil.copy(ROOT / "scripts/test-harness.sh", root / "scripts/test-harness.sh")
+            binary = root / "bin"
+            binary.mkdir()
+            python = binary / "python3"
+            python.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$HARNESS_LOG"\n'
+                              'case "$*" in *--gpui-output*) [ "${FAIL_NOTICE:-}" != 1 ] || exit 1;; esac\n')
+            python.chmod(0o755)
+            log = root / "commands.log"
+            env = os.environ | {
+                "PATH": f"{binary}:{os.environ['PATH']}",
+                "CI": "true",
+                "CARGO_ABOUT": "/bin/true",
+                "TMPDIR": str(root),
+                "HARNESS_LOG": str(log),
+            }
+            subprocess.run(["bash", str(root / "scripts/test-harness.sh")], env=env, check=True)
+            commands = log.read_text().splitlines()
+            self.assertTrue(any("update-third-party-notices.py --gpui-output" in line for line in commands))
+            self.assertFalse(any("update-translations.py" in line for line in commands))
+            self.assertFalse(any("check-packaging-metadata.py" in line for line in commands))
+            self.assertFalse(list(root.glob("bookie-gpui-notices.*")))
+            failed = subprocess.run(["bash", str(root / "scripts/test-harness.sh")], env=env | {"FAIL_NOTICE": "1"})
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertFalse(list(root.glob("bookie-gpui-notices.*")))
+
     def test_guard_fetches_do_not_depend_on_the_gtk_manifest(self):
         for name in (".forgejo/workflows/ci.yml", ".github/workflows/build-linux.yml",
                      ".github/workflows/linux-ci-contracts.yml"):
