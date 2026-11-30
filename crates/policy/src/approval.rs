@@ -57,6 +57,8 @@ pub struct ApprovalRequest {
     /// Runtime-only cancellation scope for interactive approval UI.
     #[serde(skip)]
     pub cancellation: Option<CancellationToken>,
+    #[serde(skip)]
+    pub row_count: Option<tokio::sync::watch::Receiver<Option<u64>>>,
 }
 
 impl ApprovalRequest {
@@ -220,6 +222,7 @@ mod tests {
             preview: None,
             estimated_rows: None,
             cancellation: None,
+            row_count: None,
         }
     }
 

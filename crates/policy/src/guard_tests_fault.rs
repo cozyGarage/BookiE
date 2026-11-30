@@ -126,7 +126,18 @@ fn codec_panic() -> DriverError {
 #[tokio::test]
 async fn a_panicking_blast_radius_count_is_contained_and_reports_the_connection() {
     let fault = Arc::new(RecordingFault::default());
-    let guard = guard_with_fault(Arc::new(ErrorConn(codec_panic)), fault.clone());
+    let guard = PolicyGuard::new(
+        Arc::new(ErrorConn(codec_panic)),
+        context(
+            Principal::human_gui(),
+            Environment::Local,
+            PolicyConfig::default(),
+            Arc::new(AutoApproveSink),
+            Arc::new(SequenceAuditSink::new(vec![])),
+            Arc::new(AuditState::new()),
+        ),
+    )
+    .with_fault_sink(fault.clone());
 
     let error = guard
         .execute("UPDATE jobs SET status = 'done' WHERE id = 1")

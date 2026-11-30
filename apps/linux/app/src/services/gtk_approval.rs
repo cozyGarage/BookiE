@@ -281,6 +281,7 @@ mod tests {
             preview: Some("tables: ".into()),
             estimated_rows: Some(3),
             cancellation: None,
+            row_count: None,
         };
         let body = approval_body(&req);
         assert!(body.contains("Targets: (none detected)"));

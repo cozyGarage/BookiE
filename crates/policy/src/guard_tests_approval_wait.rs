@@ -242,3 +242,115 @@ async fn an_unanswered_approval_stops_at_the_approval_limit_even_with_a_shorter_
     assert_eq!(started.elapsed(), APPROVAL_WAIT_LIMIT);
     assert_eq!(executes.load(Ordering::SeqCst), 0);
 }
+
+struct CountReadingSink {
+    seen: Arc<std::sync::Mutex<Option<Option<u64>>>>,
+    wait_for_count: bool,
+}
+
+#[async_trait]
+impl ApprovalSink for CountReadingSink {
+    async fn request(&self, request: ApprovalRequest) -> ApprovalOutcome {
+        assert_eq!(
+            request.estimated_rows, None,
+            "a write that needs approval anyway prompts before the count"
+        );
+        let mut count = request.row_count.expect("the prompt carries a background count");
+        if !self.wait_for_count {
+            *self.seen.lock().expect("seen") = Some(*count.borrow());
+            return ApprovalOutcome::Deny;
+        }
+        let arrived = count.wait_for(Option::is_some).await.map(|value| *value).ok().flatten();
+        *self.seen.lock().expect("seen") = Some(arrived);
+        ApprovalOutcome::AllowOnce
+    }
+}
+
+#[tokio::test]
+async fn the_affected_row_count_reaches_an_open_approval_prompt_and_the_write_still_runs() {
+    let executes = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let guard = PolicyGuard::new(
+        connection(executes.clone(), Arc::new(AtomicUsize::new(0))),
+        context(
+            Principal::human_gui(),
+            Environment::Local,
+            approving_policy(),
+            Arc::new(CountReadingSink {
+                seen: seen.clone(),
+                wait_for_count: true,
+            }),
+            Arc::new(SequenceAuditSink::new(vec![])),
+            Arc::new(AuditState::new()),
+        ),
+    );
+
+    guard
+        .execute("DELETE FROM items WHERE id > 1")
+        .await
+        .expect("the approved write runs");
+
+    assert_eq!(*seen.lock().expect("seen"), Some(Some(1)));
+    assert_eq!(executes.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_answer_before_the_count_arrives_does_not_wait_for_it() {
+    let executes = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let guard = PolicyGuard::new(
+        connection(executes.clone(), Arc::new(AtomicUsize::new(0))),
+        context(
+            Principal::human_gui(),
+            Environment::Local,
+            approving_policy(),
+            Arc::new(CountReadingSink {
+                seen: seen.clone(),
+                wait_for_count: false,
+            }),
+            Arc::new(SequenceAuditSink::new(vec![])),
+            Arc::new(AuditState::new()),
+        ),
+    );
+
+    let error = guard
+        .execute("DELETE FROM items WHERE id > 1")
+        .await
+        .expect_err("a denied write must not run");
+
+    assert!(matches!(error, DriverError::PolicyDenied(_)), "{error:?}");
+    assert_eq!(
+        *seen.lock().expect("seen"),
+        Some(None),
+        "the prompt opened before any count"
+    );
+    assert_eq!(executes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn an_agent_write_is_still_counted_before_the_prompt_because_the_count_can_deny_it() {
+    struct EstimateSink(Arc<std::sync::Mutex<Option<Option<u64>>>>);
+    #[async_trait]
+    impl ApprovalSink for EstimateSink {
+        async fn request(&self, request: ApprovalRequest) -> ApprovalOutcome {
+            *self.0.lock().expect("seen") = Some(request.estimated_rows);
+            ApprovalOutcome::Deny
+        }
+    }
+    let seen = Arc::new(std::sync::Mutex::new(None));
+    let guard = PolicyGuard::new(
+        connection(Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0))),
+        context(
+            agent(),
+            Environment::Local,
+            PolicyConfig::default(),
+            Arc::new(EstimateSink(seen.clone())),
+            Arc::new(SequenceAuditSink::new(vec![])),
+            Arc::new(AuditState::new()),
+        ),
+    );
+
+    let _ = guard.execute("DELETE FROM items WHERE id > 1").await;
+
+    assert_eq!(*seen.lock().expect("seen"), Some(Some(1)));
+}
