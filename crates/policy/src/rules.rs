@@ -73,8 +73,8 @@ pub(crate) fn shared_connection_decision(sql: &str, driver_id: &str, facts: &Sta
             rule: "transaction_control_needs_session".into(),
             message: format!(
                 "{statement} starts a transaction that nothing on a shared connection would end, so the statements \
-                 after it would run inside it. Turn on Session for this editor tab to keep a transaction open \
-                 between statements, or send the whole transaction as one batch"
+                 after it would run inside it. Use Begin transaction in the editor toolbar to keep a transaction \
+                 open between statements, or send the whole transaction as one batch"
             ),
         });
     }
@@ -84,8 +84,8 @@ pub(crate) fn shared_connection_decision(sql: &str, driver_id: &str, facts: &Sta
         return Some(Decision::Deny {
             rule: "transaction_control_needs_session".into(),
             message: "BEGIN, COMMIT and ROLLBACK cannot run on a shared connection, because the transaction would not \
-                      cover the statements after it. Turn on Session for this editor tab to keep a transaction \
-                      open between statements, or send the whole transaction as one batch"
+                      cover the statements after it. Use Begin transaction in the editor toolbar to keep a \
+                      transaction open between statements, or send the whole transaction as one batch"
                 .into(),
         });
     }

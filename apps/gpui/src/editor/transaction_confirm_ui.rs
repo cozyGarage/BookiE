@@ -28,7 +28,7 @@ impl GridView {
             body: if self.transaction_open() {
                 format!("This statement will {action} in the active Session and will pass through the normal policy and audit checks.")
             } else {
-                format!("This statement will {action}. Transaction commands on a shared connection are blocked; turn on Session for this editor tab. The command still passes through policy and audit checks.")
+                format!("This statement will {action}. Transaction commands on a shared connection are blocked; use Begin transaction in the editor toolbar. The command still passes through policy and audit checks.")
             }
             .into(),
             sql: Some(pending.sql.clone().into()),
