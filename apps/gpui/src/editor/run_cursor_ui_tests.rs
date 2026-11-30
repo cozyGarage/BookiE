@@ -74,6 +74,85 @@ fn source_range_tracks_selection_and_duplicate_caret_statements() {
 }
 
 #[test]
+fn transaction_boundaries_are_confirmed_without_matching_literals_or_batches() {
+    for (sql, driver) in [
+        ("BEGIN", "postgres"),
+        ("START TRANSACTION", "mysql"),
+        ("BEGIN TRAN", "mssql"),
+        ("COMMIT", "sqlite"),
+        ("ROLLBACK", "postgres"),
+    ] {
+        assert!(super::transaction_boundary(sql, driver).is_some(), "{driver}: {sql}");
+    }
+    for (sql, driver) in [
+        ("SELECT 'BEGIN'", "postgres"),
+        ("SELECT 1; COMMIT", "postgres"),
+        ("UPDATE orders SET status = 'done'", "sqlite"),
+    ] {
+        assert!(super::transaction_boundary(sql, driver).is_none(), "{driver}: {sql}");
+    }
+}
+
+#[gpui::test]
+fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("BEGIN", window, cx);
+                editor.set_cursor_position(gpui_kit::component::input::Position::new(0, 2), window, cx);
+            });
+            view.run_statement_at_cursor(cx);
+        });
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_confirm.is_some());
+        assert!(view.panel.running.is_none(), "BEGIN must not run before confirmation");
+        assert_eq!(view.top_surface(), Some(crate::ui::keys::Surface::TransactionConfirm));
+    });
+    assert!(cx.debug_bounds("transaction-confirm-dialog").is_some());
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_confirm.is_none());
+        assert!(
+            view.panel.running.is_none(),
+            "cancelling must not dispatch the statement"
+        );
+        assert_eq!(view.status, "Transaction command was not run");
+    });
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_statement_at_cursor(cx);
+            cx.notify();
+        });
+        window.render_frame(cx);
+    });
+    assert!(cx.debug_bounds("transaction-confirm-dialog").is_some());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_confirm.is_none());
+        assert!(view.panel.running.is_none());
+        assert!(
+            view.status.contains("Blocked by policy") && view.status.contains("Turn on Session for this editor tab"),
+            "confirmation dispatches through PolicyGuard without bypassing its transaction-session refusal: {}",
+            view.status
+        );
+        assert_eq!(
+            view.panel.messages.entries().len(),
+            1,
+            "the refusal is recorded in query output"
+        );
+    });
+}
+
+#[test]
 fn mapped_error_stays_inside_submitted_statement_and_unchanged_snapshot() {
     let editor = "SELECT 1;\nSELECT missing;\nSELECT later";
     let source = (editor.to_string(), 10..24);

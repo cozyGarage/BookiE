@@ -13,8 +13,9 @@ impl GridView {
         if top.is_some_and(Surface::blocks_keys) {
             if key == "escape"
                 || (key == "enter"
-                    && top == Some(Surface::SaveReview)
-                    && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive))
+                    && (top == Some(Surface::TransactionConfirm)
+                        || top == Some(Surface::SaveReview)
+                            && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive)))
             {
                 self.surface_key(key, cx);
                 cx.stop_propagation();
@@ -97,6 +98,7 @@ impl GridView {
             Surface::HostKey => self.host_key.current.is_some(),
             Surface::CloseConfirm => self.close_confirm,
             Surface::CancelProcess => self.cancel_confirm.is_some(),
+            Surface::TransactionConfirm => self.transaction_confirm.is_some(),
             Surface::DeleteConnection => self.connection_form.open && self.connection_form.confirm_delete,
             Surface::Notifications => self.notices.open,
             Surface::ConnectionForm => self.connection_form.open,
@@ -142,6 +144,7 @@ impl GridView {
             Surface::HostKey => self.answer_host_key(false, cx),
             Surface::CloseConfirm => self.keep_editing(cx),
             Surface::CancelProcess => self.keep_process_running(cx),
+            Surface::TransactionConfirm => self.cancel_transaction_boundary(cx),
             Surface::DeleteConnection => self.cancel_delete_connection(cx),
             Surface::Notifications => self.close_notifications(cx),
             Surface::ConnectionForm => self.close_connection_dialog(cx),
@@ -170,6 +173,7 @@ impl GridView {
 
     fn submit_surface(&mut self, surface: Surface, cx: &mut Context<Self>) -> bool {
         match surface {
+            Surface::TransactionConfirm => self.confirm_transaction_boundary(cx),
             Surface::SaveReview if self.save.pending.as_ref().is_some_and(|pending| !pending.destructive) => {
                 self.confirm_save(cx)
             }
@@ -501,6 +505,7 @@ pub(crate) enum Surface {
     HostKey,
     CloseConfirm,
     CancelProcess,
+    TransactionConfirm,
     DeleteConnection,
     Notifications,
     ConnectionForm,
@@ -524,8 +529,9 @@ pub(crate) enum Surface {
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 24] = [
+    pub(crate) const ORDER: [Surface; 25] = [
         Surface::CancelProcess,
+        Surface::TransactionConfirm,
         Surface::CloseConfirm,
         Surface::HostKey,
         Surface::Approval,
@@ -558,6 +564,7 @@ impl Surface {
                 | Surface::HostKey
                 | Surface::CloseConfirm
                 | Surface::CancelProcess
+                | Surface::TransactionConfirm
                 | Surface::DeleteConnection
                 | Surface::SaveReview
         )

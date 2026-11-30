@@ -15,3 +15,4 @@ pub(crate) mod snippet_transfer_ui;
 pub(crate) mod sql_editor;
 pub(crate) mod sql_editor_marks;
 pub(crate) mod sql_file_ui;
+pub(crate) mod transaction_confirm_ui;
