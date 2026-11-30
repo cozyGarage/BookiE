@@ -14,6 +14,13 @@ class GpuiCutoverCiTests(unittest.TestCase):
             self.assertIn("cargo fetch --locked", workflow, name)
             self.assertNotIn("cargo fetch --locked --manifest-path apps/linux/", workflow, name)
 
+    def test_ci_validates_gpui_notices_and_keeps_legacy_checks_local(self):
+        harness = (ROOT / "scripts/test-harness.sh").read_text()
+        self.assertIn('python3 scripts/update-third-party-notices.py --gpui-output "$notice_output"', harness)
+        for check in ("update-translations.py --check", "check-packaging-metadata.py",
+                      "tests/test_arch_candidate.py", "tests/test_deb_package.py"):
+            self.assertRegex(harness, rf'(?s)if \[\[ -z "\$on_ci" \]\]; then(?:(?!\nfi).)*{re.escape(check)}')
+
     def test_both_gates_require_gpui_and_keep_headless_security_layers(self):
         expected = {
             "gpui-build", "gpui-tests", "unit", "sandbox", "driver", "driver-tls", "pg-release", "keyring",
