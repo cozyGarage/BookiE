@@ -1,31 +1,15 @@
+use bookie_app_services::stream_result_spool::StreamResultSpool;
+#[cfg(test)]
+use bookie_core::QueryResult;
+pub(in crate::ui) use bookie_results::resident_pages::ResidentPageStore;
 #[cfg(test)]
 use std::sync::Arc;
-use std::sync::Weak;
-
-use bookie_app_services::stream_result_spool::StreamResultSpool;
-use bookie_core::{ColumnInfo, QueryResult};
-pub(in crate::ui) use bookie_results::resident_pages::ResidentPageStore;
 
 pub(super) use bookie_results::stream_page_validation::PageAppendError;
 
 pub type StreamTerminal = bookie_results::stream_page_cache::StreamTerminal<super::StatementFailure>;
 
-#[derive(Debug, Clone)]
-pub struct StreamedResult {
-    pub(super) pages: Vec<Weak<QueryResult>>,
-    pub(super) page_indices: Vec<u64>,
-    pub(super) page_row_counts: Vec<usize>,
-    pub(super) page_row_starts: Vec<usize>,
-    pub(super) retained_rows: usize,
-    pub(super) columns: Vec<ColumnInfo>,
-    pub(super) total_pages: u64,
-    pub(super) total_rows: usize,
-    pub(super) terminal: StreamTerminal,
-    pub(super) export: Option<bookie_results::stream_export::StreamExportRequest>,
-    pub(super) generation: u64,
-    pub(super) spool: Option<StreamResultSpool>,
-    pub(super) resident_pages: ResidentPageStore,
-}
+pub type StreamedResult = bookie_results::streamed_result::StreamedResult<super::StatementFailure>;
 
 #[cfg(test)]
 pub(in crate::ui) fn resident_pages_from(
