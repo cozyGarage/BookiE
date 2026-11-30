@@ -719,6 +719,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cursor_stream_closes_the_cursor_after_cancellation_waiting_for_session() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, false)], events.clone());
+        let StatementTarget::Session { shared, .. } = &cursor.target else {
+            panic!("test cursor must own a session");
+        };
+        let shared = shared.clone();
+        let guard = shared.lock().await;
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let token = tokio_util::sync::CancellationToken::new();
+        let control = OperationControl::new(token.clone(), None);
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let _ = started.send(());
+            stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await
+        });
+        ready.await.unwrap();
+        tokio::task::yield_now().await;
+        token.cancel();
+        drop(guard);
+
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
+        assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
+    }
+
+    #[tokio::test]
     async fn cursor_stream_reports_spool_failure_after_delivering_the_page() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let cursor = streaming_cursor([integer_page(10, true)], events.clone());
