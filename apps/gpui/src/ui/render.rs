@@ -89,7 +89,9 @@ impl GridView {
         let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width));
         let content_width = (f32::from(window.viewport_size().width) - sidebar_width).max(0.0);
         let grid_width = (content_width - self.detail_sidebar_width(content_width)).max(0.0);
-        self.sync_table(window, cx);
+        if self.tabs.shows_grid_for(&self.catalog.grid_table) {
+            self.sync_table(window, cx);
+        }
         if self.synced_width != grid_width {
             self.synced_width = grid_width;
             let table = self.table.clone();
@@ -650,6 +652,25 @@ impl GridView {
     }
 }
 
+impl GridView {
+    fn grid_content(&mut self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let strip = self.grid_control_strip(theme, cx);
+        let filter_row = Some(
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .children(self.server_filter_row(theme, cx))
+                .children(self.grid_filter_row(theme, cx)),
+        );
+        let compare_bar = self.grid_compare_bar(theme, cx);
+        let insert_form = self
+            .structure_info_panel(theme, cx)
+            .or_else(|| self.late_bars(theme, cx));
+        self.grid_pane(theme, strip, (filter_row, compare_bar, insert_form), cx)
+    }
+}
+
 impl Render for GridView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_row_inspector(cx);
@@ -670,26 +691,12 @@ impl Render for GridView {
             window.focus(&focus, cx);
         }
         let theme = Theme::current(cx);
-        let strip = self.grid_control_strip(theme, cx);
-        let filter_row = Some(
-            div()
-                .flex_none()
-                .flex()
-                .flex_col()
-                .children(self.server_filter_row(theme, cx))
-                .children(self.grid_filter_row(theme, cx)),
-        );
-        let compare_bar = self.grid_compare_bar(theme, cx);
         let palette = if self.palette.open {
             Some(self.palette_overlay(window, cx))
         } else {
             None
         };
         let surface_overlays = self.surface_overlays(theme, cx);
-        let insert_form = self
-            .structure_info_panel(theme, cx)
-            .or_else(|| self.late_bars(theme, cx));
-        let grid = self.grid_pane(theme, strip, (filter_row, compare_bar, insert_form), cx);
         let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width));
         let content_width = f32::from(window.viewport_size().width) - sidebar_width;
         let compact_query = content_width < size::COMPACT_QUERY_WIDTH;
@@ -699,8 +706,11 @@ impl Render for GridView {
             Tab::History => self.history_page(theme, cx),
             Tab::AuditLog => self.audit_page(theme, cx),
             Tab::Diagram => self.diagram_page(theme, cx),
-            Tab::Query => self.query_page(theme, grid, compact_query, cx),
-            Tab::Table(name) if name == self.catalog.grid_table => grid,
+            Tab::Query => {
+                let grid = self.grid_content(theme, cx);
+                self.query_page(theme, grid, compact_query, cx)
+            }
+            Tab::Table(name) if name == self.catalog.grid_table => self.grid_content(theme, cx),
             Tab::Table(table) => self.placeholder_page(&table_label(&table), theme),
         };
         let sidebar = self.sidebar.open.then(|| self.sidebar(sidebar_width, theme, cx));
