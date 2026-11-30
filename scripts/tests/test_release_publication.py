@@ -130,8 +130,8 @@ class ReleasePublicationTests(unittest.TestCase):
         publish = re.search(r"(?ms)^  publish:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
 
         self.assertIn("name: GPUI Linux preview", gpui)
-        self.assertIn("CARGO_TARGET_DIR: apps/gpui/target", gpui)
-        self.assertIn("cargo build --release --locked --manifest-path apps/gpui/Cargo.toml", gpui)
+        self.assertIn("CARGO_TARGET_DIR: target", gpui)
+        self.assertIn("cargo build --release --locked -p bookie-gpui", gpui)
         self.assertIn('bash scripts/stage-gpui-linux.sh "$CARGO_TARGET_DIR" "dist/$name"', gpui)
         self.assertIn("glibc 2.39", gpui)
         self.assertIn("scripts/smoke-gpui-preview.py", gpui)

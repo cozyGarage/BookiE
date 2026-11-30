@@ -121,7 +121,7 @@ Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app I
 
 ## Build requirements
 
-Rust 1.98. GPUI work uses `scripts/gpui-cargo.sh` and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets and `pkg-config` checks for the published Latest line (`linux-v0.2.12` / `bookie-app`) live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+Rust 1.98. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets and `pkg-config` checks for the published 0.2.12 GTK line (`bookie-app`) live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 ```bash
 rustc --version
@@ -132,7 +132,7 @@ rustc --version
 From the repository root, prefer the GPUI app for 0.3.0 work:
 
 ```bash
-scripts/gpui-cargo.sh run --locked
+cargo run --locked -p bookie-gpui
 ```
 
 The wrapper shares Cargo output across linked BookiE worktrees and uses `sccache` for Rust and DuckDB C/C++ compilation when installed. The first build compiles the bundled DuckDB engine; later builds reuse it while its inputs stay unchanged.

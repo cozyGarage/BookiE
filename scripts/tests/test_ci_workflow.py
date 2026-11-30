@@ -388,10 +388,10 @@ class CiWorkflowTests(unittest.TestCase):
         for workflow in ("release.yml", "gpui-binary.yml", "gpui-macos.yml"):
             text = (ROOT / ".github/workflows" / workflow).read_text().split("\njobs:\n", 1)[1]
             jobs = re.findall(r"(?ms)^  [a-z][a-z-]*:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", text)
-            gpui_jobs = [job for job in jobs if "--manifest-path apps/gpui/Cargo.toml" in job]
+            gpui_jobs = [job for job in jobs if "-p bookie-gpui" in job]
             self.assertTrue(gpui_jobs, workflow)
             for job in gpui_jobs:
-                self.assertIn("CARGO_TARGET_DIR: apps/gpui/target", job, workflow)
+                self.assertIn("CARGO_TARGET_DIR: target", job, workflow)
 
     def test_gpui_macos_always_reports_one_aggregate_check(self):
         workflow = (ROOT / ".github/workflows/gpui-macos.yml").read_text()
@@ -826,7 +826,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" gpui', job)
         self.assertIn('nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst"', job)
         self.assertIn('mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"', job)
-        self.assertIn('workspace_root="$(cd apps/gpui && pwd -P)"', job)
+        self.assertIn('workspace_root="$PWD"', job)
         self.assertIn('test -r "$workspace_root/tests/fixtures/orders.sqlite"', job)
         self.assertIn('--workspace-remap "$workspace_root"', job)
         self.assertIn('--extract-to "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"', job)
@@ -900,7 +900,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("--expected-group gpui", job)
         self.assertIn("nextest run --archive-file", job)
         self.assertIn('mkdir -p "$RUNNER_TEMP/bookie-gpui-extract"', job)
-        self.assertIn('workspace_root="$(cd apps/gpui && pwd -P)"', job)
+        self.assertIn('workspace_root="$GITHUB_WORKSPACE"', job)
         self.assertIn('test -r "$workspace_root/tests/fixtures/orders.sqlite"', job)
         self.assertIn('--workspace-remap "$workspace_root"', job)
         self.assertIn('--extract-to "$RUNNER_TEMP/bookie-gpui-extract"', job)
@@ -1017,16 +1017,20 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('--message-format=json-render-diagnostics', build)
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
 
-    def test_gpui_lockfile_is_checked_before_building_workspace_test_bundles(self):
+    def test_root_lockfile_is_checked_before_building_test_bundles(self):
         build = (ROOT / "scripts/build-test-bundles.sh").read_text()
-        lock_check = 'cargo metadata --manifest-path apps/gpui/Cargo.toml --locked --format-version 1 >/dev/null'
+        lock_check = 'cargo metadata --locked --format-version 1 >/dev/null'
         self.assertIn(lock_check, build)
-        self.assertLess(build.index(lock_check), build.index('cargo test --locked --workspace'))
+        self.assertLess(build.index(lock_check), build.index('cargo test --locked'))
 
-    def test_forgejo_gpui_test_builder_installs_linker_dependency(self):
+    def test_forgejo_gpui_test_builder_installs_native_dependencies_and_lints(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         job = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("apt-get install -y --no-install-recommends libxkbcommon-x11-dev", job)
+        self.assertIn("- name: Install GPUI native dependencies", job)
+        for package in ("libfontconfig-dev", "libwayland-dev", "libxkbcommon-x11-dev", "libvulkan-dev"):
+            with self.subTest(package=package):
+                self.assertIn(package, job)
+        self.assertIn("cargo clippy --locked -p bookie-gpui --all-targets", job)
 
     def test_forgejo_temporary_files_use_the_persistent_runner_volume(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
@@ -1185,7 +1189,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("bookie-driver-redis", (ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         self.assertIn("--package-kind", builder)
         self.assertIn("ci-test-bundle-groups.json", builder)
-        self.assertIn("nextest archive --locked --workspace --exclude bookie-app --lib --bins --tests", builder)
+        self.assertIn("nextest archive --locked --workspace --exclude bookie-app --exclude bookie-gpui --lib --bins --tests", builder)
         self.assertIn("--group workspace", builder)
         self.assertNotIn("sandbox-nextest.tar.zst", builder)
         bundle_config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
@@ -1582,7 +1586,7 @@ class CiWorkflowTests(unittest.TestCase):
         ci = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         selection = "--workspace --lib --bins"
         self.assertIn("--archive-file \"$BOOKIE_TEST_BUNDLE/nextest.tar.zst\"", ci)
-        self.assertIn("-E '(kind(lib) | kind(bin)) & !package(=bookie-app)'", ci)
+        self.assertIn("-E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'", ci)
         self.assertIn('"$ROOT/scripts/ensure-nextest.sh"', full)
         self.assertIn(f'nextest run {selection} --profile "${{BOOKIE_NEXTEST_PROFILE:-default}}" --no-tests=fail', full)
         self.assertNotIn("cargo test --workspace", full)

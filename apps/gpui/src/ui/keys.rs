@@ -275,18 +275,8 @@ impl GridView {
             || self.palette.input.read(cx).focus_handle(cx).is_focused(window)
             || self.sidebar.search.read(cx).focus_handle(cx).is_focused(window)
             || self.row_detail_filter.read(cx).focus_handle(cx).is_focused(window)
-            || self
-                .cell_edit
-                .editor
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
-            || self
-                .cell_edit
-                .value_editor
-                .read(cx)
-                .focus_handle(cx)
-                .is_focused(window)
+            || self.cell_edit.editor.read(cx).focus_handle(cx).is_focused(window)
+            || self.cell_edit.value_editor.read(cx).focus_handle(cx).is_focused(window)
     }
 
     pub(crate) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

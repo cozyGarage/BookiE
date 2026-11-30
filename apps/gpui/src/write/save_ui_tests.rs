@@ -1110,7 +1110,10 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
 #[gpui::test]
 fn keyboard_actions_target_the_import_review_before_the_path_form(cx: &mut TestAppContext) {
     let path = orders();
-    let file = csv_file("keyboard-import", "customer,total,ignored\nEnterOne,1.5,x\nEnterTwo,2.5,y\n");
+    let file = csv_file(
+        "keyboard-import",
+        "customer,total,ignored\nEnterOne,1.5,x\nEnterTwo,2.5,y\n",
+    );
     let (view, cx) = saving_view(cx, &path);
     let write = write_session(&path, false);
     cx.update(|_, cx| {
@@ -1146,7 +1149,11 @@ fn keyboard_actions_target_the_import_review_before_the_path_form(cx: &mut TestA
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert!(view.save.pending.is_none(), "Enter confirms the visible review: {}", view.status);
+        assert!(
+            view.save.pending.is_none(),
+            "Enter confirms the visible review: {}",
+            view.status
+        );
         assert!(!view.import.open, "the path form closes after import");
         assert_eq!(view.source.total(), 8);
     });

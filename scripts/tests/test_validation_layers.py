@@ -372,7 +372,7 @@ class LayerRunnerTests(unittest.TestCase):
         self.assertIn("lab-ci / test-build", layer["hosted_gate"])
         self.assertEqual(
             layer["steps"][0]["argv"],
-            ["cargo", "check", "--workspace", "--exclude", "bookie-app", "--all-targets", "--locked", "--no-default-features"],
+            ["cargo", "check", "--workspace", "--exclude", "bookie-app", "--exclude", "bookie-gpui", "--all-targets", "--locked", "--no-default-features"],
         )
 
     def test_gtk_app_layer_targets_only_the_app_unit_and_lint_checks(self):
@@ -387,9 +387,9 @@ class LayerRunnerTests(unittest.TestCase):
         self.assertIn("package(=bookie-app)", gtk_app)
         self.assertNotIn("test-sandbox.sh", gtk_app)
 
-    def test_gpui_layer_runs_the_headless_workspace_tests(self):
+    def test_gpui_layer_runs_the_headless_package_tests(self):
         step = runner.catalog()["gpui"]["steps"][0]
-        self.assertEqual(step["argv"], ["env", "-u", "DISPLAY", "-u", "WAYLAND_DISPLAY", "cargo", "test", "--manifest-path", "apps/gpui/Cargo.toml", "--locked"])
+        self.assertEqual(step["argv"], ["env", "-u", "DISPLAY", "-u", "WAYLAND_DISPLAY", "cargo", "test", "-p", "bookie-gpui", "--locked"])
         self.assertEqual(step["evidence"], "rust-tests")
 
     def test_driver_layer_timeout_fits_hosted_integration_job(self):

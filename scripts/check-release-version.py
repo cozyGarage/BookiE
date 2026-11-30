@@ -30,13 +30,9 @@ def problems(root):
             package = tomllib.loads((directory / "Cargo.toml").read_text())["package"]
             if package.get("version") != {"workspace": True}:
                 errors.append(f"{relative}/Cargo.toml must inherit the workspace version")
-    if "apps/gpui" in members:
-        lock_path = "Cargo.lock"
-    else:
-        gpui = tomllib.loads((root / "apps/gpui/Cargo.toml").read_text())["package"]
-        if gpui.get("version") != version:
-            errors.append("apps/gpui/Cargo.toml version differs from the workspace version")
-        lock_path = "apps/gpui/Cargo.lock"
+    if "apps/gpui" not in members:
+        errors.append("apps/gpui must be a member of the root Cargo workspace")
+    lock_path = "Cargo.lock"
     lock = tomllib.loads((root / lock_path).read_text())
     entries = [package for package in lock.get("package", []) if package.get("name") == "bookie-gpui"]
     if len(entries) != 1 or entries[0].get("version") != version:

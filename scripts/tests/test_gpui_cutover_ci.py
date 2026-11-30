@@ -22,6 +22,9 @@ class GpuiCutoverCiTests(unittest.TestCase):
             self.assertFalse(removed & needs, (path, removed & needs))
         self.assertTrue(expected <= set(catalog["gate_jobs"]))
         self.assertTrue({"gpui-build", "gpui-tests"} <= set(catalog["push_required_jobs"]))
+        nextest = (ROOT / ".config/nextest.toml").read_text()
+        self.assertIn("[profile.gpui-ci]", nextest)
+        self.assertIn('final-status-level = "flaky"', nextest)
 
     def test_hosted_workflows_do_not_schedule_gtk_or_distro_floor_tests(self):
         legacy_test = re.compile(
@@ -45,12 +48,31 @@ class GpuiCutoverCiTests(unittest.TestCase):
 
         nightly = (ROOT / ".forgejo/workflows/nightly.yml").read_text()
         coverage = nightly.split("cargo llvm-cov --workspace", 1)[1].split("\n", 1)[0]
-        self.assertIn("--exclude bookie-app", coverage)
+        self.assertIn("--exclude bookie-app --exclude bookie-gpui", coverage)
 
         build = (ROOT / ".github/workflows/build-linux.yml").read_text()
         stable_clippy = build.split("  current-stable-clippy:\n", 1)[1].split("\n  driver:", 1)[0]
-        self.assertIn("--exclude bookie-app", stable_clippy)
+        self.assertIn("--exclude bookie-app --exclude bookie-gpui", stable_clippy)
         self.assertNotIn("libgtk-4-dev", stable_clippy)
+
+        github_quality = (ROOT / ".github/workflows/linux-quality.yml").read_text()
+        self.assertIn("--exclude bookie-app", github_quality)
+        self.assertIn("--exclude bookie-gpui", github_quality)
+
+    def test_shared_workspace_jobs_leave_gpui_to_its_native_build_job(self):
+        workflows = (
+            ROOT / ".forgejo/workflows/ci.yml",
+            ROOT / ".github/workflows/build-linux.yml",
+        )
+        for path in workflows:
+            workflow = path.read_text()
+            clippy = re.search(r"(?ms)^  clippy:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow)
+            self.assertIsNotNone(clippy, path)
+            self.assertIn("--exclude bookie-app --exclude bookie-gpui", clippy.group(1))
+            gpui_build = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow)
+            self.assertIsNotNone(gpui_build, path)
+            self.assertIn("build-test-bundles.sh", gpui_build.group(1))
+            self.assertIn('gpui-tests:', workflow)
 
         image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
         for package in ("libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev",
@@ -60,6 +82,7 @@ class GpuiCutoverCiTests(unittest.TestCase):
     def test_workspace_bundles_exclude_gtk_but_keep_headless_tests(self):
         script = (ROOT / "scripts/build-test-bundles.sh").read_text()
         self.assertIn("cargo test --locked --workspace --exclude bookie-app", script)
+        self.assertIn("--exclude bookie-app --exclude bookie-gpui", script)
         self.assertIn("nextest archive --locked --workspace --exclude bookie-app", script)
         config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         for group in config["groups"].values():

@@ -2806,9 +2806,7 @@ fn a_prompt_the_sink_gave_up_on_disappears_and_the_next_one_is_shown(cx: &mut Te
         );
         assert!(
             view.notices.items.iter().any(|notice| {
-                !notice.read
-                    && notice.text.contains("Approval lapsed")
-                    && notice.text.contains("DELETE FROM a")
+                !notice.read && notice.text.contains("Approval lapsed") && notice.text.contains("DELETE FROM a")
             }),
             "a lapsed request leaves an unread notice"
         );

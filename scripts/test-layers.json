@@ -31,8 +31,8 @@
       ]
     },
     "quick": {
-      "purpose": "Non-GTK formatting, Clippy, unit and sandbox regressions",
-      "prerequisites": "Rust 1.98; native non-GTK development libraries",
+      "purpose": "Shared-crate formatting, Clippy, unit and sandbox regressions",
+      "prerequisites": "Rust 1.98; native shared-crate development libraries",
       "hosted_gate": "Build Linux / guards, clippy, unit and sandbox; lab-ci / guards, clippy, unit and sandbox",
       "steps": [
         {
@@ -48,7 +48,7 @@
     },
     "full": {
       "purpose": "Default workspace formatting, Clippy, unit and sandbox regressions",
-      "prerequisites": "Rust 1.98; GTK 4.24 development stack",
+      "prerequisites": "Rust 1.98; GTK and GPUI native development libraries",
       "hosted_gate": "Build Linux / guards, clippy, unit and sandbox; lab-ci / guards, clippy, unit and sandbox",
       "steps": [
         {
@@ -76,8 +76,8 @@
             "WAYLAND_DISPLAY",
             "cargo",
             "test",
-            "--manifest-path",
-            "apps/gpui/Cargo.toml",
+            "-p",
+            "bookie-gpui",
             "--locked"
           ],
           "timeout_seconds": 2700,
@@ -620,23 +620,7 @@
         {
           "argv": [
             "cargo",
-            "deny",
-            "--manifest-path",
-            "apps/gpui/Cargo.toml",
-            "--config",
-            "deny.toml",
-            "check",
-            "advisories"
-          ],
-          "timeout_seconds": 900,
-          "evidence": "exit"
-        },
-        {
-          "argv": [
-            "cargo",
-            "audit",
-            "--file",
-            "apps/gpui/Cargo.lock"
+            "audit"
           ],
           "timeout_seconds": 900,
           "evidence": "exit"
@@ -723,7 +707,7 @@
       ]
     },
     "no-default-features": {
-      "purpose": "Workspace and test targets compile without the default Kerberos feature",
+      "purpose": "Shared crates compile without the default Kerberos feature",
       "prerequisites": "Rust 1.98; native dependencies for shared workspace crates",
       "hosted_gate": "Build Linux / test-build; lab-ci / test-build",
       "steps": [
@@ -734,6 +718,8 @@
             "--workspace",
             "--exclude",
             "bookie-app",
+            "--exclude",
+            "bookie-gpui",
             "--all-targets",
             "--locked",
             "--no-default-features"

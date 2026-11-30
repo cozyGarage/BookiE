@@ -150,7 +150,7 @@ jobs:
 
   coverage:
     needs: resolve-ref
-    name: Coverage (non-GTK crates)
+    name: Coverage (shared crates)
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     defaults:
@@ -188,6 +188,7 @@ jobs:
         run: |
           cargo llvm-cov --no-report --workspace \
             --exclude bookie-app \
+            --exclude bookie-gpui \
             --lib --bins --tests
           cargo llvm-cov report --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only | tee coverage.txt
@@ -197,7 +198,7 @@ jobs:
           {
             echo "### Coverage, unit and sandbox tiers"
             echo
-            echo "Excludes the historical GTK app crate and the driver, TLS, and"
+            echo "Excludes both frontends and the driver, TLS, and"
             echo "release tiers, which need Docker or network fixtures."
             echo
             echo '```'

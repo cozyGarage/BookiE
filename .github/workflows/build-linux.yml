@@ -180,7 +180,7 @@ jobs:
           shared-key: linux-clippy
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --workspace --exclude bookie-app --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
 
   unit:
     name: Unit tests
@@ -213,7 +213,7 @@ jobs:
           python3 scripts/ci-test-bundle.py verify "$RUNNER_TEMP/bookie-unit-bundle" "$BOOKIE_SOURCE_COMMIT" --expected-group workspace
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           "$NEXTEST" nextest run --archive-file "$RUNNER_TEMP/bookie-unit-bundle/nextest.tar.zst" \
-            --workspace-remap "$GITHUB_WORKSPACE" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app)'
+            --workspace-remap "$GITHUB_WORKSPACE" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: bookie-tests-${{ needs.pin-revision.outputs.revision }}-direct
@@ -438,19 +438,19 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           python3 scripts/ci-test-bundle.py verify "$RUNNER_TEMP/bookie-gpui-bundle" "${{ needs.pin-revision.outputs.revision }}" --expected-group gpui
-          workspace_root="$(cd apps/gpui && pwd -P)"
+          workspace_root="$GITHUB_WORKSPACE"
           test -r "$workspace_root/tests/fixtures/orders.sqlite"
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           mkdir -p "$RUNNER_TEMP/bookie-gpui-extract"
           "$NEXTEST" nextest run --archive-file "$RUNNER_TEMP/bookie-gpui-bundle/nextest.tar.zst" \
             --workspace-remap "$workspace_root" \
-            --extract-to "$RUNNER_TEMP/bookie-gpui-extract" --profile ci --no-tests=fail
+            --extract-to "$RUNNER_TEMP/bookie-gpui-extract" --profile gpui-ci --no-tests=fail
       - name: Upload GPUI test report
         if: failure()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: gpui-junit-${{ github.run_id }}-${{ github.run_attempt }}
-          path: apps/gpui/target/nextest/ci/junit.xml
+          path: ${{ env.CARGO_TARGET_DIR }}/nextest/gpui-ci/junit.xml
           if-no-files-found: warn
           retention-days: 7
       - name: Finalize runner job
@@ -616,7 +616,7 @@ jobs:
           save-if: ${{ github.event_name != 'workflow_dispatch' || inputs.ref == '' }}
       - name: Clippy on current stable
         # The repository override selects 1.98, so +stable is required here.
-        run: cargo +stable clippy --workspace --exclude bookie-app --all-targets -- -D warnings
+        run: cargo +stable clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
 
   driver:
     if: github.event_name != 'push'

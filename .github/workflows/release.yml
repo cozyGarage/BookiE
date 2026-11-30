@@ -17,7 +17,6 @@ on:
       - "scripts/update-appimage-native-notices.py"
       - "scripts/build-deb.sh"
       - "apps/gpui/Cargo.toml"
-      - "apps/gpui/Cargo.lock"
       - "docs/decisions/0058-gpui-primary-gtk-historical.md"
       - "docs/decisions/0059-gpui-030-cutover.md"
       - "docs/platforms.md"
@@ -242,7 +241,7 @@ jobs:
     timeout-minutes: 90
     env:
       CARGO_BUILD_JOBS: 2
-      CARGO_TARGET_DIR: apps/gpui/target
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -263,7 +262,7 @@ jobs:
           echo "GPUI Linux preview runtime floor: glibc 2.39 or newer" >> "$GITHUB_STEP_SUMMARY"
       - name: Build GPUI
         run: |
-          cargo build --release --locked --manifest-path apps/gpui/Cargo.toml
+          cargo build --release --locked -p bookie-gpui
           cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
           CARGO_ABOUT="$(bash scripts/ensure-cargo-about.sh)"
           export CARGO_ABOUT

@@ -35,7 +35,7 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def fixture(self, root):
         (root / "Cargo.toml").write_text(
-            '[workspace]\nmembers = ["crates/*", "apps/linux/app"]\n[workspace.package]\nversion = "0.2.0"\n'
+            '[workspace]\nmembers = ["crates/*", "apps/linux/app", "apps/gpui"]\n[workspace.package]\nversion = "0.2.0"\n'
         )
         crate = root / "crates/core/Cargo.toml"
         crate.parent.mkdir(parents=True)
@@ -49,8 +49,8 @@ class ReleaseVersionTests(unittest.TestCase):
         metadata.write_text('<component><releases><release version="0.2.0" type="development"/><release version="0.1.5"/></releases></component>')
         gpui = root / "apps/gpui/Cargo.toml"
         gpui.parent.mkdir(parents=True)
-        gpui.write_text('[package]\nname = "bookie-gpui"\nversion = "0.2.0"\n')
-        (gpui.parent / "Cargo.lock").write_text('[[package]]\nname = "bookie-gpui"\nversion = "0.2.0"\n')
+        gpui.write_text('[package]\nname = "bookie-gpui"\nversion.workspace = true\n')
+        (root / "Cargo.lock").write_text('[[package]]\nname = "bookie-gpui"\nversion = "0.2.0"\n')
         return crate, metadata
 
     def test_accepts_shared_version_and_preserves_older_releases(self):
@@ -75,15 +75,16 @@ class ReleaseVersionTests(unittest.TestCase):
             workspace.write_text(workspace.read_text().replace('"crates/*"', '"crates/*", "apps/typo"'))
             self.assertIn("workspace member pattern apps/typo matches no package", VERSION.problems(root))
 
-    def test_unified_gpui_uses_the_root_lock_and_inherits_the_release_version(self):
+    def test_root_workspace_requires_gpui_and_uses_its_lock(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
             workspace = root / "Cargo.toml"
-            workspace.write_text(workspace.read_text().replace('"apps/linux/app"', '"apps/gpui"'))
+            workspace.write_text(workspace.read_text().replace(', "apps/gpui"', ''))
+            self.assertIn("apps/gpui must be a member of the root Cargo workspace", VERSION.problems(root))
+            workspace.write_text(workspace.read_text().replace('"apps/linux/app"', '"apps/linux/app", "apps/gpui"'))
             gpui = root / "apps/gpui"
             (gpui / "Cargo.toml").write_text('[package]\nname = "bookie-gpui"\nversion.workspace = true\n')
-            (gpui / "Cargo.lock").rename(root / "Cargo.lock")
             self.assertEqual(VERSION.problems(root), [])
             (root / "Cargo.lock").write_text('[[package]]\nname = "bookie-gpui"\nversion = "0.2.1"\n')
             self.assertEqual(VERSION.problems(root), [
@@ -133,7 +134,7 @@ class ReleaseVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            lock = root / "apps/gpui/Cargo.lock"
+            lock = root / "Cargo.lock"
             for content in ('[[package]]\nname = "bookie-gpui"\nversion = "0.1.0"\n', 'package = []\n'):
                 lock.write_text(content)
                 self.assertTrue(any("Cargo.lock" in error for error in VERSION.problems(root)))

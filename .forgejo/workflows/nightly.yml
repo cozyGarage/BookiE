@@ -116,7 +116,7 @@ jobs:
       - name: Line coverage of the unit tier
         run: |
           cd src
-          cargo llvm-cov --workspace --exclude bookie-app --lib --bins --json --summary-only --output-path "$GITHUB_WORKSPACE/coverage.json"
+          cargo llvm-cov --workspace --exclude bookie-app --exclude bookie-gpui --lib --bins --json --summary-only --output-path "$GITHUB_WORKSPACE/coverage.json"
           python3 scripts/check-coverage-floor.py "$GITHUB_WORKSPACE/coverage.json"
       - name: Per-crate line coverage floors
         run: |

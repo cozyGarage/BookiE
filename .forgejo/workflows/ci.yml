@@ -171,18 +171,18 @@ jobs:
       - name: GPUI model and simulated interaction tests
         run: |
           cd src
-          workspace_root="$(cd apps/gpui && pwd -P)"
+          workspace_root="$PWD"
           test -r "$workspace_root/tests/fixtures/orders.sqlite"
           mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" \
             --workspace-remap "$workspace_root" \
-            --extract-to "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}" --profile ci --no-tests=fail
+            --extract-to "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}" --profile gpui-ci --no-tests=fail
       - name: Collect GPUI test report
         if: failure()
         run: |
           mkdir -p src/target/quality/gpui-layers
-          cp -- src/apps/gpui/target/nextest/ci/junit.xml src/target/quality/gpui-layers/ || true
+          cp -- "$CARGO_TARGET_DIR/nextest/gpui-ci/junit.xml" src/target/quality/gpui-layers/ || true
       - name: Retain GPUI test report
         if: failure()
         uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5
@@ -240,7 +240,7 @@ jobs:
         run: |
           exec 9>>/target/.bookie-build-cache.lock
           flock --exclusive 9
-          cd src && cargo clippy --workspace --exclude bookie-app --all-targets -- -D warnings
+          cd src && cargo clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
       - name: Clean builder scratch
         if: always()
         run: |
@@ -309,10 +309,6 @@ jobs:
         run: |
           cd src
           python3 scripts/ci-bundle-registry.py prune "${{ needs.pin-revision.outputs.revision }}" --retention-days 1 --delete --discover-references
-      - name: Install the GPUI linker dependency
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends libxkbcommon-x11-dev
       - name: Build the default test bundle
         run: |
           exec 9>>/target/.bookie-build-cache.lock
@@ -393,10 +389,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
           path: src
-      - name: Install the GPUI linker dependency
+      - name: Install GPUI native dependencies
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends libxkbcommon-x11-dev
+          apt-get install -y --no-install-recommends \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev
       - name: Build the GPUI test bundle
         run: |
           exec 9>>/target/.bookie-build-cache.lock
@@ -464,7 +462,7 @@ jobs:
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           mkdir -p "$CARGO_TARGET_DIR"
           export TMPDIR="$CARGO_TARGET_DIR"
-          "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" --workspace-remap "$PWD" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app)'
+          "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" --workspace-remap "$PWD" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'
       - name: Prepare source-pinned direct test bundle
         env:
           BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}

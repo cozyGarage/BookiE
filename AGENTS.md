@@ -4,7 +4,7 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 
 ## Project
 
-**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.98 Cargo workspace at the repository root (`crates/`, `apps/linux/`, `tests/`, `scripts/`, `docs/`). `apps/gpui` is a separate Cargo workspace with its own `Cargo.lock`; build and test it through `scripts/gpui-cargo.sh`.
+**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.98 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI and the historical GTK app are workspace packages; `Cargo.lock` and workspace configuration at the root govern both. Build a frontend explicitly with `cargo -p bookie-gpui` or `cargo -p bookie-app`.
 
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
@@ -91,7 +91,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
 - `apps/linux/app`: composition root for the published Latest package line ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
-- `apps/gpui`: the primary GPUI application and composition root, in its own Cargo workspace. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
+- `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`); the boundary guard also forbids GTK dependencies from this package.
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
 Dependencies point toward `core`. Domain and driver crates never import a GUI toolkit. A new engine is a driver crate implementing the `core` contracts, added to `crates/registry`, with documented maturity ([adding drivers](docs/adding-drivers.md)) and tests against a real engine.
@@ -165,17 +165,15 @@ Every test belongs to one tier with one script and one gate. Use the [validation
 
 | Tier | Contents | Script |
 |---|---|---|
-| unit | `--lib --bins` on the non-GTK crate list in `preflight.sh` (skips `bookie-app`), run by nextest | `scripts/preflight.sh` |
-| gtk-unit | `bookie-app` `--lib --bins` and Clippy, run after the non-GTK unit tier in GitHub CI | `python3 scripts/run-test-layer.py gtk-app` |
+| unit | `--lib --bins` on the shared-crate list in `preflight.sh` (skips both frontends), run by nextest | `scripts/preflight.sh` |
+| gpui | GPUI model and headless interaction tests | `python3 scripts/run-test-layer.py gpui` |
 | sandbox | integration targets needing no Docker, database or display, run by nextest | `scripts/test-sandbox.sh` |
 | driver | `crates/drivers/*/tests/integration.rs`, SSH and socket fixtures | `scripts/ci-local.sh integration` |
 | driver-tls | `tests/driver-tls` | `scripts/test-driver-tls.sh` |
 | release | `tests/release` against PostgreSQL | `scripts/test-postgres-release.sh` |
-| gtk-widgets | `#[ignore]` widget tests listed in `scripts/isolated-tests.json` under `gtk` | `scripts/test-gtk-widgets.sh` |
 | keyring | `#[ignore]` tests listed under `keyring`, after those under `keyring-fresh` (run before any default keyring exists) | `scripts/test-secret-service.sh` |
-| gtk | `apps/linux/app/tests/gtk_safety.py` on an installed build | `scripts/test-gtk-safety.sh` |
 
-CI runs these tiers according to the change and acceptance requirements. New gtk-widgets and keyring tests must be added to `isolated-tests.json`, and the ignored-test inventory regenerated, or the tier fails. A new crate goes into the crate lists in `preflight.sh` and `test-sandbox.sh`.
+CI runs these tiers according to the change and acceptance requirements. GTK test scripts and their ignored-test registrations are historical 0.2.x validation only; they are not 0.3 gates. New keyring tests must be added to `isolated-tests.json`, and the ignored-test inventory regenerated, or the tier fails. A new crate goes into the crate lists in `preflight.sh` and `test-sandbox.sh`.
 
 ## Validation
 
@@ -183,7 +181,7 @@ From the repository root, narrow test first, then:
 
 ```bash
 bash scripts/preflight.sh            # size, panic, bounded-operation and crate-boundary guards, fmt, clippy, unit, sandbox
-bash scripts/test-gtk-widgets.sh     # when GTK code changed
+cargo test --locked -p bookie-gpui  # when GPUI code changed
 python3 scripts/check-doc-links.py             # when docs changed
 cargo deny check                           # from the repository root, when dependencies changed
 bash scripts/forgejo-gate.sh <branch>      # when the change requires Forgejo acceptance

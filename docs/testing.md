@@ -7,7 +7,7 @@ Start with the [validation playbook](validation-playbook.md) for the executable 
 ```mermaid
 flowchart TD
     subgraph Tiers ["BookiE Validation Tiers"]
-        GPUI["GPUI build and tests<br/>(scripts/gpui-cargo.sh)"]
+        GPUI["GPUI build and tests<br/>(cargo -p bookie-gpui)"]
         Keyring["Keyring & Secret Service<br/>(scripts/test-secret-service.sh)"]
         Release["PostgreSQL Release Fixture<br/>(scripts/test-postgres-release.sh)"]
         TLS["Driver TLS Fixture<br/>(scripts/test-driver-tls.sh)"]
@@ -58,7 +58,7 @@ The sandbox tier selects `--test '*'` so every integration target in its crate l
 
 The unit and sandbox tiers run under [cargo-nextest](https://nexte.st), one process per test. `scripts/ensure-nextest.sh` downloads the pinned release and verifies its SHA-256. `.config/nextest.toml` disables retries so flaky tests fail instead of passing on a hidden retry, and stops a test that runs for five minutes. Driver, release and keyring tiers remain on `cargo test`. Shared database fixtures require explicit ownership and isolation before they can run one process per test. GitHub `Build Linux` and Forgejo `lab-ci` run the same required job graph and test layers; provider-specific setup differs for hosted images, runner labels and artifact actions. Hosted workspace tiers exclude `bookie-app`; GPUI has its own required jobs. Doc tests are not part of these tiers.
 
-`apps/gpui` is its own workspace, so it has its own `apps/gpui/.config/nextest.toml`. Tests that open a SQLite fixture or a live session run in the `sqlite-live` group, at most four at a time, and a test that runs for two minutes is stopped. CI runs the GPUI tests with `--profile ci`, which writes `target/nextest/ci/junit.xml`, keeps it as an artifact when the job fails, and retries only the live, save and transaction UI tests up to twice. Such a retry shows as flaky in the summary. Run the same profile locally with `scripts/gpui-cargo.sh nextest run --profile ci`.
+The root `.config/nextest.toml` applies the `sqlite-live` group to GPUI tests that open a SQLite fixture or live session, at most four at a time, and stops a test that runs for two minutes. CI runs GPUI tests with `--profile gpui-ci`, writes `target/nextest/gpui-ci/junit.xml`, keeps it as an artifact when a job fails, and retries only live, save and transaction UI tests up to twice. Such a retry shows as flaky in the summary. Run the same profile locally with `cargo nextest run --locked -p bookie-gpui --profile gpui-ci`.
 
 Container images are not part of that retry rule: a dropped image download is not a flaky test. Before running a test group that uses containers, use `scripts/prepull-test-images.sh <group>` to fetch the images listed for it in `ci/test-images.txt`. Each group must list exactly the images its tests start, including the default image a testcontainers module uses when a test sets no tag; `scripts/tests/test_prepull_test_images.py` fails when a group and its tests differ. When you add a fixture or change an image tag, update the group in the same change.
 

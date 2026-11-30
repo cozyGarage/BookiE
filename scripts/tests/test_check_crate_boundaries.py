@@ -21,20 +21,22 @@ def graph(workspace, external, edges):
     }
 
 
-BASE = ["bookie-core", "bookie-policy", "bookie-driver-postgres", "bookie-app-services", "bookie-app"]
+BASE = ["bookie-core", "bookie-policy", "bookie-driver-postgres", "bookie-app-services", "bookie-app", "bookie-gpui"]
 
 
 class CrateBoundaryTests(unittest.TestCase):
     def test_the_documented_direction_passes(self):
         metadata = graph(
             BASE,
-            ["gtk4"],
+            ["gtk4", "gpui-pre"],
             [
                 ("bookie-policy", "bookie-core", None),
                 ("bookie-driver-postgres", "bookie-core", None),
                 ("bookie-app-services", "bookie-core", None),
                 ("bookie-app", "bookie-app-services", None),
                 ("bookie-app", "gtk4", None),
+                ("bookie-gpui", "bookie-app-services", None),
+                ("bookie-gpui", "gpui-pre", None),
             ],
         )
         self.assertEqual(checker.check(metadata), [])
@@ -56,8 +58,10 @@ class CrateBoundaryTests(unittest.TestCase):
 
     def test_no_crate_may_depend_on_the_application(self):
         for kind in (None, "dev"):
-            metadata = graph(BASE, [], [("bookie-policy", "bookie-app", kind)])
-            self.assertTrue(checker.check(metadata), kind)
+            for frontend in ("bookie-app", "bookie-gpui"):
+                with self.subTest(frontend=frontend, kind=kind):
+                    metadata = graph(BASE, [], [("bookie-policy", frontend, kind)])
+                    self.assertTrue(checker.check(metadata), kind)
 
     def test_core_depends_on_no_workspace_crate(self):
         metadata = graph(BASE, [], [("bookie-core", "bookie-policy", None)])
@@ -137,11 +141,25 @@ class CrateBoundaryTests(unittest.TestCase):
         )
         self.assertEqual(checker.check(metadata), [])
 
-    def test_the_application_may_use_gui_in_each_dependency_kind(self):
-        for kind in (None, "build", "dev"):
-            with self.subTest(kind=kind):
-                metadata = graph(BASE, ["gtk4"], [("bookie-app", "gtk4", kind)])
-                self.assertEqual(checker.check(metadata), [])
+    def test_each_frontend_may_use_its_gui_in_each_dependency_kind(self):
+        for frontend, gui in (("bookie-app", "gtk4"), ("bookie-gpui", "gpui-pre")):
+            for kind in (None, "build", "dev"):
+                with self.subTest(frontend=frontend, kind=kind):
+                    metadata = graph(BASE, [gui], [(frontend, gui, kind)])
+                    self.assertEqual(checker.check(metadata), [])
+
+    def test_frontends_cannot_reach_the_other_frontend_toolkit(self):
+        for frontend, toolkit in (("bookie-app", "gpui-pre"), ("bookie-gpui", "gtk4")):
+            with self.subTest(frontend=frontend, toolkit=toolkit):
+                metadata = graph(BASE, [toolkit], [(frontend, toolkit, None)])
+                problems = checker.check(metadata)
+                self.assertTrue(any(frontend in problem and toolkit in problem for problem in problems), problems)
+
+    def test_frontends_cannot_depend_on_each_other(self):
+        for source, target in (("bookie-app", "bookie-gpui"), ("bookie-gpui", "bookie-app")):
+            with self.subTest(source=source, target=target):
+                metadata = graph(BASE, [], [(source, target, None)])
+                self.assertTrue(checker.check(metadata))
 
     def test_gui_reachability_handles_repeated_edges_and_cycles(self):
         metadata = graph(
@@ -163,12 +181,12 @@ class PreflightListTests(unittest.TestCase):
         problems = checker.unlisted_in_preflight(metadata, self.SCRIPT)
         self.assertEqual(problems, ["bookie-app-services is missing from CRATES in scripts/preflight.sh"])
 
-    def test_the_application_and_the_optional_duckdb_driver_are_exempt(self):
-        metadata = graph(["bookie-core", "bookie-policy", "bookie-app", "bookie-driver-duckdb"], [], [])
+    def test_frontends_and_the_optional_duckdb_driver_are_exempt(self):
+        metadata = graph(["bookie-core", "bookie-policy", "bookie-app", "bookie-gpui", "bookie-driver-duckdb"], [], [])
         self.assertEqual(checker.unlisted_in_preflight(metadata, self.SCRIPT), [])
 
-    def test_the_gtk_app_is_not_a_default_workspace_member(self):
-        metadata = graph(["bookie-core", "bookie-app"], [], [])
+    def test_frontends_are_not_default_workspace_members(self):
+        metadata = graph(["bookie-core", "bookie-app", "bookie-gpui"], [], [])
         metadata["workspace_default_members"] = ["bookie-core 0.1.0"]
         self.assertEqual(checker.default_member_problems(metadata), [])
         metadata["workspace_default_members"].append("bookie-app 0.1.0")
@@ -213,35 +231,6 @@ class ExperimentBoundaryTests(unittest.TestCase):
         empty = tempfile.TemporaryDirectory()
         self.addCleanup(empty.cleanup)
         self.assertEqual(len(checker.experiment_problems(empty.name, Path(root) / "demo")), 1)
-
-
-    def test_the_gpui_lockfile_rejects_transitive_gtk_and_gettext(self):
-        root = Path(self.manifest('bookie-app-services = { path = "x" }'))
-        lockfile = root / "demo" / "Cargo.lock"
-        lockfile.write_text('version = 4\n[[package]]\nname = "bookie-app-services"\n')
-        self.assertEqual(checker.gpui_lock_problems(lockfile), [])
-        with lockfile.open("a") as lock:
-            lock.write('[[package]]\nname = "gettext-sys"\n[[package]]\nname = "gtk4-sys"\n')
-        self.assertEqual(checker.gpui_lock_problems(lockfile), [
-            "GPUI lockfile includes GTK-owned package gettext-sys",
-            "GPUI lockfile includes GTK-owned package gtk4-sys",
-        ])
-
-    def test_gpui_uses_the_same_vendor_patch_for_resolved_packages(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            gpui = root / "apps" / "gpui"
-            gpui.mkdir(parents=True)
-            (root / "Cargo.toml").write_text('[patch.crates-io]\nduckdb = { path = "vendor/duckdb" }\n')
-            (gpui / "Cargo.toml").write_text('[patch.crates-io]\n')
-            (gpui / "Cargo.lock").write_text('version = 4\n[[package]]\nname = "duckdb"\n')
-            self.assertTrue(checker.gpui_patch_problems(root))
-            (gpui / "Cargo.toml").write_text('[patch.crates-io]\nduckdb = { path = "../../vendor/duckdb" }\n')
-            self.assertEqual(checker.gpui_patch_problems(root), [])
-            (gpui / "Cargo.toml").write_text('[patch.crates-io]\nduckdb = { path = "../../vendor/other" }\n')
-            self.assertTrue(checker.gpui_patch_problems(root))
-            (gpui / "Cargo.lock").write_text('version = 4\n')
-            self.assertEqual(checker.gpui_patch_problems(root), [])
 
 
 if __name__ == "__main__":

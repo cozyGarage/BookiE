@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      CARGO_TARGET_DIR: apps/gpui/target
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -40,7 +40,7 @@ jobs:
       # A test binary for manual verification, never a published release, so a cache is acceptable here.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # zizmor: ignore[cache-poisoning]
         with:
-          workspaces: apps/gpui
+          workspaces: .
           prefix-key: gpui-binary
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install the GPUI build dependencies
@@ -50,7 +50,7 @@ jobs:
             libkrb5-dev xvfb xauth python3-xlib mesa-vulkan-drivers gnome-keyring
       - name: Build
         run: |
-          cargo build --release --locked --manifest-path apps/gpui/Cargo.toml
+          cargo build --release --locked -p bookie-gpui
           cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
       - name: Generate candidate dependency notices
         run: |

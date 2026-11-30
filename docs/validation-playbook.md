@@ -18,7 +18,7 @@ For a single broad release-style run, use:
 bash scripts/ci-local.sh release
 ```
 
-It runs the fast workspace checks, historical GTK widgets and safety flows, Docker driver and socket fixtures, SSH, app-server tests, TLS, keyring, PostgreSQL release checks, the ClickHouse/MySQL/MongoDB GTK fixtures, DuckDB and dependency checks. GTK checks here are local legacy validation; hosted 0.3.0 gates use GPUI. This command does not run the `values` or `b4-rollback` layers, distro-floor and package-upgrade checks, nightly mutation/coverage/soak, or opt-in Kerberos tests. Use the named-layer command below when those contract layers are needed; the two paths overlap and do not need to be run together for every change.
+It runs the fast workspace checks, historical GTK widgets and safety flows, Docker driver and socket fixtures, SSH, app-server tests, TLS, keyring, PostgreSQL release checks, the ClickHouse/MySQL/MongoDB GTK fixtures, DuckDB and dependency checks. GTK checks here are local legacy validation; hosted 0.3.0 gates use GPUI. This command does not run the `values` or `b4-rollback` layers, historical GTK distro-floor and package-upgrade checks, nightly mutation/coverage/soak, or opt-in Kerberos tests. The GTK distro-floor checks are not part of the 0.3 GPUI release gate. Use the named-layer command below when the remaining contract layers are needed; the two paths overlap and do not need to be run together for every change.
 
 On a local machine with Docker and the required native libraries, run a broad local regression pass before pushing:
 
@@ -30,7 +30,7 @@ python3 scripts/run-test-layer.py full app-server values drivers b4-rollback tls
 bash scripts/test-pg-dump.sh
 ```
 
-This covers the fast workspace gate, app-server and cross-driver value contracts, Docker driver/rollback/TLS/PostgreSQL/SSH fixtures, keyring and dependency policy checks, plus the PostgreSQL dump/restore fixture. The named layers run sequentially and save the source revision, worktree state, tracked-diff digest and logs under `target/quality/`; `test-pg-dump.sh` runs separately. This does not cover the distro-floor matrix, installed-package upgrade/rollback, nightly mutation or soak runs, or the opt-in Kerberos and specialized GTK database fixtures. Those remain separate checks. Store dated run records outside the public source tree.
+This covers the fast workspace gate, app-server and cross-driver value contracts, Docker driver/rollback/TLS/PostgreSQL/SSH fixtures, keyring and dependency policy checks, plus the PostgreSQL dump/restore fixture. The named layers run sequentially and save the source revision, worktree state, tracked-diff digest and logs under `target/quality/`; `test-pg-dump.sh` runs separately. This does not cover historical GTK distro-floor and installed-package upgrade/rollback checks, nightly mutation or soak runs, or opt-in Kerberos and specialized GTK database fixtures. Those are separate legacy checks, not 0.3 GPUI release requirements. Store dated run records outside the public source tree.
 
 Before opening a pull request, also run `bash scripts/preflight.sh` as required by `AGENTS.md`. It repeats unit and sandbox tests but adds the crate-boundary and comment-line checks that `ci-local.sh full` does not run.
 
@@ -82,11 +82,11 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | `workflow-lint` | Action schemas, expressions and embedded shell | actionlint v1.7.12 and ShellCheck |
 | `packaging-contracts` | Candidate archive and Debian package validator behavior | Git, tar, `dpkg-deb`; no actual install or upgrade |
 | `change-contracts` | Focused regressions or package tests selected from changed core, app, MCP and driver source paths | Rust 1.98; changed driver integration tests remain in the Docker `drivers` layer |
-| `quick` | Guards, formatting, non-GTK Clippy, units and sandbox | Rust 1.98 and native libraries |
-| `full` | Default workspace checks including app logic | GTK 4.24 development stack; no display automation or DuckDB |
+| `quick` | Guards, formatting, shared-crate Clippy, units and sandbox | Rust 1.98 and shared-crate native libraries |
+| `full` | Default workspace checks for GTK and GPUI | GTK and GPUI native development libraries; no display automation or DuckDB |
 | `gtk-app` | GTK app Clippy and library/binary unit tests | GTK 4.24 development stack |
 | `gpui` | GPUI model and simulated interaction tests (Linux gate job `gpui-tests`; macOS build/test in [gpui-macos.yml](../.github/workflows/gpui-macos.yml) when `apps/gpui` changes) | GPUI native build libraries; no display |
-| `no-default-features` | The workspace and its test targets compile without the default Kerberos feature (`cargo check`, no tests run) | Native non-GTK dependencies for shared workspace crates; `test-build` on both providers |
+| `no-default-features` | Shared crates and their test targets compile without the default Kerberos feature (`cargo check`, no tests run) | Native dependencies for shared workspace crates; `test-build` on both providers |
 | `sandbox` | Integration tests without external servers or a display | Local sockets/processes must be allowed |
 | `drivers` | PostgreSQL, MySQL, MSSQL, ClickHouse, Redis, MongoDB, DuckDB, Oracle, Cassandra, MCP BSON, policy sessions, PostgreSQL socket and SSH | Docker and OpenSSH; SQLite is in sandbox |
 | `b4-rollback` | MySQL failed-batch rollback and PostgreSQL rollback-failure handling | Docker and native TLS build dependencies |

@@ -17,11 +17,14 @@ import sys
 import tomllib
 from pathlib import Path
 
-APP = "bookie-app"
-GUI = {
+GTK_APP = "bookie-app"
+GPUI_APP = "bookie-gpui"
+FRONTENDS = {GTK_APP, GPUI_APP}
+GTK_GUI = {
     "gtk4", "gtk4-sys", "gdk4", "gdk4-sys", "gdk-pixbuf", "gio", "gio-sys", "glib", "glib-sys",
     "pango", "cairo-rs", "libadwaita", "libadwaita-sys", "sourceview5", "relm4", "relm4-macros",
 }
+GPUI_GUI = {"gpui", "gpui-pre", "gpui-pre-platform", "gpui-pre-macros", "gpui-kit", "gpui-component"}
 GTK_GETTEXT = {"gettext-rs", "gettext-sys"}
 DRIVERS = {
     f"bookie-driver-{engine}"
@@ -66,24 +69,26 @@ def check(metadata):
     ids = {name: package_id for package_id, name in names.items()}
     problems = []
     for name in sorted(workspace):
-        if name != APP and name not in ALLOWED and name not in TEST_CRATES:
+        if name not in FRONTENDS and name not in ALLOWED and name not in TEST_CRATES:
             problems.append(f"{name} is not classified; add it to ALLOWED or TEST_CRATES in scripts/check-crate-boundaries.py")
             continue
         node = nodes[ids[name]]
         direct = [dep for dep in node["deps"] if names[dep["pkg"]] in workspace]
         for dep in direct:
             target = names[dep["pkg"]]
-            if target == APP:
-                problems.append(f"{name} depends on {APP}; nothing may depend on the application")
+            if target in FRONTENDS:
+                problems.append(f"{name} depends on frontend package {target}; nothing may depend on a frontend")
             elif kinds(dep) & {None, "build"} and name in ALLOWED and target not in ALLOWED[name]:
                 problems.append(f"{name} may not depend on {target}")
-        if name != APP:
-            dependencies = closure(ids[name], nodes, names)
-            gui_dependencies = dependencies & GUI | {
-                dependency for dependency in dependencies if dependency == "gpui" or dependency.startswith("gpui-")
-            }
-            for gui in sorted(gui_dependencies):
-                problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
+        dependencies = closure(ids[name], nodes, names)
+        forbidden_gui = set()
+        if name != GTK_APP:
+            forbidden_gui |= GTK_GUI
+        if name != GPUI_APP:
+            forbidden_gui |= GPUI_GUI
+        for gui in sorted(dependencies & forbidden_gui):
+            problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
+        if name != GTK_APP:
             for gettext in sorted(dependencies & GTK_GETTEXT):
                 problems.append(f"{name} reaches native gettext package {gettext}; GTK owns gettext")
     return problems
@@ -108,38 +113,10 @@ def experiment_problems(experiments, gpui_app=None):
     return problems
 
 
-def gpui_lock_problems(lockfile):
-    packages = {package["name"] for package in tomllib.loads(lockfile.read_text())["package"]}
-    return [
-        f"GPUI lockfile includes GTK-owned package {package}"
-        for package in sorted(packages & (GUI | GTK_GETTEXT))
-    ]
-
-
-def gpui_patch_problems(root):
-    gpui = root / "apps" / "gpui"
-    root_manifest = tomllib.loads((root / "Cargo.toml").read_text())
-    gpui_manifest = tomllib.loads((gpui / "Cargo.toml").read_text())
-    packages = {package["name"] for package in tomllib.loads((gpui / "Cargo.lock").read_text()).get("package", [])}
-    root_patches = root_manifest.get("patch", {}).get("crates-io", {})
-    gpui_patches = gpui_manifest.get("patch", {}).get("crates-io", {})
-    problems = []
-    for name, patch in root_patches.items():
-        if name not in packages or not isinstance(patch, dict) or "path" not in patch:
-            continue
-        gpui_patch = gpui_patches.get(name, {})
-        if not isinstance(gpui_patch, dict) or "path" not in gpui_patch or (
-            (root / patch["path"]).resolve() != (gpui / gpui_patch["path"]).resolve()
-        ):
-            problems.append(f"GPUI must use the root workspace vendor patch for {name}")
-    return problems
-
-
 def default_member_problems(metadata):
     names = {package["id"]: package["name"] for package in metadata["packages"]}
-    return ["GTK must not be a default workspace member"] if any(
-        names[member] == APP for member in metadata["workspace_default_members"]
-    ) else []
+    default_frontends = sorted(names[member] for member in metadata["workspace_default_members"] if names[member] in FRONTENDS)
+    return [f"frontend packages must not be default workspace members: {', '.join(default_frontends)}"] if default_frontends else []
 
 
 def unlisted_in_preflight(metadata, preflight):
@@ -147,7 +124,7 @@ def unlisted_in_preflight(metadata, preflight):
     workspace = {names[member] for member in metadata["workspace_members"]}
     block = re.search(r"CRATES=\((.*?)\)", preflight, re.S)
     listed = set(block.group(1).split()) if block else set()
-    exempt = {APP, "bookie-driver-duckdb"}
+    exempt = FRONTENDS | {"bookie-driver-duckdb"}
     return [
         f"{name} is missing from CRATES in scripts/preflight.sh" for name in sorted(workspace - listed - exempt)
     ]
@@ -182,8 +159,6 @@ def main():
         + unlisted_in_preflight(metadata, preflight)
         + default_member_problems(metadata)
         + experiment_problems(experiments, gpui_app)
-        + gpui_lock_problems(gpui_app / "Cargo.lock")
-        + gpui_patch_problems(root)
     )
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)

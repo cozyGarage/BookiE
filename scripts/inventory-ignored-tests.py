@@ -144,7 +144,7 @@ for path in sorted(
         elif relative.startswith("tests/release/"):
             tier, enable = "Release", POSTGRES_RELEASE_RUNNER
         elif relative.startswith("apps/gpui/") and "known issue:" in reason.lower():
-            tier, enable = "GPUI", "cargo test --manifest-path apps/gpui/Cargo.toml -- --include-ignored"
+            tier, enable = "GPUI", "cargo test -p bookie-gpui -- --include-ignored"
         elif "postgres release fixture" in reason.lower():
             tier, enable = "Release", POSTGRES_RELEASE_RUNNER
         elif relative == "crates/agentd/tests/mtls.rs":

@@ -57,7 +57,7 @@ Releases from 0.3.0 use `vX.Y.Z` tags on the protected `main` branch. The legacy
 
 Finish the selected [release scope](#current-release-work) before cutting a candidate. A merged change and a passing unit test do not replace installed runtime acceptance.
 
-1. Merge the reviewed release change to `main`. Align the workspace and GPUI versions, regenerate the active Cargo lockfiles, and add a `## [X.Y.Z]` section to `CHANGELOG.md`. For a legacy GTK release, also align Meson and AppStream and regenerate the GTK dependency notices. Run `python3 scripts/check-release-version.py` and `python3 scripts/release-notes.py notes X.Y.Z`.
+1. Merge the reviewed release change to `main`. Align the workspace and GPUI versions, regenerate the root Cargo lockfile, and add a `## [X.Y.Z]` section to `CHANGELOG.md`. For a legacy GTK release, also align Meson and AppStream and regenerate the GTK dependency notices. Run `python3 scripts/check-release-version.py` and `python3 scripts/release-notes.py notes X.Y.Z`.
 2. Write that section from `changelog.d` fragments with `python3 scripts/release-notes.py release X.Y.Z YYYY-MM-DD`; it moves them into `CHANGELOG.md` and deletes them ([ADR 0053](decisions/0053-changelog-fragments.md)). Only the release pull request edits `CHANGELOG.md`. The release workflow reads the committed section with `release-notes.py notes <version>` and fails when it is missing or empty. A wrong or missing fragment is fixed with a normal commit before the release is cut.
 3. Confirm the merge commit is on `main` and required checks apply to its exact revision.
 

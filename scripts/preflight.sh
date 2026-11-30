@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Fast local gate before a full GTK build or .deb/.flatpak package.
-# Intentionally skips bookie-app (GTK) so you get signal in seconds-to-minutes
-# instead of waiting on a full UI link.
+# Fast local non-frontend gate. GPUI and historical GTK have their own layers.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -83,10 +81,10 @@ python3 scripts/release-notes.py fragments
 echo "==> cargo fmt --check (workspace)"
 cargo fmt --all -- --check
 
-echo "==> cargo clippy (non-GTK crates)"
+echo "==> cargo clippy (shared/headless crates)"
 cargo clippy "${PKG_ARGS[@]}" --all-targets -- -D warnings
 
-echo "==> nextest --lib --bins (non-GTK crates)"
+echo "==> nextest --lib --bins (shared crates)"
 NEXTEST="$("$ROOT/scripts/ensure-nextest.sh")"
 unit_bundle="${BOOKIE_UNIT_BUNDLE:-${BOOKIE_TEST_BUNDLE:-}}"
 if [[ -n "$unit_bundle" ]]; then
@@ -112,5 +110,6 @@ echo "==> sandbox integration tier"
 "$ROOT/scripts/test-sandbox.sh"
 
 echo "Preflight passed. Next:"
-echo "  ./scripts/ci-local.sh        # full workspace incl. GTK app"
-echo "  ./scripts/build-deb.sh       # only when you need a local package"
+echo "  cargo clippy --locked -p bookie-gpui --all-targets"
+echo "  cargo nextest run --locked -p bookie-gpui"
+echo "  ./scripts/build-deb.sh       # historical GTK package only"
