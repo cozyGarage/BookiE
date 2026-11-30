@@ -146,7 +146,7 @@ impl GridView {
                     Ok(labels) if !labels.is_empty() => this.open_choice_menu(target, labels, window, cx),
                     Ok(_) => this.start_edit_mode(target.row, target.column, EditMode::Inline, window, cx),
                     Err(reason) => {
-                        this.status = format!("Could not load enum values: {reason}");
+                        this.report_failure("load enum values", &reason);
                         cx.notify();
                     }
                 }
