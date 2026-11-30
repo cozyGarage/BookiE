@@ -64,9 +64,18 @@ async fn assert_bound_byte_string_echo(opts: ConnectOptions, bare_select_keeps_b
     let text_like = Value::Bytes(b"abc".to_vec());
     let empty = Value::Bytes(vec![]);
 
-    let bare_opaque = conn.query_params("SELECT ?", &[opaque.clone()]).await.unwrap();
-    let bare_text = conn.query_params("SELECT ?", &[text_like.clone()]).await.unwrap();
-    let bare_empty = conn.query_params("SELECT ?", &[empty.clone()]).await.unwrap();
+    let bare_opaque = conn
+        .query_params("SELECT ?", std::slice::from_ref(&opaque))
+        .await
+        .unwrap();
+    let bare_text = conn
+        .query_params("SELECT ?", std::slice::from_ref(&text_like))
+        .await
+        .unwrap();
+    let bare_empty = conn
+        .query_params("SELECT ?", std::slice::from_ref(&empty))
+        .await
+        .unwrap();
     if bare_select_keeps_bytes {
         assert_eq!(bare_opaque.rows, vec![vec![opaque.clone()]]);
         assert_eq!(bare_text.rows, vec![vec![text_like.clone()]]);
