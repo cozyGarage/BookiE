@@ -611,13 +611,17 @@ impl GridView {
         filter
     }
 
-    fn with_source(source: Source, started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn prepare_window(window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(test)]
         test_config::isolate();
         Self::guard_transaction_close(window, cx);
         if !cfg!(test) {
             Self::persist_window_geometry(window, cx);
         }
+    }
+
+    fn with_source(source: Source, started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::prepare_window(window, cx);
         let total = source.total();
         let (find, filter, editor, sql_input, value_editor, sql_mark_revision) = Self::init_query_inputs(window, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
