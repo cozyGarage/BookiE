@@ -64,7 +64,7 @@ tempfile.workspace = true
 [dev-dependencies]
 futures.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
-bookie-app-services = { path = "../../../crates/app-services", features = ["test-support", "isolated-test-state"] }
+bookie-app-services = { path = "../../../crates/app-services", features = ["test-support"] }
 testcontainers = { workspace = true, features = ["http_wait_plain"] }
 testcontainers-modules = { workspace = true, features = ["mongo", "mysql", "postgres", "mssql_server", "redis"] }
 mongodb = { version = "3.8", default-features = false, features = ["compat-3-0-0", "rustls-tls-aws-lc", "dns-resolver"] }
