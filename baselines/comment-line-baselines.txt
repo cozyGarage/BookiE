@@ -173,7 +173,6 @@ crates/storage/src/connections.rs 33
 crates/storage/src/connections_copy.rs 5
 crates/storage/src/query_history.rs 17
 crates/storage/src/query_history_tests.rs 2
-crates/storage/src/secrets.rs 3
 crates/storage/src/secrets_tests.rs 6
 crates/transport/src/lib.rs 8
 tests/driver-tls/src/lib.rs 10
