@@ -1302,7 +1302,9 @@ impl WriteSession {
         use bookie_core::Session as _;
         let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
         self.runtime.block_on(async {
-            let mut guard = shared.lock().await;
+            let mut guard = bookie_app_services::interactive_session::lock_session(shared, &control)
+                .await
+                .map_err(|error| error.to_string())?;
             let session = guard.as_mut().ok_or("The transaction session is closed")?;
             session
                 .query_params_controlled(sql, &[], &control)

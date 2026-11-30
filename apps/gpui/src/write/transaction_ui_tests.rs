@@ -26,6 +26,34 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
     });
 }
 
+#[test]
+fn a_cancelled_transaction_wait_does_not_dispatch_the_write() {
+    let path = orders();
+    let original = saved_customer(&path, 1);
+    let write = write_session(&path, false);
+    let shared = write.begin_transaction().expect("begin a transaction");
+    let guard = shared.clone().try_lock_owned().unwrap();
+    let token = tokio_util::sync::CancellationToken::new();
+    token.cancel();
+    let worker_write = write.clone();
+    let worker_session = shared.clone();
+    let (send, receive) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let result = worker_write.run_in_transaction(
+            &worker_session,
+            "UPDATE orders SET customer = 'unexpected' WHERE id = 1",
+            &token,
+        );
+        send.send(result.err()).unwrap();
+    });
+    let result = receive.recv_timeout(std::time::Duration::from_secs(2));
+    drop(guard);
+    worker.join().unwrap();
+    assert!(result.expect("cancellation must not wait for the lock").is_some());
+    write.rollback_transaction(&shared).expect("roll back");
+    assert_eq!(saved_customer(&path, 1), original);
+}
+
 #[gpui::test]
 fn compact_query_toolbar_keeps_transaction_controls_visible(cx: &mut TestAppContext) {
     let path = orders();
