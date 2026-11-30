@@ -1,3 +1,4 @@
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn keyring_failures_are_told_apart() {
     use oo7::dbus::{Error as DBus, ServiceError};
@@ -15,6 +16,7 @@ fn keyring_failures_are_told_apart() {
     ));
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_missing_secret_service_is_recognised_from_the_dbus_error_text() {
     assert!(names_missing_service(
@@ -24,7 +26,31 @@ fn a_missing_secret_service_is_recognised_from_the_dbus_error_text() {
     assert!(!names_missing_service("org.freedesktop.Secret.Error.IsLocked"));
 }
 
+#[cfg(not(target_os = "macos"))]
+use super::secret_service::{keyring_failure, legacy_attrs, map_err, names_missing_service, open};
 use super::*;
+
+#[test]
+fn keychain_identities_distinguish_connection_hop_revision_kind_and_profile() {
+    let connection = Uuid::new_v4();
+    let hop = Uuid::new_v4();
+    let original = attrs_for_hop(connection, hop, 1, SshHopSecretKind::Password);
+    let identity = keychain_identity(&original).unwrap();
+    for different in [
+        attrs_for_hop(Uuid::new_v4(), hop, 1, SshHopSecretKind::Password),
+        attrs_for_hop(connection, Uuid::new_v4(), 1, SshHopSecretKind::Password),
+        attrs_for_hop(connection, hop, 2, SshHopSecretKind::Password),
+        attrs_for_hop(connection, hop, 1, SshHopSecretKind::Passphrase),
+    ] {
+        assert_ne!(identity, keychain_identity(&different).unwrap());
+    }
+    let mut other_profile = original.clone();
+    other_profile.insert("xdg:schema", "other profile".into());
+    assert_ne!(identity, keychain_identity(&other_profile).unwrap());
+    assert_eq!(identity, keychain_identity(&original.clone()).unwrap());
+    other_profile.remove("xdg:schema");
+    assert!(keychain_identity(&other_profile).is_err());
+}
 
 #[test]
 fn attrs_include_schema_connection_id_and_kind() {
@@ -127,6 +153,7 @@ async fn malformed_audit_sql_hash_key_fallback_is_rejected_without_replacement()
     assert_eq!(std::fs::read(path).unwrap(), b"not-a-key");
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn map_err_keeps_the_underlying_message_for_an_unclassified_failure() {
     let oo7_err: oo7::Error = oo7::dbus::Error::Deleted.into();
@@ -166,9 +193,11 @@ fn attrs_for_includes_uuid_in_canonical_lowercase_hyphenated_form() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 #[ignore = "needs a fresh Secret Service with no default collection: dbus-run-session, then gnome-keyring-daemon --daemonize --components=secrets without --unlock"]
 async fn reading_a_missing_password_does_not_create_a_keyring() {
+    crate::use_user_state();
     let service = oo7::dbus::Service::new().await.unwrap();
     let default = || service.with_alias(oo7::dbus::Service::DEFAULT_COLLECTION);
     assert!(
@@ -185,10 +214,12 @@ async fn reading_a_missing_password_does_not_create_a_keyring() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 #[ignore = "requires a running Secret Service; scripts/test-secret-service.sh provides one"]
 async fn round_trip_via_secret_service() {
     use secrecy::ExposeSecret;
+    crate::use_user_state();
     let id = Uuid::new_v4();
     store_password(id, "test-secret", "bookie-spike").await.unwrap();
     let loaded = load_password(id).await.unwrap();
@@ -201,10 +232,12 @@ async fn round_trip_via_secret_service() {
     assert!(after.is_none());
 }
 
+#[cfg(not(target_os = "macos"))]
 #[tokio::test]
 #[ignore = "requires a running Secret Service; scripts/test-secret-service.sh provides one"]
 async fn a_credential_saved_under_the_legacy_schema_is_found_copied_forward_and_deleted_with_it() {
     use secrecy::ExposeSecret;
+    crate::use_user_state();
     let id = Uuid::new_v4();
     let current = attrs_for(id, KIND_DB_PASSWORD);
     let legacy = legacy_attrs(&current);
