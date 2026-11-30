@@ -149,7 +149,7 @@ pub enum GridMsg {
     CopyRowAsStatement(Vec<u32>, bookie_core::sql_literal::RowStatement),
     ShowRowAsJson(String),
     ExportResults(std::sync::Arc<QueryResult>),
-    ExportStreamedResults(crate::ui::export_dialog::StreamExportRequest),
+    ExportStreamedResults(bookie_results::stream_export::StreamExportRequest),
     SetCellNull {
         row_position: u32,
         col_index: usize,

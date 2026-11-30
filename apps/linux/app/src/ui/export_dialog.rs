@@ -60,7 +60,7 @@ pub(crate) struct PagedExport {
     pub(crate) retained_page: Option<StreamExportPage>,
 }
 
-pub(crate) use bookie_results::stream_export::{StreamExportPage, StreamExportRequest};
+use bookie_results::stream_export::StreamExportPage;
 
 pub(crate) struct ExportRequest {
     pub(crate) scope: ExportScope,

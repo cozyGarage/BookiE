@@ -243,7 +243,7 @@ pub enum AppMsg {
         result: std::sync::Arc<QueryResult>,
         name: String,
     },
-    ExportStreamedResults(crate::ui::export_dialog::StreamExportRequest),
+    ExportStreamedResults(bookie_results::stream_export::StreamExportRequest),
     CopyToClipboard(String),
     CopyRowAsStatement {
         tab_id: Uuid,
