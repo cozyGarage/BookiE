@@ -86,13 +86,20 @@ fn store() -> Result<SnippetStore, String> {
 }
 
 pub(crate) fn export_snippets(path: &Path) -> Result<usize, String> {
-    let store = store()?;
+    export_from(&store()?, path)
+}
+
+fn export_from(store: &SnippetStore, path: &Path) -> Result<usize, String> {
     let count = store.list().len();
     std::fs::write(path, store.export_json()).map_err(|error| error.to_string())?;
     Ok(count)
 }
 
 pub(crate) fn import_snippets(path: &Path) -> Result<usize, String> {
+    import_into(&store()?, path)
+}
+
+fn import_into(store: &SnippetStore, path: &Path) -> Result<usize, String> {
     let size = std::fs::metadata(path).map_err(|error| error.to_string())?.len();
     if size > MAX_IMPORT_BYTES as u64 {
         return Err(format!(
@@ -101,7 +108,6 @@ pub(crate) fn import_snippets(path: &Path) -> Result<usize, String> {
         ));
     }
     let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let store = store()?;
     let count = store.import_json(&text)?;
     store.flush()?;
     Ok(count)
@@ -113,22 +119,22 @@ mod tests {
 
     #[test]
     fn an_exported_snippet_file_imports_back_and_a_bad_file_changes_nothing() {
-        let snippets = store().expect("isolated snippet store");
-        let name = format!("transfer-{}", std::process::id());
+        let directory = tempfile::tempdir().expect("temp dir");
+        let snippets = SnippetStore::load_at(directory.path().join("store.json"));
+        let name = "transfer".to_string();
         assert!(snippets.save(&name, "SELECT * FROM $0;").is_ok());
         assert!(snippets.flush().is_ok());
-        let directory = tempfile::tempdir().expect("temp dir");
         let exported = directory.path().join("snippets.json");
 
-        assert!(export_snippets(&exported).expect("export") >= 1);
+        assert!(export_from(&snippets, &exported).expect("export") >= 1);
         let text = std::fs::read_to_string(&exported).expect("exported file");
         assert!(text.contains(&name), "{text}");
 
         let bad = directory.path().join("bad.json");
         std::fs::write(&bad, r#"{"version": 1, "snippets": [{"name": "", "body": "x"}]}"#).expect("write");
-        let before = store().expect("store").list();
-        assert!(import_snippets(&bad).is_err());
-        assert_eq!(store().expect("store").list(), before);
+        let before = snippets.list();
+        assert!(import_into(&snippets, &bad).is_err());
+        assert_eq!(snippets.list(), before);
 
         let editor = directory.path().join("editor.code-snippets");
         let imported = format!("{name}-editor");
@@ -137,10 +143,7 @@ mod tests {
             format!(r#"{{"{imported}": {{"body": ["SELECT 1", "FROM $0"]}}}}"#),
         )
         .expect("write");
-        assert_eq!(import_snippets(&editor), Ok(1));
-        assert_eq!(
-            store().expect("store").get(&imported).expect("imported").body,
-            "SELECT 1\nFROM $0"
-        );
+        assert_eq!(import_into(&snippets, &editor), Ok(1));
+        assert_eq!(snippets.get(&imported).expect("imported").body, "SELECT 1\nFROM $0");
     }
 }

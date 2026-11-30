@@ -360,10 +360,33 @@ impl LiveSession {
         max_rows: u64,
         cancellation: &CancellationToken,
     ) -> Result<LiveTable, QueryFailure> {
+        let epoch = self.next_epoch();
+        self.query_at_epoch(sql, params, max_rows, cancellation, epoch)
+    }
+
+    pub fn run_side_query_bound(
+        self: &Arc<Self>,
+        sql: &str,
+        params: &[bookie_core::Value],
+        max_rows: u64,
+        cancellation: &CancellationToken,
+    ) -> Result<LiveTable, String> {
+        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        self.query_at_epoch(sql, params, max_rows, cancellation, epoch)
+            .map_err(|error| error.message)
+    }
+
+    fn query_at_epoch(
+        self: &Arc<Self>,
+        sql: &str,
+        params: &[bookie_core::Value],
+        max_rows: u64,
+        cancellation: &CancellationToken,
+        epoch: Epoch,
+    ) -> Result<LiveTable, QueryFailure> {
         if max_rows == 0 || max_rows > ROW_CAP {
             return Err(format!("Row limit must be between 1 and {ROW_CAP}").into());
         }
-        let epoch = self.next_epoch();
         let started = std::time::Instant::now();
         let (result, messages) = self
             .runtime
@@ -1231,6 +1254,11 @@ impl TransactionStatementError {
     }
 }
 
+fn save_outcome_is_unknown(failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation) -> bool {
+    use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
+    matches!(failure, Failure::OperationOutcomeUnknown(_))
+}
+
 pub struct WriteSession {
     runtime: tokio::runtime::Runtime,
     sessions: ReadSessionStore,
@@ -1480,12 +1508,7 @@ impl WriteSession {
             )
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),
-                outcome_unknown: matches!(
-                    failure,
-                    bookie_app_services::driver_error_presentation::DriverFailurePresentation::OperationOutcomeUnknown(
-                        _
-                    ) | bookie_app_services::driver_error_presentation::DriverFailurePresentation::TimedOut
-                ),
+                outcome_unknown: save_outcome_is_unknown(&failure),
             })
     }
 }

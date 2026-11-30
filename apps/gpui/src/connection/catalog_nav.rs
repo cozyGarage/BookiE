@@ -143,7 +143,7 @@ impl GridView {
             return;
         }
         if result_column_index(self.source.columns(), column_index, column).is_none() {
-            self.status = format!("Could not find result column {column}");
+            self.report_failure("sort", &format!("the result has no column {column}"));
             cx.notify();
             return;
         }

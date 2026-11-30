@@ -19,7 +19,7 @@ impl GridView {
             .ok_or("Draft storage is unavailable".to_owned())
             .and_then(|drafts| drafts.remember(draft).and_then(|()| drafts.flush()));
         if let Err(error) = result {
-            self.status = format!("Could not save the query draft; keep this window open: {error}");
+            self.report_failure("save the query draft; keep this window open", &error.to_string());
             return false;
         }
         true
@@ -53,7 +53,7 @@ impl GridView {
             Ok(Some(draft)) => draft,
             Ok(None) => return false,
             Err(error) => {
-                self.status = format!("Could not reopen the query draft: {error}");
+                self.report_failure("reopen the query draft", &error.to_string());
                 return true;
             }
         };

@@ -171,7 +171,11 @@ impl GridView {
     fn grid_pager(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let count = self.dataset_count();
         let range = (!self.continuous && self.pager.pages() > 1).then(|| self.pager.range());
-        let label = page_summary(count, self.source.is_partial(), range);
+        let label = if self.synced_width < PAGER_COMPACT_WIDTH {
+            compact_page_summary(count, self.source.is_partial(), range)
+        } else {
+            page_summary(count, self.source.is_partial(), range)
+        };
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme).on_click(cx.listener(
             |this, _, _, cx| {
@@ -651,6 +655,14 @@ impl GridView {
                 )
                 .into_any_element()
         });
+        let transaction_confirm = self.transaction_confirm_overlay(theme, cx).map(|dialog| {
+            dialog
+                .focus_trap(
+                    "transaction-confirm-focus-trap",
+                    &self.surface_focus.handles[&Surface::TransactionConfirm],
+                )
+                .into_any_element()
+        });
         vec![
             full_value,
             bar,
@@ -661,6 +673,7 @@ impl GridView {
             host_key,
             close_confirm,
             cancel_process,
+            transaction_confirm,
         ]
         .into_iter()
         .flatten()
@@ -780,6 +793,16 @@ fn bar_dialog(theme: Theme, bar: Div) -> Stateful<Div> {
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(bar),
     )
+}
+
+const PAGER_COMPACT_WIDTH: f32 = 640.0;
+
+pub(crate) fn compact_page_summary(rows: u64, partial: bool, range: Option<(u64, u64)>) -> String {
+    let Some((first, last)) = range else {
+        return page_summary(rows, partial, None);
+    };
+    let bound = if partial { "≥ " } else { "" };
+    format!("{}–{} of {bound}{}", thousands(first), thousands(last), thousands(rows))
 }
 
 pub(crate) fn page_summary(rows: u64, partial: bool, range: Option<(u64, u64)>) -> String {

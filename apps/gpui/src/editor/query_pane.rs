@@ -1,6 +1,7 @@
 use bookie_gpui::keymap::Command;
 use bookie_gpui::messages::MessageKind;
 use gpui::{Context, Div, MouseDownEvent, Stateful, Window, div, prelude::*, px, rgb};
+use gpui_component::RopeExt as _;
 use gpui_component::menu::DropdownMenu as _;
 
 use crate::chrome::{SQL, TOOLBAR_HEIGHT};
@@ -341,6 +342,52 @@ impl GridView {
         )
     }
 
+    fn statement_marker_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
+        let editor = self.sql_input.read(cx);
+        let revision = self.sql_mark_revision.revision();
+        let line_height = editor.line_height().unwrap_or(px(size::EDITOR_LINE));
+        let scroll_y = editor.scroll_y_f64() as f32;
+        self.sql_mark_revision
+            .statement_ranges()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, range)| {
+                let line = editor.text().offset_to_position(range.start).line as usize;
+                let row = editor.display_map().buffer_line_to_display_row_range(line)?.start;
+                let top = line_height * row as f32 + px(scroll_y) + px(size::SQL_STATEMENT_MARKER_TOP_INSET);
+                let offset = range.start;
+                Some(
+                    div()
+                        .id(format!("run-statement-marker-{index}"))
+                        .debug_selector(move || format!("run-statement-marker-{index}"))
+                        .role(gpui::Role::Button)
+                        .aria_label(format!("Run SQL statement {}", index + 1))
+                        .tooltip(tip(format!("Run SQL statement {}", index + 1)))
+                        .absolute()
+                        .left_0()
+                        .top(top)
+                        .w(px(size::SQL_STATEMENT_MARKER_WIDTH))
+                        .h(line_height)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(size::SQL_STATEMENT_MARKER_GLYPH))
+                        .text_color(rgb(theme.muted_foreground))
+                        .cursor_pointer()
+                        .hover(move |style| style.text_color(rgb(theme.foreground)))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if this.sql_mark_revision.revision() != revision {
+                                return;
+                            }
+                            this.run_statement_at_offset(offset, window, cx);
+                            cx.notify();
+                        }))
+                        .child("▶"),
+                )
+            })
+            .collect()
+    }
+
     pub(crate) fn query_editor_pane(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> Div {
         div()
             .flex()
@@ -386,11 +433,13 @@ impl GridView {
                         div()
                             .flex_1()
                             .min_w_0()
+                            .relative()
                             .when(!self.fonts.settings.editor_family.is_empty(), |pane| {
                                 pane.font_family(self.fonts.settings.editor_family.clone())
                             })
                             .text_size(px(self.fonts.settings.editor_size))
                             .child(gpui_kit::component::input::Editor::new(&self.sql_input).h(gpui::relative(1.0)))
+                            .children(self.statement_marker_buttons(theme, cx))
                     })),
             )
     }
@@ -667,7 +716,14 @@ impl GridView {
             .p_4()
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Execution summary"))
             .children(self.live.is_none().then(|| format!("Statement: {}", SQL.join(" "))))
-            .child(format!("Rows returned: {}", thousands(run.rows)))
+            .child(if self.source.is_partial() {
+                format!(
+                    "Rows returned: at least {} (the result was capped)",
+                    thousands(run.rows)
+                )
+            } else {
+                format!("Rows returned: {}", thousands(run.rows))
+            })
             .child({
                 let line = match run.measured() {
                     Some(took) => format!("Elapsed: {took}"),

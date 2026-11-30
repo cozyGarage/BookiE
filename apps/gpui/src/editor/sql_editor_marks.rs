@@ -24,6 +24,7 @@ const CURSOR_DEBOUNCE: Duration = Duration::from_millis(16);
 pub(crate) struct SqlMarkRevision {
     value: Cell<u64>,
     edits: RefCell<Vec<(u64, Option<usize>)>>,
+    statement_ranges: RefCell<Vec<Range<usize>>>,
     #[cfg(test)]
     plan_builds: Cell<usize>,
     #[cfg(test)]
@@ -35,6 +36,14 @@ pub(crate) struct SqlMarkRevision {
 impl SqlMarkRevision {
     fn get(&self) -> u64 {
         self.value.get()
+    }
+
+    pub(crate) fn revision(&self) -> u64 {
+        self.get()
+    }
+
+    pub(crate) fn statement_ranges(&self) -> Vec<Range<usize>> {
+        self.statement_ranges.borrow().clone()
     }
 
     pub(crate) fn advance(&self) {
@@ -160,31 +169,23 @@ fn mark_key(view: &GridView, cx: &App, revision: u64) -> MarkKey {
     }
 }
 
-fn mark_ranges(snapshot: &MarkSnapshot, key: &MarkKey) -> (Option<Range<usize>>, Vec<Range<usize>>) {
-    let statement = snapshot.plan.as_ref().and_then(|plan| {
-        if key.selected.is_empty() {
-            statement_range(&snapshot.rope, plan, key.cursor)
-        } else {
-            trimmed_rope_range(&snapshot.rope, key.selected.clone())
-        }
-    });
+fn mark_ranges(snapshot: &MarkSnapshot, key: &MarkKey) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
     let ranges = snapshot
         .plan
         .as_ref()
         .map(|plan| matching_ranges(&snapshot.rope, key.cursor, &key.selected, plan))
         .unwrap_or_default();
-    (statement, ranges)
-}
-
-fn statement_range(rope: &Rope, plan: &ScriptPlan, cursor: usize) -> Option<Range<usize>> {
-    let statement = plan.statement_at(cursor)?;
-    let unterminated = plan.diagnostics().iter().any(|diagnostic| {
-        let bookie_core::sql_syntax::script::ScriptDiagnostic::Unterminated { start, .. } = diagnostic;
-        statement.range.contains(start)
-    });
-    (!unterminated)
-        .then(|| trimmed_rope_range(rope, statement.range.clone()))
-        .flatten()
+    let statements = snapshot
+        .plan
+        .as_ref()
+        .map(|plan| {
+            plan.statements()
+                .iter()
+                .filter_map(|statement| trimmed_rope_range(&snapshot.rope, statement.range.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    (statements, ranges)
 }
 
 fn trimmed_rope_range(rope: &Rope, range: Range<usize>) -> Option<Range<usize>> {
@@ -268,6 +269,7 @@ fn observe_marks(view: &GridView, cx: &mut Context<GridView>, state: MarkState) 
 }
 
 fn clear_decorations(state: &MarkState, cx: &mut Context<GridView>) {
+    state.revision.statement_ranges.borrow_mut().clear();
     if !state.decorations_cleared.replace(true) {
         state.gutter.set(Vec::new(), cx);
         state.ranges.set(Vec::new(), cx);
@@ -277,6 +279,7 @@ fn clear_decorations(state: &MarkState, cx: &mut Context<GridView>) {
 
 fn invalidate_marks(state: &MarkState, key: MarkKey, cx: &mut Context<GridView>) {
     state.snapshot.borrow_mut().take();
+    state.revision.statement_ranges.borrow_mut().clear();
     *state.last_applied.borrow_mut() = Some(key);
     clear_decorations(state, cx);
 }
@@ -346,7 +349,7 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
         }
         let built = build_marks(&mut cx, baseline.take(), key.clone(), incremental_start, rope).await;
 
-        let Some((snapshot, (statement, matches))) = built else {
+        let Some((snapshot, (statements, matches))) = built else {
             state.pending.set(false);
             return;
         };
@@ -361,9 +364,10 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             *state.snapshot.borrow_mut() = Some(snapshot);
             *state.last_applied.borrow_mut() = Some(key);
             state.decorations_cleared.set(false);
+            *state.revision.statement_ranges.borrow_mut() = statements.clone();
             state
                 .gutter
-                .set(statement.map(GutterDecoration::new).into_iter().collect(), cx);
+                .set(statements.into_iter().map(GutterDecoration::new).collect(), cx);
             state
                 .ranges
                 .set(matches.into_iter().map(RangeDecoration::new).collect(), cx);
@@ -399,7 +403,7 @@ async fn build_marks(
     target: MarkKey,
     incremental_start: Option<usize>,
     rope: Option<Rope>,
-) -> Option<(MarkSnapshot, (Option<Range<usize>>, Vec<Range<usize>>))> {
+) -> Option<(MarkSnapshot, (Vec<Range<usize>>, Vec<Range<usize>>))> {
     cx.background_executor()
         .spawn(async move {
             let snapshot = if rope.is_none() {
@@ -540,6 +544,30 @@ mod tests {
         assert!(!snapshot.matches(&key(5, 8, "postgres")));
         assert!(!snapshot.matches(&key(4, 8, "mysql")));
         assert!(!snapshot.matches(&key(4, 9, "postgres")));
+    }
+
+    #[test]
+    fn statement_markers_cover_each_non_blank_statement_and_ignore_blank_segments() {
+        let sql = "-- heading\nSELECT 1;\n\nSELECT 'two; still one';\nSELECT 3";
+        let rope = Rope::from(sql);
+        let plan = ScriptPlan::build_incremental(
+            sql,
+            SqlGrammar::PostgreSql,
+            LexicalSettings::default_for(SqlGrammar::PostgreSql),
+        );
+        let snapshot = MarkSnapshot {
+            revision: 1,
+            length: rope.len(),
+            driver: "postgres".into(),
+            rope,
+            plan: Some(plan),
+        };
+        let (markers, _) = mark_ranges(&snapshot, &key(1, sql.len(), "postgres"));
+
+        assert_eq!(markers.len(), 3);
+        assert_eq!(&sql[markers[0].clone()], "SELECT 1");
+        assert_eq!(&sql[markers[1].clone()], "SELECT 'two; still one'");
+        assert_eq!(&sql[markers[2].clone()], "SELECT 3");
     }
 
     #[test]
