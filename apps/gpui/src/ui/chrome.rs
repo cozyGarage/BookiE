@@ -1098,7 +1098,8 @@ impl GridView {
                     .text_color(rgb(theme.border)),
             )
             .child(
-            div().size_full().flex().items_start().justify_center().overflow_y_scrollbar().id("home-page-scroll").child(
+            div().size_full().relative().vertical_scrollbar(&self.home_focus.scroll).child(
+            div().id("home-page-scroll").size_full().overflow_y_scroll().track_scroll(&self.home_focus.scroll).flex().items_start().justify_center().child(
             div()
                 .relative()
                 .flex_none()
@@ -1120,7 +1121,7 @@ impl GridView {
                 .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
                     "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
                 )),
-        ))
+        )))
     }
 }
 

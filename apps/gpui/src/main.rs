@@ -188,6 +188,7 @@ struct GridView {
     live: Option<std::sync::Arc<bookie_gpui::live::LiveSession>>,
     schema_context: Option<String>,
     connections: Vec<bookie_app_services::read_session::ConnectionSummary>,
+    home_focus: ui::home_page::HomeFocusState,
     keymap: Keymap,
     keymap_ignored: Vec<String>,
     editor_hint: String,
@@ -652,11 +653,7 @@ impl GridView {
             fk_peek: None,
             fk_peek_work: Ticket::new(),
             connection_info: None,
-            closed_drafts: if cfg!(test) {
-                Some(bookie_app_services::closed_drafts::ClosedDraftStore::memory())
-            } else {
-                bookie_app_services::closed_drafts::ClosedDraftStore::open()
-            },
+            closed_drafts: Self::open_closed_drafts(),
             last_edit: None,
             table_sizes: Default::default(),
             row_inspector: Default::default(),
@@ -683,6 +680,7 @@ impl GridView {
             viewport_rows: 10,
             dark_mode: Theme::current(cx).dark,
             connections: Vec::new(),
+            home_focus: Default::default(),
             check_histories: Vec::new(),
             loads: Ticket::new(),
             tool_jobs: Ticket::new(),
@@ -699,6 +697,14 @@ impl GridView {
             GridView::load_sql_snippets(cx);
         }
         view
+    }
+
+    fn open_closed_drafts() -> Option<bookie_app_services::closed_drafts::ClosedDraftStore> {
+        if cfg!(test) {
+            Some(bookie_app_services::closed_drafts::ClosedDraftStore::memory())
+        } else {
+            bookie_app_services::closed_drafts::ClosedDraftStore::open()
+        }
     }
 
     fn install_prompts(cx: &mut Context<Self>) -> (approval_ui::ApprovalUi, host_key_ui::HostKeyUi) {

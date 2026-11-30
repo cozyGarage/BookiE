@@ -2819,3 +2819,47 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
         "last connection is reachable"
     );
 }
+
+#[gpui::test]
+fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(500.0)));
+    cx.update(|window, _| window.activate_window());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = (0..40)
+            .map(|index| bookie_app_services::read_session::ConnectionSummary {
+                id: uuid::Uuid::from_u128(index + 1),
+                name: format!("Connection {index}"),
+                driver_id: "postgres".into(),
+                read_only: false,
+                environment: bookie_core::Environment::Local,
+                color: None,
+            })
+            .collect();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let mut reached = false;
+    for _ in 0..160 {
+        cx.update(|window, cx| window.focus_next(cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        reached = cx.update(|window, _| {
+            window
+                .try_find_by_label("Connection 39 · postgres")
+                .is_some_and(|item| item.focused() == Some(true))
+        });
+        if reached {
+            break;
+        }
+    }
+    assert!(reached, "the last saved connection can be focused with Tab");
+    let row = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    assert!(
+        row.origin.y >= gpui::px(0.0) && row.origin.y + row.size.height < gpui::px(500.0),
+        "the focused connection is visible: {row:?}"
+    );
+}

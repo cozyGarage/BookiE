@@ -676,6 +676,9 @@ impl Render for GridView {
         self.ensure_row_inspector(cx);
         self.sync_surface_focus(window, cx);
         self.sync_render_state(window, cx);
+        if self.tabs.current() == &Tab::Home {
+            self.sync_home_focus(window, cx);
+        }
         if std::mem::take(&mut self.connection_form.focus_on_open) {
             let name = gpui::Focusable::focus_handle(self.connection_form.name.read(cx), cx);
             window.focus(&name, cx);
