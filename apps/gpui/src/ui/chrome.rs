@@ -941,6 +941,23 @@ impl GridView {
                 });
             },
         );
+        let labels_read = cx.entity();
+        let labels_write = cx.entity();
+        let fk_labels = gpui_kit::component::setting::SettingField::switch(
+            move |cx| labels_read.read(cx).fonts.settings.foreign_key_labels,
+            move |on, cx| {
+                labels_write.update(cx, |this, cx| {
+                    this.edit_fonts(|fonts| fonts.foreign_key_labels = on, cx);
+                    this.start_fk_labels(cx);
+                    if !on {
+                        this.table.update(cx, |table, cx| {
+                            table.delegate_mut().fk_labels = Default::default();
+                            table.refresh(cx);
+                        });
+                    }
+                });
+            },
+        );
         let chosen = if self.fonts.settings.theme.is_empty() {
             if Theme::current(cx).dark {
                 crate::picker::BUILT_IN_DARK
@@ -971,6 +988,8 @@ impl GridView {
                             .description(format!("Current: {chosen}")),
                     )
                     .item(gpui_kit::component::setting::SettingItem::new("Dark theme", dark_mode))
+                    .item(gpui_kit::component::setting::SettingItem::new("Show foreign-key labels", fk_labels)
+                        .description("Show a referenced name beside supported foreign-key values"))
                     .item(
                         gpui_kit::component::setting::SettingItem::new(
                             "Alert when a write needs approval",

@@ -760,6 +760,25 @@ fn placeholder_indices_continue_across_rules() {
 }
 
 #[test]
+fn placeholder_offset_continues_across_disjunction_groups() {
+    let cols = vec![col("tenant_id", "integer"), col("id", "integer")];
+    let set = FilterSet {
+        combinator: Combinator::And,
+        rules: vec![
+            rule("tenant_id", FilterOp::Eq, Some(FilterValue::Single("3".into()))),
+            rule("id", FilterOp::Eq, Some(FilterValue::Single("9".into()))),
+        ],
+        extra_sql: None,
+    };
+    let (sql, params) = build_filter_where_with_offset("postgres", &cols, &set, 2)
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(sql, "(\"tenant_id\" = $3 AND \"id\" = $4)");
+    assert_eq!(params, [Value::Int(3), Value::Int(9)]);
+}
+
+#[test]
 fn filter_set_serde_round_trips() {
     let original = FilterSet {
         combinator: Combinator::Or,

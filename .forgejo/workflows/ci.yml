@@ -173,8 +173,8 @@ jobs:
       - name: GPUI model and simulated interaction tests
         run: |
           cd src
-          workspace_root="$(cd apps/gpui && pwd -P)"
-          test -r "$workspace_root/tests/fixtures/orders.sqlite"
+          workspace_root="$(pwd -P)"
+          test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"
           mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" \
@@ -184,7 +184,7 @@ jobs:
         if: failure()
         run: |
           mkdir -p src/target/quality/gpui-layers
-          cp -- src/apps/gpui/target/nextest/ci/junit.xml src/target/quality/gpui-layers/ || true
+          cp -- "${CARGO_TARGET_DIR}/nextest/ci/junit.xml" src/target/quality/gpui-layers/ || true
       - name: Retain GPUI test report
         if: failure()
         uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5
@@ -335,7 +335,7 @@ jobs:
         run: |
           exec 9>>/target/.bookie-build-cache.lock
           flock --exclusive 9
-          cd src && cargo clippy --workspace --all-targets -- -D warnings
+          cd src && cargo clippy --workspace --exclude bookie-gpui --all-targets -- -D warnings
       - name: Clean builder scratch
         if: always()
         run: |

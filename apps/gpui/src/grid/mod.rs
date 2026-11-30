@@ -9,6 +9,7 @@ pub(crate) mod copy_selection;
 pub(crate) mod copy_tests;
 pub(crate) mod detail_panel;
 pub(crate) mod edit_history;
+pub(crate) mod fk_labels;
 pub(crate) mod fk_nav_ui;
 pub(crate) mod fk_peek_ui;
 pub(crate) mod grid_edit;

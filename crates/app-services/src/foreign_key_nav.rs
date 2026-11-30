@@ -59,6 +59,9 @@ fn reference_target(
     own_schema: Option<&str>,
     row: &[(String, Value)],
 ) -> Result<ReferencedRowTarget, String> {
+    if foreign_key.columns.is_empty() || foreign_key.columns.len() != foreign_key.ref_columns.len() {
+        return Err(crate::tr!("The foreign key metadata is incomplete"));
+    }
     let mut rules = Vec::new();
     for (local, referenced) in foreign_key.columns.iter().zip(&foreign_key.ref_columns) {
         let value = row
@@ -103,6 +106,9 @@ pub fn referencing_targets(
 }
 
 fn referencing_target(key: &InboundForeignKeyInfo, row: &[(String, Value)]) -> Result<ReferencedRowTarget, String> {
+    if key.source_columns.is_empty() || key.source_columns.len() != key.target_columns.len() {
+        return Err(crate::tr!("The foreign key metadata is incomplete"));
+    }
     let mut rules = Vec::new();
     for (source_col, target_col) in key.source_columns.iter().zip(&key.target_columns) {
         let value = row

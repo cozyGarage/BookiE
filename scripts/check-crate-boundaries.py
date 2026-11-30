@@ -18,6 +18,7 @@ import tomllib
 from pathlib import Path
 
 APP = "bookie-app"
+GPUI_APP = "bookie-gpui"
 GUI = {
     "gtk4", "gtk4-sys", "gdk4", "gdk4-sys", "gdk-pixbuf", "gio", "gio-sys", "glib", "glib-sys",
     "pango", "cairo-rs", "libadwaita", "libadwaita-sys", "sourceview5", "relm4", "relm4-macros",
@@ -28,6 +29,7 @@ DRIVERS = {
     for engine in ("cassandra", "clickhouse", "duckdb", "mongodb", "mssql", "mysql", "oracle", "postgres", "redis", "sqlite")
 }
 TEST_CRATES = {"bookie-data-integrity-tests", "bookie-driver-tls-tests", "bookie-release-tests"}
+GPUI_ALLOWED = {"bookie-core", "bookie-results", "bookie-app-services", "bookie-driver-registry"}
 ALLOWED = {
     "bookie-core": set(),
     "bookie-ssh": set(),
@@ -51,6 +53,7 @@ ALLOWED = {
     },
     "bookie-audit": {"bookie-app-services"},
     "bookie-driver-registry": {"bookie-core", *DRIVERS},
+    GPUI_APP: set(GPUI_ALLOWED),
     **{driver: {"bookie-core"} for driver in DRIVERS},
 }
 
@@ -73,8 +76,8 @@ def check(metadata):
         direct = [dep for dep in node["deps"] if names[dep["pkg"]] in workspace]
         for dep in direct:
             target = names[dep["pkg"]]
-            if target == APP:
-                problems.append(f"{name} depends on {APP}; nothing may depend on the application")
+            if target in {APP, GPUI_APP} and name not in {APP, GPUI_APP}:
+                problems.append(f"{name} depends on {target}; nothing may depend on the application")
             elif kinds(dep) & {None, "build"} and name in ALLOWED and target not in ALLOWED[name]:
                 problems.append(f"{name} may not depend on {target}")
         if name != APP:
@@ -86,31 +89,17 @@ def check(metadata):
     return problems
 
 
-EXPERIMENT_ALLOWED = {"bookie-core", "bookie-results", "bookie-app-services", "bookie-driver-registry"}
-
-
-def experiment_problems(experiments, gpui_app=None):
+def experiment_problems(experiments):
     problems = []
-    manifests = sorted(Path(experiments).glob("*/Cargo.toml"))
-    if gpui_app:
-        manifests.append(Path(gpui_app) / "Cargo.toml")
-    for manifest in manifests:
+    for manifest in sorted(Path(experiments).glob("*/Cargo.toml")):
         data = tomllib.loads(manifest.read_text())
         for section in (data, *data.get("target", {}).values()):
             for table in ("dependencies", "dev-dependencies", "build-dependencies"):
                 for name, spec in section.get(table, {}).items():
                     package = spec.get("package", name) if isinstance(spec, dict) else name
-                    if package.startswith("bookie-") and package not in EXPERIMENT_ALLOWED:
-                        problems.append(f"{manifest.parent.name} may not depend on {package} (ADR 0041)")
+                    if package.startswith("bookie-") and package not in GPUI_ALLOWED:
+                        problems.append(f"{manifest.parent.name} may not depend on {package} (ADR 0061)")
     return problems
-
-
-def gpui_lock_problems(lockfile):
-    packages = {package["name"] for package in tomllib.loads(lockfile.read_text())["package"]}
-    return [
-        f"GPUI lockfile includes GTK-owned package {package}"
-        for package in sorted(packages & (GUI | GTK_GETTEXT))
-    ]
 
 
 def unlisted_in_preflight(metadata, preflight):
@@ -118,7 +107,7 @@ def unlisted_in_preflight(metadata, preflight):
     workspace = {names[member] for member in metadata["workspace_members"]}
     block = re.search(r"CRATES=\((.*?)\)", preflight, re.S)
     listed = set(block.group(1).split()) if block else set()
-    exempt = {APP, "bookie-driver-duckdb"}
+    exempt = {APP, GPUI_APP, "bookie-driver-duckdb"}
     return [
         f"{name} is missing from CRATES in scripts/preflight.sh" for name in sorted(workspace - listed - exempt)
     ]
@@ -147,12 +136,10 @@ def main():
     preflight = (Path(__file__).resolve().parent / "preflight.sh").read_text()
     root = Path(__file__).resolve().parents[1]
     experiments = root / "experiments"
-    gpui_app = root / "apps" / "gpui"
     problems = (
         check(metadata)
         + unlisted_in_preflight(metadata, preflight)
-        + experiment_problems(experiments, gpui_app)
-        + gpui_lock_problems(gpui_app / "Cargo.lock")
+        + experiment_problems(experiments)
     )
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)

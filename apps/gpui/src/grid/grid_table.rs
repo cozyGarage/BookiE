@@ -159,6 +159,7 @@ impl RowMap {
 
 #[derive(Default)]
 pub struct GridDelegate {
+    pub(crate) fk_labels: crate::grid::fk_labels::ForeignKeyLabels,
     owner: Option<WeakEntity<GridView>>,
     sortable: bool,
     sort: Option<bookie_app_services::read_session::TableSort>,
@@ -351,6 +352,12 @@ impl TableDelegate for GridDelegate {
     }
     fn visible_rows_changed(&mut self, visible: Range<usize>, window: &mut Window, cx: &mut Context<TableState<Self>>) {
         self.visible_rows = visible.clone();
+        if let Some(owner) = self.owner.clone() {
+            let indices: Vec<_> = visible.clone().filter_map(|row| self.map.source_row(row)).collect();
+            window.on_next_frame(move |_, cx| {
+                let _ = owner.update(cx, |view, cx| view.start_fk_labels_for(indices, cx));
+            });
+        }
         let Some(source) = &self.source else { return };
         if self.map.compare.is_some() || self.content_widths.len() != self.columns.len() {
             return;
@@ -546,6 +553,28 @@ impl TableDelegate for GridDelegate {
             }
             _ => {
                 let (text, right) = self.label_of(row_ix, source_col);
+                let fk_label = self.map.source_row(row_ix).and_then(|index| {
+                    let source = self.source.as_ref()?;
+                    if self.fk_labels.is_empty() || !self.fk_labels.matches_source(source) || self.map.compare.is_some()
+                    {
+                        return None;
+                    }
+                    let value = self
+                        .edits
+                        .get(&(index, source_col))
+                        .cloned()
+                        .or_else(|| source.row_ref(index).and_then(|row| row.get(source_col)).cloned())
+                        .or_else(|| source.row(index).get(source_col).cloned())?;
+                    self.fk_labels
+                        .get(index, source_col, &value, |key_column| {
+                            self.edits
+                                .get(&(index, key_column))
+                                .cloned()
+                                .or_else(|| source.row_ref(index).and_then(|row| row.get(key_column)).cloned())
+                                .or_else(|| source.row(index).get(key_column).cloned())
+                        })
+                        .map(str::to_owned)
+                });
                 let link = self.cell_style.0.get(source_col).copied().unwrap_or(false);
                 let wrap = self.cell_style.1;
                 let checked = self
@@ -580,7 +609,8 @@ impl TableDelegate for GridDelegate {
                                 cell.text_color(gpui::rgb(crate::surfaces::link_colour(Theme::current(cx))))
                             })
                             .when(right, |cell| cell.text_right())
-                            .child(text),
+                            .child(text)
+                            .when_some(fk_label, |cell, label| cell.child(format!("  {label}"))),
                     )
             }
         }
@@ -588,6 +618,12 @@ impl TableDelegate for GridDelegate {
 }
 
 impl GridDelegate {
+    fn sync_fk_label_source(&mut self, source: &Source) {
+        if !self.fk_labels.matches_source(source) {
+            self.fk_labels = crate::grid::fk_labels::ForeignKeyLabels::for_source(source.clone());
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn synced_source(&self) -> Option<&Source> {
         self.source.as_ref()
@@ -1094,6 +1130,7 @@ impl GridView {
             }
             let delegate = table.delegate_mut();
             delegate.cached = None;
+            delegate.sync_fk_label_source(&self.source);
             if let Some(scope) = &width_scope {
                 for (name, width) in saved_widths {
                     remember_width_scope(&mut delegate.manual_widths, scope.clone(), name, width);
@@ -1420,7 +1457,10 @@ fn measure_visible_columns(
     (columns, selected): (&[(String, f32)], Range<usize>),
     kinds: &[(String, bool)],
     edits: &Edits,
-    MeasureSample { rows: sample, max_cells }: MeasureSample,
+    MeasureSample {
+        rows: sample,
+        max_cells,
+    }: MeasureSample,
     mut measure: impl FnMut(&str) -> f32,
 ) -> Vec<f32> {
     let Some(columns) = columns.get(selected.clone()) else {

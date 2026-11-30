@@ -16,6 +16,7 @@ pub mod filter;
 pub mod import;
 mod join_skeleton;
 mod messagepack;
+pub mod mongo_shell;
 mod numeric_input;
 mod operation;
 mod pagination;
