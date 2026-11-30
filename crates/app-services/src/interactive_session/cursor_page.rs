@@ -186,6 +186,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cancelling_a_waiting_query_does_not_dispatch_or_wait_for_the_lock() {
+        let shared = Arc::new(tokio::sync::Mutex::new(None));
+        let guard = shared.lock().await;
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let token = tokio_util::sync::CancellationToken::new();
+        let control = OperationControl::new(token.clone(), None);
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let waiting = tokio::spawn(async move {
+            let _ = started.send(());
+            target.query_with_audit("SELECT 1", &[], &control).await
+        });
+        ready.await.unwrap();
+        token.cancel();
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), waiting)
+            .await
+            .expect("cancellation must not wait for the session lock")
+            .unwrap();
+        assert!(matches!(outcome.result, Err(DriverError::Cancelled)));
+        assert!(outcome.audit_receipts.is_empty());
+        drop(guard);
+    }
+
+    #[tokio::test]
     async fn spooled_cursor_closes_and_rolls_back_the_snapshot() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let target = StatementTarget::Session {
