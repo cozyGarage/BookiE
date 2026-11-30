@@ -1301,7 +1301,7 @@ fn main() {
                     let view = cx.new(|cx| match live.clone() {
                         Some(table) => {
                             let mut view = GridView::with_source(table.clone(), started, window, cx);
-                            view.attach_live(table);
+                            view.attach_live_and_start_fk_labels(table, cx);
                             view
                         }
                         None if synthetic => GridView::new(total, started, window, cx),

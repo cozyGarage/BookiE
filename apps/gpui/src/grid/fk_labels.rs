@@ -155,6 +155,9 @@ pub(crate) fn load_labels(
         let Some(source_columns) = source_column_indices(source.columns(), &fk.columns) else {
             continue;
         };
+        let Some(label_cell) = source_columns.last().copied() else {
+            continue;
+        };
         let target = bookie_core::TableInfo {
             schema: fk.ref_schema.clone().or_else(|| table.schema.clone()),
             name: fk.ref_table.clone(),
@@ -193,7 +196,7 @@ pub(crate) fn load_labels(
             };
             for (index, key) in batch {
                 if let Some((_, label)) = matches.iter().find(|(matched, _)| matched == key) {
-                    labels.insert(*index, source_columns[0], &source_columns, key, label.clone());
+                    labels.insert(*index, label_cell, &source_columns, key, label.clone());
                 }
             }
         }
@@ -272,13 +275,7 @@ impl GridView {
         {
             return;
         }
-        if self
-            .fk_label_requests
-            .request
-            .as_ref()
-            .is_some_and(|(source, previous)| {
-                std::sync::Arc::ptr_eq(source, &self.source) && indices.iter().all(|index| previous.contains(index))
-            })
+        if self.fk_label_requests.covers(&self.source, &indices)
             && self.fonts.settings.foreign_key_labels
             && !self.grid_is_query
         {
@@ -296,6 +293,7 @@ impl GridView {
         let cancel = self.fk_label_work.cancel.clone();
         let table = self.catalog.grid_table.clone();
         let source = self.source.clone();
+        let requested_indices = indices.clone();
         cx.spawn(async move |this, cx| {
             let query_session = session.clone();
             let query_table = table.clone();
@@ -316,7 +314,8 @@ impl GridView {
                 }
                 if let Ok(labels) = result {
                     if labels.incomplete {
-                        this.fk_label_requests.request = None;
+                        this.fk_label_requests
+                            .record_incomplete(source.clone(), requested_indices.clone());
                     }
                     this.table.update(cx, |table, cx| {
                         let delegate = table.delegate_mut();
@@ -343,6 +342,18 @@ impl GridView {
 pub(crate) struct LabelRequests {
     pub(crate) request: Option<(bookie_gpui::source::Source, Vec<u64>)>,
     pub(crate) failed: Option<bookie_gpui::source::Source>,
+}
+
+impl LabelRequests {
+    fn covers(&self, source: &bookie_gpui::source::Source, indices: &[u64]) -> bool {
+        self.request.as_ref().is_some_and(|(requested_source, previous)| {
+            std::sync::Arc::ptr_eq(requested_source, source) && indices.iter().all(|index| previous.contains(index))
+        })
+    }
+
+    fn record_incomplete(&mut self, source: bookie_gpui::source::Source, indices: Vec<u64>) {
+        self.request = Some((source, indices));
+    }
 }
 
 #[derive(Clone, Default)]
@@ -424,6 +435,48 @@ impl ForeignKeyLabels {
 mod tests {
     use super::*;
 
+    fn composite_foreign_key_fixture() -> tempfile::NamedTempFile {
+        let target = std::env::var_os("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        std::fs::create_dir_all(&target).expect("create target directory for SQLite fixture");
+        let fixture = tempfile::Builder::new()
+            .suffix(".sqlite")
+            .tempfile_in(target)
+            .expect("create SQLite fixture");
+        bookie_app_services::service_runtime::block_on(async {
+            let registry = drivers_registry::default_registry();
+            let driver = registry.get("sqlite").expect("SQLite driver");
+            let connection = driver
+                .connect(bookie_core::ConnectOptions {
+                    database: fixture.path().to_string_lossy().into_owned(),
+                    ..Default::default()
+                })
+                .await
+                .expect("open SQLite fixture");
+            for statement in [
+                "PRAGMA foreign_keys = ON",
+                "CREATE TABLE parent (tenant_id INTEGER NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tenant_id, id))",
+                "CREATE TABLE child (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, parent_id INTEGER NOT NULL, FOREIGN KEY (tenant_id, parent_id) REFERENCES parent (tenant_id, id))",
+                "INSERT INTO parent VALUES (3, 12, 'Ada')",
+                "INSERT INTO parent VALUES (4, 12, 'Grace')",
+                "INSERT INTO child VALUES (1, 3, 12)",
+                "INSERT INTO child VALUES (2, 4, 12)",
+            ] {
+                connection
+                    .execute_controlled(
+                        statement,
+                        &bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+                    )
+                    .await
+                    .expect("prepare SQLite fixture");
+            }
+            connection.close().await.map_err(|error| error.to_string())
+        })
+        .expect("initialize SQLite fixture");
+        fixture
+    }
+
     #[test]
     fn an_edit_cannot_display_the_previous_values_label() {
         let mut labels = ForeignKeyLabels::default();
@@ -474,6 +527,23 @@ mod tests {
         assert_eq!(requested_indices(vec![380, 900], 1_000), [380, 900]);
         assert_eq!(requested_indices(vec![130, 131], 200), (128..200).collect::<Vec<_>>());
         assert!(requested_indices(vec![500], 1_000).len() <= MAX_LABEL_ROWS);
+    }
+
+    #[test]
+    fn an_incomplete_label_lookup_does_not_retry_the_same_window() {
+        let source: bookie_gpui::source::Source = std::sync::Arc::new(bookie_gpui::source::Synthetic::new(3));
+        let indices = vec![0, 1, 2];
+        let mut requests = LabelRequests {
+            request: Some((source.clone(), indices.clone())),
+            failed: None,
+        };
+
+        requests.record_incomplete(source.clone(), indices.clone());
+
+        assert!(
+            requests.covers(&source, &indices),
+            "the same rows are not scheduled again after an incomplete lookup"
+        );
     }
 
     #[test]
@@ -589,5 +659,223 @@ mod tests {
                 "Grace".into(),
             )]
         );
+    }
+
+    #[test]
+    fn a_composite_foreign_key_fetches_a_label_without_replacing_the_raw_id() {
+        let fixture = composite_foreign_key_fixture();
+        let session =
+            bookie_gpui::live::LiveSession::open(&bookie_gpui::live::Origin::File(fixture.path().to_path_buf()))
+                .expect("open live SQLite session");
+        let table = bookie_core::TableInfo {
+            schema: None,
+            name: "child".into(),
+        };
+        let source: bookie_gpui::source::Source = std::sync::Arc::new(
+            session
+                .load_table_controlled(&table, 100, &tokio_util::sync::CancellationToken::new())
+                .expect("load child table"),
+        );
+        let parent_id = source
+            .columns()
+            .iter()
+            .position(|column| column.name == "parent_id")
+            .expect("parent_id column");
+        let row = source.row(0);
+        let structure = session.table_structure(&table).expect("load child structure");
+        assert_eq!(structure.foreign_keys.len(), 1, "{structure:?}");
+        let foreign_key = &structure.foreign_keys[0];
+        let target = bookie_core::TableInfo {
+            schema: foreign_key.ref_schema.clone().or_else(|| table.schema.clone()),
+            name: foreign_key.ref_table.clone(),
+        };
+        let columns = session.table_columns(&target).expect("load parent columns");
+        let label_column = display_column(&columns, &foreign_key.ref_columns).expect("display column");
+        let source_keys = source_column_indices(source.columns(), &foreign_key.columns).expect("source key columns");
+        let label_cell = *source_keys.last().expect("composite FK display cell");
+        let key_values = source_key_values(&source, 0, &source_keys).expect("source key values");
+        assert_eq!(
+            load_batch(
+                &session,
+                &target,
+                &columns,
+                &foreign_key.ref_columns,
+                &label_column.name,
+                std::slice::from_ref(&key_values),
+                &tokio_util::sync::CancellationToken::new(),
+            )
+            .expect("run label query"),
+            [(key_values, "Ada".into())]
+        );
+        let labels = load_labels(
+            &session,
+            &table,
+            source,
+            vec![0],
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .expect("load FK labels");
+
+        assert_eq!(row.get(parent_id), Some(&Value::Int(12)));
+        assert_eq!(
+            labels.get(0, label_cell, &row[label_cell], |key_column| row
+                .get(key_column)
+                .cloned()),
+            Some("Ada")
+        );
+        assert_eq!(row.get(parent_id), Some(&Value::Int(12)));
+    }
+
+    #[gpui::test]
+    fn composite_foreign_key_labels_load_into_the_visible_grid(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+
+        let fixture = composite_foreign_key_fixture();
+        let origin = bookie_gpui::live::Origin::File(fixture.path().to_path_buf());
+        let session = std::sync::Arc::new(bookie_gpui::live::LiveSession::open(&origin).expect("open fixture"));
+        let table = session
+            .tables
+            .iter()
+            .find(|table| table.name == "child")
+            .cloned()
+            .expect("child table");
+        let live = std::sync::Arc::new(session.load_table(&table, 100).expect("load child table"));
+        let (view, cx) = crate::ui_tests::test_kit::add_rooted_grid(cx, move |window, cx| {
+            let mut view = GridView::with_source(live.clone(), std::time::Instant::now(), window, cx);
+            view.fonts.settings.foreign_key_labels = true;
+            view.attach_live_and_start_fk_labels(live, cx);
+            view
+        });
+        view.update(cx, |view, cx| view.request_connection_info(cx));
+
+        crate::ui_tests::test_kit::until_with_context(&view, cx, "composite foreign-key labels", |view, app| {
+            let row = view.source.row(0);
+            view.table
+                .read(app)
+                .delegate()
+                .fk_labels
+                .get(0, 2, &row[2], |column| row.get(column).cloned())
+                .is_some()
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        let cell = cx
+            .debug_bounds("fk-display-cell-0-2")
+            .expect("the foreign-key cell is rendered");
+        let value = cx
+            .debug_bounds("fk-display-value-0-2")
+            .expect("the raw key is rendered");
+        let label = cx
+            .debug_bounds("fk-display-label-0")
+            .expect("the composite label is rendered");
+        assert!(
+            label.size.width > gpui::px(0.0),
+            "the label has visible width: {label:?}"
+        );
+        assert!(
+            label.left() >= cell.left() && label.right() <= cell.right(),
+            "the label remains inside its value cell: label={label:?}, cell={cell:?}"
+        );
+        assert!(
+            label.top() >= cell.top() && label.bottom() <= cell.bottom(),
+            "the label remains inside its value cell vertically: label={label:?}, cell={cell:?}"
+        );
+        assert_eq!(
+            label.top(),
+            value.top(),
+            "the label must share the raw key's row instead of increasing cell height: label={label:?}, value={value:?}"
+        );
+        assert!(
+            value.right() <= label.left(),
+            "the display label follows the raw key without overlap: value={value:?}, label={label:?}"
+        );
+        assert_eq!(
+            view.read_with(cx, |view, app| {
+                let row = view.source.row(0);
+                view.table
+                    .read(app)
+                    .delegate()
+                    .fk_labels
+                    .get(0, 2, &row[2], |column| row.get(column).cloned())
+                    .map(str::to_owned)
+            })
+            .as_deref(),
+            Some("Ada")
+        );
+        assert_eq!(
+            view.read_with(cx, |view, app| {
+                let row = view.source.row(1);
+                view.table
+                    .read(app)
+                    .delegate()
+                    .fk_labels
+                    .get(1, 2, &row[2], |column| row.get(column).cloned())
+                    .map(str::to_owned)
+            })
+            .as_deref(),
+            Some("Grace")
+        );
+    }
+
+    #[gpui::test]
+    fn the_display_label_is_visual_only_for_edit_copy_and_export(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+
+        let path = crate::ui_tests::test_kit::orders();
+        let (view, cx) = crate::write::save_ui_tests::saving_view(cx, &path);
+        let (source, column, raw_text) = view.read_with(cx, |view, _| {
+            let column = view
+                .source
+                .columns()
+                .iter()
+                .position(|column| column.name == "customer")
+                .expect("customer column");
+            let row = view.source.row(0);
+            (
+                view.source.clone(),
+                column,
+                bookie_gpui::preview::cell_preview(&row[column]),
+            )
+        });
+        view.update(cx, |view, cx| {
+            view.fonts.settings.foreign_key_labels = true;
+            view.table.update(cx, |table, _| {
+                let labels = &mut table.delegate_mut().fk_labels;
+                *labels = ForeignKeyLabels::for_source(source.clone());
+                labels.insert(
+                    0,
+                    column,
+                    &[column],
+                    &[view.source.row(0)[column].clone()],
+                    "DISPLAY ONLY".into(),
+                );
+            });
+            view.click_row(0, false);
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        assert!(cx.debug_bounds("fk-display-label-0").is_some());
+
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.start_edit_mode(0, column, crate::grid_edit::EditMode::Full, window, cx);
+                assert_eq!(
+                    view.cell_edit.active.as_ref().map(|editing| editing.original.as_str()),
+                    Some(raw_text.as_str()),
+                    "the editor starts from the typed source value, not its display label; status: {}",
+                    view.status
+                );
+            })
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        view.update(cx, |view, cx| view.copy_selection(false, cx));
+        let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert!(copied.as_deref().is_some_and(|text| text.contains(&raw_text)));
+        assert!(copied.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));
+
+        view.update(cx, |view, cx| view.export_selection_or_page(cx));
+        let exported = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert!(exported.as_deref().is_some_and(|text| text.contains(&raw_text)));
+        assert!(exported.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));
     }
 }
