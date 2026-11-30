@@ -17,7 +17,7 @@ fn assert_results_panel_state(
 }
 
 #[gpui::test]
-fn a_query_past_the_read_deadline_is_announced_once_and_remains_stoppable(cx: &mut TestAppContext) {
+fn a_long_running_batch_is_announced_once_and_remains_stoppable(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -30,9 +30,11 @@ fn a_query_past_the_read_deadline_is_announced_once_and_remains_stoppable(cx: &m
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(view.status.contains("still running"), "{}", view.status);
+        assert!(!view.status.contains("timeout"), "{}", view.status);
         assert!(view.can_stop_query());
         assert_eq!(view.notices.items.len(), 1);
-        assert!(view.notices.items[0].text.contains("read timeout"));
+        assert!(view.notices.items[0].text.contains("30 seconds"));
+        assert!(!view.notices.items[0].text.contains("passed its"));
         assert_eq!(
             view.notices.items[0].kind,
             crate::notifications::NoticeKind::LongRunning
@@ -314,7 +316,7 @@ fn a_completed_overdue_query_replaces_its_running_status(cx: &mut TestAppContext
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
-            view.status = "Query is still running after the 30-second read timeout".into();
+            view.status = "Query is still running after 30 seconds".into();
             view.select_run(0);
         })
     });
