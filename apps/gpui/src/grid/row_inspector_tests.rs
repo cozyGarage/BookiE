@@ -145,6 +145,12 @@ fn helpers_dedupe_key_columns_pretty_print_one_row_and_cap_counts() {
     assert_eq!(count_label(&Err("denied".into())), "denied");
 }
 
+#[test]
+fn oversized_row_json_is_returned_without_reformatting() {
+    let json = format!("[\"{}\"]", "x".repeat(1024 * 1024));
+    assert_eq!(pretty_single_row(&json), json);
+}
+
 #[gpui::test]
 fn the_inspector_shows_the_keys_of_the_new_file_when_the_table_name_is_the_same(cx: &mut TestAppContext) {
     let with_child = orders();

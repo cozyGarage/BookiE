@@ -268,11 +268,14 @@ fn reference_statements(
 }
 
 pub(crate) fn pretty_single_row(json: &str) -> String {
+    const MAX_FORMAT_BYTES: usize = 1024 * 1024;
+    if json.len() > MAX_FORMAT_BYTES {
+        return json.to_owned();
+    }
     let input = match serde_json::from_str::<Vec<&serde_json::value::RawValue>>(json) {
         Ok(rows) if rows.len() == 1 => rows[0].get(),
         _ => json,
     };
-    const MAX_FORMAT_BYTES: usize = 1024 * 1024;
     bookie_app_services::json_format::pretty_json(input, MAX_FORMAT_BYTES).unwrap_or_else(|_| input.to_owned())
 }
 
