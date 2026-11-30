@@ -74,3 +74,12 @@ class UiPatternTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_a_gpui_block_on_call_counts_but_its_import_does_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "apps" / "gpui" / "src" / "view.rs"
+            path.parent.mkdir(parents=True)
+            path.write_text("use bookie_app_services::service_runtime::block_on;\nlet rows = block_on(read());\n")
+            found = checker.count(path)
+        self.assertEqual(found.get("gpui-block-on"), 1)
+
