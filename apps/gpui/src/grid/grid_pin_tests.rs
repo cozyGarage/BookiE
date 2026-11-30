@@ -917,6 +917,20 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
         .expect("horizontal scrollbar gutter is rendered");
     assert!(viewport.origin.x + viewport.size.width <= vertical_gutter.origin.x);
     assert!(viewport.origin.y + viewport.size.height <= horizontal_gutter.origin.y);
+    let frame = cx.debug_bounds("grid-frame").expect("the grid frame is rendered");
+    for (name, inner) in [
+        ("table viewport", viewport),
+        ("vertical scrollbar track", vertical_gutter),
+        ("horizontal scrollbar track", horizontal_gutter),
+    ] {
+        assert!(
+            frame.left() <= inner.left()
+                && frame.top() <= inner.top()
+                && inner.right() <= frame.right()
+                && inner.bottom() <= frame.bottom(),
+            "the frame encloses the {name}"
+        );
+    }
 
     view.update(cx, |view, cx| {
         view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 4_999, column: 59 });

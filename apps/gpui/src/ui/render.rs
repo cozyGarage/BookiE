@@ -466,7 +466,17 @@ impl GridView {
             .child(strip)
             .children(filter_row)
             .children(compare_bar)
-            .child(self.data_table(cx))
+            .child(
+                div()
+                    .id("grid-frame")
+                    .debug_selector(|| "grid-frame".into())
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .border_1()
+                    .border_color(rgb(theme.border))
+                    .child(self.data_table(cx)),
+            )
             .child(self.grid_pager(theme, cx));
         div()
             .flex_1()
