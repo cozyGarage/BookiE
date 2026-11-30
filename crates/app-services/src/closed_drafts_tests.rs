@@ -21,29 +21,30 @@ fn the_newest_closed_draft_comes_back_first_and_blank_or_repeated_drafts_are_ski
 }
 
 #[test]
-fn the_store_keeps_a_bounded_number_of_drafts_and_rejects_oversized_ones() {
+fn the_store_preserves_existing_drafts_when_the_count_limit_is_reached() {
     let store = ClosedDraftStore::memory();
-    for index in 0..(MAX_DRAFTS + 5) {
+    for index in 0..MAX_DRAFTS {
         store.remember(draft(&format!("SELECT {index}"))).unwrap();
     }
+    assert!(store.remember(draft("SELECT extra")).is_err());
     assert_eq!(store.len(), MAX_DRAFTS);
-    assert_eq!(store.take_latest(), Some(draft(&format!("SELECT {}", MAX_DRAFTS + 4))));
+    assert_eq!(store.take_latest(), Some(draft(&format!("SELECT {}", MAX_DRAFTS - 1))));
     assert!(store.remember(draft(&"x".repeat(MAX_DRAFT_BYTES + 1))).is_err());
     assert_eq!(store.len(), MAX_DRAFTS - 1);
 }
 
 #[test]
-fn large_editor_drafts_are_kept_within_a_total_byte_limit() {
+fn large_editor_drafts_do_not_evict_existing_drafts_when_the_byte_limit_is_reached() {
     let store = ClosedDraftStore::memory();
     let first = "a".repeat(MAX_DRAFT_BYTES);
     let second = "b".repeat(MAX_DRAFT_BYTES);
     let third = "c".repeat(MAX_DRAFT_BYTES);
     store.remember(draft(&first)).unwrap();
     store.remember(draft(&second)).unwrap();
-    store.remember(draft(&third)).unwrap();
+    assert!(store.remember(draft(&third)).is_err());
     assert_eq!(store.len(), 2);
-    assert_eq!(store.take_latest(), Some(draft(&third)));
     assert_eq!(store.take_latest(), Some(draft(&second)));
+    assert_eq!(store.take_latest(), Some(draft(&first)));
 }
 
 #[test]

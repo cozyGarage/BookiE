@@ -47,20 +47,24 @@ impl ClosedDraftStore {
         if draft.sql.len() > MAX_DRAFT_BYTES {
             return Err("The query is too large to keep as a draft".into());
         }
+        let mut full = false;
         self.file.update(|drafts| {
             if drafts.last() == Some(&draft) {
                 return;
             }
-            drafts.push(draft);
-            let excess = drafts.len().saturating_sub(MAX_DRAFTS);
-            drafts.drain(..excess);
-            let mut bytes = drafts
+            let bytes = drafts
                 .iter()
-                .fold(0usize, |total, draft| total.saturating_add(draft.sql.len()));
-            while bytes > MAX_RETAINED_BYTES {
-                bytes -= drafts.remove(0).sql.len();
+                .fold(draft.sql.len(), |total, kept| total.saturating_add(kept.sql.len()));
+            if drafts.len() >= MAX_DRAFTS || bytes > MAX_RETAINED_BYTES {
+                full = true;
+                return;
             }
-        })
+            drafts.push(draft);
+        })?;
+        if full {
+            return Err("Draft storage is full; reopen or save existing drafts first".into());
+        }
+        Ok(())
     }
 
     pub fn take_latest(&self) -> Option<ClosedDraft> {
