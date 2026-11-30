@@ -507,7 +507,7 @@ impl GridView {
         vec![
             action(
                 "sidebar",
-                if self.sidebar.open {
+                if self.sidebar_visible() {
                     "Hide sidebar"
                 } else {
                     "Show sidebar"
@@ -738,7 +738,7 @@ impl GridView {
     ) -> bool {
         match id {
             "font" => self.open_font_picker(window, cx),
-            "sidebar" => self.sidebar.open = !self.sidebar.open,
+            "sidebar" => self.toggle_sidebar(),
             "quick-switcher" => self.open_picker(PaletteMode::Tables, window, cx),
             "jump-column" => self.open_picker(PaletteMode::Columns, window, cx),
             "shortcuts" => self.open_picker(PaletteMode::Shortcuts, window, cx),
