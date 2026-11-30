@@ -444,6 +444,36 @@ fn editing_a_connection_with_a_tunnel_opens_the_ssh_section(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn unsupported_kerberos_is_rejected_before_test_or_save(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.open_connection_dialog(cx);
+        view.connection_form.driver = view
+            .connection_form
+            .drivers
+            .iter()
+            .position(|driver| driver.id == "postgres")
+            .unwrap();
+        view.connection_form.kerberos = true;
+        view.test_connection(cx);
+        assert!(!view.connection_form.testing);
+        assert!(
+            view.connection_form
+                .status
+                .contains("Kerberos authentication is unavailable")
+        );
+        view.save_connection(cx);
+        assert!(!view.connection_form.saving);
+        assert!(
+            view.connection_form
+                .status
+                .contains("Kerberos authentication is unavailable")
+        );
+        assert!(view.connection_form.kerberos);
+    });
+}
+
+#[gpui::test]
 fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let previous = uuid::Uuid::from_u128(4219);

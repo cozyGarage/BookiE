@@ -1101,6 +1101,15 @@ impl GridView {
     fn validate_connection(&mut self, draft: &ConnectionDraft, cx: &mut Context<Self>) -> bool {
         self.connection_form.validation_error = None;
         self.connection_form.focus_validation = None;
+        if draft.auth_mode == AuthMode::Kerberos
+            && drivers_registry::default_registry()
+                .get(&draft.driver_id)
+                .is_some_and(|driver| !driver.supports_integrated_auth())
+        {
+            self.connection_form.security_open = true;
+            self.connection_form.status = "Kerberos authentication is unavailable for this database type".into();
+            return false;
+        }
         if let Err(error) = connection_save::validate(draft) {
             let message = error.to_string();
             if matches!(
