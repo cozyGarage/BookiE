@@ -1,7 +1,7 @@
 # Runner budget: the nightly may use at most 7 of the 15 runners (50%) at once.
 # Jobs run in stages chained by needs, so only one stage is active at a time:
-#   plan 1 -> coverage 1 -> docker-coverage 3 -> mutation 3 -> values 1 + gtk-soak 3 + arch-package 1 = 5
-# The widest stage is 5, under the cap of 7; scripts/tests/test_ci_workflow.py sums these.
+#   plan 1 -> coverage 1 -> docker-coverage 3 -> mutation 3 -> values 1 = 1
+# The widest stage is 3, under the cap of 7; scripts/tests/test_ci_workflow.py sums these.
 #
 # The schedule is on. To confine it to a reserved subset, label 7 runners `nightly` in the
 # Forgejo runner settings and set the repository variable NIGHTLY_LABEL=nightly. Until that
@@ -48,8 +48,6 @@ jobs:
       drivers: ${{ steps.plan.outputs.drivers }}
       mutation: ${{ steps.plan.outputs.mutation }}
       values: ${{ steps.plan.outputs.values }}
-      gtk_soak: ${{ steps.plan.outputs.gtk_soak }}
-      arch_package: ${{ steps.plan.outputs.arch_package }}
     steps:
       - name: Prepare runner workspace
         run: |
@@ -250,90 +248,6 @@ jobs:
           else
             rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
           fi
-  gtk-soak:
-    runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
-    needs: [plan, mutation]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.gtk_soak != '[]' }}
-    timeout-minutes: 90
-    env:
-      CARGO_TARGET_DIR: /var/cache/ci/target/nightly-soak
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        run: ${{ fromJSON(needs.plan.outputs.gtk_soak) }}
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ github.sha }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Select isolated MCP HTTP port
-        run: cd src && python3 scripts/ci-mcp-port.py "${{ matrix.run }}"
-      - name: Five retry-free installed GTK attempts
-        run: |
-          cd src
-          cargo build --release --locked -p bookie-app --bin bookie-app
-          binary="$PWD/target-soak-${{ matrix.run }}/usr/bin/bookie"
-          install -Dm755 "$CARGO_TARGET_DIR/release/bookie-app" "$binary"
-          for attempt in 1 2 3 4 5; do
-            echo "soak run ${{ matrix.run }} attempt $attempt at $(git rev-parse HEAD)"
-            BOOKIE_GTK_BINARY="$binary" bash scripts/test-gtk-safety.sh >"$GITHUB_WORKSPACE/soak-${{ matrix.run }}-$attempt.log" 2>&1 || {
-              grep -aE "^passed:|^FAILED|scenario.s. failed|AssertionError" "$GITHUB_WORKSPACE/soak-${{ matrix.run }}-$attempt.log" | tail -20
-              exit 1
-            }
-          done
-
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-  arch-package:
-    runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
-    needs: [plan, mutation]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' && needs.plan.outputs.arch_package == 'true' }}
-    timeout-minutes: 60
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ github.sha }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Build the Arch package in a container and upgrade from the released one
-        run: |
-          cd src && bash scripts/test-arch-package-container.sh
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
   values:
     runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
     needs: [plan, mutation]
@@ -356,7 +270,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
           path: src
-      - name: Shared value contracts across drivers, GTK and DuckDB
+      - name: Shared value contracts across drivers and DuckDB
         run: |
           cd src && python3 scripts/run-test-layer.py values
       - name: Finalize runner job

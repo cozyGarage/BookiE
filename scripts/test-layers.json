@@ -88,7 +88,7 @@
     "gtk-app": {
       "purpose": "GTK app Clippy and library/binary unit regressions for focused local validation",
       "prerequisites": "Rust 1.98; GTK 4.24 development stack",
-      "hosted_gate": "Build Linux / clippy and unit; lab-ci / clippy and unit",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -293,12 +293,18 @@
       "hosted_gate": "Build Linux / driver (socket-ssh); lab-ci / driver (socket-ssh)",
       "steps": [
         {
-          "argv": ["bash", "scripts/test-postgres-socket.sh"],
+          "argv": [
+            "bash",
+            "scripts/test-postgres-socket.sh"
+          ],
           "timeout_seconds": 1800,
           "evidence": "rust-tests"
         },
         {
-          "argv": ["bash", "scripts/test-ssh.sh"],
+          "argv": [
+            "bash",
+            "scripts/test-ssh.sh"
+          ],
           "timeout_seconds": 1800,
           "evidence": "rust-tests"
         }
@@ -337,7 +343,7 @@
     "distro-floor": {
       "purpose": "Installed package GTK acceptance on Debian testing",
       "prerequisites": "BookiE Debian package; Docker with debian:testing; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / distro-floor-scenarios; lab-ci / distro-floor-scenarios",
+      "hosted_gate": "None; historical GTK package validation only",
       "steps": [
         {
           "argv": [
@@ -351,19 +357,10 @@
       ]
     },
     "app-server": {
-      "purpose": "App parser, grid edit, MCP preview, and database metadata export contracts",
-      "prerequisites": "Rust 1.98; GTK 4.24 development stack; Docker; source-pinned consumers test bundle",
+      "purpose": "MCP preview and database metadata export contracts",
+      "prerequisites": "Rust 1.98; Docker; source-pinned consumers test bundle",
       "hosted_gate": "Build Linux / consumers; lab-ci / consumers",
       "steps": [
-        {
-          "argv": [
-            "python3",
-            "scripts/run-isolated-tests.py",
-            "app-server"
-          ],
-          "timeout_seconds": 900,
-          "evidence": "exit"
-        },
         {
           "argv": [
             "bash",
@@ -413,23 +410,23 @@
           ],
           "timeout_seconds": 900,
           "evidence": "rust-tests"
-      },
-      {
-        "argv": [
-          "bash",
-          "scripts/run-rust-tests.sh",
-          "--locked",
-          "-p",
-          "bookie-app-services",
-          "--test",
-          "it",
-          "data_dictionary_postgres::",
-          "--",
-          "--include-ignored",
-          "--test-threads=1"
-        ],
-        "timeout_seconds": 900,
-        "evidence": "rust-tests"
+        },
+        {
+          "argv": [
+            "bash",
+            "scripts/run-rust-tests.sh",
+            "--locked",
+            "-p",
+            "bookie-app-services",
+            "--test",
+            "it",
+            "data_dictionary_postgres::",
+            "--",
+            "--include-ignored",
+            "--test-threads=1"
+          ],
+          "timeout_seconds": 900,
+          "evidence": "rust-tests"
         }
       ]
     },
@@ -554,15 +551,14 @@
       ]
     },
     "values": {
-      "purpose": "Exact shared values across eight drivers and GTK",
-      "prerequisites": "Rust 1.98; GTK 4.24 development stack; Docker; disk space for the bundled DuckDB build",
+      "purpose": "Exact shared values across database drivers",
+      "prerequisites": "Rust 1.98; Docker; disk space for the bundled DuckDB build",
       "hosted_gate": "Build Linux unit and driver jobs; strict combined runner locally",
       "steps": [
         {
           "argv": [
             "bash",
-            "scripts/test-value-contracts.sh",
-            "--gtk"
+            "scripts/test-value-contracts.sh"
           ],
           "timeout_seconds": 5400,
           "evidence": "exit"
@@ -597,7 +593,10 @@
       "hosted_gate": "Build Linux / supply-chain; Linux Security / scheduled supply-chain; lab-ci / supply-chain",
       "steps": [
         {
-          "argv": ["python3", "scripts/check-advisory-review.py"],
+          "argv": [
+            "python3",
+            "scripts/check-advisory-review.py"
+          ],
           "timeout_seconds": 30,
           "evidence": "exit"
         },
@@ -680,10 +679,15 @@
       "hosted_gate": "Build Linux / supply-chain; lab-ci / supply-chain",
       "steps": [
         {
-          "argv": ["cargo", "shear"],
+          "argv": [
+            "cargo",
+            "shear"
+          ],
           "timeout_seconds": 900,
           "evidence": "exit",
-          "required_tools": ["cargo-shear"]
+          "required_tools": [
+            "cargo-shear"
+          ]
         }
       ]
     },
@@ -700,9 +704,8 @@
             ".forgejo/workflows/nightly.yml",
             ".forgejo/workflows/pr-title.yml",
             ".github/workflows/build-linux.yml",
-            ".github/workflows/gtk-soak.yml",
             ".github/workflows/gpui-macos.yml",
-    ".github/workflows/gpui-binary.yml",
+            ".github/workflows/gpui-binary.yml",
             ".github/workflows/linux-quality.yml",
             ".github/workflows/linux-security.yml",
             ".github/workflows/linux-ci-contracts.yml",
@@ -721,7 +724,7 @@
     },
     "no-default-features": {
       "purpose": "Workspace and test targets compile without the default Kerberos feature",
-      "prerequisites": "Rust 1.98; GTK 4.24 development stack",
+      "prerequisites": "Rust 1.98; native dependencies for shared workspace crates",
       "hosted_gate": "Build Linux / test-build; lab-ci / test-build",
       "steps": [
         {
@@ -729,6 +732,8 @@
             "cargo",
             "check",
             "--workspace",
+            "--exclude",
+            "bookie-app",
             "--all-targets",
             "--locked",
             "--no-default-features"
@@ -746,320 +751,203 @@
     "test-build",
     "unit",
     "sandbox",
-    "widgets",
     "gpui-build",
     "gpui-tests"
   ],
   "gate_jobs": {
-  "pin-revision": {
-    "needs": [],
-    "timeout_minutes": 5,
-    "condition": null,
-    "matrix": {}
-  },
-  "guards": {
-    "needs": [
-      "pin-revision"
-    ],
-    "timeout_minutes": 30,
-    "condition": null,
-    "matrix": {}
-  },
-  "gpui-tests": {
-    "needs": [
-      "gpui-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": null,
-    "matrix": {}
-  },
-  "linux-build": {
-    "needs": [
-      "guards",
-      "pin-revision"
-    ],
-    "timeout_minutes": 60,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "gpui-build": {
-    "needs": [
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": null,
-    "matrix": {}
-  },
-  "clippy": {
-    "needs": [
-      "pin-revision"
-    ],
-    "timeout_minutes": 90,
-    "condition": null,
-    "matrix": {}
-  },
-  "test-build": {
-    "needs": [
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": null,
-    "matrix": {}
-  },
-  "unit": {
-    "needs": [
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 90,
-    "condition": null,
-    "matrix": {}
-  },
-  "sandbox": {
-    "needs": [
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 90,
-    "condition": null,
-    "matrix": {}
-  },
-  "widgets": {
-    "needs": [
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 90,
-    "condition": null,
-    "matrix": {}
-  },
-  "distro-floor-scenarios": {
-    "needs": [
-      "linux-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 90,
-    "condition": "github.event_name != 'push'",
-    "matrix": {
-      "shard_group": [
-        "1",
-        "2"
-      ]
+    "pin-revision": {
+      "needs": [],
+      "timeout_minutes": 5,
+      "condition": null,
+      "matrix": {}
+    },
+    "guards": {
+      "needs": [
+        "pin-revision"
+      ],
+      "timeout_minutes": 30,
+      "condition": null,
+      "matrix": {}
+    },
+    "gpui-tests": {
+      "needs": [
+        "gpui-build",
+        "pin-revision"
+      ],
+      "timeout_minutes": 45,
+      "condition": null,
+      "matrix": {}
+    },
+    "gpui-build": {
+      "needs": [
+        "pin-revision"
+      ],
+      "timeout_minutes": 45,
+      "condition": null,
+      "matrix": {}
+    },
+    "clippy": {
+      "needs": [
+        "pin-revision"
+      ],
+      "timeout_minutes": 90,
+      "condition": null,
+      "matrix": {}
+    },
+    "test-build": {
+      "needs": [
+        "pin-revision"
+      ],
+      "timeout_minutes": 45,
+      "condition": null,
+      "matrix": {}
+    },
+    "unit": {
+      "needs": [
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 90,
+      "condition": null,
+      "matrix": {}
+    },
+    "sandbox": {
+      "needs": [
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 90,
+      "condition": null,
+      "matrix": {}
+    },
+    "driver": {
+      "needs": [
+        "clippy",
+        "guards",
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 90,
+      "condition": "github.event_name != 'push'",
+      "matrix": {
+        "group": [
+          "driver-core",
+          "driver-analytics"
+        ]
+      }
+    },
+    "driver-followup": {
+      "needs": [
+        "clippy",
+        "driver",
+        "guards",
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 90,
+      "condition": "always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.clippy.result == 'success' && needs.test-build.result == 'success'",
+      "matrix": {
+        "group": [
+          "driver-extended",
+          "socket-ssh"
+        ]
+      }
+    },
+    "b4-rollback": {
+      "needs": [
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 45,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "security-policy": {
+      "needs": [
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 45,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "consumers": {
+      "needs": [
+        "clippy",
+        "guards",
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 45,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "pg-release": {
+      "needs": [
+        "clippy",
+        "guards",
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 45,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "driver-tls": {
+      "needs": [
+        "clippy",
+        "guards",
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 45,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "keyring": {
+      "needs": [
+        "clippy",
+        "guards",
+        "pin-revision",
+        "test-build"
+      ],
+      "timeout_minutes": 30,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "supply-chain": {
+      "needs": [
+        "clippy",
+        "guards",
+        "pin-revision"
+      ],
+      "timeout_minutes": 45,
+      "condition": "github.event_name != 'push'",
+      "matrix": {}
+    },
+    "regression-gate": {
+      "needs": [
+        "b4-rollback",
+        "clippy",
+        "consumers",
+        "driver",
+        "driver-followup",
+        "driver-tls",
+        "gpui-build",
+        "gpui-tests",
+        "guards",
+        "keyring",
+        "pg-release",
+        "pin-revision",
+        "sandbox",
+        "security-policy",
+        "supply-chain",
+        "test-build",
+        "unit"
+      ],
+      "timeout_minutes": 5,
+      "condition": "always() && !cancelled()",
+      "matrix": {}
     }
-  },
-  "driver": {
-    "needs": [
-      "clippy",
-      "guards",
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 90,
-    "condition": "github.event_name != 'push'",
-    "matrix": {
-      "group": [
-        "driver-core",
-        "driver-analytics"
-      ]
-    }
-  },
-  "driver-followup": {
-    "needs": [
-      "clippy",
-      "driver",
-      "guards",
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 90,
-    "condition": "always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.clippy.result == 'success' && needs.test-build.result == 'success'",
-    "matrix": {
-      "group": [
-        "driver-extended",
-        "socket-ssh"
-      ]
-    }
-  },
-  "b4-rollback": {
-    "needs": [
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "security-policy": {
-    "needs": [
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "consumers": {
-    "needs": [
-      "clippy",
-      "guards",
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "gtk": {
-    "needs": [
-      "guards",
-      "linux-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 60,
-    "condition": "github.event_name != 'push'",
-    "matrix": {
-      "shard": [
-        "1",
-        "2"
-      ]
-    }
-  },
-  "gtk-followup": {
-    "needs": [
-      "gtk",
-      "guards",
-      "linux-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 60,
-    "condition": "always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.linux-build.result == 'success'",
-    "matrix": {
-      "shard": [
-        "3"
-      ]
-    }
-  },
-  "pg-release": {
-    "needs": [
-      "clippy",
-      "guards",
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "gtk-server": {
-    "needs": [
-      "guards",
-      "linux-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {
-      "server": [
-        "clickhouse",
-        "mongodb"
-      ]
-    }
-  },
-  "gtk-server-followup": {
-    "needs": [
-      "gtk-server",
-      "guards",
-      "linux-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": "always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.linux-build.result == 'success'",
-    "matrix": {
-      "server": [
-        "postgres",
-        "mysql"
-      ]
-    }
-  },
-  "gtk-server-final": {
-    "needs": [
-      "gtk-server-followup",
-      "guards",
-      "linux-build",
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": "always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.linux-build.result == 'success' && needs.gtk-server-followup.result != 'skipped'",
-    "matrix": {
-      "server": [
-        "mysql-approval"
-      ]
-    }
-  },
-  "driver-tls": {
-    "needs": [
-      "clippy",
-      "guards",
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "keyring": {
-    "needs": [
-      "clippy",
-      "guards",
-      "pin-revision",
-      "test-build"
-    ],
-    "timeout_minutes": 30,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "supply-chain": {
-    "needs": [
-      "clippy",
-      "guards",
-      "pin-revision"
-    ],
-    "timeout_minutes": 45,
-    "condition": "github.event_name != 'push'",
-    "matrix": {}
-  },
-  "regression-gate": {
-    "needs": [
-      "b4-rollback",
-      "clippy",
-      "consumers",
-      "distro-floor-scenarios",
-      "driver",
-      "driver-followup",
-      "driver-tls",
-      "gpui-build",
-      "gpui-tests",
-      "gtk",
-      "gtk-followup",
-      "gtk-server",
-      "gtk-server-final",
-      "gtk-server-followup",
-      "guards",
-      "keyring",
-      "linux-build",
-      "pg-release",
-      "pin-revision",
-      "sandbox",
-      "security-policy",
-      "supply-chain",
-      "test-build",
-      "unit",
-      "widgets"
-    ],
-    "timeout_minutes": 5,
-    "condition": "always() && !cancelled()",
-    "matrix": {}
   }
-}
 }

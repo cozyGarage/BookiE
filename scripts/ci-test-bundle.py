@@ -52,9 +52,9 @@ def target_selected(package, kind, kinds, package_kinds):
 
 
 def needs_gtk_schemas(group):
-    if group == 'gpui':
+    if group in ('gpui', 'workspace'):
         return False
-    if group in ('default', 'unit', 'workspace'):
+    if group in ('default', 'unit'):
         return True
     return any('bookie-app' in packages for packages in BUNDLE_GROUP_CONFIG[group].values())
 

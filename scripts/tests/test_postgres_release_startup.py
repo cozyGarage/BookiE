@@ -149,11 +149,11 @@ print(hosts[sys.argv[-1]], "STREAM", sys.argv[-1])
 
         script = (ROOT / "scripts/test-postgres-release.sh").read_text()
         self.assertIn('fixture_host="${BOOKIE_FIXTURE_HOST:-localhost}"', script)
-        self.assertIn('BOOKIE_GTK_POSTGRES_MTLS_HOST="$BOOKIE_FIXTURE_PROXY_HOST"', script)
-        self.assertIn('BOOKIE_GTK_POSTGRES_SSH_AUDIT_HOST="$BOOKIE_FIXTURE_SSH_HOST"', script)
+        self.assertIn('BOOKIE_FIXTURE_PROXY_HOST="$fixture_host"', script)
+        self.assertIn('BOOKIE_FIXTURE_SSH_HOST="$fixture_ssh_host"', script)
 
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        job = workflow.split("  pg-release:\n", 1)[1].split("  distro-floor-scenarios:\n", 1)[0]
+        job = workflow.split("  pg-release:\n", 1)[1].split("\n  security-policy:\n", 1)[0]
         self.assertIn("options: --add-host=host.docker.internal:host-gateway", job)
         self.assertIn("BOOKIE_FIXTURE_HOST: host.docker.internal", job)
 

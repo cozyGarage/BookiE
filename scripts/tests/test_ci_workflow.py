@@ -183,20 +183,13 @@ class CiWorkflowTests(unittest.TestCase):
         ):
             graph = workflow_job_graph(path, adapters)
             with self.subTest(workflow=path.name):
-                for first, followup in (("driver", "driver-followup"), ("gtk", "gtk-followup")):
+                for first, followup in (("driver", "driver-followup"),):
                     self.assertIn(first, graph[followup]["needs"])
                     self.assertLessEqual(len(next(iter(graph[first]["matrix"].values()))), 2)
                     self.assertLessEqual(len(next(iter(graph[followup]["matrix"].values()))), 2)
-                self.assertIn("gtk-server", graph["gtk-server-followup"]["needs"])
-                self.assertIn("gtk-server-followup", graph["gtk-server-final"]["needs"])
-                for job in ("gtk-server", "gtk-server-followup", "gtk-server-final"):
-                    self.assertLessEqual(len(graph[job]["matrix"]["server"]), 2)
                 source = path.read_text()
                 for job, prerequisites in (
                     ("driver-followup", ("needs.pin-revision.result == 'success'", "needs.guards.result == 'success'", "needs.clippy.result == 'success'", "needs.test-build.result == 'success'")),
-                    ("gtk-followup", ("needs.pin-revision.result == 'success'", "needs.guards.result == 'success'", "needs.linux-build.result == 'success'")),
-                    ("gtk-server-followup", ("needs.pin-revision.result == 'success'", "needs.guards.result == 'success'", "needs.linux-build.result == 'success'")),
-                    ("gtk-server-final", ("needs.pin-revision.result == 'success'", "needs.guards.result == 'success'", "needs.linux-build.result == 'success'", "needs.gtk-server-followup.result != 'skipped'")),
                 ):
                     body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", source).group(1)
                     condition = re.search(r"(?m)^    if: (.+)$", body).group(1)
@@ -458,27 +451,25 @@ class CiWorkflowTests(unittest.TestCase):
 
         self.assertEqual(
             {package for package, kind in direct if kind == "lib"},
-            {"bookie-app", "bookie-app-services", "bookie-core", "bookie-driver-clickhouse", "bookie-driver-sqlite", "bookie-policy"},
+            {"bookie-app-services", "bookie-core", "bookie-driver-clickhouse", "bookie-driver-sqlite", "bookie-policy"},
         )
         self.assertEqual(
             {package for package, kind in direct if kind == "test"},
-            {"bookie-app", "bookie-core", "bookie-driver-postgres", "bookie-driver-sqlite", "bookie-policy"},
+            {"bookie-core", "bookie-driver-postgres", "bookie-driver-sqlite", "bookie-policy"},
         )
-        self.assertEqual(bundle_groups["direct"]["bin"], ["bookie-app"])
-        self.assertTrue(bundle_helper.target_selected("bookie-app", "lib", set(), direct))
+        self.assertNotIn("bin", bundle_groups["direct"])
+        self.assertFalse(bundle_helper.target_selected("bookie-app", "lib", set(), direct))
         self.assertFalse(bundle_helper.target_selected("bookie-driver-duckdb", "test", set(), direct))
         self.assertEqual(
             set(bundle_groups),
             {"direct", "sandbox", "consumers", "driver-core", "driver-analytics", "driver-extended", "drivers",
              "pg-release", "socket-ssh", "driver-tls", "keyring"},
         )
-        self.assertTrue({"bookie-app", "bookie-mcp", "bookie-policy"} <= set(bundle_groups["consumers"]["lib"] + bundle_groups["consumers"]["test"]))
-        self.assertIn("bookie-app", bundle_groups["consumers"]["test"])
+        self.assertTrue({"bookie-mcp", "bookie-policy"} <= set(bundle_groups["consumers"]["lib"] + bundle_groups["consumers"]["test"]))
+        self.assertNotIn("bookie-app", bundle_groups["consumers"]["test"])
         required_binaries = {
-            "direct": {"bookie-app"},
-            "consumers": {"bookie-app"},
             "sandbox": {"bookie-agentd", "bookie-ssh"},
-            "pg-release": {"bookie-agentd", "bookie-app"},
+            "pg-release": {"bookie-agentd"},
             "socket-ssh": {"bookie-agentd", "bookie-ssh"},
             "keyring": {"bookie-agentd"},
         }
@@ -526,7 +517,7 @@ class CiWorkflowTests(unittest.TestCase):
             self.assertEqual(index["binaries"], {})
             self.assertNotIn("bin/bookie-app", index["files"])
             direct_index = json.loads((root / "direct/index.json").read_text())
-            self.assertEqual(direct_index["binaries"], {"bookie-app": "bin/bookie-app"})
+            self.assertEqual(direct_index["binaries"], {})
 
     def test_headless_bundles_do_not_require_gtk_schemas(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -555,10 +546,10 @@ class CiWorkflowTests(unittest.TestCase):
                 self.assertEqual(bundle_helper.verify(root / group, "revision", group)["build_group"], group)
 
     def test_only_gtk_test_bundle_groups_require_schemas(self):
-        for group in ("gpui", "sandbox", "driver-core", "driver-analytics", "driver-extended", "drivers", "socket-ssh", "driver-tls", "keyring"):
+        for group in ("gpui", "workspace", "sandbox", "direct", "consumers", "pg-release", "driver-core", "driver-analytics", "driver-extended", "drivers", "socket-ssh", "driver-tls", "keyring"):
             with self.subTest(group=group):
                 self.assertFalse(bundle_helper.needs_gtk_schemas(group))
-        for group in ("default", "direct", "consumers", "unit", "workspace", "pg-release"):
+        for group in ("default", "unit"):
             with self.subTest(group=group):
                 self.assertTrue(bundle_helper.needs_gtk_schemas(group))
 
@@ -612,13 +603,10 @@ class CiWorkflowTests(unittest.TestCase):
         for layer in (
             "app-server",
             "change-contracts",
-            "distro-floor",
             "keyring",
             "pg-dump",
             "postgres-release",
             "tls",
-            "ui",
-            "widgets",
         ):
             with self.subTest(layer=layer):
                 invocation = f"python3 scripts/run-test-layer.py {layer}"
@@ -689,94 +677,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("python3 scripts/run-test-layer.py no-default-features", github_builder)
         self.assertIn("python3 scripts/run-test-layer.py no-default-features", forgejo_builder)
 
-    def test_gtk_server_layers_use_the_shared_catalog_on_both_providers(self):
-        github = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        github_job = "".join(
-            re.findall(r"(?ms)^  gtk-server(?:-followup|-final)?:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", github)
-        )
-        github_release_job = re.search(
-            r"(?ms)^  pg-release:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", github
-        ).group(1)
-        forgejo_job = "".join(
-            re.findall(
-                r"(?ms)^  gtk-server(?:-followup|-final)?:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)",
-                forgejo,
-            )
-        )
-        forgejo_server_jobs = forgejo_job
 
-        layers = json.loads((ROOT / "scripts/test-layers.json").read_text())["layers"]
-        expected = {
-            name.removeprefix("gtk-")
-            for name in layers
-            if name.startswith("gtk-") and name != "gtk-app"
-        }
-        for server in expected:
-            with self.subTest(server=server):
-                self.assertRegex(github_job, rf"(?m)^\s*server:\s*\[.*\b{re.escape(server)}\b")
-                self.assertRegex(forgejo_server_jobs, rf"(?m)^\s*-\s*server:\s*{re.escape(server)}\b")
-        self.assertIn('python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"', github_job)
-        self.assertIn('python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"', forgejo_job)
-        self.assertIn("timeout-minutes: 45", forgejo_job)
-        self.assertEqual(
-            set(re.findall(r"(?m)^\s+- server: ([a-z-]+)$", forgejo_job)),
-            expected,
-        )
-        self.assertIn("Build Linux / gtk-server", layers["gtk-mysql-approval"]["hosted_gate"])
-        self.assertIn("lab-ci / gtk-server", layers["gtk-mysql-approval"]["hosted_gate"])
-        self.assertNotIn("gtk-mysql-approval", github_release_job)
-        for layer in ("gtk-clickhouse", "gtk-mongodb"):
-            with self.subTest(layer=layer):
-                self.assertIn("Build Linux / gtk-server", layers[layer]["hosted_gate"])
-                self.assertIn("lab-ci / gtk-server", layers[layer]["hosted_gate"])
-        for layer in ("gtk-postgres", "gtk-mysql"):
-            with self.subTest(layer=layer):
-                self.assertIn("Build Linux / gtk-server", layers[layer]["hosted_gate"])
-                self.assertIn("lab-ci / gtk-server", layers[layer]["hosted_gate"])
-        self.assertIn("gtk-server", checker.REQUIRED)
-        self.assertIn("actions/download-artifact@", github_job)
-        self.assertIn("gtk-safety-binary-${{ github.run_id }}", github_job)
-        self.assertIn("python3 scripts/cleanup-testcontainers.py", github_job)
-        self.assertNotIn("  e2e:\n", forgejo)
-        self.assertIn('python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"', forgejo_job)
-        driver = "".join(
-            re.findall(r"(?ms)^  driver(?:-followup)?:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", forgejo)
-        )
-        self.assertIn("if: matrix.group == 'driver-core'", driver)
-        self.assertIn("python3 scripts/run-test-layer.py pg-dump", driver)
-
-    def test_gtk_database_fixtures_from_a_container_use_the_host_gateway(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        host_helper = (ROOT / "scripts/gtk-fixture-host.sh").read_text()
-
-        for name in ("gtk-server", "gtk-server-followup", "gtk-server-final"):
-            with self.subTest(name=name):
-                job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-                self.assertIn("options: --add-host=host.docker.internal:host-gateway", job)
-                self.assertIn("/var/tmp/bookie-gtk-fixtures:/var/tmp/bookie-gtk-fixtures", job)
-                self.assertIn("BOOKIE_GTK_FIXTURE_HOST: host.docker.internal", job)
-                self.assertIn("BOOKIE_GTK_FIXTURE_SHARED_DIR: /var/tmp/bookie-gtk-fixtures", job)
-        self.assertIn('fixture_host="${BOOKIE_GTK_FIXTURE_HOST:-127.0.0.1}"', host_helper)
-        self.assertIn('getent ahostsv4 "$fixture_host"', host_helper)
-        for script_name, port in (
-            ("clickhouse", 8123),
-            ("mongodb", 27017),
-            ("mysql", 3306),
-            ("mysql-approval", 3306),
-            ("postgres", 5432),
-        ):
-            with self.subTest(script_name=script_name):
-                script = (ROOT / f"scripts/test-gtk-{script_name}.sh").read_text()
-                self.assertIn('source "$ROOT/scripts/gtk-fixture-host.sh"', script)
-                self.assertIn(f'--publish "$fixture_bind_address::{port}"', script)
-        mysql_script = (ROOT / "scripts/test-gtk-mysql.sh").read_text()
-        self.assertIn('socket_root="${BOOKIE_GTK_FIXTURE_SHARED_DIR:-$XDG_RUNTIME_DIR}"', mysql_script)
-        self.assertIn('socket_parent="$(mktemp -d "$socket_root/mysql-socket.XXXXXX")"', mysql_script)
-        self.assertIn('socket_directory="$socket_parent/run"', mysql_script)
-        self.assertIn('chmod 0777 "$socket_directory"', mysql_script)
-        self.assertIn('source=$socket_directory,target=/var/run/mysqld', mysql_script)
-        self.assertIn('rm -rf -- "$socket_parent"', mysql_script)
 
     def test_driver_tls_and_postgres_release_fixtures_reach_the_docker_host(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -865,19 +766,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("COPY seed/01-seed.sql /docker-entrypoint-initdb.d/01-seed.sql", db_dockerfile)
         self.assertIn("to_regclass('public.release_items')", db)
 
-    def test_gtk_server_jobs_retry_prepulling_their_fixture_image(self):
-        for path in (".github/workflows/build-linux.yml", ".forgejo/workflows/ci.yml"):
-            workflow = (ROOT / path).read_text()
-            job = re.search(r"(?ms)^  gtk-server:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-            script_root = "src/scripts" if path.startswith(".forgejo/") else "scripts"
-
-            self.assertIn(
-                "BOOKIE_GTK_SERVER_IMAGE_GROUP: ${{ matrix.server == 'mysql-approval' && 'mysql' || matrix.server }}",
-                job,
-            )
-            prepull = job.index(f"bash {script_root}/prepull-test-images.sh \"$BOOKIE_GTK_SERVER_IMAGE_GROUP\"")
-            scenario = job.index('python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"')
-            self.assertLess(prepull, scenario)
 
     def test_github_quick_and_forgejo_sandbox_use_the_same_test_script(self):
         github = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -948,7 +836,7 @@ class CiWorkflowTests(unittest.TestCase):
     def test_forgejo_jobs_fetch_the_bundle_group_they_execute(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         for name, group in (("unit", "workspace"), ("sandbox", "workspace"), ("gpui-tests", "gpui"),
-                            ("widgets", "direct"), ("security-policy", "consumers"),
+                            ("security-policy", "consumers"),
                             ("consumers", "consumers"), ("pg-release", "pg-release"),
                             ("driver-tls", "driver-tls"), ("keyring", "keyring")):
             with self.subTest(job=name):
@@ -1091,10 +979,6 @@ class CiWorkflowTests(unittest.TestCase):
                 self.assertIn("if: always()", job)
                 self.assertIn(artifact_root, job)
 
-    def test_github_gtk_test_job_uses_a_shallow_checkout(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        job = re.search(r"(?ms)^  gtk:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        self.assertNotIn("fetch-depth: 0", job)
 
     def test_containerized_preflight_marks_workspace_safe_before_git(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -1105,22 +989,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertLess(checkout, safe_directory)
         self.assertLess(safe_directory, git_call)
 
-    def test_distro_floor_container_marks_workspace_safe_before_artifact_verification(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        job = re.search(r"(?ms)^  distro-floor-scenarios:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        checkout = job.index("actions/checkout@")
-        verify = job.index("ci-gtk-artifact.py verify --package")
-        safe_directory = job.index('git config --global --add safe.directory "$GITHUB_WORKSPACE"')
-        self.assertLess(checkout, safe_directory)
-        self.assertLess(safe_directory, verify)
 
-    def test_distro_floor_package_download_stays_outside_the_checkout(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        job = re.search(r"(?ms)^  distro-floor-scenarios:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        download = job.split("actions/download-artifact@", 1)[1].split("      - ", 1)[0]
-        verify = job.split("- name: Verify the package under test", 1)[1].split("      - ", 1)[0]
-        self.assertIn("path: ${{ runner.temp }}/floor-artifact", download)
-        self.assertIn('verify --package "$RUNNER_TEMP/floor-artifact"', verify)
 
     def test_fast_checks_fetch_the_comparison_base_before_change_contracts(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -1147,9 +1016,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('export CARGO_PROFILE_TEST_STRIP="${CARGO_PROFILE_TEST_STRIP:-symbols}"', build)
         self.assertIn('--message-format=json-render-diagnostics', build)
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        linux_build = re.search(r"(?ms)^  linux-build:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("BOOKIE_BUILD_PROFILE: dist", linux_build)
-        self.assertNotIn('mkdir -p "$GITHUB_WORKSPACE/gtk-artifact/schemas"', linux_build)
 
     def test_gpui_lockfile_is_checked_before_building_workspace_test_bundles(self):
         build = (ROOT / "scripts/build-test-bundles.sh").read_text()
@@ -1166,9 +1032,7 @@ class CiWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         self.assertIn("TMPDIR: /var/cache/ci/target\n", workflow)
         self.assertIn("BOOKIE_BUNDLE_CACHE: /var/cache/ci/bundles", workflow)
-        gtk_server = re.search(r"(?ms)^  gtk-server:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("TMPDIR: /var/cache/ci/tmp", gtk_server)
-        for name in ("linux-build", "clippy", "test-build"):
+        for name in ("clippy", "test-build"):
             with self.subTest(job=name):
                 job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
                 self.assertIn("CARGO_TARGET_DIR: /target/bookie-${{ github.job }}", job)
@@ -1196,7 +1060,7 @@ class CiWorkflowTests(unittest.TestCase):
 
     def test_build_host_jobs_ignore_sccache_server_io_errors(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        for name in ("linux-build", "clippy", "test-build"):
+        for name in ("clippy", "test-build"):
             with self.subTest(job=name):
                 job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
                 self.assertIn("SCCACHE_IGNORE_SERVER_IO_ERROR: \"1\"", job)
@@ -1246,9 +1110,6 @@ class CiWorkflowTests(unittest.TestCase):
                 job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
                 dependencies = re.search(r"(?m)^    needs: \[(.+)\]$", job).group(1)
                 self.assertEqual({item.strip() for item in dependencies.split(",")}, expected)
-        widgets = re.search(r"(?ms)^  widgets:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("python3 scripts/run-test-layer.py widgets", widgets)
-        self.assertNotRegex(widgets, r"(?m)^    (if|continue-on-error):")
 
     def test_default_test_jobs_wait_for_the_one_test_bundle_and_duckdb_runs_with_the_drivers(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
@@ -1264,15 +1125,13 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}', gpui_build)
         self.assertNotIn("duckdb-build", workflow)
         self.assertNotRegex(workflow, r"(?m)^  duckdb:\n")
-        for name in ("unit", "sandbox", "widgets", "driver", "consumers"):
+        for name in ("unit", "sandbox", "driver", "consumers"):
             with self.subTest(job=name):
                 job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
                 self.assertIn("test-build", re.search(r"(?m)^    needs: \[(.+)\]$", job).group(1))
         driver = "".join(
             re.findall(r"(?ms)^  driver(?:-followup)?:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow)
         )
-        gtk = re.search(r"(?ms)^  gtk:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("linux-build", re.search(r"(?m)^    needs: \[(.+)\]$", gtk).group(1))
         workspace_driver_names = {
             tomllib.loads(path.read_text())["package"]["name"].removeprefix("bookie-driver-")
             for path in (ROOT / "crates/drivers").glob("*/Cargo.toml")
@@ -1326,7 +1185,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("bookie-driver-redis", (ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         self.assertIn("--package-kind", builder)
         self.assertIn("ci-test-bundle-groups.json", builder)
-        self.assertIn("nextest archive --locked --workspace --lib --bins --tests", builder)
+        self.assertIn("nextest archive --locked --workspace --exclude bookie-app --lib --bins --tests", builder)
         self.assertIn("--group workspace", builder)
         self.assertNotIn("sandbox-nextest.tar.zst", builder)
         bundle_config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
@@ -1355,7 +1214,7 @@ class CiWorkflowTests(unittest.TestCase):
 
     def test_native_duckdb_build_jobs_normalize_and_clean_the_shared_compiler_cache(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        for name in ("linux-build", "clippy", "test-build"):
+        for name in ("clippy", "test-build"):
             with self.subTest(job=name):
                 job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
                 self.assertIn("RUSTC_WRAPPER: sccache", job)
@@ -1380,8 +1239,8 @@ class CiWorkflowTests(unittest.TestCase):
     def test_long_jobs_keep_artifact_dependencies_when_scheduled_after_fast_checks(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         jobs = (
-            "driver", "consumers", "gtk",
-            "pg-release", "gtk-server", "driver-tls",
+            "driver", "consumers",
+            "pg-release", "driver-tls",
             "keyring", "supply-chain",
         )
         for name in jobs:
@@ -1395,16 +1254,10 @@ class CiWorkflowTests(unittest.TestCase):
                     expected.remove("clippy")
                     expected.add("linux-build")
                 self.assertEqual({item.strip() for item in dependencies.split(",")}, expected)
-        for name in ("unit", "sandbox", "widgets"):
+        for name in ("unit", "sandbox"):
             job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
             self.assertNotRegex(job, r"(?m)^    (if|continue-on-error):")
 
-    def test_server_gtk_jobs_do_not_retry_stateful_scenarios_against_live_fixtures(self):
-        workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        for name in ("gtk-server",):
-            with self.subTest(job=name):
-                job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
-                self.assertIn('BOOKIE_GTK_SCENARIO_RETRIES: "0"', job)
 
     def test_cargo_path_covers_runner_service_homes(self):
         for name in ("ci", "nightly"):
@@ -1423,13 +1276,13 @@ class CiWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         jobs = dict(re.findall(r"(?ms)^  ([a-z][a-z0-9-]*):\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow))
         self.assertNotIn("ci-pilot", workflow)
-        for name in ("linux-build", "clippy", "test-build"):
+        for name in ("clippy", "test-build"):
             with self.subTest(job=name):
                 self.assertIn("runs-on: build-host", jobs[name])
         self.assertIn("runs-on: [any-host, build-host]", jobs["driver-tls"])
         for name in (
-            "guards", "unit", "sandbox", "widgets", "distro-floor-scenarios", "driver",
-            "consumers", "gtk", "pg-release", "gtk-server", "keyring", "supply-chain",
+            "guards", "unit", "sandbox", "driver",
+            "consumers", "pg-release", "keyring", "supply-chain",
         ):
             with self.subTest(job=name):
                 self.assertIn("runs-on: any-host", jobs[name])
@@ -1442,7 +1295,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("compose logs --no-color --tail 50", script)
 
     def test_forgejo_jobs_bound_runtime_and_scope_checkout_credentials(self):
-        for name, expected_checkouts in (("ci", 26), ("nightly", 7)):
+        for name, expected_checkouts in (("ci", 18), ("nightly", 5)):
             workflow = (ROOT / f".forgejo/workflows/{name}.yml").read_text()
             jobs = workflow.split("\njobs:\n", 1)[1]
             headings = list(re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", jobs, re.MULTILINE))
@@ -1501,24 +1354,6 @@ class CiWorkflowTests(unittest.TestCase):
         gate = (ROOT / "scripts/forgejo-gate.sh").read_text()
         self.assertIn('printf \'%s/%s\' "$remote" "$target" | sha256sum', gate)
 
-    def test_forgejo_gtk_jobs_select_distinct_run_scoped_mcp_ports(self):
-        ci = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        nightly = (ROOT / ".forgejo/workflows/nightly.yml").read_text()
-        for workflow in (ci, nightly):
-            self.assertIn("scripts/ci-mcp-port.py", workflow)
-        for call in [
-            'scripts/ci-mcp-port.py "${{ matrix.shard }}"',
-            "scripts/ci-mcp-port.py 4",
-            'scripts/ci-mcp-port.py "${{ matrix.mcp_port_slot }}"',
-            'scripts/ci-mcp-port.py "${{ matrix.run }}"',
-        ]:
-            self.assertIn(call, ci + nightly)
-        ports = [port_helper.port_for_run(137, slot) for slot in range(1, 17)]
-        self.assertEqual(len(ports), len(set(ports)))
-        self.assertTrue(all(20000 <= port <= 59999 for port in ports))
-        for slot in (0, 17):
-            with self.assertRaises(ValueError):
-                port_helper.port_for_run(137, slot)
 
     def test_forgejo_driver_jobs_reuse_and_clean_the_run_scoped_database(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
@@ -1666,7 +1501,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertTrue({"bookie-app-services", "bookie-mcp"} <= set(bundle_groups["consumers"]["test"]))
         layer = json.loads((ROOT / "scripts/test-layers.json").read_text())["layers"]["app-server"]
         commands = [step["argv"] for step in layer["steps"]]
-        self.assertEqual(commands[1:], [
+        self.assertEqual(commands, [
             [
                 "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-mcp", "--test",
                 "mysql_preview_engines", "--", "--include-ignored", "--test-threads=1",
@@ -1686,7 +1521,7 @@ class CiWorkflowTests(unittest.TestCase):
             ],
         ])
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        consumers = workflow.split("  consumers:\n", 1)[1].split("  linux-build:\n", 1)[0]
+        consumers = workflow.split("  consumers:\n", 1)[1].split("  keyring:\n", 1)[0]
         self.assertIn("python3 scripts/run-test-layer.py app-server", consumers)
         ledger = subprocess.check_output(["python3", str(ROOT / "scripts/inventory-ignored-tests.py")], text=True)
         for name in [
@@ -1747,7 +1582,7 @@ class CiWorkflowTests(unittest.TestCase):
         ci = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         selection = "--workspace --lib --bins"
         self.assertIn("--archive-file \"$BOOKIE_TEST_BUNDLE/nextest.tar.zst\"", ci)
-        self.assertIn("-E 'kind(lib) | kind(bin)'", ci)
+        self.assertIn("-E '(kind(lib) | kind(bin)) & !package(=bookie-app)'", ci)
         self.assertIn('"$ROOT/scripts/ensure-nextest.sh"', full)
         self.assertIn(f'nextest run {selection} --profile "${{BOOKIE_NEXTEST_PROFILE:-default}}" --no-tests=fail', full)
         self.assertNotIn("cargo test --workspace", full)
@@ -1760,34 +1595,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertNotIn("needs.preflight.outputs.commit", workflow)
         self.assertNotIn("needs.resolve-ref.outputs.commit", workflow)
 
-    def test_github_gtk_job_runs_only_app_unit_tests_after_non_gtk_preflight(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        unit = re.search(r"(?ms)^  unit:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        preflight = re.search(r"(?ms)^  guards:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        widgets = re.search(r"(?ms)^  widgets:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("--expected-group workspace", unit)
-        self.assertIn("nextest run --archive-file", unit)
-        self.assertIn("options: --user 1001:1001", unit)
-        self.assertIn("GSETTINGS_SCHEMA_DIR: ${{ runner.temp }}/bookie-unit-bundle/schemas", unit)
-        self.assertIn("GSETTINGS_SCHEMA_DIR: ${{ runner.temp }}/bookie-direct-bundle/schemas", widgets)
-        self.assertEqual(workflow.count('find "$BOOKIE_TEST_BUNDLE" -type f \\( -path'), 6)
-        self.assertNotIn('find "$BOOKIE_TEST_BUNDLE/tests" "$BOOKIE_TEST_BUNDLE/bin"', workflow)
-        self.assertNotRegex(workflow, r'find "\$[^\"]+/(?:tests|bin)"')
-        self.assertIn('find "$RUNNER_TEMP/bookie-consumers-bundle" -type f \\( -path', workflow)
-        self.assertIn(
-            'find "$BOOKIE_TEST_BUNDLE" -type f \\( -path "$BOOKIE_TEST_BUNDLE/tests/*" -o '
-            '-path "$BOOKIE_TEST_BUNDLE/bin/*" \\) -exec chmod u+x {} +',
-            widgets,
-        )
-        self.assertIn("bash scripts/test-harness.sh", preflight)
-        self.assertNotIn("run-test-layer.py full", unit)
-        gate = workflow.split("  regression-gate:\n", 1)[1]
-        self.assertNotIn("needs.pin-revision.outputs.revision", gate.split("steps:", 1)[1])
-        for line in workflow.splitlines():
-            if line.strip().startswith("ref:"):
-                self.assertNotIn("github.ref", line)
-        quality = (ROOT / ".github/workflows/linux-quality.yml").read_text()
-        self.assertEqual(quality.count("ref: ${{ needs.resolve-ref.outputs.commit }}"), 2)
 
     def test_downloaded_test_bundle_can_omit_empty_bin_directory(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -1881,26 +1688,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("guards", final_gate)
         self.assertIn("clippy", final_gate)
 
-    def test_gtk_widget_failures_retain_layer_diagnostics_on_both_providers(self):
-        for path, artifact_action, artifact_path in (
-            (
-                ROOT / ".github/workflows/build-linux.yml",
-                "actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f",
-                "target/quality/*-layers",
-            ),
-            (
-                ROOT / ".forgejo/workflows/ci.yml",
-                "https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5",
-                "src/target/quality/*-layers",
-            ),
-        ):
-            workflow = path.read_text()
-            widgets = re.search(r"(?ms)^  widgets:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)", workflow).group(1)
-            evidence = widgets.split("      - name: Retain GTK widget diagnostics\n", 1)[1]
-            self.assertIn("if: always()", evidence)
-            self.assertIn(f"uses: {artifact_action}", evidence)
-            self.assertIn(f"path: {artifact_path}", evidence)
-            self.assertIn("retention-days: 2", evidence)
 
     def test_quality_workflow_only_saves_caches_from_the_scheduled_default_branch(self):
         workflow = (ROOT / ".github/workflows/linux-quality.yml").read_text().splitlines()
@@ -1937,7 +1724,7 @@ class CiWorkflowTests(unittest.TestCase):
     def test_push_requires_t0_and_pull_request_requires_the_full_gate(self):
         self.assertEqual(
             checker.PUSH_REQUIRED,
-            {"pin-revision", "guards", "clippy", "test-build", "unit", "sandbox", "widgets", "gpui-build", "gpui-tests"},
+            {"pin-revision", "guards", "clippy", "test-build", "unit", "sandbox", "gpui-build", "gpui-tests"},
         )
         success = {name: {"result": "success"} for name in checker.REQUIRED}
         for name in checker.REQUIRED:
@@ -1970,7 +1757,6 @@ class CiWorkflowTests(unittest.TestCase):
 
     def test_github_docker_hub_jobs_authenticate_when_secrets_exist(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        soak = (ROOT / ".github/workflows/gtk-soak.yml").read_text()
         action = (ROOT / ".github/actions/dockerhub-login/action.yml").read_text()
         self.assertIn("if: inputs.username != ''", action)
         self.assertIn('docker login --username "${DOCKERHUB_USERNAME}" --password-stdin', action)
@@ -1991,12 +1777,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("ghcr.io/cozygarage/bookie/ci-debian-testing-gtk", ensure)
         self.assertIn("tag: ${{ steps.publish.outputs.tag }}", ensure)
         self.assertIn("./.github/actions/dockerhub-login", ensure)
-        gtk_safety = re.search(r"^  gtk:\n(.*?)(?=^  [a-z0-9-]+:|\Z)", workflow, re.M | re.S).group(1)
-        self.assertIn(
-            "image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}",
-            gtk_safety,
-        )
-        self.assertIn("secrets.GITHUB_TOKEN", gtk_safety)
         for job in ["current-stable-clippy"]:
             section = re.search(rf"^  {job}:\n(.*?)(?=^  [a-z0-9-]+:|\Z)", workflow, re.M | re.S).group(1)
             self.assertIn("image: debian:testing", section, job)
@@ -2005,39 +1785,9 @@ class CiWorkflowTests(unittest.TestCase):
         for job in ["consumers", "driver", "b4-rollback", "driver-tls", "pg-release"]:
             section = re.search(rf"^  {job}:\n(.*?)(?=^  [a-z0-9-]+:|\Z)", workflow, re.M | re.S).group(1)
             self.assertIn("./.github/actions/dockerhub-login", section, job)
-        self.assertIn("secrets.DOCKERHUB_USERNAME", soak)
-        self.assertIn("secrets.DOCKERHUB_TOKEN", soak)
 
-    def test_only_pushes_can_skip_the_distro_floor_jobs(self):
-        results = {name: {"result": "success"} for name in checker.REQUIRED}
-        for name in ("linux-build", "distro-floor-scenarios"):
-            results[name] = {"result": "skipped"}
-        self.assertEqual(checker.assess(results, "push")[0], [])
-        for event in ["pull_request", "schedule", "workflow_dispatch"]:
-            self.assertEqual(checker.assess(results, event)[0], ["distro-floor-scenarios", "linux-build"])
 
-    def test_distro_floor_is_in_the_full_gate(self):
-        results = {name: {"result": "success"} for name in checker.REQUIRED}
-        results["linux-build"] = {"result": "skipped"}
-        results["distro-floor-scenarios"] = {"result": "skipped"}
-        self.assertEqual(checker.assess(results, "pull_request")[0], ["distro-floor-scenarios", "linux-build"])
-        self.assertEqual(checker.assess(results, "push")[0], [])
 
-    def test_distro_floor_profiles_match_between_github_and_forgejo(self):
-        github = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        github_job = re.search(
-            r"(?ms)^  distro-floor-scenarios:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)", github
-        ).group(1)
-        forgejo_jobs = re.search(
-            r"(?ms)^  linux-build:\n(.*?)(?=^  driver:\n|\Z)", forgejo
-        ).group(1)
-        full_profile = "github.event_name != 'push'"
-
-        self.assertIn(full_profile, github_job)
-        self.assertEqual(forgejo_jobs.count(f"if: {full_profile}"), 2)
-        self.assertIn("linux-build", checker.OPTIONAL_ON_PUSH)
-        self.assertIn("distro-floor-scenarios", checker.OPTIONAL_ON_PUSH)
 
     def test_summary_depends_on_every_required_job_and_always_runs(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -2115,21 +1865,6 @@ class CiWorkflowTests(unittest.TestCase):
         gate = re.search(r"(?ms)^  regression-gate:\n(.*?)(?=\Z)", forgejo).group(1)
         self.assertRegex(gate, r"(?m)^      - b4-rollback$")
 
-    def test_mysql_approval_dialog_runs_once_in_the_gtk_server_layer(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        release_job = re.search(
-            r"(?ms)^  pg-release:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow
-        ).group(1)
-        gtk_server_job = re.search(
-            r"(?ms)^  gtk-server:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow
-        ).group(1)
-        self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-pg-release", release_job)
-        self.assertIn('BOOKIE_REQUIRE_PREBUILT: "1"', release_job)
-        self.assertIn("mysql-approval", gtk_server_job)
-        self.assertNotIn("gtk-mysql-approval", release_job)
-        integration = workflow.split("  driver:\n", 1)[1].split("  b4-rollback:\n", 1)[0]
-        self.assertIn('if [[ "$BOOKIE_TEST_LAYER" == driver-core ]]', integration)
-        self.assertIn("python3 scripts/run-test-layer.py pg-dump", integration)
 
     def test_docker_ssh_targets_run_in_hosted_and_local_integration(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -2163,51 +1898,21 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("python3 scripts/run-test-layer.py postgres-release", release)
         self.assertNotIn("cargo build", release)
 
-    def test_postgres_release_reuses_staged_app_without_debug_rebuild(self):
+    def test_postgres_release_uses_prebuilt_headless_helpers(self):
         script = (ROOT / "scripts/test-postgres-release.sh").read_text()
-        self.assertIn('elif [[ -n "${BOOKIE_GTK_BINARY:-}" ]]', script)
-        self.assertIn('[[ ! -x "$BOOKIE_GTK_BINARY" ]]', script)
-        self.assertIn('cargo build --locked -p bookie-app --bin bookie-app', script)
+        self.assertIn('BOOKIE_REQUIRE_PREBUILT', script)
         self.assertIn('cargo build --locked -p bookie-ssh --bin bookie-askpass', script)
-        supplied_binary_branch = script.split('elif [[ -n "${BOOKIE_GTK_BINARY:-}" ]]', 1)[1].split("    else", 1)[0]
-        self.assertNotIn('cargo build --locked -p bookie-app --bin bookie-app', supplied_binary_branch)
-        layers = json.loads((ROOT / "scripts/test-layers.json").read_text())
-        self.assertEqual(layers["layers"]["postgres-release"]["steps"][0]["timeout_seconds"], 2700)
+        self.assertNotIn('cargo build --locked -p bookie-app', script)
+        self.assertNotIn('test-gtk-safety.sh', script)
+        self.assertIn('-p bookie-agentd --test g5_system_openssh', script)
+        self.assertIn('-p bookie-agentd --test mtls', script)
+        self.assertIn('-p bookie-release-tests --tests', script)
 
-    def test_postgres_release_gtk_smoke_can_find_the_askpass_helper(self):
-        script = (ROOT / "scripts/test-postgres-release.sh").read_text()
-        self.assertIn('PATH="$BOOKIE_TARGET_DIR/debug:$PATH" \\\n      bash scripts/test-gtk-safety.sh', script)
 
-    def test_gtk_safety_reuses_the_binary_built_by_gtk_build(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        builder = re.search(r"(?ms)^  linux-build:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        gtk = re.search(r"(?ms)^  gtk:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("bash scripts/build-deb.sh", builder)
-        self.assertIn("ci-gtk-artifact.py create --profile dist target/dist/bookie-app target/gtk-safety", builder)
-        self.assertIn("name: gtk-safety-binary-${{ github.run_id }}", builder)
-        self.assertIn("name: floor-package-${{ github.run_id }}", builder)
-        gtk_upload = builder.split("- name: Upload the source-pinned GTK binary", 1)[1].split("      - name:", 1)[0]
-        floor_upload = builder.split("- name: Upload the source-pinned Debian package", 1)[1]
-        self.assertIn("overwrite: true", gtk_upload)
-        self.assertIn("overwrite: true", floor_upload)
-        self.assertEqual(workflow.count("name: gtk-safety-binary-${{ github.run_id }}"), 6)
-        self.assertEqual(workflow.count("name: floor-package-${{ github.run_id }}"), 2)
-        self.assertNotIn("gtk-safety-binary-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
-        self.assertNotIn("floor-package-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
-        self.assertIn("linux-build", gtk)
-        self.assertIn("ci-gtk-artifact.py verify --profile dist target/gtk-safety", gtk)
-        self.assertNotIn("cargo build", gtk)
-
-        for job_name in ("gtk-followup", "gtk-server", "gtk-server-followup", "gtk-server-final"):
-            job = re.search(rf"(?ms)^  {job_name}:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-            self.assertIn("name: gtk-safety-binary-${{ github.run_id }}", job)
-        distro = re.search(r"(?ms)^  distro-floor-scenarios:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("name: floor-package-${{ github.run_id }}", distro)
 
     def test_github_keyring_uses_a_source_pinned_prebuilt_bundle(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         keyring = re.search(r"(?ms)^  keyring:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        gtk_safety = re.search(r"(?ms)^  gtk:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
         gate = workflow.split("  regression-gate:\n", 1)[1]
 
         self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]", keyring)
@@ -2215,7 +1920,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("BOOKIE_REQUIRE_PREBUILT: \"1\"", keyring)
         self.assertIn("python3 scripts/run-test-layer.py keyring", keyring)
         self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-keyring", keyring)
-        self.assertNotIn("run-test-layer.py keyring", gtk_safety)
         self.assertIn("- keyring", gate)
         self.assertIn("keyring", checker.REQUIRED)
 
@@ -2423,21 +2127,12 @@ class CiWorkflowTests(unittest.TestCase):
             self.assertEqual(locale_name, "C.UTF-8")
             self.assertTrue(runtime_path.endswith("/runtime"))
 
-    def test_postgres_release_default_covers_b4_ssh_audit_and_reconnect_scenarios(self):
+    def test_postgres_release_keeps_headless_fixture_and_audit_coverage(self):
         script = (ROOT / "scripts/test-postgres-release.sh").read_text()
-        default_scenarios = next(
-            line for line in script.splitlines() if 'BOOKIE_GTK_SCENARIO="${BOOKIE_GTK_SCENARIO:-' in line
-        )
-        for scenario in [
-            "postgres_ssh_unknown_host_key_decline_is_durably_audited",
-            "postgres_ssh_multihop_trusts_both_hops_and_queries",
-            "postgres_ssh_setup_failure_is_durably_audited",
-            "postgres_ssh_tunnel_loss_retires_session_and_reconnects",
-            "postgres_ssh_second_hop_decline_does_not_learn_key",
-            "postgres_ssh_changed_second_hop_key_is_refused",
-        ]:
-            with self.subTest(scenario=scenario):
-                self.assertIn(scenario, default_scenarios)
+        self.assertIn('BOOKIE_FIXTURE_POSTGRES_RELEASE=1', script)
+        self.assertIn('-p bookie-agentd --test g5_system_openssh', script)
+        self.assertIn('-p bookie-agentd --test mtls', script)
+        self.assertIn('-p bookie-release-tests --tests', script)
 
     def test_codeql_scans_linux_after_merge_and_weekly_but_not_each_pull_request(self):
         workflow = (ROOT / ".github/workflows/codeql.yml").read_text()
@@ -2507,10 +2202,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('-v "$PWD:/src:ro"', script)
         self.assertNotIn('$PWD/..', script)
 
-    def test_nightly_soak_installs_the_binary_under_usr_bin(self):
-        nightly = (ROOT / ".forgejo/workflows/nightly.yml").read_text()
-        soak = nightly.split("\n  gtk-soak:\n", 1)[1].split("\n  arch-package:\n", 1)[0]
-        self.assertIn('binary="$PWD/target-soak-${{ matrix.run }}/usr/bin/bookie"', soak)
 
     def test_forgejo_artifact_actions_are_pinned_and_bootstrap_their_runtime(self):
         allowed = {
@@ -2534,46 +2225,6 @@ class CiWorkflowTests(unittest.TestCase):
                     self.assertLess(job.index("ensure-node.sh"), job.index(artifact_actions[0]), workflow.name)
                     self.assertIn('>> "$GITHUB_PATH"', job)
 
-    def test_forgejo_distro_floor_keeps_runtime_coverage_without_deb_release_lifecycle(self):
-        workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        self.assertNotIn("\n  distro-floor:\n", workflow)
-        self.assertNotIn("tablepro_0.1.5-1_amd64.deb", workflow)
-        scenarios = workflow.split("\n  distro-floor-scenarios:\n", 1)[1].split("\n  driver:\n", 1)[0]
-        producer = workflow.split("\n  linux-build:\n", 1)[1].split("\n  distro-floor-scenarios:\n", 1)[0]
-        self.assertIn("runs-on: build-host", producer)
-        self.assertIn("scripts/build-deb.sh", producer)
-        self.assertNotIn("scripts/test-deb-package.sh", workflow)
-        self.assertIn("needs: [pin-revision, linux-build]", scenarios)
-        full_profile = "github.event_name != 'push'"
-        self.assertIn(f"if: {full_profile}", producer)
-        self.assertIn(f"if: {full_profile}", scenarios)
-        self.assertIn("ci-gtk-artifact.py create --package", producer)
-        self.assertIn("ci-gtk-artifact.py verify --package", scenarios)
-        self.assertIn("python3 scripts/run-test-layer.py distro-floor", scenarios)
-        builder = (ROOT / "scripts/distro-floor-package.sh").read_text()
-        self.assertIn("BASE=debian:testing", builder)
-        self.assertIn("scripts/build-deb.sh", builder)
-        self.assertIn("flock", builder)
-        self.assertIn('test -e "/probe/', builder)
-        self.assertIn('.floor-package', builder)
-        self.assertLess(builder.index("flock 9"), builder.index("docker build -q"))
-        self.assertIn("chown", builder)
-        floor_script = (ROOT / "scripts/test-distro-floor.sh").read_text()
-        self.assertIn('docker build -t "$tag"', floor_script)
-        self.assertIn("apt-get update\n", floor_script)
-        self.assertIn("tar -xf - -C /", floor_script)
-        self.assertIn("apt install -y /tmp/bookie.deb", floor_script)
-        self.assertNotIn("cd /package", floor_script)
-        deb_package_script = (ROOT / "scripts/test-deb-package.sh").read_text()
-        self.assertIn('apt install -y -qq "$older"', deb_package_script)
-        self.assertIn('apt install -y -qq "$newer"', deb_package_script)
-        self.assertLess(floor_script.index('if [ -n "${DISTRO_FLOOR_DEB_NAME:-}" ]'), floor_script.index("pkg-config --modversion"))
-        gtk_safety_script = (ROOT / "scripts/test-gtk-safety.sh").read_text()
-        self.assertIn('timeout 1500s "$system_python" -u "$ROOT/apps/linux/app/tests/gtk_safety.py"', gtk_safety_script)
-        runtime_image = (ROOT / "scripts/distro-floor/Dockerfile.runtime").read_text()
-        self.assertIn("python3-pyatspi", runtime_image)
-        self.assertIn("gir1.2-gtk-4.0", runtime_image)
-        self.assertNotIn("rustup", runtime_image)
 
     def test_gtk_safety_uses_private_atspi_activation(self):
         script = (ROOT / "scripts/test-gtk-safety.sh").read_text()
@@ -2589,23 +2240,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('docker build -q -t "$image"', builder)
         self.assertIn('"$image" bash -ceu', builder)
 
-    def test_distro_scenarios_share_the_package_and_partition_all_six_shards(self):
-        workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        scenarios = workflow.split("\n  distro-floor-scenarios:\n", 1)[1].split("\n  driver:\n", 1)[0]
-        builder = workflow.split("\n  linux-build:\n", 1)[1].split("\n  distro-floor-scenarios:\n", 1)[0]
-        self.assertIn("ci-gtk-artifact.py create --package", builder)
-        self.assertIn("needs: [pin-revision, linux-build]", scenarios)
-        self.assertNotIn("max-parallel", scenarios)
-        self.assertIn("shard_group: [1, 2]", scenarios)
-        self.assertIn("ci-gtk-artifact.py verify --package", scenarios)
-        self.assertIn('SHARD_GROUP: ${{ matrix.shard_group }}', scenarios)
-        self.assertIn('for shard in "$SHARD_GROUP" "$((SHARD_GROUP + 2))" "$((SHARD_GROUP + 4))"; do', scenarios)
-        self.assertIn('BOOKIE_GTK_SHARD="${shard}/6" python3 scripts/run-test-layer.py distro-floor', scenarios)
-        self.assertIn('scripts/ci-mcp-port.py "$((10 + shard))"', scenarios)
-        self.assertNotIn("scripts/distro-floor-package.sh", scenarios)
-        self.assertIn("python3 scripts/run-test-layer.py distro-floor", scenarios)
-        for job in (builder, scenarios):
-            self.assertIn("name: floor-package-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}", job)
 
     def test_packaged_distro_smoke_does_not_mount_a_stale_build_target(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -2713,14 +2347,14 @@ class NightlyWorkflowContractTests(unittest.TestCase):
         plan = self.jobs["plan"]
         self.assertIn("python3 scripts/ci-nightly-plan.py", plan)
         self.assertIn("--github-output", plan)
-        for output in ("skip", "drivers", "mutation", "gtk_soak", "values", "arch_package"):
+        for output in ("skip", "drivers", "mutation", "values"):
             self.assertIn(f"      {output}: ${{{{ steps.plan.outputs.{output} }}}}", plan)
         self.assertNotIn("needs:", plan)
 
     def test_every_other_job_waits_for_the_plan_and_honours_skip(self):
         others = {name: block for name, block in self.jobs.items() if name != "plan"}
         self.assertEqual(
-            set(others), {"coverage", "docker-coverage", "mutation", "gtk-soak", "arch-package", "values"}
+            set(others), {"coverage", "docker-coverage", "mutation", "values"}
         )
         for name, block in others.items():
             with self.subTest(job=name):
@@ -2733,14 +2367,13 @@ class NightlyWorkflowContractTests(unittest.TestCase):
         expected = {
             "docker-coverage": "driver: ${{ fromJSON(needs.plan.outputs.drivers) }}",
             "mutation": "include: ${{ fromJSON(needs.plan.outputs.mutation) }}",
-            "gtk-soak": "run: ${{ fromJSON(needs.plan.outputs.gtk_soak) }}",
         }
         for name, line in expected.items():
             self.assertIn(line, self.jobs[name], name)
 
     def test_every_matrix_caps_parallelism_at_the_planner_value(self):
         matrix_jobs = [name for name, block in self.jobs.items() if "    strategy:\n" in block]
-        self.assertEqual(set(matrix_jobs), {"docker-coverage", "mutation", "gtk-soak"})
+        self.assertEqual(set(matrix_jobs), {"docker-coverage", "mutation"})
         for name in matrix_jobs:
             self.assertIn(f"      max-parallel: {nightly_plan.MAX_PARALLEL}\n", self.jobs[name], name)
         self.assertEqual(nightly_plan.MAX_PARALLEL, 3)

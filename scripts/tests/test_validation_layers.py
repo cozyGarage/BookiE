@@ -307,7 +307,6 @@ class LayerRunnerTests(unittest.TestCase):
         forgejo = ROOT / ".forgejo/workflows"
         expected = {f".github/workflows/{path.name}" for path in github.glob("*linux*.yml")}
         expected.update({
-            ".github/workflows/gtk-soak.yml",
             ".github/workflows/gpui-macos.yml",
             ".github/workflows/gpui-binary.yml",
             ".github/workflows/release.yml",
@@ -336,7 +335,7 @@ class LayerRunnerTests(unittest.TestCase):
         self.assertNotIn("push:", security)
         self.assertNotIn("continue-on-error:", security)
         build = (workflows / "build-linux.yml").read_text()
-        for layer in ["sandbox", "change-contracts", "b4-rollback", "tls", "postgres-release", "ui", "widgets", "keyring", "security-policy"]:
+        for layer in ["sandbox", "change-contracts", "b4-rollback", "tls", "postgres-release", "keyring", "security-policy"]:
             self.assertIn(f"run-test-layer.py {layer}", build)
         driver = build.split("  driver:\n", 1)[1].split("  b4-rollback:\n", 1)[0]
         self.assertIn("group: [driver-core, driver-analytics]", driver)
@@ -373,7 +372,7 @@ class LayerRunnerTests(unittest.TestCase):
         self.assertIn("lab-ci / test-build", layer["hosted_gate"])
         self.assertEqual(
             layer["steps"][0]["argv"],
-            ["cargo", "check", "--workspace", "--all-targets", "--locked", "--no-default-features"],
+            ["cargo", "check", "--workspace", "--exclude", "bookie-app", "--all-targets", "--locked", "--no-default-features"],
         )
 
     def test_gtk_app_layer_targets_only_the_app_unit_and_lint_checks(self):

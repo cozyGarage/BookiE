@@ -197,8 +197,9 @@ CI is split into fast feedback and slower integration or acceptance checks. Read
 
 | Job | Runs on |
 |---|---|
-| Required on every gate: `pin-revision`, `guards`, `clippy`, `test-build`, `unit`, `sandbox`, `gpui-tests`, `widgets`, `gtk-build`, `gtk`, `gtk-server`, `driver`, `driver-tls`, `b4-rollback`, `security-policy`, `consumers`, `pg-release`, `keyring`, `supply-chain` | pull_request, push, schedule, workflow_dispatch |
-| Full-gate only: `floor-build`, `distro-floor-scenarios` | pull_request, schedule, workflow_dispatch; skipped on push to `main` |
+| Required on every gate: `pin-revision`, `guards`, `clippy`, `test-build`, `unit`, `sandbox`, `gpui-build`, `gpui-tests`, `driver`, `driver-tls`, `b4-rollback`, `security-policy`, `consumers`, `pg-release`, `keyring`, `supply-chain` | pull_request, push, schedule, workflow_dispatch |
+
+The GTK distro-floor job is retired from hosted gates. GitHub builds and tests GPUI on Ubuntu 24.04; this does not establish compatibility with other distributions or replace installed-package acceptance.
 | `regression-gate` | always; requires every required job to succeed or be an allowed pull-request skip |
 | `ensure-ci-gtk-image` | GitHub-only image preparation; not a regression job |
 | `current-stable-clippy` | GitHub-only scheduled/manual check; outside the regression gate |

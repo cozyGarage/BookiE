@@ -26,7 +26,7 @@ build_workspace_bundles() {
   local config="$ROOT/scripts/ci-test-bundle-groups.json"
   build_messages="$output/default-build.jsonl"
   if [[ ! -f "$build_messages" ]]; then
-    cargo test --locked --workspace --lib --bins --tests --no-run --message-format=json-render-diagnostics > "$build_messages"
+    cargo test --locked --workspace --exclude bookie-app --lib --bins --tests --no-run --message-format=json-render-diagnostics > "$build_messages"
   fi
   mapfile -t selected_groups < <(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["publish_groups"], sep="\n")' "$config")
   for group in "${selected_groups[@]}"; do
@@ -36,7 +36,7 @@ build_workspace_bundles() {
     )
     python3 scripts/ci-test-bundle.py create "$output/$group" "$revision" "${args[@]}"
   done
-  "$nextest" nextest archive --locked --workspace --lib --bins --tests \
+  "$nextest" nextest archive --locked --workspace --exclude bookie-app --lib --bins --tests \
     --archive-file "$output/workspace-nextest.tar.zst"
   python3 scripts/ci-test-bundle.py create "$output/workspace" "$revision" --messages "$build_messages" \
     --group workspace --archive "$output/workspace-nextest.tar.zst" --archive-only
