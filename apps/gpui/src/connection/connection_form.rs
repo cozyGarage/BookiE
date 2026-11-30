@@ -1112,9 +1112,8 @@ impl GridView {
         self.connection_form.validation_error = None;
         self.connection_form.focus_validation = None;
         if draft.auth_mode == AuthMode::Kerberos
-            && drivers_registry::default_registry()
-                .get(&draft.driver_id)
-                .is_some_and(|driver| !driver.supports_integrated_auth())
+            && !draft.driver_id.is_empty()
+            && !draft.capabilities.supports_integrated_auth
         {
             self.connection_form.security_open = true;
             self.connection_form.status = UNSUPPORTED_KERBEROS.into();
