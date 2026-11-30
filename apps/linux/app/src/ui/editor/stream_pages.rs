@@ -21,7 +21,7 @@ pub struct StreamedResult {
     pub(super) total_pages: u64,
     pub(super) total_rows: usize,
     pub(super) terminal: StreamTerminal,
-    pub(super) export: Option<crate::ui::export_dialog::StreamExportRequest>,
+    pub(super) export: Option<bookie_results::stream_export::StreamExportRequest>,
     pub(super) generation: u64,
     pub(super) spool: Option<StreamResultSpool>,
     pub(super) resident_pages: ResidentPageStore,
@@ -61,7 +61,7 @@ impl StreamPageCache {
     pub(super) fn snapshot(
         &mut self,
         terminal: StreamTerminal,
-        query: Option<crate::ui::export_dialog::StreamExportQuery>,
+        query: Option<bookie_results::stream_export::StreamExportQuery>,
     ) -> StreamedResult {
         self.snapshot_with_spool(terminal, query, 0, None)
     }
@@ -82,7 +82,7 @@ impl StreamPageCache {
     pub(super) fn snapshot_with_spool(
         &mut self,
         terminal: StreamTerminal,
-        query: Option<crate::ui::export_dialog::StreamExportQuery>,
+        query: Option<bookie_results::stream_export::StreamExportQuery>,
         generation: u64,
         spool: Option<StreamResultSpool>,
     ) -> StreamedResult {
@@ -90,7 +90,7 @@ impl StreamPageCache {
         let pages = self.0.snapshot_for_terminal(&terminal, spool.is_some());
         let export = if self.0.complete_spool_available(&terminal, spool.is_some()) {
             query.zip(self.0.columns().map(<[_]>::to_vec)).map(|(query, columns)| {
-                crate::ui::export_dialog::StreamExportRequest {
+                bookie_results::stream_export::StreamExportRequest {
                     query,
                     columns,
                     spool: spool.clone(),

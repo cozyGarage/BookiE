@@ -6,8 +6,8 @@ fn an_incomplete_stream_does_not_offer_full_result_export() {
     relm4::adw::init().unwrap();
     let (_runtime, database, origin) = stream_export_origin();
     let page = std::sync::Arc::new(cursor_page(&[1, 2], true).result);
-    let request = crate::ui::export_dialog::StreamExportRequest {
-        query: crate::ui::export_dialog::StreamExportQuery {
+    let request = bookie_results::stream_export::StreamExportRequest {
+        query: bookie_results::stream_export::StreamExportQuery {
             driver_id: "sqlite".into(),
             suggested_name: "items".into(),
         },
@@ -83,7 +83,7 @@ fn a_completed_stream_offers_its_saved_result_for_export() {
     cache.append_with_storage_status(1, second_page.clone(), false).unwrap();
     let streamed = cache.snapshot_with_spool(
         StreamTerminal::Complete,
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "sqlite".into(),
             suggested_name: "items".into(),
         }),
@@ -155,7 +155,7 @@ fn a_filtered_result_exports_only_its_own_saved_rows() {
     cache.append(0, page.clone()).unwrap();
     let source = cache.snapshot_with_spool(
         StreamTerminal::Complete,
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "sqlite".into(),
             suggested_name: "items".into(),
         }),

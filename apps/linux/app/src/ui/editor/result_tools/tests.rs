@@ -15,7 +15,7 @@ use crate::ui::editor::pinned::{MAX_PINNED, PinnedResults};
 use crate::ui::editor::stream_pages::page_row_starts_from_counts as page_row_starts;
 use crate::ui::editor::stream_pages::{ResidentPageStore, StreamTerminal, StreamedResult};
 use crate::ui::editor::{StatementIdentity, StatementOutcomeKind};
-use crate::ui::export_dialog::{StreamExportQuery, StreamExportRequest};
+use bookie_results::stream_export::{StreamExportQuery, StreamExportRequest};
 
 fn column(name: &str) -> ColumnInfo {
     ColumnInfo {

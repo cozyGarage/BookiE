@@ -1105,7 +1105,7 @@ impl SqlEditor {
                                             identity,
                                             sql_preview,
                                             sql,
-                                            export_query: Some(crate::ui::export_dialog::StreamExportQuery {
+                                            export_query: Some(bookie_results::stream_export::StreamExportQuery {
                                                 driver_id: export_driver_id.clone(),
                                                 suggested_name: export_suggested_name.clone(),
                                             }),

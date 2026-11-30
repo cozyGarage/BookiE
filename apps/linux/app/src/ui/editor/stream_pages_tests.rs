@@ -140,7 +140,7 @@ fn an_open_export_retains_the_spool_after_its_result_closes() {
     runtime.block_on(spool.append_page(0, result.clone())).unwrap();
     let mut cache = StreamPageCache::default();
     cache.append(0, result).unwrap();
-    let query = crate::ui::export_dialog::StreamExportQuery {
+    let query = bookie_results::stream_export::StreamExportQuery {
         driver_id: "postgres".into(),
         suggested_name: "items".into(),
     };
@@ -199,7 +199,7 @@ fn a_stream_with_an_unspooled_page_cannot_export_as_complete() {
     cache.append_with_storage_status(0, page, false).unwrap();
     let snapshot = cache.snapshot_with_spool(
         StreamTerminal::Failed("temporary storage quota reached".into()),
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "postgres".into(),
             suggested_name: "items".into(),
         }),
@@ -221,7 +221,7 @@ fn retained_only_rows_are_never_offered_as_a_complete_spool_export() {
     cache.append_with_storage_status(0, page(&["id"], &[1]), false).unwrap();
     let snapshot = cache.snapshot_with_spool(
         StreamTerminal::Complete,
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "postgres".into(),
             suggested_name: "items".into(),
         }),

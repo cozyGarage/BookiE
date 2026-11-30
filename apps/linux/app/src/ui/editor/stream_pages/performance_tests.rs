@@ -406,7 +406,7 @@ fn completed_stream_export_keeps_spool_after_result_and_pin_are_dropped() {
     cache.append(0, result).unwrap();
     let snapshot = cache.snapshot_with_spool(
         StreamTerminal::Complete,
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "postgres".into(),
             suggested_name: "result".into(),
         }),
