@@ -331,7 +331,7 @@ impl StatementTarget {
         params: &[Value],
         control: &OperationControl,
     ) -> Audited<Option<StatementCursor>> {
-        let (target, owned_session) = match self.cursor_target().await {
+        let (target, owned_session) = match self.cursor_target(control).await {
             Ok(Some(target)) => target,
             Ok(None) => return audited_ok(None),
             Err(error) => return audited_error(error),
@@ -339,7 +339,7 @@ impl StatementTarget {
         open_query_cursor_on_target(target, owned_session, sql, params, control).await
     }
 
-    pub async fn cursor_target(&self) -> Result<Option<(StatementTarget, bool)>, DriverError> {
+    async fn cursor_target(&self, control: &OperationControl) -> Result<Option<(StatementTarget, bool)>, DriverError> {
         match self {
             Self::Pool(connection) => {
                 let session = connection.open_session().await?;
@@ -363,11 +363,12 @@ impl StatementTarget {
                     true,
                 )))
             }
-            Self::Session { .. } => {
-                let Some((_, transaction_open, usable)) = self.session_state().await else {
-                    return Ok(None);
-                };
-                if transaction_open || !usable {
+            Self::Session { shared, .. } => {
+                let session = lock_session(shared, control).await?;
+                if session
+                    .as_ref()
+                    .is_none_or(|session| session.transaction_open() || !session.is_usable())
+                {
                     return Ok(None);
                 }
                 Ok(Some((self.clone(), false)))
