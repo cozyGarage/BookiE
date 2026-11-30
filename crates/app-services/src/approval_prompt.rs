@@ -140,6 +140,7 @@ pub fn sample_request(sql: &str) -> ApprovalRequest {
         preview: None,
         estimated_rows: None,
         cancellation: None,
+        row_count: None,
     }
 }
 
