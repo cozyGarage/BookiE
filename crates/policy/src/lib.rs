@@ -20,6 +20,7 @@ mod guard;
 mod input_refusal;
 mod linked_server;
 mod mask;
+mod mongo_shell;
 mod mysql_functions;
 mod parsed_sql;
 mod principal;
