@@ -1130,6 +1130,7 @@ impl GridView {
             ));
         let scroll = div()
             .id("home-page-scroll")
+            .debug_selector(|| "home-page-scroll".into())
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.home_focus.scroll)
@@ -1163,7 +1164,6 @@ impl GridView {
                     .child(scroll),
             )
     }
-
 }
 
 fn tab_is_dirty(tab: &Tab, grid_table: &bookie_core::TableInfo, pending_edits: usize) -> bool {

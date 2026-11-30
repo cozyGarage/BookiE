@@ -2877,8 +2877,31 @@ fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestApp
     }
     assert!(reached, "the last saved connection can be focused with Tab");
     let row = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    let viewport = cx
+        .debug_bounds("home-page-scroll")
+        .expect("home scroll viewport exists");
     assert!(
-        row.origin.y >= gpui::px(0.0) && row.origin.y + row.size.height < gpui::px(500.0),
-        "the focused connection is visible: {row:?}"
+        row.top() >= viewport.top() && row.bottom() <= viewport.bottom(),
+        "the focused connection is inside the viewport: {row:?}, {viewport:?}"
+    );
+    cx.update(|window, cx| window.focus_next(cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let focused_edit = cx
+        .update(|window, _| {
+            window
+                .find_all_by_label("Edit connection")
+                .into_iter()
+                .find(|item| item.focused() == Some(true))
+        })
+        .expect("the next Tab focuses an edit action");
+    let row = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    assert!(
+        row.contains(&focused_edit.bounds().center()),
+        "the focused edit action belongs to the last connection"
+    );
+    assert!(
+        row.top() >= viewport.top() && row.bottom() <= viewport.bottom(),
+        "the focused edit action remains visible"
     );
 }

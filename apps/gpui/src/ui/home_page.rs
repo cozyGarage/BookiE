@@ -48,6 +48,14 @@ fn reveal_home_row(scroll: &ScrollHandle, bounds: Bounds<Pixels>) {
 
 impl GridView {
     pub(crate) fn sync_home_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.home_focus.rows.len() == self.connections.len()
+            && self
+                .connections
+                .iter()
+                .all(|connection| self.home_focus.rows.contains_key(&connection.id))
+        {
+            return;
+        }
         let ids: HashSet<_> = self.connections.iter().map(|connection| connection.id).collect();
         self.home_focus.rows.retain(|id, _| ids.contains(id));
         for id in ids {
