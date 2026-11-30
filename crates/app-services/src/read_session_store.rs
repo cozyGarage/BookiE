@@ -184,7 +184,8 @@ impl ReadSessionStore {
         &self,
         control: &OperationControl,
     ) -> Result<OpenedSession, ReadSessionStoreError> {
-        let saved = crate::scripted_driver::saved_connection();
+        let mut saved = crate::scripted_driver::saved_connection();
+        saved.auth_mode = bookie_core::AuthMode::Kerberos;
         self.open(saved, "scripted".into(), control, SessionAccess::ReadOnly)
             .await
     }
