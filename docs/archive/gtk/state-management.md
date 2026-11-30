@@ -49,7 +49,7 @@ Async loads must not apply a reply after a newer request has started. Latest-pac
 
 | Helper | Use when |
 |---|---|
-| `Generation` / `is_current` | Exact match: only the latest ticket for one load path may apply. |
+| `is_current` | Exact match: only the latest ticket for one load path may apply. |
 | `LatestApplied` | Ordered apply: a newer ticket may land first; older tickets must not overwrite it. |
 | `RevisionedGeneration` | Exact match plus a revision stamp that invalidates pending work when the editor content changes. |
 | `replace_in_flight` / `replace_scoped_in_flight` | Cancel the previous in-flight token when starting a replacement load. |
