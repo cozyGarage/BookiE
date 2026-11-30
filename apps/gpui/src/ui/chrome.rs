@@ -1083,7 +1083,7 @@ impl GridView {
                     .text_color(rgb(theme.border)),
             )
             .child(
-            div().id("home-page-scroll").size_full().overflow_y_scroll().flex().justify_center().child(
+            div().id("home-page-scroll").size_full().overflow_y_scroll().flex().items_start().justify_center().child(
             div()
                 .relative()
                 .flex_none()
