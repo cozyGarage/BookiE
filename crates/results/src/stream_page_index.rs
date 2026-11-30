@@ -3,6 +3,18 @@ pub struct PageIndex {
     ends: Vec<usize>,
 }
 
+pub fn page_row_starts_from_counts(counts: &[usize]) -> Vec<usize> {
+    let mut total = 0usize;
+    counts
+        .iter()
+        .map(|count| {
+            let start = total.saturating_add(1);
+            total = total.saturating_add(*count);
+            start
+        })
+        .collect()
+}
+
 impl PageIndex {
     pub fn new(counts: &[usize]) -> Self {
         let mut total = 0_usize;
@@ -61,6 +73,13 @@ impl PageIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_preserve_short_empty_and_saturated_page_offsets() {
+        assert_eq!(page_row_starts_from_counts(&[2, 0, 1, 3]), [1, 3, 3, 4]);
+        assert_eq!(page_row_starts_from_counts(&[usize::MAX, 1]), [1, usize::MAX]);
+        assert!(page_row_starts_from_counts(&[]).is_empty());
+    }
 
     #[test]
     fn maps_rows_across_short_and_empty_pages() {

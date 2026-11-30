@@ -25,6 +25,10 @@ pub const MAX_STREAM_RESULT_SPOOL_BYTES: u64 = 1024 * 1024 * 1024;
 pub enum StreamResultSpoolError {
     #[error("result page arrived out of order")]
     OutOfOrder,
+    #[error("result page schema changed")]
+    SchemaChanged,
+    #[error("result page has an invalid row width")]
+    InvalidRowWidth,
     #[error("result spool page limit reached")]
     PageLimit,
     #[error("result spool quota reached")]
@@ -73,6 +77,8 @@ impl fmt::Debug for StreamResultSpool {
 struct SpoolInner {
     file: Mutex<SpoolFile>,
     #[cfg(test)]
+    append_worker_started: std::sync::atomic::AtomicBool,
+    #[cfg(test)]
     load_worker_started: std::sync::atomic::AtomicBool,
     #[cfg(test)]
     cipher_initializations: AtomicU64,
@@ -85,6 +91,7 @@ struct SpoolInner {
 struct SpoolFile {
     file: File,
     pages: Vec<PageLocation>,
+    columns: Option<Vec<ColumnInfo>>,
     next_nonce: u64,
 }
 
@@ -321,10 +328,13 @@ impl StreamResultSpoolManager {
                 file: Mutex::new(SpoolFile {
                     file,
                     pages: Vec::new(),
+                    columns: None,
                     next_nonce: 0,
                 }),
                 #[cfg(test)]
                 load_worker_started: std::sync::atomic::AtomicBool::new(false),
+                #[cfg(test)]
+                append_worker_started: std::sync::atomic::AtomicBool::new(false),
                 #[cfg(test)]
                 cipher_initializations: AtomicU64::new(0),
                 key: SecretBox::new(Box::new(key)),
@@ -376,6 +386,23 @@ impl StreamResultSpool {
         tokio::task::spawn_blocking(move || append_page_blocking(&inner, index, &page))
             .await
             .map_err(|_| StreamResultSpoolError::Worker)?
+    }
+
+    pub async fn append_page_retained(
+        &self,
+        index: u64,
+        page: Arc<QueryResult>,
+        lease: crate::stream_page_budget::StreamPageLease,
+    ) -> Result<(), StreamResultSpoolError> {
+        let inner = self.inner.clone();
+        tokio::task::spawn_blocking(move || {
+            let _lease = lease;
+            #[cfg(test)]
+            inner.append_worker_started.store(true, Ordering::Release);
+            append_page_blocking(&inner, index, &page)
+        })
+        .await
+        .map_err(|_| StreamResultSpoolError::Worker)?
     }
 
     pub async fn load_page(
@@ -440,9 +467,13 @@ fn append_page_blocking(inner: &SpoolInner, index: u64, page: &QueryResult) -> R
     if page_index >= MAX_STREAM_RESULT_SPOOL_PAGES {
         return Err(StreamResultSpoolError::PageLimit);
     }
-    if index != spool.pages.len() as u64 {
-        return Err(StreamResultSpoolError::OutOfOrder);
-    }
+    crate::stream_page_validation::validate_page(index, spool.pages.len() as u64, spool.columns.as_deref(), page)
+        .map_err(|error| match error {
+            crate::stream_page_validation::PageAppendError::OutOfOrder => StreamResultSpoolError::OutOfOrder,
+            crate::stream_page_validation::PageAppendError::SchemaChanged => StreamResultSpoolError::SchemaChanged,
+            crate::stream_page_validation::PageAppendError::InvalidRowWidth => StreamResultSpoolError::InvalidRowWidth,
+            crate::stream_page_validation::PageAppendError::RetentionLimit => StreamResultSpoolError::QuotaExceeded,
+        })?;
     append_serialized_page(
         inner,
         &mut spool,
@@ -451,7 +482,11 @@ fn append_page_blocking(inner: &SpoolInner, index: u64, page: &QueryResult) -> R
             rows: &page.rows,
             truncated: page.truncated,
         },
-    )
+    )?;
+    if spool.columns.is_none() {
+        spool.columns = Some(page.columns.clone());
+    }
+    Ok(())
 }
 
 fn append_serialized_page<T: Serialize>(
@@ -657,6 +692,9 @@ fn load_page_blocking(
             .pages
             .get(usize::try_from(index).map_err(|_| StreamResultSpoolError::MissingPage)?)
             .ok_or(StreamResultSpoolError::MissingPage)?;
+        if spool.columns.as_deref() != Some(columns.as_slice()) {
+            return Err(StreamResultSpoolError::SchemaChanged);
+        }
         spool
             .file
             .seek(SeekFrom::Start(location.offset))

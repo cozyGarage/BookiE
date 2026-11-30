@@ -25,6 +25,13 @@ pub(super) fn totals(outcomes: &[StatementOutcome]) -> (StatementTiming, Message
     (timing, MessagesView::new(&messages))
 }
 
+pub(super) fn status_with_messages(status: &str, view: &MessagesView) -> String {
+    match view.status_suffix() {
+        Some(suffix) => format!("{status} · {suffix}"),
+        None => status.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use bookie_core::{MessageSeverity, ServerMessage};
@@ -50,6 +57,17 @@ mod tests {
                 ..OutcomeDetail::default()
             },
         }
+    }
+
+    #[test]
+    fn status_line_shows_the_message_count_only_when_present() {
+        let empty = MessagesView::new(&ServerMessages::default());
+        assert_eq!(status_with_messages("done in 5 ms", &empty), "done in 5 ms");
+        let (_, messages) = totals(&[outcome(5, 0, &["a", "b"])]);
+        assert_eq!(
+            status_with_messages("done in 5 ms", &messages),
+            "done in 5 ms · 2 messages"
+        );
     }
 
     #[test]

@@ -8,6 +8,14 @@ pub struct PgDriver;
 
 #[async_trait]
 impl DatabaseDriver for PgDriver {
+    fn returns_at_most_one_result_set(&self) -> bool {
+        true
+    }
+
+    fn supports_streaming_query_cursor(&self) -> bool {
+        true
+    }
+
     fn value_input_capabilities(&self) -> DriverValueInputCapabilities {
         DriverValueInputCapabilities {
             special_numeric_literals: true,

@@ -404,7 +404,7 @@ impl ForeignKeyLabels {
 
     pub(crate) fn merge(&mut self, labels: Self) {
         if self.source.as_ref().is_some_and(|source| labels.matches_source(source)) {
-            self.cells.extend(labels.cells);
+            self.cells = labels.cells;
         }
     }
 
@@ -485,6 +485,18 @@ mod tests {
         assert_eq!(labels.get(7, 2, &Value::Int(43), |_| None), None);
         assert_eq!(labels.get(8, 2, &Value::Int(42), |_| None), None);
         assert_eq!(labels.get(7, 2, &Value::Text("42".into()), |_| None), None);
+    }
+
+    #[test]
+    fn loading_another_window_releases_previous_labels() {
+        let source: bookie_gpui::source::Source = std::sync::Arc::new(bookie_gpui::source::Synthetic::new(1_000));
+        let mut labels = ForeignKeyLabels::for_source(source.clone());
+        labels.insert(0, 0, &[0], &[Value::Int(1)], "first".into());
+        let mut next = ForeignKeyLabels::for_source(source);
+        next.insert(256, 0, &[0], &[Value::Int(2)], "second".into());
+        labels.merge(next);
+        assert_eq!(labels.get(0, 0, &Value::Int(1), |_| None), None);
+        assert_eq!(labels.get(256, 0, &Value::Int(2), |_| None), Some("second"));
     }
 
     #[test]

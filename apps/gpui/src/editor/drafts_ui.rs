@@ -5,39 +5,67 @@ use gpui::{App, Context, Window};
 use crate::GridView;
 
 impl GridView {
-    pub(crate) fn remember_query_draft(&mut self, cx: &App) {
-        let Some(drafts) = &self.closed_drafts else {
-            return;
-        };
+    pub(crate) fn remember_query_draft(&mut self, cx: &App) -> bool {
         let draft = ClosedDraft {
             sql: self.sql_input.read(cx).value().to_string(),
             connection: self.saved_connection_id(),
         };
-        if let Err(error) = drafts.remember(draft) {
-            tracing::warn!(%error, "could not keep the closed query draft");
+        if draft.sql.trim().is_empty() {
+            return true;
         }
+        let result = self
+            .closed_drafts
+            .as_ref()
+            .ok_or("Draft storage is unavailable".to_owned())
+            .and_then(|drafts| drafts.remember(draft).and_then(|()| drafts.flush()));
+        if let Err(error) = result {
+            self.report_failure("save the query draft; keep this window open", &error.to_string());
+            return false;
+        }
+        true
     }
 
-    pub(crate) fn remember_open_query_draft(&mut self, cx: &App) {
+    pub(crate) fn remember_open_query_draft(&mut self, cx: &App) -> bool {
         if !self.sql_input.read(cx).value().trim().is_empty() {
-            self.remember_query_draft(cx);
+            return self.remember_query_draft(cx);
         }
+        true
     }
 
     pub(crate) fn forget_reopened_draft(&mut self, cx: &App) {
         if let Some(drafts) = &self.closed_drafts {
-            drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref());
+            drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref(), self.saved_connection_id());
         }
     }
 
     pub(crate) fn restore_query_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(draft) = self.closed_drafts.as_ref().and_then(|drafts| drafts.take_latest()) else {
+        if self.tabs.items.contains(&Tab::Query)
+            && !self.sql_input.read(cx).value().is_empty()
+            && self.closed_drafts.as_ref().is_some_and(|drafts| !drafts.is_empty())
+        {
+            self.status = "Close the current query before reopening a saved draft".into();
+            return true;
+        }
+        let Some(drafts) = self.closed_drafts.as_ref() else {
             return false;
         };
+        let draft = match drafts.take_latest() {
+            Ok(Some(draft)) => draft,
+            Ok(None) => return false,
+            Err(error) => {
+                self.report_failure("reopen the query draft", &error.to_string());
+                return true;
+            }
+        };
+        let different_connection = draft.connection.is_some() && draft.connection != self.saved_connection_id();
         self.tabs.open_query();
         self.sync_grid_owner();
         self.set_sql_text(draft.sql, window, cx);
-        self.status = "Reopened the last closed query".into();
+        self.status = if different_connection {
+            "Reopened a query from a different connection. Check the connection before running it".into()
+        } else {
+            "Reopened the last closed query".into()
+        };
         true
     }
 

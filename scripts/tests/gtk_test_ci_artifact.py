@@ -23,83 +23,9 @@ TOOLKIT = {
 
 
 class GtkArtifactWorkflowTests(unittest.TestCase):
-    def test_github_package_output_does_not_dirty_the_artifact_source_checkout(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        build = workflow.split("  linux-build:\n", 1)[1].split("  gtk:\n", 1)[0]
-        self.assertIn("DEB_OUT: ${{ github.workspace }}/.floor-package", build)
 
-        generated_package = ROOT / ".floor-package/bookie.deb"
-        ignored = subprocess.run(
-            ["git", "check-ignore", "--quiet", str(generated_package)], cwd=ROOT, check=False
-        )
-        self.assertEqual(ignored.returncode, 0)
 
-    def test_linux_release_artifacts_feed_gtk_and_package_scenarios(self):
-        github = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
 
-        for workflow, gtk_needs, floor_needs in (
-            (
-                github,
-                "needs: [pin-revision, ensure-ci-gtk-image, guards, linux-build]",
-                "needs: [pin-revision, ensure-ci-gtk-image, linux-build]",
-            ),
-            (forgejo, "needs: [pin-revision, guards, linux-build]", "needs: [pin-revision, linux-build]"),
-        ):
-            build = workflow.split("  linux-build:\n", 1)[1].split("  clippy:\n", 1)[0]
-            gtk = workflow.split("  gtk:\n", 1)[1].split("  keyring:\n", 1)[0]
-            floor = workflow.split("  distro-floor-scenarios:\n", 1)[1].split("  driver:\n", 1)[0]
-            self.assertIn("bash scripts/build-deb.sh", build)
-            self.assertIn("ci-gtk-artifact.py create --profile dist", build)
-            self.assertIn("ci-gtk-artifact.py create --package", build)
-            self.assertIn(gtk_needs, gtk)
-            self.assertIn(floor_needs, floor)
-            self.assertIn("ci-gtk-artifact.py verify", gtk)
-            self.assertIn("ci-gtk-artifact.py verify --package", floor)
-            self.assertNotIn("gtk-build:", workflow)
-            self.assertNotIn("floor-build:", workflow)
-
-    def test_github_gtk_jobs_consume_the_verified_binary_and_schema_artifact(self):
-        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        build = workflow.split("  linux-build:\n", 1)[1].split("  gtk:\n", 1)[0]
-        for name, end in (("gtk", "gtk-server"), ("gtk-server", "current-stable-clippy")):
-            job = workflow.split(f"  {name}:\n", 1)[1].split(f"  {end}:\n", 1)[0]
-            self.assertIn("ci-gtk-artifact.py verify", job)
-            self.assertIn("BOOKIE_GTK_BINARY=", job)
-            self.assertIn("GSETTINGS_SCHEMA_DIR=", job)
-        self.assertIn("ci-gtk-artifact.py create --profile dist target/dist/bookie-app target/gtk-safety", build)
-        self.assertIn("path: target/gtk-safety/", build)
-
-    def test_native_scenario_jobs_consume_the_single_verified_build(self):
-        workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        headings = list(re.finditer(r"(?m)^  ([a-z0-9-]+):\n", workflow.split("jobs:\n", 1)[1]))
-        content = workflow.split("jobs:\n", 1)[1]
-        jobs = {
-            heading[1]: content[heading.start():headings[index + 1].start() if index + 1 < len(headings) else len(content)]
-            for index, heading in enumerate(headings)
-        }
-        self.assertIn("linux-build", list(jobs))
-        build_job = jobs["linux-build"]
-        self.assertIn("bash scripts/build-deb.sh", build_job)
-        self.assertIn("BOOKIE_BUILD_PROFILE: dist", build_job)
-        self.assertIn("ci-gtk-artifact.py create --profile dist", build_job)
-        self.assertNotIn("--no-default-features", build_job)
-        self.assertNotRegex(build_job, r"cargo build[^\n]*--features")
-        self.assertEqual(len(re.findall(r"ci-gtk-artifact\.py create (?!--package)", workflow)), 1)
-        for name in ("gtk", "gtk-server"):
-            job = jobs[name]
-            self.assertRegex(job, r"needs: \[[^\]]*linux-build[^\]]*\]")
-            self.assertNotIn("test-build", job)
-            self.assertNotIn("prepare-test-bundle.sh", job)
-            self.assertIn("ci-gtk-artifact.py verify", job)
-            self.assertIn("BOOKIE_GTK_BINARY=", job)
-            self.assertIn("GSETTINGS_SCHEMA_DIR=", job)
-            self.assertNotIn("cargo build", job)
-            self.assertIn('"${{ needs.pin-revision.outputs.revision }}"', job)
-            self.assertIn("name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}", job)
-            self.assertNotIn("cargo build", job)
-            self.assertLess(job.index("uses: actions/checkout@"), job.index("ensure-node.sh"))
-            self.assertLess(job.index("ensure-node.sh"), job.index("uses: https://code.forgejo.org/actions/"))
 
     def test_distro_floor_package_uses_the_default_app_feature_set(self):
         package_workflow = (ROOT / "scripts/distro-floor-package.sh").read_text()

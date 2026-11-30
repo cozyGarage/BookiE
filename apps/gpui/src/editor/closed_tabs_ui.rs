@@ -94,7 +94,11 @@ impl GridView {
         vec![Action {
             id: "reopen-tab",
             label: "Reopen the last closed tab".to_string(),
-            enabled: self.search.closed.len() > 0,
+            enabled: self.search.closed.len() > 0
+                || self
+                    .closed_drafts
+                    .as_ref()
+                    .is_some_and(|drafts| drafts.has_drafts().unwrap_or(true)),
         }]
     }
 

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::workspace_disk;
-use bookie_app_services::preferences::{DEFAULT_PAGE_SIZE, bounded_page_size};
+use crate::services::preferences::{DEFAULT_PAGE_SIZE, bounded_page_size};
 
 #[derive(Clone)]
 pub struct WorkspaceStore {

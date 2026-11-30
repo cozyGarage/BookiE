@@ -60,27 +60,7 @@ pub(crate) struct PagedExport {
     pub(crate) retained_page: Option<StreamExportPage>,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct StreamExportQuery {
-    pub(crate) driver_id: String,
-    pub(crate) suggested_name: String,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct StreamExportRequest {
-    pub(crate) query: StreamExportQuery,
-    pub(crate) columns: Vec<bookie_core::ColumnInfo>,
-    pub(crate) spool: Option<bookie_app_services::stream_result_spool::StreamResultSpool>,
-    pub(crate) total_rows: usize,
-    pub(crate) current_page: Option<StreamExportPage>,
-    pub(crate) filtered: bool,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct StreamExportPage {
-    pub(crate) result: std::sync::Arc<QueryResult>,
-    pub(crate) _lease: bookie_results::stream_page_budget::StreamPageLease,
-}
+use bookie_results::stream_export::StreamExportPage;
 
 pub(crate) struct ExportRequest {
     pub(crate) scope: ExportScope,

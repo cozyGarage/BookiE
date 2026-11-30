@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use bookie_storage::SavedConnection;
 
 const CHIP_VERSION_CHARS: usize = 32;
@@ -34,29 +32,6 @@ impl ConnectionDetails {
             ssh_hops,
             tls,
         }
-    }
-
-    pub fn tooltip(&self, server_version: Option<&str>, round_trip: Option<Duration>) -> String {
-        let mut lines = Vec::new();
-        if let Some(version) = server_version.map(str::trim).filter(|version| !version.is_empty()) {
-            lines.push(format!("Server: {version}"));
-        }
-        if !self.endpoint.is_empty() {
-            lines.push(format!("Address: {}", self.endpoint));
-        }
-        if !self.database.is_empty() {
-            lines.push(format!("Database: {}", self.database));
-        }
-        lines.push(match self.ssh_hops {
-            0 => "SSH: none".to_string(),
-            1 => "SSH: 1 hop".to_string(),
-            hops => format!("SSH: {hops} hops"),
-        });
-        lines.push(format!("TLS: {}", self.tls));
-        if let Some(round_trip) = round_trip {
-            lines.push(format!("Round trip: {} ms", round_trip.as_millis()));
-        }
-        lines.join("\n")
     }
 }
 

@@ -1,4 +1,4 @@
-use bookie_app_services::catalog::CatalogOrigin;
+use crate::services::catalog::CatalogOrigin;
 use bookie_app_services::export_tables::TableTarget;
 use bookie_app_services::export_tables::{
     TableExportRequest, TableOutcome, TableResult, export_tables, prepare_targets,

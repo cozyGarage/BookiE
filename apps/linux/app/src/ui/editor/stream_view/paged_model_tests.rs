@@ -1,5 +1,21 @@
 use super::*;
 
+fn spool_test_columns() -> Vec<bookie_core::ColumnInfo> {
+    vec![bookie_core::ColumnInfo {
+        name: "value".into(),
+        data_type: "integer".into(),
+        nullable: false,
+        primary_key: false,
+        is_auto_increment: false,
+        default_value: None,
+        is_generated: false,
+        comment: None,
+        collation: None,
+        enum_type: None,
+        domain_type: None,
+    }]
+}
+
 #[test]
 fn an_in_flight_page_is_discarded_when_no_rows_remain_visible() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -237,7 +253,7 @@ fn spool_page_loads_without_blocking_the_gtk_context() {
         .create()
         .unwrap();
     let page = std::sync::Arc::new(bookie_core::QueryResult {
-        columns: Vec::new(),
+        columns: spool_test_columns(),
         rows: vec![vec![bookie_core::Value::Int(42)]].into(),
         truncated: false,
     });
@@ -247,7 +263,7 @@ fn spool_page_loads_without_blocking_the_gtk_context() {
         .with_thread_default(|| {
             let model = PagedModel::new(&[1], 1);
             model.show(0, 1);
-            model.load_from_spool(&runtime.handle().clone(), &spool, &[]);
+            model.load_from_spool(&runtime.handle().clone(), &spool, &spool_test_columns());
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
             loop {
                 while context.iteration(false) {}
@@ -273,7 +289,7 @@ fn spool_loader_starts_waiting_pages_after_inflight_reads_finish() {
         .unwrap();
     for index in 0..3 {
         let page = std::sync::Arc::new(bookie_core::QueryResult {
-            columns: Vec::new(),
+            columns: spool_test_columns(),
             rows: vec![vec![bookie_core::Value::Int(index)]].into(),
             truncated: false,
         });
@@ -284,7 +300,7 @@ fn spool_loader_starts_waiting_pages_after_inflight_reads_finish() {
         .with_thread_default(|| {
             let model = PagedModel::new(&[1, 1, 1], 1);
             model.show(0, 3);
-            model.load_from_spool(runtime.handle(), &spool, &[]);
+            model.load_from_spool(runtime.handle(), &spool, &spool_test_columns());
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
             loop {
                 while context.iteration(false) {}
@@ -345,16 +361,16 @@ fn failed_spool_read_shows_status_and_retry_loads_the_page() {
     model.attach_retry(&retry);
     assert!(!retry.is_visible(), "the retry button stays hidden until a page fails");
     model.show(0, 1);
-    model.load_from_spool(runtime.handle(), &spool, &[]);
+    model.load_from_spool(runtime.handle(), &spool, &spool_test_columns());
     wait_for_condition(|| !status.text().is_empty());
     assert!(retry.is_visible(), "a failed page offers the retry button");
     let page = std::sync::Arc::new(bookie_core::QueryResult {
-        columns: Vec::new(),
+        columns: spool_test_columns(),
         rows: vec![vec![bookie_core::Value::Int(42)]].into(),
         truncated: false,
     });
     runtime.block_on(spool.append_page(0, page)).unwrap();
-    model.retry_visible(runtime.handle(), &spool, &[]);
+    model.retry_visible(runtime.handle(), &spool, &spool_test_columns());
     wait_for_condition(|| {
         model
             .item(0)

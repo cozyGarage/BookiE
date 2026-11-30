@@ -9,8 +9,22 @@ use relm4::adw;
 use super::config_io::{atomic_write_bytes, atomic_write_json, xdg_config_path};
 use super::state_file::StateFile;
 
-use bookie_app_services::preferences::bounded_page_size;
-pub use bookie_app_services::preferences::{ColorSchemePref, DateFormatPref, NullDisplayPref, Preferences, ThemePref};
+pub use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
+
+pub const DEFAULT_PAGE_SIZE: u64 = 1_000;
+pub const MIN_PAGE_SIZE: u64 = 1;
+pub const MAX_PAGE_SIZE: u64 = bookie_core::MAX_QUERY_CURSOR_PAGE_ROWS as u64;
+
+pub fn bounded_page_size(page_size: u64) -> u64 {
+    if page_size == 0 {
+        DEFAULT_PAGE_SIZE
+    } else {
+        page_size.min(MAX_PAGE_SIZE)
+    }
+}
+
+mod model;
+pub use model::*;
 
 pub fn color_scheme_style(scheme: ColorSchemePref) -> adw::ColorScheme {
     match scheme {
@@ -204,39 +218,25 @@ fn read_settings(settings: &gio::Settings) -> Preferences {
 
 fn bounded_preferences(mut preferences: Preferences) -> Preferences {
     preferences.default_page_size = bounded_page_size(preferences.default_page_size);
-    preferences.editor_font_size =
-        bookie_app_services::preferences::bounded_typography_size(preferences.editor_font_size);
-    preferences.ui_typography = bounded_typography(
-        preferences.ui_typography,
-        bookie_app_services::preferences::MAX_TYPOGRAPHY_SIZE,
-    );
-    preferences.grid_typography = bounded_typography(
-        preferences.grid_typography,
-        bookie_app_services::preferences::MAX_GRID_TYPOGRAPHY_SIZE,
-    );
-    preferences.output_typography = bounded_typography(
-        preferences.output_typography,
-        bookie_app_services::preferences::MAX_TYPOGRAPHY_SIZE,
-    );
-    preferences.editor_font_weight =
-        bookie_app_services::preferences::bounded_typography_weight(preferences.editor_font_weight);
+    preferences.editor_font_size = bounded_typography_size(preferences.editor_font_size);
+    preferences.ui_typography = bounded_typography(preferences.ui_typography, MAX_TYPOGRAPHY_SIZE);
+    preferences.grid_typography = bounded_typography(preferences.grid_typography, MAX_GRID_TYPOGRAPHY_SIZE);
+    preferences.output_typography = bounded_typography(preferences.output_typography, MAX_TYPOGRAPHY_SIZE);
+    preferences.editor_font_weight = bounded_typography_weight(preferences.editor_font_weight);
     preferences
 }
 
-fn bounded_typography(
-    mut typography: bookie_app_services::preferences::TypographyOverride,
-    max_size: u32,
-) -> bookie_app_services::preferences::TypographyOverride {
-    typography.font_size = bookie_app_services::preferences::bounded_typography_size(typography.font_size);
+fn bounded_typography(mut typography: TypographyOverride, max_size: u32) -> TypographyOverride {
+    typography.font_size = bounded_typography_size(typography.font_size);
     if typography.font_size > 0 {
         typography.font_size = typography.font_size.min(max_size);
     }
-    typography.font_weight = bookie_app_services::preferences::bounded_typography_weight(typography.font_weight);
+    typography.font_weight = bounded_typography_weight(typography.font_weight);
     typography
 }
 
-fn read_typography(settings: &gio::Settings, surface: &str) -> bookie_app_services::preferences::TypographyOverride {
-    bookie_app_services::preferences::TypographyOverride {
+fn read_typography(settings: &gio::Settings, surface: &str) -> TypographyOverride {
+    TypographyOverride {
         font_family: settings.string(format!("{surface}-font-family").as_str()).to_string(),
         font_size: settings.uint(format!("{surface}-font-size").as_str()),
         font_weight: settings.uint(format!("{surface}-font-weight").as_str()),
@@ -381,3 +381,17 @@ fn preserve_migration_backup(path: &Path, bytes: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 #[path = "preferences_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod page_size_tests {
+    use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE, bounded_page_size};
+
+    #[test]
+    fn page_size_bounds_preserve_custom_values_and_repair_invalid_ones() {
+        assert_eq!(bounded_page_size(MIN_PAGE_SIZE), MIN_PAGE_SIZE);
+        assert_eq!(bounded_page_size(2_347), 2_347);
+        assert_eq!(bounded_page_size(MAX_PAGE_SIZE), MAX_PAGE_SIZE);
+        assert_eq!(bounded_page_size(0), DEFAULT_PAGE_SIZE);
+        assert_eq!(bounded_page_size(MAX_PAGE_SIZE + 1), MAX_PAGE_SIZE);
+    }
+}

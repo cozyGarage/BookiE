@@ -259,7 +259,7 @@ class PrepullTestImagesTests(unittest.TestCase):
         self.assertLess(prepull, consumers.index("run-test-layer.py app-server"))
 
     def test_the_fast_job_image_can_run_the_pre_pull_script(self):
-        dockerfile = (ROOT / "ci/debian-testing-gtk/Dockerfile").read_text()
+        dockerfile = (ROOT / "ci/debian-testing/Dockerfile").read_text()
         self.assertIn("docker-cli", dockerfile)
 
 

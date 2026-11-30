@@ -57,6 +57,6 @@ async fn connecting_with_a_bad_certificate_keeps_the_certificate_recovery_guidan
     assert!(failure.message.contains("Do not turn TLS off"));
     assert_eq!(
         failure.tls_remedy,
-        Some(bookie_app_services::tls_failure::TlsRemedy::ChooseCertificateAuthority)
+        Some(connect_failure::TlsRemedy::ChooseCertificateAuthority)
     );
 }

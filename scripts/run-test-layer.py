@@ -18,7 +18,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CI_FIXTURE_LAYERS = {
     "driver-core", "driver-analytics", "driver-extended", "drivers", "socket-ssh",
-    "tls", "b4-rollback", "postgres-release", "distro-floor",
+    "tls", "b4-rollback", "postgres-release",
 }
 CI_RUN_ID = re.compile(r"(?:forgejo|github)-\d+-\d+-[a-z0-9][a-z0-9_-]*|nightly-\d+-[a-z0-9][a-z0-9_-]*")
 

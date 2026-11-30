@@ -1,6 +1,6 @@
 use bookie_core::{MAX_SERVER_MESSAGES, MessageSeverity, ServerMessage, ServerMessages};
 
-use super::{MessagesView, status_with_messages};
+use super::MessagesView;
 
 fn messages(items: &[(MessageSeverity, Option<&str>, &str)]) -> ServerMessages {
     let mut messages = ServerMessages::default();
@@ -15,7 +15,6 @@ fn an_empty_list_has_no_view_and_no_status_suffix() {
     let view = MessagesView::new(&ServerMessages::default());
     assert!(view.is_empty());
     assert_eq!(view.status_suffix(), None);
-    assert_eq!(status_with_messages("done in 5 ms", &view), "done in 5 ms");
 }
 
 #[test]
@@ -31,17 +30,6 @@ fn rows_keep_severity_code_and_text_in_order() {
     assert_eq!(rows[0].text, "first");
     assert_eq!(rows[1].code, None);
     assert_eq!(view.total(), 2);
-}
-
-#[test]
-fn the_status_line_shows_the_count() {
-    let view = MessagesView::new(&messages(&[
-        (MessageSeverity::Info, None, "a"),
-        (MessageSeverity::Info, None, "b"),
-    ]));
-    let status = status_with_messages("done in 5 ms", &view);
-    assert!(status.starts_with("done in 5 ms"));
-    assert!(status.contains('2'), "{status}");
 }
 
 #[test]

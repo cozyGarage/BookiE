@@ -24,5 +24,4 @@ apps/gpui/src/transfer/export_file_ui.rs 1
 apps/gpui/src/ui/palette_actions.rs 2
 crates/app-services/src/browse_query/order.rs 1
 crates/app-services/src/browse_query.rs 4
-crates/app-services/src/catalog_changes.rs 1
 crates/app-services/src/database_backup.rs 1

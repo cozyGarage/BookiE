@@ -16,7 +16,10 @@ impl GridView {
         let Some(session) = self.live.clone() else {
             return;
         };
-        self.sidebar.fields.push((table.clone(), FieldState::Loading));
+        let request = std::sync::Arc::new(());
+        self.sidebar
+            .fields
+            .push((table.clone(), FieldState::Loading(request.clone())));
         let asked = table.clone();
         let started_by = session.clone();
         cx.spawn(async move |this, cx| {
@@ -31,23 +34,19 @@ impl GridView {
                 if !this.is_current_session(&started_by) {
                     return;
                 }
-                let Some((_, state)) = this.sidebar.fields.iter_mut().find(|(open, _)| *open == asked) else {
-                    return;
-                };
-                *state = match result {
-                    Ok(columns) => FieldState::Loaded(
-                        columns
-                            .into_iter()
-                            .map(|column| FieldRow {
-                                name: column.name,
-                                data_type: column.data_type,
-                                primary_key: column.primary_key,
-                            })
-                            .collect(),
-                    ),
-                    Err(message) => FieldState::Failed(message),
-                };
-                cx.notify();
+                let fields = result.map(|columns| {
+                    columns
+                        .into_iter()
+                        .map(|column| FieldRow {
+                            name: column.name,
+                            data_type: column.data_type,
+                            primary_key: column.primary_key,
+                        })
+                        .collect()
+                });
+                if this.sidebar.finish_field_load(&asked, &request, fields) {
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -97,7 +96,7 @@ impl GridView {
                 .child(div().text_color(rgb(theme.muted_foreground)).child(detail))
         };
         match state {
-            FieldState::Loading => Some(note(ListState::Loading("Loading fields…"))),
+            FieldState::Loading(_) => Some(note(ListState::Loading("Loading fields…"))),
             FieldState::Failed(message) => Some(note(ListState::Failed(message))),
             FieldState::Loaded(fields) => fields.get(index).map(|field| {
                 line(

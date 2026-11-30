@@ -108,7 +108,7 @@ fn save_failure_message(failure: &SaveFailure) -> String {
             source,
             rollback_error,
         } => crate::tr!(
-            "Save failed at statement {n}: {error}. Rollback also failed: {rollback_error}. Database changes may have been applied."
+            "Operation failed at statement {n}: {error}. Rollback also failed: {rollback_error}. Database changes may have been applied."
         )
         .replace("{n}", &statement_index.saturating_add(1).to_string())
         .replace("{error}", driver_failure_message(source).trim_end_matches('.'))
@@ -158,6 +158,20 @@ pub fn keyring_message(failure: &bookie_storage::KeyringFailure) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rollback_failure_does_not_claim_a_read_operation_was_a_save() {
+        let error = bookie_core::DriverError::TransactionRollbackFailed {
+            statement_index: 0,
+            source: Box::new(bookie_core::DriverError::query("cursor setup failed")),
+            rollback_error: Box::new(bookie_core::DriverError::Disconnected),
+        };
+        let message = driver_failure_message(&crate::driver_error_presentation::classify(&error));
+        assert!(message.contains("cursor setup failed"), "{message}");
+        assert!(message.contains("Rollback also failed"), "{message}");
+        assert!(message.contains("Database changes may have been applied"), "{message}");
+        assert!(!message.contains("Save failed"), "{message}");
+    }
 
     #[test]
     fn a_ca_path_does_not_change_tls_classification_or_claim_a_handshake() {

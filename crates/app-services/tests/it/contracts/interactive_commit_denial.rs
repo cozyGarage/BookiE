@@ -70,9 +70,9 @@ async fn denied_guarded_commit_remains_open_until_rollback() {
         .query_params_controlled("UPDATE item SET value = 'after' WHERE id = 1", &[], &control)
         .await
         .unwrap();
-    let shared = Arc::new(tokio::sync::Mutex::new(Some(
+    let shared = bookie_app_services::interactive_session::SharedSession::new(Some(
         bookie_app_services::interactive_session::SessionHandle::plain(session),
-    )));
+    ));
     assert!(matches!(
         bookie_app_services::interactive_session::commit_session(&shared).await,
         Err(bookie_core::DriverError::PolicyDenied(_))

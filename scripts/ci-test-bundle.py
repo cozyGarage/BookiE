@@ -51,6 +51,14 @@ def target_selected(package, kind, kinds, package_kinds):
     return not kinds and not package_kinds or kind in kinds or (package, kind) in package_kinds
 
 
+def needs_gtk_schemas(group):
+    if group in ('gpui', 'workspace'):
+        return False
+    if group in ('default', 'unit'):
+        return True
+    return any('bookie-app' in packages for packages in BUNDLE_GROUP_CONFIG[group].values())
+
+
 def create(bundle, messages, revision, group, archive=None, archive_only=False, kinds=None, package_names=None,
            package_kinds=None):
     if bundle.exists():
@@ -61,8 +69,9 @@ def create(bundle, messages, revision, group, archive=None, archive_only=False, 
     bundle.mkdir(parents=True)
     (bundle / 'tests').mkdir()
     (bundle / 'bin').mkdir()
-    (bundle / 'schemas').mkdir()
-    subprocess.run(['glib-compile-schemas', '--strict', '--targetdir', str(bundle / 'schemas'), str(ROOT / 'apps/linux/data')], check=True)
+    if needs_gtk_schemas(group):
+        (bundle / 'schemas').mkdir()
+        subprocess.run(['glib-compile-schemas', '--strict', '--targetdir', str(bundle / 'schemas'), str(ROOT / 'apps/linux/data')], check=True)
     index = {'schema_version': 1, 'source_commit': revision, 'build_group': group,
              'build_image': os.environ.get('BOOKIE_BUILD_RUNTIME_ID') or os.environ.get('BOOKIE_BUILD_IMAGE', ''),
              'architecture': platform.machine(), 'rust_version': subprocess.check_output(['rustc', '--version'], text=True).strip(),

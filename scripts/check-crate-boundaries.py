@@ -2,7 +2,7 @@
 """Fail when a workspace crate depends on a layer it may not use.
 
 The allowed direction is the one in AGENTS.md "Workspace architecture" and ADR 0018: dependencies point
-toward `core`, only the GTK application may depend on a GUI crate or native gettext, and nothing depends on the application.
+toward `core`, shared crates may not depend on a GUI toolkit or native gettext, and nothing depends on the application.
 Normal and build dependencies are checked against an allowlist, and so is every crate they pull in
 transitively. Development dependencies may add test-only edges to other workspace crates, but never to the
 application or to a GUI crate.
@@ -17,19 +17,20 @@ import sys
 import tomllib
 from pathlib import Path
 
-APP = "bookie-app"
+GTK_APP = "bookie-app"
 GPUI_APP = "bookie-gpui"
-GUI = {
+FRONTENDS = {GTK_APP, GPUI_APP}
+GTK_GUI = {
     "gtk4", "gtk4-sys", "gdk4", "gdk4-sys", "gdk-pixbuf", "gio", "gio-sys", "glib", "glib-sys",
     "pango", "cairo-rs", "libadwaita", "libadwaita-sys", "sourceview5", "relm4", "relm4-macros",
 }
+GPUI_GUI = {"gpui", "gpui-pre", "gpui-pre-platform", "gpui-pre-macros", "gpui-kit", "gpui-component"}
 GTK_GETTEXT = {"gettext-rs", "gettext-sys"}
 DRIVERS = {
     f"bookie-driver-{engine}"
     for engine in ("cassandra", "clickhouse", "duckdb", "mongodb", "mssql", "mysql", "oracle", "postgres", "redis", "sqlite")
 }
 TEST_CRATES = {"bookie-data-integrity-tests", "bookie-driver-tls-tests", "bookie-release-tests"}
-GPUI_ALLOWED = {"bookie-core", "bookie-results", "bookie-app-services", "bookie-driver-registry"}
 ALLOWED = {
     "bookie-core": set(),
     "bookie-ssh": set(),
@@ -53,7 +54,6 @@ ALLOWED = {
     },
     "bookie-audit": {"bookie-app-services"},
     "bookie-driver-registry": {"bookie-core", *DRIVERS},
-    GPUI_APP: set(GPUI_ALLOWED),
     **{driver: {"bookie-core"} for driver in DRIVERS},
 }
 
@@ -69,37 +69,54 @@ def check(metadata):
     ids = {name: package_id for package_id, name in names.items()}
     problems = []
     for name in sorted(workspace):
-        if name != APP and name not in ALLOWED and name not in TEST_CRATES:
+        if name not in FRONTENDS and name not in ALLOWED and name not in TEST_CRATES:
             problems.append(f"{name} is not classified; add it to ALLOWED or TEST_CRATES in scripts/check-crate-boundaries.py")
             continue
         node = nodes[ids[name]]
         direct = [dep for dep in node["deps"] if names[dep["pkg"]] in workspace]
         for dep in direct:
             target = names[dep["pkg"]]
-            if target in {APP, GPUI_APP} and name not in {APP, GPUI_APP}:
-                problems.append(f"{name} depends on {target}; nothing may depend on the application")
+            if target in FRONTENDS:
+                problems.append(f"{name} depends on frontend package {target}; nothing may depend on a frontend")
             elif kinds(dep) & {None, "build"} and name in ALLOWED and target not in ALLOWED[name]:
                 problems.append(f"{name} may not depend on {target}")
-        if name != APP:
-            dependencies = closure(ids[name], nodes, names)
-            for gui in sorted(dependencies & GUI):
-                problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
+        dependencies = closure(ids[name], nodes, names)
+        forbidden_gui = set()
+        if name != GTK_APP:
+            forbidden_gui |= GTK_GUI
+        if name != GPUI_APP:
+            forbidden_gui |= GPUI_GUI
+        for gui in sorted(dependencies & forbidden_gui):
+            problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
+        if name != GTK_APP:
             for gettext in sorted(dependencies & GTK_GETTEXT):
                 problems.append(f"{name} reaches native gettext package {gettext}; GTK owns gettext")
     return problems
 
 
-def experiment_problems(experiments):
+EXPERIMENT_ALLOWED = {"bookie-core", "bookie-results", "bookie-app-services", "bookie-driver-registry"}
+
+
+def experiment_problems(experiments, gpui_app=None):
     problems = []
-    for manifest in sorted(Path(experiments).glob("*/Cargo.toml")):
+    manifests = sorted(Path(experiments).glob("*/Cargo.toml"))
+    if gpui_app:
+        manifests.append(Path(gpui_app) / "Cargo.toml")
+    for manifest in manifests:
         data = tomllib.loads(manifest.read_text())
         for section in (data, *data.get("target", {}).values()):
             for table in ("dependencies", "dev-dependencies", "build-dependencies"):
                 for name, spec in section.get(table, {}).items():
                     package = spec.get("package", name) if isinstance(spec, dict) else name
-                    if package.startswith("bookie-") and package not in GPUI_ALLOWED:
-                        problems.append(f"{manifest.parent.name} may not depend on {package} (ADR 0061)")
+                    if package.startswith("bookie-") and package not in EXPERIMENT_ALLOWED:
+                        problems.append(f"{manifest.parent.name} may not depend on {package} (ADR 0041)")
     return problems
+
+
+def default_member_problems(metadata):
+    names = {package["id"]: package["name"] for package in metadata["packages"]}
+    default_frontends = sorted(names[member] for member in metadata["workspace_default_members"] if names[member] in FRONTENDS)
+    return [f"frontend packages must not be default workspace members: {', '.join(default_frontends)}"] if default_frontends else []
 
 
 def unlisted_in_preflight(metadata, preflight):
@@ -107,7 +124,7 @@ def unlisted_in_preflight(metadata, preflight):
     workspace = {names[member] for member in metadata["workspace_members"]}
     block = re.search(r"CRATES=\((.*?)\)", preflight, re.S)
     listed = set(block.group(1).split()) if block else set()
-    exempt = {APP, GPUI_APP, "bookie-driver-duckdb"}
+    exempt = FRONTENDS | {"bookie-driver-duckdb"}
     return [
         f"{name} is missing from CRATES in scripts/preflight.sh" for name in sorted(workspace - listed - exempt)
     ]
@@ -136,10 +153,12 @@ def main():
     preflight = (Path(__file__).resolve().parent / "preflight.sh").read_text()
     root = Path(__file__).resolve().parents[1]
     experiments = root / "experiments"
+    gpui_app = root / "apps" / "gpui"
     problems = (
         check(metadata)
         + unlisted_in_preflight(metadata, preflight)
-        + experiment_problems(experiments)
+        + default_member_problems(metadata)
+        + experiment_problems(experiments, gpui_app)
     )
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)

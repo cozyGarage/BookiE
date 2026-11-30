@@ -9,13 +9,13 @@ pub(crate) struct FieldRow {
 }
 
 pub(crate) enum FieldState {
-    Loading,
+    Loading(std::sync::Arc<()>),
     Loaded(Vec<FieldRow>),
     Failed(String),
 }
 
 pub(crate) enum ObjectState {
-    Loading,
+    Loading(std::sync::Arc<()>),
     Loaded(Vec<bookie_core::CatalogObject>),
     Failed(String),
 }
@@ -42,6 +42,44 @@ pub(crate) struct SidebarState {
 impl SidebarState {
     pub const DEFAULT_WIDTH: f32 = 340.0;
     pub const NARROW_WINDOW: f32 = 760.0;
+
+    pub fn finish_field_load(
+        &mut self,
+        table: &bookie_core::TableInfo,
+        request: &std::sync::Arc<()>,
+        result: Result<Vec<FieldRow>, String>,
+    ) -> bool {
+        let Some((_, state)) = self.fields.iter_mut().find(|(open, _)| open == table) else {
+            return false;
+        };
+        if !matches!(state, FieldState::Loading(current) if std::sync::Arc::ptr_eq(current, request)) {
+            return false;
+        }
+        *state = match result {
+            Ok(fields) => FieldState::Loaded(fields),
+            Err(error) => FieldState::Failed(error),
+        };
+        true
+    }
+
+    pub fn finish_catalog_load(
+        &mut self,
+        kind: bookie_core::CatalogObjectKind,
+        request: &std::sync::Arc<()>,
+        result: Result<Vec<bookie_core::CatalogObject>, String>,
+    ) -> bool {
+        let Some((_, state)) = self.catalog.iter_mut().find(|(open, _)| *open == kind) else {
+            return false;
+        };
+        if !matches!(state, ObjectState::Loading(current) if std::sync::Arc::ptr_eq(current, request)) {
+            return false;
+        }
+        *state = match result {
+            Ok(objects) => ObjectState::Loaded(objects),
+            Err(error) => ObjectState::Failed(error),
+        };
+        true
+    }
 
     pub fn collapse_when_narrow(&mut self, window_width: f32) {
         self.window_width = window_width;

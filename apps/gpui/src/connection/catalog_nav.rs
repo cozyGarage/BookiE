@@ -318,7 +318,7 @@ impl GridView {
         self.row_inspector.reset();
         if !self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, &session)) {
             self.invalidate_query();
-            self.tool_jobs.invalidate();
+            self.invalidate_tools();
             self.params.rows.clear();
             self.params.remembered.clear();
             self.schema_context = None;
@@ -372,10 +372,13 @@ impl GridView {
         self.clear_fk_peek();
         self.status = "Connecting…".into();
         let requested = origin.clone();
+        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         self.begin_background_with_context(
             Work::Load,
             cx,
-            move |cancel| open_first_table(&requested, prefer.as_ref(), &cancel),
+            move |cancel| open_first_table(&requested, prefer.as_ref(), &cancel, Some(prompter)),
             move |this, opened, cx| match opened {
                 Ok(table) => {
                     let diagram = this.save.diagram_after_reconnect.take();
@@ -677,8 +680,9 @@ fn open_first_table(
     origin: &Origin,
     prefer: Option<&TableInfo>,
     cancellation: &CancellationToken,
+    prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
 ) -> Result<Opened, String> {
-    let session = LiveSession::open_controlled(origin, cancellation)?;
+    let session = LiveSession::open_controlled_with_prompter(origin, cancellation, prompter)?;
     if cancellation.is_cancelled() {
         return Err("Canceled the operation".into());
     }
@@ -732,7 +736,7 @@ mod tests {
         let cancellation = tokio_util::sync::CancellationToken::new();
         cancellation.cancel();
         let path = std::env::temp_dir().join(format!("bookie-cancelled-open-{}.sqlite", uuid::Uuid::new_v4()));
-        let result = open_first_table(&Origin::File(PathBuf::from(&path)), None, &cancellation);
+        let result = open_first_table(&Origin::File(PathBuf::from(&path)), None, &cancellation, None);
         let was_opened = path.exists();
         let _ = std::fs::remove_file(path);
         assert!(result.is_err(), "cancelled request succeeded");

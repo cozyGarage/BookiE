@@ -94,7 +94,7 @@ async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
 fn ensure_private_directory(directory: &Path) -> Result<(), String> {
     let metadata = std::fs::symlink_metadata(directory)
         .map_err(|error| format!("cannot use {} for the MCP socket: {error}", directory.display()))?;
-    let ours = unsafe { libc::geteuid() };
+    let ours = rustix::process::geteuid().as_raw();
     if !metadata.is_dir() || metadata.permissions().mode() & 0o077 != 0 || metadata.uid() != ours {
         return Err(format!(
             "{} must be a directory that only you own and can open (mode 0700)",
@@ -172,6 +172,16 @@ mod tests {
     use bookie_core::Connection;
     use tokio::io::AsyncReadExt;
 
+    #[tokio::test]
+    async fn temporary_socket_rejects_symlinked_directory() {
+        let temporary = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let path = temporary.path().join(format!("bookie-{}", own_uid())).join("mcp.sock");
+        std::os::unix::fs::symlink(target.path(), path.parent().unwrap()).unwrap();
+        assert!(bind_private_socket(&path).await.is_err());
+        assert!(!target.path().join("mcp.sock").exists());
+    }
+
     struct NoProvider;
 
     #[async_trait]
@@ -220,7 +230,7 @@ mod tests {
     }
 
     fn own_uid() -> u32 {
-        std::fs::metadata("/proc/self").unwrap().uid()
+        rustix::process::geteuid().as_raw()
     }
 
     #[tokio::test]

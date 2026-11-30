@@ -48,10 +48,16 @@ class VendorPatchTests(unittest.TestCase):
         for name in tool.crates():
             self.assertTrue((tool.PATCHES / f"{name}.patch").is_file(), name)
 
-    def test_root_workspace_patches_duckdb_to_the_vendor_tree(self):
-        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
-        patch = manifest["patch"]["crates-io"].get("duckdb", {})
+    def test_gpui_uses_the_same_patched_duckdb_as_the_root_workspace(self):
+        gpui = ROOT / "apps/gpui"
+        root_manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+        gpui_manifest = tomllib.loads((gpui / "Cargo.toml").read_text())
+        patch = root_manifest["patch"]["crates-io"].get("duckdb", {})
         self.assertEqual((ROOT / patch.get("path", "")).resolve(), ROOT / "vendor/duckdb")
+        self.assertIn("apps/gpui", root_manifest["workspace"]["members"])
+        self.assertNotIn("workspace", gpui_manifest)
+        self.assertNotIn("patch", gpui_manifest)
+        self.assertFalse((gpui / "Cargo.lock").exists())
         lockfile = tomllib.loads((ROOT / "Cargo.lock").read_text())
         packages = [pkg for pkg in lockfile["package"] if pkg["name"] == "duckdb"]
         self.assertEqual(len(packages), 1)

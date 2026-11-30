@@ -11,23 +11,7 @@ pub enum TlsFailureKind {
     Other,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TlsRemedy {
-    ChooseCertificateAuthority,
-    CheckServerName,
-    DisableTls,
-}
-
 impl TlsFailureKind {
-    pub fn remedy(self) -> Option<TlsRemedy> {
-        match self {
-            Self::UnknownIssuer => Some(TlsRemedy::ChooseCertificateAuthority),
-            Self::NameMismatch => Some(TlsRemedy::CheckServerName),
-            Self::ServerRefusedTls => Some(TlsRemedy::DisableTls),
-            Self::Expired | Self::NotYetValid | Self::Revoked | Self::Other => None,
-        }
-    }
-
     pub fn is_verification_failure(self) -> bool {
         !matches!(self, Self::ServerRefusedTls | Self::Other)
     }
@@ -228,16 +212,6 @@ mod tests {
     fn unknown_text_is_other() {
         assert_eq!(classify_tls_failure("handshake timed out"), Other);
         assert_eq!(classify_tls_failure(""), Other);
-    }
-
-    #[test]
-    fn only_trust_name_and_refused_failures_offer_a_form_remedy() {
-        assert_eq!(UnknownIssuer.remedy(), Some(TlsRemedy::ChooseCertificateAuthority));
-        assert_eq!(NameMismatch.remedy(), Some(TlsRemedy::CheckServerName));
-        assert_eq!(ServerRefusedTls.remedy(), Some(TlsRemedy::DisableTls));
-        for kind in [Expired, NotYetValid, Revoked, Other] {
-            assert_eq!(kind.remedy(), None);
-        }
     }
 
     #[test]

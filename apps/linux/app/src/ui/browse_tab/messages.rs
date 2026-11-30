@@ -123,7 +123,7 @@ pub enum BrowseTabInput {
     ProjectionFailure,
     GridShowRowAsJson(String),
     GridExportResults(std::sync::Arc<QueryResult>),
-    GridExportStreamedResults(crate::ui::export_dialog::StreamExportRequest),
+    GridExportStreamedResults(bookie_results::stream_export::StreamExportRequest),
     Undo,
     Redo,
     FocusGrid,
@@ -182,7 +182,7 @@ pub enum BrowseTabOutput {
         result: std::sync::Arc<QueryResult>,
         name: String,
     },
-    ExportStreamedResults(crate::ui::export_dialog::StreamExportRequest),
+    ExportStreamedResults(bookie_results::stream_export::StreamExportRequest),
     SchemaWordsChanged(Vec<String>),
     ShowSelectionAlert {
         title: String,

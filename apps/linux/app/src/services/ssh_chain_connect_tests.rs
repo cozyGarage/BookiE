@@ -2,28 +2,20 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use bookie_ssh::SshAuth;
-use bookie_storage::{SavedSshAuth, SavedSshConfig, SshClient, StorageError};
+use bookie_storage::{SavedSshAuth, SavedSshConfig, SshClient};
 use secrecy::{ExposeSecret, SecretString};
 use uuid::Uuid;
 
 use super::*;
-use crate::ssh_chain_form::{HopSecretKind, HopSecretRef, JumpAuth, JumpHopForm, plan_chain};
+use bookie_app_services::ssh_chain_form::{HopSecretKind, HopSecretRef, JumpAuth, JumpHopForm, plan_chain};
 
 #[derive(Default)]
 struct FakeStore {
     entries: Mutex<HashMap<(Uuid, u64, bool), String>>,
 }
 
-impl HopSecretStore for FakeStore {
-    async fn store(&self, _: Uuid, _: HopSecretRef, _: &SecretString, _: &str) -> Result<(), StorageError> {
-        Ok(())
-    }
-
-    async fn delete(&self, _: Uuid, _: HopSecretRef) -> Result<(), StorageError> {
-        Ok(())
-    }
-
-    async fn load(&self, _: Uuid, secret: HopSecretRef) -> Result<Option<SecretString>, StorageError> {
+impl HopSecretLoader for FakeStore {
+    async fn load(&self, _: Uuid, secret: HopSecretRef) -> Result<Option<SecretString>, HopSecretError> {
         let key = (secret.hop_id, secret.revision, secret.kind == HopSecretKind::Password);
         Ok(self
             .entries
@@ -31,6 +23,14 @@ impl HopSecretStore for FakeStore {
             .unwrap()
             .get(&key)
             .map(|value| SecretString::new(value.clone().into())))
+    }
+}
+
+struct LockedKeyring;
+
+impl HopSecretLoader for LockedKeyring {
+    async fn load(&self, _: Uuid, _: HopSecretRef) -> Result<Option<SecretString>, HopSecretError> {
+        Err(bookie_storage::StorageError::Keyring(bookie_storage::KeyringFailure::Locked).into())
     }
 }
 
@@ -126,4 +126,28 @@ fn a_secret_missing_from_the_keyring_is_reported_with_its_hop_number() {
     assert!(matches!(error, ChainConnectError::SecretMissing { position: 2 }));
     let unbound = block_on(resolve_with(&FakeStore::default(), None, &plan)).unwrap_err();
     assert!(matches!(unbound, ChainConnectError::SecretMissing { position: 2 }));
+}
+
+#[test]
+fn a_locked_keyring_refuses_the_connection_instead_of_treating_the_secret_as_missing() {
+    let hop_id = Uuid::new_v4();
+    let mut previous = head();
+    previous.jump = Some(Box::new(SavedSshConfig {
+        hop_id,
+        credential_revision: 2,
+        ..head()
+    }));
+    let plan = plan_chain(
+        previous.clone(),
+        &[password_form(Some(hop_id), None, true)],
+        Some(&previous),
+    )
+    .unwrap();
+    let error = block_on(resolve_with(&LockedKeyring, Some(Uuid::new_v4()), &plan)).unwrap_err();
+    assert!(matches!(
+        error,
+        ChainConnectError::Secrets(HopSecretError::Storage(bookie_storage::StorageError::Keyring(
+            bookie_storage::KeyringFailure::Locked
+        )))
+    ));
 }

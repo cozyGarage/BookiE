@@ -26,6 +26,75 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
     });
 }
 
+#[test]
+fn a_cancelled_transaction_wait_does_not_dispatch_the_write() {
+    let path = orders();
+    let original = saved_customer(&path, 1);
+    let write = write_session(&path, false);
+    let shared = write.begin_transaction().expect("begin a transaction");
+    let guard = shared.clone().try_lock_owned().unwrap();
+    let token = tokio_util::sync::CancellationToken::new();
+    token.cancel();
+    let worker_write = write.clone();
+    let worker_session = shared.clone();
+    let (send, receive) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let result = worker_write.run_in_transaction(
+            &worker_session,
+            "UPDATE orders SET customer = 'unexpected' WHERE id = 1",
+            &token,
+        );
+        send.send(result.err()).unwrap();
+    });
+    let result = receive.recv_timeout(std::time::Duration::from_secs(2));
+    drop(guard);
+    worker.join().unwrap();
+    assert!(matches!(
+        result.expect("cancellation must not wait for the lock"),
+        Some(bookie_gpui::live::TransactionStatementError::BeforeDispatch(_))
+    ));
+    write.rollback_transaction(&shared).expect("roll back");
+    assert_eq!(saved_customer(&path, 1), original);
+}
+
+#[gpui::test]
+fn cancelling_a_busy_transaction_returns_to_the_editor_without_losing_the_transaction(cx: &mut TestAppContext) {
+    let path = orders();
+    let original = saved_customer(&path, 1);
+    let (view, cx) = saving_view(cx, &path);
+    open_transaction(&view, cx, &path);
+    let shared = view.read_with(cx, |view, _| view.transaction.as_ref().unwrap().shared.clone());
+    let guard = shared.clone().try_lock_owned().unwrap();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.run_in_transaction("UPDATE orders SET customer = 'unexpected' WHERE id = 1".into(), cx);
+            view.transaction
+                .as_ref()
+                .unwrap()
+                .running
+                .as_ref()
+                .unwrap()
+                .cancel
+                .cancel();
+        })
+    });
+    until(&view, cx, "the cancelled transaction statement returns", |view| {
+        view.transaction
+            .as_ref()
+            .is_some_and(|transaction| transaction.running.is_none())
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_open());
+        assert!(view.status.contains("cancelled"), "{}", view.status);
+    });
+    drop(guard);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.end_transaction(false, cx)));
+    until(&view, cx, "the transaction rolls back", |view| {
+        view.transaction.is_none()
+    });
+    assert_eq!(saved_customer(&path, 1), original);
+}
+
 #[gpui::test]
 fn compact_query_toolbar_keeps_transaction_controls_visible(cx: &mut TestAppContext) {
     let path = orders();
@@ -453,12 +522,12 @@ fn a_denied_commit_keeps_the_transaction_available_for_rollback(cx: &mut TestApp
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let rolled_back = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let shared = std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+    let shared = bookie_app_services::interactive_session::SharedSession::new(Some(
         bookie_app_services::interactive_session::SessionHandle::plain(Box::new(DeniedCommit {
             result: CommitResult::Denied,
             rolled_back: rolled_back.clone(),
         })),
-    )));
+    ));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.transaction = Some(crate::transaction_ui::TransactionState {
@@ -527,12 +596,12 @@ fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut Test
     ] {
         let path = orders();
         let (view, cx) = saving_view(cx, &path);
-        let shared = std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+        let shared = bookie_app_services::interactive_session::SharedSession::new(Some(
             bookie_app_services::interactive_session::SessionHandle::plain(Box::new(DeniedCommit {
                 result,
                 rolled_back: Default::default(),
             })),
-        )));
+        ));
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.transaction = Some(crate::transaction_ui::TransactionState {
@@ -559,7 +628,7 @@ fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut Test
             assert!(view.notices.items.iter().all(|item| !item.read));
         });
         assert!(
-            shared.try_lock().unwrap().is_none(),
+            shared.try_is_closed() == Some(true),
             "terminal operation must release its session"
         );
     }

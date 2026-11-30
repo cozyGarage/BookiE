@@ -4,12 +4,6 @@ use std::path::{Path, PathBuf};
 use bookie_storage::SavedConnection;
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum LaunchArgument {
-    Path(PathBuf),
-    Uri(String),
-}
-
-#[derive(Debug, PartialEq, Eq)]
 pub struct DatabaseFile {
     driver_id: &'static str,
     path: PathBuf,

@@ -27,7 +27,6 @@ bookie-checks = { path = "../checks" }
 bookie-kafka-browser = { path = "../kafka-browser" }
 bookie-mcp = { path = "../mcp" }
 chrono.workspace = true
-quick-xml = "0.42"
 thiserror.workspace = true
 serde.workspace = true
 tracing.workspace = true
@@ -41,7 +40,6 @@ tokio-util.workspace = true
 async-trait.workspace = true
 uuid.workspace = true
 sqlparser.workspace = true
-unicode-width.workspace = true
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
@@ -52,7 +50,7 @@ bookie-driver-sqlite = { path = "../drivers/sqlite" }
 testcontainers.workspace = true
 testcontainers-modules = { workspace = true, features = ["postgres", "mysql", "mssql_server"] }
 tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
-bookie-app-services = { path = ".", features = ["test-support"] }
+bookie-app-services = { path = ".", features = ["test-support", "isolated-test-state"] }
 
 [features]
 # Constructors for frontends' tests: an isolated service with a temporary audit journal.

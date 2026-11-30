@@ -64,13 +64,6 @@ impl MessagesView {
     }
 }
 
-pub fn status_with_messages(status: &str, view: &MessagesView) -> String {
-    match view.status_suffix() {
-        Some(suffix) => format!("{status} · {suffix}"),
-        None => status.to_string(),
-    }
-}
-
 fn row_for(message: &bookie_core::ServerMessage) -> MessageRow {
     MessageRow {
         severity: message.severity,

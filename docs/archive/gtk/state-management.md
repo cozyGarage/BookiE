@@ -45,11 +45,11 @@ Naming:
 
 ## Late results and request tickets
 
-Async loads must not apply a reply after a newer request has started. Latest-package helpers live in `apps/linux/app` `services::request_generation` and `services::single_flight` ([#4107](https://github.com/cozyGarage/BookiE/issues/4107)). Relm4 commands should ask these helpers whether a reply is still current; do not add a second sequencer API in the shell. GPUI keeps its own request generations on connection forms and live sessions.
+Async loads must not apply a reply after a newer request has started. Shared helpers live in `bookie-app-services::request_generation`. Relm4 commands and any future non-GTK task bridge should ask these helpers whether a reply is still current; do not add a second sequencer API in the shell.
 
 | Helper | Use when |
 |---|---|
-| `is_current` | Exact match: only the latest ticket for one load path may apply. |
+| `Generation` / `is_current` | Exact match: only the latest ticket for one load path may apply. |
 | `LatestApplied` | Ordered apply: a newer ticket may land first; older tickets must not overwrite it. |
 | `RevisionedGeneration` | Exact match plus a revision stamp that invalidates pending work when the editor content changes. |
 | `replace_in_flight` / `replace_scoped_in_flight` | Cancel the previous in-flight token when starting a replacement load. |
