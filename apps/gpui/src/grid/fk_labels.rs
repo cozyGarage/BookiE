@@ -188,6 +188,8 @@ impl GridView {
                         table.refresh(cx);
                     });
                     cx.notify();
+                } else {
+                    this.fk_label_request = None;
                 }
             })
             .ok();
