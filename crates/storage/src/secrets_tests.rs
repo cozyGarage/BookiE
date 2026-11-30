@@ -197,6 +197,7 @@ fn attrs_for_includes_uuid_in_canonical_lowercase_hyphenated_form() {
 #[tokio::test]
 #[ignore = "needs a fresh Secret Service with no default collection: dbus-run-session, then gnome-keyring-daemon --daemonize --components=secrets without --unlock"]
 async fn reading_a_missing_password_does_not_create_a_keyring() {
+    crate::use_user_state();
     let service = oo7::dbus::Service::new().await.unwrap();
     let default = || service.with_alias(oo7::dbus::Service::DEFAULT_COLLECTION);
     assert!(
@@ -218,6 +219,7 @@ async fn reading_a_missing_password_does_not_create_a_keyring() {
 #[ignore = "requires a running Secret Service; scripts/test-secret-service.sh provides one"]
 async fn round_trip_via_secret_service() {
     use secrecy::ExposeSecret;
+    crate::use_user_state();
     let id = Uuid::new_v4();
     store_password(id, "test-secret", "bookie-spike").await.unwrap();
     let loaded = load_password(id).await.unwrap();
@@ -235,6 +237,7 @@ async fn round_trip_via_secret_service() {
 #[ignore = "requires a running Secret Service; scripts/test-secret-service.sh provides one"]
 async fn a_credential_saved_under_the_legacy_schema_is_found_copied_forward_and_deleted_with_it() {
     use secrecy::ExposeSecret;
+    crate::use_user_state();
     let id = Uuid::new_v4();
     let current = attrs_for(id, KIND_DB_PASSWORD);
     let legacy = legacy_attrs(&current);

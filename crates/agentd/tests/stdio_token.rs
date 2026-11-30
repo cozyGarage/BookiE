@@ -82,20 +82,24 @@ async fn a_client_without_a_token_reads_a_real_database_through_the_daemons_envi
     let (_, token) = tokens
         .issue("env-token".into(), TokenPermissions::ReadOnly, vec![saved.id], None)
         .unwrap();
+    let isolated_state_dir = bookie_storage::isolated_test_state_dir().map(std::path::Path::to_path_buf);
     let policy = root.path().join("policy.toml");
     std::fs::write(&policy, "").unwrap();
 
     let connection_id = saved.id;
     let answers = tokio::task::spawn_blocking(move || {
-        let mut daemon = Command::new(daemon_binary())
+        let mut command = Command::new(daemon_binary());
+        command
             .arg("--policy")
             .arg(&policy)
             .env("BOOKIE_MCP_TOKEN", &token)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        if let Some(directory) = isolated_state_dir {
+            command.env("BOOKIE_ISOLATED_TEST_STATE_DIR", directory);
+        }
+        let mut daemon = command.spawn().unwrap();
         let mut stdin = daemon.stdin.take().unwrap();
         let mut stdout = BufReader::new(daemon.stdout.take().unwrap());
         let mut ask = |request: Value| -> Value {
