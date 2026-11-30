@@ -2,7 +2,7 @@ use crate::ui::spacing;
 use relm4::ComponentSender;
 use relm4::gtk::{self, glib};
 
-use bookie_app_services::grid_replace::{ReplaceEdit, ReplaceReport, validate_replace_plan};
+use crate::services::grid_replace::{ReplaceEdit, ReplaceReport, validate_replace_plan};
 use bookie_app_services::set_cells::{
     MAX_SET_CELLS, SetCellTarget, SetCellsError, SetCellsPlan, SetCellsRequest as PlanRequest, SetCellsValue,
     plan_set_cells,

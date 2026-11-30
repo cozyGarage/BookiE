@@ -1,4 +1,5 @@
-use crate::text_match::{TextMatchError, TextMatcher};
+use bookie_app_services::data_compare::retained_values_bytes;
+use bookie_app_services::text_match::{TextMatchError, TextMatcher};
 use bookie_core::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -22,7 +23,7 @@ pub struct ReplaceRequest<'a> {
 
 pub struct ReplaceQuery {
     pub needle: String,
-    pub options: crate::text_match::TextMatchOptions,
+    pub options: bookie_app_services::text_match::TextMatchOptions,
     pub column: Option<usize>,
 }
 
@@ -148,7 +149,9 @@ pub fn prepare_replace_plan(
         {
             let original = row.cells.get(row_cell_index).ok_or(ReplaceApplyError::Stale)?;
             let value = parse(edit.column, original, &edit.new_value)?;
-            if crate::change_tracker::KeyValue::from(&value) != crate::change_tracker::KeyValue::from(original) {
+            if bookie_app_services::change_tracker::KeyValue::from(&value)
+                != bookie_app_services::change_tracker::KeyValue::from(original)
+            {
                 edits.push(PreparedReplaceEdit {
                     row_key: row.key.clone(),
                     column: edit.column,
@@ -190,7 +193,8 @@ pub fn plan_replacements(
     let mut report = ReplaceReport::default();
     for position in 0..count {
         check_cancelled(cancel)?;
-        let Some(row_key) = row_key_at(position).filter(|key| !crate::change_tracker::pk_values_are_unreadable(key))
+        let Some(row_key) =
+            row_key_at(position).filter(|key| !bookie_app_services::change_tracker::pk_values_are_unreadable(key))
         else {
             report.skipped = report.skipped.saturating_add(1);
             continue;
@@ -246,7 +250,7 @@ pub fn plan_snapshot_replacements(
     let mut report = ReplaceReport::default();
     for row in snapshot.rows() {
         check_cancelled(cancel)?;
-        if row.key.is_empty() || crate::change_tracker::pk_values_are_unreadable(&row.key) {
+        if row.key.is_empty() || bookie_app_services::change_tracker::pk_values_are_unreadable(&row.key) {
             report.skipped = report.skipped.saturating_add(1);
             continue;
         }
@@ -365,32 +369,6 @@ fn validate_input(query: &ReplaceQuery, replacement: &str) -> Result<(), Replace
         return Err(ReplaceError::Budget);
     }
     Ok(())
-}
-
-pub(crate) fn retained_values_bytes(values: &[Value]) -> usize {
-    values.iter().fold(0usize, |total, value| {
-        let heap = match value {
-            Value::Text(text) | Value::JsonText(text) | Value::Undecodable(text) => text.capacity(),
-            Value::Bytes(bytes) | Value::TextBytes(bytes) => bytes.capacity(),
-            Value::Json(value) => json_bytes(value),
-            _ => 0,
-        };
-        total.saturating_add(heap).saturating_add(std::mem::size_of::<Value>())
-    })
-}
-
-fn json_bytes(value: &serde_json::Value) -> usize {
-    let heap = match value {
-        serde_json::Value::String(text) => text.capacity(),
-        serde_json::Value::Array(values) => values
-            .iter()
-            .fold(0usize, |sum, value| sum.saturating_add(json_bytes(value))),
-        serde_json::Value::Object(values) => values.iter().fold(0usize, |sum, (key, value)| {
-            sum.saturating_add(key.capacity()).saturating_add(json_bytes(value))
-        }),
-        _ => 0,
-    };
-    heap.saturating_add(std::mem::size_of::<serde_json::Value>())
 }
 
 fn check_cancelled(cancel: &CancellationToken) -> Result<(), ReplaceError> {

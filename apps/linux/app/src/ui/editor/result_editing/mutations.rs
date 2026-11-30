@@ -127,17 +127,17 @@ impl SqlEditor {
 
     fn handle_result_replace_batch(
         &mut self,
-        report: bookie_app_services::grid_replace::ReplaceReport,
+        report: crate::services::grid_replace::ReplaceReport,
         generation: u64,
         cancel: tokio_util::sync::CancellationToken,
         reply: tokio::sync::oneshot::Sender<
             Result<
-                bookie_app_services::grid_replace::ReplaceAcknowledgement,
-                bookie_app_services::grid_replace::ReplaceApplyError,
+                crate::services::grid_replace::ReplaceAcknowledgement,
+                crate::services::grid_replace::ReplaceApplyError,
             >,
         >,
     ) {
-        use bookie_app_services::grid_replace::{ReplaceAcknowledgement, ReplaceApplyError};
+        use crate::services::grid_replace::{ReplaceAcknowledgement, ReplaceApplyError};
         if cancel.is_cancelled() {
             let _ = reply.send(Err(ReplaceApplyError::Cancelled));
             return;
@@ -200,12 +200,10 @@ impl SqlEditor {
 
     fn prepare_result_replace(
         &self,
-        report: &bookie_app_services::grid_replace::ReplaceReport,
-    ) -> Result<
-        bookie_app_services::grid_replace::PreparedReplaceBatch,
-        bookie_app_services::grid_replace::ReplaceApplyError,
-    > {
-        use bookie_app_services::grid_replace::{ReplaceApplyError, prepare_replace_plan};
+        report: &crate::services::grid_replace::ReplaceReport,
+    ) -> Result<crate::services::grid_replace::PreparedReplaceBatch, crate::services::grid_replace::ReplaceApplyError>
+    {
+        use crate::services::grid_replace::{ReplaceApplyError, prepare_replace_plan};
         let Some(editing) = self.result_editing.as_ref() else {
             return Err(ReplaceApplyError::NotEditable);
         };

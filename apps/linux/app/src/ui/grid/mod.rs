@@ -119,13 +119,13 @@ pub enum GridMsg {
         draft_id: Option<u64>,
     },
     ReplaceBatch {
-        report: bookie_app_services::grid_replace::ReplaceReport,
+        report: crate::services::grid_replace::ReplaceReport,
         generation: u64,
         cancel: tokio_util::sync::CancellationToken,
         reply: tokio::sync::oneshot::Sender<
             Result<
-                bookie_app_services::grid_replace::ReplaceAcknowledgement,
-                bookie_app_services::grid_replace::ReplaceApplyError,
+                crate::services::grid_replace::ReplaceAcknowledgement,
+                crate::services::grid_replace::ReplaceApplyError,
             >,
         >,
     },

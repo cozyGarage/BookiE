@@ -37,7 +37,7 @@ struct ReplaceCapture {
     total: u32,
     next_position: Cell<u32>,
     only_position: Option<u32>,
-    snapshot: RefCell<bookie_app_services::grid_replace::ReplaceSnapshot>,
+    snapshot: RefCell<crate::services::grid_replace::ReplaceSnapshot>,
     query: FindQuery,
     replacement: String,
     editable: Vec<bool>,
@@ -50,7 +50,7 @@ struct ReplaceCapture {
 }
 
 struct ReplacePlan {
-    snapshot: bookie_app_services::grid_replace::ReplaceSnapshot,
+    snapshot: crate::services::grid_replace::ReplaceSnapshot,
     query: FindQuery,
     replacement: String,
     editable: Vec<bool>,
@@ -540,7 +540,7 @@ fn start_replace(
         total,
         next_position: Cell::new(start_position),
         only_position: only.map(|(position, _)| position),
-        snapshot: RefCell::new(bookie_app_services::grid_replace::ReplaceSnapshot::default()),
+        snapshot: RefCell::new(crate::services::grid_replace::ReplaceSnapshot::default()),
         query,
         replacement,
         editable: target.editable.clone(),
@@ -691,10 +691,7 @@ fn finish_replace_apply(
     operation: &ReplaceOperation,
     id: u64,
     result: Result<
-        Result<
-            bookie_app_services::grid_replace::ReplaceAcknowledgement,
-            bookie_app_services::grid_replace::ReplaceApplyError,
-        >,
+        Result<crate::services::grid_replace::ReplaceAcknowledgement, crate::services::grid_replace::ReplaceApplyError>,
         tokio::sync::oneshot::error::RecvError,
     >,
 ) {
@@ -770,8 +767,8 @@ fn replace_error_text(error: super::replace::ReplaceError) -> String {
     }
 }
 
-fn replace_apply_error_text(error: bookie_app_services::grid_replace::ReplaceApplyError) -> String {
-    use bookie_app_services::grid_replace::ReplaceApplyError;
+fn replace_apply_error_text(error: crate::services::grid_replace::ReplaceApplyError) -> String {
+    use crate::services::grid_replace::ReplaceApplyError;
     match error {
         ReplaceApplyError::Cancelled => bookie_app_services::tr!("Replacement cancelled"),
         ReplaceApplyError::Stale => bookie_app_services::tr!("These rows changed; run the search again"),
