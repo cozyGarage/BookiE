@@ -33,9 +33,6 @@ literals = ["'trailing  '", "'a' || char(0) || 'b'", "'e' || char(769) || ' comb
 carrier = "Text"
 rule = "exact"
 note = "SQLite TEXT keeps NUL; the referee hex-encodes the stored bytes."
-known_failing = [
-    { route = "copy_tsv", issue = 4221, expect = "BookiE \"'", reason = "pasting a quoted TSV cell keeps the formula guard" },
-]
 
 [[case]]
 id = "text-nocase"
