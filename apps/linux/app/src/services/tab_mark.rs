@@ -117,6 +117,7 @@ impl TabMark {
         self.name.is_none() && self.color.is_none() && self.tags.is_empty()
     }
 
+    #[cfg(test)]
     pub fn title_or<'a>(&'a self, automatic: &'a str) -> &'a str {
         self.name().unwrap_or(automatic)
     }
