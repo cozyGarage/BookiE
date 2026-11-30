@@ -71,6 +71,32 @@ fn page_and_count_share_filter_and_keyset_parameters_follow_it() {
 }
 
 #[test]
+fn sql_server_filtered_count_uses_a_64_bit_aggregate() {
+    let columns = vec![column("name", false)];
+    let filter = FilterSet {
+        rules: vec![FilterRule {
+            column: "name".into(),
+            op: FilterOp::Eq,
+            value: Some(FilterValue::Single("Ada".into())),
+        }],
+        ..Default::default()
+    };
+    let target = BrowseTarget {
+        driver_id: "mssql",
+        schema: Some("dbo"),
+        table: "items",
+        columns: &columns,
+        filter: &filter,
+        hidden_columns: None,
+        long_text_preview: false,
+        supports_reverse_keyset: false,
+    };
+    let count = target.count().unwrap();
+    assert_eq!(count.sql, "SELECT COUNT_BIG(*) FROM [dbo].[items] WHERE [name] = @P1");
+    assert_eq!(count.params, vec![Value::Text("Ada".into())]);
+}
+
+#[test]
 fn previous_deep_page_uses_reverse_keyset_and_marks_rows_for_display_reversal() {
     let columns = vec![column("tenant_id", true), column("id", true), column("name", false)];
     let filter = FilterSet {

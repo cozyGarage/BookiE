@@ -191,7 +191,7 @@ fn a_count_statement_quotes_the_target_for_the_engine() {
     );
     assert_eq!(
         count_statement("mssql", None, "it]ems").unwrap(),
-        "SELECT COUNT(*) AS row_count FROM [it]]ems]"
+        "SELECT COUNT_BIG(*) AS row_count FROM [it]]ems]"
     );
 }
 
@@ -212,6 +212,10 @@ fn a_hostile_identifier_cannot_escape_its_quotes() {
 #[test]
 fn only_a_non_negative_integer_count_is_accepted() {
     assert_eq!(count_from_value(&Value::Int(7)).unwrap(), 7);
+    assert_eq!(
+        count_from_value(&Value::Int(i64::from(i32::MAX) + 1)).unwrap(),
+        2_147_483_648
+    );
     assert_eq!(count_from_value(&Value::Decimal(12.into())).unwrap(), 12);
     assert!(count_from_value(&Value::Int(-1)).is_err());
     assert!(count_from_value(&Value::Text("7".into())).is_err());

@@ -94,7 +94,11 @@ impl BrowseTarget<'_> {
     }
 
     pub fn count(&self) -> Result<BoundQuery, BrowseQueryError> {
-        self.filtered_query("COUNT(*)")
+        self.filtered_query(if self.driver_id == "mssql" {
+            "COUNT_BIG(*)"
+        } else {
+            "COUNT(*)"
+        })
     }
 
     pub fn estimated_count(&self) -> Option<BoundQuery> {
