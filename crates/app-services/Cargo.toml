@@ -11,10 +11,6 @@ name = "bookie_app_services"
 path = "src/lib.rs"
 
 [[bench]]
-name = "workspace_save_io"
-harness = false
-
-[[bench]]
 name = "sidebar_search"
 harness = false
 
