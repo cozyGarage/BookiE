@@ -16,6 +16,7 @@ pub mod stream_page_index;
 pub mod stream_page_validation;
 pub mod stream_page_window;
 pub mod stream_result_spool;
+pub mod streamed_result;
 pub mod text_match;
 pub mod uuid_display;
 pub mod value_exact;
