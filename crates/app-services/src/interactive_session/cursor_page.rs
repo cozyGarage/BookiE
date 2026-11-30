@@ -56,6 +56,8 @@ pub enum CursorPageError {
     PageTooLarge,
     #[error(transparent)]
     Driver(#[from] DriverError),
+    #[error(transparent)]
+    BeforeDispatch(DriverError),
 }
 
 impl StatementCursor {
@@ -81,19 +83,28 @@ impl StatementCursor {
         let Some(mut lease) = budget.reserve(MAX_QUERY_RESULT_BYTES) else {
             return (Err(CursorPageError::BudgetFull), Vec::new());
         };
-        let fetched = self.fetch_page_with_audit(control).await;
-        let page = fetched.result.map_err(CursorPageError::Driver).and_then(|page| {
-            let result = Arc::new(page.result);
-            if !lease.resize_page(&result) {
-                return Err(CursorPageError::PageTooLarge);
-            }
-            Ok(RetainedCursorPage {
-                result,
-                messages: page.messages,
-                has_next_page: page.has_next_page,
-                lease,
+        let (fetched, dispatched) = self.fetch_page_with_dispatch(control).await;
+        let page = fetched
+            .result
+            .map_err(|error| {
+                if dispatched {
+                    CursorPageError::Driver(error)
+                } else {
+                    CursorPageError::BeforeDispatch(error)
+                }
             })
-        });
+            .and_then(|page| {
+                let result = Arc::new(page.result);
+                if !lease.resize_page(&result) {
+                    return Err(CursorPageError::PageTooLarge);
+                }
+                Ok(RetainedCursorPage {
+                    result,
+                    messages: page.messages,
+                    has_next_page: page.has_next_page,
+                    lease,
+                })
+            });
         (page, fetched.audit_receipts)
     }
 }
@@ -116,6 +127,8 @@ where
         merge_receipts(&mut audit_receipts, receipts);
         let page = match page {
             Ok(page) => page,
+            Err(CursorPageError::BeforeDispatch(DriverError::Cancelled)) => break CursorStreamTerminal::Cancelled,
+            Err(CursorPageError::BeforeDispatch(DriverError::TimedOut)) => break CursorStreamTerminal::TimedOut,
             Err(CursorPageError::Driver(DriverError::Cancelled)) => {
                 close_cursor = false;
                 break CursorStreamTerminal::Cancelled;
@@ -685,6 +698,23 @@ mod tests {
             outcome.terminal,
             CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::BudgetFull))
         ));
+        assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_closes_the_cursor_when_cancelled_before_fetch() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let token = tokio_util::sync::CancellationToken::new();
+        token.cancel();
+        let control = OperationControl::new(token, None);
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await;
+
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
         assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
     }
 

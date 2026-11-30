@@ -624,6 +624,7 @@ fn cursor_stream_terminal(
             ))
         }
         CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::Driver(error)))
+        | CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::BeforeDispatch(error)))
         | CursorStreamTerminal::Failed(CursorStreamFailure::Finish(error)) => failure_message(&error, sql, sent),
         CursorStreamTerminal::Failed(CursorStreamFailure::Spool) => {
             super::StatementFailure::from(bookie_app_services::tr!(

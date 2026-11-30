@@ -276,16 +276,26 @@ pub struct StatementCursor {
 
 impl StatementCursor {
     pub async fn fetch_page_with_audit(&self, control: &OperationControl) -> Audited<QueryCursorPage> {
+        self.fetch_page_with_dispatch(control).await.0
+    }
+
+    async fn fetch_page_with_dispatch(&self, control: &OperationControl) -> (Audited<QueryCursorPage>, bool) {
         let StatementTarget::Session { shared, .. } = &self.target else {
-            return audited_error(DriverError::Internal("cursor target is not a session".into()));
+            return (
+                audited_error(DriverError::Internal("cursor target is not a session".into())),
+                false,
+            );
         };
         let mut session = match lock_session(shared, control).await {
             Ok(session) => session,
-            Err(error) => return audited_error(error),
+            Err(error) => return (audited_error(error), false),
         };
         match session.as_mut() {
-            Some(session) => session.fetch_cursor_with_audit(self.id, control).await,
-            None => audited_error(DriverError::Unsupported("the cursor session was closed".into())),
+            Some(session) => (session.fetch_cursor_with_audit(self.id, control).await, true),
+            None => (
+                audited_error(DriverError::Unsupported("the cursor session was closed".into())),
+                true,
+            ),
         }
     }
 
