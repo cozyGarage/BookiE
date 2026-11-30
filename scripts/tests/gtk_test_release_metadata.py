@@ -22,5 +22,3 @@ class GtkReleaseMetadataTests(unittest.TestCase):
             (release.get("version"), release.get("type"), release.get("date")),
             ("0.2.0", "stable", "2026-10-23"),
         )
-
-
