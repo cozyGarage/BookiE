@@ -55,6 +55,7 @@ pub mod ui_stall;
 pub mod update_check;
 
 pub mod window_registry;
+pub mod window_sessions;
 pub mod window_state;
 pub mod workspace_state;
 
