@@ -28,6 +28,7 @@ pub(crate) struct RowInspector {
     pub json: bool,
     pub keys: Option<TableKeys>,
     keys_requested: Option<TableInfo>,
+    keys_generation: u64,
     pub references: Vec<ReferenceCount>,
     references_for: Option<(TableInfo, u64)>,
     work: Ticket,
@@ -37,9 +38,18 @@ impl RowInspector {
     pub(crate) fn reset(&mut self) {
         self.keys = None;
         self.keys_requested = None;
+        self.keys_generation = self.keys_generation.wrapping_add(1);
         self.references.clear();
         self.references_for = None;
         self.work.invalidate();
+    }
+
+    fn accept_keys(&mut self, generation: u64, keys: TableKeys) -> bool {
+        if self.keys_generation != generation {
+            return false;
+        }
+        self.keys = Some(keys);
+        true
     }
 }
 
@@ -59,6 +69,8 @@ impl GridView {
         }
         self.row_inspector.keys_requested = Some(table.clone());
         self.row_inspector.keys = None;
+        self.row_inspector.keys_generation = self.row_inspector.keys_generation.wrapping_add(1);
+        let generation = self.row_inspector.keys_generation;
         let supports_keys = drivers_registry::default_registry()
             .get(&live.driver_id)
             .is_some_and(|driver| driver.capabilities().supports_foreign_key_metadata);
@@ -77,12 +89,17 @@ impl GridView {
                     return;
                 }
                 if let Ok(structure) = structure {
-                    this.row_inspector.keys = Some(TableKeys {
-                        table,
-                        foreign_key_columns: foreign_key_columns(&structure.foreign_keys),
-                        referenced_by: structure.referenced_by,
-                    });
-                    cx.notify();
+                    let accepted = this.row_inspector.accept_keys(
+                        generation,
+                        TableKeys {
+                            table,
+                            foreign_key_columns: foreign_key_columns(&structure.foreign_keys),
+                            referenced_by: structure.referenced_by,
+                        },
+                    );
+                    if accepted {
+                        cx.notify();
+                    }
                 }
             })
             .ok();
@@ -285,5 +302,31 @@ pub(crate) fn count_label(count: &Result<(usize, bool), String>) -> String {
         Ok((1, false)) => "1 row".into(),
         Ok((rows, false)) => format!("{rows} rows"),
         Err(message) => message.clone(),
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests {
+    use super::*;
+
+    #[test]
+    fn late_table_metadata_cannot_replace_the_reloaded_table_metadata() {
+        let mut inspector = RowInspector::default();
+        let stale = inspector.keys_generation;
+        inspector.reset();
+        let current = inspector.keys_generation;
+        let keys = TableKeys {
+            table: TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            foreign_key_columns: vec!["new".into()],
+            referenced_by: Vec::new(),
+        };
+        assert!(inspector.accept_keys(current, keys.clone()));
+        let mut old = keys.clone();
+        old.foreign_key_columns = vec!["old".into()];
+        assert!(!inspector.accept_keys(stale, old));
+        assert_eq!(inspector.keys, Some(keys));
     }
 }
