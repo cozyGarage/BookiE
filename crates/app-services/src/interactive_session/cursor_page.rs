@@ -295,6 +295,7 @@ mod tests {
         events: Arc<std::sync::Mutex<Vec<&'static str>>>,
         reject_cursor: bool,
         reject_rollback: bool,
+        begin_sync: Option<(tokio::sync::oneshot::Sender<()>, tokio::sync::oneshot::Receiver<()>)>,
     }
 
     #[async_trait::async_trait]
@@ -309,6 +310,12 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(if sql == "ROLLBACK" { "rollback" } else { "begin" });
+            if sql != "ROLLBACK"
+                && let Some((started, resume)) = self.begin_sync.take()
+            {
+                let _ = started.send(());
+                let _ = resume.await;
+            }
             if sql == "ROLLBACK" && self.reject_rollback {
                 return Err(DriverError::Internal("rollback failed".into()));
             }
@@ -385,6 +392,7 @@ mod tests {
                 events: events.clone(),
                 reject_cursor: true,
                 reject_rollback,
+                begin_sync: None,
             };
             let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
                 Box::new(session),
@@ -403,6 +411,49 @@ mod tests {
             assert_eq!(*events.lock().unwrap(), ["begin", "open", "rollback"]);
             assert_eq!(shared.lock().await.is_none(), reject_rollback);
         }
+    }
+
+    #[tokio::test]
+    async fn cursor_setup_does_not_let_another_operation_enter_its_snapshot() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let (resume, resumed) = tokio::sync::oneshot::channel();
+        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: Some((started, resumed)),
+            }),
+        ))));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+        let opening = tokio::spawn(async move { target.open_query_cursor_with_audit("SELECT 1", &[], &control).await });
+        tokio::time::timeout(std::time::Duration::from_secs(2), ready)
+            .await
+            .unwrap()
+            .unwrap();
+        let other_events = events.clone();
+        let other = tokio::spawn(async move {
+            let _session = shared.lock().await;
+            other_events.lock().unwrap().push("other");
+        });
+        tokio::task::yield_now().await;
+        resume.send(()).unwrap();
+        let opened = tokio::time::timeout(std::time::Duration::from_secs(2), opening)
+            .await
+            .unwrap()
+            .unwrap();
+        let cursor = opened.result.unwrap().unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), other)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(*events.lock().unwrap(), ["begin", "open", "other"]);
+        cursor.finish(true).await.unwrap();
     }
 
     #[tokio::test]
@@ -447,6 +498,7 @@ mod tests {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
+                begin_sync: None,
             }),
         ))));
         let guard = shared.lock().await;
@@ -477,6 +529,7 @@ mod tests {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
+                begin_sync: None,
             }),
         ))));
         let guard = shared.lock().await;
@@ -533,6 +586,7 @@ mod tests {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
+                begin_sync: None,
             }),
         ))));
         let guard = shared.lock().await;
@@ -561,6 +615,7 @@ mod tests {
                 events: events.clone(),
                 reject_cursor: false,
                 reject_rollback: false,
+                begin_sync: None,
             }),
         ))));
         let guard = shared.lock().await;
@@ -594,6 +649,7 @@ mod tests {
                     events: events.clone(),
                     reject_cursor: false,
                     reject_rollback: false,
+                    begin_sync: None,
                 }),
             )))),
         };
