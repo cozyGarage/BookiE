@@ -62,6 +62,10 @@ fn only_password_auth_on_a_networked_engine_loads_a_database_password() {
     )));
     assert!(!loads_database_password(&networked_saved("sqlite", AuthMode::Password)));
     assert!(!loads_database_password(&networked_saved("duckdb", AuthMode::Password)));
+    assert!(!loads_database_password(&networked_saved(
+        "scripted",
+        AuthMode::Password
+    )));
 }
 
 #[tokio::test]
