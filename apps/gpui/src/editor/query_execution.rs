@@ -10,6 +10,7 @@ use bookie_gpui::source::ResultSource;
 use tokio_util::sync::CancellationToken;
 
 const MAX_SCRIPT_STATEMENTS: usize = 64;
+pub(crate) const QUERY_READ_DEADLINE_SECS: u32 = 30;
 
 pub(crate) struct Execution {
     statements: Vec<String>,
@@ -72,7 +73,7 @@ impl Execution {
     }
 
     pub fn run(self, session: &Arc<LiveSession>, cancel: CancellationToken) -> Vec<Outcome> {
-        let control = bounded_with(30, cancel);
+        let control = bounded_with(QUERY_READ_DEADLINE_SECS, cancel);
         let mut outcomes = Vec::new();
         let mut budget = QueryResultBudget::default();
         let needs_session = self.schema.is_some() || self.statements.len() > 1;

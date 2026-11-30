@@ -944,6 +944,7 @@ impl GridView {
     fn invalidate_query(&mut self) {
         self.queries.invalidate();
         self.panel.running = None;
+        self.panel.long_running_notice_sent = false;
         self.panel.explaining = false;
     }
 

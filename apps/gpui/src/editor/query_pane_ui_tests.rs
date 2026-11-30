@@ -1,4 +1,5 @@
 use gpui::TestAppContext;
+use std::time::{Duration, Instant};
 
 use crate::ui_tests::test_kit::{NARROW, WIDE};
 
@@ -13,6 +14,91 @@ fn assert_results_panel_state(
         assert_eq!(view.run_tabs.active, selected_run);
         assert_eq!(view.run_tabs.slots.len(), 2, "toggling does not rerun SQL");
     });
+}
+
+#[gpui::test]
+fn a_query_past_the_read_deadline_is_announced_once_and_remains_stoppable(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.status = "Running…".into();
+            view.track_running_query_from(Instant::now() - Duration::from_secs(31), cx);
+        })
+    });
+
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.status.contains("still running"), "{}", view.status);
+        assert!(view.can_stop_query());
+        assert_eq!(view.notices.items.len(), 1);
+        assert!(view.notices.items[0].text.contains("read timeout"));
+        assert_eq!(
+            view.notices.items[0].kind,
+            crate::notifications::NoticeKind::LongRunning
+        );
+    });
+
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.notices.items.len(), 1));
+}
+
+#[gpui::test]
+fn a_long_running_notice_does_not_replace_a_newer_query_status(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.status = "Running…".into();
+            view.track_running_query_from(Instant::now() - Duration::from_secs(31), cx);
+            view.status = "Cancellation requested…".into();
+        })
+    });
+
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Cancellation requested…");
+        assert_eq!(view.notices.items.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn the_query_toolbar_says_when_an_operation_outlives_the_read_deadline(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+
+    assert_eq!(
+        crate::editor::query_pane::query_running_status_text(31, true, true),
+        "Still running · 31 s"
+    );
+    assert_eq!(
+        crate::editor::query_pane::query_running_status_text(31, true, false),
+        "Still running · 31 s"
+    );
+    assert_eq!(
+        crate::editor::query_pane::query_running_status_text(1, false, true),
+        "1 s"
+    );
+    assert_eq!(
+        crate::editor::query_pane::query_running_status_text(1, false, false),
+        "Running · 1 s"
+    );
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.panel.running = Some((view.queries.generation, Instant::now() - Duration::from_secs(31)));
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find_by_label("Stop").is_some());
+    });
+    assert!(cx.debug_bounds("query-running-status").is_some());
 }
 
 #[gpui::test]
@@ -214,6 +300,28 @@ fn a_query_finishing_behind_another_result_replaces_the_running_status(cx: &mut 
             assert_eq!(view.status.contains("nope"), failed, "{}", view.status);
         });
     }
+}
+
+#[gpui::test]
+fn a_completed_overdue_query_replaces_its_running_status(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.add_run(None);
+            view.add_run(None);
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
+            view.run_query(cx);
+            view.status = "Query is still running after the 30-second read timeout".into();
+            view.select_run(0);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.status.contains("still running"), "{}", view.status);
+    });
 }
 
 #[gpui::test]

@@ -14,6 +14,7 @@ pub(crate) enum NoticeKind {
     Error,
     UnknownOutcome,
     IdleTransaction,
+    LongRunning,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,6 +270,7 @@ pub(crate) fn notice_colour(notice: &Notice, theme: Theme) -> u32 {
     match (notice.kind, notice.read) {
         (NoticeKind::Success, _) => theme.muted_foreground,
         (NoticeKind::IdleTransaction, false) => theme.warning,
+        (NoticeKind::LongRunning, false) => theme.warning,
         (_, false) => theme.destructive,
         (_, true) => theme.foreground,
     }
@@ -301,6 +303,10 @@ mod tests {
         };
         assert_eq!(
             notice_colour(&notice(NoticeKind::IdleTransaction, false), theme),
+            theme.warning
+        );
+        assert_eq!(
+            notice_colour(&notice(NoticeKind::LongRunning, false), theme),
             theme.warning
         );
         assert_eq!(
