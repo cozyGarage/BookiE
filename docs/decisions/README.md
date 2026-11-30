@@ -106,7 +106,7 @@ Other options and why they were rejected.
 | [0056](0056-audited-reconciliation-of-unknown-write-outcomes.md) | Audited reconciliation of unknown write outcomes | Accepted | A human operator records committed, rolled back or still unknown with a reason as an appended, hash-chained record; the original Unknown stays and nothing clears it implicitly. |
 | [0057](0057-interactive-transactions-are-tab-owned-sessions.md) | Interactive transactions are tab-owned sessions in both frontends | Accepted | One shared session state machine; a transaction belongs to one query tab; buttons and typed BEGIN/COMMIT/ROLLBACK take the same guarded path (GPUI primary per [0058](0058-gpui-primary-gtk-historical.md); Latest package still consumes the model). |
 | [0058](0058-gpui-primary-gtk-historical.md) | GPUI is the primary frontend; GTK is historical | Accepted | New frontend work targets GPUI; GTK gets security, data-integrity and release-blocking fixes; installed accessibility, packaging and acceptance gate the supported GPUI artifact cutover. |
-| [0059](0059-gpui-030-cutover.md) | 0.3.0 GPUI release cutover | Proposed | Tags, packages, tree retirement and installed acceptance that make GPUI the primary supported artifact; does not by itself delete `apps/linux/`. |
+| [0059](0059-gpui-030-cutover.md) | 0.3.0 GPUI release cutover | Accepted | Tags, packages, tree retirement and installed acceptance that make GPUI the primary supported artifact; execution still gated by the cutover checklist and [#4048](https://github.com/cozyGarage/BookiE/issues/4048); does not by itself delete `apps/linux/`. |
 | [0060](0060-erase-gtk-from-live-docs.md) | Erase GTK from live documentation | Accepted | Live docs target GPUI; GTK prose lives under `docs/archive/gtk/` until code cutover; do not re-add GTK as current or historical filler on live pages. |
 | [0061](0061-unified-workspace-and-gpui-architecture.md) | Unified workspace and GPUI architecture | Accepted | One Cargo workspace, headless multi-session model, services-decide boundary, live spool path and typed command/event traffic for GPUI. |
 | [0062](0062-cross-platform-credential-store.md) | Cross-platform credential store | Accepted | OS `CredentialStore` in `bookie-storage` (Linux Secret Service + macOS Keychain) with unified paths and fail-closed absent vs failed. |
@@ -117,7 +117,7 @@ Three records use "snapshot" for different things: ADR 0011 a read-only snapshot
 
 Decisions 0007–0009 extract established product and compatibility rules. Accepted means the architecture choice is recorded; implementation and acceptance remain separate from the decision itself.
 
-The five 0.3.0 consolidation records are [0059](0059-gpui-030-cutover.md) (Proposed cutover), [0061](0061-unified-workspace-and-gpui-architecture.md), [0062](0062-cross-platform-credential-store.md), [0063](0063-gpui-design-system.md) and [0064](0064-auxiliary-tools.md). [ADR 0060](0060-erase-gtk-from-live-docs.md) covers live-doc erase only and is not one of those five.
+The five 0.3.0 consolidation records are [0059](0059-gpui-030-cutover.md) (Accepted cutover decision; execution gated by the [#4328](https://github.com/cozyGarage/BookiE/pull/4328) checklist and [#4048](https://github.com/cozyGarage/BookiE/issues/4048)), [0061](0061-unified-workspace-and-gpui-architecture.md), [0062](0062-cross-platform-credential-store.md), [0063](0063-gpui-design-system.md) and [0064](0064-auxiliary-tools.md). [ADR 0060](0060-erase-gtk-from-live-docs.md) covers live-doc erase only and is not one of those five.
 
 ## Adding a decision
 
