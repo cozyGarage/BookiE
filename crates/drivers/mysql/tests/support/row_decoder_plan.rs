@@ -58,6 +58,48 @@ async fn mariadb_bound_parameter_columns_decode_as_their_executed_type() {
     assert_bound_parameter_columns_decode_from_row_metadata(opts).await;
 }
 
+async fn assert_bound_byte_string_echo(opts: ConnectOptions, bare_select_keeps_bytes: bool) {
+    let conn = connect(opts).await;
+    let opaque = Value::Bytes(vec![0xde, 0xad, 0xbe, 0xef]);
+    let text_like = Value::Bytes(b"abc".to_vec());
+    let empty = Value::Bytes(vec![]);
+
+    let bare_opaque = conn.query_params("SELECT ?", &[opaque.clone()]).await.unwrap();
+    let bare_text = conn.query_params("SELECT ?", &[text_like.clone()]).await.unwrap();
+    let bare_empty = conn.query_params("SELECT ?", &[empty.clone()]).await.unwrap();
+    if bare_select_keeps_bytes {
+        assert_eq!(bare_opaque.rows, vec![vec![opaque.clone()]]);
+        assert_eq!(bare_text.rows, vec![vec![text_like.clone()]]);
+        assert_eq!(bare_empty.rows, vec![vec![empty.clone()]]);
+    } else {
+        assert_eq!(bare_opaque.rows, vec![vec![Value::Undecodable("VARCHAR".into())]]);
+        assert_eq!(bare_text.rows, vec![vec![Value::Text("abc".into())]]);
+        assert_eq!(bare_empty.rows, vec![vec![Value::Text(String::new())]]);
+    }
+
+    for value in [opaque, text_like, empty] {
+        let typed = conn
+            .query_params("SELECT CAST(? AS BINARY)", std::slice::from_ref(&value))
+            .await
+            .unwrap();
+        assert_eq!(typed.rows, vec![vec![value]]);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn mysql_bound_byte_string_follows_select_metadata() {
+    let (_db, opts) = start_mysql().await;
+    assert_bound_byte_string_echo(opts, false).await;
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn mariadb_bound_byte_string_keeps_bytes_for_select() {
+    let (_db, opts) = start_mariadb().await;
+    assert_bound_byte_string_echo(opts, true).await;
+}
+
 async fn assert_parameterised_call_keeps_each_result_set(opts: ConnectOptions) {
     run_raw(
         &opts,

@@ -139,7 +139,7 @@ A marker shared by several cases is written once at corpus level, before the cas
 cases = ["binary", "varbinary", "blob"]
 route = "param_select"
 servers = ["mysql-8.4"]
-issue = 4228
+issue = 9999
 expect = "expected carrier Bytes, BookiE has"
 reason = "..."
 ```
@@ -237,7 +237,7 @@ Read routes by type family. "Covered" means every read route passes on every lis
 | Floats: -0, subnormal, infinity, NaN, `DOUBLE UNSIGNED` | covered | covered | covered |
 | Boolean, bit, varbit, comparison expression | covered | covered; a bound Bool echoes as an integer because the server reports a plain integer column | as MySQL |
 | Text: Unicode, padding, trailing spaces, NUL where allowed, 'NULL' vs NULL vs '', collations, `TINYTEXT` to `LONGTEXT` | covered | covered | covered |
-| Binary, `LONGBLOB`, `CHARACTER SET binary` | covered | covered except `param_select`: known-failing [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered |
+| Binary, `LONGBLOB`, `CHARACTER SET binary` | covered | covered; bare `SELECT ?` follows character VARCHAR metadata (Text or Undecodable), so `param_select` uses `CAST(? AS BINARY)` | covered |
 | Date, time, timestamp, precision 0 and 3, time zones, DST, BC, infinity, zero dates and datetimes, TIME over 24 h, YEAR | covered | covered; a bound TIMESTAMP echoes as DATETIME, which the server reports | covered |
 | Writer or server time zone other than UTC | covered (`Pacific/Chatham`, `America/St_Johns`) | covered (`+05:30` writer, `-03:30` global) | as MySQL |
 | Interval, including `postgres_verbose` and `iso_8601` IntervalStyle | covered (exact text) | not applicable | not applicable |
@@ -248,7 +248,7 @@ Read routes by type family. "Covered" means every read route passes on every lis
 | Enum, set, domain | covered | covered | covered |
 | Ranges | `int4range`, `int8range` as exact text; `numrange`, `daterange`, `tsrange`, `tstzrange` and multiranges are explicit refusals (`Undecodable`) | not applicable | not applicable |
 | Composite, money | explicit refusal (`Undecodable`) | not applicable | not applicable |
-| Geometric, xml, tsvector, pg_lsn | covered (exact text) | geometry covered as stored bytes except `param_select`: [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered |
+| Geometric, xml, tsvector, pg_lsn | covered (exact text) | geometry covered as stored bytes; `param_select` uses `CAST(? AS BINARY)` because bare `SELECT ?` follows character VARCHAR metadata | covered |
 
 | Family | SQLite | DuckDB | ClickHouse |
 | --- | --- | --- | --- |
@@ -275,7 +275,7 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 | Route | PostgreSQL 16 | MySQL 8.4, MariaDB 11 | SQLite | DuckDB | ClickHouse 24.8 | Redis |
 | --- | --- | --- | --- | --- | --- | --- |
 | Read through `PolicyGuard`: query, browse, param_where | covered | covered | covered | covered except #4214 and #4231 | covered except #4235, #4236, #4237 | covered (command, full_value, browse) |
-| Read through `PolicyGuard`: param_select | covered | covered except MySQL 8.4 binary echo [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered | covered except #4214 | covered except #4215; nested values are refused as expected | not applicable |
+| Read through `PolicyGuard`: param_select | covered | covered (MySQL 8.4 binary cases cast to BINARY; bare `SELECT ?` follows server VARCHAR metadata) | covered | covered except #4214 | covered except #4215; nested values are refused as expected | not applicable |
 | App read session: `cursor_browse` | planned | not applicable | not applicable | not applicable | not applicable | not applicable |
 | Interactive editor session: `session_query` | planned | planned | planned | planned | planned | planned |
 | Copy as TSV and paste back | covered | covered | covered | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
