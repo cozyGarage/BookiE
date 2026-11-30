@@ -953,35 +953,11 @@ impl GridView {
                 });
             },
         );
-        let chosen = if self.fonts.settings.theme.is_empty() {
-            if Theme::current(cx).dark {
-                crate::picker::BUILT_IN_DARK
-            } else {
-                crate::picker::BUILT_IN_LIGHT
-            }
-            .to_string()
-        } else {
-            self.fonts.settings.theme.clone()
-        };
-        let picker_view = cx.entity();
-        let colour_theme = gpui_kit::component::setting::SettingField::render(move |_, _, _| {
-            let view = picker_view.clone();
-            button(ButtonKind::Ghost, "choose-theme", "Choose…", theme).on_click(move |_, window, cx| {
-                view.update(cx, |this, cx| {
-                    this.open_picker(crate::palette_state::PaletteMode::Themes, window, cx);
-                    cx.notify();
-                })
-            })
-        });
         let themes = self.theme_group(cx.entity(), theme, cx);
         gpui_kit::component::setting::SettingPage::new("Appearance")
             .default_open(true)
             .group(
                 gpui_kit::component::setting::SettingGroup::new()
-                    .item(
-                        gpui_kit::component::setting::SettingItem::new("Color theme", colour_theme)
-                            .description(format!("Current: {chosen}")),
-                    )
                     .item(gpui_kit::component::setting::SettingItem::new("Dark theme", dark_mode))
                     .item(gpui_kit::component::setting::SettingItem::new("Show foreign-key labels", fk_labels)
                         .description("Show a referenced name beside supported foreign-key values"))

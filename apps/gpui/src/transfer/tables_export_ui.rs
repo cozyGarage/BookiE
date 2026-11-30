@@ -202,7 +202,18 @@ impl GridView {
         }
         Some(
             task_bar("Export all tables", theme)
-                .child(div().flex_1().min_w_0().child(folder))
+                .child(div().flex_1().min_w_0().child(folder.clone()))
+                .child(
+                    crate::transfer::path_picker::browse_button("browse-export-folder", theme).on_click(cx.listener(
+                        move |_, _, _, cx| {
+                            crate::transfer::path_picker::browse_into(
+                                folder.clone(),
+                                crate::transfer::path_picker::PathPick::Folder,
+                                cx,
+                            )
+                        },
+                    )),
+                )
                 .child(div().w(px(size::FORM_CONTROL * 3.0)).child(limit))
                 .child(
                     button(ButtonKind::Primary, "run-tables-export", "Export", theme)
