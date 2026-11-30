@@ -170,7 +170,10 @@ fn a_selected_lone_transaction_boundary_also_waits_for_confirmation(cx: &mut Tes
     cx.run_until_parked();
 
     view.read_with(cx, |view, _| {
-        assert!(view.transaction_confirm.is_some(), "a selected COMMIT must be confirmed");
+        assert!(
+            view.transaction_confirm.is_some(),
+            "a selected COMMIT must be confirmed"
+        );
         assert!(view.panel.running.is_none(), "COMMIT must not run before confirmation");
     });
 }
