@@ -143,6 +143,7 @@ fn editor_query_honors_cancellation_and_deadline_while_waiting_for_the_session_l
             assert!(message.to_ascii_lowercase().contains("timed out"));
         }
     }
+    session.close_editor_session(shared).unwrap();
 }
 
 #[test]

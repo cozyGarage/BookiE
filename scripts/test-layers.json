@@ -433,7 +433,7 @@
     "widgets": {
       "purpose": "Isolated GTK widget contracts",
       "prerequisites": "Rust 1.98; GTK 4.24 development stack; Xvfb; private D-Bus",
-      "hosted_gate": "Build Linux / widgets; lab-ci / widgets",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -463,7 +463,7 @@
     "ui": {
       "purpose": "Installed application safety flows through AT-SPI under X11",
       "prerequisites": "GTK 4.24; Rust 1.98 or BOOKIE_GTK_BINARY; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / gtk; lab-ci / gtk; GTK Safety Soak",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -478,7 +478,7 @@
     "gtk-clickhouse": {
       "purpose": "Installed GTK Enum16 grid edit and Structure metadata notices against ClickHouse",
       "prerequisites": "GTK 4.24; Docker with clickhouse/clickhouse-server:24.8; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / gtk-server; lab-ci / gtk-server",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -493,7 +493,7 @@
     "gtk-postgres": {
       "purpose": "Installed GTK database flows against PostgreSQL",
       "prerequisites": "GTK 4.24; Docker with postgres:17-alpine; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / gtk-server; lab-ci / gtk-server",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -508,7 +508,7 @@
     "gtk-mysql": {
       "purpose": "Installed GTK database flows against MySQL",
       "prerequisites": "GTK 4.24; Docker with mysql:8.0; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / gtk-server; lab-ci / gtk-server",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -523,7 +523,7 @@
     "gtk-mysql-approval": {
       "purpose": "Human approval dialog policy and dispatch against a native MySQL fixture",
       "prerequisites": "GTK 4.24; Docker with mysql:8.0; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / gtk-server; lab-ci / gtk-server",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [
@@ -538,7 +538,7 @@
     "gtk-mongodb": {
       "purpose": "Installed GTK MongoDB cursor observation and native grid edit",
       "prerequisites": "GTK 4.24; Docker with mongo:7; Rust 1.98; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "Build Linux / gtk-server; lab-ci / gtk-server",
+      "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
           "argv": [

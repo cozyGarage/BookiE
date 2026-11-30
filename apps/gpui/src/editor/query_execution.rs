@@ -159,7 +159,8 @@ mod tests {
 
     #[test]
     fn multiple_sqlite_reads_keep_their_values_and_cancel_before_dispatch() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/orders.sqlite");
+        let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+        let path = std::path::PathBuf::from(manifest_dir).join("tests/fixtures/orders.sqlite");
         let session = LiveSession::open(&bookie_gpui::live::Origin::File(path)).unwrap();
         let plan = Execution::plan("SELECT 11; SELECT 22", vec![], "sqlite", "").unwrap();
         let outcomes = plan.run(&session, CancellationToken::new());

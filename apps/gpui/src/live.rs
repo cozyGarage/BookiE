@@ -241,6 +241,7 @@ impl LiveSession {
             sessions,
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
+            metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: opened.tables,
@@ -248,6 +249,7 @@ impl LiveSession {
             writable: None,
             stamp: None,
             supports_snapshot_cursor: opened.supports_snapshot_cursor,
+            single_result_set: opened.single_result_set,
         })
     }
 

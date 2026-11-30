@@ -1,6 +1,4 @@
-pub use bookie_app_services::{
-    config_io, connection_save_turn, connection_service, database_service, state_file,
-};
+pub use bookie_app_services::{config_io, connection_save_turn, connection_service, database_service, state_file};
 
 pub mod approval_grants;
 pub mod approval_router;
@@ -11,9 +9,9 @@ pub mod catalog;
 pub mod catalog_changes;
 pub mod change_tracker;
 pub mod column_selection;
-pub mod column_widths;
 #[cfg(test)]
 mod column_width_policy;
+pub mod column_widths;
 pub mod connection_color;
 pub mod connection_form;
 pub mod csv_import_mappings;

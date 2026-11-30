@@ -80,7 +80,7 @@ fn a_completed_stream_offers_its_saved_result_for_export() {
     runtime.block_on(spool.append_page(1, second_page.clone())).unwrap();
     let mut cache = super::super::super::stream_pages::StreamPageCache::with_budget(budget.clone());
     cache.append(0, first_page.clone()).unwrap();
-    cache.append_with_storage_status(1, second_page.clone(), false).unwrap();
+    cache.append_with_storage_status(1, second_page.clone(), true).unwrap();
     let streamed = cache.snapshot_with_spool(
         StreamTerminal::Complete,
         Some(bookie_results::stream_export::StreamExportQuery {
