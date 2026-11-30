@@ -26,7 +26,6 @@ pub fn isolated_test_state_dir() -> Option<&'static Path> {
         return None;
     }
     let dir = STATE_DIR.get_or_init(|| {
-        // A subprocess in one isolated scenario must see its parent's test data.
         std::env::var_os("BOOKIE_ISOLATED_TEST_STATE_DIR")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
