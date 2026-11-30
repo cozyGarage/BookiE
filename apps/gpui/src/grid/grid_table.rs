@@ -583,6 +583,48 @@ impl TableDelegate for GridDelegate {
                     .is_none()
                     .then(|| self.boolean_at(row_ix, source_col))
                     .flatten();
+                let cell = div()
+                    .debug_selector(move || format!("fk-display-cell-{row_ix}-{source_col}"))
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .when(link, |cell| {
+                        cell.text_color(gpui::rgb(crate::surfaces::link_colour(Theme::current(cx))))
+                    });
+                let cell = match fk_label {
+                    Some(label) => {
+                        let theme = Theme::current(cx);
+                        cell.flex()
+                            .items_center()
+                            .when(right, |cell| cell.justify_end())
+                            .child(
+                                div()
+                                    .debug_selector(move || format!("fk-display-value-{row_ix}-{source_col}"))
+                                    .flex_none()
+                                    .max_w_full()
+                                    .overflow_hidden()
+                                    .when(!wrap, |value| value.whitespace_nowrap().text_ellipsis())
+                                    .when(wrap, |value| value.line_clamp(bookie_gpui::theme::size::WRAP_LINES))
+                                    .child(text),
+                            )
+                            .child(
+                                div()
+                                    .debug_selector(move || format!("fk-display-label-{row_ix}"))
+                                    .min_w_0()
+                                    .flex_shrink(1.0)
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_color(gpui::rgb(theme.muted_foreground))
+                                    .child(format!(" · {label}")),
+                            )
+                    }
+                    None => cell
+                        .when(!wrap, |cell| cell.whitespace_nowrap().text_ellipsis())
+                        .when(wrap, |cell| cell.line_clamp(bookie_gpui::theme::size::WRAP_LINES))
+                        .when(right, |cell| cell.text_right())
+                        .child(text),
+                };
                 div()
                     .w_full()
                     .flex()
@@ -598,28 +640,7 @@ impl TableDelegate for GridDelegate {
                     .when_some(edited_tint, |el, tint| {
                         el.debug_selector(|| "edited-cell".into()).bg(tint)
                     })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .when(!wrap, |cell| cell.whitespace_nowrap().text_ellipsis())
-                            .when(wrap, |cell| cell.line_clamp(bookie_gpui::theme::size::WRAP_LINES))
-                            .when(link, |cell| {
-                                cell.text_color(gpui::rgb(crate::surfaces::link_colour(Theme::current(cx))))
-                            })
-                            .when(right, |cell| cell.text_right())
-                            .child(text)
-                            .when_some(fk_label, |cell, label| {
-                                let theme = Theme::current(cx);
-                                cell.child(
-                                    div()
-                                        .debug_selector(|| "fk-display-label".into())
-                                        .text_color(gpui::rgb(theme.muted_foreground))
-                                        .child(format!(" · {label}")),
-                                )
-                            }),
-                    )
+                    .child(cell)
             }
         }
     }

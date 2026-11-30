@@ -451,9 +451,17 @@ mod tests {
                 "CREATE TABLE parent (tenant_id INTEGER NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tenant_id, id))",
                 "CREATE TABLE child (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, parent_id INTEGER NOT NULL, FOREIGN KEY (tenant_id, parent_id) REFERENCES parent (tenant_id, id))",
                 "INSERT INTO parent VALUES (3, 12, 'Ada')",
+                "INSERT INTO parent VALUES (4, 12, 'Grace')",
                 "INSERT INTO child VALUES (1, 3, 12)",
+                "INSERT INTO child VALUES (2, 4, 12)",
             ] {
-                connection.execute(statement).await.expect("prepare SQLite fixture");
+                connection
+                    .execute_controlled(
+                        statement,
+                        &bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+                    )
+                    .await
+                    .expect("prepare SQLite fixture");
             }
             connection.close().await.map_err(|error| error.to_string())
         })
@@ -682,6 +690,96 @@ mod tests {
     }
 
     #[gpui::test]
+    fn composite_foreign_key_labels_load_into_the_visible_grid(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+
+        let fixture = composite_foreign_key_fixture();
+        let origin = bookie_gpui::live::Origin::File(fixture.path().to_path_buf());
+        let session = std::sync::Arc::new(bookie_gpui::live::LiveSession::open(&origin).expect("open fixture"));
+        let table = session
+            .tables
+            .iter()
+            .find(|table| table.name == "child")
+            .cloned()
+            .expect("child table");
+        let live = std::sync::Arc::new(session.load_table(&table, 100).expect("load child table"));
+        let (view, cx) = crate::ui_tests::test_kit::add_rooted_grid(cx, move |window, cx| {
+            let mut view = GridView::with_source(live.clone(), std::time::Instant::now(), window, cx);
+            view.fonts.settings.foreign_key_labels = true;
+            view.attach_live_and_start_fk_labels(live, cx);
+            view
+        });
+        view.update(cx, |view, cx| view.request_connection_info(cx));
+
+        crate::ui_tests::test_kit::until_with_context(&view, cx, "composite foreign-key labels", |view, app| {
+            let row = view.source.row(0);
+            view.table
+                .read(app)
+                .delegate()
+                .fk_labels
+                .get(0, 2, &row[2], |column| row.get(column).cloned())
+                .is_some()
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        let cell = cx
+            .debug_bounds("fk-display-cell-0-2")
+            .expect("the foreign-key cell is rendered");
+        let value = cx
+            .debug_bounds("fk-display-value-0-2")
+            .expect("the raw key is rendered");
+        let label = cx
+            .debug_bounds("fk-display-label-0")
+            .expect("the composite label is rendered");
+        assert!(
+            label.size.width > gpui::px(0.0),
+            "the label has visible width: {label:?}"
+        );
+        assert!(
+            label.left() >= cell.left() && label.right() <= cell.right(),
+            "the label remains inside its value cell: label={label:?}, cell={cell:?}"
+        );
+        assert!(
+            label.top() >= cell.top() && label.bottom() <= cell.bottom(),
+            "the label remains inside its value cell vertically: label={label:?}, cell={cell:?}"
+        );
+        assert_eq!(
+            label.top(),
+            value.top(),
+            "the label must share the raw key's row instead of increasing cell height: label={label:?}, value={value:?}"
+        );
+        assert!(
+            value.right() <= label.left(),
+            "the display label follows the raw key without overlap: value={value:?}, label={label:?}"
+        );
+        assert_eq!(
+            view.read_with(cx, |view, app| {
+                let row = view.source.row(0);
+                view.table
+                    .read(app)
+                    .delegate()
+                    .fk_labels
+                    .get(0, 2, &row[2], |column| row.get(column).cloned())
+                    .map(str::to_owned)
+            })
+            .as_deref(),
+            Some("Ada")
+        );
+        assert_eq!(
+            view.read_with(cx, |view, app| {
+                let row = view.source.row(1);
+                view.table
+                    .read(app)
+                    .delegate()
+                    .fk_labels
+                    .get(1, 2, &row[2], |column| row.get(column).cloned())
+                    .map(str::to_owned)
+            })
+            .as_deref(),
+            Some("Grace")
+        );
+    }
+
+    #[gpui::test]
     fn the_display_label_is_visual_only_for_edit_copy_and_export(cx: &mut gpui::TestAppContext) {
         use gpui_kit::test::TestWindowExt as _;
 
@@ -717,7 +815,7 @@ mod tests {
             view.click_row(0, false);
         });
         cx.update(|window, cx| window.render_frame(cx));
-        assert!(cx.debug_bounds("fk-display-label").is_some());
+        assert!(cx.debug_bounds("fk-display-label-0").is_some());
 
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {

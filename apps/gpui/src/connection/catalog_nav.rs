@@ -281,6 +281,12 @@ impl GridView {
         self.attach_session(session, identity);
     }
 
+    pub(crate) fn attach_live_and_start_fk_labels(&mut self, table: Arc<LiveTable>, cx: &mut Context<Self>) {
+        self.attach_live(table);
+        self.grid_is_query = false;
+        self.start_fk_labels(cx);
+    }
+
     pub(crate) fn is_current_session(&self, session: &Arc<LiveSession>) -> bool {
         self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, session))
     }
@@ -373,7 +379,7 @@ impl GridView {
             move |this, opened, cx| match opened {
                 Ok(table) => {
                     let diagram = this.save.diagram_after_reconnect.take();
-                    if this.connect_live(table) {
+                    if this.connect_live(table, cx) {
                         this.search.origin = Some(origin);
                         this.request_connection_info(cx);
                         if let Some(scope) = diagram {
@@ -389,7 +395,7 @@ impl GridView {
         );
     }
 
-    fn connect_live(&mut self, opened: Opened) -> bool {
+    fn connect_live(&mut self, opened: Opened, cx: &mut Context<Self>) -> bool {
         if self.transaction_open() || self.reject_view_edits() {
             return false;
         }
@@ -402,8 +408,7 @@ impl GridView {
             Opened::Table(table) => {
                 self.source = table.clone();
                 self.table_source = table.clone();
-                self.attach_live(table);
-                self.grid_is_query = false;
+                self.attach_live_and_start_fk_labels(table, cx);
             }
             Opened::Empty(session) => {
                 let origin = format!("{} · {} · read-only", session.driver_id, session.label);
