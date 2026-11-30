@@ -4,6 +4,28 @@ use gpui_kit::component::input::Position;
 use crate::live_ui_tests::open_live;
 
 #[gpui::test]
+fn reopening_a_saved_draft_does_not_replace_an_open_query(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let drafts = view.closed_drafts.as_ref().expect("a draft store");
+            drafts
+                .remember(bookie_app_services::closed_drafts::ClosedDraft {
+                    sql: "SELECT 'saved'".into(),
+                    connection: None,
+                })
+                .expect("save draft");
+            view.tabs.open_query();
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 'current'", window, cx));
+            view.reopen_closed_tab(window, cx);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 'current'");
+            assert_eq!(view.closed_drafts.as_ref().map(|drafts| drafts.len()), Some(1));
+        })
+    });
+}
+
+#[gpui::test]
 fn a_closed_query_comes_back_from_the_draft_store_when_no_closed_tab_is_left(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {

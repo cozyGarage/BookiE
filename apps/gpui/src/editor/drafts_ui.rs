@@ -31,6 +31,13 @@ impl GridView {
     }
 
     pub(crate) fn restore_query_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.tabs.items.contains(&Tab::Query)
+            && !self.sql_input.read(cx).value().is_empty()
+            && self.closed_drafts.as_ref().is_some_and(|drafts| !drafts.is_empty())
+        {
+            self.status = "Close the current query before reopening a saved draft".into();
+            return true;
+        }
         let Some(draft) = self.closed_drafts.as_ref().and_then(|drafts| drafts.take_latest()) else {
             return false;
         };
