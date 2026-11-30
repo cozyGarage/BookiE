@@ -919,8 +919,8 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
     assert!(viewport.origin.y + viewport.size.height <= horizontal_gutter.origin.y);
 
     view.update(cx, |view, cx| {
-        view.table
-            .update(cx, |table, cx| table.set_selected_cell(4_999, 59, cx));
+        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 4_999, column: 59 });
+        cx.notify();
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));

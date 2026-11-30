@@ -170,7 +170,7 @@ impl GridView {
                     .child(
                         home_shortcut("s-status", "play", "Connection status", theme).on_click(cx.listener(
                             |this, _, _, cx| {
-                                this.show_status();
+                                this.show_status(cx);
                                 cx.notify();
                             },
                         )),

@@ -2,6 +2,7 @@ use bookie_core::Environment;
 use bookie_gpui::font_settings;
 use bookie_gpui::keymap::Command;
 use bookie_gpui::shell::{SidebarFilter, Tab, TreeRow, table_label, tree_rows_grouped, tree_rows_in};
+const FONT_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
 pub(crate) const SQL: [&str; 3] = [
     "SELECT value, label, state, typed",
     "FROM synthetic_rows",
@@ -1057,9 +1058,22 @@ impl GridView {
                 input.update(cx, |input, cx| input.set_content_quiet(value, cx));
             }
         }
-        if let Err(error) = font_settings::save(&self.fonts.settings) {
-            self.status = format!("Could not save font settings: {error}");
-        }
+        let settings = self.fonts.settings.clone();
+        self.fonts.save = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FONT_SAVE_DELAY).await;
+            let saved = cx
+                .background_executor()
+                .spawn(async move { font_settings::save(&settings) })
+                .await;
+            this.update(cx, |this, cx| {
+                if let Err(error) = saved {
+                    this.status = format!("Could not save font settings: {error}");
+                    cx.notify();
+                }
+                this.fonts.save = None;
+            })
+            .ok();
+        }));
         crate::ui_theme::apply_editor_size(self.fonts.settings.editor_size, cx);
         cx.notify();
     }
