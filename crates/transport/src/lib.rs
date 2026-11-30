@@ -478,8 +478,7 @@ fn jump_hop_password_refused(hop_index: usize) -> TransportError {
 }
 
 fn loads_database_password(saved: &SavedConnection) -> bool {
-    saved.auth_mode == AuthMode::Password
-        && !matches!(saved.driver_id.as_str(), "sqlite" | "duckdb" | "scripted")
+    saved.auth_mode == AuthMode::Password && !matches!(saved.driver_id.as_str(), "sqlite" | "duckdb")
 }
 
 async fn resolve_saved_ssh_chain(id: Uuid, saved: &SavedSshConfig) -> Result<Vec<SshConfig>, TransportError> {
