@@ -380,6 +380,17 @@ impl GridView {
             .text_ellipsis()
             .tooltip(tip(connection_tooltip))
             .child(self.connection_chip_text());
+        let filter = match (&self.mode, grid) {
+            (crate::Mode::Filtered { kept }, true) => Some(
+                div()
+                    .id("status-filter")
+                    .debug_selector(|| "status-filter".into())
+                    .flex_none()
+                    .tooltip(tip(format!("{} matching rows", crate::thousands(kept.len() as u64))))
+                    .child("Filter active"),
+            ),
+            _ => None,
+        };
         let shown_status = footer_status(self.save.banner.as_ref(), &self.status);
         let status = truncated("status-text", shown_status)
             .flex_1()
@@ -400,6 +411,7 @@ impl GridView {
             .text_size(px(size::TEXT_SMALL))
             .text_color(rgb(theme.muted_foreground))
             .child(connection)
+            .children(filter)
             .child(status)
             .children(details)
             .children(count_rows)

@@ -1893,7 +1893,7 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
                 !reload.is_cancelled(),
                 "switching tabs must leave the post-save reload running"
             );
-            view.begin_background(Work::Tool, cx, |_| (), |_, ()| {});
+            view.begin_background(Work::Tool(crate::ToolKind::Tcp), cx, |_| (), |_, ()| {});
         })
     });
     settle_saving(cx);

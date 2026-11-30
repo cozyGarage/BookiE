@@ -68,7 +68,8 @@ fn streamed(indices: &[u64], pages: Vec<Arc<QueryResult>>, total_rows: usize) ->
         .collect();
     let columns = pages.first().map_or_else(Vec::new, |page| page.columns.clone());
     let retained_rows = pages.iter().map(|page| page.rows.len()).sum();
-    let resident_pages = ResidentPageStore::from_pages(indices.iter().copied().zip(pages.iter().cloned()));
+    let resident_pages =
+        crate::ui::editor::stream_pages::resident_pages_from(indices.iter().copied().zip(pages.iter().cloned()));
     let result = StreamedResult {
         pages: pages.iter().map(Arc::downgrade).collect(),
         page_indices: indices.to_vec(),
@@ -472,7 +473,7 @@ fn navigating_away_releases_a_cached_page_grid_and_keeps_its_rows_reusable() {
         old_grid.upgrade().is_none(),
         "a hidden cached page must release its GTK grid"
     );
-    let cached = resident_pages.get(0).expect("decoded page remains in cache");
+    let (cached, _lease) = resident_pages.get_with_lease(0).expect("decoded page remains in cache");
     assert!(Arc::ptr_eq(&cached, &original_weak.upgrade().unwrap()));
     assert!(
         first_page
@@ -507,9 +508,9 @@ fn navigating_away_releases_a_cached_page_grid_and_keeps_its_rows_reusable() {
     let mut oversized = page(&[0]).as_ref().clone();
     oversized.rows = vec![vec![Value::Bytes(vec![0; 65 * 1024 * 1024])]].into();
     cache.append(2, Arc::new(oversized)).unwrap();
-    assert!(resident_pages.get(0).is_none());
-    assert!(resident_pages.get(1).is_none());
-    assert!(resident_pages.get(2).is_some());
+    assert!(resident_pages.get_with_lease(0).is_none());
+    assert!(resident_pages.get_with_lease(1).is_none());
+    assert!(resident_pages.get_with_lease(2).is_some());
     window.destroy();
 }
 

@@ -14,6 +14,66 @@ use super::{SqlEditor, SqlEditorInput};
 
 mod toolbar;
 
+pub struct OpenedSession(pub SharedSession);
+
+impl std::fmt::Debug for OpenedSession {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("OpenedSession")
+    }
+}
+
+async fn close_detached_session(shared: SharedSession) {
+    if let Err(error) = close_for_teardown(shared).await {
+        crate::services::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+    }
+}
+
+pub fn retired_connection_matches(retired: Option<(Uuid, Uuid)>, active: Option<Uuid>) -> bool {
+    active.is_some_and(|active| retired.is_some_and(|(connection, _)| connection == active))
+}
+
+pub struct EditorSession {
+    pub id: Uuid,
+    pub shared: SharedSession,
+    pub connection_id: Uuid,
+    pub connection_identity: Option<ConnectionIdentity>,
+    pub transaction_open: bool,
+}
+
+pub fn session_callback_matches(callback_id: Uuid, current_id: Option<Uuid>) -> bool {
+    current_id == Some(callback_id)
+}
+
+pub fn open_callback_matches(
+    callback_id: Uuid,
+    pending_id: Option<Uuid>,
+    callback_connection_id: Uuid,
+    current_connection_id: Option<Uuid>,
+) -> bool {
+    session_callback_matches(callback_id, pending_id) && Some(callback_connection_id) == current_connection_id
+}
+
+pub fn commit_callback_matches(callback_id: Uuid, current_id: Option<Uuid>, ending_id: Option<Uuid>) -> bool {
+    session_callback_matches(callback_id, current_id) && Some(callback_id) == ending_id
+}
+
+pub fn apply_transaction_state(session: &mut EditorSession, callback_id: Uuid, transaction_open: bool) -> bool {
+    if !session_callback_matches(callback_id, Some(session.id)) {
+        return false;
+    }
+    session.transaction_open = transaction_open;
+    true
+}
+
+pub fn can_start_session_close(
+    teardown_active: bool,
+    close_running: bool,
+    open_running: bool,
+    query_running: bool,
+) -> bool {
+    teardown_active && !close_running && !open_running && !query_running
+}
+
 fn session_end_dialog(button: &gtk::ToggleButton, on_end: impl Fn(bool) + 'static) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::new(
         Some(&bookie_app_services::tr!("End the session with an open transaction?")),
@@ -146,7 +206,11 @@ impl SqlEditor {
             let result = guard
                 .open_session_with_audit()
                 .await
-                .map(|session| OpenedSession(Arc::new(tokio::sync::Mutex::new(Some(SessionHandle::Audited(session))))))
+                .map(|session| {
+                    OpenedSession(bookie_app_services::interactive_session::SharedSession::new(Some(
+                        SessionHandle::Audited(session),
+                    )))
+                })
                 .map_err(|error| session_open_message(&error));
             sender.input(SqlEditorInput::SessionOpened {
                 connection_id,
@@ -502,13 +566,15 @@ impl SqlEditor {
         relm4::spawn(async move {
             let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
             let result = {
-                let mut session = shared.lock().await;
-                match session.as_mut() {
-                    Some(session) => session
-                        .list_temporary_tables_controlled(&control)
-                        .await
-                        .map_err(|error| crate::services::error_text::driver_message(&error)),
-                    None => Ok(Vec::new()),
+                match lock_session(&shared, &control).await {
+                    Ok(mut guard) => match guard.as_mut() {
+                        Some(session) => session
+                            .list_temporary_tables_controlled(&control)
+                            .await
+                            .map_err(|error| crate::services::error_text::driver_message(&error)),
+                        None => Ok(Vec::new()),
+                    },
+                    Err(error) => Err(crate::services::error_text::driver_message(&error)),
                 }
             };
             sender.input(super::SqlEditorInput::TemporaryTablesLoaded { session_id, result });

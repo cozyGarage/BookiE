@@ -47,13 +47,9 @@ class ChangeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exact-test selector has no Rust function"):
             CHECKER.validate_exact_test_names(data)
 
-    def test_row_edit_source_maps_to_its_required_regressions(self):
+    def test_archived_gtk_row_edit_is_not_selected_for_the_shared_gate(self):
         actions = CHECKER.select_actions(["apps/linux/app/src/ui/browse_tab/row_ops.rs"], CHECKER.load_map())
-        self.assertEqual(len(actions), 1)
-        self.assertEqual(actions[0]["package"], "bookie-app")
-        self.assertEqual(actions[0]["target"], "--lib")
-        self.assertFalse(actions[0]["full_suite"])
-        self.assertEqual(len(actions[0]["required_tests"]), 4)
+        self.assertEqual(actions, [])
 
     def test_clickhouse_source_maps_to_shape_regressions(self):
         data = CHECKER.load_map()
@@ -121,13 +117,9 @@ class ChangeContractTests(unittest.TestCase):
         actions = CHECKER.select_actions(["crates/drivers/mysql/tests/integration.rs"], CHECKER.load_map())
         self.assertEqual(actions, [])
 
-    def test_exact_app_integration_regression_selects_only_its_test_target(self):
+    def test_archived_gtk_integration_is_not_selected_for_the_shared_gate(self):
         actions = CHECKER.select_actions(["apps/linux/app/tests/stale_grid_update.rs"], CHECKER.load_map())
-        self.assertEqual(len(actions), 1)
-        self.assertEqual(actions[0]["target"], "--test=stale_grid_update")
-        self.assertEqual(actions[0]["required_tests"], [
-            "stale_sqlite_grid_update_rolls_back_the_batch_and_preserves_the_original_value"
-        ])
+        self.assertEqual(actions, [])
 
     def test_git_paths_are_normalized_to_the_linux_workspace(self):
         self.assertEqual(CHECKER.workspace_relative("crates/core/src/query.rs", "linux/"),

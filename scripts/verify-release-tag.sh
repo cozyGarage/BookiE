@@ -2,9 +2,9 @@
 set -euo pipefail
 
 tag="${1:-}"
-allowed_signers="${2:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/apps/linux/packaging/arch/release-allowed-signers}"
+allowed_signers="${2:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/release-allowed-signers}"
 
-if [[ ! "$tag" =~ ^linux-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+if [[ ! "$tag" =~ ^(linux-)?v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   printf 'invalid release tag: %s\n' "$tag" >&2
   exit 2
 fi

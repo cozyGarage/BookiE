@@ -1,7 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use uuid::Uuid;
-
 use bookie_core::{
     ColumnInfo, Value,
     sql_dialect::{
@@ -590,62 +588,6 @@ fn undo_op_matches_draft(op: &UndoOp, draft_id: u64) -> bool {
             ..
         } => *id == draft_id,
         _ => false,
-    }
-}
-
-#[derive(Debug, Default)]
-pub struct ChangeTrackerRegistry {
-    trackers: HashMap<Uuid, TabChangeTracker>,
-}
-
-impl ChangeTrackerRegistry {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn open_tab(&mut self, tab_id: Uuid) {
-        self.trackers.entry(tab_id).or_default();
-    }
-
-    pub fn close_tab(&mut self, tab_id: Uuid) {
-        self.trackers.remove(&tab_id);
-    }
-
-    #[cfg(test)]
-    pub fn any_pending(&self) -> bool {
-        self.trackers.values().any(|t| t.has_pending())
-    }
-
-    pub fn with_tab<F, R>(&mut self, tab_id: Uuid, f: F) -> Option<R>
-    where
-        F: FnOnce(&mut TabChangeTracker) -> R,
-    {
-        self.trackers.get_mut(&tab_id).map(f)
-    }
-
-    pub fn with_tab_ref<F, R>(&self, tab_id: Uuid, f: F) -> Option<R>
-    where
-        F: FnOnce(&TabChangeTracker) -> R,
-    {
-        self.trackers.get(&tab_id).map(f)
-    }
-
-    pub fn any_pending_in(&self, ids: impl IntoIterator<Item = Uuid>) -> bool {
-        ids.into_iter()
-            .any(|id| self.trackers.get(&id).is_some_and(|tracker| tracker.has_pending()))
-    }
-
-    pub fn pending_among(&self, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
-        ids.into_iter()
-            .filter(|id| self.trackers.get(id).is_some_and(|tracker| tracker.has_pending()))
-            .collect()
-    }
-
-    pub fn pending_tabs_for(&self, tab_ids: &std::collections::HashSet<Uuid>) -> Vec<Uuid> {
-        self.trackers
-            .iter()
-            .filter_map(|(id, tracker)| (tab_ids.contains(id) && tracker.has_pending()).then_some(*id))
-            .collect()
     }
 }
 

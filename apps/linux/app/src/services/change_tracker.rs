@@ -1,32 +1,36 @@
 pub use bookie_app_services::change_tracker::*;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Default)]
-pub struct WorkspaceChangeTrackers(std::rc::Rc<RefCell<ChangeTrackerRegistry>>);
+pub struct WorkspaceChangeTrackers(Rc<RefCell<HashMap<Uuid, TabChangeTracker>>>);
 
 impl WorkspaceChangeTrackers {
     pub fn open_tab(&self, id: Uuid) {
-        self.0.borrow_mut().open_tab(id);
+        self.0.borrow_mut().entry(id).or_default();
     }
     pub fn close_tab(&self, id: Uuid) {
-        self.0.borrow_mut().close_tab(id);
+        self.0.borrow_mut().remove(&id);
     }
     pub fn with_tab<R>(&self, id: Uuid, f: impl FnOnce(&mut TabChangeTracker) -> R) -> Option<R> {
-        self.0.borrow_mut().with_tab(id, f)
+        self.0.borrow_mut().get_mut(&id).map(f)
     }
     pub fn with_tab_ref<R>(&self, id: Uuid, f: impl FnOnce(&TabChangeTracker) -> R) -> Option<R> {
-        self.0.borrow().with_tab_ref(id, f)
+        self.0.borrow().get(&id).map(f)
     }
     pub fn any_pending_in(&self, ids: impl IntoIterator<Item = Uuid>) -> bool {
-        self.0.borrow().any_pending_in(ids)
+        let trackers = self.0.borrow();
+        ids.into_iter()
+            .any(|id| trackers.get(&id).is_some_and(TabChangeTracker::has_pending))
     }
     pub fn pending_among(&self, ids: impl IntoIterator<Item = Uuid>) -> Vec<Uuid> {
-        self.0.borrow().pending_among(ids)
-    }
-    pub fn pending_tabs_for(&self, ids: &std::collections::HashSet<Uuid>) -> Vec<Uuid> {
-        self.0.borrow().pending_tabs_for(ids)
+        let trackers = self.0.borrow();
+        ids.into_iter()
+            .filter(|id| trackers.get(id).is_some_and(TabChangeTracker::has_pending))
+            .collect()
     }
     pub fn subscribe(&self, id: Uuid, sender: relm4::Sender<TrackerEvent>) {
         self.with_tab(id, |tracker| tracker.subscribe(RelmTrackerEvents(sender)));
@@ -74,6 +78,22 @@ mod tests {
         assert!(second.with_tab_ref(id, |_| ()).is_some());
         drop(shared);
         assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
+    fn reopening_a_tab_preserves_edits_and_pending_lookups_stay_scoped() {
+        let store = WorkspaceChangeTrackers::default();
+        let dirty = Uuid::new_v4();
+        let clean = Uuid::new_v4();
+        store.open_tab(dirty);
+        store.open_tab(clean);
+        store.with_tab(dirty, |tracker| tracker.track_insert(vec![Value::Int(1)]));
+        store.open_tab(dirty);
+        assert!(!store.any_pending_in([clean]));
+        assert_eq!(store.pending_among([clean, dirty]), vec![dirty]);
+        store.close_tab(dirty);
+        store.close_tab(dirty);
+        assert!(store.pending_among([clean, dirty]).is_empty());
     }
 
     #[tokio::test]

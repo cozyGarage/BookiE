@@ -25,6 +25,88 @@ mod themes;
 pub(crate) mod window_identity_tests;
 
 #[gpui::test]
+fn reopened_table_ignores_an_older_field_load(cx: &mut TestAppContext) {
+    use crate::sidebar_state::FieldState;
+    use bookie_gpui::shell::table_info;
+
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        let table = table_info("orders");
+        let old = std::sync::Arc::new(());
+        let current = std::sync::Arc::new(());
+        view.sidebar
+            .fields
+            .push((table.clone(), FieldState::Loading(old.clone())));
+        view.sidebar.fields.clear();
+        view.sidebar
+            .fields
+            .push((table.clone(), FieldState::Loading(current.clone())));
+        assert!(!view.sidebar.finish_field_load(&table, &old, Err("stale".into())));
+        assert!(view.sidebar.finish_field_load(&table, &current, Ok(Vec::new())));
+        assert!(!view.sidebar.finish_field_load(&table, &old, Err("stale".into())));
+        assert!(matches!(view.sidebar.fields[0].1, FieldState::Loaded(_)));
+    });
+}
+
+#[gpui::test]
+fn reopened_catalog_ignores_the_previous_load(cx: &mut TestAppContext) {
+    use crate::sidebar_state::ObjectState;
+    use bookie_core::CatalogObjectKind;
+
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        let old = std::sync::Arc::new(());
+        let current = std::sync::Arc::new(());
+        let other = std::sync::Arc::new(());
+        view.sidebar
+            .catalog
+            .push((CatalogObjectKind::Sequence, ObjectState::Loading(old.clone())));
+        view.sidebar.catalog.clear();
+        view.sidebar
+            .catalog
+            .push((CatalogObjectKind::Sequence, ObjectState::Loading(current.clone())));
+        view.sidebar
+            .catalog
+            .push((CatalogObjectKind::Role, ObjectState::Loading(other.clone())));
+        assert!(
+            !view
+                .sidebar
+                .finish_catalog_load(CatalogObjectKind::Sequence, &old, Err("stale".into()))
+        );
+        assert!(
+            view.sidebar
+                .finish_catalog_load(CatalogObjectKind::Role, &other, Ok(Vec::new()))
+        );
+        assert!(
+            view.sidebar
+                .finish_catalog_load(CatalogObjectKind::Sequence, &current, Ok(Vec::new()))
+        );
+        assert!(
+            !view
+                .sidebar
+                .finish_catalog_load(CatalogObjectKind::Sequence, &old, Err("stale".into()))
+        );
+        assert!(matches!(view.sidebar.catalog[0].1, ObjectState::Loaded(_)));
+    });
+}
+
+#[gpui::test]
+fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut TestAppContext) {
+    let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        assert!(matches!(view.tabs.current(), bookie_gpui::shell::Tab::Home));
+        assert!(view.catalog.tables.is_empty());
+        assert_eq!(view.source.total(), 0);
+        assert!(view.run_tabs.slots.is_empty());
+        view.run_sql("SELECT 1".into(), cx);
+        assert!(view.run_tabs.slots.is_empty());
+        assert!(view.status.contains("Connect"));
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
 fn the_grid_footer_owns_row_counts_and_paging(cx: &mut TestAppContext) {
     let (_view, cx) = open(cx);
     cx.run_until_parked();
@@ -683,13 +765,77 @@ fn starting_a_tool_does_not_discard_a_pending_query(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.begin_background(Work::Query, cx, |_| (), move |_, ()| mark.set(true));
             let query = view.queries.cancel.clone();
-            view.begin_background(Work::Tool, cx, |_| (), |_, ()| {});
+            view.begin_background(Work::Tool(crate::ToolKind::Tcp), cx, |_| (), |_, ()| {});
             assert!(!query.is_cancelled(), "a tool task must not cancel a query");
         });
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     assert!(applied.get(), "the query result was dropped by a tool task");
+}
+
+#[gpui::test]
+fn independent_tools_finish_and_replacing_one_cancels_only_its_own_work(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (old_applied, old_mark) = flag();
+    let (new_applied, new_mark) = flag();
+    let (other_applied, other_mark) = flag();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| old_mark.set(true),
+            );
+            let old = view.tool_jobs.get(&crate::ToolKind::Tcp).unwrap().cancel.clone();
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Kafka),
+                cx,
+                |_| (),
+                move |_, ()| other_mark.set(true),
+            );
+            let other = view.tool_jobs.get(&crate::ToolKind::Kafka).unwrap().cancel.clone();
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| new_mark.set(true),
+            );
+            assert!(old.is_cancelled());
+            assert!(!other.is_cancelled());
+        });
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!old_applied.get());
+    assert!(new_applied.get());
+    assert!(other_applied.get());
+}
+
+#[gpui::test]
+fn invalidating_background_cancels_every_tool_kind(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (applied, mark) = flag();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| mark.set(true),
+            );
+            view.begin_background(Work::Tool(crate::ToolKind::Kafka), cx, |_| (), |_, ()| {});
+            let tcp = view.tool_jobs.get(&crate::ToolKind::Tcp).unwrap().cancel.clone();
+            let kafka = view.tool_jobs.get(&crate::ToolKind::Kafka).unwrap().cancel.clone();
+            view.invalidate_background();
+            assert!(tcp.is_cancelled());
+            assert!(kafka.is_cancelled());
+        });
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(!applied.get());
 }
 
 #[gpui::test]
@@ -700,7 +846,7 @@ fn starting_a_tool_does_not_discard_a_pending_table_load(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.begin_background(Work::Load, cx, |_| (), move |_, ()| mark.set(true));
             let load = view.loads.cancel.clone();
-            view.begin_background(Work::Tool, cx, |_| (), |_, ()| {});
+            view.begin_background(Work::Tool(crate::ToolKind::Tcp), cx, |_| (), |_, ()| {});
             assert!(!load.is_cancelled(), "a tool task must not cancel a table load");
         });
     });
@@ -715,8 +861,13 @@ fn starting_a_table_load_does_not_discard_a_pending_tool(cx: &mut TestAppContext
     let (applied, mark) = flag();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.begin_background(Work::Tool, cx, |_| (), move |_, ()| mark.set(true));
-            let tool = view.tool_jobs.cancel.clone();
+            view.begin_background(
+                Work::Tool(crate::ToolKind::Tcp),
+                cx,
+                |_| (),
+                move |_, ()| mark.set(true),
+            );
+            let tool = view.tool_jobs.get(&crate::ToolKind::Tcp).unwrap().cancel.clone();
             view.begin_background(Work::Load, cx, |_| (), |_, ()| {});
             assert!(!tool.is_cancelled(), "a table load must not cancel a tool task");
         });
@@ -1883,7 +2034,7 @@ fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn ctrl_t_opens_one_query_tab_and_ctrl_enter_adds_a_run_with_its_own_result(cx: &mut TestAppContext) {
+fn ctrl_t_opens_one_query_tab_and_disconnected_execution_is_refused(cx: &mut TestAppContext) {
     use bookie_gpui::shell::Tab;
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-t");
@@ -1894,12 +2045,9 @@ fn ctrl_t_opens_one_query_tab_and_ctrl_enter_adds_a_run_with_its_own_result(cx: 
     });
     cx.simulate_keystrokes("ctrl-enter");
     view.read_with(cx, |view, _| {
-        assert_eq!((view.run_tabs.slots.len(), view.run_tabs.active), (2, 1));
-        assert_eq!(view.dataset_count(), 1_000_000, "the second run has its own row count");
-        assert_eq!(view.pager.page, 0);
+        assert_eq!((view.run_tabs.slots.len(), view.run_tabs.active), (1, 0));
+        assert!(view.status.contains("Connect to a database"));
     });
-    cx.simulate_keystrokes("ctrl-enter ctrl-enter");
-    view.read_with(cx, |view, _| assert_eq!(view.dataset_count(), 40));
     cx.simulate_keystrokes("ctrl-t");
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.items.len(), 3, "Ctrl+T reuses the query tab")
@@ -2242,7 +2390,11 @@ fn the_command_palette_can_close_the_current_result(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_command_palette_navigates_between_results(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    cx.simulate_keystrokes("ctrl-t ctrl-enter ctrl-shift-p");
+    cx.simulate_keystrokes("ctrl-t");
+    view.update(cx, |view, _| {
+        assert!(view.add_run(None));
+    });
+    cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("previous result");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| assert_eq!(view.run_tabs.active, 0));

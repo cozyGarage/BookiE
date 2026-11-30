@@ -974,7 +974,8 @@ pub(crate) fn sqlite_fixture(statements: &[&str]) -> SqliteFixture {
 #[gpui::test]
 fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContext) {
     let fixture = sqlite_fixture(&["CREATE TABLE seed (id INTEGER)", "DROP TABLE seed"]);
-    let (view, cx) = open(cx);
+    cx.update(text_input::bind_keys);
+    let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
     let origin = bookie_gpui::live::Origin::File(fixture.0.clone());
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -1773,6 +1774,27 @@ pub(crate) fn open_live(
 }
 
 #[gpui::test]
+fn a_query_that_cannot_be_retained_reports_it_without_replacing_the_previous_result(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        assert!(view.add_run(None));
+        view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
+        view.run_tabs.slots[view.run_tabs.active].run.elapsed_ms = Some(123);
+        view.run_sql("SELECT 42".into(), cx);
+    });
+    until(&view, cx, "the query finishes", |view| {
+        view.status.contains("Result could not be kept")
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.run_tabs.slots.len(), 1);
+        assert_eq!(view.run_tabs.slots[0].run.elapsed_ms, Some(123));
+        assert!(view.status.contains("Result could not be kept"));
+    });
+}
+
+#[gpui::test]
 fn running_a_query_with_ctrl_enter_does_not_add_a_line(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_keystrokes("ctrl-t");
@@ -2397,6 +2419,21 @@ fn clearing_a_foreign_key_peek_cancels_work_and_rejects_stale_context(cx: &mut T
         assert!(!view.fk_lookup_is_current(generation + 1, &session, &other_table));
         view.grid_is_query = true;
         assert!(!view.fk_lookup_is_current(generation + 1, &session, &table));
+    });
+}
+
+#[gpui::test]
+fn invalidating_background_work_cancels_a_pending_foreign_key_peek(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, _| {
+        let session = view.live.as_ref().unwrap().clone();
+        let table = view.catalog.grid_table.clone();
+        let generation = view.fk_peek_work.generation;
+        let cancel = view.fk_peek_work.cancel.clone();
+        assert!(view.fk_lookup_is_current(generation, &session, &table));
+        view.invalidate_background();
+        assert!(cancel.is_cancelled());
+        assert!(!view.fk_lookup_is_current(generation, &session, &table));
     });
 }
 

@@ -21,8 +21,12 @@ impl GridView {
     }
 
     pub(crate) fn discard_and_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.remember_open_query_draft(cx) {
+            self.close_confirm = false;
+            cx.notify();
+            return;
+        }
         self.close_confirm = false;
-        self.remember_open_query_draft(cx);
         window.remove_window();
     }
 

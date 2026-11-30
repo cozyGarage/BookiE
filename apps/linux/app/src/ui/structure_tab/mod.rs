@@ -5,7 +5,7 @@ use std::rc::Rc;
 use relm4::adw::prelude::*;
 use relm4::{ComponentParts, ComponentSender, SimpleComponent, adw, gtk};
 
-use bookie_app_services::structure_metadata::StructureMetadata;
+use crate::services::structure_metadata::StructureMetadata;
 use bookie_core::sql_ddl::ColumnCommentCapability;
 use bookie_core::sql_ddl::{BuildDdlError, DraftColumn};
 use bookie_core::{ColumnInfo, DriverCapabilities, ForeignKeyInfo, IndexInfo};

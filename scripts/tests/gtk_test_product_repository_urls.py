@@ -1,0 +1,26 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PRODUCT_URL = "https://github.com/cozyGarage/BookiE"
+
+
+class GtkProductRepositoryUrlTests(unittest.TestCase):
+    def test_linux_product_metadata_and_rc_verification_use_the_product_repository(self):
+        paths = {
+            "scripts/build-arch-rc.sh": f'remote="${{BOOKIE_RC_REMOTE:-{PRODUCT_URL}.git}}"',
+            "apps/linux/packaging/arch/PKGBUILD": f'url="{PRODUCT_URL}"',
+            "apps/linux/flatpak/com.bookie.linux.metainfo.xml": f'<url type="homepage">{PRODUCT_URL}</url>',
+            "apps/linux/app/src/ui/app/status_pages.rs": ".website(bookie_app_services::about::WEBSITE)",
+            "scripts/update-translations.py": f'--msgid-bugs-address={PRODUCT_URL}/issues',
+        }
+        for relative_path, expected in paths.items():
+            with self.subTest(path=relative_path):
+                contents = (ROOT / relative_path).read_text(encoding="utf-8")
+                self.assertIn(expected, contents)
+                self.assertNotIn("https://github.com/cozyGarage/TablePro", contents)
+
+    def test_about_dialog_links_bookie_contributors_to_the_product_repository(self):
+        contents = (ROOT / "apps/linux/app/src/ui/app/status_pages.rs").read_text(encoding="utf-8")
+        self.assertIn(f"BookiE contributors {PRODUCT_URL}", contents)

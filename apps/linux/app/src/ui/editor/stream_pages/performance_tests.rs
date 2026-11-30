@@ -231,7 +231,7 @@ fn completed_spooled_snapshots_release_resident_pages_and_reload_from_the_spool(
     assert!(snapshot.page_indices.is_empty());
     assert_eq!(snapshot.retained_rows, 0);
     assert!(references.iter().all(|page| page.upgrade().is_none()));
-    assert!(snapshot.resident_pages.get(0).is_none());
+    assert!(snapshot.resident_pages.get_with_lease(0).is_none());
     let restored = runtime.block_on(spool.load_page(0, columns)).unwrap();
     assert_eq!(restored.rows, vec![vec![Value::Int(0)]]);
 }
@@ -292,7 +292,7 @@ fn large_json_pages_obey_the_byte_budget_and_release_evicted_payloads() {
         cache.append(index, result).unwrap();
     }
 
-    assert!(cache.retained_bytes <= bookie_core::MAX_QUERY_RESULT_BYTES);
+    assert!(cache.retained_bytes() <= bookie_core::MAX_QUERY_RESULT_BYTES);
     assert_eq!(cache.pages().len(), 2);
     assert!(refs[0].upgrade().is_none());
     assert!(refs[1..].iter().all(|page| page.upgrade().is_some()));
@@ -406,7 +406,7 @@ fn completed_stream_export_keeps_spool_after_result_and_pin_are_dropped() {
     cache.append(0, result).unwrap();
     let snapshot = cache.snapshot_with_spool(
         StreamTerminal::Complete,
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "postgres".into(),
             suggested_name: "result".into(),
         }),
@@ -437,3 +437,4 @@ fn completed_stream_export_keeps_spool_after_result_and_pin_are_dropped() {
     drop(export);
     assert_eq!(manager.reserved_bytes(), 0);
 }
+use std::collections::VecDeque;

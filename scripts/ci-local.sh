@@ -2,9 +2,9 @@
 # Local CI mirror for the repository.
 #
 # Modes:
-#   ./scripts/ci-local.sh           # default: full fast checks (GTK included)
-#   ./scripts/ci-local.sh quick     # alias for ./scripts/preflight.sh (no GTK app)
-#   ./scripts/ci-local.sh full      # fmt + clippy + build + unit tests (GTK)
+#   ./scripts/ci-local.sh           # default: full workspace checks (both frontends)
+#   ./scripts/ci-local.sh quick     # alias for ./scripts/preflight.sh (shared crates)
+#   ./scripts/ci-local.sh full      # fmt + clippy + build + unit tests (GTK and GPUI)
 #   ./scripts/ci-local.sh integration  # driver docker integration tests
 #   ./scripts/ci-local.sh release      # automated gates; manual package/soak approval remains separate
 set -euo pipefail

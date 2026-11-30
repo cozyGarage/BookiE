@@ -51,7 +51,10 @@ impl GridView {
             cx.notify();
             return;
         }
-        self.remember_open_query_draft(cx);
+        if !self.remember_open_query_draft(cx) {
+            cx.notify();
+            return;
+        }
         match std::env::current_exe().and_then(|executable| new_window_command(&executable).spawn()) {
             Ok(_) => cx.quit(),
             Err(error) => {

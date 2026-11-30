@@ -186,16 +186,22 @@ mod tests {
     }
 
     #[test]
-    fn the_environment_wrapper_agrees_with_the_pure_helper() {
-        assert_eq!(
-            xdg_config_path("f.json"),
+    fn the_environment_wrapper_uses_isolated_state_or_the_environment_helper() {
+        let expected = if let Some(dir) = bookie_storage::isolated_test_state_dir() {
+            Some(
+                dir.join("config")
+                    .join(bookie_storage::storage_dir_name())
+                    .join("f.json"),
+            )
+        } else {
             config_path_in(
-                bookie_storage::isolated_test_state_dir(),
+                None,
                 std::env::var_os("XDG_CONFIG_HOME"),
                 std::env::var_os("HOME"),
                 "f.json",
             )
-        );
+        };
+        assert_eq!(xdg_config_path("f.json"), expected);
     }
 
     #[test]

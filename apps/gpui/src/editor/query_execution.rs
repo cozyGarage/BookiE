@@ -72,7 +72,7 @@ impl Execution {
     }
 
     pub fn run(self, session: &Arc<LiveSession>, cancel: CancellationToken) -> Vec<Outcome> {
-        let control = bounded_with(30, cancel);
+        let control = statement_control(&cancel);
         let mut outcomes = Vec::new();
         let mut budget = QueryResultBudget::default();
         let needs_session = self.schema.is_some() || self.statements.len() > 1;
@@ -85,7 +85,8 @@ impl Execution {
             None
         };
         if let Some(schema) = self.schema.as_deref()
-            && let Err(mut error) = session.run_editor_batch(shared.as_ref(), schema, &[], &control, &mut budget)
+            && let Err(mut error) =
+                session.run_editor_batch(shared.as_ref(), schema, &[], &statement_control(&cancel), &mut budget)
         {
             error.message = format!("Could not apply the selected schema or database: {}", error.message);
             error.position = None;
@@ -95,6 +96,7 @@ impl Execution {
         if outcomes.is_empty() {
             for (index, sql) in self.statements.into_iter().enumerate() {
                 let (started, clock) = (Instant::now(), SystemTime::now());
+                let control = statement_control(&cancel);
                 let result = session.run_editor_batch(shared.as_ref(), &sql, &self.params, &control, &mut budget);
                 let elapsed = started.elapsed();
                 let rows = result
@@ -120,6 +122,10 @@ impl Execution {
     }
 }
 
+fn statement_control(cancel: &CancellationToken) -> bookie_core::OperationControl {
+    bounded_with(30, cancel.clone())
+}
+
 fn name_failed_statement(mut error: QueryFailure, index: usize, total: usize) -> QueryFailure {
     if total > 1 {
         error.message = format!("Statement {} of {total} failed: {}", index + 1, error.message);
@@ -138,6 +144,40 @@ fn failure(sql: &str, error: QueryFailure) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_statement_gets_a_fresh_deadline_and_shares_cancellation() {
+        let cancel = CancellationToken::new();
+        let first = statement_control(&cancel);
+        std::thread::sleep(Duration::from_millis(5));
+        let second = statement_control(&cancel);
+        assert!(second.deadline() > first.deadline());
+        cancel.cancel();
+        assert!(first.cancellation_token().is_cancelled());
+        assert!(second.cancellation_token().is_cancelled());
+    }
+
+    #[test]
+    fn multiple_sqlite_reads_keep_their_values_and_cancel_before_dispatch() {
+        let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+        let path = std::path::PathBuf::from(manifest_dir).join("tests/fixtures/orders.sqlite");
+        let session = LiveSession::open(&bookie_gpui::live::Origin::File(path)).unwrap();
+        let plan = Execution::plan("SELECT 11; SELECT 22", vec![], "sqlite", "").unwrap();
+        let outcomes = plan.run(&session, CancellationToken::new());
+        assert_eq!(outcomes.len(), 2);
+        for (outcome, expected) in outcomes.iter().zip([11, 22]) {
+            let tables = outcome.result.as_ref().unwrap();
+            assert_eq!(tables.len(), 1);
+            assert_eq!(tables[0].row(0), vec![Value::Int(expected)]);
+        }
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let outcomes = Execution::plan("SELECT 11; SELECT 22", vec![], "sqlite", "")
+            .unwrap()
+            .run(&session, cancel);
+        assert_eq!(outcomes.len(), 1);
+        assert!(outcomes[0].result.is_err());
+    }
 
     #[test]
     fn mssql_runs_one_batch_without_sending_the_go_directive() {

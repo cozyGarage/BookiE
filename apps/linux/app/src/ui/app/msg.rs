@@ -243,7 +243,7 @@ pub enum AppMsg {
         result: std::sync::Arc<QueryResult>,
         name: String,
     },
-    ExportStreamedResults(crate::ui::export_dialog::StreamExportRequest),
+    ExportStreamedResults(bookie_results::stream_export::StreamExportRequest),
     CopyToClipboard(String),
     CopyRowAsStatement {
         tab_id: Uuid,
@@ -386,7 +386,7 @@ pub enum AppMsg {
     StructureDataLoaded {
         tab_id: Uuid,
         columns: Vec<ColumnInfo>,
-        metadata: bookie_app_services::structure_metadata::StructureMetadata,
+        metadata: crate::services::structure_metadata::StructureMetadata,
     },
     StructureLoadFailed {
         tab_id: Uuid,

@@ -206,5 +206,5 @@ pub enum SqlEditorOutput {
         result: std::sync::Arc<QueryResult>,
         name: String,
     },
-    ExportStreamedResults(crate::ui::export_dialog::StreamExportRequest),
+    ExportStreamedResults(bookie_results::stream_export::StreamExportRequest),
 }

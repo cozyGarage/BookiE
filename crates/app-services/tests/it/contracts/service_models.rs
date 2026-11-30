@@ -1,19 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use bookie_app_services::{
-    preferences::{ColorSchemePref, Preferences},
     quick_switcher::{QuickItem, QuickTarget, filter},
     reconnect::is_permanent_failure,
 };
-
-#[test]
-fn older_preferences_keep_the_same_defaults_without_desktop_settings() {
-    let prefs: Preferences =
-        serde_json::from_str(r#"{"default_page_size":50,"confirm_destructive":true,"editor_font_size":12}"#).unwrap();
-    assert_eq!(prefs.color_scheme, ColorSchemePref::System);
-    assert!(prefs.open_tables_in_preview_tab);
-    assert_eq!(prefs.query_timeout_secs, 60);
-}
 
 #[test]
 fn quick_switching_keeps_commands_out_of_the_empty_search() {

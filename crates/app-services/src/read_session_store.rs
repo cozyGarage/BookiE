@@ -94,6 +94,7 @@ pub struct OpenedSession {
     pub driver_id: String,
     pub tables: Vec<bookie_core::TableInfo>,
     pub supports_snapshot_cursor: bool,
+    pub single_result_set: bool,
 }
 
 pub struct ReadSessionStore {
@@ -505,6 +506,7 @@ impl ReadSessionStore {
             driver_id: session.driver_id.clone(),
             tables: session.tables.clone(),
             supports_snapshot_cursor: session.supports_snapshot_cursor(),
+            single_result_set: session.returns_at_most_one_result_set(),
         };
         self.sessions
             .write()

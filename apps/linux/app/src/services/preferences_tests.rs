@@ -387,7 +387,7 @@ fn the_editor_font_family_survives_a_gsettings_round_trip_and_defaults_to_empty(
 #[test]
 fn typography_overrides_survive_a_gsettings_round_trip_and_zero_uses_system_defaults() {
     let (before, after) = after_a_round_trip("/com/bookie/linux/typography/", |prefs| {
-        prefs.ui_typography = bookie_app_services::preferences::TypographyOverride {
+        prefs.ui_typography = crate::services::preferences::TypographyOverride {
             font_family: "Inter".into(),
             font_size: 18,
             font_weight: 600,
@@ -421,16 +421,16 @@ fn typography_overrides_are_bounded_when_saved() {
     let loaded = store.load();
     assert_eq!(
         loaded.ui_typography.font_size,
-        bookie_app_services::preferences::MAX_TYPOGRAPHY_SIZE
+        crate::services::preferences::MAX_TYPOGRAPHY_SIZE
     );
     assert_eq!(loaded.ui_typography.font_weight, 900);
     assert_eq!(
         loaded.grid_typography.font_size,
-        bookie_app_services::preferences::MAX_GRID_TYPOGRAPHY_SIZE
+        crate::services::preferences::MAX_GRID_TYPOGRAPHY_SIZE
     );
     assert_eq!(
         loaded.output_typography.font_size,
-        bookie_app_services::preferences::MIN_TYPOGRAPHY_SIZE
+        crate::services::preferences::MIN_TYPOGRAPHY_SIZE
     );
     assert_eq!(loaded.editor_font_weight, 100);
 }
