@@ -1816,8 +1816,9 @@ impl bookie_gpui::source::ResultSource for Tiny {
 #[gpui::test]
 fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppContext) {
     cx.update(text_input::bind_keys);
-    let (view, cx) =
-        cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx)
+    });
     cx.update(|window, cx| {
         let focus = view.read(cx).focus.clone();
         window.focus(&focus, cx);
@@ -1841,9 +1842,8 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
 #[gpui::test]
 fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestAppContext) {
     cx.update(text_input::bind_keys);
-    let (view, cx) = cx.add_window_view(|window, cx| {
-        GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx)
-    });
+    let (view, cx) =
+        cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
     cx.run_until_parked();
     view.update(cx, |view, _| {
         view.local_order = Some(std::sync::Arc::new(vec![1, 2, 0]));
@@ -2725,4 +2725,48 @@ fn home_opens_from_the_top_bar_and_is_not_a_tab(cx: &mut TestAppContext) {
         assert_eq!(view.tabs.current(), &Tab::Home, "with no work tabs left, Home shows");
     });
     assert!(cx.debug_bounds("tab-0").is_none());
+}
+
+#[gpui::test]
+fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(500.0)));
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = (0..40)
+            .map(|index| bookie_app_services::read_session::ConnectionSummary {
+                id: uuid::Uuid::from_u128(index + 1),
+                name: format!("Connection {index}"),
+                driver_id: "postgres".into(),
+                read_only: false,
+                environment: bookie_core::Environment::Local,
+                color: None,
+            })
+            .collect();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let before = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    cx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(700.0), gpui::px(300.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-3000.0))),
+        modifiers: Default::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let after = cx
+        .debug_bounds("home-connection-39")
+        .expect("last connection exists after scrolling");
+    assert!(
+        after.origin.y < before.origin.y,
+        "scrolling moves the last connection into view"
+    );
+    assert!(
+        after.origin.y + after.size.height < gpui::px(500.0),
+        "last connection is reachable"
+    );
 }

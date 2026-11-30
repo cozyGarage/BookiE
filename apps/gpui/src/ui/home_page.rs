@@ -95,6 +95,7 @@ impl GridView {
                 .children(self.connections.iter().enumerate().map(|(index, saved)| {
                     let (name, id) = (saved.name.clone(), saved.id);
                     div()
+                        .debug_selector(move || format!("home-connection-{index}"))
                         .flex()
                         .items_center()
                         .child(

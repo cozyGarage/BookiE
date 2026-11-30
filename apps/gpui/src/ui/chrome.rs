@@ -1065,11 +1065,9 @@ impl GridView {
 
     pub fn home_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         div()
-            .id("home-page-scroll")
             .relative()
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
             .flex()
             .justify_center()
             .p_6()
@@ -1085,6 +1083,7 @@ impl GridView {
                     .text_color(rgb(theme.border)),
             )
             .child(
+            div().id("home-page-scroll").size_full().overflow_y_scroll().flex().justify_center().child(
             div()
                 .relative()
                 .pt(px(size::HOME_TOP))
@@ -1105,7 +1104,7 @@ impl GridView {
                 .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
                     "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
                 )),
-        )
+        ))
     }
 }
 
