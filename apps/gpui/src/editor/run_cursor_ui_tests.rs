@@ -154,6 +154,31 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn a_selected_lone_transaction_boundary_also_waits_for_confirmation(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
+                editor.set_selected_range(10..16, cx);
+                assert_eq!(editor.selected_value().as_ref(), "COMMIT");
+            });
+            view.run_at_cursor(cx);
+        });
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.transaction_confirm.is_some(),
+            "a selected COMMIT must be confirmed"
+        );
+        assert!(view.panel.running.is_none(), "COMMIT must not run before confirmation");
+    });
+}
+
+#[gpui::test]
 fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx: &mut TestAppContext) {
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     cx.simulate_keystrokes("ctrl-t");

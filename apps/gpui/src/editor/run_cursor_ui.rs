@@ -149,13 +149,12 @@ impl GridView {
             cursor..cursor
         };
         let range = run_source_range(&text, &driver, cursor, selection.clone());
-        let is_caret_statement = selection.is_empty();
         match run_target(&text, &driver, cursor, selection) {
             Ok(sql) => {
                 let source = range
                     .filter(|range| text.get(range.clone()) == Some(sql.as_str()))
                     .map(|range| (text, range));
-                if is_caret_statement && let Some(control) = transaction_boundary(&sql, &driver) {
+                if let Some(control) = transaction_boundary(&sql, &driver) {
                     self.transaction_confirm = Some(PendingTransactionConfirm { sql, source, control });
                     cx.notify();
                     return;
