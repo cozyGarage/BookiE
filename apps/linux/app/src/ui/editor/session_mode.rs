@@ -22,6 +22,12 @@ impl std::fmt::Debug for OpenedSession {
     }
 }
 
+async fn close_detached_session(shared: SharedSession) {
+    if let Err(error) = close_for_teardown(shared).await {
+        crate::services::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+    }
+}
+
 pub fn retired_connection_matches(retired: Option<(Uuid, Uuid)>, active: Option<Uuid>) -> bool {
     active.is_some_and(|active| retired.is_some_and(|(connection, _)| connection == active))
 }

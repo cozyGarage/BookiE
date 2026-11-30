@@ -619,12 +619,3 @@ pub async fn rollback_and_close(shared: &SharedSession) -> Result<(), DriverErro
         (Ok(_), result) => result,
     }
 }
-
-pub async fn close_detached_session(shared: SharedSession) {
-    let Some(session) = shared.lock().await.take() else {
-        return;
-    };
-    if let Err(error) = Box::new(session).close().await {
-        crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
-    }
-}
