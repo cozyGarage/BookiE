@@ -92,6 +92,7 @@ impl<T: TabContent> WorkspaceTabs<T> {
         self.tabs.insert(id, Tab { content, preview }).map(|tab| tab.content)
     }
 
+    #[cfg(test)]
     pub fn plan_table_open(
         &self,
         request: TableOpenRequest<'_>,

@@ -454,6 +454,7 @@ impl WorkspaceStore {
         self.load_connection(id)?.for_database(database)
     }
 
+    #[cfg(test)]
     pub fn save_database(&self, id: Uuid, database: &str, conn_state: ConnectionWorkspaceState) {
         let existing = match self.saved_record(id) {
             Ok(existing) => existing,
@@ -492,6 +493,7 @@ impl WorkspaceStore {
         Ok(Some(workspace))
     }
 
+    #[cfg(test)]
     pub fn save_connection(&self, id: Uuid, mut conn_state: ConnectionWorkspaceState) {
         clamp_connection(&mut conn_state);
         if save_connection_coordinated(&self.inner.memory, &self.inner.writer.queue, id, conn_state, None) {
