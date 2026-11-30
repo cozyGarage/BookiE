@@ -25,6 +25,7 @@ pub(crate) struct SidebarState {
     pub catalog: Vec<(bookie_core::CatalogObjectKind, ObjectState)>,
     pub fields: Vec<(bookie_core::TableInfo, FieldState)>,
     pub open: bool,
+    pub window_width: f32,
     pub width: f32,
     pub resizing: bool,
     pub regex: bool,
@@ -43,6 +44,7 @@ impl SidebarState {
     pub const NARROW_WINDOW: f32 = 760.0;
 
     pub fn collapse_when_narrow(&mut self, window_width: f32) {
+        self.window_width = window_width;
         let (handled, collapse) = narrow_step(window_width, self.narrow_handled);
         self.narrow_handled = handled;
         if collapse {
@@ -56,6 +58,7 @@ impl SidebarState {
             catalog: Vec::new(),
             fields: Vec::new(),
             open: true,
+            window_width: f32::MAX,
             width: Self::DEFAULT_WIDTH,
             resizing: false,
             regex: false,
