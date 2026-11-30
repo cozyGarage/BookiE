@@ -38,7 +38,7 @@
 
 ## Rationale
 
-A single proposed cutover record keeps tag, package, tree and gate rules together so ADR 0058’s direction has an executable release shape. Separating it from live-doc erase (0060) and from architecture (0061) avoids mixing “what we write” with “what we ship” and “how the crates fit.”
+A single cutover record keeps tag, package, tree and gate rules together so ADR 0058’s direction has an executable release shape. Separating it from live-doc erase (0060) and from architecture (0061) avoids mixing “what we write” with “what we ship” and “how the crates fit.”
 
 ## Alternatives considered
 
