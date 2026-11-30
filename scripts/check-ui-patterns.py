@@ -46,6 +46,7 @@ GPUI_PATTERNS = {
     "gpui-empty-label": lambda line, name: bool(EMPTY_LABEL.search(line)),
     "gpui-info-colour": lambda line, name: name not in INFO_ALLOWED and "theme.info" in line,
     "gpui-shadow": lambda line, name: name not in SHADOW_ALLOWED and bool(SHADOW.search(line)),
+    "gpui-block-on": lambda line, name: "block_on(" in line and not line.lstrip().startswith("use "),
 }
 
 
