@@ -4,7 +4,8 @@
 Counted per file outside test code: `thread_local!` (UI state is passed in), a margin or spacing number written as a
 literal instead of a `ui::spacing` constant, a hand-built `ToolbarView::new()` (use `dialog_shell` for dialogs), and GPUI
 `Button::new()` calls outside the shared surfaces module, and GPUI `.on_click(` builder chains with no accessible name
-(no labelled shared part such as `icon_button`, and no `aria_label`, `accessibility_label` or `label`).
+(no labelled shared part such as `icon_button`, and no `aria_label`, `accessibility_label` or `label`), and a GPUI failure
+written only to the status line with no notice within three lines (docs/ui-design.md: failures reach the notification centre).
 Baselines are in baselines/ui-pattern-baselines.txt; lower a count when you remove one, never raise it.
 """
 
@@ -97,12 +98,27 @@ def unnamed_clicks(lines: list[str]) -> int:
     )
 
 
+STATUS_FAILURE = re.compile(r'\b(?:self|this)\.status = (?:format!\()?"(?:Could not|Failed|Couldn)')
+NOTICE = re.compile(r"notices\.push|push_notice|show_banner|report_failure")
+NOTICE_WINDOW = 3
+
+
+def status_only_failures(lines: list[str]) -> int:
+    return sum(
+        1
+        for index, line in enumerate(lines)
+        if STATUS_FAILURE.search(line) and not any(NOTICE.search(part) for part in lines[index : index + NOTICE_WINDOW + 1])
+    )
+
+
 def count(path: Path) -> dict[str, int]:
     found: dict[str, int] = {}
     gpui = "gpui" in path.parts
     lines = without_test_items(path.read_text().splitlines())
     if gpui and (unnamed := unnamed_clicks(lines)):
         found["gpui-unnamed-click"] = unnamed
+    if gpui and (silent := status_only_failures(lines)):
+        found["gpui-status-only-failure"] = silent
     for line in lines:
         for name, matches in PATTERNS.items():
             if matches(line):
