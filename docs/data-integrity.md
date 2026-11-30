@@ -52,11 +52,13 @@ Each case runs through every read route:
 
 ### Copy, export, import and write routes
 
+The clipboard route passes BookiE's bounded exact-grid metadata alongside its spreadsheet-safe TSV when metadata can be generated. It exercises the same parser used by the frontends, but does not test whether a native clipboard preserves metadata across processes or how external plain-text-only paste behaves.
+
 `routes::run_routes` moves the same corpus through app-services and core the way GUI consumers do, without their widgets. Every route ends at the server: a re-read artefact is compared with the server rendering by the case rule, and a write is compared row by row with what the server stored for the original value.
 
 | Route | Path | Compared with |
 | --- | --- | --- |
-| `copy_tsv` | `result_copy::tsv`, read back with the paste parser `clipboard_grid::parse_clipboard_grid` | Server rendering, case rule |
+| `copy_tsv` | `result_copy::tsv` and `clipboard_grid::exact_grid_metadata`, read back with `clipboard_grid::parse_grid_clipboard` | Server rendering, case rule |
 | `export_csv` | `write_result_file` CSV with a NULL marker and no formula guard (the lossless settings) | Server rendering, case rule |
 | `export_json`, `export_json_lines` | `write_result_file` JSON and JSON Lines | Server rendering, case rule |
 | `export_sql` | `write_result_file` SQL INSERT into an empty copy of the table, run through the governed connection | Server rows of the copy equal the original rows |
@@ -276,7 +278,7 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 | Read through `PolicyGuard`: param_select | covered | covered except MySQL 8.4 binary echo [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered | covered except #4214 | covered except #4215; nested values are refused as expected | not applicable |
 | App read session: `cursor_browse` | planned | not applicable | not applicable | not applicable | not applicable | not applicable |
 | Interactive editor session: `session_query` | planned | planned | planned | planned | planned | planned |
-| Copy as TSV and paste back | covered | covered except #4221 | covered except #4221 | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
+| Copy as TSV and paste back | covered | covered | covered | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
 | Export CSV, JSON, JSON Lines, re-read | covered | covered | covered | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
 | Export SQL INSERT, run into an empty table | covered | covered | covered | covered except #4214 | covered except #4237 | not applicable |
 | Export to CSV or XLSX, import into an empty table | covered | covered | covered except #4220 | covered | covered except #4226, #4227, #4237 | not applicable |

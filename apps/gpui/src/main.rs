@@ -189,6 +189,7 @@ struct GridView {
     schema_context: Option<String>,
     connections: Vec<bookie_app_services::read_session::ConnectionSummary>,
     keymap: Keymap,
+    keymap_ignored: Vec<String>,
     editor_hint: String,
     dark_mode: bool,
     tabs: Tabs,
@@ -671,6 +672,7 @@ impl GridView {
             live: None,
             schema_context: None,
             keymap: Keymap::default(),
+            keymap_ignored: Vec::new(),
             editor_hint: editor_placeholder(&Keymap::default()),
             tabs: Tabs::default(),
             window_title_tab: None,
@@ -1153,7 +1155,7 @@ fn main() {
     init_logging();
     let total = rows_from(std::env::var("BOOKIE_PROTOTYPE_ROWS").ok().as_deref());
     let live = live_source();
-    let keymap = load_keymap();
+    let (keymap, keymap_ignored) = load_keymap();
     let connections = if live.is_some() {
         Vec::new()
     } else {
@@ -1243,7 +1245,7 @@ fn main() {
                     view.update(cx, |view, cx| {
                         view.reload_history(cx);
                         view.refresh_favorites(cx);
-                        view.keymap = keymap.clone();
+                        view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
                         view.connections = connections.clone();
                         view.search.origin = launch_origin();
                     });
@@ -1266,16 +1268,16 @@ fn main() {
 #[cfg(test)]
 mod ui_tests;
 
-fn load_keymap() -> Keymap {
+fn load_keymap() -> (Keymap, Vec<String>) {
     let Some(path) = bookie_app_services::config_io::xdg_config_path("gpui-keymap.json") else {
-        return Keymap::default();
+        return (Keymap::default(), Vec::new());
     };
     let Ok(text) = std::fs::read_to_string(&path) else {
-        return Keymap::default();
+        return (Keymap::default(), Vec::new());
     };
-    Keymap::from_overrides(&text).unwrap_or_else(|error| {
+    Keymap::load_overrides(&text).unwrap_or_else(|error| {
         tracing::warn!(%error, path = %path.display(), "ignoring file");
-        Keymap::default()
+        (Keymap::default(), Vec::new())
     })
 }
 

@@ -1,5 +1,5 @@
 use bookie_gpui::keymap::{Chord, Command, Keymap};
-use gpui::TestAppContext;
+use gpui::{Focusable, TestAppContext};
 use gpui_kit::test::TestWindowExt;
 
 use crate::ui_tests::open;
@@ -47,6 +47,68 @@ fn a_recorded_shortcut_replaces_the_old_one_and_names_the_command_it_takes_from(
         view.reset_shortcut(Command::Filter, cx);
         view.reset_shortcut(Command::ToggleSidebar, cx);
         assert_eq!(view.keymap, Keymap::default());
+    });
+}
+
+#[gpui::test]
+fn the_recorder_refuses_plain_and_shift_only_printable_keys(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let before = view.read_with(cx, |view, _| view.keymap.binding(Command::Filter).cloned());
+    record(&view, cx, Command::Filter, "g");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.keymap.binding(Command::Filter), before.as_ref());
+        assert_eq!(view.recording_shortcut, None);
+        assert!(
+            view.status.contains("Ctrl") || view.status.contains("Alt") || view.status.contains("function"),
+            "{}",
+            view.status
+        );
+    });
+
+    record(&view, cx, Command::Filter, "shift-g");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.keymap.binding(Command::Filter), before.as_ref());
+        assert_eq!(view.recording_shortcut, None);
+        assert!(
+            view.status.contains("Ctrl") || view.status.contains("Alt") || view.status.contains("function"),
+            "{}",
+            view.status
+        );
+    });
+}
+
+#[gpui::test]
+fn a_plain_bound_key_does_not_run_while_typing_in_the_editor_or_a_form_field(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        view.keymap
+            .rebind_taking(Command::ToggleSidebar, Chord::new(false, false, false, "g"));
+        view.sidebar.open = true;
+    });
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+        });
+    });
+    cx.simulate_keystrokes("g");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.sidebar.open, "plain g must type into the SQL editor");
+    });
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.search.filter_visible = true;
+            window.focus(&view.search.filter.read(cx).focus_handle(cx), cx);
+        });
+    });
+    cx.simulate_keystrokes("g");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.sidebar.open, "plain g must type into the filter field");
     });
 }
 
