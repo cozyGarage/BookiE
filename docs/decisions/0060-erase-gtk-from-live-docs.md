@@ -2,7 +2,7 @@
 
 - **Status**: Accepted (2026-11-29)
 - **Date**: 2026-11-29
-- **Related**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (frontend direction and GPUI release gate); [ADR 0059](0059-gpui-030-cutover.md) (proposed package and tree cutover)
+- **Related**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (frontend direction and GPUI release gate); [ADR 0059](0059-gpui-030-cutover.md) (Accepted package and tree cutover; execution still gated)
 
 ## Context
 
