@@ -169,7 +169,10 @@ fn row_inspector_preserves_json_text_from_result_copy() {
     let rendered = render(CopyFormat::Json, &context, &[row]).unwrap();
     let inspected = pretty_single_row(&rendered.text);
     let parsed: serde_json::Value = serde_json::from_str(&inspected).unwrap();
-    assert_eq!(parsed[columns[1].name.as_str()]["value"], raw);
+    assert_eq!(
+        parsed[columns[1].name.as_str()],
+        serde_json::json!({"$bookie": {"type": "json_text", "value": raw}})
+    );
 }
 
 #[gpui::test]
