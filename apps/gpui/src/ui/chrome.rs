@@ -614,7 +614,7 @@ impl GridView {
             ))
             .child(sidebar_toggle(
                 "sidebar-filter",
-                "sliders-horizontal",
+                "regex",
                 "Regular expression",
                 self.sidebar.regex,
                 theme,
@@ -827,7 +827,7 @@ fn tab_icon_name(tab: &Tab) -> &'static str {
         Tab::History => "clock",
         Tab::AuditLog => "shield",
         Tab::Diagram => "database",
-        Tab::Query => "play",
+        Tab::Query => "terminal",
         Tab::Table(_) => "table",
     }
 }

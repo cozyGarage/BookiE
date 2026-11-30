@@ -5,14 +5,10 @@ pub struct Cursor {
 }
 
 impl Cursor {
-    pub fn label(self, names: &[String]) -> String {
+    pub fn label(self, names: &[String], first_row: u64) -> String {
         let name = names.get(self.column).map_or("", String::as_str);
-        let mut letters = name.chars();
-        let shown: String = letters
-            .next()
-            .map(|first| first.to_uppercase().chain(letters).collect())
-            .unwrap_or_default();
-        format!("Row {}, {shown}", self.row + 1)
+        let row = first_row.saturating_add(self.row as u64).saturating_add(1);
+        format!("Row {row}, {name}")
     }
 }
 
@@ -104,8 +100,8 @@ mod tests {
     #[test]
     fn the_label_names_the_row_and_the_column() {
         assert_eq!(
-            Cursor { row: 4, column: 2 }.label(&["value".into(), "label".into(), "state".into()]),
-            "Row 5, State"
+            Cursor { row: 4, column: 2 }.label(&["value".into(), "label".into(), "state".into()], 4500),
+            "Row 4505, state"
         );
     }
 }

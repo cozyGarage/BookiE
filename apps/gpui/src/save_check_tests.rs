@@ -87,7 +87,7 @@ fn a_reread_row_that_matches_is_verified_and_a_changed_one_is_reported() {
         result
             .warning()
             .unwrap()
-            .starts_with("1 saved cell(s) read back with a different value")
+            .starts_with("1 saved cell read back with a different value")
     );
 }
 

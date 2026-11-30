@@ -456,14 +456,14 @@ impl GridView {
                 self.status = "Nothing changed, so there is nothing to save".into();
             }
             Ok((plan, relationship)) => {
-                let rows = plan.statements.len().to_string();
+                let rows = bookie_gpui::counts::count_noun(plan.statements.len() as u64, "row", "rows");
                 self.status = labels.review;
                 self.save.pending = Some(PendingSave {
                     relationship,
                     diagram: None,
                     plan,
-                    title: labels.title.replace("{n}", &rows),
-                    done: labels.done.replace("{n}", &rows),
+                    title: labels.title.replace("{rows}", &rows),
+                    done: labels.done.replace("{rows}", &rows),
                     cancelled: labels.cancelled,
                     confirm: labels.confirm,
                     destructive: labels.destructive,
@@ -934,8 +934,8 @@ fn plan_file_import(
         )
     };
     let preview = format!(
-        "{} row(s) from the file{cut}\nColumns: {}{ignored}{filled}{too_big}\n\n{}",
-        plan.rows,
+        "{} from the file{cut}\nColumns: {}{ignored}{filled}{too_big}\n\n{}",
+        bookie_gpui::counts::count_noun(plan.rows as u64, "row", "rows"),
         plan.imported_columns.join(", "),
         plan.preview
     );

@@ -952,7 +952,7 @@ fn the_arrow_keys_move_the_active_cell_and_space_selects_its_row(cx: &mut TestAp
     cx.simulate_keystrokes("down down right");
     view.read_with(cx, |view, _| {
         assert_eq!(view.cell_cursor, Some(Cursor { row: 2, column: 1 }));
-        assert_eq!(view.status, "Row 3, Label");
+        assert_eq!(view.status, "Row 3, label");
     });
     cx.simulate_keystrokes("space");
     view.read_with(cx, |view, _| assert_eq!(view.selection.map(|s| s.count()), Some(1)));
@@ -2631,7 +2631,7 @@ fn a_source_with_other_columns_sets_the_cursor_range_the_labels_and_read_only_ed
     cx.simulate_keystrokes("right right right");
     view.read_with(cx, |view, _| {
         assert_eq!(view.cell_cursor, Some(Cursor { row: 0, column: 1 }));
-        assert_eq!(view.status, "Row 1, Customer_name");
+        assert_eq!(view.status, "Row 1, customer_name");
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
     view.read_with(cx, |view, _| {

@@ -64,7 +64,7 @@ impl GridView {
         let enabled = self.live.as_ref().is_some_and(|session| !session.tables.is_empty());
         vec![Action {
             id: "search-values",
-            label: "Search database values…".to_string(),
+            label: "Find a value in all tables…".to_string(),
             enabled,
         }]
     }
@@ -178,7 +178,7 @@ impl GridView {
             theme,
         );
         Some(
-            task_bar("Search database values", theme)
+            task_bar("Find a value in all tables", theme)
                 .child(div().flex_1().min_w_0().child(input))
                 .child(modes)
                 .child(

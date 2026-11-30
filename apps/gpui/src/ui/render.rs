@@ -6,6 +6,7 @@ use crate::surfaces::{
 };
 use crate::*;
 use gpui::uniform_list;
+use gpui_component::Disableable as _;
 use gpui_component::FocusTrapElement as _;
 
 impl GridView {
@@ -177,14 +178,15 @@ impl GridView {
             page_summary(count, self.source.is_partial(), range)
         };
         let can_page = range.is_some();
-        let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme).on_click(cx.listener(
-            |this, _, _, cx| {
+        let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
+            .disabled(self.pager.page == 0)
+            .on_click(cx.listener(|this, _, _, cx| {
                 this.pager.previous();
                 cx.notify();
-            },
-        ));
-        let next =
-            compact_icon_button("next", "chevron-right", "Next page", theme).on_click(cx.listener(|this, _, _, cx| {
+            }));
+        let next = compact_icon_button("next", "chevron-right", "Next page", theme)
+            .disabled(self.pager.page + 1 >= self.pager.pages())
+            .on_click(cx.listener(|this, _, _, cx| {
                 this.pager.next();
                 cx.notify();
             }));
@@ -312,14 +314,6 @@ impl GridView {
             .child(
                 compact_icon_button("find-next", "chevron-down", "Next match", theme)
                     .on_click(cx.listener(|this, _, _, cx| this.run_find(true, cx))),
-            )
-            .child(
-                compact_icon_button("show", "sliders-horizontal", "Show matching rows only", theme).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.show_matching();
-                        cx.notify();
-                    }),
-                ),
             )
             .child(self.loaded_filter_toggle(theme, cx).ml_auto())
             .children(self.pending_marker(theme, cx))
@@ -811,7 +805,7 @@ pub(crate) fn page_summary(rows: u64, partial: bool, range: Option<(u64, u64)>) 
         (Some((first, last)), true) => format!("Rows {}–{} of ≥ {count}", thousands(first), thousands(last)),
         (Some((first, last)), false) => format!("Rows {}–{} of {count}", thousands(first), thousands(last)),
         (None, true) => format!("≥ {count} rows"),
-        (None, false) => format!("{count} rows"),
+        (None, false) => bookie_gpui::counts::count_noun(rows, "row", "rows"),
     }
 }
 

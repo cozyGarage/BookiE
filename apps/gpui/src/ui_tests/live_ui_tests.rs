@@ -3321,7 +3321,6 @@ fn every_control_in_a_bar_has_the_bar_height(cx: &mut TestAppContext) {
             "last",
             "find-prev",
             "find-next",
-            "show",
         ] {
             if let Some(control) = cx.debug_bounds(id) {
                 assert_eq!(control.size.height, px(size::COMPACT_CONTROL), "{id} at {width}");
