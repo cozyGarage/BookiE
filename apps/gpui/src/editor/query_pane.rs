@@ -359,7 +359,7 @@ impl GridView {
                 Some(
                     div()
                         .id(format!("run-statement-marker-{index}"))
-                        .debug_selector(move || format!("run-statement-marker-{index}").into())
+                        .debug_selector(move || format!("run-statement-marker-{index}"))
                         .role(gpui::Role::Button)
                         .aria_label(format!("Run SQL statement {}", index + 1))
                         .tooltip(tip(format!("Run SQL statement {}", index + 1)))
