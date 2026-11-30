@@ -1,10 +1,17 @@
 use std::collections::HashMap;
 
-use oo7::Keyring;
 use secrecy::{ExposeSecret, SecretString};
 use uuid::Uuid;
 
 use crate::error::StorageError;
+
+#[cfg_attr(target_os = "macos", path = "macos_keychain.rs")]
+#[cfg_attr(not(target_os = "macos"), path = "secret_service.rs")]
+mod secret_service;
+
+#[path = "credential_store.rs"]
+mod credential_store;
+use credential_store::{CredentialStore, PlatformCredentialStore};
 
 const KIND_DB_PASSWORD: &str = "db_password";
 const KIND_SSH_PASSWORD: &str = "ssh_password";
@@ -172,50 +179,7 @@ pub(crate) async fn load_or_create_audit_sql_hash_key() -> Result<AuditSqlHashKe
     if let Some(key) = crate::test_state::with_memory(load_or_create_audit_sql_hash_key_in_memory) {
         return key;
     }
-    let path = crate::data_path("audit-sql-hash-key")?;
-    let _lock = crate::file_access::lock_path(&path).await?;
-    let attrs = attrs_for(Uuid::nil(), KIND_AUDIT_SQL_HASH_KEY);
-    let (keyring, key) = match open_without_creating_a_keyring().await {
-        Ok(Some(keyring)) => match keyring.search_items(&attrs).await {
-            Ok(items) => {
-                let key = match items.into_iter().next() {
-                    Some(item) => {
-                        let value = read_secret(&item).await?;
-                        Some(parse_audit_sql_hash_key(value.expose_secret())?)
-                    }
-                    None => None,
-                };
-                (Some(keyring), key)
-            }
-            Err(error) if matches!(keyring_failure(&error), crate::KeyringFailure::Unavailable) => (None, None),
-            Err(error) => return Err(map_err(error)),
-        },
-        Ok(None) => (None, None),
-        Err(StorageError::Keyring(crate::KeyringFailure::Unavailable)) => (None, None),
-        Err(error) => return Err(error),
-    };
-    if let Some(key) = key {
-        return Ok(key);
-    }
-    if let Some(key) = read_audit_sql_hash_key_file(&path).await? {
-        if let Some(keyring) = keyring
-            && let Err(error) = store_audit_sql_hash_key(&keyring, &attrs, &key).await
-            && !matches!(error, StorageError::Keyring(crate::KeyringFailure::Unavailable))
-        {
-            return Err(error);
-        }
-        return Ok(key);
-    }
-    let key = new_audit_sql_hash_key();
-    if let Some(keyring) = keyring {
-        match store_audit_sql_hash_key(&keyring, &attrs, &key).await {
-            Ok(()) => return Ok(key),
-            Err(StorageError::Keyring(crate::KeyringFailure::Unavailable)) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    write_audit_sql_hash_key_file(&path, &key).await?;
-    Ok(key)
+    PlatformCredentialStore.load_or_create_audit_sql_hash_key().await
 }
 
 fn load_or_create_audit_sql_hash_key_in_memory(
@@ -241,22 +205,6 @@ async fn read_audit_sql_hash_key_file(path: &std::path::Path) -> Result<Option<A
 
 async fn write_audit_sql_hash_key_file(path: &std::path::Path, key: &AuditSqlHashKey) -> Result<(), StorageError> {
     crate::file_access::write_atomically(path, audit_sql_hash_key_value(key).as_bytes()).await
-}
-
-async fn store_audit_sql_hash_key(
-    keyring: &Keyring,
-    attrs: &HashMap<&'static str, String>,
-    key: &AuditSqlHashKey,
-) -> Result<(), StorageError> {
-    keyring
-        .create_item(
-            "BookiE audit SQL hash key",
-            attrs,
-            audit_sql_hash_key_value(key).as_bytes(),
-            true,
-        )
-        .await
-        .map_err(map_err)
 }
 
 fn audit_sql_hash_key_value(key: &AuditSqlHashKey) -> String {
@@ -300,12 +248,7 @@ async fn store_secret_with_attrs(
     if crate::test_state::with_memory(|memory| memory.store(attrs, value)).is_some() {
         return Ok(());
     }
-    let keyring = open().await?;
-    keyring
-        .create_item(label, attrs, value.as_bytes(), true)
-        .await
-        .map_err(map_err)?;
-    Ok(())
+    PlatformCredentialStore.store(attrs, value, label).await
 }
 
 async fn load_secret(id: Uuid, kind: &str) -> Result<Option<SecretString>, StorageError> {
@@ -316,46 +259,7 @@ async fn load_secret_with_attrs(attrs: &HashMap<&'static str, String>) -> Result
     if let Some(value) = crate::test_state::with_memory(|memory| memory.load(attrs)) {
         return Ok(value);
     }
-    let Some(keyring) = open_without_creating_a_keyring().await? else {
-        return Ok(None);
-    };
-    let items = keyring.search_items(attrs).await.map_err(map_err)?;
-    if let Some(item) = items.into_iter().next() {
-        return read_secret(&item).await.map(Some);
-    }
-    let legacy = legacy_attrs(attrs);
-    let Some(item) = keyring.search_items(&legacy).await.map_err(map_err)?.into_iter().next() else {
-        return Ok(None);
-    };
-    let value = read_secret(&item).await?;
-    let label = item.label().await.map_err(map_err)?;
-    if let Err(error) = keyring
-        .create_item(
-            &label,
-            attrs,
-            secrecy::ExposeSecret::expose_secret(&value).as_bytes(),
-            true,
-        )
-        .await
-    {
-        tracing::warn!(%error, "credential could not be copied to the current keyring schema");
-    }
-    Ok(Some(value))
-}
-
-async fn read_secret(item: &oo7::Item) -> Result<SecretString, StorageError> {
-    let secret = item.secret().await.map_err(map_err)?;
-    let s = String::from_utf8(secret.to_vec()).map_err(|e| StorageError::Schema(format!("secret utf8: {e}")))?;
-    Ok(SecretString::new(s.into()))
-}
-
-fn legacy_attrs(attrs: &HashMap<&'static str, String>) -> HashMap<&'static str, String> {
-    let mut legacy = attrs.clone();
-    legacy.insert(
-        "xdg:schema",
-        crate::legacy_state::legacy_secret_schema(crate::secret_schema()),
-    );
-    legacy
+    PlatformCredentialStore.load(attrs).await
 }
 
 async fn delete_secret(id: Uuid, kind: &str) -> Result<(), StorageError> {
@@ -366,67 +270,7 @@ async fn delete_secret_with_attrs(attrs: &HashMap<&'static str, String>) -> Resu
     if crate::test_state::with_memory(|memory| memory.delete(attrs)).is_some() {
         return Ok(());
     }
-    let Some(keyring) = open_without_creating_a_keyring().await? else {
-        return Ok(());
-    };
-    keyring.delete(attrs).await.map_err(map_err)?;
-    keyring.delete(&legacy_attrs(attrs)).await.map_err(map_err)?;
-    Ok(())
-}
-
-async fn open() -> Result<Keyring, StorageError> {
-    Keyring::new().await.map_err(open_error)
-}
-
-async fn open_without_creating_a_keyring() -> Result<Option<Keyring>, StorageError> {
-    if std::path::Path::new("/.flatpak-info").exists() {
-        return open().await.map(Some);
-    }
-    let service = oo7::dbus::Service::new()
-        .await
-        .map_err(|error| open_error(error.into()))?;
-    let collection = service
-        .with_alias(oo7::dbus::Service::DEFAULT_COLLECTION)
-        .await
-        .map_err(|error| open_error(error.into()))?;
-    Ok(collection.map(Keyring::DBus))
-}
-
-fn open_error(error: oo7::Error) -> StorageError {
-    match keyring_failure(&error) {
-        crate::KeyringFailure::Other(_) => StorageError::Keyring(crate::KeyringFailure::Unavailable),
-        failure => StorageError::Keyring(failure),
-    }
-}
-
-fn map_err(e: oo7::Error) -> StorageError {
-    StorageError::Keyring(keyring_failure(&e))
-}
-
-// A Secret Service that is not running surfaces as a D-Bus ServiceUnknown or
-// NameHasNoOwner method error; a locked collection as IsLocked; a closed
-// unlock prompt as Dismissed.
-fn keyring_failure(error: &oo7::Error) -> crate::KeyringFailure {
-    use oo7::dbus::{Error as DBus, ServiceError};
-    match error {
-        oo7::Error::DBus(DBus::Dismissed) => crate::KeyringFailure::UnlockCancelled,
-        oo7::Error::DBus(DBus::Service(ServiceError::IsLocked(_))) => crate::KeyringFailure::Locked,
-        oo7::Error::DBus(DBus::ZBus(zbus_error)) if names_missing_service(&zbus_error.to_string()) => {
-            crate::KeyringFailure::Unavailable
-        }
-        other => crate::KeyringFailure::Other(other.to_string()),
-    }
-}
-
-fn names_missing_service(detail: &str) -> bool {
-    [
-        "ServiceUnknown",
-        "NameHasNoOwner",
-        "No such file or directory",
-        "Connection refused",
-    ]
-    .iter()
-    .any(|marker| detail.contains(marker))
+    PlatformCredentialStore.delete(attrs).await
 }
 
 fn attrs_for(id: Uuid, kind: &str) -> HashMap<&'static str, String> {
@@ -447,6 +291,15 @@ fn attrs_for_hop(
     attrs.insert("hop-id", hop_id.to_string());
     attrs.insert("credential-revision", credential_revision.to_string());
     attrs
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn keychain_identity(attrs: &HashMap<&'static str, String>) -> Result<(String, String), StorageError> {
+    let schema = attrs
+        .get("xdg:schema")
+        .ok_or_else(|| StorageError::Schema("missing credential schema".into()))?;
+    let sorted: std::collections::BTreeMap<_, _> = attrs.iter().filter(|(name, _)| **name != "xdg:schema").collect();
+    Ok((schema.clone(), serde_json::to_string(&sorted)?))
 }
 
 #[cfg(test)]
