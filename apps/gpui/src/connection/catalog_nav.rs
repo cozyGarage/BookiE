@@ -100,7 +100,9 @@ impl GridView {
                             return;
                         }
                         this.remember_table_sort(&current_table, requested_sort);
-                        this.show_loaded_table(current_table, source);
+                        if this.show_loaded_table(current_table, source) {
+                            this.start_fk_labels(cx);
+                        }
                     }
                     Err(message) => this.report_failure(&format!("sort {column}"), &message),
                 }
@@ -519,6 +521,7 @@ impl GridView {
                         if this.catalog.grid_table == name
                             && matches!(this.tabs.current(), Tab::Table(table) if *table == name)
                         {
+                            this.start_fk_labels(cx);
                             this.complete_table_open(action, cx);
                         }
                     }
@@ -572,6 +575,7 @@ impl GridView {
                 if this.loads.generation == generation {
                     if this.tabs.current() == &active_tab {
                         this.show_reload_after_save(done, &checks, loaded);
+                        this.start_fk_labels(cx);
                     } else if let Ok((identity, table)) = loaded
                         && identity == this.catalog.grid_table
                         && !matches!(this.tabs.current(), Tab::Table(current) if current != &identity)

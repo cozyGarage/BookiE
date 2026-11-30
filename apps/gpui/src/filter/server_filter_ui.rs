@@ -148,6 +148,7 @@ impl GridView {
                 }
                 let sort_unchanged = this.local_sort == keep_local_sort;
                 this.show_loaded_table(identity.clone(), source);
+                this.start_fk_labels(cx);
                 this.search.server.applied.retain(|(table, _)| *table != identity);
                 if !where_sql.is_empty() {
                     this.search.server.applied.push((identity.clone(), where_sql.clone()));
