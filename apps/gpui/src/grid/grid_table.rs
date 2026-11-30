@@ -557,6 +557,11 @@ impl TableDelegate for GridDelegate {
 }
 
 impl GridDelegate {
+    #[cfg(test)]
+    pub(crate) fn synced_source(&self) -> Option<&Source> {
+        self.source.as_ref()
+    }
+
     pub(crate) fn new(owner: WeakEntity<GridView>) -> Self {
         Self {
             owner: Some(owner),
@@ -1045,7 +1050,7 @@ impl GridView {
                 .or((map.count > 0).then_some((0, 0)));
             if table.selected_cell() != cell {
                 match cell {
-                    Some((row, column)) => table.set_selected_cell(row, column, cx),
+                    Some((row, column)) => select_and_reveal(table, row, column, cx),
                     None => table.clear_selection(cx),
                 }
             }
@@ -1528,6 +1533,19 @@ fn empty_message(map: &RowMap) -> &'static str {
     } else {
         "No rows"
     }
+}
+
+fn select_and_reveal(
+    table: &mut TableState<GridDelegate>,
+    row: usize,
+    column: usize,
+    cx: &mut Context<TableState<GridDelegate>>,
+) {
+    table.set_selected_cell(row, column, cx);
+    table
+        .vertical_scroll_handle
+        .scroll_to_item(row, gpui::ScrollStrategy::Center);
+    table.scroll_to_col(column, cx);
 }
 
 pub fn table_cell(cursor: Option<bookie_results::grid_cursor::Cursor>) -> Option<(usize, usize)> {

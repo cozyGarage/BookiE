@@ -28,11 +28,11 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 unicode-segmentation = "1"
 regex = "1"
 base64 = { version = "0.23", default-features = false, features = ["std"] }
-gpui = { package = "gpui-pre", version = "=0.3.12" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.12" }
-gpui_macros = { package = "gpui-pre-macros", version = "=0.3.12" }
-gpui-kit = "=0.10.0"
-gpui-component = { version = "=0.10.0", features = ["tree-sitter-sql"] }
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14" }
+gpui_macros = { package = "gpui-pre-macros", version = "=0.3.14" }
+gpui-kit = "=0.11.0"
+gpui-component = { version = "=0.11.0", features = ["tree-sitter-sql"] }
 rfd = "=0.18.0"
 anyhow = "1"
 lsp-types = "=0.97.0"
@@ -40,8 +40,8 @@ lsp-types = "=0.97.0"
 [dev-dependencies]
 async-trait = "0.1"
 bookie-app-services = { path = "../../crates/app-services", features = ["test-support", "isolated-test-state"] }
-gpui = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
-gpui-kit = { version = "=0.10.0", features = ["test-support"] }
+gpui = { package = "gpui-pre", version = "=0.3.14", features = ["test-support"] }
+gpui-kit = { version = "=0.11.0", features = ["test-support"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring", "std", "tls12"] }
 tempfile = "3"
 
