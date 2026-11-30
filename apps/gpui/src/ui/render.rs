@@ -487,12 +487,15 @@ impl GridView {
     }
 
     fn main_layout(&self, sidebar: Option<Div>, tab_row: Option<Stateful<Div>>, content: Div) -> Div {
-        div()
-            .flex_1()
-            .flex()
-            .min_h_0()
-            .children(sidebar)
-            .child(div().flex_1().flex().flex_col().min_w_0().children(tab_row).child(content))
+        div().flex_1().flex().min_h_0().children(sidebar).child(
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .children(tab_row)
+                .child(content),
+        )
     }
 
     fn full_value_editor_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {

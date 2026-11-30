@@ -48,17 +48,14 @@ class VendorPatchTests(unittest.TestCase):
         for name in tool.crates():
             self.assertTrue((tool.PATCHES / f"{name}.patch").is_file(), name)
 
-    def test_gpui_uses_the_same_patched_duckdb_as_the_root_workspace(self):
-        gpui = ROOT / "apps/gpui"
-        for workspace in (ROOT, gpui):
-            with self.subTest(workspace=workspace.relative_to(ROOT)):
-                manifest = tomllib.loads((workspace / "Cargo.toml").read_text())
-                patch = manifest["patch"]["crates-io"].get("duckdb", {})
-                self.assertEqual((workspace / patch.get("path", "")).resolve(), ROOT / "vendor/duckdb")
-                lockfile = tomllib.loads((workspace / "Cargo.lock").read_text())
-                packages = [pkg for pkg in lockfile["package"] if pkg["name"] == "duckdb"]
-                self.assertEqual(len(packages), 1)
-                self.assertNotIn("source", packages[0])
+    def test_root_workspace_patches_duckdb_to_the_vendor_tree(self):
+        manifest = tomllib.loads((ROOT / "Cargo.toml").read_text())
+        patch = manifest["patch"]["crates-io"].get("duckdb", {})
+        self.assertEqual((ROOT / patch.get("path", "")).resolve(), ROOT / "vendor/duckdb")
+        lockfile = tomllib.loads((ROOT / "Cargo.lock").read_text())
+        packages = [pkg for pkg in lockfile["package"] if pkg["name"] == "duckdb"]
+        self.assertEqual(len(packages), 1)
+        self.assertNotIn("source", packages[0])
 
     def test_the_trimmed_directories_stay_out_of_the_pristine_tree(self):
         with tempfile.TemporaryDirectory() as tmp:

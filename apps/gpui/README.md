@@ -1,6 +1,6 @@
 # BookiE GPUI app
 
-The GPUI frontend for BookiE, built with `gpui-pre` 0.3.12. GPUI is the primary frontend for new product work and the 0.3.0 path ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md)). This tree lives at `apps/gpui` with its own lockfile. Tagged releases may include an unsupported Linux x86_64 preview; accessibility remains unverified, and the preview is not a platform-support claim.
+The GPUI frontend for BookiE, built with `gpui-pre` 0.3.14. GPUI is the primary frontend for new product work and the 0.3.0 path ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md)). This tree lives at `apps/gpui` in the root Cargo workspace ([ADR 0061](../../docs/decisions/0061-unified-workspace-and-gpui-architecture.md)). Tagged releases may include an unsupported Linux x86_64 preview; accessibility remains unverified, and the preview is not a platform-support claim.
 
 By default it shows a synthetic result grid. `BOOKIE_PROTOTYPE_FILE` loads a SQLite or DuckDB table read-only. `BOOKIE_PROTOTYPE_CONNECTION` selects a saved connection, and `BOOKIE_PROTOTYPE_TABLE` selects a table to browse through app-services and a `PolicyGuard`-wrapped session. On a saved connection not marked read-only, supported table edits, row inserts and deletes, structure changes, and CSV/XLSX imports can be reviewed and saved through the guarded app-services write path; database permissions and policy still apply. SQL query tabs are read-only outside the explicit transaction flow. ADR 0043 and 0044 remain as history; ADR 0058 defines the current frontend direction.
 
@@ -101,9 +101,9 @@ Synthetic row counts are 150,000, 500,000 or 1,000,000 (the default) through `BO
 From the repository root:
 
 ```bash
-scripts/gpui-cargo.sh test --locked
-scripts/gpui-cargo.sh deny --config deny.toml check advisories licenses
-scripts/gpui-cargo.sh run --release --locked
+cargo test -p bookie-gpui --locked
+cargo deny --config deny.toml check advisories licenses
+cargo run -p bookie-gpui --release --locked
 ```
 
 The wrapper uses the primary checkout's `target` directory when run from a Git worktree, so GPUI builds reuse Cargo and DuckDB artifacts across BookiE worktrees. Outside a Git checkout it defaults to `${XDG_CACHE_HOME:-~/.cache}/bookie/gpui-target`. It also uses the installed `sccache` for Rust and C/C++ compilation when available, so unchanged DuckDB C++ sources can be reused if Cargo reruns their build. Set `CARGO_TARGET_DIR` explicitly to use another target directory.
@@ -119,8 +119,8 @@ The GitHub macOS check builds this standalone GPUI workspace on a macOS 15 arm64
 To measure scrolling, build the release binary and run `measure.mjs` from a desktop session. Close other heavy applications first and repeat a run; one machine and one GPU driver is all this shows.
 
 ```bash
-scripts/gpui-cargo.sh build --release --locked
-target_dir="$(scripts/gpui-cargo.sh target-dir)"
+cargo build -p bookie-gpui --release --locked
+target_dir="${CARGO_TARGET_DIR:-target}"
 node apps/gpui/measure.mjs --binary "$target_dir/release/bookie-gpui" --rows=150000 --steps=120 --runs=3
 ```
 

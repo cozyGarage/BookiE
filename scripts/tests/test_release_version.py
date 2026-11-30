@@ -34,7 +34,7 @@ class ReleaseVersionTests(unittest.TestCase):
         )
 
     def fixture(self, root):
-        (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*"]\n[workspace.package]\nversion = "0.2.0"\n')
+        (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/*", "apps/gpui"]\n[workspace.package]\nversion = "0.2.0"\n')
         crate = root / "crates/core/Cargo.toml"
         crate.parent.mkdir(parents=True)
         crate.write_text('[package]\nname = "fixture"\nversion.workspace = true\n')
@@ -44,8 +44,8 @@ class ReleaseVersionTests(unittest.TestCase):
         metadata.write_text('<component><releases><release version="0.2.0" type="development"/><release version="0.1.5"/></releases></component>')
         gpui = root / "apps/gpui/Cargo.toml"
         gpui.parent.mkdir(parents=True)
-        gpui.write_text('[package]\nname = "bookie-gpui"\nversion = "0.2.0"\n')
-        (gpui.parent / "Cargo.lock").write_text('[[package]]\nname = "bookie-gpui"\nversion = "0.2.0"\n')
+        gpui.write_text('[package]\nname = "bookie-gpui"\nversion.workspace = true\n')
+        (root / "Cargo.lock").write_text('[[package]]\nname = "bookie-gpui"\nversion = "0.2.0"\n')
         return crate, metadata
 
     def test_accepts_shared_version_and_preserves_older_releases(self):
@@ -98,7 +98,7 @@ class ReleaseVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            lock = root / "apps/gpui/Cargo.lock"
+            lock = root / "Cargo.lock"
             for content in ('[[package]]\nname = "bookie-gpui"\nversion = "0.1.0"\n', 'package = []\n'):
                 lock.write_text(content)
                 self.assertTrue(any("Cargo.lock" in error for error in VERSION.problems(root)))
