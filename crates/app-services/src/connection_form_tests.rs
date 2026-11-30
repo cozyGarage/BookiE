@@ -40,15 +40,3 @@ fn local_socket_paths_must_be_absolute() {
     assert!(!socket_path_is_absolute(""));
     assert!(!socket_path_is_absolute("~/sockets"));
 }
-
-#[test]
-fn postgres_socket_resolution_uses_the_directory_and_port() {
-    assert_eq!(
-        resolved_postgres_socket_path("/run/postgresql", 5432),
-        std::path::PathBuf::from("/run/postgresql/.s.PGSQL.5432")
-    );
-    assert_eq!(
-        resolved_postgres_socket_path("/tmp", 6543),
-        std::path::PathBuf::from("/tmp/.s.PGSQL.6543")
-    );
-}

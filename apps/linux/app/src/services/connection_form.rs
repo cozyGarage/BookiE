@@ -1,6 +1,5 @@
 pub use bookie_app_services::connection_form::{
-    LocalSocketPathKind, local_socket_options, local_socket_path_kind, resolved_postgres_socket_path,
-    socket_path_is_absolute,
+    LocalSocketPathKind, local_socket_options, local_socket_path_kind, socket_path_is_absolute,
 };
 use bookie_core::{AuthMode, DriverCapabilities};
 
@@ -80,6 +79,10 @@ impl EndpointFormState {
     pub fn shows_socket_rows(self) -> bool {
         self.uses_local_socket()
     }
+}
+
+pub fn resolved_postgres_socket_path(directory: &str, port: u16) -> std::path::PathBuf {
+    std::path::Path::new(directory).join(format!(".s.PGSQL.{port}"))
 }
 
 #[cfg(test)]
@@ -199,6 +202,18 @@ mod tests {
         assert_eq!(
             local_socket_options(state.local_socket_path_kind(), "/run/postgresql"),
             (None, None)
+        );
+    }
+
+    #[test]
+    fn postgres_socket_resolution_uses_the_directory_and_port() {
+        assert_eq!(
+            resolved_postgres_socket_path("/run/postgresql", 5432),
+            std::path::PathBuf::from("/run/postgresql/.s.PGSQL.5432")
+        );
+        assert_eq!(
+            resolved_postgres_socket_path("/tmp", 6543),
+            std::path::PathBuf::from("/tmp/.s.PGSQL.6543")
         );
     }
 }

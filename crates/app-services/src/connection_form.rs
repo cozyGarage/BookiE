@@ -35,10 +35,6 @@ pub fn socket_path_is_absolute(path: &str) -> bool {
     Path::new(path).is_absolute()
 }
 
-pub fn resolved_postgres_socket_path(directory: &str, port: u16) -> PathBuf {
-    Path::new(directory).join(format!(".s.PGSQL.{port}"))
-}
-
 #[cfg(test)]
 #[path = "connection_form_tests.rs"]
 mod tests;
