@@ -49,10 +49,15 @@ impl GridView {
         let Some(draft) = self.closed_drafts.as_ref().and_then(|drafts| drafts.take_latest()) else {
             return false;
         };
+        let different_connection = draft.connection.is_some() && draft.connection != self.saved_connection_id();
         self.tabs.open_query();
         self.sync_grid_owner();
         self.set_sql_text(draft.sql, window, cx);
-        self.status = "Reopened the last closed query".into();
+        self.status = if different_connection {
+            "Reopened a query from a different connection. Check the connection before running it".into()
+        } else {
+            "Reopened the last closed query".into()
+        };
         true
     }
 

@@ -4,6 +4,26 @@ use gpui_kit::component::input::Position;
 use crate::live_ui_tests::open_live;
 
 #[gpui::test]
+fn reopening_a_draft_from_a_different_connection_warns_before_execution(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.closed_drafts
+                .as_ref()
+                .unwrap()
+                .remember(bookie_app_services::closed_drafts::ClosedDraft {
+                    sql: "SELECT 'saved'".into(),
+                    connection: Some(uuid::Uuid::new_v4()),
+                })
+                .unwrap();
+            view.reopen_closed_tab(window, cx);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 'saved'");
+            assert!(view.status.contains("different connection"));
+        })
+    });
+}
+
+#[gpui::test]
 fn a_query_stays_open_when_its_draft_cannot_be_saved(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().expect("temporary directory");
     let (view, cx, _orders) = open_live(cx);
