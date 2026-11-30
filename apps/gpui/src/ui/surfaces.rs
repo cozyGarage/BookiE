@@ -87,6 +87,15 @@ fn truncation_tooltip(text: &SharedString) -> Option<SharedString> {
 }
 
 pub(crate) fn truncated(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+    truncated_with(id, text.clone(), text)
+}
+
+pub(crate) fn truncated_with(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    child: impl IntoElement,
+) -> Stateful<Div> {
     let id = id.into();
     let selector = id.to_string();
     let text = text.into();
@@ -96,7 +105,7 @@ pub(crate) fn truncated(id: impl Into<ElementId>, text: impl Into<SharedString>)
         .min_w_0()
         .truncate()
         .when_some(truncation_tooltip(&text), |label, full| label.tooltip(tip(full)))
-        .child(text)
+        .child(child)
 }
 
 pub(crate) fn icon_selector(id: &str, tooltip: &str) -> String {

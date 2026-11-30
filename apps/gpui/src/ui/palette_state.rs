@@ -51,6 +51,7 @@ pub(crate) struct PaletteState {
     pub follow: Option<String>,
     pub delimiter: Option<bookie_gpui::csv_delimiter::Parsed>,
     pub limit: Option<bookie_gpui::export_limit::Parsed>,
+    pub recent: Vec<&'static str>,
 }
 
 impl PaletteState {
@@ -67,6 +68,7 @@ impl PaletteState {
             follow: None,
             delimiter: None,
             limit: None,
+            recent: Vec::new(),
         }
     }
 }
