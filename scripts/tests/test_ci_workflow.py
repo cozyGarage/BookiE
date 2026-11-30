@@ -395,7 +395,7 @@ class CiWorkflowTests(unittest.TestCase):
         for workflow in ("release.yml", "gpui-binary.yml", "gpui-macos.yml"):
             text = (ROOT / ".github/workflows" / workflow).read_text().split("\njobs:\n", 1)[1]
             jobs = re.findall(r"(?ms)^  [a-z][a-z-]*:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", text)
-            gpui_jobs = [job for job in jobs if "--manifest-path apps/gpui/Cargo.toml" in job]
+            gpui_jobs = [job for job in jobs if "-p bookie-gpui" in job]
             self.assertTrue(gpui_jobs, workflow)
             for job in gpui_jobs:
                 self.assertIn("CARGO_TARGET_DIR: apps/gpui/target", job, workflow)
@@ -904,8 +904,8 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" gpui', job)
         self.assertIn('nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst"', job)
         self.assertIn('mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"', job)
-        self.assertIn('workspace_root="$(cd apps/gpui && pwd -P)"', job)
-        self.assertIn('test -r "$workspace_root/tests/fixtures/orders.sqlite"', job)
+        self.assertIn('workspace_root="$(pwd -P)"', job)
+        self.assertIn('test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"', job)
         self.assertIn('--workspace-remap "$workspace_root"', job)
         self.assertIn('--extract-to "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"', job)
         self.assertNotIn("cargo test", job)
@@ -978,8 +978,8 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("--expected-group gpui", job)
         self.assertIn("nextest run --archive-file", job)
         self.assertIn('mkdir -p "$RUNNER_TEMP/bookie-gpui-extract"', job)
-        self.assertIn('workspace_root="$(cd apps/gpui && pwd -P)"', job)
-        self.assertIn('test -r "$workspace_root/tests/fixtures/orders.sqlite"', job)
+        self.assertIn('workspace_root="$(pwd -P)"', job)
+        self.assertIn('test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"', job)
         self.assertIn('--workspace-remap "$workspace_root"', job)
         self.assertIn('--extract-to "$RUNNER_TEMP/bookie-gpui-extract"', job)
         self.assertNotIn("cargo test", job)
@@ -1119,7 +1119,7 @@ class CiWorkflowTests(unittest.TestCase):
 
     def test_gpui_lockfile_is_checked_before_building_workspace_test_bundles(self):
         build = (ROOT / "scripts/build-test-bundles.sh").read_text()
-        lock_check = 'cargo metadata --manifest-path apps/gpui/Cargo.toml --locked --format-version 1 >/dev/null'
+        lock_check = 'cargo metadata --locked --format-version 1 >/dev/null'
         self.assertIn(lock_check, build)
         self.assertLess(build.index(lock_check), build.index('cargo test --locked --workspace'))
 

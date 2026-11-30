@@ -4,7 +4,7 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 
 ## Project
 
-**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.98 Cargo workspace at the repository root (`crates/`, `apps/linux/`, `tests/`, `scripts/`, `docs/`). `apps/gpui` is a separate Cargo workspace with its own `Cargo.lock`; build and test it through `scripts/gpui-cargo.sh`.
+**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.98 Cargo workspace at the repository root (`crates/`, `apps/gpui/`, `apps/linux/`, `tests/`, `scripts/`, `docs/`). Build and test GPUI with `cargo -p bookie-gpui`.
 
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
@@ -91,7 +91,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
 - `apps/linux/app`: composition root for the published Latest package line ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
-- `apps/gpui`: the primary GPUI application and composition root, in its own Cargo workspace. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
+- `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
 Dependencies point toward `core`. Domain and driver crates never import a GUI toolkit. A new engine is a driver crate implementing the `core` contracts, added to `crates/registry`, with documented maturity ([adding drivers](docs/adding-drivers.md)) and tests against a real engine.
