@@ -34,7 +34,7 @@ Test-layer reports are written under the ignored `target/quality/` directory. Th
 
 ## What a container run proves
 
-Database fixtures, GTK scenarios and distro-floor jobs run in containers or virtual displays. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
+Database fixtures run in containers. Historical GTK and distro-floor scenarios use containers or virtual displays locally and are not hosted gates. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
 
 ## Remote lab and connection-fault checks
 

@@ -62,8 +62,8 @@ jobs:
           CI_EVENT_NAME: ${{ github.event_name }}
         run: python3 scripts/check-ci-revision.py
 
-  ensure-ci-gtk-image:
-    name: Ensure CI debian-testing GTK image
+  ensure-ci-build-image:
+    name: Ensure generic Debian testing image
     timeout-minutes: 45
     runs-on: ubuntu-24.04
     needs: pin-revision
@@ -91,19 +91,19 @@ jobs:
       - name: Pull or build and push
         id: publish
         env:
-          IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk
+          IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing
         run: |
           set -euo pipefail
-          hash="$(sha256sum ci/debian-testing-gtk/Dockerfile | cut -c1-16)"
-          tag="df-${hash}"
+          hash="$(sha256sum ci/debian-testing/Dockerfile | cut -c1-16)"
+          tag="build-${hash}"
           tag_hash="${IMAGE}:${tag}"
           tag_latest="${IMAGE}:latest"
           if ! docker pull "$tag_hash"; then
             docker build --pull \
               -t "$tag_hash" \
               -t "$tag_latest" \
-              -f ci/debian-testing-gtk/Dockerfile \
-              ci/debian-testing-gtk
+              -f ci/debian-testing/Dockerfile \
+              ci/debian-testing
             docker push "$tag_hash"
             docker push "$tag_latest"
           fi
@@ -113,9 +113,9 @@ jobs:
     name: Workflow and source guards
     timeout-minutes: 30
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image]
+    needs: [pin-revision, ensure-ci-build-image]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -157,9 +157,9 @@ jobs:
     name: Workspace Clippy
     timeout-minutes: 90
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image]
+    needs: [pin-revision, ensure-ci-build-image]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -186,9 +186,9 @@ jobs:
     name: Unit tests
     timeout-minutes: 90
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, test-build]
+    needs: [pin-revision, ensure-ci-build-image, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -242,9 +242,9 @@ jobs:
     name: Sandbox tests
     timeout-minutes: 90
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, test-build]
+    needs: [pin-revision, ensure-ci-build-image, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -274,17 +274,17 @@ jobs:
   test-build:
     name: Build and publish test bundles
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image]
+    needs: [pin-revision, ensure-ci-build-image]
     timeout-minutes: 45
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_BUILD_JOBS: "4"
-      BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -462,9 +462,9 @@ jobs:
     name: MCP, policy and app server tests
     timeout-minutes: 45
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -520,9 +520,9 @@ jobs:
     name: Secret Service acceptance
     timeout-minutes: 30
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -600,9 +600,6 @@ jobs:
             curl \
             git \
             pkg-config \
-            libgtk-4-dev \
-            libadwaita-1-dev \
-            libgtksourceview-5-dev \
             libssl-dev \
             libsecret-1-dev \
             libkrb5-dev \
@@ -619,14 +616,14 @@ jobs:
           save-if: ${{ github.event_name != 'workflow_dispatch' || inputs.ref == '' }}
       - name: Clippy on current stable
         # The repository override selects 1.98, so +stable is required here.
-        run: cargo +stable clippy --workspace --all-targets -- -D warnings
+        run: cargo +stable clippy --workspace --exclude bookie-app --all-targets -- -D warnings
 
   driver:
     if: github.event_name != 'push'
     name: Driver integration tests (docker) (${{ matrix.group }})
     timeout-minutes: 90
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]
     strategy:
       fail-fast: false
       matrix:
@@ -667,7 +664,7 @@ jobs:
       - name: Run integration layer in the shared image
         env:
           BOOKIE_SOURCE_COMMIT: ${{ needs.pin-revision.outputs.revision }}
-          BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+          BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
           BOOKIE_TEST_BUNDLE: ${{ runner.temp }}/bookie-test-bundle
           BOOKIE_TEST_LAYER: ${{ matrix.group }}
           BOOKIE_TEST_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.group }}
@@ -704,11 +701,11 @@ jobs:
           if-no-files-found: error
 
   driver-followup:
-    if: always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.clippy.result == 'success' && needs.test-build.result == 'success' && needs.ensure-ci-gtk-image.result == 'success'
+    if: always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.clippy.result == 'success' && needs.test-build.result == 'success' && needs.ensure-ci-build-image.result == 'success'
     name: Driver integration tests (docker) (${{ matrix.group }})
     timeout-minutes: 90
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build, driver]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build, driver]
     strategy:
       fail-fast: false
       matrix:
@@ -749,7 +746,7 @@ jobs:
       - name: Run integration layer in the shared image
         env:
           BOOKIE_SOURCE_COMMIT: ${{ needs.pin-revision.outputs.revision }}
-          BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+          BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
           BOOKIE_TEST_BUNDLE: ${{ runner.temp }}/bookie-test-bundle
           BOOKIE_TEST_LAYER: ${{ matrix.group }}
           BOOKIE_TEST_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.group }}
@@ -790,7 +787,7 @@ jobs:
     name: Policy rollback acceptance (docker)
     timeout-minutes: 45
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, test-build]
+    needs: [pin-revision, ensure-ci-build-image, test-build]
     env:
       BOOKIE_TEST_RUN_ID: github-${{ github.run_id }}-${{ github.run_attempt }}-b4-rollback
     steps:
@@ -832,7 +829,7 @@ jobs:
       - name: Focused MySQL and PostgreSQL rollback cases
         env:
           BOOKIE_SOURCE_COMMIT: ${{ needs.pin-revision.outputs.revision }}
-          BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+          BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
           BOOKIE_TEST_BUNDLE: ${{ runner.temp }}/bookie-test-bundle
         run: |
           task_tmp="$(mktemp -d /tmp/bookie-ci.XXXXXX)"
@@ -870,9 +867,9 @@ jobs:
     name: Driver TLS fixture (docker)
     timeout-minutes: 45
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       options: --add-host=host.docker.internal:host-gateway
       credentials:
         username: ${{ github.actor }}
@@ -942,9 +939,9 @@ jobs:
     name: PostgreSQL release fixture (docker)
     timeout-minutes: 45
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -1015,9 +1012,9 @@ jobs:
     if: github.event_name != 'push'
     timeout-minutes: 45
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, test-build]
+    needs: [pin-revision, ensure-ci-build-image, test-build]
     container:
-      image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}
+      image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -1048,7 +1045,7 @@ jobs:
     if: github.event_name != 'push'
     timeout-minutes: 45
     runs-on: ubuntu-24.04
-    needs: [pin-revision, ensure-ci-gtk-image, guards, clippy]
+    needs: [pin-revision, ensure-ci-build-image, guards, clippy]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

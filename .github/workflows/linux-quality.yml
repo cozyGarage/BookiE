@@ -180,7 +180,7 @@ jobs:
           save-if: ${{ github.event_name == 'schedule' }}
       - name: Install cargo-llvm-cov
         run: cargo install cargo-llvm-cov --locked
-      # The unit and sandbox tiers only. Driver, TLS, release and GTK
+      # The unit and sandbox tiers only. Driver, TLS and release
       # tiers need Docker, a network fixture or a display, so including
       # them would make the number depend on the runner rather than on
       # the tests.
@@ -197,8 +197,8 @@ jobs:
           {
             echo "### Coverage, unit and sandbox tiers"
             echo
-            echo "Excludes the GTK app crate, and the driver, TLS, release and"
-            echo "installed-GTK tiers, which need Docker or a display."
+            echo "Excludes the historical GTK app crate and the driver, TLS, and"
+            echo "release tiers, which need Docker or network fixtures."
             echo
             echo '```'
             cat coverage.txt || echo "no report produced"

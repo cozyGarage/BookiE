@@ -4,7 +4,7 @@ Use this page to select checks and hand off work. The executable catalog is [tes
 
 ## Current desktop target
 
-New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Layer-catalog toolkit floors for `apps/linux/` builds: [packaging archive](archive/gtk/platforms-packaging.md) ([ADR 0021](decisions/archive/0021-toolkit-floor.md)). Keep automated Linux checks and record unavailable environments in private verification records.
+New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). GTK toolkit requirements apply only to historical `apps/linux/` builds and are recorded in the [packaging archive](archive/gtk/platforms-packaging.md) ([ADR 0021](decisions/archive/0021-toolkit-floor.md)).
 
 ## Start here
 
@@ -18,7 +18,7 @@ For a single broad release-style run, use:
 bash scripts/ci-local.sh release
 ```
 
-It runs the fast workspace checks, GTK widgets, Docker driver and socket fixtures, SSH, app-server tests, TLS, keyring, PostgreSQL release checks, installed GTK safety flows, the ClickHouse/MySQL/MongoDB GTK fixtures, DuckDB and dependency checks. It does not run the `values` or `b4-rollback` layers, distro-floor and package-upgrade checks, nightly mutation/coverage/soak, or opt-in Kerberos tests. Use the named-layer command below when those contract layers are needed; the two paths overlap and do not need to be run together for every change.
+It runs the fast workspace checks, historical GTK widgets and safety flows, Docker driver and socket fixtures, SSH, app-server tests, TLS, keyring, PostgreSQL release checks, the ClickHouse/MySQL/MongoDB GTK fixtures, DuckDB and dependency checks. GTK checks here are local legacy validation; hosted 0.3.0 gates use GPUI. This command does not run the `values` or `b4-rollback` layers, distro-floor and package-upgrade checks, nightly mutation/coverage/soak, or opt-in Kerberos tests. Use the named-layer command below when those contract layers are needed; the two paths overlap and do not need to be run together for every change.
 
 On a local machine with Docker and the required native libraries, run a broad local regression pass before pushing:
 
@@ -86,20 +86,20 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | `full` | Default workspace checks including app logic | GTK 4.24 development stack; no display automation or DuckDB |
 | `gtk-app` | GTK app Clippy and library/binary unit tests | GTK 4.24 development stack |
 | `gpui` | GPUI model and simulated interaction tests (Linux gate job `gpui-tests`; macOS build/test in [gpui-macos.yml](../.github/workflows/gpui-macos.yml) when `apps/gpui` changes) | GPUI native build libraries; no display |
-| `no-default-features` | The workspace and its test targets compile without the default Kerberos feature (`cargo check`, no tests run) | GTK 4.24 development stack; `test-build` on both providers |
+| `no-default-features` | The workspace and its test targets compile without the default Kerberos feature (`cargo check`, no tests run) | Native non-GTK dependencies for shared workspace crates; `test-build` on both providers |
 | `sandbox` | Integration tests without external servers or a display | Local sockets/processes must be allowed |
 | `drivers` | PostgreSQL, MySQL, MSSQL, ClickHouse, Redis, MongoDB, DuckDB, Oracle, Cassandra, MCP BSON, policy sessions, PostgreSQL socket and SSH | Docker and OpenSSH; SQLite is in sandbox |
 | `b4-rollback` | MySQL failed-batch rollback and PostgreSQL rollback-failure handling | Docker and native TLS build dependencies |
-| `values` | Exact values across eight drivers, core, app and MCP | Docker, GTK build dependencies, DuckDB build; strict selected-test counts |
+| `values` | Exact values across eight drivers, core, app and MCP | Docker, native driver build dependencies and DuckDB build; strict selected-test counts |
 | `tls` | CA, hostname, encryption and plaintext refusal against real servers | Docker Compose and generated private fixture certificates |
 | `ssh` | SSH agent authentication and OpenSSH sessions | Docker and OpenSSH client tools |
 | `postgres-release` | Policy, TLS/SSH, lock, cancellation, rollback and reconnect | Docker Compose, keyring/D-Bus and generated materials |
 | `security-policy` | Policy/MCP permissions, allowlists, bounds and audit behavior | Non-GTK dependencies; does not prove every server authorization mode |
 | `supply-chain` | Advisory, license and dependency-source policy | `cargo-deny`, `cargo-audit`, network; repository exceptions remain explicit |
-| `widgets` | Named GTK widget regressions in isolated processes | GTK 4.24, Xvfb and private D-Bus |
-| `app-server` | App parser, grid-edit, MCP preview safety and large MySQL text preview contracts | GTK 4.24 build libraries, Docker and source-pinned consumers bundle; `consumers` on both providers |
+| `widgets` | Historical GTK widget regressions in isolated processes; local only | GTK 4.24, Xvfb and private D-Bus |
+| `app-server` | App parser, grid-edit, MCP preview safety and large MySQL text preview contracts | Docker and source-pinned consumers bundle; `consumers` on both providers |
 | `keyring` | Registered Secret Service contracts | Private D-Bus, gnome-keyring and libsecret tools |
-| `ui` | Real application actions and database postconditions via AT-SPI | GTK 4.24, Xvfb, PyAT-SPI; X11 automation, not Wayland acceptance |
+| `ui` | Historical GTK application actions and database postconditions via AT-SPI; local only | GTK 4.24, Xvfb, PyAT-SPI; X11 automation, not Wayland acceptance |
 | `mssql-kerberos` | SQL Server integrated authentication, SPN refusal and verified TLS against an isolated test domain | Docker Compose with privileged-container support; opt-in local fixture |
 | `gtk-clickhouse` | Installed GTK Enum16 grid edit and Structure metadata notices against ClickHouse | GTK 4.24, Docker, Xvfb, Secret Service and AT-SPI; local release layer |
 | `gtk-mysql-approval` | Approval and dispatch behavior against MySQL | GTK 4.24, Docker, Xvfb, Secret Service and AT-SPI; local release layer |
@@ -199,14 +199,14 @@ CI is split into fast feedback and slower integration or acceptance checks. Read
 |---|---|
 | Required on every gate: `pin-revision`, `guards`, `clippy`, `test-build`, `unit`, `sandbox`, `gpui-build`, `gpui-tests`, `driver`, `driver-tls`, `b4-rollback`, `security-policy`, `consumers`, `pg-release`, `keyring`, `supply-chain` | pull_request, push, schedule, workflow_dispatch |
 
-The GTK distro-floor job is retired from hosted gates. GitHub builds and tests GPUI on Ubuntu 24.04; this does not establish compatibility with other distributions or replace installed-package acceptance.
+GTK and distro-floor scenarios are historical local checks, not hosted gates. GitHub runs GPUI Linux tests on Ubuntu 24.04; the Debian testing image used by shared backend checks is only a build/test environment. Neither establishes compatibility with other distributions or replaces installed-package acceptance.
 | `regression-gate` | always; requires every required job to succeed or be an allowed pull-request skip |
-| `ensure-ci-gtk-image` | GitHub-only image preparation; not a regression job |
+| `ensure-ci-build-image` | GitHub-only headless build image preparation; not a regression job |
 | `current-stable-clippy` | GitHub-only scheduled/manual check; outside the regression gate |
 
 Changing this table also updates `scripts/check-ci-jobs.py` and `scripts/tests/test_ci_workflow.py` in the same change.
 
-`scripts/forgejo-gate.sh` ensures the requested commit exists on its gate ref, then dispatches `ci.yml` for that exact SHA. Before dispatching it cancels any earlier queued or running gate on the same ref for a different commit, so a branch that moves does not leave stale runs waiting on the serial runner (never on `main`). The workflow's push trigger is limited to `main`, so a standalone gate ref must use `workflow_dispatch`; for `main`, the helper reuses an exact-revision push run when one exists, avoiding a duplicate full gate. The Debian floor package build and scenarios run for pull requests, scheduled runs and manual dispatches, but not for pushes to `main`. The Forgejo driver matrix includes every workspace driver crate, with the fixture image list checked against each driver's tests.
+`scripts/forgejo-gate.sh` ensures the requested commit exists on its gate ref, then dispatches `ci.yml` for that exact SHA. Before dispatching it cancels any earlier queued or running gate on the same ref for a different commit, so a branch that moves does not leave stale runs waiting on the serial runner (never on `main`). The workflow's push trigger is limited to `main`, so a standalone gate ref must use `workflow_dispatch`; for `main`, the helper reuses an exact-revision push run when one exists, avoiding a duplicate full gate. Hosted Forgejo gates require GPUI build and tests and retain shared driver, security and headless coverage; they do not run the GTK or distro-floor layers. The Forgejo driver matrix includes every workspace driver crate, with the fixture image list checked against each driver's tests.
 
 ### Pull request hygiene checks
 

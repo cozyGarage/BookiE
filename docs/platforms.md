@@ -73,7 +73,7 @@ Measure cold and warm startup, first-page latency, large-catalog search, wide/la
 
 - [ ] For a legacy GTK release, install the candidate Arch package and launch the candidate AppImage. Verify connection and keyring behavior, query and cancellation recovery, and one reviewed save plus a denied write against disposable data.
 - [ ] Extract and launch the GPUI preview tarball. Verify XLSX import review dismissal with Escape, export scopes and independent row counts, and query cancellation followed by a successful query.
-- [ ] Record the source revision and each asset checksum with the results. The Debian testing package remains a CI fixture for the toolkit floor, separate from the published assets.
+- [ ] Record the source revision and each asset checksum with the results. GTK toolkit-floor checks are historical local validation, not a hosted GPUI CI gate; GPUI Linux CI uses Ubuntu 24.04 and makes no claim about other distributions.
 
 The preview release job launches the extracted archive under Xvfb, opens a disposable SQLite fixture, waits for a window, and checks that closing it exits cleanly. Use the installed checklist for editor, accessibility and native desktop behavior.
 

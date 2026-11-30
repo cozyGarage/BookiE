@@ -23,6 +23,40 @@ class GpuiCutoverCiTests(unittest.TestCase):
         self.assertTrue(expected <= set(catalog["gate_jobs"]))
         self.assertTrue({"gpui-build", "gpui-tests"} <= set(catalog["push_required_jobs"]))
 
+    def test_hosted_workflows_do_not_schedule_gtk_or_distro_floor_tests(self):
+        legacy_test = re.compile(
+            r"(?:scripts/test-gtk-[\w-]+\.sh|scripts/test-distro-floor\.sh|"
+            r"scripts/run-test-layer\.py\s+(?:widgets|ui|gtk-[\w-]+|distro-floor))"
+        )
+        workflows = (
+            ROOT / ".forgejo/workflows/ci.yml",
+            ROOT / ".forgejo/workflows/nightly.yml",
+            ROOT / ".github/workflows/build-linux.yml",
+            ROOT / ".github/workflows/linux-quality.yml",
+        )
+        for path in workflows:
+            self.assertIsNone(legacy_test.search(path.read_text()), path)
+
+        self.assertFalse((ROOT / ".github/workflows/gtk-soak.yml").exists())
+        catalog = json.loads((ROOT / "scripts/test-layers.json").read_text())
+        for name in ("widgets", "ui", "gtk-clickhouse", "gtk-postgres", "gtk-mysql",
+                     "gtk-mysql-approval", "gtk-mongodb", "distro-floor"):
+            self.assertTrue(catalog["layers"][name]["hosted_gate"].startswith("None;"), name)
+
+        nightly = (ROOT / ".forgejo/workflows/nightly.yml").read_text()
+        coverage = nightly.split("cargo llvm-cov --workspace", 1)[1].split("\n", 1)[0]
+        self.assertIn("--exclude bookie-app", coverage)
+
+        build = (ROOT / ".github/workflows/build-linux.yml").read_text()
+        stable_clippy = build.split("  current-stable-clippy:\n", 1)[1].split("\n  driver:", 1)[0]
+        self.assertIn("--exclude bookie-app", stable_clippy)
+        self.assertNotIn("libgtk-4-dev", stable_clippy)
+
+        image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
+        for package in ("libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev",
+                        "xvfb", "at-spi2-core", "python3-pyatspi"):
+            self.assertNotIn(package, image)
+
     def test_workspace_bundles_exclude_gtk_but_keep_headless_tests(self):
         script = (ROOT / "scripts/build-test-bundles.sh").read_text()
         self.assertIn("cargo test --locked --workspace --exclude bookie-app", script)

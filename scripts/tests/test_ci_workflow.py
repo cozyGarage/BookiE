@@ -169,7 +169,7 @@ class CiWorkflowTests(unittest.TestCase):
         expected = json.loads((ROOT / "scripts/test-layers.json").read_text())["gate_jobs"]
         github = workflow_job_graph(
             ROOT / ".github/workflows/build-linux.yml",
-            {"ensure-ci-gtk-image", "current-stable-clippy"},
+            {"ensure-ci-build-image", "current-stable-clippy"},
         )
         forgejo = workflow_job_graph(ROOT / ".forgejo/workflows/ci.yml")
         self.maxDiff = None
@@ -178,7 +178,7 @@ class CiWorkflowTests(unittest.TestCase):
 
     def test_heavy_matrix_parallelism_uses_dependency_stages(self):
         for path, adapters in (
-            (ROOT / ".github/workflows/build-linux.yml", {"ensure-ci-gtk-image", "current-stable-clippy"}),
+            (ROOT / ".github/workflows/build-linux.yml", {"ensure-ci-build-image", "current-stable-clippy"}),
             (ROOT / ".forgejo/workflows/ci.yml", set()),
         ):
             graph = workflow_job_graph(path, adapters)
@@ -217,7 +217,7 @@ class CiWorkflowTests(unittest.TestCase):
     def test_forgejo_and_github_run_the_same_test_layers_per_gate_job(self):
         github = workflow_job_test_layers(ROOT / ".github/workflows/build-linux.yml")
         forgejo = workflow_job_test_layers(ROOT / ".forgejo/workflows/ci.yml")
-        github.pop("ensure-ci-gtk-image")
+        github.pop("ensure-ci-build-image")
         github.pop("current-stable-clippy")
         self.assertEqual(github, forgejo)
 
@@ -918,7 +918,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("needs: [pin-revision]", gpui_builder)
         for gpui_job in (gpui_builder, job):
             self.assertIn("runs-on: ubuntu-24.04", gpui_job)
-            self.assertNotIn("ensure-ci-gtk-image", gpui_job)
+            self.assertNotIn("ensure-ci-build-image", gpui_job)
             self.assertNotIn("container:", gpui_job)
             self.assertIn("bash scripts/install-gpui-ci-deps.sh", gpui_job)
         self.assertIn("libxkbcommon-x11-dev", (ROOT / "scripts/install-gpui-ci-deps.sh").read_text())
@@ -959,7 +959,7 @@ class CiWorkflowTests(unittest.TestCase):
                 self.assertIn('python3 scripts/run-test-layer.py tls', job)
                 self.assertIn('BOOKIE_TEST_RUN_ID:', job)
         self.assertIn('BOOKIE_REQUIRE_PREBUILT: "1"', github_job)
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]", github_job)
+        self.assertIn("needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]", github_job)
         self.assertIn("timeout-minutes: 45", github_job)
         self.assertNotIn("dtolnay/rust-toolchain", github_job)
         self.assertNotIn("cargo test", github_job)
@@ -1178,7 +1178,7 @@ class CiWorkflowTests(unittest.TestCase):
         consumers = re.search(r"(?ms)^  consumers:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
         self.assertIn('BOOKIE_REQUIRE_PREBUILT: "1"', consumers)
         preflight = re.search(r"(?ms)^  guards:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
-        self.assertIn("needs.ensure-ci-gtk-image.outputs.tag", preflight)
+        self.assertIn("needs.ensure-ci-build-image.outputs.tag", preflight)
         preflight_script = (ROOT / "scripts/preflight.sh").read_text()
         sandbox_script = (ROOT / "scripts/test-sandbox.sh").read_text()
         builder = (ROOT / "scripts/build-test-bundles.sh").read_text()
@@ -1671,7 +1671,7 @@ class CiWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         graph = workflow_job_graph(
             ROOT / ".github/workflows/build-linux.yml",
-            {"ensure-ci-gtk-image", "current-stable-clippy"},
+            {"ensure-ci-build-image", "current-stable-clippy"},
         )
         for job, expected in {
             "test-build": {"pin-revision"},
@@ -1681,9 +1681,9 @@ class CiWorkflowTests(unittest.TestCase):
         }.items():
             with self.subTest(job=job):
                 self.assertEqual(set(graph[job]["needs"]), expected)
-        self.assertIn("image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}", workflow)
+        self.assertIn("image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}", workflow)
         self.assertIn('echo "tag=${tag}" >> "$GITHUB_OUTPUT"', workflow)
-        self.assertNotIn("needs.ensure-ci-gtk-image.outputs.image", workflow)
+        self.assertNotIn("needs.ensure-ci-build-image.outputs.image", workflow)
         final_gate = graph["regression-gate"]["needs"]
         self.assertIn("guards", final_gate)
         self.assertIn("clippy", final_gate)
@@ -1764,17 +1764,17 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertNotIn("echo \"$DOCKERHUB_TOKEN\"", action)
         self.assertNotIn("echo '${{ inputs.password }}'", action)
         fast = re.search(r"^  consumers:\n(.*?)(?=^  [a-z0-9-]+:|\Z)", workflow, re.M | re.S).group(1)
-        ensure = re.search(r"^  ensure-ci-gtk-image:\n(.*?)(?=^  [a-z0-9-]+:|\Z)", workflow, re.M | re.S).group(1)
+        ensure = re.search(r"^  ensure-ci-build-image:\n(.*?)(?=^  [a-z0-9-]+:|\Z)", workflow, re.M | re.S).group(1)
         self.assertIn(
-            "image: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}",
+            "image: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}",
             fast,
         )
-        self.assertNotIn("needs.ensure-ci-gtk-image.outputs.image", fast)
+        self.assertNotIn("needs.ensure-ci-build-image.outputs.image", fast)
         self.assertIn("secrets.GITHUB_TOKEN", fast)
         self.assertIn("./.github/actions/dockerhub-login", fast)
         self.assertIn("secrets.DOCKERHUB_USERNAME", fast)
         self.assertIn("secrets.DOCKERHUB_TOKEN", fast)
-        self.assertIn("ghcr.io/cozygarage/bookie/ci-debian-testing-gtk", ensure)
+        self.assertIn("ghcr.io/cozygarage/bookie/ci-debian-testing", ensure)
         self.assertIn("tag: ${{ steps.publish.outputs.tag }}", ensure)
         self.assertIn("./.github/actions/dockerhub-login", ensure)
         for job in ["current-stable-clippy"]:
@@ -1831,7 +1831,7 @@ class CiWorkflowTests(unittest.TestCase):
             focused.split("\n    steps:\n", 1)[0],
         )
         integration = workflow.split("  driver:\n", 1)[1].split("  b4-rollback:\n", 1)[0]
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]", integration)
+        self.assertIn("needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]", integration)
         layers = json.loads((ROOT / "scripts/test-layers.json").read_text())["layers"]["b4-rollback"]
         commands = [step["argv"] for step in layers["steps"]]
         self.assertEqual(len(commands), 2)
@@ -1849,7 +1849,7 @@ class CiWorkflowTests(unittest.TestCase):
         forgejo_job = re.search(r"(?ms)^  b4-rollback:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", forgejo)
         self.assertIsNotNone(github_job)
         self.assertIsNotNone(forgejo_job)
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, test-build]", github_job.group(1))
+        self.assertIn("needs: [pin-revision, ensure-ci-build-image, test-build]", github_job.group(1))
         self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-driver-core", github_job.group(1))
         self.assertIn("BOOKIE_REQUIRE_PREBUILT=1", github_job.group(1))
         self.assertIn("python3 scripts/run-test-layer.py b4-rollback", github_job.group(1))
@@ -1915,7 +1915,7 @@ class CiWorkflowTests(unittest.TestCase):
         keyring = re.search(r"(?ms)^  keyring:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
         gate = workflow.split("  regression-gate:\n", 1)[1]
 
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]", keyring)
+        self.assertIn("needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]", keyring)
         self.assertIn("--expected-group keyring", keyring)
         self.assertIn("BOOKIE_REQUIRE_PREBUILT: \"1\"", keyring)
         self.assertIn("python3 scripts/run-test-layer.py keyring", keyring)
@@ -1926,13 +1926,16 @@ class CiWorkflowTests(unittest.TestCase):
     def test_postgres_release_uses_the_shared_ci_image_and_host_docker(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         release = workflow.split("  pg-release:\n", 1)[1].split("  regression-gate:\n", 1)[0]
-        image = (ROOT / "ci/debian-testing-gtk/Dockerfile").read_text()
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image, guards, clippy, test-build]", release)
-        self.assertIn("ci-debian-testing-gtk:${{ needs.ensure-ci-gtk-image.outputs.tag }}", release)
+        image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
+        self.assertIn("needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]", release)
+        self.assertIn("ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}", release)
         self.assertIn("/var/run/docker.sock:/var/run/docker.sock", release)
         for package in ["docker-compose", "gnome-keyring", "libsecret-tools", "libglib2.0-bin", "openssh-client"]:
             with self.subTest(package=package):
                 self.assertIn(package, image)
+        for package in ["libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev", "xvfb", "at-spi2-core"]:
+            with self.subTest(package=package):
+                self.assertNotIn(package, image)
         self.assertIn("python3 scripts/run-test-layer.py postgres-release", release)
 
     def test_postgres_release_uses_the_prebuilt_bundle(self):
@@ -1953,7 +1956,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(workspace_toolchain)
         self.assertEqual(toolchain.group(1), workspace_toolchain.group(1))
         builder = re.search(r"(?ms)^  test-build:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", (ROOT / ".github/workflows/build-linux.yml").read_text()).group(1)
-        self.assertIn("needs: [pin-revision, ensure-ci-gtk-image]", builder)
+        self.assertIn("needs: [pin-revision, ensure-ci-build-image]", builder)
         self.assertIn("bash scripts/build-test-bundles.sh", builder)
         self.assertIn("pg-release", builder)
 
