@@ -2251,25 +2251,10 @@ fn run_backup_on(
     job: bookie_app_services::database_backup::BackupJob,
     cancellation: &CancellationToken,
 ) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let private_dir = backup_private_dir().map_err(|_| "The private runtime directory is not available")?;
-    #[cfg(target_os = "macos")]
-    let runtime_dir = private_dir.path().to_path_buf();
-    #[cfg(not(target_os = "macos"))]
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .ok_or("The private runtime directory is not available")?;
+    let runtime_dir =
+        bookie_app_services::runtime_dir().map_err(|_| "The private runtime directory is not available")?;
     let control = OperationControl::new(cancellation.clone(), None);
     runtime
         .block_on(sessions.run_backup_job(session_id, job, &runtime_dir, &control))
         .map_err(|error| backup_failure_text(&error))
-}
-
-#[cfg(any(target_os = "macos", all(test, unix)))]
-fn backup_private_dir() -> std::io::Result<tempfile::TempDir> {
-    use std::os::unix::fs::PermissionsExt;
-    tempfile::Builder::new()
-        .prefix("bookie-pg-tool-")
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir()
 }

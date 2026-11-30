@@ -12,23 +12,7 @@ use crate::server::serve_json_rpc_lines;
 const MAX_CONNECTIONS: usize = 8;
 
 pub fn default_socket_path() -> Option<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
-    #[cfg(target_os = "macos")]
-    let temporary = Some(std::env::temp_dir());
-    #[cfg(not(target_os = "macos"))]
-    let temporary = None;
-    socket_path(runtime, temporary, rustix::process::geteuid().as_raw())
-}
-
-fn socket_path(runtime: Option<PathBuf>, temporary: Option<PathBuf>, uid: u32) -> Option<PathBuf> {
-    runtime
-        .filter(|directory| directory.is_absolute())
-        .map(|directory| directory.join("bookie/mcp.sock"))
-        .or_else(|| {
-            temporary
-                .filter(|directory| directory.is_absolute())
-                .map(|directory| directory.join(format!("bookie-{uid}/mcp.sock")))
-        })
+    bookie_storage::mcp_socket_path()
 }
 
 pub async fn serve_unix_socket_until(
@@ -179,27 +163,11 @@ mod tests {
     use bookie_core::Connection;
     use tokio::io::AsyncReadExt;
 
-    #[test]
-    fn socket_path_prefers_runtime_and_requires_absolute_fallback() {
-        let runtime = PathBuf::from("/run/user/123");
-        let temp = PathBuf::from("/tmp/user-123");
-        assert_eq!(
-            socket_path(Some(runtime.clone()), Some(temp.clone()), 123),
-            Some(runtime.join("bookie/mcp.sock"))
-        );
-        assert_eq!(
-            socket_path(None, Some(temp.clone()), 123),
-            Some(temp.join("bookie-123/mcp.sock"))
-        );
-        assert_eq!(socket_path(Some(PathBuf::from("relative")), None, 123), None);
-        assert_eq!(socket_path(None, Some(PathBuf::from("relative")), 123), None);
-    }
-
     #[tokio::test]
     async fn temporary_socket_rejects_symlinked_directory() {
         let temporary = tempfile::tempdir().unwrap();
         let target = tempfile::tempdir().unwrap();
-        let path = socket_path(None, Some(temporary.path().to_path_buf()), own_uid()).unwrap();
+        let path = temporary.path().join(format!("bookie-{}", own_uid())).join("mcp.sock");
         std::os::unix::fs::symlink(target.path(), path.parent().unwrap()).unwrap();
         assert!(bind_private_socket(&path).await.is_err());
         assert!(!target.path().join("mcp.sock").exists());

@@ -20,8 +20,8 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 - What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - XDG paths, query history, audit journal, preferences and bundle crypto ([storage guide](../../docs/storage.md)).
-- GPUI appearance/font files under `$XDG_CONFIG_HOME/bookie-gpui/` (not a credential store).
-- Unified path helpers from [ADR 0062](../../docs/decisions/0062-cross-platform-credential-store.md) remain to be implemented; [ADR 0004](../../docs/decisions/archive/0004-libsecret-secret-storage.md) is historical.
+- GPUI appearance/font files under `$XDG_CONFIG_HOME/bookie-gpui/` via `gpui_config_path` (not a credential store).
+- Runtime scratch helpers (`runtime_dir`, `mcp_socket_path`) from [ADR 0062](../../docs/decisions/0062-cross-platform-credential-store.md). [ADR 0004](../../docs/decisions/archive/0004-libsecret-secret-storage.md) is historical.
 
 ## Platform reality
 
@@ -141,7 +141,7 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 - Per-hop secrets bind `connection-id`, `hop-id`, `credential-revision` and kind so a revision bump uses a different attribute set.
 - Encrypted connection bundles may carry secrets; plaintext bundles must not. MCP tokens are not exported in bundles ([storage guide](../../docs/storage.md)).
 - The audit SQL hash key prefers the keyring (`kind` `audit_sql_hash_key`); on `Unavailable` it falls back to an owner-only file under the XDG data dir. That file is not a credential store for connection passwords.
-- GPUI PostgreSQL backup/restore and the default MCP unix socket currently require `XDG_RUNTIME_DIR` (`apps/gpui/src/live.rs`, `crates/mcp`); those are path seams, not a credential-store API.
+- GPUI PostgreSQL backup/restore and the default MCP unix socket resolve through `bookie-storage::paths` (`runtime_dir`, `mcp_socket_path`), with an owner-only `TMPDIR` fallback when `XDG_RUNTIME_DIR` is unset.
 - Tests may enable `isolated-test-state` for in-memory secrets; the production GPUI binary does not.
 
 ## Trust boundaries
