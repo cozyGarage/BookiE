@@ -1,16 +1,19 @@
-pub use bookie_app_services::{
-    catalog, column_widths, config_io, connection_form, connection_save_turn, connection_service, database_service,
-    state_file,
-};
+pub use bookie_app_services::{config_io, connection_save_turn, connection_service, database_service, state_file};
 
 pub mod approval_grants;
 pub mod approval_router;
 pub mod approval_wait;
 pub mod audit_view;
 pub mod busy_jobs;
+pub mod catalog;
+pub mod catalog_changes;
 pub mod change_tracker;
 pub mod column_selection;
+#[cfg(test)]
+mod column_width_policy;
+pub mod column_widths;
 pub mod connection_color;
+pub mod connection_form;
 pub mod csv_import_mappings;
 pub mod display_as;
 pub(crate) mod driver_diagnostics;
@@ -25,7 +28,7 @@ pub mod highlight_match;
 pub mod highlight_settings;
 pub mod image_preview;
 pub mod import_queue;
-pub mod json_format;
+pub(crate) mod json_format;
 pub mod launch_version;
 pub mod mcp_service;
 pub mod named_filter_presets;
@@ -46,7 +49,8 @@ pub mod request_generation;
 pub mod sidebar_tree;
 pub(crate) mod single_flight;
 pub mod single_instance;
-pub mod stream_page_validation;
+pub mod ssh_chain_connect;
+pub mod structure_metadata;
 pub mod structure_tracker;
 pub mod tab_mark;
 pub mod ui_stall;

@@ -7,9 +7,8 @@ Start with the [validation playbook](validation-playbook.md) for the executable 
 ```mermaid
 flowchart TD
     subgraph Tiers ["BookiE Validation Tiers"]
-        Installed["Installed safety suite<br/>(scripts/test-gtk-safety.sh)"]
+        GPUI["GPUI build and tests<br/>(cargo -p bookie-gpui)"]
         Keyring["Keyring & Secret Service<br/>(scripts/test-secret-service.sh)"]
-        Widgets["Isolated widgets<br/>(scripts/test-gtk-widgets.sh)"]
         Release["PostgreSQL Release Fixture<br/>(scripts/test-postgres-release.sh)"]
         TLS["Driver TLS Fixture<br/>(scripts/test-driver-tls.sh)"]
         Drivers["Driver Integration (Docker)<br/>(scripts/ci-local.sh integration)"]
@@ -21,12 +20,13 @@ flowchart TD
     Sandbox --> Drivers
     Drivers --> TLS
     TLS --> Release
-    Release --> Widgets
-    Widgets --> Keyring
-    Keyring --> Installed
+    Release --> Keyring
+    Keyring --> GPUI
 ```
 
-`scripts/ci-local.sh` remains the shared local/CI entry for full, widgets and integration modes. Registrations for isolated GTK and keyring tests live in `scripts/isolated-tests.json`; zero selected tests is a failure. Each run saves its HEAD, worktree status, tracked diff digest, untracked input paths and digest, tool versions and logs under `target/quality/`. The runner hashes non-ignored untracked file paths and contents; Git-ignored build outputs are excluded. A clean tree skips the untracked scan. Reports still do not archive untracked file contents, so commit tested changes before handing them off for exact-source acceptance. Release mode does not certify package installation, Wayland, upgrade/rollback or retry-free candidate soak. See the [packaging guide](../apps/linux/packaging/README.md) and [manual checklist](archive/gtk/manual-verification-0.2-features.md).
+Hosted GitHub and Forgejo gates require GPUI build and tests alongside shared driver, security and headless checks. GTK scenarios and the GTK package checks are retained for historical local validation, but are no longer hosted gates. GPUI tests do not yet replace installed-app accessibility, database workflow or packaging acceptance.
+
+`scripts/ci-local.sh` remains available for local full, widgets and integration modes. Registrations for isolated GTK and keyring tests live in `scripts/isolated-tests.json`; zero selected tests is a failure. Each run saves its HEAD, worktree status, tracked diff digest, untracked input paths and digest, tool versions and logs under `target/quality/`. The runner hashes non-ignored untracked file paths and contents; Git-ignored build outputs are excluded. A clean tree skips the untracked scan. Reports still do not archive untracked file contents, so commit tested changes before handing them off for exact-source acceptance.
 
 The script harness checks selected documented Rust declarations against source. Latest-package gettext catalog extraction (`bookie.pot`, `POTFILES.in`, `xgettext`): [GTK test archive](archive/gtk/testing-gtk.md#gettext-catalog-check).
 
@@ -34,7 +34,7 @@ Test-layer reports are written under the ignored `target/quality/` directory. Th
 
 ## What a container run proves
 
-Database fixtures, GTK scenarios and distro-floor jobs run in containers or virtual displays. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
+Database fixtures run in containers. Historical GTK and distro-floor scenarios use containers or virtual displays locally and are not hosted gates. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
 
 ## Remote lab and connection-fault checks
 
@@ -56,9 +56,9 @@ The [data-integrity suite](data-integrity.md) is the server-refereed corpus for 
 
 The sandbox tier selects `--test '*'` so every integration target in its crate list is discovered, including new files. Library and binary unit tests belong to the unit tier; Cargo's broader `--tests` flag also selects those targets and would execute them twice.
 
-The unit and sandbox tiers run under [cargo-nextest](https://nexte.st), one process per test. `scripts/ensure-nextest.sh` downloads the pinned release and verifies its SHA-256. `.config/nextest.toml` disables retries so flaky tests fail instead of passing on a hidden retry, and stops a test that runs for five minutes. Driver, release, GTK and keyring tiers remain on `cargo test`. Shared database fixtures require explicit ownership and isolation before they can run one process per test. GitHub `Build Linux` and Forgejo `lab-ci` run the same required job graph and test layers; provider-specific setup differs for hosted images, runner labels and artifact actions. Tier ownership including `bookie-app` unit targets: [AGENTS.md](../AGENTS.md#tests) and the [validation playbook](validation-playbook.md). `scripts/ci-local.sh full` remains the single local workspace gate. Doc tests are not part of these tiers.
+The unit and sandbox tiers run under [cargo-nextest](https://nexte.st), one process per test. `scripts/ensure-nextest.sh` downloads the pinned release and verifies its SHA-256. `.config/nextest.toml` disables retries so flaky tests fail instead of passing on a hidden retry, and stops a test that runs for five minutes. Driver, release and keyring tiers remain on `cargo test`. Shared database fixtures require explicit ownership and isolation before they can run one process per test. GitHub `Build Linux` and Forgejo `lab-ci` run the same required job graph and test layers; provider-specific setup differs for hosted images, runner labels and artifact actions. Hosted workspace tiers exclude `bookie-app`; GPUI has its own required jobs. Doc tests are not part of these tiers.
 
-GPUI shares the root workspace nextest config (`.config/nextest.toml`). Tests that open a SQLite fixture or a live session run in the `sqlite-live` group, at most four at a time, and a test that runs for two minutes is stopped. CI runs the GPUI tests with `--profile ci`, which writes `target/nextest/ci/junit.xml`, keeps it as an artifact when the job fails, and retries only the live, save and transaction UI tests up to twice. Such a retry shows as flaky in the summary. Run the same profile locally with `cargo nextest run -p bookie-gpui --profile ci`.
+The root `.config/nextest.toml` applies the `sqlite-live` group to GPUI tests that open a SQLite fixture or live session, at most four at a time, and stops a test that runs for two minutes. CI runs GPUI tests with `--profile gpui-ci`, writes `target/nextest/gpui-ci/junit.xml`, keeps it as an artifact when a job fails, and retries only live, save and transaction UI tests up to twice. Such a retry shows as flaky in the summary. Run the same profile locally with `cargo nextest run --locked -p bookie-gpui --profile gpui-ci`.
 
 Container images are not part of that retry rule: a dropped image download is not a flaky test. Before running a test group that uses containers, use `scripts/prepull-test-images.sh <group>` to fetch the images listed for it in `ci/test-images.txt`. Each group must list exactly the images its tests start, including the default image a testcontainers module uses when a test sets no tag; `scripts/tests/test_prepull_test_images.py` fails when a group and its tests differ. When you add a fixture or change an image tag, update the group in the same change.
 

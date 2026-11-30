@@ -150,7 +150,7 @@ jobs:
 
   coverage:
     needs: resolve-ref
-    name: Coverage (non-GTK crates)
+    name: Coverage (shared crates)
     timeout-minutes: 60
     runs-on: ubuntu-24.04
     defaults:
@@ -180,7 +180,7 @@ jobs:
           save-if: ${{ github.event_name == 'schedule' }}
       - name: Install cargo-llvm-cov
         run: cargo install cargo-llvm-cov --locked
-      # The unit and sandbox tiers only. Driver, TLS, release and GTK
+      # The unit and sandbox tiers only. Driver, TLS and release
       # tiers need Docker, a network fixture or a display, so including
       # them would make the number depend on the runner rather than on
       # the tests.
@@ -188,6 +188,7 @@ jobs:
         run: |
           cargo llvm-cov --no-report --workspace \
             --exclude bookie-app \
+            --exclude bookie-gpui \
             --lib --bins --tests
           cargo llvm-cov report --lcov --output-path lcov.info
           cargo llvm-cov report --summary-only | tee coverage.txt
@@ -197,8 +198,8 @@ jobs:
           {
             echo "### Coverage, unit and sandbox tiers"
             echo
-            echo "Excludes the GTK app crate, and the driver, TLS, release and"
-            echo "installed-GTK tiers, which need Docker or a display."
+            echo "Excludes both frontends and the driver, TLS, and"
+            echo "release tiers, which need Docker or network fixtures."
             echo
             echo '```'
             cat coverage.txt || echo "no report produced"

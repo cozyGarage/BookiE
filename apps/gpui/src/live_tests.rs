@@ -141,7 +141,144 @@ fn a_write_session_is_refused_when_the_saved_connection_changed_since_the_table_
     assert!(super::refuse_edited_connection(Some("a"), "b").is_err());
 }
 
+#[test]
+fn a_cancelled_write_session_open_does_not_load_the_connection() {
+    let cancellation = CancellationToken::new();
+    cancellation.cancel();
+    let (sender, _) = tokio::sync::mpsc::unbounded_channel();
+    let result = WriteSession::open_saved_controlled(uuid::Uuid::nil(), sender, None, None, &cancellation);
+    assert!(matches!(result, Err(message) if message == "Canceled the operation"));
+}
+
 use super::*;
+
+#[test]
+fn table_pages_reject_schema_changes_and_wrong_row_widths() {
+    let column = |name: &str| ColumnInfo {
+        name: name.into(),
+        data_type: "integer".into(),
+        nullable: true,
+        primary_key: false,
+        is_auto_increment: false,
+        default_value: None,
+        is_generated: false,
+        comment: None,
+        collation: None,
+        enum_type: None,
+        domain_type: None,
+    };
+    let page = |name: &str, row: Vec<bookie_core::Value>| QueryResult {
+        columns: vec![column(name)],
+        rows: QueryRows::from_rows(vec![row]),
+        truncated: false,
+    };
+    let mut columns = None;
+    accept_page_schema(&mut columns, &page("id", vec![bookie_core::Value::Int(1)])).unwrap();
+    assert!(accept_page_schema(&mut columns, &page("name", vec![bookie_core::Value::Int(2)])).is_err());
+    assert!(accept_page_schema(&mut columns, &page("id", vec![])).is_err());
+    assert!(accept_page_schema(&mut columns, &page("id", vec![bookie_core::Value::Int(3)])).is_ok());
+    let mut empty_columns = None;
+    let empty = QueryResult {
+        columns: vec![],
+        rows: QueryRows::new(),
+        truncated: false,
+    };
+    accept_page_schema(&mut empty_columns, &empty).unwrap();
+    assert!(accept_page_schema(&mut empty_columns, &page("id", vec![bookie_core::Value::Int(4)])).is_err());
+}
+
+#[test]
+fn opening_an_editor_session_honors_an_expired_deadline() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let control = bookie_core::OperationControl::new(
+        tokio_util::sync::CancellationToken::new(),
+        Some(tokio::time::Instant::now() - std::time::Duration::from_secs(1)),
+    );
+    let result = session.open_editor_session(&control);
+    assert!(result.is_err(), "an expired request must not open a session");
+    let error = result.err().unwrap();
+    assert!(!error.cancelled);
+    assert!(error.message.to_ascii_lowercase().contains("timed out"));
+}
+
+#[test]
+fn editor_query_honors_cancellation_and_deadline_while_waiting_for_the_session_lock() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let open = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let shared = session.open_editor_session(&open).unwrap();
+    for cancelled in [false, true] {
+        let guard = shared.clone().try_lock_owned().unwrap();
+        let session = session.clone();
+        let shared = shared.clone();
+        let (send, receive) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let token = tokio_util::sync::CancellationToken::new();
+            if cancelled {
+                token.cancel();
+            }
+            let deadline = (!cancelled).then(|| tokio::time::Instant::now() - std::time::Duration::from_secs(1));
+            let control = bookie_core::OperationControl::new(token, deadline);
+            let result = session.run_editor_batch(
+                Some(&shared),
+                "SELECT 1",
+                &[],
+                &control,
+                &mut bookie_core::QueryResultBudget::default(),
+            );
+            send.send(result.err().map(|error| (error.cancelled, error.message)))
+                .unwrap();
+        });
+        let result = receive.recv_timeout(std::time::Duration::from_secs(2));
+        drop(guard);
+        worker.join().unwrap();
+        let (was_cancelled, message) = result
+            .expect("the query must stop before the session lock is released")
+            .unwrap();
+        assert_eq!(was_cancelled, cancelled);
+        if !cancelled {
+            assert!(message.to_ascii_lowercase().contains("timed out"));
+        }
+    }
+    session.close_editor_session(shared).unwrap();
+}
+
+#[test]
+fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut budget = bookie_core::QueryResultBudget::default();
+    let sql = "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<100001) SELECT x FROM n";
+    let tables = session.run_editor_batch(None, sql, &[], &control, &mut budget).unwrap();
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].total(), ROW_CAP);
+    assert!(tables[0].is_partial());
+    assert_eq!(tables[0].row_ref(0).unwrap()[0], bookie_core::Value::Int(1));
+    assert_eq!(
+        tables[0].row_ref(ROW_CAP - 1).unwrap()[0],
+        bookie_core::Value::Int(100_000)
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn sql_server_driver_supports_integrated_authentication() {
+    let registry = drivers_registry::default_registry();
+    assert!(registry.get("mssql").unwrap().supports_integrated_auth());
+}
+
+#[test]
+fn multi_result_drivers_keep_the_batch_row_budget() {
+    let registry = drivers_registry::default_registry();
+    for name in ["mysql", "mssql"] {
+        let driver = registry.get(name).unwrap();
+        assert_eq!(
+            query_batch_row_limit(driver.returns_at_most_one_result_set()),
+            bookie_core::MAX_QUERY_ROWS
+        );
+    }
+    assert!(registry.get("postgres").unwrap().supports_streaming_query_cursor());
+    assert!(!registry.get("duckdb").unwrap().supports_streaming_query_cursor());
+}
 
 #[test]
 fn buffered_results_find_and_filter_across_page_boundaries() {
@@ -536,6 +673,7 @@ fn value_search_bridge_refuses_a_closed_session() {
 #[test]
 fn a_cancelled_live_load_is_not_returned_as_a_complete_table() {
     let session = LiveSession::open(&fixture()).unwrap();
+    let metadata_reads = session.column_read_count();
     let cancellation = CancellationToken::new();
     cancellation.cancel();
     assert!(
@@ -550,6 +688,7 @@ fn a_cancelled_live_load_is_not_returned_as_a_complete_table() {
             )
             .is_err()
     );
+    assert_eq!(session.column_read_count(), metadata_reads);
 }
 
 #[test]
@@ -875,6 +1014,12 @@ fn reading_a_tables_columns_does_not_supersede_the_running_request() {
     let live = LiveSession::open(&Origin::File(file.0.clone())).unwrap();
     let table = live.tables[0].clone();
     let running = live.epoch.load(Ordering::Relaxed);
+    let metadata = live.metadata_epoch.load(Ordering::Relaxed);
+    live.next_epoch();
+    assert_eq!(live.metadata_epoch.load(Ordering::Relaxed), metadata);
+    live.forget_columns();
+    assert_ne!(live.metadata_epoch.load(Ordering::Relaxed), metadata);
+    let running = running + 1;
 
     let columns = live.table_columns(&table).expect("columns are read");
 
@@ -893,6 +1038,47 @@ fn reading_a_tables_columns_does_not_supersede_the_running_request() {
         live.epoch.load(Ordering::Relaxed),
         running,
         "a structure read must not move the epoch either"
+    );
+}
+
+#[test]
+fn metadata_reply_survives_a_query_but_not_a_metadata_refresh() {
+    let live = LiveSession::open(&fixture()).unwrap();
+    let started = std::sync::Barrier::new(2);
+    let released = std::sync::Barrier::new(2);
+
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let epoch = Epoch(live.metadata_epoch.load(Ordering::Relaxed));
+            started.wait();
+            released.wait();
+            keep_current_event(
+                DispatchContext::Sessions(&live.sessions),
+                Event::ColumnsRead {
+                    epoch,
+                    outcome: Ok(Vec::new()),
+                },
+                Epoch(live.metadata_epoch.load(Ordering::Relaxed)),
+            )
+        });
+        started.wait();
+        live.next_epoch();
+        released.wait();
+        assert!(worker.join().unwrap().is_ok());
+    });
+
+    let old_epoch = Epoch(live.metadata_epoch.load(Ordering::Relaxed));
+    live.forget_columns();
+    assert!(
+        keep_current_event(
+            DispatchContext::Sessions(&live.sessions),
+            Event::ColumnsRead {
+                epoch: old_epoch,
+                outcome: Ok(Vec::new())
+            },
+            Epoch(live.metadata_epoch.load(Ordering::Relaxed)),
+        )
+        .is_err()
     );
 }
 
@@ -952,15 +1138,42 @@ fn completion_reuses_columns_it_has_read_until_they_are_forgotten() {
 fn columns_read_before_a_forget_are_not_cached() {
     let key = (None, "orders".to_owned());
     let mut cache = super::ColumnCache::default();
-    let before = cache.generation;
+    let before = cache.begin(key.clone());
     cache.forget();
-    cache.remember(before, key.clone(), &[]);
+    cache.finish(key.clone(), &before, Some(&[]));
     assert!(
         cache.get(&key).is_none(),
         "a read that started before the forget is dropped"
     );
-    cache.remember(cache.generation, key.clone(), &[]);
+    let current = cache.begin(key.clone());
+    cache.finish(key.clone(), &current, Some(&[]));
     assert!(cache.get(&key).is_some());
+}
+
+#[test]
+fn older_column_reads_cannot_replace_newer_results_or_failed_reads() {
+    let key = (None, "orders".to_owned());
+    let other = (None, "users".to_owned());
+    let mut cache = super::ColumnCache::default();
+    let older = cache.begin(key.clone());
+    let newest = cache.begin(key.clone());
+    let independent = cache.begin(other.clone());
+    let mut older_columns = crate::core_bridge::column_infos();
+    let mut newer_columns = older_columns.clone();
+    older_columns[0].name = "old_name".into();
+    newer_columns[0].name = "new_name".into();
+    cache.finish(key.clone(), &newest, Some(&newer_columns));
+    cache.finish(key.clone(), &older, Some(&older_columns));
+    cache.finish(other.clone(), &independent, Some(&[]));
+    assert_eq!(cache.get(&key), Some(&newer_columns));
+    assert!(cache.get(&other).is_some());
+    cache.forget();
+    let stale = cache.begin(key.clone());
+    let failed = cache.begin(key.clone());
+    cache.finish(key.clone(), &failed, None);
+    cache.finish(key.clone(), &stale, Some(&[]));
+    assert!(cache.get(&key).is_none());
+    assert!(cache.pending.is_empty());
 }
 
 #[test]

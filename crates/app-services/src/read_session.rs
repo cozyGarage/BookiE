@@ -84,6 +84,7 @@ pub struct ReadSession {
     id: Uuid,
     generation: Uuid,
     supports_snapshot_cursor: bool,
+    single_result_set: bool,
     supports_updatable_views: bool,
     writable: bool,
     pub driver_id: String,
@@ -270,6 +271,10 @@ impl ReadSession {
         self.supports_snapshot_cursor
     }
 
+    pub fn returns_at_most_one_result_set(&self) -> bool {
+        self.single_result_set
+    }
+
     pub async fn open(
         mut saved: SavedConnection,
         registry: Arc<DriverRegistry>,
@@ -283,6 +288,9 @@ impl ReadSession {
             saved.read_only = true;
         }
         let capabilities = registry.get(&saved.driver_id).map(|driver| driver.capabilities());
+        let single_result_set = registry
+            .get(&saved.driver_id)
+            .is_some_and(|driver| driver.returns_at_most_one_result_set());
         let supports_snapshot_cursor = capabilities.is_some_and(|capabilities| capabilities.supports_snapshot_export);
         let supports_updatable_views = capabilities.is_some_and(|capabilities| capabilities.supports_updatable_views);
         let prepared = open_saved(
@@ -308,6 +316,7 @@ impl ReadSession {
             id,
             generation,
             supports_snapshot_cursor,
+            single_result_set,
             supports_updatable_views,
             writable,
             driver_id: activated.driver_id,
@@ -414,22 +423,10 @@ impl ReadSession {
     ) -> Result<TableStructure, DriverFailurePresentation> {
         let guard = self.guard()?;
         let schema = table.schema.as_deref();
-        let indexes = if capabilities.supports_index_metadata {
-            guard
-                .fetch_indexes_controlled(schema, &table.name, control)
+        let (indexes, foreign_keys) =
+            crate::structure_metadata::load_table_constraints(&guard, schema, &table.name, capabilities, control)
                 .await
-                .map_err(|error| classify(&error))?
-        } else {
-            Vec::new()
-        };
-        let foreign_keys = if capabilities.supports_foreign_key_metadata {
-            guard
-                .fetch_foreign_keys_controlled(schema, &table.name, control)
-                .await
-                .map_err(|error| classify(&error))?
-        } else {
-            Vec::new()
-        };
+                .map_err(|error| classify(&error))?;
         let referenced_by = if capabilities.supports_foreign_key_metadata {
             guard
                 .fetch_inbound_foreign_keys_controlled(schema, &table.name, control)
@@ -545,12 +542,13 @@ impl ReadSession {
         &self,
         sql: &str,
         params: &[bookie_core::Value],
+        max_rows: usize,
         control: &OperationControl,
     ) -> Result<bookie_core::QueryResultBatch, DriverFailurePresentation> {
         self.refuse_free_form_on_a_writable_session()?;
         let guard = self.guard()?;
         guard
-            .query_result_sets_controlled(sql, params, control)
+            .query_result_sets_bounded_controlled(sql, params, max_rows, bookie_core::MAX_QUERY_RESULT_BYTES, control)
             .await
             .map_err(|error| classify(&error))
     }
@@ -563,9 +561,9 @@ impl ReadSession {
             .open_session_with_audit()
             .await
             .map_err(|error| classify(&error))?;
-        Ok(Arc::new(tokio::sync::Mutex::new(Some(
+        Ok(crate::interactive_session::SharedSession::new(Some(
             crate::interactive_session::SessionHandle::Audited(session),
-        ))))
+        )))
     }
 
     pub async fn run_query(

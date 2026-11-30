@@ -55,13 +55,13 @@ Until the [ADR 0059](decisions/0059-gpui-030-cutover.md) cutover gate passes ([#
 
 From 0.3.0, after that gate, tags are platform-neutral `vX.Y.Z` and GPUI becomes the primary download for each supported platform ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Keep `linux-v0.2.12` available for rollback; do not retag it.
 
-The steps below describe the current `linux-v*` Latest line. The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
+The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
 
 ### Before tagging
 
 Finish the selected [release scope](#current-release-work) before cutting a candidate. A merged change and a passing unit test do not replace installed runtime acceptance.
 
-1. Merge the reviewed release change to `main`. It sets the workspace version to `X.Y.Z` (Latest-package packaging version sync: [archive](archive/gtk/platforms-packaging.md#release-version-sync-meson-and-appstream)), regenerates `Cargo.lock` with `cargo update --workspace` and `apps/linux/packaging/THIRD_PARTY_NOTICES.md` with `python3 scripts/update-third-party-notices.py` (preflight fails on stale notices once the version changes), and adds a `## [X.Y.Z]` section to `CHANGELOG.md`. Run `python3 scripts/check-release-version.py` and `python3 scripts/release-notes.py notes X.Y.Z`.
+1. Merge the reviewed release change to `main`. Align the workspace and GPUI versions, regenerate the root Cargo lockfile, and add a `## [X.Y.Z]` section to `CHANGELOG.md`. For a legacy GTK release, also align Meson and AppStream and regenerate the GTK dependency notices. Run `python3 scripts/check-release-version.py` and `python3 scripts/release-notes.py notes X.Y.Z`.
 2. Write that section from `changelog.d` fragments with `python3 scripts/release-notes.py release X.Y.Z YYYY-MM-DD`; it moves them into `CHANGELOG.md` and deletes them ([ADR 0053](decisions/0053-changelog-fragments.md)). Only the release pull request edits `CHANGELOG.md`. The release workflow reads the committed section with `release-notes.py notes <version>` and fails when it is missing or empty. A wrong or missing fragment is fixed with a normal commit before the release is cut.
 3. Confirm the merge commit is on `main` and required checks apply to its exact revision.
 
@@ -75,24 +75,24 @@ Measure cold and warm startup, first-page latency, large-catalog search, wide/la
 
 ### Installed release checklist
 
-- [ ] Install the candidate Arch package and launch the candidate AppImage. Verify connection and keyring behavior, query and cancellation recovery, and one reviewed save plus a denied write against disposable data.
+- [ ] For a legacy GTK release, install the candidate Arch package and launch the candidate AppImage. Verify connection and keyring behavior, query and cancellation recovery, and one reviewed save plus a denied write against disposable data.
 - [ ] Extract and launch the GPUI preview tarball. Verify XLSX import review dismissal with Escape, export scopes and independent row counts, and query cancellation followed by a successful query.
-- [ ] Record the source revision and each asset checksum with the results. The Debian testing package remains a CI fixture for the toolkit floor, separate from the published assets.
+- [ ] Record the source revision and each asset checksum with the results. GTK toolkit-floor checks are historical local validation, not a hosted GPUI CI gate; GPUI Linux CI uses Ubuntu 24.04 and makes no claim about other distributions.
 
 The preview release job launches the extracted archive under Xvfb, opens a disposable SQLite fixture, waits for a window, and checks that closing it exits cleanly. Use the installed checklist for editor, accessibility and native desktop behavior.
 
 ### Build and publish
 
-1. Create and push an annotated `linux-vX.Y.Z` tag on the merged `main` commit (switch to `vX.Y.Z` only after the ADR 0059 cutover gate).
+1. Run `python3 scripts/release-notes.py tag X.Y.Z`. Create and push an annotated tag with that name on the merged `main` commit, after the applicable ADR 0059 gate.
 2. Wait for the release workflow. It rejects a source version mismatch or incomplete release notes, builds the packages and drafts the GitHub release.
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
-Artifact naming for the Arch package and AppImage is in the table above. Older Debian/Flatpak assets and AUR recipe refresh after a tag: [packaging archive](archive/gtk/platforms-packaging.md).
+Artifact naming for the Arch package and AppImage is in the table above. Older Debian/Flatpak assets and AUR recipe refresh for legacy GTK releases: [packaging archive](archive/gtk/platforms-packaging.md).
 
 ### After publishing
 
-Refresh the in-tree AUR recipe for the new tag and push it to the AUR when ready. Steps: [packaging archive](archive/gtk/platforms-packaging.md#community-aur-recipe).
+For legacy GTK releases, refresh the in-tree AUR recipe and push it to the AUR when ready. Steps: [packaging archive](archive/gtk/platforms-packaging.md#community-aur-recipe).
 
 ### Recovering publication after successful package builds
 

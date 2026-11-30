@@ -112,6 +112,7 @@ pub struct LiveSession {
     sessions: ReadSessionStore,
     session_id: SessionId,
     epoch: AtomicU64,
+    metadata_epoch: AtomicU64,
     pub driver_id: String,
     pub label: String,
     pub tables: Vec<TableInfo>,
@@ -119,6 +120,7 @@ pub struct LiveSession {
     pub writable: Option<uuid::Uuid>,
     pub stamp: Option<String>,
     supports_snapshot_cursor: bool,
+    single_result_set: bool,
     column_cache: std::sync::Mutex<ColumnCache>,
 }
 
@@ -126,8 +128,8 @@ type ColumnKey = (Option<String>, String);
 
 #[derive(Default)]
 struct ColumnCache {
-    generation: u64,
     tables: std::collections::HashMap<ColumnKey, Vec<ColumnInfo>>,
+    pending: std::collections::HashMap<ColumnKey, Arc<()>>,
     #[cfg(test)]
     reads: usize,
 }
@@ -138,13 +140,26 @@ impl ColumnCache {
     }
 
     fn forget(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
         self.tables.clear();
+        self.pending.clear();
     }
 
-    fn remember(&mut self, read_generation: u64, key: ColumnKey, columns: &[ColumnInfo]) {
-        if read_generation == self.generation {
-            self.tables.insert(key, columns.to_vec());
+    fn begin(&mut self, key: ColumnKey) -> Arc<()> {
+        let request = Arc::new(());
+        self.pending.insert(key, request.clone());
+        request
+    }
+
+    fn finish(&mut self, key: ColumnKey, request: &Arc<()>, columns: Option<&[ColumnInfo]>) {
+        if self
+            .pending
+            .get(&key)
+            .is_some_and(|current| Arc::ptr_eq(current, request))
+        {
+            self.pending.remove(&key);
+            if let Some(columns) = columns {
+                self.tables.insert(key, columns.to_vec());
+            }
         }
     }
 }
@@ -180,13 +195,21 @@ impl LiveSession {
     }
 
     pub fn open_controlled(origin: &Origin, cancellation: &CancellationToken) -> Result<Arc<LiveSession>, String> {
+        Self::open_controlled_with_prompter(origin, cancellation, None)
+    }
+
+    pub fn open_controlled_with_prompter(
+        origin: &Origin,
+        cancellation: &CancellationToken,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+    ) -> Result<Arc<LiveSession>, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
             .build()
             .map_err(|error| error.to_string())?;
         let (sessions, opened, saved, writable, stamp) =
-            runtime.block_on(open_session(origin, cancellation.clone()))?;
+            runtime.block_on(open_session(origin, cancellation.clone(), prompter))?;
         let writable = saved.as_ref().filter(|_| writable).map(|(id, _)| *id);
         Ok(Arc::new(LiveSession {
             driver_id: opened.driver_id.clone(),
@@ -194,6 +217,7 @@ impl LiveSession {
             sessions,
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
+            metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: opened.tables,
@@ -201,6 +225,7 @@ impl LiveSession {
             writable,
             stamp,
             supports_snapshot_cursor: opened.supports_snapshot_cursor,
+            single_result_set: opened.single_result_set,
         }))
     }
 
@@ -216,6 +241,7 @@ impl LiveSession {
             sessions,
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
+            metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: opened.tables,
@@ -223,6 +249,7 @@ impl LiveSession {
             writable: None,
             stamp: None,
             supports_snapshot_cursor: opened.supports_snapshot_cursor,
+            single_result_set: opened.single_result_set,
         })
     }
 
@@ -258,7 +285,13 @@ impl LiveSession {
 
     pub fn with_driver_id(self: &Arc<Self>, driver_id: &str) -> Arc<Self> {
         let registry = Arc::new(drivers_registry::default_registry());
-        let sessions = ReadSessionStore::new(registry, crate::host_key::database_service());
+        let single_result_set = registry
+            .get(driver_id)
+            .is_some_and(|driver| driver.returns_at_most_one_result_set());
+        let sessions = ReadSessionStore::new(
+            registry,
+            Arc::new(bookie_app_services::database_service::DatabaseService::new()),
+        );
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().build() else {
             return self.clone();
         };
@@ -267,6 +300,7 @@ impl LiveSession {
             sessions,
             session_id: self.session_id,
             epoch: AtomicU64::new(0),
+            metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             driver_id: driver_id.to_string(),
             label: self.label.clone(),
@@ -275,6 +309,7 @@ impl LiveSession {
             writable: self.writable,
             stamp: self.stamp.clone(),
             supports_snapshot_cursor: self.supports_snapshot_cursor,
+            single_result_set,
         })
     }
 
@@ -384,10 +419,12 @@ impl LiveSession {
         control: &OperationControl,
     ) -> Result<bookie_app_services::interactive_session::SharedSession, QueryFailure> {
         self.runtime.block_on(async {
+            let ceiling = tokio::time::Instant::now() + PAGE_TIMEOUT;
+            let deadline = control.deadline().map_or(ceiling, |deadline| deadline.min(ceiling));
             tokio::select! {
                 biased;
                 _ = control.cancellation_token().cancelled() => Err(QueryFailure::from(bookie_app_services::driver_error_presentation::DriverFailurePresentation::Cancelled)),
-                _ = tokio::time::sleep(PAGE_TIMEOUT) => Err(QueryFailure::from("Opening the query session timed out".to_owned())),
+                _ = tokio::time::sleep_until(deadline) => Err(QueryFailure::from("Opening the query session timed out".to_owned())),
                 result = self.sessions.open_interactive(self.session_id) => result.map_err(QueryFailure::from),
             }
         })
@@ -421,7 +458,11 @@ impl LiveSession {
             .runtime
             .block_on(async {
                 if let Some(shared) = shared {
-                    let mut handle = shared.lock().await;
+                    let mut handle = bookie_app_services::interactive_session::lock_session(shared, control)
+                        .await
+                        .map_err(|error| {
+                            QueryFailure::from(bookie_app_services::driver_error_presentation::classify(&error))
+                        })?;
                     let session = handle
                         .as_mut()
                         .ok_or_else(|| QueryFailure::from("The query session closed".to_owned()))?;
@@ -437,7 +478,7 @@ impl LiveSession {
                     bridge_query_detailed(
                         &self.sessions,
                         self.session_id,
-                        (sql, params),
+                        (sql, params, query_batch_row_limit(self.single_result_set)),
                         control,
                         epoch,
                         &AtomicU64::new(0),
@@ -529,7 +570,7 @@ impl LiveSession {
     }
 
     pub fn overview(&self) -> Result<Vec<ConnectionOverview>, String> {
-        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let control = OperationControl::with_timeout(Duration::from_secs(5));
         let event = self.runtime.block_on(dispatch_read(
             DispatchContext::Sessions(&self.sessions),
@@ -539,7 +580,7 @@ impl LiveSession {
             },
             &control,
             epoch,
-            &self.epoch,
+            &self.metadata_epoch,
         ))?;
         let Event::ConnectionStatusRead { outcome, .. } = event else {
             return Err("The command bridge returned an unexpected event".into());
@@ -559,14 +600,14 @@ impl LiveSession {
         let (sql, params) = if where_sql.trim().is_empty() {
             (table_count_sql(&self.driver_id, table), Vec::new())
         } else {
-            let columns = self.table_columns(table)?;
+            let columns = self.read_columns(table, false, Duration::from_secs(10), cancellation)?;
             let filter = where_filter(where_sql);
             let query = browse_target(&self.driver_id, table, &columns, &filter)
                 .count()
                 .map_err(|error| error.to_string())?;
             (query.sql, query.params)
         };
-        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let control = OperationControl::new(
             cancellation.clone(),
             Some(tokio::time::Instant::now() + Duration::from_secs(60)),
@@ -577,7 +618,7 @@ impl LiveSession {
             (&sql, &params),
             &control,
             epoch,
-            &self.epoch,
+            &self.metadata_epoch,
         ))?;
         let Some(row) = result.rows.first().filter(|row| row.len() == 1) else {
             return Err("The database did not return one exact row count".into());
@@ -598,19 +639,26 @@ impl LiveSession {
     }
 
     pub fn table_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, String> {
-        self.read_columns(table, false, Duration::from_secs(10))
+        self.read_columns(table, false, Duration::from_secs(10), &CancellationToken::new())
     }
 
     pub fn edit_columns(&self, table: &TableInfo) -> Result<(Vec<ColumnInfo>, ViewAccess), String> {
-        let editability = self.view_editability(table);
+        let editability = self.view_editability(table, &CancellationToken::new());
         Ok(view_plan(self.table_columns(table)?, editability))
     }
 
-    fn view_editability(&self, table: &TableInfo) -> Result<Option<bookie_core::ViewEditability>, String> {
+    fn view_editability(
+        &self,
+        table: &TableInfo,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bookie_core::ViewEditability>, String> {
         if self.writable.is_none() {
             return Ok(None);
         }
-        let control = OperationControl::with_timeout(Duration::from_secs(10));
+        let control = OperationControl::new(
+            cancellation.clone(),
+            Some(tokio::time::Instant::now() + Duration::from_secs(10)),
+        );
         self.runtime
             .block_on(self.sessions.read_view_editability(self.session_id, table, &control))
             .map_err(|failure| driver_failure_message(&failure))
@@ -627,7 +675,7 @@ impl LiveSession {
         if let Some(columns) = self.cached_columns(table) {
             return Ok(columns);
         }
-        self.read_columns(table, true, Duration::from_secs(1))
+        self.read_columns(table, true, Duration::from_secs(1), &CancellationToken::new())
     }
 
     pub fn cached_columns(&self, table: &TableInfo) -> Option<Vec<ColumnInfo>> {
@@ -636,18 +684,9 @@ impl LiveSession {
     }
 
     pub fn forget_columns(&self) {
+        self.metadata_epoch.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut cache) = self.column_cache.lock() {
             cache.forget();
-        }
-    }
-
-    fn column_generation(&self) -> Option<u64> {
-        self.column_cache.lock().ok().map(|cache| cache.generation)
-    }
-
-    fn remember_columns(&self, read_generation: Option<u64>, table: &TableInfo, columns: &[ColumnInfo]) {
-        if let (Some(read_generation), Ok(mut cache)) = (read_generation, self.column_cache.lock()) {
-            cache.remember(read_generation, (table.schema.clone(), table.name.clone()), columns);
         }
     }
 
@@ -660,14 +699,19 @@ impl LiveSession {
         table: &TableInfo,
         drop_if_superseded: bool,
         timeout: Duration,
+        cancellation: &CancellationToken,
     ) -> Result<Vec<ColumnInfo>, String> {
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         #[cfg(test)]
         if let Ok(mut cache) = self.column_cache.lock() {
             cache.reads += 1;
         }
-        let control = OperationControl::with_timeout(timeout);
-        let generation = self.column_generation();
-        let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + timeout));
+        let key = (table.schema.clone(), table.name.clone());
+        let request = self.column_cache.lock().ok().map(|mut cache| cache.begin(key.clone()));
+        let epoch = Epoch(self.metadata_epoch.load(Ordering::Relaxed));
         let command = Command::ReadColumns {
             epoch,
             session_id: self.session_id,
@@ -676,16 +720,19 @@ impl LiveSession {
         let context = DispatchContext::Sessions(&self.sessions);
         let event = if drop_if_superseded {
             self.runtime
-                .block_on(dispatch_read(context, command, &control, epoch, &self.epoch))?
+                .block_on(dispatch_read(context, command, &control, epoch, &self.metadata_epoch))
         } else {
-            self.runtime.block_on(dispatch_once(context, command, &control))?
+            self.runtime.block_on(dispatch_once(context, command, &control))
         };
-        let Event::ColumnsRead { outcome, .. } = event else {
-            return Err("The command bridge returned an unexpected event".into());
+        let result = match event {
+            Ok(Event::ColumnsRead { outcome, .. }) => outcome.map_err(|failure| driver_failure_message(&failure)),
+            Ok(_) => Err("The command bridge returned an unexpected event".into()),
+            Err(error) => Err(error),
         };
-        let columns = outcome.map_err(|failure| driver_failure_message(&failure))?;
-        self.remember_columns(generation, table, &columns);
-        Ok(columns)
+        if let (Some(request), Ok(mut cache)) = (request, self.column_cache.lock()) {
+            cache.finish(key, &request, result.as_deref().ok());
+        }
+        result
     }
 
     #[cfg(test)]
@@ -818,9 +865,12 @@ impl LiveSession {
         if max_rows == 0 || max_rows > ROW_CAP {
             return Err(format!("Row limit must be between 1 and {ROW_CAP}"));
         }
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         let table = find_table(&self.tables, table)?.clone();
-        let editability = self.view_editability(&table);
-        let (key, view_access) = match self.table_columns(&table) {
+        let editability = self.view_editability(&table, cancellation);
+        let (key, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation) {
             Ok(columns) => {
                 let (columns, access) = view_plan(columns, editability);
                 let key: Vec<String> = columns
@@ -832,6 +882,9 @@ impl LiveSession {
             }
             Err(_) => (Vec::new(), view_plan(Vec::new(), editability).1),
         };
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
         if sort.is_some() && !self.supports_snapshot_cursor {
             return Err("Server-side table sorting is not available for this connection".into());
         }
@@ -1128,9 +1181,17 @@ type OpenedParts = (
     Option<String>,
 );
 
-async fn open_session(origin: &Origin, cancellation: CancellationToken) -> Result<OpenedParts, String> {
+async fn open_session(
+    origin: &Origin,
+    cancellation: CancellationToken,
+    prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+) -> Result<OpenedParts, String> {
     let registry = Arc::new(drivers_registry::default_registry());
-    let sessions = ReadSessionStore::new(registry, crate::host_key::database_service())
+    let database = bookie_app_services::database_service::DatabaseService::new();
+    if let Some(prompter) = prompter {
+        database.enable_builtin_ssh_prompter(prompter);
+    }
+    let sessions = ReadSessionStore::new(registry, Arc::new(database))
         .with_subscription_sampler(Arc::new(RegistrySubscriptionSampler));
     let epoch = Epoch(1);
     let current_epoch = AtomicU64::new(epoch.0);
@@ -1179,6 +1240,19 @@ pub struct SaveFailure {
     pub outcome_unknown: bool,
 }
 
+#[derive(Debug)]
+pub enum TransactionStatementError {
+    BeforeDispatch(String),
+    Session(String),
+}
+
+impl TransactionStatementError {
+    pub fn message(self) -> String {
+        match self {
+            Self::BeforeDispatch(message) | Self::Session(message) => message,
+        }
+    }
+}
 fn save_outcome_is_unknown(
     failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation,
 ) -> bool {
@@ -1207,10 +1281,33 @@ impl WriteSession {
         connection_id: uuid::Uuid,
         approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
         opened_with: Option<&str>,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
     ) -> Result<WriteSession, String> {
-        let database = crate::host_key::database_service();
-        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), database);
-        Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions)
+        Self::open_saved_controlled(
+            connection_id,
+            approvals,
+            opened_with,
+            prompter,
+            &CancellationToken::new(),
+        )
+    }
+
+    pub fn open_saved_controlled(
+        connection_id: uuid::Uuid,
+        approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
+        opened_with: Option<&str>,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+        cancellation: &CancellationToken,
+    ) -> Result<WriteSession, String> {
+        if cancellation.is_cancelled() {
+            return Err("Canceled the operation".into());
+        }
+        let database = bookie_app_services::database_service::DatabaseService::new();
+        if let Some(prompter) = prompter {
+            database.enable_builtin_ssh_prompter(prompter);
+        }
+        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), Arc::new(database));
+        Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions, cancellation)
     }
 
     #[cfg(test)]
@@ -1221,7 +1318,13 @@ impl WriteSession {
         opened_with: Option<&str>,
         sessions: ReadSessionStore,
     ) -> Result<WriteSession, String> {
-        Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions)
+        Self::open_saved_with_sessions(
+            connection_id,
+            approvals,
+            opened_with,
+            sessions,
+            &CancellationToken::new(),
+        )
     }
 
     fn open_saved_with_sessions(
@@ -1229,6 +1332,7 @@ impl WriteSession {
         approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
         opened_with: Option<&str>,
         sessions: ReadSessionStore,
+        cancellation: &CancellationToken,
     ) -> Result<WriteSession, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -1238,7 +1342,10 @@ impl WriteSession {
         sessions
             .database_service()
             .set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
-        let control = OperationControl::with_timeout(Duration::from_secs(30));
+        let control = OperationControl::new(
+            cancellation.clone(),
+            Some(tokio::time::Instant::now() + Duration::from_secs(30)),
+        );
         let stamp = runtime
             .block_on(ReadSessionStore::saved_connection_stamp(connection_id))
             .map_err(|error| error.to_string())?;
@@ -1255,15 +1362,28 @@ impl WriteSession {
     }
 
     pub fn begin_transaction(&self) -> Result<bookie_app_services::interactive_session::SharedSession, String> {
+        self.begin_transaction_controlled(&CancellationToken::new())
+    }
+
+    pub fn begin_transaction_controlled(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<bookie_app_services::interactive_session::SharedSession, String> {
         let shared = self
             .runtime
-            .block_on(self.sessions.open_interactive(self.session_id))
+            .block_on(async {
+                tokio::select! {
+                    biased;
+                    _ = cancellation.cancelled() => Err(bookie_app_services::driver_error_presentation::DriverFailurePresentation::Cancelled),
+                    session = self.sessions.open_interactive(self.session_id) => session,
+                }
+            })
             .map_err(|failure| driver_failure_message(&failure))?;
-        if let Err(error) = self.run_in_transaction(&shared, "BEGIN", &CancellationToken::new()) {
+        if let Err(error) = self.run_in_transaction(&shared, "BEGIN", cancellation) {
             let _ = self
                 .runtime
                 .block_on(bookie_app_services::interactive_session::close_for_teardown(shared));
-            return Err(error);
+            return Err(error.message());
         }
         Ok(shared)
     }
@@ -1273,25 +1393,32 @@ impl WriteSession {
         shared: &bookie_app_services::interactive_session::SharedSession,
         sql: &str,
         cancellation: &CancellationToken,
-    ) -> Result<QueryResult, String> {
+    ) -> Result<QueryResult, TransactionStatementError> {
         use bookie_core::Session as _;
         let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
         self.runtime.block_on(async {
-            let mut guard = shared.lock().await;
-            let session = guard.as_mut().ok_or("The transaction session is closed")?;
+            let mut guard = bookie_app_services::interactive_session::lock_session(shared, &control)
+                .await
+                .map_err(|error| TransactionStatementError::BeforeDispatch(error.to_string()))?;
+            let session = guard
+                .as_mut()
+                .ok_or_else(|| TransactionStatementError::Session("The transaction session is closed".into()))?;
             session
                 .query_params_controlled(sql, &[], &control)
                 .await
-                .map_err(|error| error.to_string())
+                .map_err(|error| TransactionStatementError::Session(error.to_string()))
         })
     }
 
     pub fn commit_transaction(
         &self,
         shared: &bookie_app_services::interactive_session::SharedSession,
-    ) -> Result<(bookie_core::SessionCommitOutcome, Option<String>), bookie_core::DriverError> {
+    ) -> Result<
+        (bookie_core::SessionCommitOutcome, Option<String>),
+        bookie_app_services::interactive_session::CommitSessionError,
+    > {
         self.runtime.block_on(async {
-            let outcome = bookie_app_services::interactive_session::commit_session(shared).await?;
+            let outcome = bookie_app_services::interactive_session::commit_session_detailed(shared).await?;
             let close_error = bookie_app_services::interactive_session::close_for_teardown(shared.clone())
                 .await
                 .err()
@@ -1544,7 +1671,7 @@ async fn collect_pages(
     cancellation: &CancellationToken,
     cursor: &mut Option<bookie_app_services::read_session::PostgresTableCursor>,
 ) -> Result<QueryResult, String> {
-    let mut infos: Vec<ColumnInfo> = Vec::new();
+    let mut infos: Option<Vec<ColumnInfo>> = None;
     let mut rows = QueryRows::new();
     let mut truncated = false;
     let mut budget = QueryResultBudget::default();
@@ -1552,18 +1679,14 @@ async fn collect_pages(
         let limit = PAGE_ROWS.min(max_rows - rows.len() as u64);
         let (mut page, has_next_page) =
             next_result_page(reader, table, rows.len() as u64, limit, cancellation, cursor).await?;
+        accept_page_schema(&mut infos, &page)?;
         cap_page_rows(&mut page, limit);
-        if infos.is_empty() {
-            infos.clone_from(&page.columns);
-        }
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
         let incomplete = bound_page(&mut page, &mut budget);
         let count = page.rows.len() as u64;
-        for row in page.rows.into_rows() {
-            rows.push(row);
-        }
+        rows.append(&mut page.rows);
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
@@ -1577,10 +1700,19 @@ async fn collect_pages(
         truncated = (rows.len() as u64) >= max_rows;
     }
     Ok(QueryResult {
-        columns: infos,
+        columns: infos.unwrap_or_default(),
         rows,
         truncated,
     })
+}
+
+fn accept_page_schema(columns: &mut Option<Vec<ColumnInfo>>, page: &QueryResult) -> Result<(), String> {
+    bookie_results::stream_page_validation::validate_page(0, 0, columns.as_deref(), page)
+        .map_err(|_| "The database returned a result page with an inconsistent schema".to_owned())?;
+    if columns.is_none() {
+        *columns = Some(page.columns.clone());
+    }
+    Ok(())
 }
 
 async fn next_result_page(
@@ -1614,7 +1746,16 @@ async fn query_pages(
     current_epoch: &AtomicU64,
 ) -> Result<(QueryResult, bookie_core::ServerMessages), QueryFailure> {
     let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
-    let mut batch = bridge_query_detailed(sessions, session_id, (sql, params), &control, epoch, current_epoch).await?;
+    let limit = usize::try_from(max_rows).unwrap_or(usize::MAX);
+    let mut batch = bridge_query_detailed(
+        sessions,
+        session_id,
+        (sql, params, limit),
+        &control,
+        epoch,
+        current_epoch,
+    )
+    .await?;
     let messages = std::mem::take(&mut batch.messages);
     Ok((bounded_result(batch.into_first(), max_rows, cancellation)?, messages))
 }
@@ -1671,16 +1812,23 @@ async fn bridge_query(
     epoch: Epoch,
     current_epoch: &AtomicU64,
 ) -> Result<QueryResult, String> {
-    bridge_query_detailed(sessions, session_id, (sql, params), control, epoch, current_epoch)
-        .await
-        .map(|batch| batch.into_first())
-        .map_err(|error| error.message)
+    bridge_query_detailed(
+        sessions,
+        session_id,
+        (sql, params, ROW_CAP as usize),
+        control,
+        epoch,
+        current_epoch,
+    )
+    .await
+    .map(|batch| batch.into_first())
+    .map_err(|error| error.message)
 }
 
 async fn bridge_query_detailed(
     sessions: &ReadSessionStore,
     session_id: SessionId,
-    (sql, params): (&str, &[bookie_core::Value]),
+    (sql, params, max_rows): (&str, &[bookie_core::Value], usize),
     control: &OperationControl,
     epoch: Epoch,
     current_epoch: &AtomicU64,
@@ -1692,6 +1840,7 @@ async fn bridge_query_detailed(
             session_id,
             sql: sql.to_owned(),
             params: params.to_vec(),
+            max_rows,
         },
         control,
         epoch,
@@ -1807,6 +1956,14 @@ fn bound_query_result(result: &mut QueryResult, cap: usize, budget: &mut QueryRe
         truncated = true;
     }
     truncated
+}
+
+fn query_batch_row_limit(single_result_set: bool) -> usize {
+    if single_result_set {
+        ROW_CAP as usize
+    } else {
+        bookie_core::MAX_QUERY_ROWS
+    }
 }
 
 fn cap_page_rows(page: &mut QueryResult, cap: u64) -> bool {

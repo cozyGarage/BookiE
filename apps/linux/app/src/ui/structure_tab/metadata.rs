@@ -29,8 +29,8 @@ pub(super) fn metadata_notice_row(title: &str, description: &str) -> relm4::adw:
 #[cfg(test)]
 mod tests {
     use super::{MetadataAvailability, metadata_availability};
+    use crate::services::structure_metadata::StructureMetadata;
     use crate::ui::structure_tab::StructureMode;
-    use bookie_app_services::structure_metadata::StructureMetadata;
     use relm4::adw::prelude::*;
     use relm4::{Component, ComponentController};
 

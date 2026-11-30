@@ -10,6 +10,94 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 #[tokio::test]
+async fn invalid_pages_are_rejected_without_consuming_a_page_or_spool_quota() {
+    let manager = StreamResultSpoolManager::default();
+    let spool = manager.create().unwrap();
+    let first = result(vec![Value::Int(1)]);
+    spool.append_page(0, first.clone()).await.unwrap();
+    let reserved = manager.reserved_bytes();
+    let mut wrong_schema = (*first).clone();
+    wrong_schema.columns[0].name = "other".into();
+    assert_eq!(
+        spool.append_page(1, Arc::new(wrong_schema)).await,
+        Err(StreamResultSpoolError::SchemaChanged)
+    );
+    let mut wrong_width = (*first).clone();
+    wrong_width.columns.clear();
+    assert_eq!(
+        spool.append_page(1, Arc::new(wrong_width)).await,
+        Err(StreamResultSpoolError::InvalidRowWidth)
+    );
+    assert_eq!(spool.page_count(), 1);
+    assert_eq!(manager.reserved_bytes(), reserved);
+    spool.append_page(1, first).await.unwrap();
+    assert_eq!(spool.page_count(), 2);
+}
+
+#[tokio::test]
+async fn a_saved_page_cannot_be_loaded_under_a_different_schema() {
+    let spool = StreamResultSpoolManager::default().create().unwrap();
+    let page = result(vec![Value::Int(7)]);
+    spool.append_page(0, page.clone()).await.unwrap();
+    let mut other = page.columns.clone();
+    other[0].name = "different".into();
+    assert!(matches!(
+        spool.load_page(0, other).await,
+        Err(StreamResultSpoolError::SchemaChanged)
+    ));
+    let loaded = spool.load_page(0, page.columns.clone()).await.unwrap();
+    assert_eq!(loaded.rows, page.rows);
+}
+
+#[tokio::test]
+async fn cancelled_page_write_keeps_its_reservation_until_the_blocking_worker_finishes() {
+    use std::future::Future;
+    use std::task::Poll;
+
+    let spool = StreamResultSpoolManager::default().create().unwrap();
+    let page = result(vec![Value::Text("kept".into())]);
+    let budget = spool.page_budget();
+    let lease = budget.retain(&page).unwrap();
+    let bytes = budget.used_bytes();
+    let spool_inner = Arc::clone(&spool.inner);
+    let (locked_tx, locked_rx) = tokio::sync::oneshot::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let blocker = std::thread::spawn(move || {
+        let _file = spool_inner.file.lock().unwrap();
+        let _ = locked_tx.send(());
+        let _ = release_rx.recv();
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), locked_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut write = Box::pin(spool.append_page_retained(0, page, lease));
+    std::future::poll_fn(|context| {
+        assert!(write.as_mut().poll(context).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while !spool.inner.append_worker_started.load(Ordering::Acquire) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    drop(write);
+    assert_eq!(budget.used_bytes(), bytes);
+    let _ = release_tx.send(());
+    blocker.join().unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while budget.used_bytes() != 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn cancelled_page_load_keeps_its_reservation_until_the_blocking_worker_finishes() {
     use std::future::Future;
     use std::task::Poll;

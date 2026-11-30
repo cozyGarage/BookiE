@@ -85,11 +85,23 @@ enum Mode {
 #[derive(Clone, Copy)]
 enum Work {
     Load,
-    Tool,
+    Tool(ToolKind),
     Query,
     Scan,
     Count,
     Chart,
+}
+
+#[derive(Clone, Copy, Hash, PartialEq, Eq)]
+enum ToolKind {
+    SchemaCompare,
+    PubSub,
+    Kafka,
+    Tcp,
+    ValueSearch,
+    Filter,
+    Dictionary,
+    Health,
 }
 
 struct Ticket {
@@ -216,6 +228,7 @@ struct GridView {
     approval: approval_ui::ApprovalUi,
     transaction: Option<transaction_ui::TransactionState>,
     transaction_starting: bool,
+    transaction_open_work: Ticket,
     host_key: host_key_ui::HostKeyUi,
     insert: insert_ui::InsertState,
     import: import_ui::ImportState,
@@ -237,7 +250,7 @@ struct GridView {
     export: panel_state::ExportState,
     measure: measure::Measure,
     loads: Ticket,
-    tool_jobs: Ticket,
+    tool_jobs: HashMap<ToolKind, Ticket>,
     queries: Ticket,
     scans: Ticket,
     counts: Ticket,
@@ -331,6 +344,21 @@ impl Focusable for GridView {
 impl GridView {
     fn new(total: u64, started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::with_source(std::sync::Arc::new(Synthetic::new(total)), started, window, cx)
+    }
+
+    fn new_home(started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let source = std::sync::Arc::new(catalog_nav::EmptySource("No connection".into()));
+        let mut view = Self::with_source(source, started, window, cx);
+        view.tabs = Tabs {
+            items: vec![Tab::Home],
+            active: 0,
+        };
+        view.catalog.connection.clear();
+        view.catalog.database.clear();
+        view.catalog.tables.clear();
+        view.run_tabs.slots.clear();
+        view.run_tabs.next_number = 1;
+        view
     }
 
     fn init_query_inputs(window: &mut Window, cx: &mut Context<Self>) -> QueryInputs {
@@ -519,8 +547,11 @@ impl GridView {
                 false
             }
             None => {
-                self.remember_open_query_draft(cx);
-                true
+                let saved = self.remember_open_query_draft(cx);
+                if !saved {
+                    cx.notify();
+                }
+                saved
             }
         }
     }
@@ -580,13 +611,17 @@ impl GridView {
         filter
     }
 
-    fn with_source(source: Source, started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn prepare_window(window: &mut Window, cx: &mut Context<Self>) {
         #[cfg(test)]
         test_config::isolate();
         Self::guard_transaction_close(window, cx);
         if !cfg!(test) {
             Self::persist_window_geometry(window, cx);
         }
+    }
+
+    fn with_source(source: Source, started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::prepare_window(window, cx);
         let total = source.total();
         let (find, filter, editor, sql_input, value_editor, sql_mark_revision) = Self::init_query_inputs(window, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
@@ -618,6 +653,7 @@ impl GridView {
             approval,
             transaction: None,
             transaction_starting: false,
+            transaction_open_work: Ticket::new(),
             host_key,
             insert: insert_ui::InsertState::default(),
             import: import_ui::ImportState::default(),
@@ -686,7 +722,7 @@ impl GridView {
             home_focus: Default::default(),
             check_histories: Vec::new(),
             loads: Ticket::new(),
-            tool_jobs: Ticket::new(),
+            tool_jobs: HashMap::new(),
             queries: Ticket::new(),
             scans: Ticket::new(),
             counts: Ticket::new(),
@@ -715,7 +751,6 @@ impl GridView {
         let (approval, approval_inbox) = approval_ui::ApprovalUi::new();
         Self::watch_approvals(approval_inbox, cx);
         let (host_key, host_key_inbox) = host_key_ui::HostKeyUi::new();
-        bookie_gpui::host_key::install(host_key.tx.clone());
         Self::watch_host_keys(host_key_inbox, cx);
         (approval, host_key)
     }
@@ -855,11 +890,13 @@ impl GridView {
         let now = Instant::now();
         if !self.measure.first_frame_reported {
             self.measure.first_frame_reported = true;
-            let _ = writeln!(
-                std::io::stdout(),
-                "PROTOTYPE_FIRST_FRAME ms={}",
-                self.measure.started.elapsed().as_millis()
-            );
+            if std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some() {
+                let _ = writeln!(
+                    std::io::stdout(),
+                    "PROTOTYPE_FIRST_FRAME ms={}",
+                    self.measure.started.elapsed().as_millis()
+                );
+            }
         }
         if let (true, Some(last)) = (self.measure.measuring, self.measure.last_frame) {
             self.measure.frame_intervals.push(now - last);
@@ -886,7 +923,7 @@ impl GridView {
     ) {
         match work_kind {
             Work::Load => self.invalidate_load(),
-            Work::Tool => self.tool_jobs.invalidate(),
+            Work::Tool(kind) => self.tool_jobs.entry(kind).or_default().invalidate(),
             Work::Query => self.invalidate_query(),
             Work::Scan => self.invalidate_scans(),
             Work::Count => self.counts.invalidate(),
@@ -894,7 +931,7 @@ impl GridView {
         }
         let ticket = match work_kind {
             Work::Load => &mut self.loads,
-            Work::Tool => &mut self.tool_jobs,
+            Work::Tool(kind) => self.tool_jobs.entry(kind).or_default(),
             Work::Query => &mut self.queries,
             Work::Scan => &mut self.scans,
             Work::Count => &mut self.counts,
@@ -907,14 +944,14 @@ impl GridView {
             let result = cx.background_executor().spawn(async move { work(cancel) }).await;
             this.update(cx, |this, cx| {
                 let current = match work_kind {
-                    Work::Load => this.loads.generation,
-                    Work::Tool => this.tool_jobs.generation,
-                    Work::Query => this.queries.generation,
-                    Work::Scan => this.scans.generation,
-                    Work::Count => this.counts.generation,
-                    Work::Chart => this.charts.generation,
+                    Work::Load => Some(this.loads.generation),
+                    Work::Tool(kind) => this.tool_jobs.get(&kind).map(|ticket| ticket.generation),
+                    Work::Query => Some(this.queries.generation),
+                    Work::Scan => Some(this.scans.generation),
+                    Work::Count => Some(this.counts.generation),
+                    Work::Chart => Some(this.charts.generation),
                 };
-                if current == generation {
+                if current == Some(generation) {
                     apply(this, result, cx);
                     cx.notify();
                 }
@@ -926,7 +963,14 @@ impl GridView {
 
     fn invalidate_background(&mut self) {
         self.invalidate_load();
-        self.tool_jobs.invalidate();
+        self.invalidate_tools();
+        self.clear_fk_peek();
+    }
+
+    fn invalidate_tools(&mut self) {
+        for ticket in self.tool_jobs.values_mut() {
+            ticket.invalidate();
+        }
     }
 
     fn invalidate_load(&mut self) {
@@ -1176,6 +1220,7 @@ fn main() {
     let started = Instant::now();
     init_logging();
     let total = rows_from(std::env::var("BOOKIE_PROTOTYPE_ROWS").ok().as_deref());
+    let synthetic = std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some();
     let live = live_source();
     let (keymap, keymap_ignored) = load_keymap();
     let connections = if live.is_some() {
@@ -1259,7 +1304,8 @@ fn main() {
                             view.attach_live(table);
                             view
                         }
-                        None => GridView::new(total, started, window, cx),
+                        None if synthetic => GridView::new(total, started, window, cx),
+                        None => GridView::new_home(started, window, cx),
                     });
                     view.update(cx, |view, cx| view.request_connection_info(cx));
                     let focus = view.read(cx).focus.clone();

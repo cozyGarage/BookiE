@@ -34,6 +34,7 @@ pub enum Command {
         session_id: SessionId,
         sql: String,
         params: Vec<bookie_core::Value>,
+        max_rows: usize,
     },
     ReadPage {
         epoch: Epoch,
@@ -252,12 +253,13 @@ async fn dispatch_read_command(
             session_id,
             sql,
             params,
+            max_rows,
         } => {
             Box::pin(dispatch_query(
                 sessions,
                 epoch,
                 session_id,
-                (sql, params),
+                (sql, params, max_rows),
                 control,
                 sink,
             ))
@@ -388,7 +390,7 @@ async fn dispatch_subscription(
     control: &OperationControl,
     sink: &dyn EventSink,
 ) -> Result<(), DispatchError> {
-    let outcome = sessions.sample_subscription(session_id, request, control).await;
+    let outcome = Box::pin(sessions.sample_subscription(session_id, request, control)).await;
     sink.try_emit(Event::SubscriptionSampled { epoch, outcome })?;
     Ok(())
 }
@@ -495,12 +497,12 @@ async fn dispatch_query(
     sessions: &ReadSessionStore,
     epoch: Epoch,
     session_id: SessionId,
-    (sql, params): (String, Vec<bookie_core::Value>),
+    (sql, params, max_rows): (String, Vec<bookie_core::Value>, usize),
     control: &OperationControl,
     sink: &dyn EventSink,
 ) -> Result<(), DispatchError> {
     let outcome = match sessions.get(session_id) {
-        Some(session) => session.run_query_batch(&sql, &params, control).await,
+        Some(session) => session.run_query_batch(&sql, &params, max_rows, control).await,
         None => Err(DriverFailurePresentation::Disconnected),
     };
     sink.try_emit(Event::QueryCompleted { epoch, outcome })?;
@@ -610,6 +612,7 @@ mod tests {
                 session_id: SessionId::new(),
                 sql: "SELECT 1".into(),
                 params: Vec::new(),
+                max_rows: bookie_core::MAX_QUERY_ROWS,
             },
             &control,
             &sink,

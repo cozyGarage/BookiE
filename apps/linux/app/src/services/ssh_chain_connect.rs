@@ -3,8 +3,20 @@ use secrecy::SecretString;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::ssh_chain_form::{ChainPlan, JumpConnect, JumpConnectAuth, SecretSource};
-use crate::ssh_chain_secrets::{HopSecretError, HopSecretStore, SecretServiceStore};
+use bookie_app_services::ssh_chain_form::{ChainPlan, HopSecretRef, JumpConnect, JumpConnectAuth, SecretSource};
+use bookie_app_services::ssh_chain_secrets::{HopSecretError, load_hop_secret};
+
+trait HopSecretLoader {
+    async fn load(&self, connection_id: Uuid, secret: HopSecretRef) -> Result<Option<SecretString>, HopSecretError>;
+}
+
+struct Keyring;
+
+impl HopSecretLoader for Keyring {
+    async fn load(&self, connection_id: Uuid, secret: HopSecretRef) -> Result<Option<SecretString>, HopSecretError> {
+        load_hop_secret(connection_id, secret).await
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum ChainConnectError {
@@ -18,10 +30,10 @@ pub async fn resolve_jump_hops(
     connection_id: Option<Uuid>,
     plan: &ChainPlan,
 ) -> Result<Vec<SshConfig>, ChainConnectError> {
-    resolve_with(&SecretServiceStore, connection_id, plan).await
+    resolve_with(&Keyring, connection_id, plan).await
 }
 
-pub(crate) async fn resolve_with<S: HopSecretStore>(
+async fn resolve_with<S: HopSecretLoader>(
     store: &S,
     connection_id: Option<Uuid>,
     plan: &ChainPlan,
@@ -33,7 +45,7 @@ pub(crate) async fn resolve_with<S: HopSecretStore>(
     Ok(hops)
 }
 
-async fn resolve_hop<S: HopSecretStore>(
+async fn resolve_hop<S: HopSecretLoader>(
     store: &S,
     connection_id: Option<Uuid>,
     jump: &JumpConnect,
@@ -64,7 +76,7 @@ async fn resolve_hop<S: HopSecretStore>(
     })
 }
 
-async fn secret<S: HopSecretStore>(
+async fn secret<S: HopSecretLoader>(
     store: &S,
     connection_id: Option<Uuid>,
     source: &SecretSource,
@@ -76,8 +88,7 @@ async fn secret<S: HopSecretStore>(
             let connection_id = connection_id.ok_or(ChainConnectError::SecretMissing { position })?;
             store
                 .load(connection_id, *reference)
-                .await
-                .map_err(HopSecretError::from)?
+                .await?
                 .ok_or(ChainConnectError::SecretMissing { position })
         }
     }

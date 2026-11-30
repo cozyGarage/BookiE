@@ -612,7 +612,11 @@ impl App {
         };
         let owner = self.detach_tab_session(id);
         if let (Some(owner), Some(descriptor)) = (owner, describe_closed_tab(&mut removed, preview)) {
-            remember_closed_editor(self.closed_drafts.as_ref(), &descriptor, owner);
+            if remember_closed_editor(self.closed_drafts.as_ref(), &descriptor, owner).is_err() {
+                self.show_toast(&bookie_app_services::tr!(
+                    "The query could not be kept for restart. Reopen it and save it before quitting."
+                ));
+            }
             push_closed_tab(&self.closed_tabs_stack, owner, descriptor);
         }
         // Drop any close-after-save / window-close-after-save intent
@@ -941,21 +945,25 @@ fn remember_closed_editor(
     drafts: Option<&bookie_app_services::closed_drafts::ClosedDraftStore>,
     descriptor: &ClosedTabDescriptor,
     owner: Uuid,
-) {
-    let (Some(drafts), ClosedTabDescriptor::Editor { query }) = (drafts, descriptor) else {
-        return;
+) -> Result<(), String> {
+    let ClosedTabDescriptor::Editor { query } = descriptor else {
+        return Ok(());
     };
+    if query.trim().is_empty() {
+        return Ok(());
+    }
+    let drafts = drafts.ok_or("Draft storage is unavailable")?;
     let draft = bookie_app_services::closed_drafts::ClosedDraft {
         sql: query.clone(),
         connection: Some(owner),
     };
-    if let Err(error) = drafts.remember(draft) {
-        tracing::warn!(%error, "could not keep the closed query draft");
-    }
+    drafts.remember(draft).and_then(|()| drafts.flush())
 }
 
 fn stored_draft(drafts: Option<&bookie_app_services::closed_drafts::ClosedDraftStore>) -> Option<String> {
-    drafts.and_then(|drafts| drafts.take_latest()).map(|draft| draft.sql)
+    drafts
+        .and_then(|drafts| drafts.take_latest().ok().flatten())
+        .map(|draft| draft.sql)
 }
 
 fn push_closed_tab(
@@ -987,7 +995,7 @@ impl App {
         match descriptor {
             ClosedTabDescriptor::Editor { query } => {
                 if let Some(drafts) = &self.closed_drafts {
-                    drafts.forget_latest_if(&query);
+                    drafts.forget_latest_if(&query, Some(front));
                 }
                 let initial = if query.is_empty() { None } else { Some(query) };
                 self.append_editor_tab(initial, sender);
@@ -1165,7 +1173,8 @@ mod closed_draft_tests {
                 query: "SELECT kept".into(),
             },
             owner,
-        );
+        )
+        .unwrap();
         remember_closed_editor(
             Some(&drafts),
             &ClosedTabDescriptor::Structure {
@@ -1173,10 +1182,25 @@ mod closed_draft_tests {
                 table: "t".into(),
             },
             owner,
-        );
+        )
+        .unwrap();
         assert_eq!(drafts.len(), 1, "only editor tabs carry a draft");
         assert_eq!(stored_draft(Some(&drafts)), Some("SELECT kept".into()));
         assert_eq!(stored_draft(Some(&drafts)), None);
         assert_eq!(stored_draft(None), None);
+    }
+
+    #[test]
+    fn unavailable_draft_storage_is_reported_without_losing_the_in_memory_tab() {
+        let owner = Uuid::new_v4();
+        let descriptor = ClosedTabDescriptor::Editor {
+            query: "SELECT kept".into(),
+        };
+        assert!(remember_closed_editor(None, &descriptor, owner).is_err());
+        let stack = std::rc::Rc::new(std::cell::RefCell::new(std::collections::VecDeque::new()));
+        push_closed_tab(&stack, owner, descriptor);
+        assert!(
+            matches!(stack.borrow().back(), Some((id, ClosedTabDescriptor::Editor { query })) if *id == owner && query == "SELECT kept")
+        );
     }
 }

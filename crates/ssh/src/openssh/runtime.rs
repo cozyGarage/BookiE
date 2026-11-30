@@ -79,16 +79,10 @@ impl OpenSshRuntime {
 fn resolve_base(xdg_runtime_dir: Option<OsString>, temp_dir: &Path) -> Result<PathBuf, OpenSshError> {
     let base = match xdg_runtime_dir.map(PathBuf::from) {
         Some(dir) if dir.is_absolute() && dir.is_dir() => dir.join("bookie"),
-        _ => temp_dir.join(format!("bookie-{}", current_uid(temp_dir)?)),
+        _ => temp_dir.join(format!("bookie-{}", rustix::process::geteuid().as_raw())),
     };
     private_dir(&base)?;
     Ok(base)
-}
-
-fn current_uid(temp_dir: &Path) -> Result<u32, OpenSshError> {
-    std::fs::metadata("/proc/self")
-        .map(|metadata| metadata.uid())
-        .map_err(|error| unsafe_dir(temp_dir, error))
 }
 
 fn private_dir(path: &Path) -> Result<Metadata, OpenSshError> {
@@ -100,6 +94,9 @@ fn private_dir(path: &Path) -> Result<Metadata, OpenSshError> {
     let metadata = std::fs::symlink_metadata(path).map_err(|error| unsafe_dir(path, error))?;
     if !metadata.is_dir() {
         return Err(unsafe_dir(path, "the path is not a directory"));
+    }
+    if metadata.uid() != rustix::process::geteuid().as_raw() {
+        return Err(unsafe_dir(path, "the directory belongs to another user"));
     }
     if metadata.mode() & 0o077 != 0 {
         return Err(unsafe_dir(

@@ -126,7 +126,7 @@ impl GridView {
         self.search.rule.open = false;
         self.status = "Filtering…".into();
         self.begin_background(
-            Work::Tool,
+            Work::Tool(crate::ToolKind::Filter),
             cx,
             move |cancel| {
                 let started = Instant::now();
@@ -137,7 +137,9 @@ impl GridView {
             },
             move |this, result| match result {
                 Ok((elapsed, table)) => {
-                    this.add_run(Some(std::sync::Arc::new(table)));
+                    if !this.add_run(Some(std::sync::Arc::new(table))) {
+                        return;
+                    }
                     if let Some(slot) = this.run_tabs.slots.last_mut() {
                         slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
                     }

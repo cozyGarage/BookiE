@@ -39,7 +39,6 @@ mod split_view;
 mod sql_text;
 mod statement_band;
 mod statement_cursor;
-mod stream_functions;
 mod stream_pages;
 mod stream_view;
 mod streaming;
@@ -88,7 +87,7 @@ pub(crate) fn apply_font_preferences(preferences: &crate::services::preferences:
 
 pub struct SqlEditor {
     last_edit: std::rc::Rc<std::cell::Cell<Option<i32>>>,
-    catalog_changes: crate::services::catalog::CatalogChanges,
+    catalog_changes: crate::services::catalog_changes::CatalogChanges,
     catalog_origin: Option<crate::services::catalog::CatalogOrigin>,
     navigation_origin: Option<crate::services::catalog::CatalogOrigin>,
     diagnostics: diagnostics::Diagnostics,
@@ -1106,7 +1105,7 @@ impl SqlEditor {
                                             identity,
                                             sql_preview,
                                             sql,
-                                            export_query: Some(crate::ui::export_dialog::StreamExportQuery {
+                                            export_query: Some(bookie_results::stream_export::StreamExportQuery {
                                                 driver_id: export_driver_id.clone(),
                                                 suggested_name: export_suggested_name.clone(),
                                             }),

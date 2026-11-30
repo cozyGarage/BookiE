@@ -8,7 +8,8 @@ use crate::config_io::xdg_config_path;
 use crate::state_file::StateFile;
 
 pub const MAX_DRAFTS: usize = 20;
-pub const MAX_DRAFT_BYTES: usize = 256 * 1024;
+pub const MAX_DRAFT_BYTES: usize = crate::sql_text::EDITOR_MAX_SQL_BYTES as usize;
+const MAX_RETAINED_BYTES: usize = 2 * MAX_DRAFT_BYTES;
 const FILE: &str = "closed-drafts.json";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,28 +41,44 @@ impl ClosedDraftStore {
     }
 
     pub fn remember(&self, draft: ClosedDraft) -> Result<(), String> {
-        if draft.sql.trim().is_empty() || draft.sql.len() > MAX_DRAFT_BYTES {
+        if draft.sql.trim().is_empty() {
             return Ok(());
         }
+        if draft.sql.len() > MAX_DRAFT_BYTES {
+            return Err("The query is too large to keep as a draft".into());
+        }
+        let mut full = false;
         self.file.update(|drafts| {
-            if drafts.last().is_some_and(|last| last.sql == draft.sql) {
+            if drafts.last() == Some(&draft) {
+                return;
+            }
+            let bytes = drafts
+                .iter()
+                .fold(draft.sql.len(), |total, kept| total.saturating_add(kept.sql.len()));
+            if drafts.len() >= MAX_DRAFTS || bytes > MAX_RETAINED_BYTES {
+                full = true;
                 return;
             }
             drafts.push(draft);
-            let excess = drafts.len().saturating_sub(MAX_DRAFTS);
-            drafts.drain(..excess);
-        })
+        })?;
+        if full {
+            return Err("Draft storage is full; reopen or save existing drafts first".into());
+        }
+        Ok(())
     }
 
-    pub fn take_latest(&self) -> Option<ClosedDraft> {
+    pub fn take_latest(&self) -> Result<Option<ClosedDraft>, String> {
         let mut taken = None;
-        self.file.update(|drafts| taken = drafts.pop()).ok()?;
-        taken
+        self.file.update(|drafts| taken = drafts.pop())?;
+        Ok(taken)
     }
 
-    pub fn forget_latest_if(&self, sql: &str) {
+    pub fn forget_latest_if(&self, sql: &str, connection: Option<Uuid>) {
         let _ = self.file.update(|drafts| {
-            if drafts.last().is_some_and(|last| last.sql == sql) {
+            if drafts
+                .last()
+                .is_some_and(|last| last.sql == sql && last.connection == connection)
+            {
                 drafts.pop();
             }
         });
@@ -73,6 +90,10 @@ impl ClosedDraftStore {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    pub fn has_drafts(&self) -> Result<bool, String> {
+        self.file.read_checked(|drafts| !drafts.is_empty())
     }
 
     pub fn flush(&self) -> Result<(), String> {

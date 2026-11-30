@@ -7,10 +7,109 @@ use bookie_core::{
 };
 use uuid::Uuid;
 
-use crate::connection_identity::ConnectionIdentity;
 use bookie_policy::{AuditReceipt, Audited, AuditedSession, PolicyGuard};
 
-pub type SharedSession = Arc<tokio::sync::Mutex<Option<SessionHandle>>>;
+mod cursor_page;
+pub use cursor_page::{
+    CursorPageError, CursorStreamFailure, CursorStreamResult, CursorStreamTerminal, RetainedCursorPage,
+    SpooledCursorPage, spool_retained_page, stream_cursor_pages, wait_for_stream_ack,
+};
+
+#[derive(Clone)]
+pub struct SharedSession {
+    inner: Arc<SharedSessionInner>,
+}
+
+struct SharedSessionInner {
+    session: Arc<tokio::sync::Mutex<Option<SessionHandle>>>,
+    retired: tokio_util::sync::CancellationToken,
+}
+
+impl SharedSession {
+    pub fn new(session: Option<SessionHandle>) -> Self {
+        Self {
+            inner: Arc::new(SharedSessionInner {
+                session: Arc::new(tokio::sync::Mutex::new(session)),
+                retired: tokio_util::sync::CancellationToken::new(),
+            }),
+        }
+    }
+
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
+    pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Option<SessionHandle>> {
+        let mut guard = self.inner.session.lock().await;
+        self.clear_retired(&mut guard);
+        guard
+    }
+
+    pub fn try_is_closed(&self) -> Option<bool> {
+        self.inner.session.try_lock().ok().map(|guard| guard.is_none())
+    }
+
+    pub fn try_lock_owned(&self) -> Option<tokio::sync::OwnedMutexGuard<Option<SessionHandle>>> {
+        if self.inner.retired.is_cancelled() {
+            return None;
+        }
+        let guard = self.inner.session.clone().try_lock_owned().ok()?;
+        (!self.inner.retired.is_cancelled()).then_some(guard)
+    }
+
+    fn clear_retired(&self, guard: &mut Option<SessionHandle>) {
+        if self.inner.retired.is_cancelled()
+            && let Some(session) = guard.take()
+        {
+            tokio::spawn(async move {
+                if let Err(error) = Box::new(session).close().await {
+                    crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+                }
+            });
+        }
+    }
+
+    fn retire(&self) {
+        if self.inner.retired.is_cancelled() {
+            return;
+        }
+        self.inner.retired.cancel();
+        let shared = self.clone();
+        tokio::spawn(async move {
+            let session = shared.inner.session.lock().await.take();
+            if let Some(session) = session
+                && let Err(error) = Box::new(session).close().await
+            {
+                crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+            }
+        });
+    }
+}
+
+pub async fn lock_session<'a>(
+    shared: &'a SharedSession,
+    control: &OperationControl,
+) -> Result<tokio::sync::MutexGuard<'a, Option<SessionHandle>>, DriverError> {
+    bookie_core::check_pre_dispatch(control)?;
+    tokio::select! {
+        biased;
+        _ = shared.inner.retired.cancelled() => Err(retired_session_error()),
+        _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+        _ = async {
+            match control.deadline() {
+                Some(deadline) => tokio::time::sleep_until(deadline).await,
+                None => std::future::pending().await,
+            }
+        } => Err(DriverError::TimedOut),
+        guard = shared.lock() => {
+            if shared.inner.retired.is_cancelled() {
+                Err(retired_session_error())
+            } else {
+                Ok(guard)
+            }
+        },
+    }
+}
 
 pub enum SessionHandle {
     Audited(AuditedSession),
@@ -220,19 +319,11 @@ impl Session for SessionHandle {
     }
 }
 
-pub struct OpenedSession(pub SharedSession);
-
 pub async fn close_for_teardown(shared: SharedSession) -> Result<(), DriverError> {
     let session = shared.lock().await.take();
     match session {
         Some(session) => Box::new(session).close().await,
         None => Ok(()),
-    }
-}
-
-impl std::fmt::Debug for OpenedSession {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("OpenedSession")
     }
 }
 
@@ -252,13 +343,26 @@ pub struct StatementCursor {
 
 impl StatementCursor {
     pub async fn fetch_page_with_audit(&self, control: &OperationControl) -> Audited<QueryCursorPage> {
+        self.fetch_page_with_dispatch(control).await.0
+    }
+
+    async fn fetch_page_with_dispatch(&self, control: &OperationControl) -> (Audited<QueryCursorPage>, bool) {
         let StatementTarget::Session { shared, .. } = &self.target else {
-            return audited_error(DriverError::Internal("cursor target is not a session".into()));
+            return (
+                audited_error(DriverError::Internal("cursor target is not a session".into())),
+                false,
+            );
         };
-        let mut session = shared.lock().await;
+        let mut session = match lock_session(shared, control).await {
+            Ok(session) => session,
+            Err(error) => return (audited_error(error), false),
+        };
         match session.as_mut() {
-            Some(session) => session.fetch_cursor_with_audit(self.id, control).await,
-            None => audited_error(DriverError::Unsupported("the cursor session was closed".into())),
+            Some(session) => (session.fetch_cursor_with_audit(self.id, control).await, true),
+            None => (
+                audited_error(DriverError::Unsupported("the cursor session was closed".into())),
+                true,
+            ),
         }
     }
 
@@ -266,28 +370,43 @@ impl StatementCursor {
         let StatementTarget::Session { shared, .. } = &self.target else {
             return audited_error(DriverError::Internal("cursor target is not a session".into()));
         };
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+        let mut guard = match lock_session(shared, &control).await {
+            Ok(guard) => guard,
+            Err(error) => {
+                shared.retire();
+                return audited_error(error);
+            }
+        };
+        let Some(session) = guard.as_mut() else {
+            return audited_error(DriverError::Unsupported("the session was closed".into()));
+        };
         let mut audit_receipts = Vec::new();
         let close = if close_cursor {
-            let mut session = shared.lock().await;
-            match session.as_mut() {
-                Some(session) => {
-                    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-                    let closed = session.close_cursor_with_audit(self.id, &control).await;
-                    merge_audit_receipts(&mut audit_receipts, closed.audit_receipts);
-                    closed.result
-                }
-                None => Ok(()),
-            }
+            let closed = session.close_cursor_with_audit(self.id, &control).await;
+            merge_audit_receipts(&mut audit_receipts, closed.audit_receipts);
+            closed.result
         } else {
             Ok(())
         };
         let rollback_control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-        let rollback = self.target.query_with_audit("ROLLBACK", &[], &rollback_control).await;
-        merge_audit_receipts(&mut audit_receipts, rollback.audit_receipts);
-        let session_close = if self.owned_session {
-            close_for_teardown(shared.clone()).await
+        let rollback = if session.is_usable() {
+            session
+                .query_result_sets_with_audit("ROLLBACK", &[], &rollback_control)
+                .await
         } else {
-            Ok(())
+            audited_error(retired_session_error())
+        };
+        merge_audit_receipts(&mut audit_receipts, rollback.audit_receipts);
+        let detached = if self.owned_session || rollback.result.is_err() {
+            guard.take()
+        } else {
+            None
+        };
+        drop(guard);
+        let session_close = match detached {
+            Some(session) => Box::new(session).close().await,
+            None => Ok(()),
         };
         Audited {
             result: close.and(rollback.result.map(|_| ())).and(session_close),
@@ -307,7 +426,7 @@ impl StatementTarget {
         params: &[Value],
         control: &OperationControl,
     ) -> Audited<Option<StatementCursor>> {
-        let (target, owned_session) = match self.cursor_target().await {
+        let (target, owned_session) = match self.cursor_target(control).await {
             Ok(Some(target)) => target,
             Ok(None) => return audited_ok(None),
             Err(error) => return audited_error(error),
@@ -315,11 +434,11 @@ impl StatementTarget {
         open_query_cursor_on_target(target, owned_session, sql, params, control).await
     }
 
-    pub async fn cursor_target(&self) -> Result<Option<(StatementTarget, bool)>, DriverError> {
+    async fn cursor_target(&self, control: &OperationControl) -> Result<Option<(StatementTarget, bool)>, DriverError> {
         match self {
             Self::Pool(connection) => {
                 let session = connection.open_session().await?;
-                let shared = Arc::new(tokio::sync::Mutex::new(Some(SessionHandle::plain(session))));
+                let shared = crate::interactive_session::SharedSession::new(Some(SessionHandle::plain(session)));
                 Ok(Some((
                     Self::Session {
                         id: Uuid::new_v4(),
@@ -330,7 +449,7 @@ impl StatementTarget {
             }
             Self::GuardedPool(guard) => {
                 let session = guard.open_session_with_audit().await?;
-                let shared = Arc::new(tokio::sync::Mutex::new(Some(SessionHandle::Audited(session))));
+                let shared = crate::interactive_session::SharedSession::new(Some(SessionHandle::Audited(session)));
                 Ok(Some((
                     Self::Session {
                         id: Uuid::new_v4(),
@@ -339,29 +458,17 @@ impl StatementTarget {
                     true,
                 )))
             }
-            Self::Session { .. } => {
-                let Some((_, transaction_open, usable)) = self.session_state().await else {
-                    return Ok(None);
-                };
-                if transaction_open || !usable {
+            Self::Session { shared, .. } => {
+                let session = lock_session(shared, control).await?;
+                if session
+                    .as_ref()
+                    .is_none_or(|session| session.transaction_open() || !session.is_usable())
+                {
                     return Ok(None);
                 }
                 Ok(Some((self.clone(), false)))
             }
             Self::Retired { .. } => Err(retired_session_error()),
-        }
-    }
-
-    pub async fn release_cursor_session(target: &StatementTarget, owned_session: bool) {
-        let rollback_control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-        if let Err(error) = target.query("ROLLBACK", &[], &rollback_control).await {
-            crate::driver_diagnostics::warn_driver_cleanup(&error, "setup_rollback");
-        }
-        if owned_session
-            && let Self::Session { shared, .. } = target
-            && let Err(error) = close_for_teardown(shared.clone()).await
-        {
-            crate::driver_diagnostics::warn_driver_cleanup(&error, "setup_close");
         }
     }
 
@@ -390,12 +497,15 @@ impl StatementTarget {
                     .query_result_sets_controlled_with_audit(sql, params, control)
                     .await
             }
-            Self::Session { shared, .. } => match shared.lock().await.as_mut() {
-                Some(session) if session.is_usable() => {
-                    session.query_result_sets_with_audit(sql, params, control).await
-                }
-                Some(_) => audited_error(retired_session_error()),
-                None => audited_error(DriverError::Unsupported("the session was closed".into())),
+            Self::Session { shared, .. } => match lock_session(shared, control).await {
+                Ok(mut guard) => match guard.as_mut() {
+                    Some(session) if session.is_usable() => {
+                        session.query_result_sets_with_audit(sql, params, control).await
+                    }
+                    Some(_) => audited_error(retired_session_error()),
+                    None => audited_error(DriverError::Unsupported("the session was closed".into())),
+                },
+                Err(error) => audited_error(error),
             },
             Self::Retired { .. } => audited_error(retired_session_error()),
         }
@@ -408,7 +518,7 @@ impl StatementTarget {
         match self {
             Self::Pool(connection) => connection.lexical_settings_controlled(control).await,
             Self::GuardedPool(guard) => guard.lexical_settings_controlled(control).await,
-            Self::Session { shared, .. } => match shared.lock().await.as_mut() {
+            Self::Session { shared, .. } => match lock_session(shared, control).await?.as_mut() {
                 Some(session) if session.is_usable() => session.lexical_settings_controlled(control).await,
                 Some(_) => Err(retired_session_error()),
                 None => Err(DriverError::Unsupported("the session was closed".into())),
@@ -439,43 +549,78 @@ pub async fn open_query_cursor_on_target(
     params: &[Value],
     control: &OperationControl,
 ) -> Audited<Option<StatementCursor>> {
-    let begin = target
-        .query_with_audit("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", &[], control)
-        .await;
-    let mut audit_receipts = begin.audit_receipts;
-    if let Err(error) = begin.result {
-        StatementTarget::release_cursor_session(&target, owned_session).await;
-        return Audited {
-            result: Err(error),
-            audit_receipts,
-        };
-    }
-    let cursor = match &target {
-        StatementTarget::Session { shared, .. } => {
-            let mut session = shared.lock().await;
-            match session.as_mut() {
-                Some(session) => session.open_cursor_with_audit(sql, params, control).await,
-                None => audited_error(DriverError::Unsupported("the cursor session was closed".into())),
+    let StatementTarget::Session { shared, .. } = &target else {
+        return audited_error(DriverError::Internal("cursor target is not a session".into()));
+    };
+    let mut guard = match lock_session(shared, control).await {
+        Ok(guard) => guard,
+        Err(error) => {
+            if owned_session && let Err(cleanup_error) = close_for_teardown(shared.clone()).await {
+                crate::driver_diagnostics::warn_driver_cleanup(&cleanup_error, "setup_close");
             }
-        }
-        StatementTarget::Pool(_) | StatementTarget::GuardedPool(_) | StatementTarget::Retired { .. } => {
-            audited_error(DriverError::Internal("cursor target is not a session".into()))
+            return audited_error(error);
         }
     };
-    audit_receipts.extend(cursor.audit_receipts);
-    match cursor.result {
-        Ok(id) => Audited {
-            result: Ok(Some(StatementCursor {
-                target,
-                id,
-                owned_session,
-            })),
-            audit_receipts,
-        },
-        Err(error) => {
-            StatementTarget::release_cursor_session(&target, owned_session).await;
+    if guard.as_ref().is_none_or(|session| !session.is_usable()) {
+        let detached = if owned_session { guard.take() } else { None };
+        drop(guard);
+        if let Some(session) = detached
+            && let Err(error) = Box::new(session).close().await
+        {
+            crate::driver_diagnostics::warn_driver_cleanup(&error, "setup_close");
+        }
+        return audited_error(retired_session_error());
+    }
+    let Some(session) = guard.as_mut() else {
+        return audited_error(retired_session_error());
+    };
+    let begin = session
+        .query_result_sets_with_audit("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", &[], control)
+        .await;
+    let mut audit_receipts = begin.audit_receipts;
+    let (cursor, begin_succeeded) = match begin.result {
+        Ok(_) => {
+            let cursor = session.open_cursor_with_audit(sql, params, control).await;
+            merge_audit_receipts(&mut audit_receipts, cursor.audit_receipts);
+            (cursor.result, true)
+        }
+        Err(error) => (Err(error), false),
+    };
+    match cursor {
+        Ok(id) => {
+            drop(guard);
             Audited {
-                result: if matches!(error, DriverError::Unsupported(_)) {
+                result: Ok(Some(StatementCursor {
+                    target,
+                    id,
+                    owned_session,
+                })),
+                audit_receipts,
+            }
+        }
+        Err(error) => {
+            let rollback_control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+            let rollback = session
+                .query_result_sets_with_audit("ROLLBACK", &[], &rollback_control)
+                .await;
+            merge_audit_receipts(&mut audit_receipts, rollback.audit_receipts);
+            let close_session = owned_session || rollback.result.is_err();
+            let detached = if close_session { guard.take() } else { None };
+            drop(guard);
+            let close = match detached {
+                Some(session) => Box::new(session).close().await,
+                None => Ok(()),
+            };
+            Audited {
+                result: if let Err(rollback_error) = rollback.result {
+                    Err(DriverError::TransactionRollbackFailed {
+                        statement_index: 0,
+                        source: Box::new(error),
+                        rollback_error: Box::new(rollback_error),
+                    })
+                } else if let Err(close_error) = close {
+                    Err(close_error)
+                } else if begin_succeeded && matches!(error, DriverError::Unsupported(_)) {
                     Ok(None)
                 } else {
                     Err(error)
@@ -512,59 +657,47 @@ pub fn merge_audit_receipts(target: &mut Vec<AuditReceipt>, incoming: Vec<AuditR
     }
 }
 
-pub fn retired_connection_matches(retired: Option<(Uuid, Uuid)>, active: Option<Uuid>) -> bool {
-    active.is_some_and(|active| retired.is_some_and(|(connection, _)| connection == active))
+#[derive(Debug, thiserror::Error)]
+pub enum CommitSessionError {
+    #[error("commit was not sent: {0}")]
+    BeforeDispatch(DriverError),
+    #[error(transparent)]
+    Session(DriverError),
 }
 
-pub struct EditorSession {
-    pub id: Uuid,
-    pub shared: SharedSession,
-    pub connection_id: Uuid,
-    pub connection_identity: Option<ConnectionIdentity>,
-    pub transaction_open: bool,
-}
-
-pub fn session_callback_matches(callback_id: Uuid, current_id: Option<Uuid>) -> bool {
-    current_id == Some(callback_id)
-}
-
-pub fn open_callback_matches(
-    callback_id: Uuid,
-    pending_id: Option<Uuid>,
-    callback_connection_id: Uuid,
-    current_connection_id: Option<Uuid>,
-) -> bool {
-    session_callback_matches(callback_id, pending_id) && Some(callback_connection_id) == current_connection_id
-}
-
-pub fn commit_callback_matches(callback_id: Uuid, current_id: Option<Uuid>, ending_id: Option<Uuid>) -> bool {
-    session_callback_matches(callback_id, current_id) && Some(callback_id) == ending_id
-}
-
-pub fn apply_transaction_state(session: &mut EditorSession, callback_id: Uuid, transaction_open: bool) -> bool {
-    if !session_callback_matches(callback_id, Some(session.id)) {
-        return false;
+impl CommitSessionError {
+    pub fn into_driver_error(self) -> DriverError {
+        match self {
+            Self::BeforeDispatch(error) | Self::Session(error) => error,
+        }
     }
-    session.transaction_open = transaction_open;
-    true
-}
-
-pub fn can_start_session_close(
-    teardown_active: bool,
-    close_running: bool,
-    open_running: bool,
-    query_running: bool,
-) -> bool {
-    teardown_active && !close_running && !open_running && !query_running
 }
 
 pub async fn commit_session(shared: &SharedSession) -> Result<SessionCommitOutcome, DriverError> {
-    let mut guard = shared.lock().await;
+    commit_session_detailed(shared)
+        .await
+        .map_err(CommitSessionError::into_driver_error)
+}
+
+pub async fn commit_session_detailed(shared: &SharedSession) -> Result<SessionCommitOutcome, CommitSessionError> {
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    commit_session_controlled(shared, &control).await
+}
+
+async fn commit_session_controlled(
+    shared: &SharedSession,
+    control: &OperationControl,
+) -> Result<SessionCommitOutcome, CommitSessionError> {
+    let mut guard = lock_session(shared, control)
+        .await
+        .map_err(CommitSessionError::BeforeDispatch)?;
     let session = guard
         .as_mut()
-        .ok_or_else(|| DriverError::Unsupported("the session was closed".into()))?;
-    let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
-    session.commit_controlled(&control).await
+        .ok_or_else(|| CommitSessionError::Session(DriverError::Unsupported("the session was closed".into())))?;
+    session
+        .commit_controlled(control)
+        .await
+        .map_err(CommitSessionError::Session)
 }
 
 pub async fn rollback_and_close(shared: &SharedSession) -> Result<(), DriverError> {
@@ -580,14 +713,5 @@ pub async fn rollback_and_close(shared: &SharedSession) -> Result<(), DriverErro
     match (rollback, close) {
         (Err(error), _) => Err(error),
         (Ok(_), result) => result,
-    }
-}
-
-pub async fn close_detached_session(shared: SharedSession) {
-    let Some(session) = shared.lock().await.take() else {
-        return;
-    };
-    if let Err(error) = Box::new(session).close().await {
-        crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
     }
 }

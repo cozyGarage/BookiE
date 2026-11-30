@@ -11,6 +11,7 @@ const MAX_RETAINED_RESULT_BYTES: usize = 256 * 1024 * 1024;
 const RUNNING_STATUS: &str = "Running…";
 const FINISHED_STATUS: &str = "Query finished";
 const LONG_RUNNING_STATUS_PREFIX: &str = "Query is still running after the ";
+const RETENTION_FAILED: &str = "Result could not be kept. Close unused result tabs before running more queries.";
 
 pub(crate) struct RunSlot {
     pub run: Run,
@@ -218,13 +219,14 @@ impl GridView {
                         .filter(|error| !error.cancelled)
                         .map(|error| error.message.clone());
                     let first_new_number = this.run_tabs.next_number;
+                    let mut retention_failed = false;
                     for outcome in outcomes {
                         if outcome.result.as_ref().is_err_and(|error| error.cancelled) {
-                            this.add_cancelled_run(&outcome.sql, outcome.elapsed);
+                            retention_failed |= !this.add_cancelled_run(&outcome.sql, outcome.elapsed);
                             this.status = "Query cancelled".into();
                             continue;
                         }
-                        this.apply_query_outcome(outcome, &original, cancel_process, activate, cx);
+                        retention_failed |= !this.apply_query_outcome(outcome, &original, cancel_process, activate, cx);
                     }
                     if activate && this.run_tabs.next_number != first_new_number {
                         this.activate_run(this.run_tabs.slots.len() - 1);
@@ -234,13 +236,17 @@ impl GridView {
                     } else if !activate || query_status_is_running(&this.status) {
                         this.status = error_status.unwrap_or_else(|| FINISHED_STATUS.into());
                     }
+                    if retention_failed {
+                        this.status = RETENTION_FAILED.into();
+                    }
                 },
             );
             self.panel.explaining = explaining;
             self.track_running_query(cx);
             return;
         }
-        self.add_run(None);
+        self.status = "Connect to a database before running a query".into();
+        cx.notify();
     }
 
     fn apply_query_outcome(
@@ -250,10 +256,11 @@ impl GridView {
         cancel_process: bool,
         activate: bool,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let crate::query_execution::Outcome { sql, elapsed, result } = outcome;
         match result {
             Ok(tables) => {
+                let mut retained = true;
                 for table in tables {
                     let rows = bookie_gpui::source::ResultSource::total(&table);
                     let truncated = bookie_gpui::source::ResultSource::is_partial(&table);
@@ -261,8 +268,11 @@ impl GridView {
                     self.panel.messages.server_messages(&table.messages);
                     if let Some(slot) = self.append_run(Some(std::sync::Arc::new(table)), cancel_process, false) {
                         slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+                    } else {
+                        retained = false;
                     }
                 }
+                retained
             }
             Err(error) => {
                 let detail = match error.hint.as_deref() {
@@ -270,7 +280,7 @@ impl GridView {
                     _ => error.message.clone(),
                 };
                 self.panel.messages.statement_failed(&sql, &detail, elapsed);
-                self.append_failed_run(detail, elapsed);
+                let retained = self.append_failed_run(detail, elapsed);
                 if activate {
                     let matches = &sql == submitted;
                     let (original, position) =
@@ -289,6 +299,7 @@ impl GridView {
                     self.show_sql_diagnostic(error.message.clone(), cx);
                     self.status = error.message;
                 }
+                retained
             }
         }
     }
@@ -399,7 +410,7 @@ impl GridView {
         }
         self.status = "Reading the data dictionary…".into();
         self.begin_background(
-            Work::Tool,
+            Work::Tool(crate::ToolKind::Dictionary),
             cx,
             move |cancel| {
                 let started = Instant::now();
@@ -418,8 +429,8 @@ impl GridView {
         );
     }
 
-    pub(crate) fn add_run(&mut self, source: Option<Source>) {
-        self.append_run(source, false, self.grid_is_query);
+    pub(crate) fn add_run(&mut self, source: Option<Source>) -> bool {
+        self.append_run(source, false, self.grid_is_query).is_some()
     }
 
     fn can_activate_query_result(&self, selected: Option<usize>) -> bool {
@@ -449,7 +460,7 @@ impl GridView {
 
     fn retain_result(&mut self, slot: RunSlot) -> bool {
         let Some(evictions) = result_evictions(&self.run_tabs, slot.estimated_bytes) else {
-            let message = "Result could not be kept. Close unused result tabs before running more queries.".to_string();
+            let message = RETENTION_FAILED.to_string();
             self.notices.push(message.clone(), notifications::NoticeKind::Error);
             self.status = message;
             return false;
@@ -500,8 +511,8 @@ impl GridView {
         if closing_query && self.query_has_view_edits() && self.reject_view_edits() {
             return;
         }
-        if closing_query {
-            self.remember_query_draft(cx);
+        if closing_query && !self.remember_query_draft(cx) {
+            return;
         }
         self.remember_closed_tab(index);
         if matches!(self.tabs.items.get(index), Some(Tab::Diagram)) {

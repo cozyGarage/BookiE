@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use bookie_app_services::interactive_session::SharedSession;
+use bookie_app_services::interactive_session::{CommitSessionError, SharedSession};
 use bookie_gpui::live::WriteSession;
 
 use crate::surfaces::{ButtonKind, button};
@@ -72,19 +72,27 @@ impl GridView {
             return;
         };
         let approvals = self.approval.tx.clone();
+        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         self.status = "Starting a transaction…".into();
         self.transaction_starting = true;
         self.invalidate_background();
+        self.transaction_open_work.invalidate();
+        let cancel = CancellationToken::new();
+        self.transaction_open_work.cancel = cancel.clone();
         cx.spawn(async move |this, cx| {
             let mut opened = Some(
                 cx.background_executor()
                     .spawn(async move {
-                        let write = Arc::new(WriteSession::open_saved(
+                        let write = Arc::new(WriteSession::open_saved_controlled(
                             connection_id,
                             approvals,
                             opened_with.as_deref(),
+                            Some(host_key),
+                            &cancel,
                         )?);
-                        let shared = write.begin_transaction()?;
+                        let shared = write.begin_transaction_controlled(&cancel)?;
                         Ok::<_, String>((write, shared))
                     })
                     .await,
@@ -149,10 +157,15 @@ impl GridView {
             let (ran, ended, cleanup) = cx
                 .background_executor()
                 .spawn(async move {
-                    let ran = write
-                        .run_in_transaction(&shared, &sql, &cancel)
+                    let result = write.run_in_transaction(&shared, &sql, &cancel);
+                    let before_dispatch = matches!(
+                        &result,
+                        Err(bookie_gpui::live::TransactionStatementError::BeforeDispatch(_))
+                    );
+                    let ran = result
+                        .map_err(bookie_gpui::live::TransactionStatementError::message)
                         .and_then(|result| live.table_from_result(result, &sql, &cancel));
-                    let ended = !write.transaction_is_open(&shared);
+                    let ended = !before_dispatch && !write.transaction_is_open(&shared);
                     let cleanup = if ended { write.close_transaction(&shared) } else { None };
                     (ran, ended, cleanup)
                 })
@@ -175,7 +188,7 @@ impl GridView {
         ended: Option<Option<String>>,
         cx: &mut Context<Self>,
     ) {
-        let Some(transaction) = self.transaction.as_mut().filter(|t| Arc::ptr_eq(&t.shared, owner)) else {
+        let Some(transaction) = self.transaction.as_mut().filter(|t| t.shared.ptr_eq(owner)) else {
             return;
         };
         let cancelled = transaction
@@ -200,8 +213,11 @@ impl GridView {
         }
         match ran {
             Ok(table) => {
-                self.add_run(Some(Arc::new(table)));
-                self.status = "Ran in the transaction (not committed yet)".into();
+                if self.add_run(Some(Arc::new(table))) {
+                    self.status = "Ran in the transaction (not committed yet)".into();
+                } else {
+                    self.status = "Statement ran in the transaction (not committed yet), but its result could not be kept. Close unused result tabs.".into();
+                }
             }
             Err(message) if cancelled.is_some() => {
                 self.status = format!("The transaction statement was cancelled: {message}");
@@ -314,10 +330,17 @@ impl GridView {
                         write
                             .rollback_transaction(&shared)
                             .map(|()| (None, None))
-                            .map_err(bookie_core::DriverError::Internal)
+                            .map_err(|error| CommitSessionError::Session(bookie_core::DriverError::Internal(error)))
                     };
-                    let open = write.transaction_is_open(&shared);
-                    let keep = commit && open && matches!(&result, Err(bookie_core::DriverError::PolicyDenied(_)));
+                    let before_dispatch = commit && matches!(&result, Err(CommitSessionError::BeforeDispatch(_)));
+                    let open = before_dispatch || write.transaction_is_open(&shared);
+                    let keep = before_dispatch
+                        || (commit
+                            && open
+                            && matches!(
+                                &result,
+                                Err(CommitSessionError::Session(bookie_core::DriverError::PolicyDenied(_)))
+                            ));
                     let cleanup = if result.is_err() && !keep {
                         write.close_transaction(&shared)
                     } else {
@@ -349,7 +372,16 @@ impl GridView {
                             this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
                         }
                     }
-                    Err(bookie_core::DriverError::PolicyDenied(message)) if commit && open => {
+                    Err(CommitSessionError::BeforeDispatch(error)) if commit => {
+                        if let Some(transaction) = this.transaction.as_mut() {
+                            transaction.finishing = false;
+                        }
+                        this.status = format!("Commit was not sent: {error}. Check the session before retrying");
+                        this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
+                    }
+                    Err(CommitSessionError::Session(bookie_core::DriverError::PolicyDenied(message)))
+                        if commit && open =>
+                    {
                         if let Some(transaction) = this.transaction.as_mut() {
                             transaction.finishing = false;
                         }

@@ -11,7 +11,7 @@
 
 ## Decision
 
-1. **One Cargo workspace.** Fold `apps/gpui` into the root workspace so one `Cargo.toml`, one `Cargo.lock`, one `[workspace.dependencies]` / `[patch.crates-io]` / `[workspace.lints]` / `[profile.*]` set, and one validation surface (`preflight.sh`, `cargo deny`, `cargo shear`, crate-boundary and bounded-operation guards) cover GPUI. Delete `apps/gpui/Cargo.lock` and `scripts/gpui-cargo.sh` in the same change that completes the fold. Until that change lands, the separate GPUI workspace remains an operational fact, not a second architecture.
+1. **One Cargo workspace.** `apps/gpui` is a package in the root workspace. One `Cargo.toml`, one `Cargo.lock`, one `[workspace.dependencies]` / `[patch.crates-io]` / `[workspace.lints]` / `[profile.*]` set, and one validation surface (`preflight.sh`, `cargo deny`, `cargo shear`, crate-boundary and bounded-operation guards) cover GPUI. The nested `apps/gpui/Cargo.lock` and the `scripts/gpui-cargo.sh` wrapper are removed.
 
 2. **GPUI pins stay an exact pair.** Production GPUI continues on `gpui-pre` and `gpui-kit` (with `gpui-component`) as an exact pair, bumped together. Other GPUI forks and raw Zed git revisions stay out of the tree.
 

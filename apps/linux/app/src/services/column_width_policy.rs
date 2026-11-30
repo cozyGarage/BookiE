@@ -2,7 +2,7 @@ use bookie_core::Value;
 use bookie_core::import::{ColumnKind, column_kind};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::enum_input::declared_member_labels;
+use bookie_app_services::enum_input::declared_member_labels;
 
 pub const MIN_CELLS: u32 = 4;
 pub const TEXT_MAX_CELLS: u32 = 40;

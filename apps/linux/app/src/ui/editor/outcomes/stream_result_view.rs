@@ -141,7 +141,7 @@ fn append_stream_export(
 fn visible_result_page(
     pages: &gtk::Stack,
     result: &StreamedResult,
-) -> Option<crate::ui::export_dialog::StreamExportPage> {
+) -> Option<bookie_results::stream_export::StreamExportPage> {
     let root = pages.clone().upcast::<gtk::Widget>();
     let index = super::super::stream_view::visible_page_index(&root, result.generation)?;
     let (page, lease) = result.resident_pages.get_with_lease(index).or_else(|| {
@@ -154,7 +154,7 @@ fn visible_result_page(
         let lease = result.resident_pages.retain(&page)?;
         Some((page, lease))
     })?;
-    Some(crate::ui::export_dialog::StreamExportPage {
+    Some(bookie_results::stream_export::StreamExportPage {
         result: page,
         _lease: lease,
     })

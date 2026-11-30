@@ -1,7 +1,7 @@
 use crate::ui::spacing;
 use relm4::{ComponentSender, adw, gtk};
 
-use bookie_app_services::preferences::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
+use crate::services::preferences::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 use bookie_core::{ColumnInfo, QueryResult};
 
 use crate::ui::count_format::format_thousands;

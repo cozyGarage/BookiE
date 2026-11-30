@@ -27,10 +27,7 @@ fn streamed_progress_pluralizes_rows_and_pages_independently() {
             export: None,
             generation: 0,
             spool: None,
-            resident_pages: super::super::super::stream_pages::ResidentPageStore::from_pages([(
-                pages.saturating_sub(1),
-                page,
-            )]),
+            resident_pages: super::super::super::stream_pages::resident_pages_from([(pages.saturating_sub(1), page)]),
         };
         let text = super::super::stream_result_view::stream_progress_text(&result);
         assert_eq!(text, expected);

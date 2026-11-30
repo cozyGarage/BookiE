@@ -34,8 +34,6 @@ JOB_TIMEOUT_MINUTES = {
     "docker-coverage": 120,
     "mutation": 120,
     "values": 60,
-    "gtk-soak": 90,
-    "arch-package": 60,
 }
 
 DRIVERS = ("postgres", "mysql", "sqlite", "mongodb", "redis", "clickhouse")
@@ -80,9 +78,6 @@ MUTATION_ROTATION = {
 }
 
 VALUES_WEEKDAYS = (0, 1, 2, 3, 4, 5, 6)
-GTK_SOAK_WEEKDAYS = (6,)
-GTK_SOAK_RUNS = (1, 2, 3)
-ARCH_PACKAGE_WEEKDAYS = (6,)
 
 DOC_PREFIXES = ("docs/", "changelog.d/")
 DOC_SUFFIXES = (".md",)
@@ -175,10 +170,6 @@ def estimate_minutes(plan):
     tail = [0]
     if plan["values"]:
         tail.append(timeouts["values"])
-    if plan["gtk_soak"]:
-        tail.append(waves(len(plan["gtk_soak"])) * timeouts["gtk-soak"])
-    if plan["arch_package"]:
-        tail.append(timeouts["arch-package"])
     return total + max(tail)
 
 
@@ -197,16 +188,12 @@ def plan_nightly(weekday, commit, last_green=None, changed=None, force=False, ba
         "drivers": [],
         "mutation": [],
         "values": False,
-        "gtk_soak": [],
-        "arch_package": False,
     }
     if reason is None:
         plan["coverage"] = True
         plan["drivers"] = list(DRIVERS if full else rotation_for(DOCKER_ROTATION, weekday))
         plan["mutation"] = plan_mutation(scheduled_mutation_labels(weekday, full), changed, baselines, full)
         plan["values"] = full or weekday in VALUES_WEEKDAYS
-        plan["gtk_soak"] = list(GTK_SOAK_RUNS) if full or weekday in GTK_SOAK_WEEKDAYS else []
-        plan["arch_package"] = full or weekday in ARCH_PACKAGE_WEEKDAYS
         if last_green is None or changed is None:
             plan["reason"] = "last green nightly unknown: running everything planned for today"
         elif full:
@@ -305,8 +292,6 @@ def output_lines(plan, plan_only):
         f"drivers={json.dumps(plan['drivers'], separators=(',', ':'))}",
         f"mutation={json.dumps(plan['mutation'], separators=(',', ':'))}",
         f"values={'true' if plan['values'] else 'false'}",
-        f"gtk_soak={json.dumps(plan['gtk_soak'], separators=(',', ':'))}",
-        f"arch_package={'true' if plan['arch_package'] else 'false'}",
     ]
 
 

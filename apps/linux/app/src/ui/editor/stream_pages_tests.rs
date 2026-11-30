@@ -95,7 +95,10 @@ fn retained_snapshot_keeps_page_budget_until_its_last_owner_closes() {
 
     drop(cache);
     assert_eq!(budget.used_bytes(), bytes);
-    assert_eq!(snapshot.resident_pages.get(0).unwrap().rows[0][0], Value::Int(1));
+    assert_eq!(
+        snapshot.resident_pages.get_with_lease(0).unwrap().0.rows[0][0],
+        Value::Int(1)
+    );
     drop(snapshot);
     assert_eq!(budget.used_bytes(), bytes);
     drop(second_owner);
@@ -137,7 +140,7 @@ fn an_open_export_retains_the_spool_after_its_result_closes() {
     runtime.block_on(spool.append_page(0, result.clone())).unwrap();
     let mut cache = StreamPageCache::default();
     cache.append(0, result).unwrap();
-    let query = crate::ui::export_dialog::StreamExportQuery {
+    let query = bookie_results::stream_export::StreamExportQuery {
         driver_id: "postgres".into(),
         suggested_name: "items".into(),
     };
@@ -181,68 +184,6 @@ fn an_unspooled_page_is_rejected_when_the_shared_budget_cannot_retain_it() {
 }
 
 #[test]
-fn a_visible_page_keeps_its_budget_lease_after_cache_eviction() {
-    let page = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, page.clone(), budget.retain(&page).expect("page lease"), true);
-    store.protect(0);
-    store.remove(0);
-
-    assert_eq!(budget.used_bytes(), page.estimated_row_bytes());
-    assert!(store.get(0).is_some());
-    store.unprotect(0);
-    assert!(store.get(0).is_none());
-}
-
-#[test]
-fn restoring_a_cached_page_preserves_cache_ownership_after_the_view_closes() {
-    let page = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, page.clone(), budget.retain(&page).expect("cache lease"), true);
-    store.protect(0);
-    store.insert(0, page.clone(), budget.retain(&page).expect("view lease"), false);
-    store.protect(0);
-    store.unprotect(0);
-    assert!(store.get(0).is_some());
-    store.remove(0);
-    assert!(store.get(0).is_some());
-    store.unprotect(0);
-    assert!(store.get(0).is_none());
-    assert_eq!(budget.used_bytes(), 0);
-}
-
-#[test]
-fn restored_cached_page_remains_available_after_its_last_view_closes() {
-    let page = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(page.estimated_row_bytes());
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, page.clone(), budget.retain(&page).unwrap(), true);
-    store.insert(0, page.clone(), budget.retain(&page).unwrap(), false);
-    store.protect(0);
-    store.unprotect(0);
-    assert!(store.get(0).is_some());
-    store.remove(0);
-    assert_eq!(budget.used_bytes(), 0);
-}
-
-#[test]
-fn a_second_decode_does_not_replace_a_page_held_by_an_existing_view() {
-    let first = page(&["id"], &[1]);
-    let second = page(&["id"], &[1]);
-    let budget = bookie_results::stream_page_budget::StreamPageBudget::new(first.estimated_row_bytes() * 2);
-    let store = ResidentPageStore::with_budget(budget.clone());
-    store.insert(0, first.clone(), budget.retain(&first).unwrap(), false);
-    store.protect(0);
-    store.insert(0, second.clone(), budget.retain(&second).unwrap(), false);
-    assert!(Arc::ptr_eq(&store.get(0).unwrap(), &first));
-    assert_eq!(budget.used_bytes(), first.estimated_row_bytes());
-    store.unprotect(0);
-    assert_eq!(budget.used_bytes(), 0);
-}
-
-#[test]
 fn a_stream_with_an_unspooled_page_cannot_export_as_complete() {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -258,7 +199,7 @@ fn a_stream_with_an_unspooled_page_cannot_export_as_complete() {
     cache.append_with_storage_status(0, page, false).unwrap();
     let snapshot = cache.snapshot_with_spool(
         StreamTerminal::Failed("temporary storage quota reached".into()),
-        Some(crate::ui::export_dialog::StreamExportQuery {
+        Some(bookie_results::stream_export::StreamExportQuery {
             driver_id: "postgres".into(),
             suggested_name: "items".into(),
         }),
@@ -266,6 +207,27 @@ fn a_stream_with_an_unspooled_page_cannot_export_as_complete() {
         Some(spool),
     );
 
+    assert_eq!(snapshot.retained_rows, 1);
+    assert!(snapshot.export.is_none());
+    assert!(matches!(snapshot.terminal, StreamTerminal::Failed(_)));
+}
+
+#[test]
+fn retained_only_rows_are_never_offered_as_a_complete_spool_export() {
+    let spool = bookie_app_services::stream_result_spool::StreamResultSpoolManager::default()
+        .create()
+        .unwrap();
+    let mut cache = StreamPageCache::default();
+    cache.append_with_storage_status(0, page(&["id"], &[1]), false).unwrap();
+    let snapshot = cache.snapshot_with_spool(
+        StreamTerminal::Complete,
+        Some(bookie_results::stream_export::StreamExportQuery {
+            driver_id: "postgres".into(),
+            suggested_name: "items".into(),
+        }),
+        0,
+        Some(spool),
+    );
     assert_eq!(snapshot.retained_rows, 1);
     assert!(snapshot.export.is_none());
     assert!(matches!(snapshot.terminal, StreamTerminal::Failed(_)));

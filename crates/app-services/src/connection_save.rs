@@ -308,13 +308,13 @@ pub fn draft_from_url(
 }
 
 pub fn saved_from_draft(draft: &ConnectionDraft, id: Uuid) -> SavedConnection {
+    let database = if draft.capabilities.is_file_based {
+        &draft.database
+    } else {
+        draft.database.trim()
+    };
     let name = match draft.name.trim() {
-        "" => derived_name(
-            draft.capabilities,
-            draft.host.trim(),
-            draft.username.trim(),
-            draft.database.trim(),
-        ),
+        "" => derived_name(draft.capabilities, draft.host.trim(), draft.username.trim(), database),
         entered => entered.to_owned(),
     };
     let (socket_dir, socket_path) =
@@ -327,7 +327,7 @@ pub fn saved_from_draft(draft: &ConnectionDraft, id: Uuid) -> SavedConnection {
         port: draft.port,
         socket_dir,
         socket_path,
-        database: draft.database.trim().to_owned(),
+        database: database.to_owned(),
         username: draft.username.trim().to_owned(),
         use_tls: draft.tls_mode.encrypts(),
         tls_mode: Some(draft.tls_mode),
