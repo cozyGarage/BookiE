@@ -79,9 +79,7 @@ type QueryInputs = (
 
 enum Mode {
     All,
-    Filtered {
-        kept: std::sync::Arc<Vec<u32>>,
-    },
+    Filtered { kept: std::sync::Arc<Vec<u32>> },
 }
 
 #[derive(Clone, Copy)]
@@ -332,10 +330,7 @@ impl GridView {
         Self::with_source(std::sync::Arc::new(Synthetic::new(total)), started, window, cx)
     }
 
-    fn init_query_inputs(
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> QueryInputs {
+    fn init_query_inputs(window: &mut Window, cx: &mut Context<Self>) -> QueryInputs {
         let find = cx.new(|cx| TextInput::new("Find in loaded rows", cx));
         let filter = cx.new(|cx| TextInput::new("label contains 7", cx));
         cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {
