@@ -113,10 +113,11 @@ pub(crate) fn load_labels(
             .take(MAX_LABEL_ROWS)
             .filter_map(|index| {
                 source
-                    .row(index)
-                    .get(column)
-                    .filter(|value| !matches!(value, Value::Null))
+                    .row_ref(index)
+                    .and_then(|row| row.get(column))
                     .cloned()
+                    .or_else(|| source.row(index).get(column).cloned())
+                    .filter(|value| !matches!(value, Value::Null))
                     .map(|value| (index, value))
             })
             .collect();
