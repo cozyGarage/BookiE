@@ -2121,9 +2121,8 @@ fn run_backup_on(
     job: bookie_app_services::database_backup::BackupJob,
     cancellation: &CancellationToken,
 ) -> Result<(), String> {
-    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(std::path::PathBuf::from)
-        .ok_or("The private runtime directory is not available")?;
+    let runtime_dir =
+        bookie_app_services::runtime_dir().map_err(|_| "The private runtime directory is not available")?;
     let control = OperationControl::new(cancellation.clone(), None);
     runtime
         .block_on(sessions.run_backup_job(session_id, job, &runtime_dir, &control))

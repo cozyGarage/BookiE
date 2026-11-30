@@ -13,7 +13,6 @@ path = "src/lib.rs"
 [dependencies]
 bookie-core = { path = "../core" }
 bookie-policy = { path = "../policy" }
-oo7.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
@@ -32,6 +31,12 @@ aws-lc-rs.workspace = true
 base64.workspace = true
 quick-xml = "0.42"
 zeroize.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+oo7.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
 
 [dev-dependencies]
 tempfile.workspace = true
