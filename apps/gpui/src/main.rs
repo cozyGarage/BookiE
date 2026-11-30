@@ -1039,6 +1039,17 @@ mod tests {
     }
 
     #[test]
+    fn the_compact_pager_label_keeps_the_range_and_an_honest_total() {
+        assert_eq!(
+            render::compact_page_summary(1_000_000, true, Some((1, 5_000))),
+            "1–5,000 of ≥ 1,000,000"
+        );
+        assert_eq!(render::compact_page_summary(40, false, Some((1, 20))), "1–20 of 40");
+        assert_eq!(render::compact_page_summary(1_500, true, None), "≥ 1,500 rows");
+        assert_eq!(render::compact_page_summary(7, false, None), "7 rows");
+    }
+
+    #[test]
     fn only_numeric_cells_use_right_alignment() {
         assert!(numeric_cell(&Cell::Int(7)));
         assert!(numeric_cell(&Cell::Float(7.5)));
