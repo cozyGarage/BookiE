@@ -155,6 +155,9 @@ pub(crate) fn load_labels(
         let Some(source_columns) = source_column_indices(source.columns(), &fk.columns) else {
             continue;
         };
+        let Some(label_cell) = source_columns.last().copied() else {
+            continue;
+        };
         let target = bookie_core::TableInfo {
             schema: fk.ref_schema.clone().or_else(|| table.schema.clone()),
             name: fk.ref_table.clone(),
@@ -192,7 +195,7 @@ pub(crate) fn load_labels(
             };
             for (index, key) in batch {
                 if let Some((_, label)) = matches.iter().find(|(matched, _)| matched == key) {
-                    labels.insert(*index, source_columns[0], &source_columns, key, label.clone());
+                    labels.insert(*index, label_cell, &source_columns, key, label.clone());
                 }
             }
         }
@@ -400,6 +403,40 @@ impl ForeignKeyLabels {
 mod tests {
     use super::*;
 
+    fn composite_foreign_key_fixture() -> tempfile::NamedTempFile {
+        let target = std::env::var_os("CARGO_TARGET_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target"));
+        std::fs::create_dir_all(&target).expect("create target directory for SQLite fixture");
+        let fixture = tempfile::Builder::new()
+            .suffix(".sqlite")
+            .tempfile_in(target)
+            .expect("create SQLite fixture");
+        bookie_app_services::service_runtime::block_on(async {
+            let registry = drivers_registry::default_registry();
+            let driver = registry.get("sqlite").expect("SQLite driver");
+            let connection = driver
+                .connect(bookie_core::ConnectOptions {
+                    database: fixture.path().to_string_lossy().into_owned(),
+                    ..Default::default()
+                })
+                .await
+                .expect("open SQLite fixture");
+            for statement in [
+                "PRAGMA foreign_keys = ON",
+                "CREATE TABLE parent (tenant_id INTEGER NOT NULL, id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY (tenant_id, id))",
+                "CREATE TABLE child (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, parent_id INTEGER NOT NULL, FOREIGN KEY (tenant_id, parent_id) REFERENCES parent (tenant_id, id))",
+                "INSERT INTO parent VALUES (3, 12, 'Ada')",
+                "INSERT INTO child VALUES (1, 3, 12)",
+            ] {
+                connection.execute(statement).await.expect("prepare SQLite fixture");
+            }
+            connection.close().await.map_err(|error| error.to_string())
+        })
+        .expect("initialize SQLite fixture");
+        fixture
+    }
+
     #[test]
     fn an_edit_cannot_display_the_previous_values_label() {
         let mut labels = ForeignKeyLabels::default();
@@ -553,5 +590,118 @@ mod tests {
                 "Grace".into(),
             )]
         );
+    }
+
+    #[test]
+    fn a_composite_foreign_key_fetches_a_label_without_replacing_the_raw_id() {
+        let fixture = composite_foreign_key_fixture();
+        let session =
+            bookie_gpui::live::LiveSession::open(&bookie_gpui::live::Origin::File(fixture.path().to_path_buf()))
+                .expect("open live SQLite session");
+        let table = bookie_core::TableInfo {
+            schema: None,
+            name: "child".into(),
+        };
+        let source: bookie_gpui::source::Source = std::sync::Arc::new(
+            session
+                .load_table_controlled(&table, 100, &tokio_util::sync::CancellationToken::new())
+                .expect("load child table"),
+        );
+        let parent_id = source
+            .columns()
+            .iter()
+            .position(|column| column.name == "parent_id")
+            .expect("parent_id column");
+        let row = source.row(0);
+        let structure = session.table_structure(&table).expect("load child structure");
+        assert_eq!(structure.foreign_keys.len(), 1, "{structure:?}");
+        let foreign_key = &structure.foreign_keys[0];
+        let target = bookie_core::TableInfo {
+            schema: foreign_key.ref_schema.clone().or_else(|| table.schema.clone()),
+            name: foreign_key.ref_table.clone(),
+        };
+        let columns = session.table_columns(&target).expect("load parent columns");
+        let label_column = display_column(&columns, &foreign_key.ref_columns).expect("display column");
+        let source_keys = source_column_indices(source.columns(), &foreign_key.columns).expect("source key columns");
+        let label_cell = *source_keys.last().expect("composite FK display cell");
+        let key_values = source_key_values(&source, 0, &source_keys).expect("source key values");
+        assert_eq!(
+            load_batch(
+                &session,
+                &target,
+                &columns,
+                &foreign_key.ref_columns,
+                &label_column.name,
+                std::slice::from_ref(&key_values),
+                &tokio_util::sync::CancellationToken::new(),
+            )
+            .expect("run label query"),
+            [(key_values, "Ada".into())]
+        );
+        let labels = load_labels(
+            &session,
+            &table,
+            source,
+            vec![0],
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .expect("load FK labels");
+
+        assert_eq!(row.get(parent_id), Some(&Value::Int(12)));
+        assert_eq!(
+            labels.get(0, label_cell, &row[label_cell], |key_column| row
+                .get(key_column)
+                .cloned()),
+            Some("Ada")
+        );
+        assert_eq!(row.get(parent_id), Some(&Value::Int(12)));
+    }
+
+    #[gpui::test]
+    fn the_display_label_is_visual_only_for_copy_and_export(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+
+        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        let (source, column, raw_text) = view.read_with(cx, |view, _| {
+            let column = view
+                .source
+                .columns()
+                .iter()
+                .position(|column| column.name == "customer")
+                .expect("customer column");
+            let row = view.source.row(0);
+            (
+                view.source.clone(),
+                column,
+                bookie_gpui::preview::cell_preview(&row[column]),
+            )
+        });
+        view.update(cx, |view, cx| {
+            view.fonts.settings.foreign_key_labels = true;
+            view.table.update(cx, |table, _| {
+                let labels = &mut table.delegate_mut().fk_labels;
+                *labels = ForeignKeyLabels::for_source(source.clone());
+                labels.insert(
+                    0,
+                    column,
+                    &[column],
+                    &[view.source.row(0)[column].clone()],
+                    "DISPLAY ONLY".into(),
+                );
+            });
+            view.click_row(0, false);
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        assert!(cx.debug_bounds("fk-display-label").is_some());
+
+        view.update(cx, |view, cx| view.copy_selection(false, cx));
+        let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert!(copied.as_deref().is_some_and(|text| text.contains(&raw_text)));
+        assert!(copied.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));
+
+        view.update(cx, |view, cx| view.export_selection_or_page(cx));
+        let exported = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert!(exported.as_deref().is_some_and(|text| text.contains(&raw_text)));
+        assert!(exported.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));
     }
 }

@@ -610,7 +610,15 @@ impl TableDelegate for GridDelegate {
                             })
                             .when(right, |cell| cell.text_right())
                             .child(text)
-                            .when_some(fk_label, |cell, label| cell.child(format!("  {label}"))),
+                            .when_some(fk_label, |cell, label| {
+                                let theme = Theme::current(cx);
+                                cell.child(
+                                    div()
+                                        .debug_selector(|| "fk-display-label".into())
+                                        .text_color(gpui::rgb(theme.muted_foreground))
+                                        .child(format!(" · {label}")),
+                                )
+                            }),
                     )
             }
         }
