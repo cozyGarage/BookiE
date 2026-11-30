@@ -606,7 +606,7 @@ impl GridView {
             .child(sidebar_toggle(
                 "sidebar-locate",
                 "crosshair",
-                "Locate the open table",
+                "Reveal the open table",
                 false,
                 theme,
                 cx,
@@ -767,14 +767,9 @@ impl GridView {
 
     pub(crate) fn locate_active_table(&mut self, cx: &mut Context<Self>) {
         self.show_sidebar();
-        self.sidebar.connection_open = true;
-        self.sidebar.database_open = true;
         self.sidebar.active_only = false;
         self.sidebar.regex = false;
-        let name = self.catalog.grid_table.name.clone();
-        let label = table_label(&self.catalog.grid_table);
-        self.sidebar.search.update(cx, |input, cx| input.set_content(&name, cx));
-        self.status = format!("Located {label}");
+        self.reveal_in_sidebar(cx);
     }
 
     fn home_button(&self, theme: Theme, cx: &mut Context<Self>) -> Button {

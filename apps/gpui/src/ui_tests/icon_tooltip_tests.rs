@@ -42,7 +42,7 @@ fn every_icon_only_control_in_the_window_and_sidebar_header_has_a_tooltip(cx: &m
             ("palette", "palette tooltip: Command palette · Ctrl+Shift+P"),
             ("header-collapse-all", "header-collapse-all tooltip: Collapse all"),
             ("collapse-sidebar", "collapse-sidebar tooltip: Hide sidebar · Ctrl+B"),
-            ("sidebar-locate", "sidebar-locate tooltip: Locate the open table"),
+            ("sidebar-locate", "sidebar-locate tooltip: Reveal the open table"),
             ("sidebar-filter", "sidebar-filter tooltip: Regular expression"),
             (
                 "sidebar-active-only",

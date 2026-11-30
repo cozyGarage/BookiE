@@ -178,7 +178,7 @@ impl GridView {
                             .flex()
                             .items_center()
                             .child(
-                                div().flex_1().child(
+                                div().flex_1().flex().justify_start().child(
                                     button(
                                         ButtonKind::Ghost,
                                         ("saved-connection", index),
