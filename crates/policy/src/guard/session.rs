@@ -1013,10 +1013,11 @@ impl PolicySession {
                 .refuse_policy(sql, "missing_transaction", "no transaction is open on this session")
                 .await;
         };
-        let rearmed;
+        let mut rearmed;
         let control = if kind == Finish::Commit {
             self.require_writable(sql).await?;
             rearmed = self.approve_production_commit(sql, control, batch.writes).await?;
+            rearmed = super::person_write_control(&rearmed, &self.guard.ctx.principal);
             &rearmed
         } else {
             control

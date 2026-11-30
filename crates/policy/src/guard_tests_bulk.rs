@@ -1,5 +1,8 @@
 use super::*;
 use crate::guard::{BulkBatch, BulkInsertEnd, BulkInsertRequest, BulkInsertScope, MAX_SKIPPED_ROWS};
+use std::time::Duration;
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
 const INSERT: &str = "INSERT INTO people (id, name) VALUES ($1, $2)";
 
@@ -9,6 +12,7 @@ struct BulkConn {
     failure: fn() -> DriverError,
     rejected_ids: Vec<i64>,
     rejects_multi_row: bool,
+    slow_batch: Option<Arc<Notify>>,
 }
 
 impl BulkConn {
@@ -21,6 +25,7 @@ impl BulkConn {
                 failure: query_error,
                 rejected_ids,
                 rejects_multi_row: false,
+                slow_batch: None,
             }),
             batches,
         )
@@ -42,6 +47,7 @@ impl BulkConn {
                 failure,
                 rejected_ids: Vec::new(),
                 rejects_multi_row: false,
+                slow_batch: None,
             }),
             batches,
         )
@@ -56,8 +62,24 @@ impl BulkConn {
                 failure: query_error,
                 rejected_ids: Vec::new(),
                 rejects_multi_row: true,
+                slow_batch: None,
             }),
             batches,
+        )
+    }
+
+    fn open_slow() -> (Arc<dyn Connection>, Arc<Notify>) {
+        let started = Arc::new(Notify::new());
+        (
+            Arc::new(Self {
+                batches: Arc::new(Mutex::new(Vec::new())),
+                fails_from_batch: usize::MAX,
+                failure: query_error,
+                rejected_ids: Vec::new(),
+                rejects_multi_row: false,
+                slow_batch: Some(started.clone()),
+            }),
+            started,
         )
     }
 }
@@ -110,6 +132,23 @@ impl Connection for BulkConn {
         }
         batches.push(statements.len());
         Ok(vec![1; statements.len()])
+    }
+
+    async fn execute_in_transaction_controlled(
+        &self,
+        statements: &[(String, Vec<Value>)],
+        control: &OperationControl,
+    ) -> Result<Vec<u64>, DriverError> {
+        if let Some(started) = &self.slow_batch {
+            started.notify_one();
+            if let Some(deadline) = control.deadline() {
+                tokio::time::sleep_until(deadline).await;
+                return Err(DriverError::TimedOut);
+            }
+            control.cancellation_token().cancelled().await;
+            return Err(DriverError::Cancelled);
+        }
+        self.execute_in_transaction(statements).await
     }
 
     async fn synchronize_auto_increment_sequences(
@@ -1104,4 +1143,36 @@ async fn a_rejected_multi_row_batch_is_retried_row_by_row_so_the_error_names_the
         "three statements after the retry"
     );
     end_quietly(&guard, &mut scope).await;
+}
+
+#[tokio::test]
+async fn an_import_batch_does_not_get_the_read_deadline() {
+    let (connection, started) = BulkConn::open_slow();
+    let (guard, _audit, _state) = approved_guard(connection, Uuid::new_v4());
+    let mut scope = guard.begin_bulk_insert(request(3)).await.expect("scope");
+    let rows = rows(2);
+    let token = CancellationToken::new();
+    let control = OperationControl::new(
+        token.clone(),
+        Some(tokio::time::Instant::now() + Duration::from_millis(20)),
+    );
+    let batch_run = tokio::spawn(async move {
+        guard
+            .execute_bulk_batch(&mut scope, batch(INSERT, "people", &rows), &control)
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(2), started.notified())
+        .await
+        .expect("batch dispatched");
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(
+        !batch_run.is_finished(),
+        "an import batch must outlive the read deadline"
+    );
+    token.cancel();
+    let outcome = batch_run.await.expect("batch task");
+    assert!(
+        matches!(outcome, Err(DriverError::Cancelled)),
+        "Stop still cancels an import batch: {outcome:?}"
+    );
 }

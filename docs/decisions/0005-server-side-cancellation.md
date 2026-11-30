@@ -92,13 +92,16 @@ Status of this section: accepted by merging the proposal for #3910; the guard ch
 - Should the write timeout exist at all in the first change, or is Stop enough?
 - MCP and agentd run reads and writes with their own limits (ADR 0041 and the MCP budgets): should they keep a deadline for writes, since no person is watching?
 
-**What was built (#3910).** `Authorization::rearm` in `crates/policy/src/guard.rs` drops the deadline for a statement that a person runs and that writes or is unparseable, so the driver never sees a deadline to cancel on. The decisions on the open questions:
+**What was built (#3910).** `Authorization::rearm` in `crates/policy/src/guard.rs` drops the deadline for a statement that a person runs and that writes or is unparseable, so the driver never sees a deadline to cancel on. `person_write_control` applies the same rule to a person's `COMMIT` after an interactive transaction, to each bulk import batch, and to the blast-radius estimate that runs before a governed DML statement. The decisions on the open questions:
 
 - **Unparseable statements** count as writes (no read deadline), as proposed.
 - **A deadline that has already passed before dispatch** is kept, so the write is refused before it starts. Nothing ran, so this is safe, and it keeps the existing "expired control refuses the write" behaviour.
 - **Administrative operations** (backup, restore and the other `StatementClass::Administrative` work) keep their deadline and their unknown-outcome handling.
 - **Agents** (MCP and agentd principals) keep the deadline on writes, because no person is watching. This is the conservative answer to the third open question and can be revisited.
-- **The blast radius estimate** that runs before a DML statement is a read, so it keeps the caller's read deadline. If counting the affected rows takes longer than the deadline, the statement is refused before it starts with a timeout. Nothing ran, so this is safe, but a very large `UPDATE` or `INSERT … SELECT` can still fail this way; a DDL statement has no estimate.
+- **COMMIT** after governed writes drops the read deadline for a person. A slow commit is no longer cancelled mid-flight into an unknown outcome; Stop still cancels.
+- **Bulk import batches** drop the caller's read deadline for a person after the pre-dispatch check, so a long batch is not cancelled mid-statement.
+- **The blast radius estimate** that runs before a DML statement also drops a still-future read deadline for a person, so a large `UPDATE` or `INSERT … SELECT` is not refused only because counting rows was slow. Stop still cancels the estimate. When no caller control is passed, the estimate keeps its own short bound.
 - **The optional write timeout** is not built; Stop is enough for now.
+- **Editor status** that a long write is still running after the read deadline is still open (UI).
 
-Tests: a read past the deadline is still `TimedOut`, an `ALTER TABLE` past the read deadline keeps running, and Stop still cancels it (`a_write_does_not_get_the_read_deadline_but_a_read_does`). The per-engine slow `UPDATE`/`ALTER` tests from the consequences list are not written yet.
+Tests: a read past the deadline is still `TimedOut`, an `ALTER TABLE` past the read deadline keeps running, and Stop still cancels it (`a_write_does_not_get_the_read_deadline_but_a_read_does`). A person's `COMMIT` after writes and a bulk import batch outlive the read deadline and still stop on cancel (`a_commit_after_writes_does_not_get_the_read_deadline`, `an_import_batch_does_not_get_the_read_deadline`). The per-engine slow `UPDATE`/`ALTER` tests from the consequences list are not written yet.

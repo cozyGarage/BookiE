@@ -96,6 +96,16 @@ impl Authorization {
     }
 }
 
+fn person_write_control(control: &OperationControl, principal: &Principal) -> OperationControl {
+    if matches!(principal, Principal::Agent { .. }) {
+        return control.clone();
+    }
+    let deadline = control
+        .deadline()
+        .filter(|deadline| *deadline <= tokio::time::Instant::now());
+    OperationControl::new(control.cancellation_token().clone(), deadline)
+}
+
 struct AuditOperation<'a> {
     operation_id: Uuid,
     batch_id: Option<Uuid>,
@@ -491,7 +501,10 @@ impl PolicyGuard {
         let start = Instant::now();
         let owned_control;
         let control = match control {
-            Some(control) => control,
+            Some(control) => {
+                owned_control = person_write_control(control, &self.ctx.principal);
+                &owned_control
+            }
             None => {
                 owned_control = OperationControl::with_timeout(BLAST_RADIUS_TIMEOUT);
                 &owned_control
