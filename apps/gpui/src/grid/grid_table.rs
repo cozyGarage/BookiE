@@ -581,8 +581,9 @@ impl TableDelegate for GridDelegate {
                     .map
                     .compare
                     .is_none()
-                    .then(|| self.boolean_at(row_ix, source_col))
-                    .flatten();
+                    .then(|| self.source.as_ref().is_some_and(|source| source.editable()))
+                    .filter(|editable| *editable)
+                    .and_then(|_| self.boolean_at(row_ix, source_col));
                 let cell = div()
                     .debug_selector(move || format!("fk-display-cell-{row_ix}-{source_col}"))
                     .flex_1()
