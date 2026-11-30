@@ -2863,7 +2863,7 @@ fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestApp
     cx.update(|window, cx| window.render_frame(cx));
     let mut reached = false;
     for _ in 0..160 {
-        cx.update(|window, cx| window.focus_next(cx));
+        cx.simulate_keystrokes("tab");
         cx.run_until_parked();
         cx.update(|window, cx| window.render_frame(cx));
         reached = cx.update(|window, _| {
@@ -2884,7 +2884,7 @@ fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestApp
         row.top() >= viewport.top() && row.bottom() <= viewport.bottom(),
         "the focused connection is inside the viewport: {row:?}, {viewport:?}"
     );
-    cx.update(|window, cx| window.focus_next(cx));
+    cx.simulate_keystrokes("tab");
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     let focused_edit = cx
