@@ -24,6 +24,7 @@ pub mod highlight_match;
 pub mod highlight_settings;
 pub mod image_preview;
 pub mod import_queue;
+pub mod json_format;
 pub mod launch_version;
 pub mod mcp_service;
 pub mod named_filter_presets;
@@ -42,11 +43,15 @@ pub mod sidebar_tree;
 pub mod single_instance;
 pub mod stream_page_validation;
 pub mod structure_tracker;
+pub mod tab_mark;
 pub mod ui_stall;
 pub mod update_check;
 
 pub mod window_registry;
+pub mod window_sessions;
 pub mod window_state;
+pub mod workspace;
+pub(crate) mod workspace_disk;
 pub mod workspace_state;
 
 pub(crate) mod browse_query;

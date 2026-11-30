@@ -209,7 +209,7 @@ fn full_value_payload(kind: FullValueKind, text: &str) -> Result<Value, PayloadE
 }
 
 fn format_json_text(text: &str) -> Result<String, PayloadError> {
-    bookie_app_services::json_format::pretty_json(text, MAX_EDIT_BYTES).map_err(|error| {
+    crate::services::json_format::pretty_json(text, MAX_EDIT_BYTES).map_err(|error| {
         if error.is_io() {
             PayloadError::TooLarge
         } else {

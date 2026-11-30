@@ -55,7 +55,6 @@ pub mod foreign_key_nav;
 pub mod health_report;
 pub mod i18n;
 pub mod interactive_session;
-pub mod json_format;
 pub mod mcp_service;
 pub mod open_failure;
 pub mod preparation;
@@ -85,7 +84,6 @@ pub mod state_file;
 pub mod statement_history;
 pub mod statement_timing;
 pub mod structure_metadata;
-pub mod tab_mark;
 pub mod table_sizes;
 pub mod tls_failure;
 pub mod transaction_idle;
@@ -95,11 +93,6 @@ pub mod value_input;
 mod value_input_tests;
 pub mod value_search;
 pub mod view_edit;
-pub mod window_sessions;
-pub mod workspace;
-
-mod workspace_disk;
-pub mod workspace_state;
 
 pub mod browse_query;
 

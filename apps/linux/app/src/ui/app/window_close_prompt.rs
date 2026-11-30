@@ -1,4 +1,4 @@
-use bookie_app_services::window_sessions::plan_dirty_tabs;
+use crate::services::window_sessions::plan_dirty_tabs;
 use relm4::adw::prelude::*;
 use relm4::{ComponentSender, adw};
 use uuid::Uuid;
@@ -96,7 +96,7 @@ struct WindowCloseResponder {
     sender: ComponentSender<App>,
     window: adw::ApplicationWindow,
     force_close: std::rc::Rc<std::cell::Cell<bool>>,
-    close_after_save: std::rc::Rc<std::cell::RefCell<bookie_app_services::workspace::CloseAfterSave>>,
+    close_after_save: std::rc::Rc<std::cell::RefCell<crate::services::workspace::CloseAfterSave>>,
     close_window_after_save: std::rc::Rc<std::cell::Cell<bool>>,
     change_trackers: crate::services::change_tracker::WorkspaceChangeTrackers,
     structure_trackers: crate::services::structure_tracker::WorkspaceStructureTrackers,

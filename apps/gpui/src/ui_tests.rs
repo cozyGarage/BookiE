@@ -911,6 +911,25 @@ fn the_palette_filters_runs_and_closes_on_escape(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_command_run_from_the_palette_opens_first_next_time_with_matched_letters(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_input("last page");
+    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("ctrl-shift-p");
+    view.read_with(cx, |view, cx| {
+        let first = view
+            .palette_shown(cx)
+            .first()
+            .map(|index| view.palette_actions()[*index].id);
+        assert_eq!(first, Some("last"));
+    });
+    cx.simulate_input("lpg");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("palette-command-label-0").is_some());
+}
+
+#[gpui::test]
 fn modified_home_and_end_select_text_in_the_palette_input(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-shift-p");
