@@ -1,5 +1,11 @@
 use crate::*;
 
+type SubmittedQuery = (
+    String,
+    Option<(String, std::ops::Range<usize>)>,
+    Option<(String, bookie_core::NamedParameters)>,
+);
+
 const MAX_RESULT_TABS: usize = 64;
 const MAX_RETAINED_RESULT_BYTES: usize = 256 * 1024 * 1024;
 const RUNNING_STATUS: &str = "Running…";
@@ -244,11 +250,7 @@ impl GridView {
     fn apply_query_outcome(
         &mut self,
         outcome: crate::query_execution::Outcome,
-        (submitted, source, mapping): &(
-            String,
-            Option<(String, std::ops::Range<usize>)>,
-            Option<(String, bookie_core::NamedParameters)>,
-        ),
+        (submitted, source, mapping): &SubmittedQuery,
         cancel_process: bool,
         activate: bool,
         cx: &mut Context<Self>,
@@ -658,6 +660,10 @@ impl GridView {
     }
 }
 
+fn strip_position(tab_index: usize) -> usize {
+    tab_index.saturating_sub(1)
+}
+
 #[cfg(test)]
 mod retention_tests {
     use super::*;
@@ -689,8 +695,4 @@ mod retention_tests {
         tabs.active = 1;
         assert_eq!(result_evictions(&tabs, 0), Some(vec![0]));
     }
-}
-
-fn strip_position(tab_index: usize) -> usize {
-    tab_index.saturating_sub(1)
 }

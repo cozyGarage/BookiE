@@ -75,7 +75,7 @@ impl GridView {
                         this.resolve.open = true;
                         this.status = "Decide what happened to the write below".into();
                     }
-                    Err(message) => this.status = format!("Could not read the audit journal: {message}"),
+                    Err(message) => this.report_failure("read the audit journal", &message),
                 }
                 cx.notify();
             })
@@ -129,7 +129,7 @@ impl GridView {
                         this.resolve.items = left;
                         this.resolve.open = !this.resolve.items.is_empty();
                     }
-                    Err(message) => this.status = format!("Could not read the audit journal: {message}"),
+                    Err(message) => this.report_failure("read the audit journal", &message),
                 }
                 cx.notify();
             })

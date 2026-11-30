@@ -61,7 +61,6 @@ impl GridView {
     pub(crate) fn begin_diagram_relationship(
         &mut self,
         source: TableInfo,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.transaction_open() {
@@ -70,7 +69,7 @@ impl GridView {
             return;
         }
         let name = cx.new(|cx| TextInput::new("Foreign key name", cx));
-        window.focus(&name.read(cx).focus_handle(cx), cx);
+        self.search.diagram.draft_focus = Some(name.clone());
         self.search.diagram.relationship = Some(RelationshipDraft {
             source,
             name,
@@ -121,7 +120,7 @@ impl GridView {
         cx.notify();
     }
 
-    fn prepare_diagram_relationship(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn prepare_diagram_relationship(&mut self, cx: &mut Context<Self>) {
         let state = &self.search.diagram;
         let (Some(view), Some(draft)) = (&state.view, &state.relationship) else {
             return;
@@ -211,9 +210,8 @@ impl GridView {
                     )
                     .child(
                         compact_button(ButtonKind::Ghost, "cancel-diagram-relationship", "Cancel", theme).on_click(
-                            cx.listener(|this, _, window, cx| {
+                            cx.listener(|this, _, _, cx| {
                                 this.search.diagram.relationship = None;
-                                window.focus(&this.focus, cx);
                                 cx.notify();
                             }),
                         ),

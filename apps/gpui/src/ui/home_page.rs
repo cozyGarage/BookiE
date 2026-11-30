@@ -1,5 +1,13 @@
 use bookie_gpui::messages::MessageKind;
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use gpui::{
+    Bounds, Context, Div, FocusHandle, Pixels, ScrollHandle, Stateful, Subscription, Window, div, prelude::*, px, rgb,
+};
+use gpui_kit::base::ElementExt as _;
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use crate::GridView;
 use crate::assets::icon;
@@ -10,6 +18,73 @@ use crate::surfaces::{
 use bookie_gpui::messages::{MAX_STATEMENT_CHARS, one_line_sql};
 use bookie_gpui::shell::table_label;
 use bookie_gpui::theme::{Theme, size};
+
+#[derive(Default)]
+pub(crate) struct HomeFocusState {
+    pub scroll: ScrollHandle,
+    rows: HashMap<uuid::Uuid, HomeRowFocus>,
+}
+
+struct HomeRowFocus {
+    connect: FocusHandle,
+    edit: FocusHandle,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    _subscriptions: [Subscription; 2],
+}
+
+fn reveal_home_row(scroll: &ScrollHandle, bounds: Bounds<Pixels>) {
+    let viewport = scroll.bounds();
+    let delta = if bounds.top() < viewport.top() {
+        viewport.top() - bounds.top()
+    } else if bounds.bottom() > viewport.bottom() {
+        viewport.bottom() - bounds.bottom()
+    } else {
+        return;
+    };
+    let mut offset = scroll.offset();
+    offset.y += delta;
+    scroll.set_offset(offset);
+}
+
+impl GridView {
+    pub(crate) fn sync_home_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.home_focus.rows.len() == self.connections.len()
+            && self
+                .connections
+                .iter()
+                .all(|connection| self.home_focus.rows.contains_key(&connection.id))
+        {
+            return;
+        }
+        let ids: HashSet<_> = self.connections.iter().map(|connection| connection.id).collect();
+        self.home_focus.rows.retain(|id, _| ids.contains(id));
+        for id in ids {
+            if self.home_focus.rows.contains_key(&id) {
+                continue;
+            }
+            let connect = cx.focus_handle();
+            let edit = cx.focus_handle();
+            let bounds = Rc::new(Cell::new(Bounds::default()));
+            let subscriptions = [&connect, &edit].map(|handle| {
+                let bounds = bounds.clone();
+                let scroll = self.home_focus.scroll.clone();
+                window.on_focus_in(handle, cx, move |window, _| {
+                    reveal_home_row(&scroll, bounds.get());
+                    window.refresh();
+                })
+            });
+            self.home_focus.rows.insert(
+                id,
+                HomeRowFocus {
+                    connect,
+                    edit,
+                    bounds,
+                    _subscriptions: subscriptions,
+                },
+            );
+        }
+    }
+}
 
 pub(crate) fn card_title(text: &str, theme: Theme) -> Div {
     section_header(text.to_string(), theme)
@@ -92,36 +167,47 @@ impl GridView {
                 .p_2()
                 .flex()
                 .flex_col()
-                .children(self.connections.iter().enumerate().map(|(index, saved)| {
+                .children(self.connections.iter().enumerate().filter_map(|(index, saved)| {
                     let (name, id) = (saved.name.clone(), saved.id);
-                    div()
-                        .flex()
-                        .items_center()
-                        .child(
-                            div().flex_1().child(
-                                button(
-                                    ButtonKind::Ghost,
-                                    ("saved-connection", index),
-                                    format!("{} · {}", saved.name, saved.driver_id),
+                    let focus = self.home_focus.rows.get(&id)?;
+                    let bounds = focus.bounds.clone();
+                    Some(
+                        div()
+                            .relative()
+                            .on_prepaint(move |rect, _, _| bounds.set(rect))
+                            .debug_selector(move || format!("home-connection-{index}"))
+                            .flex()
+                            .items_center()
+                            .child(
+                                div().flex_1().child(
+                                    button(
+                                        ButtonKind::Ghost,
+                                        ("saved-connection", index),
+                                        format!("{} · {}", saved.name, saved.driver_id),
+                                        theme,
+                                    )
+                                    .track_focus(&focus.connect)
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
+                                            this.connect(bookie_gpui::live::Origin::Saved(name.clone()), cx);
+                                            cx.notify();
+                                        },
+                                    )),
+                                ),
+                            )
+                            .child(
+                                icon_button(
+                                    ("edit-connection", index),
+                                    "sliders-horizontal",
+                                    "Edit connection",
                                     theme,
                                 )
+                                .track_focus(&focus.edit)
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.connect(bookie_gpui::live::Origin::Saved(name.clone()), cx);
-                                    cx.notify();
+                                    this.edit_connection(id, cx);
                                 })),
                             ),
-                        )
-                        .child(
-                            icon_button(
-                                ("edit-connection", index),
-                                "sliders-horizontal",
-                                "Edit connection",
-                                theme,
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.edit_connection(id, cx);
-                            })),
-                        )
+                    )
                 }))
                 .when(!self.catalog.tables.is_empty(), |section| {
                     section.child(

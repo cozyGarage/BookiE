@@ -1794,7 +1794,6 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![10, 20]),
-                label: "filtered".into(),
             });
             view.cell_edit.edits.insert((20, 1), Cell::Text(value.into()));
             view.click_row(1, false);
@@ -1819,7 +1818,6 @@ fn a_row_past_the_filtered_rows_maps_to_itself_instead_of_panicking(cx: &mut Tes
         view.update(cx, |view, _| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![10, 20]),
-                label: "filtered".into(),
             });
             assert_eq!(view.source_row(1), 20);
             assert_eq!(view.source_row(5), 5);
@@ -1835,7 +1833,6 @@ fn local_sort_keeps_selection_and_pending_edits_attached_to_source_rows(cx: &mut
         view.update(cx, |view, cx| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![0, 2, 4]),
-                label: "filtered".into(),
             });
             view.local_order = Some(std::sync::Arc::new(vec![4, 0, 2]));
             view.cell_edit.edits.insert((0, 1), Cell::Text(value.into()));
@@ -2079,7 +2076,6 @@ fn selecting_the_active_result_keeps_its_filter_and_selection(cx: &mut TestAppCo
         view.update(cx, |view, _| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![2, 4]),
-                label: "filtered".into(),
             });
             view.click_row(1, false);
             view.select_run(view.run_tabs.active);
@@ -2416,7 +2412,6 @@ fn a_match_in_filtered_rows_uses_its_filtered_position_for_paging(cx: &mut TestA
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
-                label: "filtered".into(),
             });
             view.search.cursor.set(vec![20_000]);
             view.step_match(true, cx);
@@ -2444,7 +2439,6 @@ fn searching_after_filter_selects_the_matching_filtered_row(cx: &mut TestAppCont
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
-                label: "filtered".into(),
             });
             window.focus(&view.search.find.read(cx).focus_handle_for_tests(), cx);
         });
@@ -2940,4 +2934,173 @@ fn home_opens_from_the_top_bar_and_is_not_a_tab(cx: &mut TestAppContext) {
         assert_eq!(view.tabs.current(), &Tab::Home, "with no work tabs left, Home shows");
     });
     assert!(cx.debug_bounds("tab-0").is_none());
+}
+
+#[gpui::test]
+fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(500.0)));
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = (0..40)
+            .map(|index| bookie_app_services::read_session::ConnectionSummary {
+                id: uuid::Uuid::from_u128(index + 1),
+                name: format!("Connection {index}"),
+                driver_id: "postgres".into(),
+                read_only: false,
+                environment: bookie_core::Environment::Local,
+                color: None,
+            })
+            .collect();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let before = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    cx.simulate_mouse_move(gpui::point(gpui::px(700.0), gpui::px(300.0)), None, Default::default());
+    cx.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(gpui::px(700.0), gpui::px(300.0)),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-3000.0))),
+        modifiers: Default::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let after = cx
+        .debug_bounds("home-connection-39")
+        .expect("last connection exists after scrolling");
+    assert!(
+        after.origin.y < before.origin.y,
+        "scrolling moves the last connection into view"
+    );
+    assert!(
+        after.origin.y + after.size.height < gpui::px(500.0),
+        "last connection is reachable"
+    );
+}
+
+#[gpui::test]
+fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(500.0)));
+    cx.update(|window, _| window.activate_window());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = (0..40)
+            .map(|index| bookie_app_services::read_session::ConnectionSummary {
+                id: uuid::Uuid::from_u128(index + 1),
+                name: format!("Connection {index}"),
+                driver_id: "postgres".into(),
+                read_only: false,
+                environment: bookie_core::Environment::Local,
+                color: None,
+            })
+            .collect();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let mut reached = false;
+    for _ in 0..160 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        reached = cx.update(|window, _| {
+            window
+                .try_find_by_label("Connection 39 · postgres")
+                .is_some_and(|item| item.focused() == Some(true))
+        });
+        if reached {
+            break;
+        }
+    }
+    assert!(reached, "the last saved connection can be focused with Tab");
+    let row = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    let viewport = cx
+        .debug_bounds("home-page-scroll")
+        .expect("home scroll viewport exists");
+    assert!(
+        row.top() >= viewport.top() && row.bottom() <= viewport.bottom(),
+        "the focused connection is inside the viewport: {row:?}, {viewport:?}"
+    );
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let focused_edit = cx
+        .update(|window, _| {
+            window
+                .find_all_by_label("Edit connection")
+                .into_iter()
+                .find(|item| item.focused() == Some(true))
+        })
+        .expect("the next Tab focuses an edit action");
+    let row = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    assert!(
+        row.contains(&focused_edit.bounds().center()),
+        "the focused edit action belongs to the last connection"
+    );
+    assert!(
+        row.top() >= viewport.top() && row.bottom() <= viewport.bottom(),
+        "the focused edit action remains visible"
+    );
+}
+
+#[gpui::test]
+fn home_without_work_tabs_hides_the_empty_tab_strip(cx: &mut TestAppContext) {
+    use bookie_gpui::shell::Tab;
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.items = vec![Tab::Home];
+        view.tabs.active = 0;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("workspace-tabs").is_none(), "no empty strip on bare Home");
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.tabs.open_home();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.debug_bounds("workspace-tabs").is_some(),
+        "the strip returns when a work tab exists, even with Home active"
+    );
+}
+
+#[gpui::test]
+fn status_only_failures_and_completions_reach_the_notification_centre(cx: &mut TestAppContext) {
+    use crate::notifications::NoticeKind;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        let before = view.notices.items.len();
+        view.report_success("Exported 2 connections; passwords and SSH secrets were omitted".into());
+        view.report_failure("save font settings", "disk full");
+        view.report_failure("save keyboard shortcuts", "read-only file system");
+        let added = &view.notices.items[..view.notices.items.len() - before];
+        assert_eq!(added.len(), 3);
+        assert_eq!(added[2].kind, NoticeKind::Success);
+        assert!(added[..2].iter().all(|notice| notice.kind == NoticeKind::Error));
+        assert!(added[1].text.starts_with("Could not save font settings"));
+        assert_eq!(view.status, added[0].text);
+    });
+}
+
+#[gpui::test]
+fn backup_and_save_planning_outcomes_reach_the_notification_centre(cx: &mut TestAppContext) {
+    use crate::notifications::NoticeKind;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        view.finish_backup(Ok(()), false, "/tmp/backup.sql");
+        view.finish_backup(Err("disk full".into()), false, "/tmp/backup.sql");
+        let kinds: Vec<_> = view.notices.items.iter().map(|notice| notice.kind).collect();
+        assert_eq!(kinds, [NoticeKind::Error, NoticeKind::Success]);
+        assert_eq!(view.status, "disk full");
+    });
 }

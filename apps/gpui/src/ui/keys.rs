@@ -11,12 +11,10 @@ impl GridView {
         let key = event.keystroke.key.as_str();
         let top = self.top_surface();
         if top.is_some_and(Surface::blocks_keys) {
-            if key == "escape" {
-                self.surface_key(key, cx);
-                cx.stop_propagation();
-            } else if key == "enter"
-                && top == Some(Surface::SaveReview)
-                && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive)
+            if key == "escape"
+                || (key == "enter"
+                    && top == Some(Surface::SaveReview)
+                    && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive))
             {
                 self.surface_key(key, cx);
                 cx.stop_propagation();
@@ -117,6 +115,10 @@ impl GridView {
             Surface::ConnectionBundle => {
                 self.connection_bundle.pending.is_some() || self.connection_bundle.encrypted.is_some()
             }
+            Surface::StructureInfo => self.structure.info.is_some(),
+            Surface::FilterRule => self.search.rule.open,
+            Surface::ValueSearch => self.search.values.open && !matches!(self.tabs.current(), Tab::Query),
+            Surface::DiagramDraft => self.diagram_draft_open(),
         }
     }
 
@@ -156,6 +158,13 @@ impl GridView {
             Surface::SqlFile => self.search.sql_file.open = false,
             Surface::TablesExport => self.search.tables_export.open = false,
             Surface::ConnectionBundle => self.cancel_connection_import(cx),
+            Surface::StructureInfo => self.structure.info = None,
+            Surface::FilterRule => self.search.rule.open = false,
+            Surface::ValueSearch => self.search.values.open = false,
+            Surface::DiagramDraft => {
+                self.search.diagram.ddl = None;
+                self.search.diagram.relationship = None;
+            }
         }
     }
 
@@ -174,7 +183,10 @@ impl GridView {
             Surface::SqlFile => self.run_sql_file(cx),
             Surface::TablesExport => self.start_tables_export(cx),
             Surface::ConnectionBundle if self.connection_bundle.pending.is_none() => self.unlock_connection_import(cx),
-            Surface::Notifications | Surface::ConnectionForm => return false,
+            Surface::FilterRule => self.run_filter_rule(cx),
+            Surface::ValueSearch => self.run_value_search(cx),
+            Surface::DiagramDraft => self.submit_diagram_draft(cx),
+            Surface::Notifications | Surface::ConnectionForm | Surface::StructureInfo => return false,
             _ => {}
         }
         true
@@ -332,11 +344,12 @@ impl GridView {
         {
             return;
         }
-        if control && matches!(self.tabs.current(), Tab::Query) {
-            if let Some(delta) = zoom_key(key) {
-                self.zoom_editor(delta, cx);
-                return;
-            }
+        if control
+            && matches!(self.tabs.current(), Tab::Query)
+            && let Some(delta) = zoom_key(key)
+        {
+            self.zoom_editor(delta, cx);
+            return;
         }
         let chord = Chord::new(control, modifiers.shift, modifiers.alt, key);
         if let Some(command) = self.keymap.resolve(&chord) {
@@ -494,10 +507,14 @@ pub(crate) enum Surface {
     SqlFile,
     TablesExport,
     ConnectionBundle,
+    StructureInfo,
+    FilterRule,
+    ValueSearch,
+    DiagramDraft,
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 20] = [
+    pub(crate) const ORDER: [Surface; 24] = [
         Surface::CancelProcess,
         Surface::CloseConfirm,
         Surface::HostKey,
@@ -518,6 +535,10 @@ impl Surface {
         Surface::SqlFile,
         Surface::TablesExport,
         Surface::ConnectionBundle,
+        Surface::StructureInfo,
+        Surface::FilterRule,
+        Surface::ValueSearch,
+        Surface::DiagramDraft,
     ];
 
     fn blocks_keys(self) -> bool {

@@ -38,7 +38,7 @@ impl ResultSource for BorrowedDetailSource {
 
     fn row(&self, index: u64) -> Vec<Cell> {
         self.row_copies.fetch_add(1, Ordering::Relaxed);
-        (index == 0).then(|| self.cells.clone()).unwrap_or_default()
+        if index == 0 { self.cells.clone() } else { Vec::new() }
     }
 
     fn row_ref(&self, index: u64) -> Option<&[Cell]> {
@@ -3080,7 +3080,6 @@ fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppC
         view.continuous = false;
         view.set_mode(crate::Mode::Filtered {
             kept: Arc::new((0_u32..40_951).collect()),
-            label: "acceptance filter".into(),
         });
         view.open_export_file_bar(cx);
         cx.notify();

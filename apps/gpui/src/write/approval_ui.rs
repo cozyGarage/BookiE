@@ -38,6 +38,7 @@ impl ApprovalUi {
         std::mem::take(&mut self.attention_pending)
     }
 
+    #[cfg(test)]
     pub(crate) fn queue_position(&self) -> (usize, usize) {
         (self.position, self.total)
     }

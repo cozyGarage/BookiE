@@ -130,7 +130,7 @@ impl GridView {
                         this.structure.info = Some(text);
                         this.status = format!("Structure of {}", asked.name);
                     }
-                    Err(message) => this.status = format!("Could not read the structure: {message}"),
+                    Err(message) => this.report_failure("read the structure", &message),
                 }
                 cx.notify();
             })

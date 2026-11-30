@@ -311,7 +311,7 @@ impl GridView {
         self.status = "Choose where to save the connection bundle".into();
         cx.spawn(async move |this, cx| {
             let selected = rfd::AsyncFileDialog::new()
-                .set_file_name(&format!(
+                .set_file_name(format!(
                     "bookie-connections-{}.bookie-connections",
                     chrono::Utc::now().format("%Y-%m-%d")
                 ))
@@ -336,10 +336,10 @@ impl GridView {
                 this.connection_bundle.busy = false;
                 match result {
                     Ok(count) => {
-                        this.status = format!(
+                        this.report_success(format!(
                             "Exported {}; passwords and SSH secrets were omitted",
                             plural(count, "connection", "connections")
-                        )
+                        ));
                     }
                     Err(message) => this.report_failure("export connections", &message),
                 }

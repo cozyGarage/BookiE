@@ -68,11 +68,19 @@ use ui_theme::ThemeExt;
 const ROW_HEIGHT: f32 = 26.0;
 pub const GUTTER_WIDTH: f32 = 56.0;
 
+type QueryInputs = (
+    Entity<TextInput>,
+    Entity<TextInput>,
+    Entity<TextInput>,
+    Entity<EditorState>,
+    Entity<EditorState>,
+    std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
+);
+
 enum Mode {
     All,
     Filtered {
         kept: std::sync::Arc<Vec<u32>>,
-        label: String,
     },
 }
 
@@ -200,6 +208,7 @@ struct GridView {
     live: Option<std::sync::Arc<bookie_gpui::live::LiveSession>>,
     schema_context: Option<String>,
     connections: Vec<bookie_app_services::read_session::ConnectionSummary>,
+    home_focus: ui::home_page::HomeFocusState,
     keymap: Keymap,
     keymap_ignored: Vec<String>,
     editor_hint: String,
@@ -354,14 +363,7 @@ impl GridView {
     fn init_query_inputs(
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (
-        Entity<TextInput>,
-        Entity<TextInput>,
-        Entity<TextInput>,
-        Entity<EditorState>,
-        Entity<EditorState>,
-        std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
-    ) {
+    ) -> QueryInputs {
         let find = cx.new(|cx| TextInput::new("Find in loaded rows", cx));
         let filter = cx.new(|cx| TextInput::new("label contains 7", cx));
         cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {
@@ -527,6 +529,8 @@ impl GridView {
             Some("Commit or roll back the transaction before closing the window")
         } else if self.save.busy {
             Some("A save is running; wait for it to finish before closing the window")
+        } else if self.diagram_draft_open() {
+            Some("Finish or cancel the diagram draft before closing the window")
         } else {
             None
         }
@@ -711,6 +715,7 @@ impl GridView {
             viewport_rows: 10,
             dark_mode: Theme::current(cx).dark,
             connections: Vec::new(),
+            home_focus: Default::default(),
             check_histories: Vec::new(),
             loads: Ticket::new(),
             tool_jobs: HashMap::new(),

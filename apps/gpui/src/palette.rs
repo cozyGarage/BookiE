@@ -415,7 +415,9 @@ mod tests {
     #[test]
     fn matched_letters_are_byte_ranges_of_the_scored_characters() {
         assert_eq!(match_ranges("flr", "Filter rows"), [0..1, 2..3, 5..6]);
-        assert_eq!(match_ranges("é", "Café"), [3..5]);
+        let accented = match_ranges("é", "Café");
+        assert_eq!(accented.len(), 1);
+        assert_eq!(accented[0], 3..5);
         assert!(match_ranges("zz", "Filter rows").is_empty());
         assert!(match_ranges("", "Filter rows").is_empty());
     }

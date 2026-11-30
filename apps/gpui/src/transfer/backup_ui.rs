@@ -214,18 +214,26 @@ impl GridView {
                 .await;
             this.update(cx, |this, cx| {
                 this.search.backup.running = false;
-                this.status = match result {
-                    Ok(()) if restore => {
-                        "The database was restored from the backup; reopen tables to see the changes".into()
-                    }
-                    Ok(()) => format!("The backup was saved to {shown}"),
-                    Err(message) => message,
-                };
+                this.finish_backup(result, restore, &shown);
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    pub(crate) fn finish_backup(&mut self, result: Result<(), String>, restore: bool, shown: &str) {
+        match result {
+            Ok(()) if restore => self.report_success(
+                "The database was restored from the backup; reopen tables to see the changes".into(),
+            ),
+            Ok(()) => self.report_success(format!("The backup was saved to {shown}")),
+            Err(message) => {
+                self.status = message;
+                self.notices
+                    .push(self.status.clone(), crate::notifications::NoticeKind::Error);
+            }
+        }
     }
 
     pub(crate) fn backup_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {

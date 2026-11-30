@@ -12,6 +12,7 @@ use gpui::{
     Context, Decorations, Div, MouseDownEvent, ScrollStrategy, Stateful, Window, WindowControls, div, prelude::*, px,
     rgb, uniform_list,
 };
+use gpui_component::scroll::ScrollableElement;
 use gpui_kit::TestSupportExt as _;
 
 use crate::GridView;
@@ -788,6 +789,10 @@ impl GridView {
             }))
     }
 
+    pub(crate) fn has_work_tabs(&self) -> bool {
+        self.tabs.items.iter().any(|tab| *tab != Tab::Home)
+    }
+
     pub fn tab_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = self.tabs.active;
         let tabs = self
@@ -1117,7 +1122,7 @@ impl GridView {
                 .await;
             this.update(cx, |this, cx| {
                 if let Err(error) = saved {
-                    this.status = format!("Could not save font settings: {error}");
+                    this.report_failure("save font settings", &error.to_string());
                     cx.notify();
                 }
                 this.fonts.save = None;
@@ -1129,9 +1134,41 @@ impl GridView {
     }
 
     pub fn home_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let content = div()
+            .relative()
+            .flex_none()
+            .pt(px(size::HOME_TOP))
+            .w(px(size::HOME_WIDTH))
+            .max_w_full()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.home_stats_row(theme))
+            .child(
+                div()
+                    .flex()
+                    .gap_4()
+                    .child(self.home_quick_start_card(theme, cx))
+                    .child(self.home_shortcuts_card(theme, cx)),
+            )
+            .child(self.home_query_history_card(theme))
+            .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
+                "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
+            ));
+        let scroll = div()
+            .id("home-page-scroll")
+            .debug_selector(|| "home-page-scroll".into())
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.home_focus.scroll)
+            .flex()
+            .items_start()
+            .justify_center()
+            .child(content);
         div()
             .relative()
             .flex_1()
+            .min_h_0()
             .flex()
             .justify_center()
             .p_6()
@@ -1147,27 +1184,12 @@ impl GridView {
                     .text_color(rgb(theme.border)),
             )
             .child(
-            div()
-                .relative()
-                .pt(px(size::HOME_TOP))
-                .w(px(size::HOME_WIDTH))
-                .max_w_full()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .child(self.home_stats_row(theme))
-                .child(
-                    div()
-                        .flex()
-                        .gap_4()
-                        .child(self.home_quick_start_card(theme, cx))
-                        .child(self.home_shortcuts_card(theme, cx)),
-                )
-                .child(self.home_query_history_card(theme))
-                .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
-                    "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
-                )),
-        )
+                div()
+                    .size_full()
+                    .relative()
+                    .vertical_scrollbar(&self.home_focus.scroll)
+                    .child(scroll),
+            )
     }
 }
 

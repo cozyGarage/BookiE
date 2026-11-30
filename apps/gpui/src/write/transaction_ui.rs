@@ -111,7 +111,7 @@ impl GridView {
                         this.refresh_while_transaction_open(cx);
                         this.status = "Transaction open: statements run in it until you commit or roll back".into();
                     }
-                    Some(Err(message)) => this.status = format!("Could not start a transaction: {message}"),
+                    Some(Err(message)) => this.report_failure("start a transaction", &message),
                     None => return,
                 }
                 cx.notify();
@@ -220,7 +220,10 @@ impl GridView {
             Err(message) if cancelled.is_some() => {
                 self.status = format!("The transaction statement was cancelled: {message}");
             }
-            Err(message) => self.status = format!("The statement failed inside the transaction: {message}"),
+            Err(message) => {
+                self.status = format!("The statement failed inside the transaction: {message}");
+                self.push_notice(self.status.clone(), crate::notifications::NoticeKind::Error, cx);
+            }
         }
     }
 
