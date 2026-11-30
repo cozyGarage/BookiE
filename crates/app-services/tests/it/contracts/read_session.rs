@@ -302,6 +302,7 @@ async fn a_read_command_returns_its_epoch_and_guarded_query_result() {
             session_id,
             sql: "SELECT id FROM items ORDER BY id".into(),
             params: Vec::new(),
+            max_rows: 2,
         },
         &control,
         &sink,
@@ -314,8 +315,10 @@ async fn a_read_command_returns_its_epoch_and_guarded_query_result() {
     };
     assert_eq!(epoch, Epoch(42));
     let result = outcome.unwrap().into_first();
-    assert_eq!(result.rows.len(), 3);
+    assert_eq!(result.rows.len(), 2);
+    assert!(result.truncated);
     assert_eq!(result.rows.iter().next().unwrap()[0], Value::Int(1));
+    assert_eq!(result.rows.iter().nth(1).unwrap()[0], Value::Int(2));
 }
 
 #[tokio::test]
@@ -365,6 +368,7 @@ async fn opening_a_file_returns_an_opaque_session_and_closing_it_retires_reads()
             session_id: opened.session_id,
             sql: "SELECT count(*) FROM items".into(),
             params: Vec::new(),
+            max_rows: bookie_core::MAX_QUERY_ROWS,
         },
         &control,
         &sink,
@@ -405,6 +409,7 @@ async fn opening_a_file_returns_an_opaque_session_and_closing_it_retires_reads()
             session_id: opened.session_id,
             sql: "SELECT 1".into(),
             params: Vec::new(),
+            max_rows: bookie_core::MAX_QUERY_ROWS,
         },
         &control,
         &sink,
@@ -715,6 +720,7 @@ async fn a_denied_write_command_does_not_change_the_database() {
             session_id,
             sql: "DELETE FROM items".into(),
             params: Vec::new(),
+            max_rows: bookie_core::MAX_QUERY_ROWS,
         },
         &control,
         &sink,
@@ -736,6 +742,7 @@ async fn a_denied_write_command_does_not_change_the_database() {
             session_id,
             sql: "SELECT count(*) FROM items".into(),
             params: Vec::new(),
+            max_rows: bookie_core::MAX_QUERY_ROWS,
         },
         &control,
         &sink,

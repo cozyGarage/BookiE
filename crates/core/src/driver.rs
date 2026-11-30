@@ -107,6 +107,14 @@ pub trait DatabaseDriver: Send + Sync {
     fn display_name(&self) -> &'static str;
     fn default_port(&self) -> u16;
 
+    fn returns_at_most_one_result_set(&self) -> bool {
+        false
+    }
+
+    fn supports_streaming_query_cursor(&self) -> bool {
+        false
+    }
+
     fn default_database(&self) -> &'static str {
         ""
     }

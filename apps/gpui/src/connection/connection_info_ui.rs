@@ -58,7 +58,7 @@ impl GridView {
             return origin;
         };
         let details = match &info.details {
-            Some(details) => details.tooltip(info.version.as_deref(), info.round_trip),
+            Some(details) => connection_details_tooltip(details, info.version.as_deref(), info.round_trip),
             None => [
                 info.version.as_ref().map(|version| format!("Server: {version}")),
                 info.round_trip
@@ -82,5 +82,65 @@ impl GridView {
             .and_then(|info| info.version.as_deref())
             .map(short_server_version)
             .filter(|version| !version.is_empty())
+    }
+}
+
+fn connection_details_tooltip(
+    details: &bookie_app_services::connection_details::ConnectionDetails,
+    server_version: Option<&str>,
+    round_trip: Option<std::time::Duration>,
+) -> String {
+    let mut lines = Vec::new();
+    if let Some(version) = server_version.map(str::trim).filter(|version| !version.is_empty()) {
+        lines.push(format!("Server: {version}"));
+    }
+    if !details.endpoint.is_empty() {
+        lines.push(format!("Address: {}", details.endpoint));
+    }
+    if !details.database.is_empty() {
+        lines.push(format!("Database: {}", details.database));
+    }
+    lines.push(match details.ssh_hops {
+        0 => "SSH: none".to_string(),
+        1 => "SSH: 1 hop".to_string(),
+        hops => format!("SSH: {hops} hops"),
+    });
+    lines.push(format!("TLS: {}", details.tls));
+    if let Some(round_trip) = round_trip {
+        lines.push(format!("Round trip: {} ms", round_trip.as_millis()));
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connection_details_tooltip_keeps_the_displayed_fields() {
+        let details = bookie_app_services::connection_details::ConnectionDetails {
+            endpoint: "db.example:5432".into(),
+            database: "app".into(),
+            ssh_hops: 2,
+            tls: "Verify CA".into(),
+        };
+        assert_eq!(
+            connection_details_tooltip(
+                &details,
+                Some("PostgreSQL 16"),
+                Some(std::time::Duration::from_millis(12))
+            ),
+            "Server: PostgreSQL 16\nAddress: db.example:5432\nDatabase: app\nSSH: 2 hops\nTLS: Verify CA\nRound trip: 12 ms"
+        );
+        let file = bookie_app_services::connection_details::ConnectionDetails {
+            endpoint: String::new(),
+            database: "/tmp/app.db".into(),
+            ssh_hops: 0,
+            tls: "Not used".into(),
+        };
+        assert_eq!(
+            connection_details_tooltip(&file, None, None),
+            "Database: /tmp/app.db\nSSH: none\nTLS: Not used"
+        );
     }
 }

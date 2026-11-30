@@ -6,6 +6,8 @@ use sourceview5::prelude::*;
 use bookie_core::sql_syntax::SqlGrammar;
 use bookie_core::sql_syntax::script::{LexicalSettings, ScriptPlan, ScriptToken, ScriptTokenKind};
 
+use super::statement_cursor::cursor_byte_offset;
+
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub(super) struct FoldRange {
     pub(super) extent: Range<usize>,
@@ -125,10 +127,6 @@ fn byte_line(buffer: &sourceview5::Buffer, byte: usize) -> i32 {
         .unwrap_or_default()
         .matches('\n')
         .count() as i32
-}
-
-fn cursor_byte_offset(sql: &str, chars: usize) -> usize {
-    sql.char_indices().nth(chars).map_or(sql.len(), |(byte, _)| byte)
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]

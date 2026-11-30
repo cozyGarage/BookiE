@@ -124,9 +124,9 @@ async fn a_manual_session_failure_keeps_its_audit_operation_id() {
         .expect("audited session");
     let target = StatementTarget::Session {
         id: uuid::Uuid::new_v4(),
-        shared: std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+        shared: bookie_app_services::interactive_session::SharedSession::new(Some(
             super::super::super::session_mode::SessionHandle::Audited(session),
-        ))),
+        )),
     };
 
     let receipts = fail_one_statement(target, "SELECT missing FROM session_table").await;

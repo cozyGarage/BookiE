@@ -27,7 +27,7 @@ struct Args {
         long,
         num_args = 0..=1,
         value_name = "PATH",
-        help = "Relay stdin and stdout to a running BookiE app's MCP socket, then exit (default: $XDG_RUNTIME_DIR/bookie/mcp.sock, or a private temporary path when unset)"
+        help = "Relay stdin and stdout to a running BookiE app's MCP socket, then exit (default: the desktop app’s private runtime socket)"
     )]
     connect_socket: Option<Option<PathBuf>>,
 
@@ -388,7 +388,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(socket) = args.connect_socket.take() {
         let path = socket
             .or_else(bookie_mcp::default_socket_path)
-            .ok_or("no private runtime directory is available; pass the socket path to --connect-socket")?;
+            .ok_or("The default runtime directory is unavailable; pass the socket path to --connect-socket")?;
         let token = std::env::var("BOOKIE_MCP_TOKEN").ok().filter(|token| !token.is_empty());
         bookie_mcp::relay_to_socket(&path, tokio::io::stdin(), tokio::io::stdout(), token).await?;
         return Ok(());

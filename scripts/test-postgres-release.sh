@@ -130,53 +130,18 @@ RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
   BOOKIE_FIXTURE_SSH_PORT="$ssh_port" \
   BOOKIE_FIXTURE_MATERIALS="$FIXTURE/materials" \
   BOOKIE_TARGET_DIR="$target_dir" \
-  BOOKIE_GTK_POSTGRES_CONTAINER="$(compose ps -q db)" \
   dbus-run-session -- bash -c '
     set -euo pipefail
     eval "$(printf "bookie-test" | gnome-keyring-daemon --daemonize --unlock --components=secrets)"
     if [[ -n "${BOOKIE_TEST_BUNDLE:-}" ]]; then
       export PATH="$BOOKIE_TEST_BUNDLE/bin:$PATH"
-      export BOOKIE_GTK_BINARY="$BOOKIE_TEST_BUNDLE/bin/bookie-app"
     elif [[ "${BOOKIE_REQUIRE_PREBUILT:-0}" == 1 ]]; then
       echo "a source-matched prebuilt test bundle is required" >&2
       exit 1
-    elif [[ -n "${BOOKIE_GTK_BINARY:-}" ]]; then
-      if [[ ! -x "$BOOKIE_GTK_BINARY" ]]; then
-        echo "the supplied GTK test binary is not executable: $BOOKIE_GTK_BINARY" >&2
-        exit 1
-      fi
-      cargo build --locked -p bookie-ssh --bin bookie-askpass
     else
       cargo build --locked -p bookie-ssh --bin bookie-askpass
-      cargo build --locked -p bookie-app --bin bookie-app
     fi
     PATH="$BOOKIE_TARGET_DIR/debug:$PATH" bash scripts/run-rust-tests.sh --locked -p bookie-agentd --test g5_system_openssh -- --include-ignored --test-threads=1
     bash scripts/run-rust-tests.sh --locked -p bookie-agentd --test mtls -- --include-ignored --test-threads=1
     bash scripts/run-rust-tests.sh --locked -p bookie-release-tests --tests -- --include-ignored --test-threads=1
-    BOOKIE_GTK_DBUS_ACTIVE=0 \
-      BOOKIE_GTK_POSTGRES_DB=bookie \
-      BOOKIE_GTK_POSTGRES_USER=bookie \
-      BOOKIE_GTK_POSTGRES_MTLS_PASSWORD=bookie \
-      BOOKIE_GTK_BINARY="${BOOKIE_GTK_BINARY:-$BOOKIE_TARGET_DIR/debug/bookie-app}" \
-      BOOKIE_GTK_SCENARIO="${BOOKIE_GTK_SCENARIO:-postgres_saved_mtls_connection_authenticates_and_queries,postgres_structure_tabs_keep_backend_count_bounded,postgres_ssh_unknown_host_key_decline_is_durably_audited,postgres_ssh_multihop_trusts_both_hops_and_queries,postgres_ssh_second_hop_decline_does_not_learn_key,postgres_ssh_changed_second_hop_key_is_refused,postgres_ssh_setup_failure_is_durably_audited,postgres_ssh_tunnel_loss_retires_session_and_reconnects}" \
-      BOOKIE_GTK_POSTGRES_MTLS_PORT="$BOOKIE_FIXTURE_PROXY_PORT" \
-      BOOKIE_GTK_POSTGRES_MTLS_HOST="$BOOKIE_FIXTURE_PROXY_HOST" \
-      BOOKIE_GTK_POSTGRES_MTLS_DB=bookie \
-      BOOKIE_GTK_POSTGRES_MTLS_USER=bookie_mtls \
-      BOOKIE_GTK_POSTGRES_MTLS_CA="$BOOKIE_FIXTURE_MATERIALS/ca.crt" \
-      BOOKIE_GTK_POSTGRES_MTLS_CERT="$BOOKIE_FIXTURE_MATERIALS/client.crt" \
-      BOOKIE_GTK_POSTGRES_MTLS_KEY="$BOOKIE_FIXTURE_MATERIALS/client.key" \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_PORT="$BOOKIE_FIXTURE_SSH_PORT" \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_HOST="$BOOKIE_FIXTURE_SSH_HOST" \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_JUMP_HOST=relay \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_JUMP_PORT=22 \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_JUMP_USER=tunnel \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_READ_ONLY=false \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_DB_HOST=db.bookie.test \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_DB_PORT=5432 \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_KEY="$BOOKIE_FIXTURE_MATERIALS/client_ed25519_key" \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_CA="$BOOKIE_FIXTURE_MATERIALS/ca.crt" \
-      BOOKIE_GTK_POSTGRES_SSH_AUDIT_PASSWORD=bookie \
-      PATH="$BOOKIE_TARGET_DIR/debug:$PATH" \
-      bash scripts/test-gtk-safety.sh
   '

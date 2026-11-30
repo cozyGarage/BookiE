@@ -7,6 +7,9 @@ pub struct CatalogChanges {
 impl CatalogChanges {
     pub fn succeeded(&mut self, sql: &str, driver: &str) -> bool {
         use bookie_policy::{CatalogEffect, catalog_effect};
+        let transactional_ddl = drivers_registry::default_registry()
+            .get(driver)
+            .is_some_and(|driver| driver.capabilities().ddl_is_transactional);
         match catalog_effect(sql, driver) {
             CatalogEffect::Begin => {
                 self.transaction = true;
@@ -21,7 +24,7 @@ impl CatalogChanges {
                 self.transaction = chain;
                 std::mem::take(&mut self.pending)
             }
-            CatalogEffect::Ddl if self.transaction && !matches!(driver, "mysql" | "clickhouse") => {
+            CatalogEffect::Ddl if self.transaction && transactional_ddl => {
                 self.pending = true;
                 false
             }
@@ -47,6 +50,20 @@ impl CatalogChanges {
 mod tests {
     use super::CatalogChanges;
     use bookie_core::{DriverError, SessionCommitOutcome};
+
+    #[test]
+    fn committed_ddl_refreshes_but_rollback_and_savepoint_do_not_publish() {
+        let mut changes = CatalogChanges::default();
+        assert!(!changes.succeeded("/* start */ BEGIN", "postgres"));
+        assert!(!changes.succeeded("CREATE VIEW v AS SELECT 1", "postgres"));
+        assert!(!changes.succeeded("ROLLBACK TO SAVEPOINT s", "postgres"));
+        assert!(changes.succeeded("COMMIT AND CHAIN", "postgres"));
+        assert!(!changes.succeeded("DROP VIEW v", "postgres"));
+        assert!(!changes.succeeded("ROLLBACK", "postgres"));
+        assert!(!changes.succeeded("COMMIT", "postgres"));
+        assert!(changes.succeeded("CREATE VIEW v AS SELECT 1", "postgres"));
+        assert!(!changes.succeeded("SELECT 'CREATE TABLE x'", "postgres"));
+    }
 
     fn pending_ddl() -> CatalogChanges {
         let mut changes = CatalogChanges::default();

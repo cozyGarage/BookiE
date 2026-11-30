@@ -14,11 +14,18 @@ class ReleaseNotesTests(unittest.TestCase):
 
         result = release_notes.cut(text, "0.3.0", "2026-10-21")
 
-        self.assertIn("[0.3.0]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.3.0", result)
+        self.assertIn("[0.3.0]: https://github.com/cozyGarage/BookiE/releases/tag/v0.3.0", result)
         self.assertIn(
-            "[Unreleased]: https://github.com/cozyGarage/BookiE/compare/linux-v0.3.0...main",
+            "[Unreleased]: https://github.com/cozyGarage/BookiE/compare/v0.3.0...main",
             result,
         )
+
+    def test_release_tags_keep_historical_names_and_use_platform_neutral_names_from_030(self):
+        self.assertEqual(release_notes.release_tag("0.2.12"), "linux-v0.2.12")
+        self.assertEqual(release_notes.release_tag("0.3.0"), "v0.3.0")
+        self.assertEqual(release_notes.release_tag("1.0.0"), "v1.0.0")
+        with self.assertRaises(SystemExit):
+            release_notes.release_tag("0.3.0-rc1")
 
     def test_parse_accepts_notes_and_none(self):
         self.assertEqual(release_notes.parse_notes("fix\n\nRelease-Note: Fixed: Export keeps NULLs")[0], [("Fixed", "Export keeps NULLs")])

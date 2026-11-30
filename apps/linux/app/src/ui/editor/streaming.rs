@@ -54,7 +54,7 @@ pub(in crate::ui) struct StreamStart {
     pub(super) identity: StatementIdentity,
     pub(super) sql_preview: String,
     pub(super) sql: String,
-    pub(super) export_query: Option<crate::ui::export_dialog::StreamExportQuery>,
+    pub(super) export_query: Option<bookie_results::stream_export::StreamExportQuery>,
     pub(super) spool: bookie_app_services::stream_result_spool::StreamResultSpool,
     pub(super) query_started: std::time::Instant,
     pub(super) approval_wait_before: std::time::Duration,
@@ -66,7 +66,7 @@ pub(super) struct ActiveStream {
     identity: StatementIdentity,
     sql_preview: String,
     sql: String,
-    export_query: Option<crate::ui::export_dialog::StreamExportQuery>,
+    export_query: Option<bookie_results::stream_export::StreamExportQuery>,
     spool: bookie_app_services::stream_result_spool::StreamResultSpool,
     cache: StreamPageCache,
     messages: bookie_core::ServerMessages,
@@ -474,6 +474,10 @@ fn finish_stream_outcomes(
         .as_ref()
         .and_then(|stream| stream.error.clone())
         .map_or(terminal, |message| StreamTerminal::Failed(message.into()));
+    let terminal = stream.as_ref().map_or_else(
+        || terminal.clone(),
+        |stream| stream.cache.honest_terminal(terminal.clone()),
+    );
     let rows = stream.as_ref().map(|stream| stream.cache.total_rows() as i64);
     let outcome = stream.map(|mut stream| stream.outcome(terminal.clone()));
     (terminal, rows, outcome.into_iter().collect())
@@ -551,6 +555,38 @@ mod tests {
 
         assert!(take_stream_for_generation(&mut streaming, 1).is_none());
         assert_eq!(streaming.as_ref().map(|stream| stream.generation), Some(2));
+    }
+
+    #[test]
+    fn an_unspooled_result_reports_failure_to_history_and_status() {
+        let mut cache = StreamPageCache::default();
+        let page = std::sync::Arc::new(bookie_core::QueryResult {
+            columns: Vec::new(),
+            rows: Default::default(),
+            truncated: false,
+        });
+        cache.append_with_storage_status(0, page, false).unwrap();
+        let stream = ActiveStream {
+            generation: 1,
+            identity: StatementIdentity::default(),
+            sql_preview: "SELECT 1".into(),
+            sql: "SELECT 1".into(),
+            export_query: None,
+            spool: bookie_app_services::stream_result_spool::StreamResultSpoolManager::default()
+                .create()
+                .unwrap(),
+            cache,
+            messages: Default::default(),
+            error: None,
+            first_row_ms: None,
+            query_started: std::time::Instant::now(),
+            approval_wait_before: crate::services::approval_wait::waited(),
+        };
+        let (terminal, _, outcomes) = finish_stream_outcomes(Some(stream), StreamTerminal::Complete);
+        assert!(matches!(terminal, StreamTerminal::Failed(_)));
+        assert!(
+            matches!(&outcomes[0].kind, StatementOutcomeKind::Streamed(result) if matches!(result.terminal, StreamTerminal::Failed(_)))
+        );
     }
 
     #[test]

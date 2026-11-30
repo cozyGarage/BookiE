@@ -57,3 +57,27 @@ async fn questions_other_than_a_host_key_are_declined_without_asking() {
     assert!(matches!(answer, PromptAnswer::Decline));
     assert!(inbox.try_recv().is_err());
 }
+
+#[tokio::test]
+async fn independent_windows_receive_and_answer_only_their_own_prompts() {
+    let (first_tx, mut first_inbox) = host_key_channel();
+    let (second_tx, mut second_inbox) = host_key_channel();
+    let first = ChannelHostKeyPrompter::new(first_tx);
+    let second = ChannelHostKeyPrompter::new(second_tx);
+    let first_prompt = host_key();
+    let mut second_prompt = host_key();
+    if let AskpassPrompt::HostKeyConfirmation { host, .. } = &mut second_prompt {
+        *host = "other.example:22".into();
+    }
+    let (first_answer, second_answer, ()) =
+        tokio::join!(first.answer(&first_prompt), second.answer(&second_prompt), async {
+            let first_pending = first_inbox.recv().await.unwrap();
+            let second_pending = second_inbox.recv().await.unwrap();
+            assert_eq!(first_pending.host, "db.example:22");
+            assert_eq!(second_pending.host, "other.example:22");
+            first_pending.respond.send(true).unwrap();
+            second_pending.respond.send(false).unwrap();
+        });
+    assert!(matches!(first_answer, PromptAnswer::Accept));
+    assert!(matches!(second_answer, PromptAnswer::Decline));
+}

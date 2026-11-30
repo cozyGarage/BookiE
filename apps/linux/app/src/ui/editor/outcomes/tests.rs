@@ -498,9 +498,9 @@ fn cursor_target(
     };
     StatementTarget::Session {
         id: uuid::Uuid::new_v4(),
-        shared: std::sync::Arc::new(tokio::sync::Mutex::new(Some(
+        shared: bookie_app_services::interactive_session::SharedSession::new(Some(
             super::super::session_mode::SessionHandle::plain(Box::new(session)),
-        ))),
+        )),
     }
 }
 
@@ -548,6 +548,50 @@ fn record_streamed_pages(
 fn reject_stream_page() -> impl FnMut(StreamUpdate) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send>>
 {
     move |update| Box::pin(async move { matches!(update, StreamUpdate::Started { .. }) })
+}
+
+#[tokio::test]
+async fn cancelling_a_stalled_stream_start_closes_the_cursor() {
+    let counters = std::sync::Arc::new(CursorCounters::default());
+    let target = cursor_target(vec![Ok(cursor_page(&[1], false))], counters.clone());
+    let token = tokio_util::sync::CancellationToken::new();
+    let control = bookie_core::OperationControl::new(token.clone(), None);
+    let (started, ready) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        let mut started = Some(started);
+        run_statements_with_stream(
+            StatementRun {
+                target,
+                statements: vec!["SELECT id FROM items".into()],
+                driver_id: "postgres",
+                parameter_values: &Default::default(),
+                control: &control,
+                error_policy: BatchErrorPolicy::StopScript,
+                settings_check: None,
+                succeeded: |_: &str| {},
+            },
+            move |update| {
+                assert!(matches!(update, StreamUpdate::Started { .. }));
+                let _ = started.take().unwrap().send(());
+                std::future::pending::<bool>()
+            },
+        )
+        .await
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), ready)
+        .await
+        .expect("the stream must reach its start acknowledgement")
+        .unwrap();
+    token.cancel();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(result, ScriptRunResult::Streamed(StreamTerminal::Cancelled)));
+    assert_eq!(
+        *counters.lifecycle.lock().unwrap(),
+        ["begin", "open_cursor", "close_cursor", "rollback"]
+    );
 }
 
 fn stream_export_origin() -> (

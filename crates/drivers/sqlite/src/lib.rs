@@ -34,6 +34,10 @@ pub struct SqliteDriver;
 
 #[async_trait]
 impl DatabaseDriver for SqliteDriver {
+    fn returns_at_most_one_result_set(&self) -> bool {
+        true
+    }
+
     fn value_input_capabilities(&self) -> DriverValueInputCapabilities {
         DriverValueInputCapabilities {
             numeric_affinity_input: true,

@@ -39,13 +39,8 @@ async fn session_identity_survives_new_guards_but_changes_on_reconnect() {
     let (second_guard, second) = service.get_with_identity(id).unwrap();
     assert!(!Arc::ptr_eq(&first_guard, &second_guard));
     assert_eq!(first, second);
-    let origin = crate::catalog::CatalogOrigin {
-        id,
-        identity: first.clone(),
-    };
-    assert!(origin.guard(&service).is_some());
-    assert!(origin.matches(Some(id), Some(&second)));
-    assert!(!origin.matches(Some(Uuid::new_v4()), Some(&second)));
+    let (_, guarded_identity) = service.guard_with_identity(id, Principal::human_gui()).unwrap();
+    assert_eq!(guarded_identity, first);
     let mut index = crate::completion::SchemaIndex::default();
     assert!(index.sync_connection(&first));
     index.set_columns("items", vec!["id".into()]);
@@ -66,11 +61,11 @@ async fn session_identity_survives_new_guards_but_changes_on_reconnect() {
     }
     let current = service.identity(id).unwrap();
     assert_ne!(first, current);
-    assert!(origin.guard(&service).is_none());
-    assert!(!origin.matches(Some(id), Some(&current)));
+    let (_, guarded_identity) = service.guard_with_identity(id, Principal::human_gui()).unwrap();
+    assert_eq!(guarded_identity, current);
+    assert_ne!(guarded_identity, first);
     assert!(index.sync_connection(&current));
     assert!(!index.accepts(&request));
     service.close(id);
     assert!(service.identity(id).is_none());
-    assert!(!origin.matches(Some(id), None));
 }

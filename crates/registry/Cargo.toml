@@ -10,6 +10,9 @@ publish = false
 name = "drivers_registry"
 path = "src/lib.rs"
 
+[features]
+kerberos = ["bookie-driver-mssql/kerberos"]
+
 [dependencies]
 bookie-core = { path = "../core" }
 bookie-driver-cassandra = { path = "../drivers/cassandra" }

@@ -28,7 +28,8 @@ impl GridView {
         let Some(session) = self.live.clone() else {
             return;
         };
-        self.sidebar.catalog.push((kind, ObjectState::Loading));
+        let request = std::sync::Arc::new(());
+        self.sidebar.catalog.push((kind, ObjectState::Loading(request.clone())));
         let started_by = session.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -39,14 +40,9 @@ impl GridView {
                 if !this.is_current_session(&started_by) {
                     return;
                 }
-                let Some((_, state)) = this.sidebar.catalog.iter_mut().find(|(open, _)| *open == kind) else {
-                    return;
-                };
-                *state = match result {
-                    Ok(objects) => ObjectState::Loaded(objects),
-                    Err(message) => ObjectState::Failed(message),
-                };
-                cx.notify();
+                if this.sidebar.finish_catalog_load(kind, &request, result) {
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -134,7 +130,7 @@ pub(crate) enum CatalogLine {
 
 fn state_row(state: Option<&ObjectState>, kind: CatalogObjectKind, entry: usize, theme: Theme) -> gpui::AnyElement {
     match state {
-        Some(ObjectState::Loading) | None => catalog_note(ListState::Loading("Loading…"), theme),
+        Some(ObjectState::Loading(_)) | None => catalog_note(ListState::Loading("Loading…"), theme),
         Some(ObjectState::Failed(message)) => catalog_note(ListState::Failed(message), theme),
         Some(ObjectState::Loaded(objects)) => match objects.get(entry) {
             Some(object) => object_row(object, format!("catalog-object-{kind:?}-{entry}"), theme),

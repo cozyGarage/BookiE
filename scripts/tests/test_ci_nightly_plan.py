@@ -92,14 +92,6 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(result["full"])
         self.assertEqual(result["drivers"], list(planner.DRIVERS))
         self.assertEqual({e["label"] for e in result["mutation"]}, set(planner.MUTATION_SHARDS))
-        self.assertEqual(result["gtk_soak"], [1, 2, 3])
-        self.assertTrue(result["arch_package"])
-
-    def test_weeknights_leave_the_soak_and_package_jobs_for_sunday(self):
-        for day in range(SUNDAY):
-            result = plan(day)
-            self.assertEqual(result["gtk_soak"], [], day)
-            self.assertFalse(result["arch_package"], day)
 
     def test_force_runs_everything_on_a_weekday(self):
         result = plan(TUESDAY, force=True, changed=["README.md"], last_green=COMMIT)
@@ -323,7 +315,6 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(lines["skip"], "false")
         self.assertEqual(json.loads(lines["drivers"]), ["postgres", "mysql"])
         self.assertEqual({e["label"] for e in json.loads(lines["mutation"])}, {"core-1", "core-2"})
-        self.assertEqual(lines["gtk_soak"], "[]")
 
     def test_plan_only_stops_every_other_job_but_still_prints_the_plan(self):
         with tempfile.TemporaryDirectory() as directory:

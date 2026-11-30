@@ -483,14 +483,19 @@ pub trait Connection: Send + Sync {
     ) -> Result<QueryResultBatch, DriverError> {
         let mut batch = self.query_result_sets_controlled(sql, params, control).await?;
         let mut budget = QueryResultBudget::with_limits(max_rows, max_bytes);
+        let mut exhausted = false;
         for result_set in &mut batch.result_sets {
             let original_len = result_set.rows.len();
-            let retained = result_set.rows.iter().take_while(|row| budget.admit(row)).count();
+            let retained = if exhausted {
+                0
+            } else {
+                result_set.rows.iter().take_while(|row| budget.admit(row)).count()
+            };
             if retained < original_len {
                 result_set.rows.truncate(retained);
                 result_set.truncated = true;
                 batch.truncated = true;
-                break;
+                exhausted = true;
             }
         }
         Ok(batch)
@@ -712,6 +717,7 @@ mod controlled_default_tests {
         listed: Vec<TableInfo>,
         listed_views: Vec<TableInfo>,
         listed_objects: Vec<CatalogObject>,
+        result_batch: Option<QueryResultBatch>,
     }
 
     #[async_trait]
@@ -775,6 +781,23 @@ mod controlled_default_tests {
             self.stall().await
         }
 
+        async fn query_result_sets_controlled(
+            &self,
+            sql: &str,
+            params: &[Value],
+            control: &OperationControl,
+        ) -> Result<QueryResultBatch, DriverError> {
+            if let Some(batch) = &self.result_batch {
+                return Ok(batch.clone());
+            }
+            let result = if params.is_empty() {
+                self.query_controlled(sql, control).await
+            } else {
+                self.query_params_controlled(sql, params, control).await
+            }?;
+            Ok(QueryResultBatch::single(result))
+        }
+
         async fn execute(&self, _sql: &str) -> Result<ExecResult, DriverError> {
             self.stall().await
         }
@@ -822,6 +845,44 @@ mod controlled_default_tests {
             CancellationToken::new(),
             Some(tokio::time::Instant::now() - Duration::from_millis(1)),
         )
+    }
+
+    #[tokio::test]
+    async fn bounded_results_do_not_retain_rows_from_later_sets_after_limit() {
+        let set = |values: &[i64]| QueryResult {
+            columns: Vec::new(),
+            rows: values
+                .iter()
+                .map(|value| vec![Value::Int(*value)])
+                .collect::<Vec<_>>()
+                .into(),
+            truncated: false,
+        };
+        let connection = SlowConnection {
+            result_batch: Some(QueryResultBatch {
+                result_sets: vec![set(&[1, 2]), set(&[3, 4]), set(&[5])],
+                truncated: false,
+                messages: Default::default(),
+                rows_affected: None,
+            }),
+            ..Default::default()
+        };
+        let control = OperationControl::with_timeout(Duration::from_secs(1));
+        for limit in [1, 2, 3] {
+            let batch = connection
+                .query_result_sets_bounded_controlled("SELECT 1", &[], limit, usize::MAX, &control)
+                .await
+                .unwrap();
+            assert_eq!(batch.retained_rows(), limit as u64);
+            assert!(batch.truncated);
+            assert!(batch.result_sets[2].truncated);
+        }
+        let batch = connection
+            .query_result_sets_bounded_controlled("SELECT 1", &[], 10, 1, &control)
+            .await
+            .unwrap();
+        assert_eq!(batch.retained_rows(), 0);
+        assert!(batch.result_sets.iter().all(|set| set.truncated));
     }
 
     #[tokio::test]

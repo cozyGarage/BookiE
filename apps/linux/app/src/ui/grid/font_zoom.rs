@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 
-use bookie_app_services::preferences::TypographyOverride;
+use crate::services::preferences::TypographyOverride;
 use gtk4::prelude::*;
 use gtk4::{self as gtk, gio, glib};
 

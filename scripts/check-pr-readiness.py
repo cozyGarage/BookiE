@@ -13,7 +13,7 @@ REGRESSION_GATE = "Linux regression gate"
 FORGEJO_GATE_CONTEXT = "Forgejo regression gate"
 REQUIRED_CODE_CHECKS = (
     "Pin tested revision",
-    "Ensure CI debian-testing GTK image",
+    "Ensure generic Debian testing image",
     REGRESSION_GATE,
 )
 REQUIRED_CONTRACT_CHECKS = ("harness", "workflow-lint", "workflow-security")

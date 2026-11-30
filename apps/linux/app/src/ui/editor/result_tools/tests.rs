@@ -15,7 +15,7 @@ use crate::ui::editor::pinned::{MAX_PINNED, PinnedResults};
 use crate::ui::editor::stream_pages::page_row_starts_from_counts as page_row_starts;
 use crate::ui::editor::stream_pages::{ResidentPageStore, StreamTerminal, StreamedResult};
 use crate::ui::editor::{StatementIdentity, StatementOutcomeKind};
-use crate::ui::export_dialog::{StreamExportQuery, StreamExportRequest};
+use bookie_results::stream_export::{StreamExportQuery, StreamExportRequest};
 
 fn column(name: &str) -> ColumnInfo {
     ColumnInfo {
@@ -290,8 +290,8 @@ fn derived_result_has_an_independent_page_index() {
     source.resident_pages.insert(0, page.clone(), lease, true);
     let derived = derived_result(&source, filtered(&source, "apple"), 1 << 62);
 
-    assert!(source.resident_pages.get(0).is_some());
-    assert!(derived.resident_pages.get(0).is_none());
+    assert!(source.resident_pages.get_with_lease(0).is_some());
+    assert!(derived.resident_pages.get_with_lease(0).is_none());
 }
 
 #[test]

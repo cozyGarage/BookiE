@@ -1,5 +1,4 @@
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -7,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/inventory-ignored-tests.py"
-BUILD_TREE = ROOT / "apps/linux/packaging/arch/src"
+BUILD_TREE = ROOT / "apps/gpui/target"
 
 
 class InventoryIgnoredTestsTests(unittest.TestCase):
@@ -70,21 +69,17 @@ class InventoryIgnoredTestsTests(unittest.TestCase):
             self.assertIn("unknown Cargo package in isolated-test registry: tablepro-app", result.stderr)
 
     def test_a_gitignored_build_tree_is_not_scanned(self):
-        existed = BUILD_TREE.exists()
-        stray = BUILD_TREE / "regression-probe/apps/linux/app/src/stray.rs"
-        stray.parent.mkdir(parents=True, exist_ok=True)
-        stray.write_text('#[test]\n#[ignore = "requires Docker"]\nfn stray() {}\n')
-        try:
+        BUILD_TREE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="inventory-regression-", dir=BUILD_TREE) as temporary:
+            stray = Path(temporary) / "src/stray.rs"
+            stray.parent.mkdir(parents=True)
+            stray.write_text('#[test]\n#[ignore = "requires Docker"]\nfn stray() {}\n')
             ignored = subprocess.run(["git", "check-ignore", "-q", str(stray)], cwd=ROOT).returncode == 0
             self.assertTrue(ignored, "the probe path must be gitignored for this test to mean anything")
             result = subprocess.run(
                 [sys.executable, str(SCRIPT), "--check"], cwd=ROOT, capture_output=True, text=True, timeout=120
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        finally:
-            shutil.rmtree(BUILD_TREE / "regression-probe", ignore_errors=True)
-            if not existed:
-                shutil.rmtree(BUILD_TREE, ignore_errors=True)
 
     def test_a_resolved_gpui_limitation_is_not_in_the_ignored_inventory(self):
         result = subprocess.run(

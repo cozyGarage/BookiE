@@ -23,7 +23,7 @@ fn remove_abandoned(runtime_dir: &Path) {
             continue;
         }
         let owner_gone = match rest.strip_prefix('p').and_then(|rest| rest.split('-').next()) {
-            Some(pid) if pid.parse::<u32>().is_ok() => !Path::new("/proc").join(pid).exists(),
+            Some(pid) if pid.parse::<u32>().is_ok() => process_is_gone(pid),
             _ => entry
                 .metadata()
                 .and_then(|meta| meta.modified())
@@ -33,6 +33,13 @@ fn remove_abandoned(runtime_dir: &Path) {
             let _ = std::fs::remove_file(entry.path());
         }
     }
+}
+
+fn process_is_gone(pid: &str) -> bool {
+    let Some(pid) = pid.parse::<i32>().ok().and_then(rustix::process::Pid::from_raw) else {
+        return false;
+    };
+    rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH)
 }
 
 #[derive(Debug)]
@@ -106,9 +113,16 @@ mod tests {
     }
 
     #[test]
+    fn unknown_or_live_processes_are_never_assumed_dead() {
+        assert!(!process_is_gone(&std::process::id().to_string()));
+        assert!(!process_is_gone("0"));
+        assert!(!process_is_gone("4294967000"));
+    }
+
+    #[test]
     fn a_new_password_file_sweeps_the_ones_a_crash_left_behind() {
         let dir = tempfile::tempdir().unwrap();
-        let dead = write(dir.path(), "bookie-pgpass-p4294967000-aaaa");
+        let dead = write(dir.path(), "bookie-pgpass-p2147483647-aaaa");
         let live = write(dir.path(), &format!("bookie-pgpass-p{}-bbbb", std::process::id()));
         let old_legacy = write(dir.path(), "bookie-pgpass-cccc");
         let two_days_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 3600);

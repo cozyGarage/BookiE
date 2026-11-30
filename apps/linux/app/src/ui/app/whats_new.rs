@@ -1,4 +1,4 @@
-use bookie_app_services::release_updates::{self, LatestRelease, UpdateCheckOutcome, WhatsNewDecision};
+use bookie_app_services::release_updates::{LatestRelease, UpdateCheckOutcome};
 use gtk4::prelude::*;
 use relm4::ComponentSender;
 use relm4::adw;
@@ -7,18 +7,21 @@ use relm4::adw::prelude::*;
 use super::{App, AppMsg, UpdateCheckSource};
 use crate::services::{launch_version, update_check};
 
+mod metainfo;
+use metainfo::WhatsNewDecision;
+
 const METAINFO: &str = include_str!("../../../../flatpak/com.bookie.linux.metainfo.xml");
 
 pub(super) fn running_release_notes() -> Option<(String, String)> {
     let version = crate::config::VERSION.to_owned();
-    let notes = release_updates::metainfo_release_notes(METAINFO, &version)?;
+    let notes = metainfo::metainfo_release_notes(METAINFO, &version)?;
     Some((version, notes))
 }
 
 pub(super) fn maybe_show_whats_new(app: &App, sender: ComponentSender<App>) {
     let running = crate::config::VERSION;
     let stored = launch_version::last_launched_version();
-    match release_updates::should_show_whats_new(stored.as_deref(), running) {
+    match metainfo::should_show_whats_new(stored.as_deref(), running) {
         WhatsNewDecision::Show => present_whats_new(app, running, sender),
         WhatsNewDecision::SkipAndRemember => {
             let _ = launch_version::store_last_launched_version(running);
@@ -28,7 +31,7 @@ pub(super) fn maybe_show_whats_new(app: &App, sender: ComponentSender<App>) {
 }
 
 fn present_whats_new(app: &App, running: &str, sender: ComponentSender<App>) {
-    let notes = release_updates::metainfo_release_notes_text(METAINFO, running)
+    let notes = metainfo::metainfo_release_notes_text(METAINFO, running)
         .map(|notes| crate::ui::plain_text::escape_markup(&notes))
         .unwrap_or_else(|| crate::ui::plain_text::escape_markup(&format!("BookiE {running}")));
     let heading = bookie_app_services::tr!("What's new in BookiE {version}").replace("{version}", running);
@@ -77,7 +80,7 @@ pub(super) fn present_update_check_result(
             }
         }
         Ok(UpdateCheckOutcome::UpdateAvailable { latest }) => {
-            let show_banner = release_updates::should_show_update_banner(
+            let show_banner = metainfo::should_show_update_banner(
                 crate::config::VERSION,
                 &latest,
                 launch_version::dismissed_update_version().as_deref(),

@@ -193,11 +193,10 @@ impl SqlEditor {
         }
 
         let (timing, messages) = super::outcome_detail::totals(&outcomes);
-        self.status
-            .set_label(&bookie_app_services::server_messages_view::status_with_messages(
-                &totals.summary(),
-                &messages,
-            ));
+        self.status.set_label(&super::outcome_detail::status_with_messages(
+            &totals.summary(),
+            &messages,
+        ));
         self.status.set_tooltip_text(Some(&timing.tooltip()));
         let shown = self.pinned.show(outcomes);
         self.refresh_pin_button();

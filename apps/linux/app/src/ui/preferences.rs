@@ -3,11 +3,10 @@ use relm4::gtk::gio;
 use relm4::{adw, gtk};
 
 use crate::services::preferences::{
-    ColorSchemePref, DateFormatPref, NullDisplayPref, Preferences, PreferencesStore, ThemePref,
+    ColorSchemePref, DateFormatPref, MAX_GRID_TYPOGRAPHY_SIZE, MAX_TYPOGRAPHY_SIZE, NullDisplayPref, Preferences,
+    PreferencesStore, ThemePref, TypographyOverride,
 };
-use bookie_app_services::preferences::{
-    MAX_GRID_TYPOGRAPHY_SIZE, MAX_PAGE_SIZE, MAX_TYPOGRAPHY_SIZE, MIN_PAGE_SIZE, TypographyOverride,
-};
+use crate::services::preferences::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 
 struct BrowseGroup {
     group: adw::PreferencesGroup,
@@ -321,6 +320,14 @@ fn confirmation_rows(current: &Preferences) -> (adw::SwitchRow, adw::SwitchRow) 
     (confirm_row, preview_tab_row)
 }
 
+fn choice_index<T: PartialEq>(choices: &[T], value: T) -> u32 {
+    choices.iter().position(|choice| *choice == value).unwrap_or(0) as u32
+}
+
+fn choice_from_index<T: Copy + Default>(choices: &[T], index: u32) -> T {
+    choices.get(index as usize).copied().unwrap_or_default()
+}
+
 fn null_display_row(preferences: &PreferencesStore, current: &Preferences) -> adw::ComboRow {
     let null_row = adw::ComboRow::new();
     null_row.set_title(&bookie_app_services::tr!("NULL display"));
@@ -333,11 +340,11 @@ fn null_display_row(preferences: &PreferencesStore, current: &Preferences) -> ad
         null_choices[1].as_str(),
         null_choices[2].as_str(),
     ])));
-    null_row.set_selected(current.null_display.index());
+    null_row.set_selected(choice_index(&NullDisplayPref::ALL, current.null_display));
     null_row.connect_selected_notify({
         let preferences = preferences.clone();
         move |row| {
-            let style = NullDisplayPref::from_index(row.selected());
+            let style = choice_from_index(&NullDisplayPref::ALL, row.selected());
             crate::ui::grid::set_null_display(style);
             if let Err(error) = preferences.update(|prefs| prefs.null_display = style) {
                 tracing::warn!(%error, "preferences: null display rejected");
@@ -361,12 +368,12 @@ fn date_format_row(
     date_row.set_model(Some(&gtk::StringList::new(
         &date_choices.iter().map(String::as_str).collect::<Vec<_>>(),
     )));
-    date_row.set_selected(current.date_format.index());
+    date_row.set_selected(choice_index(&DateFormatPref::ALL, current.date_format));
     date_row.connect_selected_notify({
         let preferences = preferences.clone();
         let root = parent.upcast_ref::<gtk::Widget>().clone();
         move |row| {
-            let format = DateFormatPref::from_index(row.selected());
+            let format = choice_from_index(&DateFormatPref::ALL, row.selected());
             crate::ui::grid::set_date_format(format);
             crate::ui::grid::refresh_date_displays_under(&root);
             if let Err(error) = preferences.update(|prefs| prefs.date_format = format) {
@@ -706,17 +713,34 @@ mod tests {
     fn the_standard_null_choice_uses_the_editable_null_marker() {
         set_null_display(NullDisplayPref::Standard);
         assert_eq!(
-            null_display_choices()[NullDisplayPref::Standard.index() as usize],
+            null_display_choices()[choice_index(&NullDisplayPref::ALL, NullDisplayPref::Standard) as usize],
             bookie_app_services::tr!("<NULL>")
         );
         assert_eq!(value_to_display_text(&Value::Null), bookie_app_services::tr!("<NULL>"));
     }
 
     #[test]
+    fn null_display_choices_round_trip_and_unknown_indices_use_the_default() {
+        for (index, style) in NullDisplayPref::ALL.into_iter().enumerate() {
+            assert_eq!(choice_index(&NullDisplayPref::ALL, style), index as u32);
+            assert_eq!(choice_from_index(&NullDisplayPref::ALL, index as u32), style);
+        }
+        assert_eq!(
+            choice_from_index(&NullDisplayPref::ALL, u32::MAX),
+            NullDisplayPref::default()
+        );
+        assert_eq!(
+            choice_from_index(&DateFormatPref::ALL, u32::MAX),
+            DateFormatPref::default()
+        );
+    }
+
+    #[test]
     fn date_format_choices_cover_every_preference_row() {
         assert_eq!(date_format_choices().len(), DateFormatPref::ALL.len());
         for (index, format) in DateFormatPref::ALL.into_iter().enumerate() {
-            assert_eq!(DateFormatPref::from_index(index as u32), format);
+            assert_eq!(choice_from_index(&DateFormatPref::ALL, index as u32), format);
+            assert_eq!(choice_index(&DateFormatPref::ALL, format), index as u32);
             assert!(!date_format_choices()[index].is_empty());
         }
     }

@@ -181,33 +181,31 @@ impl App {
         sender.command(move |_, shutdown| {
             shutdown
                 .register(async move {
-                    crate::services::connection_save_turn::run(async move {
-                        let connection = parsed.connection;
-                        let connection_id = connection.id;
-                        let label = connection.name.clone();
-                        if let Err(error) = bookie_storage::save_connections(std::slice::from_ref(&connection)).await {
-                            tracing::warn!(error = %error, "saving the imported connection failed");
-                            sender_clone.input(AppMsg::ImportConnectionUrlFailed);
-                            return;
+                    let _save_turn = crate::services::connection_save_turn::take().await;
+                    let connection = parsed.connection;
+                    let connection_id = connection.id;
+                    let label = connection.name.clone();
+                    if let Err(error) = bookie_storage::save_connections(std::slice::from_ref(&connection)).await {
+                        tracing::warn!(error = %error, "saving the imported connection failed");
+                        sender_clone.input(AppMsg::ImportConnectionUrlFailed);
+                        return;
+                    }
+                    if let Some(password) = parsed.password
+                        && let Err(error) =
+                            bookie_storage::store_password(connection_id, secret(&password), &label).await
+                    {
+                        tracing::warn!(error = %error, "storing the imported password failed");
+                        if let Err(rollback_error) = bookie_storage::delete_connection(connection_id).await {
+                            tracing::warn!(error = %rollback_error, "rolling back imported connection failed");
                         }
-                        if let Some(password) = parsed.password
-                            && let Err(error) =
-                                bookie_storage::store_password(connection_id, secret(&password), &label).await
-                        {
-                            tracing::warn!(error = %error, "storing the imported password failed");
-                            if let Err(rollback_error) = bookie_storage::delete_connection(connection_id).await {
-                                tracing::warn!(error = %rollback_error, "rolling back imported connection failed");
-                            }
-                            sender_clone.input(AppMsg::ImportConnectionUrlFailed);
-                            return;
-                        }
-                        sender_clone.input(AppMsg::ImportConnectionUrlSucceeded(label));
-                        sender_clone.input(AppMsg::ReloadConnections);
-                        if connect {
-                            sender_clone.input(AppMsg::OpenSaved(connection));
-                        }
-                    })
-                    .await;
+                        sender_clone.input(AppMsg::ImportConnectionUrlFailed);
+                        return;
+                    }
+                    sender_clone.input(AppMsg::ImportConnectionUrlSucceeded(label));
+                    sender_clone.input(AppMsg::ReloadConnections);
+                    if connect {
+                        sender_clone.input(AppMsg::OpenSaved(connection));
+                    }
                 })
                 .drop_on_shutdown()
         });
