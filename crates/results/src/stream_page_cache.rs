@@ -192,6 +192,51 @@ impl StreamPageCache {
         }
         self.snapshot()
     }
+
+    pub fn snapshot_result<Failure>(
+        &mut self,
+        terminal: StreamTerminal<Failure>,
+        query: Option<crate::stream_export::StreamExportQuery>,
+        generation: u64,
+        spool: Option<crate::stream_result_spool::StreamResultSpool>,
+        storage_failure: impl FnOnce() -> Failure,
+    ) -> crate::streamed_result::StreamedResult<Failure> {
+        let terminal = if matches!(terminal, StreamTerminal::Complete) && self.has_unspooled_page() {
+            StreamTerminal::Failed(storage_failure())
+        } else {
+            terminal
+        };
+        let pages = self.snapshot_for_terminal(&terminal, spool.is_some());
+        let export = if self.complete_spool_available(&terminal, spool.is_some()) {
+            query.zip(self.columns().map(<[_]>::to_vec)).map(|(query, columns)| {
+                crate::stream_export::StreamExportRequest {
+                    query,
+                    columns,
+                    spool: spool.clone(),
+                    total_rows: self.index.total_rows(),
+                    current_page: None,
+                    filtered: false,
+                }
+            })
+        } else {
+            None
+        };
+        crate::streamed_result::StreamedResult {
+            pages: pages.pages,
+            page_indices: pages.page_indices,
+            page_row_counts: pages.page_row_counts,
+            page_row_starts: pages.page_row_starts,
+            retained_rows: pages.retained_rows,
+            columns: pages.columns,
+            total_pages: pages.total_pages,
+            total_rows: pages.total_rows,
+            terminal,
+            export,
+            generation,
+            spool,
+            resident_pages: pages.resident_pages,
+        }
+    }
     pub fn release_spooled_pages(&mut self) {
         let keep_index = self.unspooled_page;
         let mut retained = VecDeque::new();
@@ -217,6 +262,45 @@ mod tests {
     use super::*;
     use crate::result_test_support::{numbered, page};
     use crate::stream_page_budget::StreamPageBudget;
+
+    #[test]
+    fn result_snapshots_only_expose_export_for_complete_spooled_results() {
+        let manager = crate::stream_result_spool::StreamResultSpoolManager::default();
+        let spool = manager.create().unwrap();
+        let page = Arc::new(page(numbered(0, 1)));
+        spool.append_page_sync(0, &page).unwrap();
+        let query = crate::stream_export::StreamExportQuery {
+            driver_id: "postgres".into(),
+            suggested_name: "result".into(),
+        };
+        let mut cache = StreamPageCache::default();
+        cache.append(0, page.clone()).unwrap();
+        let loading = cache.snapshot_result(
+            StreamTerminal::Loading,
+            Some(query.clone()),
+            1,
+            Some(spool.clone()),
+            || (),
+        );
+        assert!(loading.export.is_none());
+        let complete = cache.snapshot_result(
+            StreamTerminal::Complete,
+            Some(query.clone()),
+            2,
+            Some(spool.clone()),
+            || (),
+        );
+        assert_eq!(complete.export.unwrap().total_rows, 1);
+        assert_eq!(complete.generation, 2);
+
+        let mut incomplete = StreamPageCache::default();
+        incomplete.append_with_storage_status(0, page, false).unwrap();
+        let result =
+            incomplete.snapshot_result(StreamTerminal::Complete, Some(query), 3, Some(spool), || "missing page");
+        assert_eq!(result.terminal, StreamTerminal::Failed("missing page"));
+        assert!(result.export.is_none());
+        assert_eq!(result.retained_rows, 1);
+    }
 
     #[test]
     fn an_empty_unspooled_page_is_still_incomplete() {

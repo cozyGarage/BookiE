@@ -11,6 +11,10 @@ pub type StreamTerminal = bookie_results::stream_page_cache::StreamTerminal<supe
 
 pub type StreamedResult = bookie_results::streamed_result::StreamedResult<super::StatementFailure>;
 
+fn storage_failure() -> super::StatementFailure {
+    bookie_app_services::tr!("Temporary result storage was incomplete. The received rows remain available.").into()
+}
+
 #[cfg(test)]
 pub(in crate::ui) fn resident_pages_from(
     pages: impl IntoIterator<Item = (u64, Arc<QueryResult>)>,
@@ -52,12 +56,7 @@ impl StreamPageCache {
 
     pub(super) fn honest_terminal(&self, terminal: StreamTerminal) -> StreamTerminal {
         if matches!(terminal, StreamTerminal::Complete) && self.0.has_unspooled_page() {
-            StreamTerminal::Failed(
-                bookie_app_services::tr!(
-                    "Temporary result storage was incomplete. The received rows remain available."
-                )
-                .into(),
-            )
+            StreamTerminal::Failed(storage_failure())
         } else {
             terminal
         }
@@ -70,37 +69,8 @@ impl StreamPageCache {
         generation: u64,
         spool: Option<StreamResultSpool>,
     ) -> StreamedResult {
-        let terminal = self.honest_terminal(terminal);
-        let pages = self.0.snapshot_for_terminal(&terminal, spool.is_some());
-        let export = if self.0.complete_spool_available(&terminal, spool.is_some()) {
-            query.zip(self.0.columns().map(<[_]>::to_vec)).map(|(query, columns)| {
-                bookie_results::stream_export::StreamExportRequest {
-                    query,
-                    columns,
-                    spool: spool.clone(),
-                    total_rows: self.0.index().total_rows(),
-                    current_page: None,
-                    filtered: false,
-                }
-            })
-        } else {
-            None
-        };
-        StreamedResult {
-            pages: pages.pages,
-            page_indices: pages.page_indices,
-            page_row_counts: pages.page_row_counts,
-            page_row_starts: pages.page_row_starts,
-            retained_rows: pages.retained_rows,
-            columns: pages.columns,
-            total_pages: pages.total_pages,
-            total_rows: pages.total_rows,
-            terminal,
-            export,
-            generation,
-            spool,
-            resident_pages: pages.resident_pages,
-        }
+        self.0
+            .snapshot_result(terminal, query, generation, spool, storage_failure)
     }
 }
 
