@@ -345,11 +345,8 @@ impl App {
                             .unwrap_or_default(),
                         None => Vec::new(),
                     };
-                    let referencing = bookie_app_services::referencing_tables::referencing_tables(
-                        &inbound,
-                        schema.as_deref(),
-                        &table,
-                    );
+                    let referencing =
+                        crate::services::referencing_tables::referencing_tables(&inbound, schema.as_deref(), &table);
                     sender_for_cmd.input(AppMsg::DropTablePromptReady {
                         origin,
                         schema,

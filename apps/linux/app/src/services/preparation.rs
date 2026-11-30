@@ -47,11 +47,6 @@ impl<T: Clone + Eq + Hash> Preparation<T> {
         }
         true
     }
-
-    pub fn invalidate(&mut self, action: T) {
-        self.pending.remove(&action);
-        self.ready.remove(&action);
-    }
 }
 
 #[cfg(test)]
@@ -94,18 +89,6 @@ mod tests {
         assert!(state.complete(1, ticket, false));
         assert!(matches!(state.request(1), PreparationStatus::Started(_)));
         assert!(!state.complete(1, ticket, true));
-    }
-
-    #[test]
-    fn an_old_completion_cannot_prepare_a_replacement_owner() {
-        let mut state = Preparation::default();
-        let old = begin(&mut state, 1);
-        state.invalidate(1);
-        let current = begin(&mut state, 1);
-        assert!(!state.complete(1, old, true));
-        assert_eq!(state.request(1), PreparationStatus::Pending);
-        assert!(state.complete(1, current, true));
-        assert_eq!(state.request(1), PreparationStatus::Ready);
     }
 
     #[test]
