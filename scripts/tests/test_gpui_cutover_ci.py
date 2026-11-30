@@ -41,7 +41,7 @@ class GpuiCutoverCiTests(unittest.TestCase):
             self.assertFalse(list(root.glob("bookie-gpui-notices.*")))
 
     def test_guard_fetches_do_not_depend_on_the_gtk_manifest(self):
-        for name in (".forgejo/workflows/ci.yml", ".github/workflows/build-linux.yml",
+        for name in (".forgejo/workflows/ci.yml", ".forgejo/workflows/ci-contracts.yml", ".github/workflows/build-linux.yml",
                      ".github/workflows/linux-ci-contracts.yml"):
             workflow = (ROOT / name).read_text()
             self.assertIn("cargo fetch --locked", workflow, name)

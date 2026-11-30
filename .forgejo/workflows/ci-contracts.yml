@@ -127,7 +127,7 @@ jobs:
         with:
           toolchain: 1.98
       - name: Fetch locked application dependencies
-        run: cd src && cargo fetch --locked --manifest-path apps/linux/app/Cargo.toml
+        run: cd src && cargo fetch --locked
       - name: Check gettext tools for generated catalog checks
         run: command -v msgfmt >/dev/null
       - name: Test runner failures and workflow contracts
