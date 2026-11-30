@@ -34,6 +34,9 @@ pub mod size {
     pub const GRID_PREFERRED_MIN_WIDTH: f32 = 320.0;
     pub const CHART_COLUMN_WIDTH: f32 = 180.0;
     pub const GUTTER_MARKER_WIDTH: f32 = 3.0;
+    pub const SQL_STATEMENT_MARKER_WIDTH: f32 = LG;
+    pub const SQL_STATEMENT_MARKER_GLYPH: f32 = TEXT_SMALL;
+    pub const SQL_STATEMENT_MARKER_TOP_INSET: f32 = XS;
     pub const FULL_VALUE_EDITOR_WIDTH: f32 = 760.0;
     pub const APPROVAL_DIALOG_WIDTH: f32 = 560.0;
     pub const SHORTCUT_HINT_WIDTH: f32 = 360.0;

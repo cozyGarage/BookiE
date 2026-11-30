@@ -245,6 +245,7 @@ struct GridView {
     pending_cancel_process: bool,
     close_confirm: bool,
     cancel_confirm: Option<(i64, String)>,
+    transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
     selection: Option<Selection>,
@@ -693,6 +694,7 @@ impl GridView {
             pending_cancel_process: false,
             close_confirm: false,
             cancel_confirm: None,
+            transaction_confirm: None,
             status: String::new(),
         };
         if !cfg!(test) {

@@ -1,8 +1,22 @@
 use std::ops::Range;
 
 use bookie_app_services::statement_plan::{statement_at_cursor, statement_range_at};
+use gpui_component::RopeExt as _;
 
 use crate::*;
+
+pub(crate) struct PendingTransactionConfirm {
+    pub sql: String,
+    pub source: Option<(String, Range<usize>)>,
+    pub control: bookie_app_services::statement_plan::TransactionControl,
+}
+
+pub(crate) fn transaction_boundary(
+    sql: &str,
+    driver: &str,
+) -> Option<bookie_app_services::statement_plan::TransactionControl> {
+    bookie_app_services::statement_plan::transaction_control(sql, driver)
+}
 
 pub(crate) fn run_target(text: &str, driver: &str, cursor: usize, selection: Range<usize>) -> Result<String, String> {
     if selection.start < selection.end {
@@ -110,6 +124,14 @@ impl GridView {
         self.run_from_cursor(false, cx);
     }
 
+    pub(crate) fn run_statement_at_offset(&mut self, offset: usize, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        self.sql_input.update(cx, |editor, cx| {
+            let position = editor.text().offset_to_position(offset.min(editor.text().len()));
+            editor.set_cursor_position(position, window, cx);
+        });
+        self.run_statement_at_cursor(cx);
+    }
+
     fn run_from_cursor(&mut self, use_selection: bool, cx: &mut Context<Self>) {
         if self.live.is_none() {
             self.run_query(cx);
@@ -127,11 +149,17 @@ impl GridView {
             cursor..cursor
         };
         let range = run_source_range(&text, &driver, cursor, selection.clone());
+        let is_caret_statement = selection.is_empty();
         match run_target(&text, &driver, cursor, selection) {
             Ok(sql) => {
                 let source = range
                     .filter(|range| text.get(range.clone()) == Some(sql.as_str()))
                     .map(|range| (text, range));
+                if is_caret_statement && let Some(control) = transaction_boundary(&sql, &driver) {
+                    self.transaction_confirm = Some(PendingTransactionConfirm { sql, source, control });
+                    cx.notify();
+                    return;
+                }
                 self.run_with_parameters(sql, source, cx);
             }
             Err(message) => {
@@ -139,6 +167,21 @@ impl GridView {
                 cx.notify();
             }
         }
+    }
+
+    pub(crate) fn confirm_transaction_boundary(&mut self, cx: &mut Context<Self>) {
+        let Some(pending) = self.transaction_confirm.take() else {
+            return;
+        };
+        self.run_with_parameters(pending.sql, pending.source, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_transaction_boundary(&mut self, cx: &mut Context<Self>) {
+        if self.transaction_confirm.take().is_some() {
+            self.status = "Transaction command was not run".into();
+        }
+        cx.notify();
     }
 }
 

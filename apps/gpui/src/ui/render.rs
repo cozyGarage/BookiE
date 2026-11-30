@@ -655,6 +655,14 @@ impl GridView {
                 )
                 .into_any_element()
         });
+        let transaction_confirm = self.transaction_confirm_overlay(theme, cx).map(|dialog| {
+            dialog
+                .focus_trap(
+                    "transaction-confirm-focus-trap",
+                    &self.surface_focus.handles[&Surface::TransactionConfirm],
+                )
+                .into_any_element()
+        });
         vec![
             full_value,
             bar,
@@ -665,6 +673,7 @@ impl GridView {
             host_key,
             close_confirm,
             cancel_process,
+            transaction_confirm,
         ]
         .into_iter()
         .flatten()
