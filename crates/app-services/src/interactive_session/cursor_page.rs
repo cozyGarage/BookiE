@@ -19,6 +19,28 @@ pub struct SpooledCursorPage {
     pub spool_result: Result<(), StreamResultSpoolError>,
 }
 
+#[derive(Debug)]
+pub enum CursorStreamFailure {
+    Page(CursorPageError),
+    Spool,
+    Truncated,
+    Finish(DriverError),
+}
+
+#[derive(Debug)]
+pub enum CursorStreamTerminal {
+    Complete,
+    Cancelled,
+    TimedOut,
+    Failed(CursorStreamFailure),
+}
+
+pub struct CursorStreamResult {
+    pub terminal: CursorStreamTerminal,
+    pub audit_receipts: Vec<AuditReceipt>,
+    pub cleanup_error: Option<DriverError>,
+}
+
 pub async fn spool_retained_page(spool: &StreamResultSpool, index: u64, page: RetainedCursorPage) -> SpooledCursorPage {
     let spool_result = spool
         .append_page_retained(index, page.result.clone(), page.lease.clone())
@@ -73,6 +95,87 @@ impl StatementCursor {
             })
         });
         (page, fetched.audit_receipts)
+    }
+}
+
+pub async fn stream_cursor_pages<F, Fut>(
+    cursor: StatementCursor,
+    spool: &StreamResultSpool,
+    control: &OperationControl,
+    mut on_page: F,
+) -> CursorStreamResult
+where
+    F: FnMut(u64, SpooledCursorPage) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    let mut audit_receipts = Vec::new();
+    let mut index = 0_u64;
+    let mut close_cursor = true;
+    let terminal = loop {
+        let (page, receipts) = cursor.fetch_spooled_page(spool, index, control).await;
+        merge_receipts(&mut audit_receipts, receipts);
+        let page = match page {
+            Ok(page) => page,
+            Err(CursorPageError::Driver(DriverError::Cancelled)) => {
+                close_cursor = false;
+                break CursorStreamTerminal::Cancelled;
+            }
+            Err(CursorPageError::Driver(DriverError::TimedOut)) => {
+                close_cursor = false;
+                break CursorStreamTerminal::TimedOut;
+            }
+            Err(error) => {
+                close_cursor = false;
+                break CursorStreamTerminal::Failed(CursorStreamFailure::Page(error));
+            }
+        };
+        let spooled = page.spool_result.is_ok();
+        let truncated = page.page.result.truncated;
+        let has_next_page = page.page.has_next_page;
+        if !on_page(index, page).await {
+            break CursorStreamTerminal::Cancelled;
+        }
+        if !spooled {
+            break CursorStreamTerminal::Failed(CursorStreamFailure::Spool);
+        }
+        if truncated {
+            break CursorStreamTerminal::Failed(CursorStreamFailure::Truncated);
+        }
+        if !has_next_page {
+            break CursorStreamTerminal::Complete;
+        }
+        index = index.saturating_add(1);
+    };
+    finish_cursor_stream(cursor, close_cursor, terminal, audit_receipts).await
+}
+
+async fn finish_cursor_stream(
+    cursor: StatementCursor,
+    close_cursor: bool,
+    terminal: CursorStreamTerminal,
+    mut audit_receipts: Vec<AuditReceipt>,
+) -> CursorStreamResult {
+    let finished = cursor.finish_with_audit(close_cursor).await;
+    merge_receipts(&mut audit_receipts, finished.audit_receipts);
+    let cleanup_error = finished.result.err();
+    let (terminal, cleanup_error) = match (terminal, cleanup_error) {
+        (CursorStreamTerminal::Complete, Some(error)) => {
+            (CursorStreamTerminal::Failed(CursorStreamFailure::Finish(error)), None)
+        }
+        (terminal, cleanup_error) => (terminal, cleanup_error),
+    };
+    CursorStreamResult {
+        terminal,
+        audit_receipts,
+        cleanup_error,
+    }
+}
+
+fn merge_receipts(target: &mut Vec<AuditReceipt>, incoming: Vec<AuditReceipt>) {
+    for receipt in incoming {
+        if !target.contains(&receipt) {
+            target.push(receipt);
+        }
     }
 }
 
@@ -389,5 +492,207 @@ mod tests {
         ));
         assert!(receipts.is_empty());
         assert_eq!(available.used_bytes(), 0);
+    }
+
+    struct StreamingCursorSession {
+        events: Arc<std::sync::Mutex<Vec<&'static str>>>,
+        pages: std::collections::VecDeque<bookie_core::QueryCursorPage>,
+    }
+
+    #[async_trait::async_trait]
+    impl bookie_core::Session for StreamingCursorSession {
+        async fn query_params_controlled(
+            &mut self,
+            sql: &str,
+            _params: &[bookie_core::Value],
+            _control: &OperationControl,
+        ) -> Result<QueryResult, DriverError> {
+            self.events
+                .lock()
+                .unwrap()
+                .push(if sql == "ROLLBACK" { "rollback" } else { "query" });
+            Ok(QueryResult {
+                columns: vec![],
+                rows: Default::default(),
+                truncated: false,
+            })
+        }
+
+        async fn commit_controlled(
+            &mut self,
+            _control: &OperationControl,
+        ) -> Result<bookie_core::SessionCommitOutcome, DriverError> {
+            Ok(bookie_core::SessionCommitOutcome::Committed)
+        }
+
+        async fn open_query_cursor_controlled(
+            &mut self,
+            _sql: &str,
+            _params: &[bookie_core::Value],
+            _control: &OperationControl,
+        ) -> Result<bookie_core::QueryCursorId, DriverError> {
+            Ok(bookie_core::QueryCursorId::new())
+        }
+
+        async fn fetch_query_cursor_page_controlled(
+            &mut self,
+            _cursor: bookie_core::QueryCursorId,
+            _control: &OperationControl,
+        ) -> Result<bookie_core::QueryCursorPage, DriverError> {
+            self.events.lock().unwrap().push("fetch");
+            self.pages
+                .pop_front()
+                .ok_or_else(|| DriverError::Internal("unexpected cursor fetch".into()))
+        }
+
+        async fn close_query_cursor_controlled(
+            &mut self,
+            _cursor: bookie_core::QueryCursorId,
+            _control: &OperationControl,
+        ) -> Result<(), DriverError> {
+            self.events.lock().unwrap().push("close");
+            Ok(())
+        }
+
+        fn is_usable(&self) -> bool {
+            true
+        }
+
+        fn transaction_open(&self) -> bool {
+            false
+        }
+
+        async fn close(self: Box<Self>) -> Result<(), DriverError> {
+            Ok(())
+        }
+    }
+
+    fn streaming_cursor(
+        pages: impl IntoIterator<Item = bookie_core::QueryCursorPage>,
+        events: Arc<std::sync::Mutex<Vec<&'static str>>>,
+    ) -> StatementCursor {
+        StatementCursor {
+            target: StatementTarget::Session {
+                id: uuid::Uuid::new_v4(),
+                shared: Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+                    Box::new(StreamingCursorSession {
+                        events,
+                        pages: pages.into_iter().collect(),
+                    }),
+                )))),
+            },
+            id: bookie_core::QueryCursorId::new(),
+            owned_session: false,
+        }
+    }
+
+    fn integer_page(value: i64, has_next_page: bool) -> bookie_core::QueryCursorPage {
+        bookie_core::QueryCursorPage {
+            result: QueryResult {
+                columns: vec![bookie_core::ColumnInfo {
+                    name: "value".into(),
+                    data_type: "integer".into(),
+                    nullable: false,
+                    primary_key: false,
+                    is_auto_increment: false,
+                    default_value: None,
+                    is_generated: false,
+                    comment: None,
+                    collation: None,
+                    enum_type: None,
+                    domain_type: None,
+                }],
+                rows: vec![vec![bookie_core::Value::Int(value)]].into(),
+                truncated: false,
+            },
+            has_next_page,
+            messages: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_delivers_each_page_and_finishes_the_snapshot() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, true), integer_page(20, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+        let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let capture = received.clone();
+        let page_events = events.clone();
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, move |index, page| {
+            let capture = capture.clone();
+            let page_events = page_events.clone();
+            async move {
+                page_events.lock().unwrap().push("deliver");
+                let spooled = page.spool_result.is_ok();
+                capture
+                    .lock()
+                    .unwrap()
+                    .push((index, page.page.result.rows[0][0].clone(), spooled));
+                true
+            }
+        })
+        .await;
+
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Complete));
+        assert_eq!(spool.page_count(), 2);
+        assert_eq!(
+            *received.lock().unwrap(),
+            [
+                (0, bookie_core::Value::Int(10), true),
+                (1, bookie_core::Value::Int(20), true)
+            ]
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            ["fetch", "deliver", "fetch", "deliver", "close", "rollback"]
+        );
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_stops_and_releases_the_cursor_when_consumer_closes() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, true), integer_page(20, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { false }).await;
+
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
+        assert_eq!(spool.page_count(), 1);
+        assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cursor_stream_reports_spool_failure_after_delivering_the_page() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, true)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::with_limit(0)
+            .create()
+            .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+        let delivered = Arc::new(std::sync::Mutex::new(None));
+        let capture = delivered.clone();
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, move |_, page| {
+            let capture = capture.clone();
+            async move {
+                *capture.lock().unwrap() = Some((page.page.result.rows[0][0].clone(), page.spool_result.is_ok()));
+                true
+            }
+        })
+        .await;
+
+        assert!(matches!(
+            outcome.terminal,
+            CursorStreamTerminal::Failed(CursorStreamFailure::Spool)
+        ));
+        assert_eq!(*delivered.lock().unwrap(), Some((bookie_core::Value::Int(10), false)));
+        assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
     }
 }

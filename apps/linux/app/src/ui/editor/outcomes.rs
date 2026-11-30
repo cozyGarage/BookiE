@@ -6,7 +6,10 @@ pub(super) mod stream_result_view;
 use super::{StatementIdentity, StatementOutcome, StatementOutcomeKind};
 use crate::ui::grid::local_filter::{LocalResultSettingsStore, ResultViewKey};
 use crate::ui::grid::{GridMsg, TabGridContext, build_column_view};
-use bookie_app_services::interactive_session::{CursorPageError, RetainedCursorPage};
+use bookie_app_services::interactive_session::{
+    CursorPageError, CursorStreamFailure, CursorStreamResult, CursorStreamTerminal, RetainedCursorPage,
+    stream_cursor_pages,
+};
 use bookie_app_services::stream_result_spool::{StreamResultSpool, StreamResultSpoolManager};
 use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings};
 use bookie_core::{DriverError, OperationControl, QueryResult, ServerMessages};
@@ -553,28 +556,19 @@ where
     Fut: Future<Output = bool>,
 {
     let StreamPageContext {
-        mut audit_receipts,
+        audit_receipts,
         sql,
         sent,
         timing,
     } = context;
-    let mut sequence = 0;
-    loop {
-        let (retained, spooled) =
-            match fetch_stream_page(&cursor, &spool, sequence, &mut audit_receipts, (sql, sent), control).await {
-                Ok(page) => page,
-                Err(terminal) => {
-                    finish_stream_cursor(cursor, false).await;
-                    return ScriptRunResult::Streamed(terminal);
-                }
-            };
+    let mut send_page = |sequence, page: bookie_app_services::interactive_session::SpooledCursorPage| {
+        let spooled = page.spool_result.is_ok();
         let RetainedCursorPage {
             result: page,
             messages,
-            has_next_page,
             lease,
-        } = retained;
-        let truncated = page.truncated;
+            ..
+        } = page.page;
         let page_timing = (!page.rows.is_empty()).then(|| {
             timing
                 .query_started
@@ -582,7 +576,7 @@ where
                 .saturating_sub(crate::services::approval_wait::waited().saturating_sub(timing.approval_wait_before))
                 .as_millis()
         });
-        if !stream_update(StreamUpdate::Page {
+        stream_update(StreamUpdate::Page {
             sequence,
             page,
             messages,
@@ -590,73 +584,57 @@ where
             lease,
             first_row_ms: page_timing,
         })
-        .await
-        {
-            finish_stream_cursor(cursor, true).await;
-            return ScriptRunResult::Streamed(StreamTerminal::Cancelled);
-        }
-        sequence = sequence.saturating_add(1);
-        if !spooled {
-            finish_stream_cursor(cursor, true).await;
-            return ScriptRunResult::Streamed(StreamTerminal::Failed(
-                bookie_app_services::tr!("BookiE could not keep the complete result in temporary storage. The received rows remain available.")
-                    .into(),
-            ));
-        }
-        if truncated {
-            finish_stream_cursor(cursor, true).await;
-            return ScriptRunResult::Streamed(StreamTerminal::Failed(
-                bookie_app_services::tr!("A result page exceeded the query result limit. The result is incomplete.")
-                    .into(),
-            ));
-        }
-        if !has_next_page {
-            let finished = cursor.finish_with_audit(true).await;
-            if let Err(error) = finished.result {
-                return ScriptRunResult::Streamed(StreamTerminal::Failed(
-                    super::StatementFailure::from(crate::services::error_text::driver_message(&error))
-                        .with_audit_receipts(finished.audit_receipts),
-                ));
-            }
-            succeeded(sql);
-            return ScriptRunResult::Streamed(StreamTerminal::Complete);
-        }
+    };
+    let streamed = stream_cursor_pages(cursor, &spool, control, &mut send_page).await;
+    let terminal = cursor_stream_terminal(streamed, audit_receipts, sql, sent);
+    if matches!(terminal, StreamTerminal::Complete) {
+        succeeded(sql);
     }
-}
-
-async fn fetch_stream_page(
-    cursor: &super::session_mode::StatementCursor,
-    spool: &StreamResultSpool,
-    sequence: u64,
-    audit_receipts: &mut Vec<AuditReceipt>,
-    (sql, sent): (&str, &str),
-    control: &OperationControl,
-) -> Result<(RetainedCursorPage, bool), StreamTerminal> {
-    let (page, receipts) = cursor.fetch_spooled_page(spool, sequence, control).await;
-    merge_audit_receipts(audit_receipts, receipts);
-    match page {
-        Ok(page) => Ok((page.page, page.spool_result.is_ok())),
-        Err(CursorPageError::BudgetFull) => Err(StreamTerminal::Failed(
-            bookie_app_services::tr!("The result memory budget is full. Close or release other large results before running this query again.")
-                .into(),
-        )),
-        Err(CursorPageError::PageTooLarge) => Err(StreamTerminal::Failed(
-            bookie_app_services::tr!("This result page exceeds the available memory budget.").into(),
-        )),
-        Err(CursorPageError::Driver(DriverError::Cancelled)) => Err(StreamTerminal::Cancelled),
-        Err(CursorPageError::Driver(DriverError::TimedOut)) => Err(StreamTerminal::TimedOut),
-        Err(CursorPageError::Driver(error)) => {
-            let receipts = std::mem::take(audit_receipts);
-            let message = failure_message(&error, sql, sent).with_audit_receipts(receipts);
-            Err(StreamTerminal::Failed(message))
-        }
-    }
+    ScriptRunResult::Streamed(terminal)
 }
 
 async fn finish_stream_cursor(cursor: super::session_mode::StatementCursor, close_cursor: bool) {
     if let Err(error) = cursor.finish(close_cursor).await {
         crate::services::driver_diagnostics::warn_driver_cleanup(&error, "finish");
     }
+}
+
+fn cursor_stream_terminal(
+    streamed: CursorStreamResult,
+    mut audit_receipts: Vec<AuditReceipt>,
+    sql: &str,
+    sent: &str,
+) -> StreamTerminal {
+    merge_audit_receipts(&mut audit_receipts, streamed.audit_receipts);
+    if let Some(error) = streamed.cleanup_error {
+        crate::services::driver_diagnostics::warn_driver_cleanup(&error, "finish");
+    }
+    let failure = match streamed.terminal {
+        CursorStreamTerminal::Complete => return StreamTerminal::Complete,
+        CursorStreamTerminal::Cancelled => return StreamTerminal::Cancelled,
+        CursorStreamTerminal::TimedOut => return StreamTerminal::TimedOut,
+        CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::BudgetFull)) => {
+            super::StatementFailure::from(bookie_app_services::tr!(
+                "The result memory budget is full. Close or release other large results before running this query again."
+            ))
+        }
+        CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::PageTooLarge)) => {
+            super::StatementFailure::from(bookie_app_services::tr!(
+                "This result page exceeds the available memory budget."
+            ))
+        }
+        CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::Driver(error)))
+        | CursorStreamTerminal::Failed(CursorStreamFailure::Finish(error)) => failure_message(&error, sql, sent),
+        CursorStreamTerminal::Failed(CursorStreamFailure::Spool) => {
+            super::StatementFailure::from(bookie_app_services::tr!(
+                "BookiE could not keep the complete result in temporary storage. The received rows remain available."
+            ))
+        }
+        CursorStreamTerminal::Failed(CursorStreamFailure::Truncated) => super::StatementFailure::from(
+            bookie_app_services::tr!("A result page exceeded the query result limit. The result is incomplete."),
+        ),
+    };
+    StreamTerminal::Failed(failure.with_audit_receipts(audit_receipts))
 }
 
 #[path = "outcomes/preview.rs"]

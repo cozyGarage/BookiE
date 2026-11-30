@@ -11,7 +11,10 @@ use crate::connection_identity::ConnectionIdentity;
 use bookie_policy::{AuditReceipt, Audited, AuditedSession, PolicyGuard};
 
 mod cursor_page;
-pub use cursor_page::{CursorPageError, RetainedCursorPage, SpooledCursorPage, spool_retained_page};
+pub use cursor_page::{
+    CursorPageError, CursorStreamFailure, CursorStreamResult, CursorStreamTerminal, RetainedCursorPage,
+    SpooledCursorPage, spool_retained_page, stream_cursor_pages,
+};
 
 pub type SharedSession = Arc<tokio::sync::Mutex<Option<SessionHandle>>>;
 
