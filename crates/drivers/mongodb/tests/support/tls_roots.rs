@@ -18,9 +18,9 @@ fn server_config() -> Arc<rustls::ServerConfig> {
         .expect("test server certificate parses");
     let key = PrivateKeyDer::from_pem_slice(TEST_KEY).expect("test server key parses");
     Arc::new(
-        rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
             .with_safe_default_protocol_versions()
-            .expect("ring supports safe default protocol versions")
+            .expect("aws-lc-rs supports safe default protocol versions")
             .with_no_client_auth()
             .with_single_cert(certificates, key)
             .expect("test server identity is valid"),

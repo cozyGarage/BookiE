@@ -29,7 +29,7 @@ pub(crate) const STATUS_HEIGHT: f32 = 24.0;
 
 fn expand_sidebar_button(tooltip: String, theme: Theme, cx: &mut Context<GridView>) -> Button {
     icon_button("sidebar-open-top-left", "chevrons-right", tooltip, theme).on_click(cx.listener(|this, _, _, cx| {
-        this.sidebar.open = true;
+        this.toggle_sidebar();
         cx.notify();
     }))
 }
@@ -167,7 +167,7 @@ impl GridView {
                     .items_center()
                     .gap_1()
                     .child(self.home_button(theme, cx))
-                    .children((!self.sidebar.open).then(|| {
+                    .children((!self.sidebar_visible()).then(|| {
                         expand_sidebar_button(self.labelled_tip("Show sidebar", Command::ToggleSidebar), theme, cx)
                     }))
                     .children(environment_chip(self.live_environment(), theme))
@@ -686,12 +686,35 @@ impl GridView {
             _ => false,
         };
         if showing_grid && (self.detail_open || self.row_detail_open || self.fk_peek.is_some()) {
-            return self.sidebar.width.min(
-                (window_width - size::DETAIL_SIDEBAR_MIN_WIDTH - size::GRID_PREFERRED_MIN_WIDTH)
-                    .max(size::CONNECTION_SIDEBAR_MIN_WIDTH),
-            );
+            let room = window_width - size::DETAIL_SIDEBAR_MIN_WIDTH - size::GRID_PREFERRED_MIN_WIDTH;
+            return if room < size::CONNECTION_SIDEBAR_MIN_WIDTH {
+                0.0
+            } else {
+                self.sidebar.width.min(room)
+            };
         }
         self.sidebar.width
+    }
+
+    pub(crate) fn sidebar_visible(&self) -> bool {
+        self.displayed_sidebar_width(self.sidebar.window_width) > 0.0
+    }
+
+    pub(crate) fn toggle_sidebar(&mut self) {
+        if self.sidebar_visible() {
+            self.sidebar.open = false;
+        } else {
+            self.show_sidebar();
+        }
+    }
+
+    pub(crate) fn show_sidebar(&mut self) {
+        self.sidebar.open = true;
+        if !self.sidebar_visible() {
+            self.detail_open = false;
+            self.row_detail_open = false;
+            self.fk_peek = None;
+        }
     }
 
     pub fn sidebar(&self, width: f32, theme: Theme, cx: &mut Context<Self>) -> Div {
@@ -743,7 +766,7 @@ impl GridView {
     }
 
     pub(crate) fn locate_active_table(&mut self, cx: &mut Context<Self>) {
-        self.sidebar.open = true;
+        self.show_sidebar();
         self.sidebar.connection_open = true;
         self.sidebar.database_open = true;
         self.sidebar.active_only = false;
