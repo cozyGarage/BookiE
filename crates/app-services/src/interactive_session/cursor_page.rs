@@ -104,6 +104,14 @@ mod tests {
             })
         }
 
+        async fn commit_controlled(
+            &mut self,
+            _control: &OperationControl,
+        ) -> Result<bookie_core::SessionCommitOutcome, DriverError> {
+            self.events.lock().unwrap().push("commit");
+            Ok(bookie_core::SessionCommitOutcome::Committed)
+        }
+
         async fn open_query_cursor_controlled(
             &mut self,
             _sql: &str,
@@ -209,6 +217,30 @@ mod tests {
         assert!(matches!(outcome.result, Err(DriverError::Cancelled)));
         assert!(outcome.audit_receipts.is_empty());
         drop(guard);
+    }
+
+    #[tokio::test]
+    async fn a_commit_timeout_before_dispatch_keeps_the_session_for_retry() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession { events: events.clone() }),
+        ))));
+        let guard = shared.lock().await;
+        let control = OperationControl::new(
+            tokio_util::sync::CancellationToken::new(),
+            Some(tokio::time::Instant::now()),
+        );
+        assert!(matches!(
+            super::super::commit_session_controlled(&shared, &control).await,
+            Err(super::super::CommitSessionError::BeforeDispatch(DriverError::TimedOut))
+        ));
+        assert!(events.lock().unwrap().is_empty());
+        drop(guard);
+        assert_eq!(
+            super::super::commit_session(&shared).await.unwrap(),
+            bookie_core::SessionCommitOutcome::Committed
+        );
+        assert_eq!(*events.lock().unwrap(), ["commit"]);
     }
 
     #[tokio::test]

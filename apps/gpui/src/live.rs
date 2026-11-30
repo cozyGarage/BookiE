@@ -1316,9 +1316,12 @@ impl WriteSession {
     pub fn commit_transaction(
         &self,
         shared: &bookie_app_services::interactive_session::SharedSession,
-    ) -> Result<(bookie_core::SessionCommitOutcome, Option<String>), bookie_core::DriverError> {
+    ) -> Result<
+        (bookie_core::SessionCommitOutcome, Option<String>),
+        bookie_app_services::interactive_session::CommitSessionError,
+    > {
         self.runtime.block_on(async {
-            let outcome = bookie_app_services::interactive_session::commit_session(shared).await?;
+            let outcome = bookie_app_services::interactive_session::commit_session_detailed(shared).await?;
             let close_error = bookie_app_services::interactive_session::close_for_teardown(shared.clone())
                 .await
                 .err()

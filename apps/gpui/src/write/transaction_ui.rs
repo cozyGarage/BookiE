@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use bookie_app_services::interactive_session::SharedSession;
+use bookie_app_services::interactive_session::{CommitSessionError, SharedSession};
 use bookie_gpui::live::WriteSession;
 
 use crate::surfaces::{ButtonKind, button};
@@ -290,10 +290,17 @@ impl GridView {
                         write
                             .rollback_transaction(&shared)
                             .map(|()| (None, None))
-                            .map_err(bookie_core::DriverError::Internal)
+                            .map_err(|error| CommitSessionError::Session(bookie_core::DriverError::Internal(error)))
                     };
-                    let open = write.transaction_is_open(&shared);
-                    let keep = commit && open && matches!(&result, Err(bookie_core::DriverError::PolicyDenied(_)));
+                    let before_dispatch = commit && matches!(&result, Err(CommitSessionError::BeforeDispatch(_)));
+                    let open = before_dispatch || write.transaction_is_open(&shared);
+                    let keep = before_dispatch
+                        || (commit
+                            && open
+                            && matches!(
+                                &result,
+                                Err(CommitSessionError::Session(bookie_core::DriverError::PolicyDenied(_)))
+                            ));
                     let cleanup = if result.is_err() && !keep {
                         write.close_transaction(&shared)
                     } else {
@@ -325,7 +332,16 @@ impl GridView {
                             this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
                         }
                     }
-                    Err(bookie_core::DriverError::PolicyDenied(message)) if commit && open => {
+                    Err(CommitSessionError::BeforeDispatch(error)) if commit => {
+                        if let Some(transaction) = this.transaction.as_mut() {
+                            transaction.finishing = false;
+                        }
+                        this.status = format!("Commit was not sent: {error}. Check the session before retrying");
+                        this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
+                    }
+                    Err(CommitSessionError::Session(bookie_core::DriverError::PolicyDenied(message)))
+                        if commit && open =>
+                    {
                         if let Some(transaction) = this.transaction.as_mut() {
                             transaction.finishing = false;
                         }

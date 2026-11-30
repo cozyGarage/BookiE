@@ -585,13 +585,47 @@ pub fn can_start_session_close(
     teardown_active && !close_running && !open_running && !query_running
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum CommitSessionError {
+    #[error("commit was not sent: {0}")]
+    BeforeDispatch(DriverError),
+    #[error(transparent)]
+    Session(DriverError),
+}
+
+impl CommitSessionError {
+    pub fn into_driver_error(self) -> DriverError {
+        match self {
+            Self::BeforeDispatch(error) | Self::Session(error) => error,
+        }
+    }
+}
+
 pub async fn commit_session(shared: &SharedSession) -> Result<SessionCommitOutcome, DriverError> {
-    let mut guard = shared.lock().await;
+    commit_session_detailed(shared)
+        .await
+        .map_err(CommitSessionError::into_driver_error)
+}
+
+pub async fn commit_session_detailed(shared: &SharedSession) -> Result<SessionCommitOutcome, CommitSessionError> {
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    commit_session_controlled(shared, &control).await
+}
+
+async fn commit_session_controlled(
+    shared: &SharedSession,
+    control: &OperationControl,
+) -> Result<SessionCommitOutcome, CommitSessionError> {
+    let mut guard = lock_session(shared, control)
+        .await
+        .map_err(CommitSessionError::BeforeDispatch)?;
     let session = guard
         .as_mut()
-        .ok_or_else(|| DriverError::Unsupported("the session was closed".into()))?;
-    let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
-    session.commit_controlled(&control).await
+        .ok_or_else(|| CommitSessionError::Session(DriverError::Unsupported("the session was closed".into())))?;
+    session
+        .commit_controlled(control)
+        .await
+        .map_err(CommitSessionError::Session)
 }
 
 pub async fn rollback_and_close(shared: &SharedSession) -> Result<(), DriverError> {
