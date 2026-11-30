@@ -123,7 +123,7 @@ jobs:
           bash scripts/check-bounded-operations.sh
           python3 scripts/check-driver-id-branches.py
           python3 scripts/release-notes.py fragments
-          cargo fetch --locked --manifest-path apps/linux/app/Cargo.toml
+          cargo fetch --locked
           python3 scripts/check-crate-boundaries.py
           bash scripts/test-harness.sh
       - name: Clean pilot scratch

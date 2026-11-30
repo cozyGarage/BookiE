@@ -7,6 +7,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class GpuiCutoverCiTests(unittest.TestCase):
+    def test_guard_fetches_do_not_depend_on_the_gtk_manifest(self):
+        for name in (".forgejo/workflows/ci.yml", ".github/workflows/build-linux.yml",
+                     ".github/workflows/linux-ci-contracts.yml"):
+            workflow = (ROOT / name).read_text()
+            self.assertIn("cargo fetch --locked", workflow, name)
+            self.assertNotIn("cargo fetch --locked --manifest-path apps/linux/", workflow, name)
+
     def test_both_gates_require_gpui_and_keep_headless_security_layers(self):
         expected = {
             "gpui-build", "gpui-tests", "unit", "sandbox", "driver", "driver-tls", "pg-release", "keyring",

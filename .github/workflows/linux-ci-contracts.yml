@@ -76,7 +76,7 @@ jobs:
         with:
           toolchain: 1.98
       - name: Fetch locked application dependencies
-        run: cargo fetch --locked --manifest-path apps/linux/app/Cargo.toml
+        run: cargo fetch --locked
       - name: Install gettext tools for generated catalog checks
         run: |
           sudo apt-get update

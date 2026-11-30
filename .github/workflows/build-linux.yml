@@ -140,7 +140,7 @@ jobs:
           echo "tree under test: $(git rev-parse HEAD)"
       - name: Script harness and source guards
         run: |
-          cargo fetch --locked --manifest-path apps/linux/app/Cargo.toml
+          cargo fetch --locked
           bash scripts/test-harness.sh
           bash scripts/check-file-size.sh
           bash scripts/check-bounded-operations.sh
