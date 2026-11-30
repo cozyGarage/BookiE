@@ -1,6 +1,6 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Toolkit floor, AppImage host notes, AUR recipe and OpenSSL soname detail for that package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
+BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Toolkit floor, AppImage host notes, AUR recipe and TLS runtime-library notes for that package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Published artifacts
 
@@ -33,7 +33,7 @@ In this repository, the pin selects 1.98. Use `cargo +stable clippy ...` for the
 
 Use the [packaging guide](../apps/linux/packaging/README.md) to build Arch packages from the current source. The Arch builder retains checksummed sources and validates package contents. Its command does not create a release tag. AppImage staging inputs: [packaging archive](archive/gtk/platforms-packaging.md#stopped-debian-and-flatpak-publishing).
 
-The Arch package installs `bookie`, `bookie-agentd` and `bookie-askpass`. It replaces the legacy `tablepro` package; the first start copies legacy state, as described in the [storage guide](storage.md). Community AUR recipe, post-tag refresh and OpenSSL soname notes: [packaging archive](archive/gtk/platforms-packaging.md).
+The Arch package installs `bookie`, `bookie-agentd` and `bookie-askpass`. It replaces the legacy `tablepro` package; the first start copies legacy state, as described in the [storage guide](storage.md). Community AUR recipe, post-tag refresh and TLS runtime-library notes: [packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Accessibility
 

@@ -29,15 +29,15 @@ Building the Latest package line from source needs GTK 4.24, libadwaita 1.10, Gt
 ```bash
 # Debian testing
 sudo apt install -y build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
-  libgtksourceview-5-dev libssl-dev libsecret-1-dev libkrb5-dev libsqlite3-dev clang
+  libgtksourceview-5-dev libsecret-1-dev libkrb5-dev libsqlite3-dev clang
 
 # Fedora (on a release that meets the toolkit floor)
 sudo dnf install -y gcc pkg-config gtk4-devel libadwaita-devel \
-  gtksourceview5-devel openssl-devel libsecret-devel krb5-devel clang
+  gtksourceview5-devel libsecret-devel krb5-devel clang
 
 # Arch
 sudo pacman -S --needed base-devel pkg-config gtk4 libadwaita \
-  gtksourceview5 openssl libsecret krb5 sqlite clang
+  gtksourceview5 libsecret krb5 sqlite clang
 ```
 
 ```bash
@@ -72,11 +72,11 @@ It is not published until the maintainer pushes it to the AUR. The release workf
 
 After a `linux-vX.Y.Z` tag, the release workflow's `AUR recipe` job runs `scripts/update-aur-recipe.py` and uploads the `aur-recipe` artifact with `pkgver`, `pkgrel=1` and `_commit` (the tagged commit) set from the tag. To refresh the in-tree copy, run `python3 scripts/update-aur-recipe.py linux-vX.Y.Z` and open a pull request, or download the artifact. Then build it with `makepkg` and push the same file to the AUR repository. Nothing in CI pushes to the AUR and CI holds no AUR key.
 
-## OpenSSL sonames
+## TLS runtime libraries
 
-The Arch package links OpenSSL 4 (`libssl.so.4`, `libcrypto.so.4`) and depends on those sonames (`libssl.so=4-64`, `libcrypto.so=4-64`), so a system still on OpenSSL 3 cannot install it. Builds from source need OpenSSL 4 development headers.
+Current `apps/linux/` builds use rustls for database TLS and do not link or depend on system OpenSSL. The Arch and AUR recipes therefore omit `openssl`, `libssl.so=4-64` and `libcrypto.so=4-64`. Published Latest [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) still linked OpenSSL 4; that release's Arch package required those sonames.
 
-The AppImage is built on Debian testing and bundles the libraries it links, including OpenSSL from that build host, so it can run when the Arch package cannot install because of an OpenSSL soname mismatch. Prefer the Arch package on Arch or Omarchy when OpenSSL 4 is available; use the AppImage when the host OpenSSL does not match.
+The AppImage is built on Debian testing and bundles the native libraries it links from that build host. Prefer the Arch package on Arch or Omarchy when the toolkit floor is met; use the AppImage when the host libraries do not match the Arch package.
 
 ## Stopped Debian and Flatpak publishing
 
