@@ -158,6 +158,27 @@ mod tests {
     }
 
     #[test]
+    fn multiple_sqlite_reads_keep_their_values_and_cancel_before_dispatch() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/orders.sqlite");
+        let session = LiveSession::open(&bookie_gpui::live::Origin::File(path)).unwrap();
+        let plan = Execution::plan("SELECT 11; SELECT 22", vec![], "sqlite", "").unwrap();
+        let outcomes = plan.run(&session, CancellationToken::new());
+        assert_eq!(outcomes.len(), 2);
+        for (outcome, expected) in outcomes.iter().zip([11, 22]) {
+            let tables = outcome.result.as_ref().unwrap();
+            assert_eq!(tables.len(), 1);
+            assert_eq!(tables[0].row(0), vec![Value::Int(expected)]);
+        }
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let outcomes = Execution::plan("SELECT 11; SELECT 22", vec![], "sqlite", "")
+            .unwrap()
+            .run(&session, cancel);
+        assert_eq!(outcomes.len(), 1);
+        assert!(outcomes[0].result.is_err());
+    }
+
+    #[test]
     fn mssql_runs_one_batch_without_sending_the_go_directive() {
         let sql = "DECLARE @x INT = 7; SELECT @x;\nGO";
         let plan = Execution::plan(sql, vec![], "mssql", "").unwrap();
