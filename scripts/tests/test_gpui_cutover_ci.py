@@ -73,6 +73,8 @@ class GpuiCutoverCiTests(unittest.TestCase):
             self.assertIsNotNone(gpui_build, path)
             self.assertIn("build-test-bundles.sh", gpui_build.group(1))
             self.assertIn('gpui-tests:', workflow)
+            gpui_tests = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow).group(1)
+            self.assertIn('test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"', gpui_tests)
 
         image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
         for package in ("libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev",

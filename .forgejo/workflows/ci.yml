@@ -172,7 +172,7 @@ jobs:
         run: |
           cd src
           workspace_root="$PWD"
-          test -r "$workspace_root/tests/fixtures/orders.sqlite"
+          test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"
           mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" \
