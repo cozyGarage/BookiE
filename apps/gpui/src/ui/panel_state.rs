@@ -44,6 +44,7 @@ pub(crate) struct FontState {
     pub settings: bookie_gpui::font_settings::FontSettings,
     pub current: gpui::SharedString,
     pub names: Vec<String>,
+    pub save: Option<gpui::Task<()>>,
 }
 
 impl FontState {
@@ -56,6 +57,7 @@ impl FontState {
             settings,
             current,
             names,
+            save: None,
         }
     }
 }

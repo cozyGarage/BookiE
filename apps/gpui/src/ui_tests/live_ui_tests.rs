@@ -1930,7 +1930,9 @@ fn the_status_command_reports_a_healthy_direct_connection_in_messages(cx: &mut T
         view.attach_live(table.clone());
         view
     });
-    cx.update(|_, cx| view.update(cx, |view, _| view.show_status()));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_status(cx)));
+    view.read_with(cx, |view, _| assert!(view.panel.messages.entries().is_empty()));
+    cx.run_until_parked();
     view.read_with(cx, |view, _| {
         let entries = view.panel.messages.entries();
         assert_eq!(entries.len(), 1);
@@ -2530,9 +2532,9 @@ fn header_collapse_all_and_feedback_actions(cx: &mut TestAppContext) {
         assert!(view.sidebar.connection_open && view.sidebar.database_open);
     });
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.live = None;
-        view.show_status();
+        view.show_status(cx);
         assert_eq!(view.status, "No active database connection");
     });
 }

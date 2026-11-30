@@ -273,7 +273,7 @@ impl GridView {
         let tooltip = connection_chip_tooltip(&name);
         picker_chip("query-connection-chip", Some("database"), name, tooltip, theme).on_click(cx.listener(
             |this, _, _, cx| {
-                this.show_status();
+                this.show_status(cx);
                 cx.notify();
             },
         ))
@@ -299,7 +299,7 @@ impl GridView {
             let mut menu = menu.item(crate::menus::item(connection.clone(), None, None, false).on_click(
                 move |_, _, cx| {
                     let _ = connection_owner.update(cx, |view, cx| {
-                        view.show_status();
+                        view.show_status(cx);
                         cx.notify();
                     });
                 },
