@@ -14,6 +14,14 @@ use super::{SqlEditor, SqlEditorInput};
 
 mod toolbar;
 
+pub struct OpenedSession(pub SharedSession);
+
+impl std::fmt::Debug for OpenedSession {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("OpenedSession")
+    }
+}
+
 pub fn retired_connection_matches(retired: Option<(Uuid, Uuid)>, active: Option<Uuid>) -> bool {
     active.is_some_and(|active| retired.is_some_and(|(connection, _)| connection == active))
 }

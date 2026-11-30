@@ -243,19 +243,11 @@ impl Session for SessionHandle {
     }
 }
 
-pub struct OpenedSession(pub SharedSession);
-
 pub async fn close_for_teardown(shared: SharedSession) -> Result<(), DriverError> {
     let session = shared.lock().await.take();
     match session {
         Some(session) => Box::new(session).close().await,
         None => Ok(()),
-    }
-}
-
-impl std::fmt::Debug for OpenedSession {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("OpenedSession")
     }
 }
 
