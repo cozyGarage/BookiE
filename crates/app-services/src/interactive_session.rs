@@ -437,7 +437,7 @@ impl StatementTarget {
     async fn cursor_target(&self, control: &OperationControl) -> Result<Option<(StatementTarget, bool)>, DriverError> {
         match self {
             Self::Pool(connection) => {
-                let session = connection.open_session().await?;
+                let session = cursor_page::wait_for_stream_control(control, connection.open_session()).await??;
                 let shared = crate::interactive_session::SharedSession::new(Some(SessionHandle::plain(session)));
                 Ok(Some((
                     Self::Session {
@@ -448,7 +448,7 @@ impl StatementTarget {
                 )))
             }
             Self::GuardedPool(guard) => {
-                let session = guard.open_session_with_audit().await?;
+                let session = cursor_page::wait_for_stream_control(control, guard.open_session_with_audit()).await??;
                 let shared = crate::interactive_session::SharedSession::new(Some(SessionHandle::Audited(session)));
                 Ok(Some((
                     Self::Session {

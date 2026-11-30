@@ -48,7 +48,7 @@ pub async fn wait_for_stream_ack(
     wait_for_stream_control(control, acknowledgement).await
 }
 
-async fn wait_for_stream_control<T>(
+pub(super) async fn wait_for_stream_control<T>(
     control: &OperationControl,
     operation: impl std::future::Future<Output = T>,
 ) -> Result<T, DriverError> {
@@ -255,6 +255,95 @@ fn merge_receipts(target: &mut Vec<AuditReceipt>, incoming: Vec<AuditReceipt>) {
 mod tests {
     use super::*;
     use crate::interactive_session::StatementTarget;
+
+    struct StalledSessionOpen(Arc<std::sync::atomic::AtomicUsize>);
+
+    #[async_trait::async_trait]
+    impl bookie_core::Connection for StalledSessionOpen {
+        async fn list_tables(&self) -> Result<Vec<bookie_core::TableInfo>, DriverError> {
+            unreachable!()
+        }
+        async fn fetch_columns(&self, _: Option<&str>, _: &str) -> Result<Vec<bookie_core::ColumnInfo>, DriverError> {
+            unreachable!()
+        }
+        async fn fetch_rows(&self, _: Option<&str>, _: &str, _: u64, _: u64) -> Result<QueryResult, DriverError> {
+            unreachable!()
+        }
+        async fn query(&self, _: &str) -> Result<QueryResult, DriverError> {
+            unreachable!()
+        }
+        async fn execute(&self, _: &str) -> Result<bookie_core::ExecResult, DriverError> {
+            unreachable!()
+        }
+        async fn execute_params(
+            &self,
+            _: &str,
+            _: &[bookie_core::Value],
+        ) -> Result<bookie_core::ExecResult, DriverError> {
+            unreachable!()
+        }
+        async fn execute_in_transaction(
+            &self,
+            _: &[(String, Vec<bookie_core::Value>)],
+        ) -> Result<Vec<u64>, DriverError> {
+            unreachable!()
+        }
+        async fn ping(&self) -> Result<(), DriverError> {
+            unreachable!()
+        }
+        async fn close(self: Box<Self>) -> Result<(), DriverError> {
+            Ok(())
+        }
+        async fn open_session(&self) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::future::pending().await
+        }
+    }
+
+    #[tokio::test]
+    async fn cursor_session_open_obeys_cancellation_and_deadline() {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let target = StatementTarget::Pool(Arc::new(StalledSessionOpen(calls.clone())));
+        let token = tokio_util::sync::CancellationToken::new();
+        token.cancel();
+        let control = OperationControl::new(token, None);
+        assert!(matches!(
+            target
+                .open_query_cursor_with_audit("SELECT 1", &[], &control)
+                .await
+                .result,
+            Err(DriverError::Cancelled)
+        ));
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        let token = tokio_util::sync::CancellationToken::new();
+        let cancelled_target = target.clone();
+        let cancelled_token = token.clone();
+        let cancelled = tokio::spawn(async move {
+            let control = OperationControl::new(cancelled_token, None);
+            cancelled_target
+                .open_query_cursor_with_audit("SELECT 1", &[], &control)
+                .await
+                .result
+        });
+        tokio::task::yield_now().await;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        token.cancel();
+        assert!(matches!(cancelled.await.unwrap(), Err(DriverError::Cancelled)));
+
+        tokio::time::pause();
+        let task = tokio::spawn(async move {
+            let control = OperationControl::with_timeout(std::time::Duration::from_secs(3));
+            target
+                .open_query_cursor_with_audit("SELECT 1", &[], &control)
+                .await
+                .result
+        });
+        tokio::task::yield_now().await;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        tokio::time::advance(std::time::Duration::from_secs(3)).await;
+        assert!(matches!(task.await.unwrap(), Err(DriverError::TimedOut)));
+    }
 
     #[tokio::test]
     async fn stream_ack_preserves_acceptance_and_honours_preexisting_cancellation() {
