@@ -258,10 +258,13 @@ mod tests {
             token.cancel();
             std::future::pending::<SpooledCursorPage>().await
         };
-        assert!(matches!(
-            wait_for_stream_control(&control, cancellation).await,
-            Err(DriverError::Cancelled)
-        ));
+        let cancelled = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            wait_for_stream_control(&control, cancellation),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(cancelled, Err(DriverError::Cancelled)));
         let control = OperationControl::with_timeout(std::time::Duration::ZERO);
         assert!(matches!(
             wait_for_stream_control(&control, std::future::pending::<SpooledCursorPage>()).await,
