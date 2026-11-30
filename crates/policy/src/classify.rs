@@ -138,7 +138,7 @@ pub(crate) fn analyze_parsed(
             return plain_read_analysis();
         }
     }
-    if driver_id == "mongodb" && crate::mongo_shell::is_supported_find(parsed.trimmed()) {
+    if driver_id == "mongodb" && bookie_core::mongo_shell::is_supported_find(parsed.trimmed()) {
         return plain_read_analysis();
     }
     if parsed.lexical_mode_ambiguous() {

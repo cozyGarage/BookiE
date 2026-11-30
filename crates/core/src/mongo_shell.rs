@@ -1,56 +1,49 @@
-pub(crate) fn is_supported_find(input: &str) -> bool {
+pub struct FindShape<'a> {
+    pub collection: String,
+    pub filter_src: &'a str,
+    pub skip: u64,
+    pub limit: Option<i64>,
+}
+
+pub fn is_supported_find(input: &str) -> bool {
+    let Some(shape) = parse_find_shape(input) else {
+        return false;
+    };
+    !shape.collection.is_empty() && filter_is_object(shape.filter_src)
+}
+
+pub fn parse_find_shape(input: &str) -> Option<FindShape<'_>> {
     let input = input.trim().trim_end_matches(';');
-    let Some((collection, rest)) = split_collection_call(input, "find") else {
-        return false;
-    };
-    if collection.is_empty() {
-        return false;
-    }
-    let Some((filter_src, after_filter)) = extract_balanced(rest.trim_start(), '(', ')') else {
-        return false;
-    };
-    if !filter_is_object(filter_src) {
-        return false;
-    }
+    let (collection, rest) = split_collection_call(input, "find")?;
+    let (filter_src, after_filter) = extract_balanced(rest.trim_start(), '(', ')')?;
+    let mut skip = 0u64;
+    let mut limit = None;
     let mut remaining = after_filter;
     while let Some(chained) = remaining.trim_start().strip_prefix('.') {
         remaining = chained;
         if let Some(rest) = remaining.strip_prefix("skip") {
-            let Some((n, after)) = extract_balanced(rest.trim_start(), '(', ')') else {
-                return false;
-            };
-            if n.trim().parse::<u64>().is_err() {
-                return false;
-            }
+            let (n, after) = extract_balanced(rest.trim_start(), '(', ')')?;
+            skip = n.trim().parse().ok()?;
             remaining = after;
         } else {
-            let Some(rest) = remaining.strip_prefix("limit") else {
-                return false;
-            };
-            let Some((n, after)) = extract_balanced(rest.trim_start(), '(', ')') else {
-                return false;
-            };
-            if n.trim().parse::<i64>().is_err() {
-                return false;
-            }
+            let rest = remaining.strip_prefix("limit")?;
+            let (n, after) = extract_balanced(rest.trim_start(), '(', ')')?;
+            limit = Some(n.trim().parse().ok()?);
             remaining = after;
         }
     }
-    remaining.trim().is_empty()
-}
-
-fn filter_is_object(filter_src: &str) -> bool {
-    let trimmed = filter_src.trim();
-    if trimmed.is_empty() {
-        return true;
+    if !remaining.trim().is_empty() {
+        return None;
     }
-    matches!(
-        serde_json::from_str::<serde_json::Value>(trimmed),
-        Ok(serde_json::Value::Object(_))
-    )
+    Some(FindShape {
+        collection,
+        filter_src,
+        skip,
+        limit,
+    })
 }
 
-fn split_collection_call<'a>(input: &'a str, method: &str) -> Option<(String, &'a str)> {
+pub fn split_collection_call<'a>(input: &'a str, method: &str) -> Option<(String, &'a str)> {
     let rest = input.strip_prefix("db")?;
     let (collection, after) = if let Some(rest) = rest.strip_prefix('.') {
         let end = rest.find('.')?;
@@ -76,7 +69,7 @@ fn split_collection_call<'a>(input: &'a str, method: &str) -> Option<(String, &'
     Some((collection, after))
 }
 
-fn extract_balanced(input: &str, open: char, close: char) -> Option<(&str, &str)> {
+pub fn extract_balanced(input: &str, open: char, close: char) -> Option<(&str, &str)> {
     let input = input.trim_start();
     if !input.starts_with(open) {
         return None;
@@ -110,6 +103,17 @@ fn extract_balanced(input: &str, open: char, close: char) -> Option<(&str, &str)
     None
 }
 
+fn filter_is_object(filter_src: &str) -> bool {
+    let trimmed = filter_src.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    matches!(
+        serde_json::from_str::<serde_json::Value>(trimmed),
+        Ok(serde_json::Value::Object(_))
+    )
+}
+
 fn is_simple_ident(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
 }
@@ -131,5 +135,14 @@ mod tests {
         assert!(!is_supported_find("db.people.deleteMany({})"));
         assert!(!is_supported_find("db.people.updateOne({}, {})"));
         assert!(!is_supported_find("db.people.drop()"));
+    }
+
+    #[test]
+    fn find_shape_keeps_skip_and_limit() {
+        let shape = parse_find_shape(r#"db.users.find({"a":1}).skip(2).limit(10)"#).unwrap();
+        assert_eq!(shape.collection, "users");
+        assert_eq!(shape.filter_src, r#"{"a":1}"#);
+        assert_eq!(shape.skip, 2);
+        assert_eq!(shape.limit, Some(10));
     }
 }
