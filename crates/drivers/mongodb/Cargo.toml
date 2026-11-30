@@ -14,7 +14,7 @@ path = "src/lib.rs"
 bookie-core = { path = "../../core" }
 async-trait.workspace = true
 futures.workspace = true
-mongodb = { version = "3.8", default-features = false, features = ["compat-3-0-0", "rustls-tls", "dns-resolver"] }
+mongodb = { version = "3.8", default-features = false, features = ["compat-3-0-0", "rustls-tls-aws-lc", "dns-resolver"] }
 secrecy.workspace = true
 serde_json.workspace = true
 sqlparser.workspace = true
@@ -23,11 +23,11 @@ tokio.workspace = true
 [dev-dependencies]
 chrono.workspace = true
 csv.workspace = true
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
 rustls-pki-types = "1"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
 tokio-util.workspace = true
 testcontainers.workspace = true
 testcontainers-modules = { workspace = true, features = ["mongo"] }
