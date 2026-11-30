@@ -2,7 +2,7 @@
 
 Rules for contributors are in [AGENTS.md](../AGENTS.md). Accepted ADRs define architecture and behavior; GitHub Issues with [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own selected work and acceptance criteria.
 
-Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). Live documentation targets GPUI; GTK pages belong under [`archive/gtk/`](archive/gtk/README.md) ([ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)).
+Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). The 0.3.0 cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted; package and tree execution still gated). Live documentation targets GPUI; GTK pages belong under [`archive/gtk/`](archive/gtk/README.md) ([ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)).
 
 ## Documents by audience
 
