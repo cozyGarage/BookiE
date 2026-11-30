@@ -1,6 +1,6 @@
 # Storage
 
-BookiE uses XDG files for local state, SQLite for query history, a JSONL audit journal, and the desktop keyring for credentials. Paths and schemas use `bookie` / `com.bookie.linux`; state from the former `tablepro` names is copied forward on first start. The code is split between `bookie-storage` and focused application services. Credential contracts live in the [secret-storage](../specs/secret-storage/spec.md) capability spec: today that is Linux Secret Service through `oo7`; a macOS Keychain backend is not in tree yet. The GPUI app additionally stores fonts, theme and window geometry under `$XDG_CONFIG_HOME/bookie-gpui/` (ignores `BOOKIE_PROFILE`); those files are not a credential store.
+BookiE uses XDG files for local state, SQLite for query history, a JSONL audit journal, and the desktop keyring for credentials. Paths and schemas use `bookie` / `com.bookie.linux`; state from the former `tablepro` names is copied forward on first start. The code is split between `bookie-storage` and focused application services. Credential contracts live in the [secret-storage](../specs/secret-storage/spec.md) capability spec ([ADR 0062](decisions/0062-cross-platform-credential-store.md)): Linux Secret Service through `oo7`, and macOS Keychain through Security.framework. Config, data and runtime paths resolve through `bookie-storage::paths` (including `gpui_config_path` and a `TMPDIR` fallback when `XDG_RUNTIME_DIR` is unset). The GPUI app stores fonts, theme and window geometry under `$XDG_CONFIG_HOME/bookie-gpui/` (ignores `BOOKIE_PROFILE`); those files are not a credential store. macOS installed Keychain acceptance is still required before that platform is listed as supported.
 
 ## Legacy `tablepro` state
 
@@ -24,7 +24,7 @@ graph TD
         Audit["audit.jsonl<br/>(Hash-chained journal)"]
     end
 
-    subgraph SECRETS ["Secret Service (Desktop Keyring)"]
+    subgraph SECRETS ["Platform keyring (Secret Service / Keychain)"]
         DBPass["DB Passwords"]
         SSHPass["SSH Secrets"]
         MCPToken["MCP Token Plaintext"]
@@ -54,8 +54,8 @@ graph TD
 | Audit journal | Hash-chained JSONL | `$XDG_DATA_HOME/bookie/audit.jsonl` |
 | MCP token registry (token hashes, scope, connection allowlist and optional tool allowlist; no secrets) | JSON | `$XDG_CONFIG_HOME/bookie/mcp-tokens.json` |
 | Built-in SSH known hosts | OpenSSH `known_hosts` format | `$XDG_CONFIG_HOME/bookie/known_hosts` |
-| Database passwords, SSH passwords, SSH key passphrases | Secret Service through `oo7` (Linux); see [secret-storage](../specs/secret-storage/spec.md) | Desktop keyring |
-| GUI-issued MCP token plaintext | Returned once; storage is attempted through Secret Service | Desktop keyring, when the save succeeds |
+| Database passwords, SSH passwords, SSH key passphrases | Platform keyring (Linux Secret Service / macOS Keychain); see [secret-storage](../specs/secret-storage/spec.md) | Desktop keyring |
+| GUI-issued MCP token plaintext | Returned once; storage is attempted through the platform keyring | Desktop keyring, when the save succeeds |
 | `bookie-agentd` MCP token plaintext | Printed once to stdout, or written to the explicitly selected token file with owner-only permissions | Issuance output; the token registry stores only its hash |
 
 If `XDG_CONFIG_HOME` is unset, config storage falls back to `~/.config/bookie/`. If `XDG_DATA_HOME` is unset, the audit journal falls back to `~/.local/share/bookie/`. A development build uses `bookie-devel` in place of `bookie` for every path above that goes through the storage crate, the policy file included. The MCP token registry and the built-in SSH `known_hosts` file are the exceptions: their code builds the path itself and always uses `bookie`, so a development build shares them with an installed release.
@@ -111,7 +111,7 @@ Journal integrity or availability failures fail closed. If the required journal 
 
 ## Secrets
 
-The secrets module uses `oo7::Keyring`, which talks to the Linux Secret Service API. Items use the schema `com.bookie.linux.Password` and attributes for `connection-id` and `kind`.
+Linux uses `oo7::Keyring` with Secret Service. The macOS backend uses the system Keychain. Items use the schema `com.bookie.linux.Password` and attributes for `connection-id` and `kind`; development uses a separate schema. macOS installed acceptance is pending.
 
 The implemented kinds are:
 
@@ -121,7 +121,7 @@ The implemented kinds are:
 - Per-hop SSH password and passphrase (`ssh_hop_password`, `ssh_hop_passphrase`), addressed with `hop-id` and `credential-revision`
 - MCP token secret (`mcp_token`)
 
-Loaded values are returned as `secrecy::SecretString`. An absent item returns `Ok(None)`. Secret Service failures return a typed `StorageError`, distinguishing unavailable, locked and cancelled access; saved transport assembly propagates that failure instead of treating it as a missing password. It does not copy the value into a JSON file. Contracts for absent vs failed, hop revisions and the devel schema live in the [secret-storage](../specs/secret-storage/spec.md) capability spec.
+Loaded values are returned as `secrecy::SecretString`. An absent item returns `Ok(None)`. Keyring failures return a typed `StorageError`, distinguishing unavailable, locked and cancelled access; saved transport assembly propagates that failure instead of treating it as a missing password. It does not copy the value into a JSON file. Contracts for absent vs failed, hop revisions and the devel schema live in the [secret-storage](../specs/secret-storage/spec.md) capability spec.
 
 ## Change rules
 

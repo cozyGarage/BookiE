@@ -71,7 +71,7 @@ Status of this section: accepted by merging the proposal for #3910; the guard ch
 
 **Problem.** `OperationControl` carries one deadline, built from the connection or global query timeout (`bookie_app_services::operation_control::bounded`). `run_server_cancellable` treats a deadline like a Stop: it dispatches the engine's cancel and waits. For a read that is the intent. For a write or DDL it is not: a slow `UPDATE` or `ALTER` that passes the read timeout is cancelled mid-flight, and when the engine does not confirm the abort the outcome is unknown, which disables governed writes until the user resolves it (ADR 0056).
 
-**Proposed rule.**
+**Rule.**
 
 1. **The read deadline applies to reads.** The caller that builds the control chooses the deadline from the statement class that policy already computes (`StatementClass`, `facts.writes()`), not the driver. A statement that writes, runs DDL, or cannot be parsed (vendor DDL counts as DDL) gets no read deadline.
 2. **An optional per-connection write timeout only stops waiting.** When set and exceeded, the client gives up and reports an unknown outcome. It never sends a cancel, so it cannot abort half of a statement.
@@ -80,28 +80,22 @@ Status of this section: accepted by merging the proposal for #3910; the guard ch
 
 **What stays the same.** The shared interruption sequence, the rule that only the engine's own abort error is a terminal outcome, the capability flag, and the poisoning of a session after an unknown outcome.
 
-**Consequences if accepted.**
+**Consequences.**
 
 - One place decides the deadline per statement, next to the policy classification, instead of every driver treating a deadline as a cancel.
 - Per-engine tests: a slow `UPDATE` and a slow `ALTER` past the read timeout run to completion, a slow `SELECT` past it is cancelled with the engine's abort error, and Stop still cancels all three.
-- A long write can now run past the read timeout; the status line and the notification centre need to say it is still running, and the write timeout setting needs a UI home (a connection setting, off by default).
+- A long write can now run past the read timeout; the status line and the notification centre need to say it is still running, and the write timeout setting needs a UI home (a connection setting, off by default). Deferred remainder: [#4369](https://github.com/cozyGarage/BookiE/issues/4369).
 
-**Open questions for the maintainer.**
+**What was built (#3910, closed).** `Authorization::rearm` in `crates/policy/src/guard.rs` drops the deadline for a statement that a person runs and that writes or is unparseable, so the driver never sees a deadline to cancel on. `person_write_control` applies the same rule to a person's `COMMIT` after an interactive transaction, to each bulk import batch, and to the blast-radius estimate that runs before a governed DML statement:
 
-- Is "unparsable means DDL" the right default, or should an unparsable statement keep the read deadline?
-- Should the write timeout exist at all in the first change, or is Stop enough?
-- MCP and agentd run reads and writes with their own limits (ADR 0041 and the MCP budgets): should they keep a deadline for writes, since no person is watching?
-
-**What was built (#3910).** `Authorization::rearm` in `crates/policy/src/guard.rs` drops the deadline for a statement that a person runs and that writes or is unparseable, so the driver never sees a deadline to cancel on. `person_write_control` applies the same rule to a person's `COMMIT` after an interactive transaction, to each bulk import batch, and to the blast-radius estimate that runs before a governed DML statement. The decisions on the open questions:
-
-- **Unparseable statements** count as writes (no read deadline), as proposed.
+- **Unparseable statements** count as writes (no read deadline).
 - **A deadline that has already passed before dispatch** is kept, so the write is refused before it starts. Nothing ran, so this is safe, and it keeps the existing "expired control refuses the write" behaviour.
 - **Administrative operations** (backup, restore and the other `StatementClass::Administrative` work) keep their deadline and their unknown-outcome handling.
-- **Agents** (MCP and agentd principals) keep the deadline on writes, because no person is watching. This is the conservative answer to the third open question and can be revisited.
+- **Agents** (MCP and agentd principals) keep the deadline on writes, because no person is watching.
 - **COMMIT** after governed writes drops the read deadline for a person. A slow commit is no longer cancelled mid-flight into an unknown outcome; Stop still cancels.
 - **Bulk import batches** drop the caller's read deadline for a person after the pre-dispatch check, so a long batch is not cancelled mid-statement.
 - **The blast radius estimate** that runs before a DML statement also drops a still-future read deadline for a person, so a large `UPDATE` or `INSERT … SELECT` is not refused only because counting rows was slow. Stop still cancels the estimate. When no caller control is passed, the estimate keeps its own short bound.
 - **The optional write timeout** is not built; Stop is enough for now.
-- **Editor status** that a long write is still running after the read deadline is still open (UI).
+- **Editor status** that a long write is still running after the read deadline, engines beyond SQLite/PostgreSQL/MySQL, and optional DDL `lock_timeout` remain in [#4369](https://github.com/cozyGarage/BookiE/issues/4369).
 
 Tests: a read past the deadline is still `TimedOut`, an `ALTER TABLE` past the read deadline keeps running, and Stop still cancels it (`a_write_does_not_get_the_read_deadline_but_a_read_does`). A person's `COMMIT` after writes and a bulk import batch outlive the read deadline and still stop on cancel (`a_commit_after_writes_does_not_get_the_read_deadline`, `an_import_batch_does_not_get_the_read_deadline`). The per-engine slow `UPDATE`/`ALTER` tests from the consequences list are not written yet.
