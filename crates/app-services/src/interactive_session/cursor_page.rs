@@ -748,6 +748,7 @@ mod tests {
         ));
         drop(guard);
         assert!(shared.lock().await.is_none());
+        assert!(shared.try_lock_owned().is_none());
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             while close_count.load(std::sync::atomic::Ordering::SeqCst) == 0 {
                 tokio::task::yield_now().await;
