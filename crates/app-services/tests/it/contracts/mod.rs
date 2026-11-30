@@ -2,7 +2,6 @@ mod activity_statements_policy;
 mod browse_planning;
 mod edge_cases;
 mod edit_tracking;
-mod guarded_sessions;
 mod headless_completion;
 mod headless_open_read;
 mod interactive_commit_denial;

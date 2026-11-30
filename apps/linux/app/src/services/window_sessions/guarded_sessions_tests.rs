@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use bookie_app_services::window_sessions::GuardedSessionMap;
 use bookie_core::DriverError;
+
+use super::GuardedSessionMap;
 use bookie_policy::{GuardContext, NullAuditSink, PolicyConfig, PolicyGuard, Principal};
 use uuid::Uuid;
 

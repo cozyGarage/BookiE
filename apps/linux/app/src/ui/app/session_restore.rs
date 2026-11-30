@@ -58,7 +58,7 @@ impl App {
         let last = self.window_state.borrow().last_connection_id;
         let available: Vec<Uuid> = connections.iter().map(|saved| saved.id).collect();
         let stored = crate::services::open_sessions::stored();
-        let plan = bookie_app_services::window_sessions::startup_restore_plan(stored.as_deref(), last, &available);
+        let plan = crate::services::window_sessions::startup_restore_plan(stored.as_deref(), last, &available);
         let windows_to_open = plan.others.len();
         let window = self.window.as_ptr() as usize;
         crate::services::open_sessions::record_window(window, plan.first.clone());
