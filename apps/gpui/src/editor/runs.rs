@@ -10,7 +10,7 @@ const MAX_RESULT_TABS: usize = 64;
 const MAX_RETAINED_RESULT_BYTES: usize = 256 * 1024 * 1024;
 const RUNNING_STATUS: &str = "Running…";
 const FINISHED_STATUS: &str = "Query finished";
-const LONG_RUNNING_STATUS_PREFIX: &str = "Query is still running after the ";
+const LONG_RUNNING_STATUS_PREFIX: &str = "Query is still running after ";
 const RETENTION_FAILED: &str = "Result could not be kept. Close unused result tabs before running more queries.";
 
 pub(crate) struct RunSlot {
@@ -372,11 +372,11 @@ impl GridView {
         self.panel.long_running_notice_sent = true;
         let seconds = crate::editor::query_execution::QUERY_READ_DEADLINE_SECS;
         if self.status == RUNNING_STATUS {
-            self.status = format!("Query is still running after the {seconds}-second read timeout");
+            self.status = format!("Query is still running after {seconds} seconds");
         }
         self.notices.push(
             format!(
-                "Query passed its {seconds}-second read timeout without finishing. Writes can outlive the read timeout; use Stop to request cancellation."
+                "Query has been running for {seconds} seconds. Writes can continue after a read timeout; use Stop to request cancellation."
             ),
             crate::notifications::NoticeKind::LongRunning,
         );
