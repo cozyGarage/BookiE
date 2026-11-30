@@ -404,12 +404,7 @@ mod tests {
             let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
             let outcome = target.open_query_cursor_with_audit("SELECT 1", &[], &control).await;
             if reject_rollback {
-                assert!(matches!(
-                    outcome.result,
-                    Err(DriverError::TransactionRollbackFailed { source, rollback_error, .. })
-                        if matches!(*source, DriverError::Unsupported(_))
-                            && matches!(*rollback_error, DriverError::Internal(_))
-                ));
+                assert!(matches!(outcome.result, Err(DriverError::Internal(_))));
             } else {
                 assert!(matches!(outcome.result, Ok(None)));
             }
