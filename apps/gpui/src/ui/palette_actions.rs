@@ -674,7 +674,7 @@ impl GridView {
                     self.kafka_topics(broker, cx);
                 }
             }
-            "status" => self.show_status(),
+            "status" => self.show_status(cx),
             "follow-pubsub" => {
                 if let Some(channel) = self.palette.follow.clone() {
                     self.start_follow(channel, cx);

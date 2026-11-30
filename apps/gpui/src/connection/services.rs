@@ -66,15 +66,37 @@ impl GridView {
         );
     }
 
-    pub(crate) fn show_status(&mut self) {
+    pub(crate) fn show_status(&mut self, cx: &mut Context<Self>) {
         let Some(live) = self.live.clone() else {
             self.status = "No active database connection".into();
             return;
         };
-        let overview = match live.overview() {
+        cx.spawn(async move |this, cx| {
+            let session = live.clone();
+            let overview = cx.background_executor().spawn(async move { session.overview() }).await;
+            this.update(cx, |this, cx| {
+                if this
+                    .live
+                    .as_ref()
+                    .is_some_and(|current| std::sync::Arc::ptr_eq(current, &live))
+                {
+                    this.apply_status(overview);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn apply_status(
+        &mut self,
+        overview: Result<Vec<bookie_app_services::database_service::ConnectionOverview>, String>,
+    ) {
+        let overview = match overview {
             Ok(overview) => overview,
             Err(error) => {
-                self.report_failure("read connection status", &error.to_string());
+                self.report_failure("read connection status", &error);
                 self.panel.messages.push(MessageKind::Error, self.status.clone());
                 return;
             }
