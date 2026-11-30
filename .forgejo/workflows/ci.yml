@@ -394,7 +394,8 @@ jobs:
           apt-get update -qq
           apt-get install -y --no-install-recommends \
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev
+            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev \
+            libkrb5-dev libclang-dev pkg-config
       - name: Build the GPUI test bundle
         run: |
           exec 9>>/target/.bookie-build-cache.lock
