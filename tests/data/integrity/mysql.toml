@@ -194,9 +194,6 @@ literals = ["'trailing  '", "'  leading'", "'a\\0b'", "'e\u0301 combining'", "'×
 carrier = "Text"
 rule = "exact"
 note = "MySQL VARCHAR keeps NUL and trailing spaces."
-known_failing = [
-    { route = "copy_tsv", issue = 4221, expect = "BookiE \"'", reason = "pasting a quoted TSV cell keeps the formula guard" },
-]
 
 [[case]]
 id = "char"
