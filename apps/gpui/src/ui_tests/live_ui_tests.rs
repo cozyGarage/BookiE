@@ -2769,9 +2769,7 @@ fn a_prompt_the_sink_gave_up_on_disappears_and_the_next_one_is_shown(cx: &mut Te
         );
         assert!(
             view.notices.items.iter().any(|notice| {
-                !notice.read
-                    && notice.text.contains("Approval lapsed")
-                    && notice.text.contains("DELETE FROM a")
+                !notice.read && notice.text.contains("Approval lapsed") && notice.text.contains("DELETE FROM a")
             }),
             "a lapsed request leaves an unread notice"
         );
@@ -3054,7 +3052,10 @@ fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppC
 
     let rows = cx.debug_bounds("export-rows").expect("export scopes are shown");
     let dialog = cx.debug_bounds("bar-dialog").expect("export dialog is shown");
-    assert!(rows.origin.x >= dialog.origin.x, "rows start outside the dialog: {rows:?} {dialog:?}");
+    assert!(
+        rows.origin.x >= dialog.origin.x,
+        "rows start outside the dialog: {rows:?} {dialog:?}"
+    );
     assert!(
         rows.origin.x + rows.size.width <= dialog.origin.x + dialog.size.width,
         "rows extend outside the dialog: {rows:?} {dialog:?}"

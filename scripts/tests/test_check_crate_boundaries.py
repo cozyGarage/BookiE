@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,9 +57,10 @@ class CrateBoundaryTests(unittest.TestCase):
         self.assertEqual(checker.check(development), [])
 
     def test_no_crate_may_depend_on_the_application(self):
-        for kind in (None, "dev"):
-            metadata = graph(BASE, [], [("bookie-policy", "bookie-app", kind)])
-            self.assertTrue(checker.check(metadata), kind)
+        for app in ("bookie-app", "bookie-gpui"):
+            for kind in (None, "dev"):
+                metadata = graph([*BASE, "bookie-gpui"], [], [("bookie-policy", app, kind)])
+                self.assertTrue(checker.check(metadata), (app, kind))
 
     def test_core_depends_on_no_workspace_crate(self):
         metadata = graph(BASE, [], [("bookie-core", "bookie-policy", None)])
@@ -152,7 +155,11 @@ class PreflightListTests(unittest.TestCase):
         self.assertEqual(problems, ["bookie-app-services is missing from CRATES in scripts/preflight.sh"])
 
     def test_the_application_and_the_optional_duckdb_driver_are_exempt(self):
-        metadata = graph(["bookie-core", "bookie-policy", "bookie-app", "bookie-driver-duckdb"], [], [])
+        metadata = graph(
+            ["bookie-core", "bookie-policy", "bookie-app", "bookie-gpui", "bookie-driver-duckdb"],
+            [],
+            [],
+        )
         self.assertEqual(checker.unlisted_in_preflight(metadata, self.SCRIPT), [])
 
 
@@ -189,24 +196,30 @@ class ExperimentBoundaryTests(unittest.TestCase):
         root = self.manifest('\n[target.\'cfg(windows)\'.dependencies]\nbookie-core = { path = "x" }')
         self.assertEqual(checker.experiment_problems(root), [])
 
-    def test_the_gpui_app_follows_the_same_rule(self):
-        root = self.manifest('bookie-driver-sqlite = { path = "x" }')
-        empty = tempfile.TemporaryDirectory()
-        self.addCleanup(empty.cleanup)
-        self.assertEqual(len(checker.experiment_problems(empty.name, Path(root) / "demo")), 1)
+    def test_the_gpui_app_uses_the_service_allow_list(self):
+        self.assertEqual(checker.ALLOWED[checker.GPUI_APP], checker.GPUI_ALLOWED)
+        self.assertEqual(
+            checker.unlisted_in_preflight(
+                {
+                    "packages": [{"id": "gpui", "name": checker.GPUI_APP}],
+                    "workspace_members": ["gpui"],
+                    "resolve": {"nodes": []},
+                },
+                "CRATES=(\n  bookie-core\n)\n",
+            ),
+            [],
+        )
 
-
-    def test_the_gpui_lockfile_rejects_transitive_gtk_and_gettext(self):
-        root = Path(self.manifest('bookie-app-services = { path = "x" }'))
-        lockfile = root / "demo" / "Cargo.lock"
-        lockfile.write_text('version = 4\n[[package]]\nname = "bookie-app-services"\n')
-        self.assertEqual(checker.gpui_lock_problems(lockfile), [])
-        with lockfile.open("a") as lock:
-            lock.write('[[package]]\nname = "gettext-sys"\n[[package]]\nname = "gtk4-sys"\n')
-        self.assertEqual(checker.gpui_lock_problems(lockfile), [
-            "GPUI lockfile includes GTK-owned package gettext-sys",
-            "GPUI lockfile includes GTK-owned package gtk4-sys",
-        ])
+    def test_live_workspace_keeps_gpui_off_gtk_and_gettext(self):
+        metadata = json.loads(
+            subprocess.check_output(
+                ["cargo", "metadata", "--format-version", "1", "--locked"],
+                cwd=ROOT,
+                text=True,
+            )
+        )
+        problems = [problem for problem in checker.check(metadata) if checker.GPUI_APP in problem]
+        self.assertEqual(problems, [])
 
 
 if __name__ == "__main__":

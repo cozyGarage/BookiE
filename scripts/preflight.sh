@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Fast local gate before a full GTK build or .deb/.flatpak package.
-# Intentionally skips bookie-app (GTK) so you get signal in seconds-to-minutes
-# instead of waiting on a full UI link.
+# Fast local gate before a full GTK or GPUI UI link.
+# Intentionally skips bookie-app and bookie-gpui from CRATES clippy/nextest so the
+# gate stays seconds-to-minutes; fmt, deny, crate-boundaries, bounded-operations,
+# driver-id branches and the other guards still cover both UI crates (ADR 0061).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -309,7 +309,11 @@ mod tests {
         let (view, cx) = saving_view(cx, &path);
         for (name, data_type, refusal) in [
             ("note", "text", "already has a column"),
-            ("flag", "integer CHECK (flag > 0)", "constraints and defaults are not supported"),
+            (
+                "flag",
+                "integer CHECK (flag > 0)",
+                "constraints and defaults are not supported",
+            ),
         ] {
             cx.update(|_, cx| {
                 view.update(cx, |view, cx| {
@@ -320,7 +324,9 @@ mod tests {
                     };
                     view.begin_diagram_ddl(Some(table), cx);
                     let draft = view.search.diagram.ddl.as_ref().expect("draft");
-                    draft.columns[0].name.update(cx, |input, cx| input.set_content(name, cx));
+                    draft.columns[0]
+                        .name
+                        .update(cx, |input, cx| input.set_content(name, cx));
                     draft.columns[0]
                         .data_type
                         .update(cx, |input, cx| input.set_content(data_type, cx));
@@ -344,8 +350,8 @@ mod tests {
     fn the_draft_opens_as_a_dialog_that_escape_closes_and_blocks_keys_behind_it(cx: &mut gpui::TestAppContext) {
         use crate::save_ui_tests::{saving_view, settle_saving};
         use crate::ui::keys::Surface;
-        use gpui_kit::test::TestWindowExt;
         use crate::ui_tests::test_kit::orders;
+        use gpui_kit::test::TestWindowExt;
         let path = orders();
         let (view, cx) = saving_view(cx, &path);
         cx.update(|_, cx| {
@@ -357,12 +363,17 @@ mod tests {
         settle_saving(cx);
         cx.update(|window, cx| window.render_frame(cx));
         assert!(cx.debug_bounds("bar-dialog").is_some(), "the draft opens as a dialog");
-        view.read_with(cx, |view, _| assert_eq!(view.top_surface(), Some(Surface::DiagramDraft)));
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.top_surface(), Some(Surface::DiagramDraft))
+        });
 
         cx.simulate_keystrokes("ctrl-w");
         settle_saving(cx);
         view.read_with(cx, |view, _| {
-            assert!(matches!(view.tabs.current(), Tab::Diagram), "Ctrl+W does not close the tab behind it");
+            assert!(
+                matches!(view.tabs.current(), Tab::Diagram),
+                "Ctrl+W does not close the tab behind it"
+            );
             assert!(view.search.diagram.ddl.is_some(), "the draft is kept");
         });
         let allowed = cx.update(|_, cx| view.update(cx, |view, cx| view.should_allow_window_close(cx)));

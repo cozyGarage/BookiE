@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "apps/gpui",
     "apps/linux/app",
     "crates/app-services",
     "crates/core",
@@ -137,6 +138,9 @@ rc_mutex = "deny"
 empty_drop = "deny"
 lossy_float_literal = "deny"
 large_stack_arrays = "deny"
+
+[profile.release.package.bookie-gpui]
+strip = "symbols"
 
 [profile.dev]
 debug = "line-tables-only"

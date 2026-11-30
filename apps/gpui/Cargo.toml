@@ -1,14 +1,9 @@
 [package]
 name = "bookie-gpui"
-version = "0.2.12"
-edition = "2024"
-license = "AGPL-3.0-or-later"
-publish = false
-
-[workspace]
-
-[profile.release]
-strip = "symbols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 bookie-core = { path = "../../crates/core" }
@@ -45,28 +40,5 @@ gpui-kit = { version = "=0.11.0", features = ["test-support"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring", "std", "tls12"] }
 tempfile = "3"
 
-[patch.crates-io]
-duckdb = { path = "../../vendor/duckdb" }
-sqlx-mysql = { path = "../../vendor/sqlx-mysql" }
-sqlx-postgres = { path = "../../vendor/sqlx-postgres" }
-mongodb = { path = "../../vendor/mongodb" }
-redis = { path = "../../vendor/redis" }
-tiberius = { path = "../../vendor/tiberius" }
-
-[lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
-
-[lints.clippy]
-unwrap_used = "deny"
-expect_used = "deny"
-panic = "deny"
-todo = "deny"
-unimplemented = "deny"
-unreachable = "deny"
-print_stdout = "deny"
-print_stderr = "deny"
-dbg_macro = "deny"
-rc_mutex = "deny"
-empty_drop = "deny"
-lossy_float_literal = "deny"
-large_stack_arrays = "deny"
+[lints]
+workspace = true
