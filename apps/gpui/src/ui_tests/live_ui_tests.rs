@@ -2816,6 +2816,37 @@ fn a_prompt_the_sink_gave_up_on_disappears_and_the_next_one_is_shown(cx: &mut Te
 }
 
 #[gpui::test]
+fn the_affected_row_count_appears_in_an_open_approval_when_it_arrives(cx: &mut TestAppContext) {
+    use bookie_app_services::approval_prompt::{ApprovalOutcome, PendingApproval, approval_detail, sample_request};
+    let (view, cx) = open(cx);
+    let tx = view.read_with(cx, |view, _| view.approval.tx.clone());
+    let (respond, mut answer) = tokio::sync::oneshot::channel();
+    let (count, row_count) = tokio::sync::watch::channel(None);
+    let mut request = sample_request("DELETE FROM orders WHERE id > 10");
+    request.row_count = Some(row_count);
+    assert!(tx.send(PendingApproval { request, respond }).is_ok());
+    cx.run_until_parked();
+    let detail = |view: &crate::GridView| {
+        let open = view.approval.current.as_ref().expect("open prompt");
+        let (position, total) = view.approval.queue_position();
+        approval_detail(&open.request, position, total)
+    };
+    view.read_with(cx, |view, _| {
+        assert!(!detail(view).contains("affected-row count"), "{}", detail(view))
+    });
+
+    assert!(count.send(Some(42)).is_ok());
+    cx.executor().advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(detail(view).contains("affected-row count: 42"), "{}", detail(view))
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.answer_approval(ApprovalOutcome::Deny, cx)));
+    assert_eq!(answer.try_recv().ok(), Some(ApprovalOutcome::Deny));
+}
+
+#[gpui::test]
 fn queued_approvals_show_their_position_and_person_or_agent_requester(cx: &mut TestAppContext) {
     use bookie_app_services::approval_prompt::{
         ApprovalOutcome, PendingApproval, Principal, approval_detail, requester_line, sample_request,

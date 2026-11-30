@@ -41,6 +41,18 @@ impl ApprovalUi {
     pub(crate) fn queue_position(&self) -> (usize, usize) {
         (self.position, self.total)
     }
+
+    fn take_arrived_row_count(&mut self) -> bool {
+        let Some(request) = self.current.as_mut().map(|open| &mut open.request) else {
+            return false;
+        };
+        let arrived = request.row_count.as_ref().and_then(|count| *count.borrow());
+        if request.estimated_rows.is_some() || arrived.is_none() {
+            return false;
+        }
+        request.estimated_rows = arrived;
+        true
+    }
 }
 
 impl GridView {
@@ -88,6 +100,9 @@ impl GridView {
                     {
                         this.lapse_current_approval(cx);
                         return true;
+                    }
+                    if this.approval.take_arrived_row_count() {
+                        cx.notify();
                     }
                     false
                 });
