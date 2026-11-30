@@ -36,6 +36,12 @@ class GpuiCutoverCiTests(unittest.TestCase):
         for path in workflows:
             self.assertIsNone(legacy_test.search(path.read_text()), path)
 
+        tests = ROOT / "scripts/tests"
+        self.assertFalse(list(tests.glob("test_gtk_*.py")))
+        self.assertTrue(list(tests.glob("gtk_test_*.py")))
+        harness = (ROOT / "scripts/test-harness.sh").read_text()
+        self.assertIn("python3 -m unittest discover -s scripts/tests -p 'gtk_test_*.py'", harness)
+
         self.assertFalse((ROOT / ".github/workflows/gtk-soak.yml").exists())
         catalog = json.loads((ROOT / "scripts/test-layers.json").read_text())
         for name in ("widgets", "ui", "gtk-clickhouse", "gtk-postgres", "gtk-mysql",
