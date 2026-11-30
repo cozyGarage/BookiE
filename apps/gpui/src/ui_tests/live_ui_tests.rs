@@ -326,6 +326,41 @@ fn hidden_query_results_do_not_shrink_the_connection_sidebar(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn a_window_too_narrow_for_both_panels_gives_the_grid_its_minimum_and_the_toggle_brings_the_sidebar_back(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(760.0), gpui::px(800.0)));
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&view.catalog.grid_table);
+        view.sidebar.open = true;
+        view.detail_open = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let grid = cx.debug_bounds("grid-table-viewport").expect("grid is rendered");
+    assert!(
+        grid.size.width >= gpui::px(bookie_gpui::theme::size::GRID_PREFERRED_MIN_WIDTH - 24.0),
+        "grid width: {:?}",
+        grid.size.width
+    );
+    assert!(cx.debug_bounds("detail-sidebar").is_some());
+    assert!(
+        cx.debug_bounds("sidebar-open-top-left").is_some(),
+        "the toolbar offers to show the sidebar"
+    );
+    view.read_with(cx, |view, _| assert!(view.sidebar.open && !view.sidebar_visible()));
+    view.update(cx, |view, cx| {
+        view.toggle_sidebar();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("detail-sidebar").is_none());
+    assert!(cx.debug_bounds("sidebar-resize").is_some());
+    view.read_with(cx, |view, _| assert!(view.sidebar_visible()));
+}
+
+#[gpui::test]
 fn a_narrow_window_keeps_the_grid_usable_with_both_sidebars_open(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(800.0)));
