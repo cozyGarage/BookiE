@@ -2446,7 +2446,7 @@ fn selecting_a_result_scrolls_its_tab_into_view(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            for _ in 0..12 {
+            for _ in 0..40 {
                 view.add_run(None);
             }
             cx.notify();
@@ -2669,6 +2669,54 @@ fn the_settings_tab_opens_and_shows_the_appearance_page(cx: &mut TestAppContext)
     view.read_with(cx, |view, _| {
         assert!(view.palette.open);
         assert_eq!(view.palette.mode, crate::palette_state::PaletteMode::Themes);
+    });
+}
+
+#[gpui::test]
+fn home_frames_skip_grid_sync_until_a_grid_tab_returns(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let replacement: bookie_gpui::source::Source = std::sync::Arc::new(bookie_gpui::source::Synthetic::new(3));
+    let synced = |view: &GridView, cx: &gpui::App| {
+        view.table
+            .read(cx)
+            .delegate()
+            .synced_source()
+            .is_some_and(|source| std::sync::Arc::ptr_eq(source, &replacement))
+    };
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_home();
+            view.source = replacement.clone();
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| assert!(!synced(view, cx)));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| assert!(synced(view, cx)));
+}
+
+#[gpui::test]
+fn font_edits_save_once_after_typing_pauses(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.edit_fonts(|fonts| fonts.ui_family = "Inter".into(), cx);
+            view.edit_fonts(|fonts| fonts.ui_family = "Inter Display".into(), cx);
+        });
+    });
+    view.read_with(cx, |view, _| assert!(view.fonts.save.is_some()));
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.fonts.save.is_none());
+        assert_eq!(view.fonts.settings.ui_family, "Inter Display");
     });
 }
 
