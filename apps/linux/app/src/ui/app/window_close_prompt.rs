@@ -1,4 +1,4 @@
-use bookie_app_services::window_sessions::plan_dirty_tabs;
+use crate::services::window_sessions::plan_dirty_tabs;
 use relm4::adw::prelude::*;
 use relm4::{ComponentSender, adw};
 use uuid::Uuid;
