@@ -51,7 +51,11 @@ Once the selected changes land, qualify one immutable candidate through the [val
 
 ## Release process
 
-A release is a tag named `linux-vX.Y.Z` on the protected `main` branch. The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
+Until the [ADR 0059](decisions/0059-gpui-030-cutover.md) cutover gate passes ([#4048](https://github.com/cozyGarage/BookiE/issues/4048) and the cutover checklist), published Latest stays on the `linux-v*` line (current: [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)): tags are `linux-vX.Y.Z`, and the Arch package plus AppImage remain the primary installed artifacts. Accepting ADR 0059 does not by itself change that.
+
+From 0.3.0, after that gate, tags are platform-neutral `vX.Y.Z` and GPUI becomes the primary download for each supported platform ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Keep `linux-v0.2.12` available for rollback; do not retag it.
+
+The steps below describe the current `linux-v*` Latest line. The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
 
 ### Before tagging
 
@@ -79,7 +83,7 @@ The preview release job launches the extracted archive under Xvfb, opens a dispo
 
 ### Build and publish
 
-1. Create and push an annotated `linux-vX.Y.Z` tag on the merged `main` commit.
+1. Create and push an annotated `linux-vX.Y.Z` tag on the merged `main` commit (switch to `vX.Y.Z` only after the ADR 0059 cutover gate).
 2. Wait for the release workflow. It rejects a source version mismatch or incomplete release notes, builds the packages and drafts the GitHub release.
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.

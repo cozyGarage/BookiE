@@ -255,16 +255,16 @@ Read routes by type family. "Covered" means every read route passes on every lis
 | Integers, signed and unsigned, boundaries, 128 and 256 bit | covered, including an INTEGER literal past i64 stored as REAL | covered (TINYINT to BIGINT, UTINYINT to UBIGINT; HUGEINT, UHUGEINT and UBIGINT past i64 as exact text) | covered (Int8 to Int256, UInt8 to UInt256; past i64 as exact text) |
 | Exact decimals, max precision, beyond rust_decimal | not applicable (stored as REAL) | covered (DECIMAL(4,2) and (9,3) on 16- and 32-bit storage, (18,8), (38,10), wide as exact text) | covered (Decimal32, Decimal64, Decimal128, Decimal256 as exact text when wide) |
 | Floats: -0, subnormal, infinity, NaN, single precision | covered | covered | covered |
-| Boolean and bits | covered | BIT known-failing [#4214](https://github.com/cozyGarage/BookiE/issues/4214) | covered |
+| Boolean and bits | covered | covered (BIT) | covered |
 | Text: Unicode, NUL, padding, 'NULL' vs NULL vs '', collations, large | covered, including TEXT that is not UTF-8 (kept as bytes) | covered | covered (FixedString and LowCardinality(FixedString) keep NUL padding; binary String as bytes; Nullable(String) NULL, '' and 'NULL') |
 | Binary | covered | covered | covered |
-| Temporal | covered (declared temporal TEXT, INTEGER, REAL and BLOB storage) | covered (TIMESTAMP_S, _MS, _NS, infinity, a `TimeZone` session, and TIMETZ clock plus signed offset) | covered (Date, Date32, DateTime64 with zones, DateTime on a New York server; DST fold is a refusal); bound Date32 outside 1970-2149 clamps: [#4215](https://github.com/cozyGarage/BookiE/issues/4215); DateTime ignores `session_timezone`: [#4236](https://github.com/cozyGarage/BookiE/issues/4236) |
+| Temporal | covered (declared temporal TEXT, INTEGER, REAL and BLOB storage) | covered (TIMESTAMP_S, _MS, _NS, infinity, a `TimeZone` session, and TIMETZ clock plus signed offset) | covered (Date, Date32, DateTime64 with zones, DateTime on a New York server; DST fold is a refusal); bound Date32 outside 1970-2149 is refused |
 | Interval | not applicable | covered (`server_cast`) | not yet |
 | UUID | not applicable | covered | covered |
-| JSON | not applicable | exact text, but read as `Text`: known-failing [#4231](https://github.com/cozyGarage/BookiE/issues/4231) | not yet |
-| Arrays and nested values | not applicable | refusal (LIST, fixed-size ARRAY, STRUCT, MAP, UNION) | covered as JSON (Array, Tuple, named Tuple, Map), binding refused; 64-bit integers inside read as strings: known-failing [#4235](https://github.com/cozyGarage/BookiE/issues/4235) |
+| JSON | not applicable | covered (`JsonText`) | not yet |
+| Arrays and nested values | not applicable | refusal (LIST, fixed-size ARRAY, STRUCT, MAP, UNION) | covered as JSON (Array, Tuple, named Tuple, Map), binding refused; nested 64-bit integers as exact JSON numbers when the session permits |
 | Enum, LowCardinality, Nullable | not applicable | covered | covered (Enum8, Enum16) |
-| Aggregate states | not applicable | not applicable | `AggregateFunction` fails the whole read: known-failing [#4237](https://github.com/cozyGarage/BookiE/issues/4237) |
+| Aggregate states | not applicable | not applicable | refused (`AggregateFunction` has no client value form) |
 | Network | not applicable | not applicable | IPv4 and IPv6 covered |
 | SQLite affinity and mixed storage classes | covered (NUMERIC, untyped, STRICT ANY) | not applicable | not applicable |
 
@@ -274,14 +274,14 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 
 | Route | PostgreSQL 16 | MySQL 8.4, MariaDB 11 | SQLite | DuckDB | ClickHouse 24.8 | Redis |
 | --- | --- | --- | --- | --- | --- | --- |
-| Read through `PolicyGuard`: query, browse, param_where | covered | covered | covered | covered except #4214 and #4231 | covered except #4235, #4236, #4237 | covered (command, full_value, browse) |
-| Read through `PolicyGuard`: param_select | covered | covered except MySQL 8.4 binary echo [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered | covered except #4214 | covered except #4215; nested values are refused as expected | not applicable |
+| Read through `PolicyGuard`: query, browse, param_where | covered | covered | covered | covered | covered | covered (command, full_value, browse) |
+| Read through `PolicyGuard`: param_select | covered | covered except MySQL 8.4 binary echo [#4228](https://github.com/cozyGarage/BookiE/issues/4228) | covered | covered | covered; nested values are refused as expected | not applicable |
 | App read session: `cursor_browse` | planned | not applicable | not applicable | not applicable | not applicable | not applicable |
 | Interactive editor session: `session_query` | planned | planned | planned | planned | planned | planned |
-| Copy as TSV and paste back | covered | covered | covered | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
-| Export CSV, JSON, JSON Lines, re-read | covered | covered | covered | covered except #4214 | covered except #4235, #4236, #4237 | not yet |
-| Export SQL INSERT, run into an empty table | covered | covered | covered | covered except #4214 | covered except #4237 | not applicable |
-| Export to CSV or XLSX, import into an empty table | covered | covered | covered except #4220 | covered | covered except #4226, #4227, #4237 | not applicable |
+| Copy as TSV and paste back | covered | covered | covered | covered | covered | not yet |
+| Export CSV, JSON, JSON Lines, re-read | covered | covered | covered | covered | covered | not yet |
+| Export SQL INSERT, run into an empty table | covered | covered | covered | covered | covered | not applicable |
+| Export to CSV or XLSX, import into an empty table | covered | covered | covered | covered | covered | not applicable |
 | Grid edit, paste, set cells, insert row | covered | covered | covered; NULL cells store text by rule | covered | not yet (MergeTree rows have no unique key) | not yet |
 | No-op edit, table unchanged | covered | covered | covered | covered | not yet | not yet |
 | GUI display formatting | not covered by this suite | not covered | not covered | not covered | not covered | not covered |
@@ -290,5 +290,4 @@ Defects found while building the corpus that do not affect a route above:
 
 - A read-only DuckDB session refuses `SET TimeZone` (see session settings above).
 - [#4230](https://github.com/cozyGarage/BookiE/issues/4230): a read-only Redis connection refuses every command, including `GET`.
-- [#4231](https://github.com/cozyGarage/BookiE/issues/4231): DuckDB `JSON` reads as `Text` while PostgreSQL `json` reads as `JsonText` (now a marked DuckDB case).
 - ClickHouse `DateTime` without a zone reads as a wall clock without its zone. On the New York server two different instants at the 01:30 fold read as the same value, which a write back cannot tell apart; the `datetime-server-zone` case pins this reading against the server's own `toString`.
