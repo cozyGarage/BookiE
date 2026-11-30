@@ -9,8 +9,19 @@ use relm4::adw;
 use super::config_io::{atomic_write_bytes, atomic_write_json, xdg_config_path};
 use super::state_file::StateFile;
 
-use bookie_app_services::preferences::bounded_page_size;
 pub use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
+
+pub const DEFAULT_PAGE_SIZE: u64 = 1_000;
+pub const MIN_PAGE_SIZE: u64 = 1;
+pub const MAX_PAGE_SIZE: u64 = bookie_core::MAX_QUERY_CURSOR_PAGE_ROWS as u64;
+
+pub fn bounded_page_size(page_size: u64) -> u64 {
+    if page_size == 0 {
+        DEFAULT_PAGE_SIZE
+    } else {
+        page_size.min(MAX_PAGE_SIZE)
+    }
+}
 
 mod model;
 pub use model::*;
@@ -370,3 +381,17 @@ fn preserve_migration_backup(path: &Path, bytes: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 #[path = "preferences_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod page_size_tests {
+    use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE, bounded_page_size};
+
+    #[test]
+    fn page_size_bounds_preserve_custom_values_and_repair_invalid_ones() {
+        assert_eq!(bounded_page_size(MIN_PAGE_SIZE), MIN_PAGE_SIZE);
+        assert_eq!(bounded_page_size(2_347), 2_347);
+        assert_eq!(bounded_page_size(MAX_PAGE_SIZE), MAX_PAGE_SIZE);
+        assert_eq!(bounded_page_size(0), DEFAULT_PAGE_SIZE);
+        assert_eq!(bounded_page_size(MAX_PAGE_SIZE + 1), MAX_PAGE_SIZE);
+    }
+}

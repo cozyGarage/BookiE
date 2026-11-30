@@ -1,17 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_PAGE_SIZE: u64 = 1_000;
-pub const MIN_PAGE_SIZE: u64 = 1;
-pub const MAX_PAGE_SIZE: u64 = bookie_core::MAX_QUERY_CURSOR_PAGE_ROWS as u64;
-
-pub fn bounded_page_size(page_size: u64) -> u64 {
-    if page_size == 0 {
-        DEFAULT_PAGE_SIZE
-    } else {
-        page_size.min(MAX_PAGE_SIZE)
-    }
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum NullDisplayPref {
@@ -78,20 +66,6 @@ impl DateFormatPref {
             .into_iter()
             .find(|format| format.key() == key)
             .unwrap_or_default()
-    }
-}
-
-#[cfg(test)]
-mod page_size_tests {
-    use super::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MIN_PAGE_SIZE, bounded_page_size};
-
-    #[test]
-    fn page_size_bounds_preserve_custom_values_and_repair_invalid_ones() {
-        assert_eq!(bounded_page_size(MIN_PAGE_SIZE), MIN_PAGE_SIZE);
-        assert_eq!(bounded_page_size(2_347), 2_347);
-        assert_eq!(bounded_page_size(MAX_PAGE_SIZE), MAX_PAGE_SIZE);
-        assert_eq!(bounded_page_size(0), DEFAULT_PAGE_SIZE);
-        assert_eq!(bounded_page_size(MAX_PAGE_SIZE + 1), MAX_PAGE_SIZE);
     }
 }
 

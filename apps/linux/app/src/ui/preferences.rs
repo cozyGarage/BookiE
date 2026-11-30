@@ -6,7 +6,7 @@ use crate::services::preferences::{
     ColorSchemePref, DateFormatPref, MAX_GRID_TYPOGRAPHY_SIZE, MAX_TYPOGRAPHY_SIZE, NullDisplayPref, Preferences,
     PreferencesStore, ThemePref, TypographyOverride,
 };
-use bookie_app_services::preferences::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
+use crate::services::preferences::{MAX_PAGE_SIZE, MIN_PAGE_SIZE};
 
 struct BrowseGroup {
     group: adw::PreferencesGroup,

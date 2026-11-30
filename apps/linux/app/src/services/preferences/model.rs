@@ -1,5 +1,4 @@
-use super::{DateFormatPref, NullDisplayPref};
-use bookie_app_services::preferences::DEFAULT_PAGE_SIZE;
+use super::{DEFAULT_PAGE_SIZE, DateFormatPref, NullDisplayPref};
 use serde::{Deserialize, Serialize};
 
 pub const MIN_TYPOGRAPHY_SIZE: u32 = 8;
