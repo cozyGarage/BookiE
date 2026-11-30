@@ -122,7 +122,7 @@ literals = ["'é'", "'Z'", "'a'"]
 carrier = "Text"
 rule = "exact"
 param = "SELECT $1::text"
-note = "The policy parser does not parse COLLATE after a cast (#4229) and a read-only session refuses an unparsed statement, so the bound value is selected as plain text."
+note = "Bound as plain text; policy classifies `$1::text COLLATE \"C\"` as a read."
 
 [[case]]
 id = "name"

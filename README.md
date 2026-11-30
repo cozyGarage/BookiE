@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The published Latest release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
+BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The published Latest release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
 
 <p align="center">
   <picture>
@@ -96,7 +96,7 @@ The documentation describes current source behavior; a merged change may not be 
 
 ## Supported platforms
 
-GPUI is the primary frontend for new work and the 0.3.0 path; it ships as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). The [platform guide](docs/platforms.md) lists published artifacts and install requirements.
+GPUI is the primary frontend for new work and the 0.3.0 path; it ships as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The [platform guide](docs/platforms.md) lists published artifacts and install requirements.
 
 ## Architecture
 
