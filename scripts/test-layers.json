@@ -340,22 +340,6 @@
         }
       ]
     },
-    "distro-floor": {
-      "purpose": "Installed package GTK acceptance on Debian testing",
-      "prerequisites": "BookiE Debian package; Docker with debian:testing; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK package validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-distro-floor.sh",
-            "debian:testing"
-          ],
-          "timeout_seconds": 1800,
-          "evidence": "exit"
-        }
-      ]
-    },
     "app-server": {
       "purpose": "MCP preview and database metadata export contracts",
       "prerequisites": "Rust 1.98; Docker; source-pinned consumers test bundle",

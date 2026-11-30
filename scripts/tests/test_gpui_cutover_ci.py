@@ -8,8 +8,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class GpuiCutoverCiTests(unittest.TestCase):
     def test_both_gates_require_gpui_and_keep_headless_security_layers(self):
-        expected = {"gpui-build", "gpui-tests", "unit", "sandbox", "driver", "driver-tls", "pg-release", "keyring", "security-policy"}
-        removed = {"widgets", "linux-build", "gtk", "gtk-followup", "gtk-server", "gtk-server-followup", "gtk-server-final", "distro-floor-scenarios"}
+        expected = {
+            "gpui-build", "gpui-tests", "unit", "sandbox", "driver", "driver-tls", "pg-release", "keyring",
+            "security-policy",
+        }
+        removed = {
+            "widgets", "linux-build", "gtk", "gtk-followup", "gtk-server", "gtk-server-followup",
+            "gtk-server-final", "distro-floor", "distro-floor-scenarios",
+        }
         catalog = json.loads((ROOT / "scripts/test-layers.json").read_text())
         for path in (ROOT / ".forgejo/workflows/ci.yml", ROOT / ".github/workflows/build-linux.yml"):
             workflow = path.read_text()
@@ -45,8 +51,9 @@ class GpuiCutoverCiTests(unittest.TestCase):
         self.assertFalse((ROOT / ".github/workflows/gtk-soak.yml").exists())
         catalog = json.loads((ROOT / "scripts/test-layers.json").read_text())
         for name in ("widgets", "ui", "gtk-clickhouse", "gtk-postgres", "gtk-mysql",
-                     "gtk-mysql-approval", "gtk-mongodb", "distro-floor"):
+                     "gtk-mysql-approval", "gtk-mongodb"):
             self.assertTrue(catalog["layers"][name]["hosted_gate"].startswith("None;"), name)
+        self.assertNotIn("distro-floor", catalog["layers"])
 
         nightly = (ROOT / ".forgejo/workflows/nightly.yml").read_text()
         coverage = nightly.split("cargo llvm-cov --workspace", 1)[1].split("\n", 1)[0]
