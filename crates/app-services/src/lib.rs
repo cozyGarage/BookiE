@@ -18,7 +18,6 @@ pub mod approval_prompt;
 pub mod audit_view;
 pub mod catalog;
 pub mod closed_drafts;
-pub mod workspace_tabs;
 pub mod column_widths;
 pub mod command_bridge;
 pub mod completion;
@@ -84,6 +83,7 @@ pub mod statement_timing;
 pub mod stream_functions;
 pub mod structure_metadata;
 pub mod structure_tracker;
+pub mod tab_mark;
 pub mod table_sizes;
 pub mod tls_failure;
 pub mod transaction_idle;
@@ -93,6 +93,7 @@ pub mod value_input;
 mod value_input_tests;
 pub mod value_search;
 pub mod view_edit;
+pub mod workspace_tabs;
 
 pub mod browse_query;
 
