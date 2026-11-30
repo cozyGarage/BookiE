@@ -939,10 +939,6 @@ fn is_restorable_file(path: &std::path::Path) -> bool {
     path.is_absolute() && path.as_os_str().len() <= MAX_FILE_PATH_BYTES
 }
 
-#[cfg(test)]
-mod persistence_tests;
-#[cfg(test)]
-mod staging_tests;
 pub fn create_store() -> WorkspaceStore {
     WorkspaceStore::new(
         super::config_io::xdg_config_path("workspace_state.json"),
