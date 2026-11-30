@@ -23,6 +23,19 @@ impl GridView {
         self.sync_grid_owner();
     }
 
+    pub(crate) fn apply_loaded_keymap(&mut self, keymap: bookie_gpui::keymap::Keymap, ignored: Vec<String>) {
+        self.keymap = keymap;
+        self.keymap_ignored = ignored;
+        if !self.keymap_ignored.is_empty() {
+            let count = self.keymap_ignored.len();
+            self.status = format!(
+                "Ignored {count} shortcut{} from the saved file",
+                if count == 1 { "" } else { "s" }
+            );
+        }
+        self.editor_hint = crate::editor_placeholder(&self.keymap);
+    }
+
     pub(crate) fn start_recording_shortcut(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         self.recording_shortcut = Some(command);
         self.status = format!("Press the new shortcut for {}, or Escape to cancel", command.title());
@@ -47,6 +60,11 @@ impl GridView {
         let modifiers = stroke.modifiers;
         let control = modifiers.control || (cfg!(target_os = "macos") && modifiers.platform);
         let chord = Chord::new(control, modifiers.shift, modifiers.alt, key);
+        if let Err(reason) = Chord::parse(&chord.spec()) {
+            self.status = reason;
+            cx.notify();
+            return true;
+        }
         let displaced = self.keymap.rebind_taking(command, chord.clone());
         self.status = if displaced.is_empty() {
             format!("{} is now {}", command.title(), chord.label())
@@ -97,7 +115,8 @@ impl GridView {
     }
 
     pub(crate) fn keyboard_group(&self, view: Entity<Self>, theme: Theme) -> SettingGroup {
-        Command::ALL
+        let ignored = self.keymap_ignored.clone();
+        let group = Command::ALL
             .into_iter()
             .fold(SettingGroup::new().title("Keyboard shortcuts"), |group, command| {
                 let view = view.clone();
@@ -149,6 +168,17 @@ impl GridView {
                             )
                     }),
                 ))
-            })
+            });
+        if ignored.is_empty() {
+            return group;
+        }
+        group.item(SettingItem::new(
+            "Ignored shortcuts",
+            SettingField::render(move |_, _, _| {
+                div()
+                    .debug_selector(|| "shortcut-ignored".into())
+                    .child(ignored.join("; "))
+            }),
+        ))
     }
 }
