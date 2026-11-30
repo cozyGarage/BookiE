@@ -1835,9 +1835,8 @@ impl bookie_gpui::source::ResultSource for Tiny {
 #[gpui::test]
 fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppContext) {
     cx.update(text_input::bind_keys);
-    let (view, cx) = cx.add_window_view(|window, cx| {
-        GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx)
-    });
+    let (view, cx) =
+        cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
     cx.update(|window, cx| {
         let focus = view.read(cx).focus.clone();
         window.focus(&focus, cx);
@@ -1861,8 +1860,9 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
 #[gpui::test]
 fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestAppContext) {
     cx.update(text_input::bind_keys);
-    let (view, cx) =
-        cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx)
+    });
     cx.run_until_parked();
     view.update(cx, |view, _| {
         view.local_order = Some(std::sync::Arc::new(vec![1, 2, 0]));
