@@ -312,7 +312,7 @@ impl GridView {
             .child(
                 compact_icon_button("show", "sliders-horizontal", "Show matching rows only", theme).on_click(
                     cx.listener(|this, _, _, cx| {
-                        this.show_matching(cx);
+                        this.show_matching();
                         cx.notify();
                     }),
                 ),
@@ -453,10 +453,10 @@ impl GridView {
         &self,
         theme: Theme,
         strip: Stateful<Div>,
-        bars: (Option<Div>, Option<Div>, Option<Div>),
+        bars: (Option<Div>, Option<Div>),
         cx: &mut Context<Self>,
     ) -> Div {
-        let (filter_row, compare_bar, insert_form) = bars;
+        let (filter_row, compare_bar) = bars;
         let grid = div()
             .flex_1()
             .flex()
@@ -466,7 +466,6 @@ impl GridView {
             .child(strip)
             .children(filter_row)
             .children(compare_bar)
-            .children(insert_form)
             .child(self.data_table(cx))
             .child(self.grid_pager(theme, cx));
         div()
@@ -576,6 +575,8 @@ impl GridView {
             .or_else(|| self.insert_form(theme, cx))
             .or_else(|| self.data_compare_bar(theme, cx))
             .or_else(|| self.one_shot_bar(theme, cx))
+            .or_else(|| self.structure_info_panel(theme, cx))
+            .or_else(|| self.late_bars(theme, cx))
             .map(|bar| {
                 let dialog = bar_dialog(theme, bar);
                 if let Some(surface) = self.top_surface() {
@@ -665,10 +666,7 @@ impl GridView {
                 .children(self.grid_filter_row(theme, cx)),
         );
         let compare_bar = self.grid_compare_bar(theme, cx);
-        let insert_form = self
-            .structure_info_panel(theme, cx)
-            .or_else(|| self.late_bars(theme, cx));
-        self.grid_pane(theme, strip, (filter_row, compare_bar, insert_form), cx)
+        self.grid_pane(theme, strip, (filter_row, compare_bar), cx)
     }
 }
 

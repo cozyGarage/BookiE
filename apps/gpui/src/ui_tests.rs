@@ -1643,7 +1643,6 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
         view.update(cx, |view, cx| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![10, 20]),
-                label: "filtered".into(),
             });
             view.cell_edit.edits.insert((20, 1), Cell::Text(value.into()));
             view.click_row(1, false);
@@ -1668,7 +1667,6 @@ fn a_row_past_the_filtered_rows_maps_to_itself_instead_of_panicking(cx: &mut Tes
         view.update(cx, |view, _| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![10, 20]),
-                label: "filtered".into(),
             });
             assert_eq!(view.source_row(1), 20);
             assert_eq!(view.source_row(5), 5);
@@ -1684,7 +1682,6 @@ fn local_sort_keeps_selection_and_pending_edits_attached_to_source_rows(cx: &mut
         view.update(cx, |view, cx| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![0, 2, 4]),
-                label: "filtered".into(),
             });
             view.local_order = Some(std::sync::Arc::new(vec![4, 0, 2]));
             view.cell_edit.edits.insert((0, 1), Cell::Text(value.into()));
@@ -1935,7 +1932,6 @@ fn selecting_the_active_result_keeps_its_filter_and_selection(cx: &mut TestAppCo
         view.update(cx, |view, _| {
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![2, 4]),
-                label: "filtered".into(),
             });
             view.click_row(1, false);
             view.select_run(view.run_tabs.active);
@@ -2268,7 +2264,6 @@ fn a_match_in_filtered_rows_uses_its_filtered_position_for_paging(cx: &mut TestA
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
-                label: "filtered".into(),
             });
             view.search.cursor.set(vec![20_000]);
             view.step_match(true, cx);
@@ -2296,7 +2291,6 @@ fn searching_after_filter_selects_the_matching_filtered_row(cx: &mut TestAppCont
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
-                label: "filtered".into(),
             });
             window.focus(&view.search.find.read(cx).focus_handle_for_tests(), cx);
         });
@@ -2947,5 +2941,18 @@ fn status_only_failures_and_completions_reach_the_notification_centre(cx: &mut T
         assert!(added[..2].iter().all(|notice| notice.kind == NoticeKind::Error));
         assert!(added[1].text.starts_with("Could not save font settings"));
         assert_eq!(view.status, added[0].text);
+    });
+}
+
+#[gpui::test]
+fn backup_and_save_planning_outcomes_reach_the_notification_centre(cx: &mut TestAppContext) {
+    use crate::notifications::NoticeKind;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        view.finish_backup(Ok(()), false, "/tmp/backup.sql");
+        view.finish_backup(Err("disk full".into()), false, "/tmp/backup.sql");
+        let kinds: Vec<_> = view.notices.items.iter().map(|notice| notice.kind).collect();
+        assert_eq!(kinds, [NoticeKind::Error, NoticeKind::Success]);
+        assert_eq!(view.status, "disk full");
     });
 }

@@ -68,11 +68,19 @@ use ui_theme::ThemeExt;
 const ROW_HEIGHT: f32 = 26.0;
 pub const GUTTER_WIDTH: f32 = 56.0;
 
+type QueryInputs = (
+    Entity<TextInput>,
+    Entity<TextInput>,
+    Entity<TextInput>,
+    Entity<EditorState>,
+    Entity<EditorState>,
+    std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
+);
+
 enum Mode {
     All,
     Filtered {
         kept: std::sync::Arc<Vec<u32>>,
-        label: String,
     },
 }
 
@@ -327,14 +335,7 @@ impl GridView {
     fn init_query_inputs(
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (
-        Entity<TextInput>,
-        Entity<TextInput>,
-        Entity<TextInput>,
-        Entity<EditorState>,
-        Entity<EditorState>,
-        std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
-    ) {
+    ) -> QueryInputs {
         let find = cx.new(|cx| TextInput::new("Find in loaded rows", cx));
         let filter = cx.new(|cx| TextInput::new("label contains 7", cx));
         cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {

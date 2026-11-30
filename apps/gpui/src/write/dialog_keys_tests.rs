@@ -37,6 +37,9 @@ fn openers() -> Vec<(Surface, Opener)> {
         (Surface::Backup, |view, _| view.search.backup.open = true),
         (Surface::TablesExport, |view, _| view.search.tables_export.open = true),
         (Surface::Resolve, |view, _| view.resolve.open = true),
+        (Surface::StructureInfo, |view, _| view.structure.info = Some("Column details".into())),
+        (Surface::FilterRule, |view, cx| view.open_filter_rule_bar(cx)),
+        (Surface::ValueSearch, |view, cx| view.open_value_search_bar(cx)),
     ]
 }
 

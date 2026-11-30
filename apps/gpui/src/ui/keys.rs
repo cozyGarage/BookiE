@@ -115,6 +115,9 @@ impl GridView {
             Surface::ConnectionBundle => {
                 self.connection_bundle.pending.is_some() || self.connection_bundle.encrypted.is_some()
             }
+            Surface::StructureInfo => self.structure.info.is_some(),
+            Surface::FilterRule => self.search.rule.open,
+            Surface::ValueSearch => self.search.values.open && !matches!(self.tabs.current(), Tab::Query),
         }
     }
 
@@ -154,6 +157,9 @@ impl GridView {
             Surface::SqlFile => self.search.sql_file.open = false,
             Surface::TablesExport => self.search.tables_export.open = false,
             Surface::ConnectionBundle => self.cancel_connection_import(cx),
+            Surface::StructureInfo => self.structure.info = None,
+            Surface::FilterRule => self.search.rule.open = false,
+            Surface::ValueSearch => self.search.values.open = false,
         }
     }
 
@@ -503,10 +509,13 @@ pub(crate) enum Surface {
     SqlFile,
     TablesExport,
     ConnectionBundle,
+    StructureInfo,
+    FilterRule,
+    ValueSearch,
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 20] = [
+    pub(crate) const ORDER: [Surface; 23] = [
         Surface::CancelProcess,
         Surface::CloseConfirm,
         Surface::HostKey,
@@ -527,6 +536,9 @@ impl Surface {
         Surface::SqlFile,
         Surface::TablesExport,
         Surface::ConnectionBundle,
+        Surface::StructureInfo,
+        Surface::FilterRule,
+        Surface::ValueSearch,
     ];
 
     fn blocks_keys(self) -> bool {

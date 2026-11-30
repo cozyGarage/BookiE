@@ -458,7 +458,11 @@ impl GridView {
                     checks,
                 });
             }
-            Err(message) => self.status = format!("Cannot save: {message}"),
+            Err(message) => {
+                self.status = format!("Cannot save: {message}");
+                self.notices
+                    .push(self.status.clone(), crate::notifications::NoticeKind::Error);
+            }
         }
     }
 
@@ -661,7 +665,7 @@ impl GridView {
                 return;
             }
         };
-        self.save.write = applied.is_ok().then(|| (connection_id, write));
+        self.save.write = applied.is_ok().then_some((connection_id, write));
         match applied {
             Ok(_) => {
                 self.save.busy = false;
@@ -810,18 +814,6 @@ fn preview_overflows(preview: &str) -> bool {
     preview.lines().count() as f32 * size::SAVE_PREVIEW_LINE_HEIGHT > size::SAVE_PREVIEW_MAX_HEIGHT
 }
 
-#[cfg(test)]
-mod preview_tests {
-    use super::preview_overflows;
-
-    #[test]
-    fn a_short_preview_needs_no_scroll_cue_and_a_long_one_does() {
-        assert!(!preview_overflows("UPDATE t SET a = ? WHERE id = ?"));
-        let long = (0..12).map(|n| format!("{n}: value")).collect::<Vec<_>>().join("\n");
-        assert!(preview_overflows(&long));
-    }
-}
-
 fn prepare_diagram_foreign_key(
     live: &LiveSession,
     source: &bookie_core::TableInfo,
@@ -932,4 +924,16 @@ fn plan_file_import(
         expect_one: Vec::new(),
         preview,
     })
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::preview_overflows;
+
+    #[test]
+    fn a_short_preview_needs_no_scroll_cue_and_a_long_one_does() {
+        assert!(!preview_overflows("UPDATE t SET a = ? WHERE id = ?"));
+        let long = (0..12).map(|n| format!("{n}: value")).collect::<Vec<_>>().join("\n");
+        assert!(preview_overflows(&long));
+    }
 }

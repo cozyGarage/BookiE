@@ -775,7 +775,6 @@ fn under_a_filter_the_row_you_see_selected_is_the_row_that_is_deleted(cx: &mut T
             view.save.write = Some((id, write));
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![1, 3, 4]),
-                label: "test".into(),
             });
             view.click_row(1, false);
         })
