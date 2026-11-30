@@ -483,6 +483,8 @@ impl GridView {
             action("new-connection", "New connection…", true),
             action("import-connections", "Import connections…", true),
             action("export-connections", "Export connections…", true),
+            action("import-snippets", "Import snippets…", true),
+            action("export-snippets", "Export snippets…", true),
             action("history", "Open history", true),
             action("audit", "Open audit log", true),
             action("settings", "Open settings", true),
@@ -759,6 +761,8 @@ impl GridView {
             "append-pages" => self.pager.append = !self.pager.append,
             "import-connections" => self.pick_connection_import(cx),
             "export-connections" => self.pick_connection_export(cx),
+            "import-snippets" => self.pick_snippet_import(cx),
+            "export-snippets" => self.pick_snippet_export(cx),
             "new-connection" => {
                 self.reset_connection_form(cx);
                 self.open_connection_dialog(cx);
