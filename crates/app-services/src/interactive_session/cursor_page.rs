@@ -706,12 +706,19 @@ mod tests {
             .create()
             .unwrap();
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
-        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await;
+        let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let capture = delivered.clone();
+        let outcome = stream_cursor_pages(cursor, &spool, &control, move |index, page| {
+            capture.lock().unwrap().push((index, page.page.result.truncated));
+            async { true }
+        })
+        .await;
 
         assert!(matches!(
             outcome.terminal,
             CursorStreamTerminal::Failed(CursorStreamFailure::Truncated)
         ));
+        assert_eq!(*delivered.lock().unwrap(), [(0, true)]);
         assert_eq!(spool.page_count(), 1);
         assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
     }
