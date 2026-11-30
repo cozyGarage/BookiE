@@ -128,8 +128,6 @@ jobs:
           toolchain: 1.98
       - name: Fetch locked application dependencies
         run: cd src && cargo fetch --locked
-      - name: Check gettext tools for generated catalog checks
-        run: command -v msgfmt >/dev/null
       - name: Test runner failures and workflow contracts
         run: cd src && python3 scripts/run-test-layer.py harness packaging-contracts
       - name: Prepare artifact runtime

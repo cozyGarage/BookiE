@@ -47,6 +47,12 @@ class GpuiCutoverCiTests(unittest.TestCase):
             self.assertIn("cargo fetch --locked", workflow, name)
             self.assertNotIn("cargo fetch --locked --manifest-path apps/linux/", workflow, name)
 
+    def test_contract_jobs_do_not_require_gtk_translation_tools(self):
+        for name in (".forgejo/workflows/ci-contracts.yml", ".github/workflows/linux-ci-contracts.yml"):
+            workflow = (ROOT / name).read_text()
+            self.assertNotIn("msgfmt", workflow, name)
+            self.assertNotIn("apt-get install --no-install-recommends -y gettext", workflow, name)
+
     def test_ci_validates_gpui_notices_and_keeps_legacy_checks_local(self):
         harness = (ROOT / "scripts/test-harness.sh").read_text()
         self.assertIn('python3 scripts/update-third-party-notices.py --gpui-output "$notice_output"', harness)

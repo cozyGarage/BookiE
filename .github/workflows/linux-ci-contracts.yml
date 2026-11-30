@@ -77,10 +77,6 @@ jobs:
           toolchain: 1.98
       - name: Fetch locked application dependencies
         run: cargo fetch --locked
-      - name: Install gettext tools for generated catalog checks
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y gettext
       - name: Test runner failures and workflow contracts
         run: python3 scripts/run-test-layer.py harness packaging-contracts
       - name: Retain evidence even after failure
