@@ -156,6 +156,16 @@ impl Chord {
         }
     }
 
+    pub fn function_key(&self) -> bool {
+        self.key.len() >= 2
+            && self.key.starts_with('f')
+            && self.key[1..].chars().all(|digit| digit.is_ascii_digit())
+    }
+
+    pub fn allows_while_typing(&self) -> bool {
+        self.ctrl || self.alt || self.function_key()
+    }
+
     pub fn parse(text: &str) -> Result<Chord, String> {
         let mut chord = Chord::new(false, false, false, "");
         let parts: Vec<&str> = text.split('-').collect();
@@ -172,10 +182,7 @@ impl Chord {
             return Err("a shortcut needs a key".into());
         }
         chord.key = key.to_ascii_lowercase();
-        let function_key = chord.key.len() >= 2
-            && chord.key.starts_with('f')
-            && chord.key[1..].chars().all(|digit| digit.is_ascii_digit());
-        if !(chord.ctrl || chord.alt || function_key) {
+        if !chord.allows_while_typing() {
             return Err("a shortcut needs ctrl, alt or a function key so typing is not captured".into());
         }
         Ok(chord)
@@ -346,16 +353,24 @@ impl Keymap {
     }
 
     pub fn from_overrides(json: &str) -> Result<Keymap, String> {
+        Ok(Self::load_overrides(json)?.0)
+    }
+
+    pub fn load_overrides(json: &str) -> Result<(Keymap, Vec<String>), String> {
         let overrides: BTreeMap<String, String> = serde_json::from_str(json).map_err(|error| error.to_string())?;
         let mut keymap = Keymap::default();
         let mut wanted = Vec::new();
         let mut removed = Vec::new();
+        let mut ignored = Vec::new();
         for (name, text) in overrides {
             let command = Command::parse(&name).ok_or_else(|| format!("unknown command {name}"))?;
             if text == UNBOUND {
                 removed.push(command);
             } else {
-                wanted.push((command, Chord::parse(&text)?));
+                match Chord::parse(&text) {
+                    Ok(chord) => wanted.push((command, chord)),
+                    Err(reason) => ignored.push(format!("{}: {reason}", command.name())),
+                }
             }
         }
         for command in wanted.iter().map(|(command, _)| command).chain(&removed) {
@@ -368,7 +383,7 @@ impl Keymap {
                     format!("{} is already used by {}", chord.label(), owner.name())
                 })?;
         }
-        Ok(keymap)
+        Ok((keymap, ignored))
     }
 }
 
@@ -483,7 +498,10 @@ mod tests {
         );
         assert!(Keymap::from_overrides(r#"{"nope":"ctrl-b"}"#).is_err());
         assert!(Keymap::from_overrides(r#"{"filter":"ctrl-t"}"#).is_err());
-        assert!(Keymap::from_overrides(r#"{"filter":"x"}"#).is_err());
+        assert_eq!(
+            Keymap::from_overrides(r#"{"filter":"x"}"#).unwrap().binding(Command::Filter),
+            Keymap::default().binding(Command::Filter)
+        );
         assert!(Keymap::from_overrides("not json").is_err());
         assert_eq!(Keymap::from_overrides("{}").unwrap(), Keymap::default());
     }
@@ -520,5 +538,26 @@ mod tests {
         assert!(json.contains("\"toggle-sidebar\":\"none\""), "{json}");
         assert!(!json.contains("palette"), "{json}");
         assert_eq!(Keymap::from_overrides(&json).unwrap(), keymap);
+    }
+
+    #[test]
+    fn a_bad_override_chord_is_ignored_without_dropping_valid_ones() {
+        let (keymap, ignored) =
+            Keymap::load_overrides(r#"{"filter":"g","toggle-sidebar":"alt-b","favorites":"shift-k"}"#).unwrap();
+        assert_eq!(
+            keymap.resolve(&Chord::parse("alt-b").unwrap()),
+            Some(Command::ToggleSidebar)
+        );
+        assert_eq!(
+            keymap.binding(Command::Filter),
+            Keymap::default().binding(Command::Filter)
+        );
+        assert_eq!(
+            keymap.binding(Command::Favorites),
+            Keymap::default().binding(Command::Favorites)
+        );
+        assert_eq!(ignored.len(), 2, "{ignored:?}");
+        assert!(ignored.iter().any(|entry| entry.contains("filter")), "{ignored:?}");
+        assert!(ignored.iter().any(|entry| entry.contains("favorites")), "{ignored:?}");
     }
 }
