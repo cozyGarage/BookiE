@@ -545,8 +545,11 @@ impl GridView {
                 false
             }
             None => {
-                self.remember_open_query_draft(cx);
-                true
+                let saved = self.remember_open_query_draft(cx);
+                if !saved {
+                    cx.notify();
+                }
+                saved
             }
         }
     }

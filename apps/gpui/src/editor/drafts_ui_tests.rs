@@ -4,6 +4,48 @@ use gpui_kit::component::input::Position;
 use crate::live_ui_tests::open_live;
 
 #[gpui::test]
+fn a_query_stays_open_when_its_draft_cannot_be_saved(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.closed_drafts = Some(bookie_app_services::closed_drafts::ClosedDraftStore::at(
+                dir.path().to_path_buf(),
+            ));
+            view.tabs.open_query();
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
+            let index = view.tabs.active;
+            view.close_tab(index, cx);
+            assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
+            assert!(view.status.contains("Could not save"));
+        })
+    });
+}
+
+#[gpui::test]
+fn a_window_stays_open_when_its_query_draft_cannot_be_saved(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.closed_drafts = Some(bookie_app_services::closed_drafts::ClosedDraftStore::at(
+                dir.path().to_path_buf(),
+            ));
+            view.tabs.open_query();
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
+        })
+    });
+    assert!(!cx.simulate_close());
+    assert_eq!(
+        view.read_with(cx, |view, cx| view.sql_input.read(cx).value().to_string()),
+        "SELECT 1"
+    );
+}
+
+#[gpui::test]
 fn reopening_a_saved_draft_does_not_replace_an_open_query(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {

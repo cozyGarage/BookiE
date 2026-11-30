@@ -476,8 +476,8 @@ impl GridView {
         if closing_query && self.query_has_view_edits() && self.reject_view_edits() {
             return;
         }
-        if closing_query {
-            self.remember_query_draft(cx);
+        if closing_query && !self.remember_query_draft(cx) {
+            return;
         }
         self.remember_closed_tab(index);
         if matches!(self.tabs.items.get(index), Some(Tab::Diagram)) {

@@ -5,23 +5,31 @@ use gpui::{App, Context, Window};
 use crate::GridView;
 
 impl GridView {
-    pub(crate) fn remember_query_draft(&mut self, cx: &App) {
-        let Some(drafts) = &self.closed_drafts else {
-            return;
-        };
+    pub(crate) fn remember_query_draft(&mut self, cx: &App) -> bool {
         let draft = ClosedDraft {
             sql: self.sql_input.read(cx).value().to_string(),
             connection: self.saved_connection_id(),
         };
-        if let Err(error) = drafts.remember(draft) {
-            tracing::warn!(%error, "could not keep the closed query draft");
+        if draft.sql.trim().is_empty() {
+            return true;
         }
+        let result = self
+            .closed_drafts
+            .as_ref()
+            .ok_or("Draft storage is unavailable".to_owned())
+            .and_then(|drafts| drafts.remember(draft).and_then(|()| drafts.flush()));
+        if let Err(error) = result {
+            self.status = format!("Could not save the query draft; keep this window open: {error}");
+            return false;
+        }
+        true
     }
 
-    pub(crate) fn remember_open_query_draft(&mut self, cx: &App) {
+    pub(crate) fn remember_open_query_draft(&mut self, cx: &App) -> bool {
         if !self.sql_input.read(cx).value().trim().is_empty() {
-            self.remember_query_draft(cx);
+            return self.remember_query_draft(cx);
         }
+        true
     }
 
     pub(crate) fn forget_reopened_draft(&mut self, cx: &App) {
