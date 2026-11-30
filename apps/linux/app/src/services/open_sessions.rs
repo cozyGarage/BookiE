@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Mutex;
 
-use bookie_app_services::window_sessions::OpenSessionsRecord;
+use super::window_sessions::OpenSessionsRecord;
 use uuid::Uuid;
 
 use super::config_io::{atomic_write_json, xdg_config_path};
@@ -107,7 +107,7 @@ fn save_to(path: &Path, pending: &PendingSave) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use bookie_app_services::window_sessions::{OpenSessionsLoad, parse_open_sessions};
+    use super::super::window_sessions::{OpenSessionsLoad, parse_open_sessions};
 
     use super::*;
 

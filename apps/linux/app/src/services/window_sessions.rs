@@ -8,12 +8,15 @@ mod open_sessions;
 mod save_prompt;
 mod tab_connection;
 
-pub use open_sessions::{
-    OPEN_SESSIONS_VERSION, OpenSessionsLoad, OpenSessionsRecord, StartupRestorePlan, parse_open_sessions,
-    restore_window_keys, startup_restore_keys, startup_restore_plan,
-};
+pub use open_sessions::{OpenSessionsRecord, startup_restore_plan};
 pub use save_prompt::WindowSavePrompt;
 pub use tab_connection::{TabConnectionError, disconnect_scope, plan_dirty_tabs, take_latest_for};
+
+#[cfg(test)]
+pub use open_sessions::{
+    OPEN_SESSIONS_VERSION, OpenSessionsLoad, StartupRestorePlan, parse_open_sessions, restore_window_keys,
+    startup_restore_keys,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AttachTabError {
@@ -66,6 +69,7 @@ impl WindowSessions {
         true
     }
 
+    #[cfg(test)]
     pub fn open_mcp(&mut self, connection_id: Uuid) -> bool {
         if self.working.contains(&connection_id) || self.mcp.contains(&connection_id) {
             return false;
@@ -143,26 +147,27 @@ impl GuardedSessionMap {
         self.sessions.insert(connection_id, guard)
     }
 
-    pub fn get(&self, connection_id: Uuid) -> Option<&Arc<PolicyGuard>> {
-        self.sessions.get(&connection_id)
-    }
-
     pub fn remove(&mut self, connection_id: Uuid) -> Option<Arc<PolicyGuard>> {
         self.sessions.remove(&connection_id)
     }
 
+    #[cfg(test)]
+    pub fn get(&self, connection_id: Uuid) -> Option<&Arc<PolicyGuard>> {
+        self.sessions.get(&connection_id)
+    }
+
+    #[cfg(test)]
     pub fn contains(&self, connection_id: Uuid) -> bool {
         self.sessions.contains_key(&connection_id)
     }
 
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.sessions.len()
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.sessions.is_empty()
-    }
 }
 
+#[cfg(test)]
+mod guarded_sessions_tests;
 #[cfg(test)]
 mod tests;

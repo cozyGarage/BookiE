@@ -30,6 +30,7 @@ impl OpenSessionsRecord {
         .sanitized()
     }
 
+    #[cfg(test)]
     pub fn from_legacy_last_connection(last_connection_id: Option<Uuid>) -> Self {
         match last_connection_id {
             Some(id) => Self::from_windows([vec![id]]),
@@ -116,6 +117,7 @@ pub fn startup_restore_plan(
     }
 }
 
+#[cfg(test)]
 pub fn startup_restore_keys(stored: Option<&[u8]>, last_connection_id: Option<Uuid>, available: &[Uuid]) -> Vec<Uuid> {
     startup_restore_plan(stored, last_connection_id, available).first
 }

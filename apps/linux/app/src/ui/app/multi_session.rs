@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use bookie_app_services::window_sessions::{GuardedSessionMap, WindowSessions};
+use crate::services::window_sessions::{GuardedSessionMap, WindowSessions};
 use bookie_core::TableInfo;
 use bookie_policy::Principal;
 use relm4::ComponentSender;
