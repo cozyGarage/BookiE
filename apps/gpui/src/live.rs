@@ -1156,6 +1156,11 @@ pub struct SaveFailure {
     pub outcome_unknown: bool,
 }
 
+fn save_outcome_is_unknown(failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation) -> bool {
+    use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
+    matches!(failure, Failure::OperationOutcomeUnknown(_))
+}
+
 pub struct WriteSession {
     runtime: tokio::runtime::Runtime,
     sessions: ReadSessionStore,
@@ -1330,12 +1335,7 @@ impl WriteSession {
             )
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),
-                outcome_unknown: matches!(
-                    failure,
-                    bookie_app_services::driver_error_presentation::DriverFailurePresentation::OperationOutcomeUnknown(
-                        _
-                    ) | bookie_app_services::driver_error_presentation::DriverFailurePresentation::TimedOut
-                ),
+                outcome_unknown: save_outcome_is_unknown(&failure),
             })
     }
 }

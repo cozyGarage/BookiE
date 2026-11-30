@@ -8,6 +8,15 @@ fn a_driver_cancelled_result_is_distinct_from_an_unconfirmed_write() {
 }
 
 #[test]
+fn a_timeout_before_write_dispatch_is_not_reported_as_an_unknown_outcome() {
+    use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
+    assert!(!super::save_outcome_is_unknown(&Failure::TimedOut));
+    assert!(super::save_outcome_is_unknown(&Failure::OperationOutcomeUnknown(Box::new(
+        Failure::TimedOut
+    ))));
+}
+
+#[test]
 fn query_failure_preserves_server_position_without_inventing_one() {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
     let error = super::QueryFailure::from(Failure::Query {
