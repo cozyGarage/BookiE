@@ -5,7 +5,7 @@ use std::{
 };
 
 use bookie_core::sql_syntax::script::{LexicalSettings, ScriptPlan};
-use bookie_core::{Connection, OperationControl, Session, sql_syntax::SqlGrammar};
+use bookie_core::{Connection, OperationControl, sql_syntax::SqlGrammar};
 use tokio_util::sync::CancellationToken;
 
 use super::completion_identifiers::{bare_reference, normalized, split_table_reference, table_key, words};
@@ -325,8 +325,8 @@ pub async fn fetch_column_names(
     (request, columns)
 }
 
-pub async fn fetch_session_column_names<S: Session + Send>(
-    session: Arc<tokio::sync::Mutex<Option<S>>>,
+pub async fn fetch_session_column_names(
+    session: crate::interactive_session::SharedSession,
     request: SchemaRequest,
     grammar: Option<SqlGrammar>,
     timeout_secs: u32,
@@ -343,9 +343,12 @@ pub async fn fetch_session_column_names<S: Session + Send>(
         _ = control.cancellation_token().cancelled() => Err(()),
         _ = wait_for_deadline(deadline) => Err(()),
         columns = async {
-            let mut session = session.lock().await;
+            let mut session = crate::interactive_session::lock_session(&session, &control)
+                .await
+                .map_err(|_| ())?;
             match session.as_mut() {
                 Some(session) => session
+                    .as_mut()
                     .fetch_completion_columns_controlled(schema.as_deref(), &table, &control)
                     .await
                     .map_err(|_| ()),

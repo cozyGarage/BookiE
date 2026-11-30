@@ -590,7 +590,7 @@ async fn cancelling_a_stalled_stream_start_closes_the_cursor() {
     assert!(matches!(result, ScriptRunResult::Streamed(StreamTerminal::Cancelled)));
     assert_eq!(
         *counters.lifecycle.lock().unwrap(),
-        ["begin", "open", "close", "rollback"]
+        ["begin", "open_cursor", "close_cursor", "rollback"]
     );
 }
 
