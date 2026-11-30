@@ -2732,7 +2732,97 @@ fn a_prompt_the_sink_gave_up_on_disappears_and_the_next_one_is_shown(cx: &mut Te
             Some("DELETE FROM b"),
             "the abandoned question gave way to the next"
         );
+        assert!(
+            view.notices.items.iter().any(|notice| {
+                !notice.read
+                    && notice.text.contains("Approval lapsed")
+                    && notice.text.contains("DELETE FROM a")
+            }),
+            "a lapsed request leaves an unread notice"
+        );
     });
+}
+
+#[gpui::test]
+fn queued_approvals_show_their_position_and_person_or_agent_requester(cx: &mut TestAppContext) {
+    use bookie_app_services::approval_prompt::{
+        ApprovalOutcome, PendingApproval, Principal, approval_detail, requester_line, sample_request,
+    };
+    let (view, cx) = open(cx);
+    let tx = view.read_with(cx, |view, _| view.approval.tx.clone());
+    let (first, mut first_answer) = tokio::sync::oneshot::channel();
+    let (second, mut second_answer) = tokio::sync::oneshot::channel();
+    let mut agent = sample_request("DELETE FROM agent_rows");
+    agent.principal = Principal::Agent {
+        token: "agent-secret-token".into(),
+        client: Some("codex".into()),
+        model: None,
+    };
+    assert!(
+        tx.send(PendingApproval {
+            request: sample_request("DELETE FROM person_rows"),
+            respond: first,
+        })
+        .is_ok()
+    );
+    assert!(
+        tx.send(PendingApproval {
+            request: agent,
+            respond: second,
+        })
+        .is_ok()
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.approval.queue_position(), (1, 2));
+        let open = view.approval.current.as_ref().expect("first prompt");
+        let (position, total) = view.approval.queue_position();
+        let detail = approval_detail(&open.request, position, total);
+        assert!(detail.contains("Request 1 of 2"), "{detail}");
+        assert!(detail.contains(&requester_line(&Principal::human_gui())), "{detail}");
+        assert!(!detail.contains("agent-secret"));
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.answer_approval(ApprovalOutcome::Deny, cx)));
+    assert_eq!(first_answer.try_recv().ok(), Some(ApprovalOutcome::Deny));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.approval.queue_position(), (2, 2));
+        let open = view.approval.current.as_ref().expect("second prompt");
+        let (position, total) = view.approval.queue_position();
+        let detail = approval_detail(&open.request, position, total);
+        assert!(detail.contains("Request 2 of 2"), "{detail}");
+        assert!(detail.contains("Requester: Agent codex"), "{detail}");
+        assert!(!detail.contains("agent-secret"));
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.answer_approval(ApprovalOutcome::AllowOnce, cx)));
+    assert_eq!(second_answer.try_recv().ok(), Some(ApprovalOutcome::AllowOnce));
+}
+
+#[gpui::test]
+fn approval_attention_can_be_turned_off_without_blocking_the_dialog(cx: &mut TestAppContext) {
+    use bookie_app_services::approval_prompt::{ApprovalOutcome, PendingApproval, sample_request};
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.edit_fonts(|fonts| fonts.approval_attention = false, cx);
+    });
+    let (respond, mut answer) = tokio::sync::oneshot::channel();
+    let tx = view.read_with(cx, |view, _| view.approval.tx.clone());
+    assert!(
+        tx.send(PendingApproval {
+            request: sample_request("UPDATE t SET a = 1"),
+            respond,
+        })
+        .is_ok()
+    );
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert!(view.approval.current.is_some());
+        assert!(!view.fonts.settings.approval_attention);
+    });
+    assert!(cx.debug_bounds("approve-write").is_some());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.answer_approval(ApprovalOutcome::Deny, cx)));
+    assert_eq!(answer.try_recv().ok(), Some(ApprovalOutcome::Deny));
 }
 
 #[gpui::test]
