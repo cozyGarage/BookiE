@@ -23,6 +23,9 @@ pub fn config_path(filename: &str) -> Result<PathBuf, StorageError> {
 }
 
 pub fn gpui_config_path(filename: &str) -> Result<PathBuf, StorageError> {
+    if let Some(dir) = crate::isolated_test_state_dir() {
+        return Ok(dir.join("config").join("bookie-gpui").join(filename));
+    }
     Ok(config_base()?.join("bookie-gpui").join(filename))
 }
 
@@ -175,7 +178,8 @@ mod tests {
 
     #[test]
     fn gpui_files_keep_the_existing_namespace() {
-        let expected = config_base().unwrap().join("bookie-gpui");
+        let base = crate::isolated_test_state_dir().map_or_else(|| config_base().unwrap(), |dir| dir.join("config"));
+        let expected = base.join("bookie-gpui");
         assert_eq!(
             gpui_config_path("settings.json").unwrap(),
             expected.join("settings.json")
