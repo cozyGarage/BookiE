@@ -151,6 +151,27 @@ fn oversized_row_json_is_returned_without_reformatting() {
     assert_eq!(pretty_single_row(&json), json);
 }
 
+#[test]
+fn row_inspector_preserves_json_text_from_result_copy() {
+    use bookie_app_services::result_copy::{CopyContext, CopyFormat, render};
+    use bookie_core::Value;
+
+    let columns = bookie_gpui::core_bridge::column_infos();
+    let raw = r#"{"key":1,"key":2,"amount":1e+004}"#;
+    let mut row = bookie_gpui::model::row_at(0);
+    row[1] = Value::JsonText(raw.into());
+    let context = CopyContext {
+        columns: &columns,
+        driver_id: "postgres",
+        target: None,
+        column: 0,
+    };
+    let rendered = render(CopyFormat::Json, &context, &[row]).unwrap();
+    let inspected = pretty_single_row(&rendered.text);
+    let parsed: serde_json::Value = serde_json::from_str(&inspected).unwrap();
+    assert_eq!(parsed[columns[1].name.as_str()]["value"], raw);
+}
+
 #[gpui::test]
 fn the_inspector_shows_the_keys_of_the_new_file_when_the_table_name_is_the_same(cx: &mut TestAppContext) {
     let with_child = orders();
