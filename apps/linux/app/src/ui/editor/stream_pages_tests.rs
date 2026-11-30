@@ -230,6 +230,7 @@ fn retained_only_rows_are_never_offered_as_a_complete_spool_export() {
     );
     assert_eq!(snapshot.retained_rows, 1);
     assert!(snapshot.export.is_none());
+    assert!(matches!(snapshot.terminal, StreamTerminal::Failed(_)));
 }
 
 #[test]

@@ -73,9 +73,18 @@ impl StreamPageCache {
         generation: u64,
         spool: Option<StreamResultSpool>,
     ) -> StreamedResult {
+        let terminal = if matches!(terminal, StreamTerminal::Complete) && self.0.has_unspooled_page() {
+            StreamTerminal::Failed(
+                bookie_app_services::tr!(
+                    "Temporary result storage was incomplete. The received rows remain available."
+                )
+                .into(),
+            )
+        } else {
+            terminal
+        };
         let pages = self.0.snapshot_for_terminal(&terminal, spool.is_some());
-        let export = if matches!(terminal, StreamTerminal::Complete) && spool.is_some() && !self.0.has_unspooled_page()
-        {
+        let export = if matches!(terminal, StreamTerminal::Complete) && spool.is_some() {
             query.zip(self.0.columns().map(<[_]>::to_vec)).map(|(query, columns)| {
                 crate::ui::export_dialog::StreamExportRequest {
                     query,
