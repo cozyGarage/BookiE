@@ -29,14 +29,10 @@ class GpuiCutoverCiTests(unittest.TestCase):
     def test_hosted_workflows_do_not_schedule_gtk_or_distro_floor_tests(self):
         legacy_test = re.compile(
             r"(?:scripts/test-gtk-[\w-]+\.sh|scripts/test-distro-floor\.sh|"
-            r"scripts/run-test-layer\.py\s+(?:widgets|ui|gtk-[\w-]+|distro-floor))"
+            r"scripts/run-test-layer\.py\s+(?:widgets|ui|gtk(?:-[\w-]+)?|distro-floor)\b)"
         )
-        workflows = (
-            ROOT / ".forgejo/workflows/ci.yml",
-            ROOT / ".forgejo/workflows/nightly.yml",
-            ROOT / ".github/workflows/build-linux.yml",
-            ROOT / ".github/workflows/linux-quality.yml",
-        )
+        workflows = sorted((ROOT / ".forgejo/workflows").glob("*.yml"))
+        workflows += sorted((ROOT / ".github/workflows").glob("*.yml"))
         for path in workflows:
             self.assertIsNone(legacy_test.search(path.read_text()), path)
 
