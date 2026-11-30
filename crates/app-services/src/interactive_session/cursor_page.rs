@@ -97,6 +97,9 @@ impl StatementCursor {
         budget: &StreamPageBudget,
         control: &OperationControl,
     ) -> (Result<RetainedCursorPage, CursorPageError>, Vec<AuditReceipt>) {
+        if let Err(error) = bookie_core::check_pre_dispatch(control) {
+            return (Err(CursorPageError::BeforeDispatch(error)), Vec::new());
+        }
         let Some(mut lease) = budget.reserve(MAX_QUERY_RESULT_BYTES) else {
             return (Err(CursorPageError::BudgetFull), Vec::new());
         };
@@ -796,6 +799,42 @@ mod tests {
             outcome.terminal,
             CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::BudgetFull))
         ));
+        assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn cancellation_takes_precedence_over_an_exhausted_page_budget() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let budget = spool.page_budget();
+        let _lease = budget.reserve(budget.limit_bytes()).unwrap();
+        let token = tokio_util::sync::CancellationToken::new();
+        token.cancel();
+        let control = OperationControl::new(token, None);
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await;
+
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::Cancelled));
+        assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
+    }
+
+    #[tokio::test]
+    async fn deadline_takes_precedence_over_an_exhausted_page_budget() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let cursor = streaming_cursor([integer_page(10, false)], events.clone());
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let budget = spool.page_budget();
+        let _lease = budget.reserve(budget.limit_bytes()).unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::ZERO);
+
+        let outcome = stream_cursor_pages(cursor, &spool, &control, |_, _| async { true }).await;
+
+        assert!(matches!(outcome.terminal, CursorStreamTerminal::TimedOut));
         assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
     }
 
