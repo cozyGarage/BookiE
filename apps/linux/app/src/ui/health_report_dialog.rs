@@ -93,7 +93,7 @@ fn start(panel: &Rc<Panel>, report: HealthReport) {
         return;
     };
     panel.status.set_text(&tr!("Running…"));
-    let token = bookie_app_services::request_generation::replace_in_flight(&panel.in_flight);
+    let token = crate::services::request_generation::replace_in_flight(&panel.in_flight);
     let timeout_secs =
         crate::services::operation_control::timeout_for(&source.preferences, &source.database, Some(source.connection));
     let hidden = source.hidden_schemas.clone();

@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bookie_app_services::request_generation::replace_in_flight;
+use crate::services::request_generation::replace_in_flight;
 use bookie_app_services::result_find::{FindError, FindReport, find_matches};
 use bookie_app_services::result_predicate::{ColumnScope, ResultPredicate};
 use bookie_app_services::result_scan::{ScanError, ScanProgress};

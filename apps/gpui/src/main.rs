@@ -79,9 +79,7 @@ type QueryInputs = (
 
 enum Mode {
     All,
-    Filtered {
-        kept: std::sync::Arc<Vec<u32>>,
-    },
+    Filtered { kept: std::sync::Arc<Vec<u32>> },
 }
 
 #[derive(Clone, Copy)]
@@ -177,6 +175,8 @@ struct GridView {
     row_detail_open: bool,
     pub(crate) fk_peek: Option<fk_peek_ui::FkPeekState>,
     fk_peek_work: Ticket,
+    fk_label_work: Ticket,
+    fk_label_request: Option<(Source, Vec<u64>)>,
     connection_info: Option<bookie_gpui::live::ServerInfo>,
     closed_drafts: Option<bookie_app_services::closed_drafts::ClosedDraftStore>,
     last_edit: Option<gpui_kit::component::input::Position>,
@@ -333,10 +333,7 @@ impl GridView {
         Self::with_source(std::sync::Arc::new(Synthetic::new(total)), started, window, cx)
     }
 
-    fn init_query_inputs(
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> QueryInputs {
+    fn init_query_inputs(window: &mut Window, cx: &mut Context<Self>) -> QueryInputs {
         let find = cx.new(|cx| TextInput::new("Find in loaded rows", cx));
         let filter = cx.new(|cx| TextInput::new("label contains 7", cx));
         cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {
@@ -656,6 +653,8 @@ impl GridView {
             row_detail_open: false,
             fk_peek: None,
             fk_peek_work: Ticket::new(),
+            fk_label_work: Ticket::new(),
+            fk_label_request: None,
             connection_info: None,
             closed_drafts: Self::closed_draft_store(),
             last_edit: None,

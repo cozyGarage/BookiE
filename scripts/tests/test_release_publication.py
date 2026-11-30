@@ -40,7 +40,7 @@ class ReleasePublicationTests(unittest.TestCase):
 
         self.assertIn("name: GPUI Linux preview", gpui)
         self.assertIn("CARGO_TARGET_DIR: apps/gpui/target", gpui)
-        self.assertIn("cargo build --release --locked --manifest-path apps/gpui/Cargo.toml", gpui)
+        self.assertIn("cargo build --release --locked -p bookie-gpui", gpui)
         self.assertIn("install -m 0755 apps/gpui/target/release/bookie-gpui", gpui)
         self.assertIn("glibc 2.39", gpui)
         self.assertIn("scripts/smoke-gpui-preview.py", gpui)

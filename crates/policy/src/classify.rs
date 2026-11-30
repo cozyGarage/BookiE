@@ -135,23 +135,11 @@ pub(crate) fn analyze_parsed(
                 .any(|allowed| name.eq_ignore_ascii_case(allowed))
             });
         if read {
-            return StatementAnalysis {
-                facts: StatementFacts {
-                    class: StatementClass::Select,
-                    effects: Effects::READS,
-                    tables: Vec::new(),
-                    has_where: false,
-                    contains_unscoped_dml: false,
-                    is_multi_statement: false,
-                    parse_error: None,
-                },
-                lexical_mode_ambiguous: false,
-                rolls_back_to_savepoint: false,
-                blast_radius: None,
-                sensitive_positions: None,
-                known_statement_rows: Vec::new(),
-            };
+            return plain_read_analysis();
         }
+    }
+    if driver_id == "mongodb" && bookie_core::mongo_shell::is_supported_find(parsed.trimmed()) {
+        return plain_read_analysis();
     }
     if parsed.lexical_mode_ambiguous() {
         return lexical_mode_ambiguous_analysis();
@@ -257,6 +245,25 @@ fn classify_statements(
         contains_unscoped_dml,
         is_multi_statement: is_multi,
         parse_error: None,
+    }
+}
+
+fn plain_read_analysis() -> StatementAnalysis {
+    StatementAnalysis {
+        facts: StatementFacts {
+            class: StatementClass::Select,
+            effects: Effects::READS,
+            tables: Vec::new(),
+            has_where: false,
+            contains_unscoped_dml: false,
+            is_multi_statement: false,
+            parse_error: None,
+        },
+        lexical_mode_ambiguous: false,
+        rolls_back_to_savepoint: false,
+        blast_radius: None,
+        sensitive_positions: None,
+        known_statement_rows: Vec::new(),
     }
 }
 

@@ -46,7 +46,7 @@ class PullRequestReadinessTests(unittest.TestCase):
         self.assertNotIn("harness", required)
 
     def test_a_manifest_change_requires_the_full_regression_gate(self):
-        for path in ["crates/agentd/Cargo.toml", "Cargo.lock", "apps/gpui/Cargo.lock", "Cargo.toml"]:
+        for path in ["crates/agentd/Cargo.toml", "Cargo.lock", "Cargo.toml"]:
             with self.subTest(path=path):
                 required = readiness.required_contexts([path])
 

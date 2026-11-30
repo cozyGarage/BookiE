@@ -76,8 +76,8 @@
             "WAYLAND_DISPLAY",
             "cargo",
             "test",
-            "--manifest-path",
-            "apps/gpui/Cargo.toml",
+            "-p",
+            "bookie-gpui",
             "--locked"
           ],
           "timeout_seconds": 2700,
@@ -614,30 +614,6 @@
           "argv": [
             "cargo",
             "audit"
-          ],
-          "timeout_seconds": 900,
-          "evidence": "exit"
-        },
-        {
-          "argv": [
-            "cargo",
-            "deny",
-            "--manifest-path",
-            "apps/gpui/Cargo.toml",
-            "--config",
-            "deny.toml",
-            "check",
-            "advisories"
-          ],
-          "timeout_seconds": 900,
-          "evidence": "exit"
-        },
-        {
-          "argv": [
-            "cargo",
-            "audit",
-            "--file",
-            "apps/gpui/Cargo.lock"
           ],
           "timeout_seconds": 900,
           "evidence": "exit"

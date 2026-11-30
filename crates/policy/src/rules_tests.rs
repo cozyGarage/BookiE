@@ -443,6 +443,18 @@ fn read_only_connection_blocks_write() {
 }
 
 #[test]
+fn read_only_mongodb_allows_find_and_denies_write_shell() {
+    let policy = env_policy(Environment::Local);
+    let find = classify("db.people.find({})", "mongodb");
+    let allowed = evaluate(&Principal::human_gui(), Environment::Local, &find, true, &policy, None);
+    assert!(allowed.is_allow(), "{allowed:?}");
+
+    let write = classify("db.people.insertOne({\"name\":\"x\"})", "mongodb");
+    let denied = evaluate(&Principal::human_gui(), Environment::Local, &write, true, &policy, None);
+    assert!(matches!(denied, Decision::Deny { ref rule, .. } if rule == "connection_read_only"));
+}
+
+#[test]
 fn read_only_connection_denies_select_into() {
     let facts = classify("SELECT * INTO backup FROM accounts", "postgres");
     let read_only = evaluate(
