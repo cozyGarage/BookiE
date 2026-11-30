@@ -54,9 +54,8 @@ fn run_current_statement_uses_the_session_settings_at_a_unicode_cursor() {
         Some(r"SELECT '東京\'s'")
     );
     assert_eq!(statement_at_cursor(sql, "postgres", second), None);
-    let character_offset = sql[..second].chars().count();
     assert_eq!(
-        statement_range_at(sql, lexing, cursor_byte_offset(sql, character_offset)).map(|range| &sql[range]),
+        statement_range_at(sql, lexing, second).map(|range| &sql[range]),
         Some("SELECT 'ü' AS second")
     );
 }
@@ -145,25 +144,6 @@ fn dialect_boundaries_and_unicode_cursor_are_preserved() {
     );
     assert!(script_statements("SELECT 1\nGO 2", "mssql").is_err());
     assert!(script_statements("SELECT 'unfinished", "postgres").is_err());
-}
-
-#[test]
-fn gtk_character_offset_after_multibyte_text_selects_the_following_statement() {
-    let sql = "SELECT '東京'; SELECT 2";
-    let expected_byte = sql.find("SELECT 2").unwrap();
-    let character_offset = sql[..expected_byte].chars().count();
-    let cursor_byte = cursor_byte_offset(sql, character_offset);
-
-    assert_eq!(cursor_byte, expected_byte);
-    assert!(cursor_byte > character_offset);
-    assert_eq!(
-        statement_at_cursor(sql, "postgres", character_offset),
-        Some("SELECT '東京'".into())
-    );
-    assert_eq!(
-        statement_at_cursor(sql, "postgres", cursor_byte),
-        Some("SELECT 2".into())
-    );
 }
 
 #[test]

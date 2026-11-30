@@ -26,10 +26,6 @@ impl Lexing<'_> {
     }
 }
 
-pub fn cursor_byte_offset(text: &str, character_offset: usize) -> usize {
-    text.chars().take(character_offset).map(char::len_utf8).sum()
-}
-
 #[derive(Debug, Clone)]
 pub struct PlannedStatements {
     pub statements: Vec<String>,
