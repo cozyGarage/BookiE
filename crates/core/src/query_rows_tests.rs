@@ -1,4 +1,24 @@
 use super::QueryRows;
+#[test]
+fn append_preserves_logical_order_and_empty_row_boundaries() {
+    let mut first = QueryRows::from_rows(vec![vec![Value::Int(1)], vec![]]);
+    let mut second = QueryRows::from_rows(vec![vec![Value::Text("tail".into())], vec![Value::Null, Value::Int(2)]]);
+    first.reverse();
+    second.reverse();
+    first.append(&mut second);
+    assert!(second.is_empty());
+    assert_eq!(
+        first.into_rows(),
+        vec![
+            vec![],
+            vec![Value::Int(1)],
+            vec![Value::Null, Value::Int(2)],
+            vec![Value::Text("tail".into())]
+        ]
+    );
+    second.push(vec![Value::Int(3)]);
+    assert_eq!(second.into_rows(), vec![vec![Value::Int(3)]]);
+}
 use crate::Value;
 
 #[test]

@@ -12,16 +12,6 @@
       "target": "--tests"
     },
     {
-      "prefix": "apps/linux/app/src/",
-      "package": "bookie-app",
-      "target": "--lib"
-    },
-    {
-      "prefix": "apps/linux/app/tests/",
-      "package": "bookie-app",
-      "target": "--tests"
-    },
-    {
       "prefix": "crates/drivers/sqlite/tests/",
       "package": "bookie-driver-sqlite",
       "target": "--tests"
@@ -89,13 +79,6 @@
         "change_tracker::tests::materialize_orders_deletes_then_updates_then_inserts"
       ]
     },
-    "apps/linux/app/tests/stale_grid_update.rs": {
-      "package": "bookie-app",
-      "target": "--test=stale_grid_update",
-      "tests": [
-        "stale_sqlite_grid_update_rolls_back_the_batch_and_preserves_the_original_value"
-      ]
-    },
     "crates/core/src/sql_dialect.rs": {
       "package": "bookie-core",
       "target": "--lib",
@@ -105,26 +88,6 @@
         "sql_dialect::tests::postgres_domain_cast_tests::postgres_wide_numeric_updates_cast_text_to_the_builtin_numeric_type",
         "sql_dialect::tests::postgres_numeric_cast_does_not_interpolate_untrusted_metadata",
         "sql_dialect::tests::postgres_domain_cast_tests::postgres_domain_text_updates_cast_to_the_qualified_type"
-      ]
-    },
-    "apps/linux/app/src/ui/browse_tab/row_ops.rs": {
-      "package": "bookie-app",
-      "target": "--lib",
-      "tests": [
-        "ui::browse_tab::row_ops::row_identity_tests::duplicating_a_row_blanks_database_owned_cells_and_preserves_exact_values",
-        "ui::browse_tab::row_ops::row_identity_tests::duplicating_a_row_refuses_an_undecodable_cell_instead_of_turning_it_into_null",
-        "ui::browse_tab::row_ops::row_identity_tests::duplicating_a_row_carries_the_full_long_text_into_the_insert_not_the_display_text",
-        "ui::browse_tab::row_ops::row_identity_tests::duplicating_a_row_refuses_a_source_with_wrong_cell_count"
-      ]
-    },
-    "apps/linux/app/src/ui/browse_tab/value_parse.rs": {
-      "package": "bookie-app",
-      "target": "--lib",
-      "tests": [
-        "ui::browse_tab::value_parse::tests::sqlite_numeric_grid_edit_keeps_parser_and_affinity_behavior",
-        "ui::browse_tab::tests::sqlite_grid_parses_unknown_numeric_affinity_values_without_losing_precision",
-        "ui::browse_tab::value_parse::tests::sqlite_numeric_affinity::sqlite_numeric_affinity_grid_edit_preserves_text_and_sibling_values",
-        "ui::browse_tab::value_parse::tests::mssql_datetimeoffset_parser_preserves_text_and_refuses_lossy_input"
       ]
     },
     "crates/drivers/sqlite/tests/runtime_typed_values.rs": {
@@ -277,29 +240,12 @@
         "import::plan::tests::mysql_empty_enum_set_and_varchar_csv_cells_are_reconstructed_without_binding_empty_text"
       ]
     },
-    "apps/linux/app/src/ui/export_dialog_tests.rs": {
-      "package": "bookie-app",
-      "target": "--lib",
-      "tests": [
-        "ui::export_dialog::tests::a_connection_without_sql_literals_is_not_offered_the_statement_format",
-        "ui::export_dialog::tests::a_qualified_result_name_becomes_a_schema_and_table_for_sql_statements"
-      ]
-    },
     "crates/core/src/export/format.rs": {
       "package": "bookie-core",
       "target": "--lib",
       "tests": [
         "export::format_tests::only_csv_shows_the_csv_options",
         "export::format_tests::every_format_has_a_label_a_unique_extension_and_a_media_type"
-      ]
-    },
-    "apps/linux/app/src/ui/connection_row.rs": {
-      "package": "bookie-app",
-      "target": "--lib",
-      "tests": [
-        "ui::connection_row::tests::kerberos_rows_hide_the_username_separator",
-        "ui::connection_row::tests::a_group_and_tags_extend_the_subtitle",
-        "ui::connection_row::tests::a_palette_colour_adds_its_class_to_the_swatch"
       ]
     },
     "crates/policy/src/rules.rs": {

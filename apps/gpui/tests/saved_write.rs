@@ -52,7 +52,7 @@ fn run_saved_write() {
     )
     .unwrap();
     let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
-    let session = bookie_gpui::live::WriteSession::open_saved(connection_id, sender, None).unwrap();
+    let session = bookie_gpui::live::WriteSession::open_saved(connection_id, sender, None, None).unwrap();
     session
         .apply(
             &[("UPDATE orders SET customer = 'saved test' WHERE id = 1".into(), vec![])],
@@ -61,7 +61,7 @@ fn run_saved_write() {
         )
         .unwrap_or_else(|error| panic!("{}", error.message));
     let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
-    let session = bookie_gpui::live::WriteSession::open_saved(readonly_id, sender, None).unwrap();
+    let session = bookie_gpui::live::WriteSession::open_saved(readonly_id, sender, None, None).unwrap();
     let denied = session.apply(
         &[("UPDATE orders SET customer = 'forbidden' WHERE id = 1".into(), vec![])],
         &[0],
@@ -70,7 +70,7 @@ fn run_saved_write() {
     assert!(denied.is_err(), "read-only connection accepted a write");
 
     let (sender, mut receiver) = bookie_app_services::approval_prompt::prompt_channel();
-    let session = bookie_gpui::live::WriteSession::open_saved(production_id, sender, None).unwrap();
+    let session = bookie_gpui::live::WriteSession::open_saved(production_id, sender, None, None).unwrap();
     let responder = std::thread::spawn(move || {
         let prompt = receiver.blocking_recv().expect("production write needs approval");
         assert_eq!(prompt.request.environment, bookie_core::Environment::Prod);

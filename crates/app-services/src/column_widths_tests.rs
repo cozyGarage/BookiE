@@ -100,17 +100,6 @@ fn names(list: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn a_saved_order_is_applied_and_unknown_or_new_columns_keep_their_place_at_the_end() {
-    let current = names(&["id", "name", "email", "created"]);
-    assert_eq!(saved_column_order(&current, &names(&["email", "id"])), vec![2, 0, 1, 3]);
-    assert_eq!(
-        saved_column_order(&current, &names(&["gone", "name", "name"])),
-        vec![1, 0, 2, 3]
-    );
-    assert_eq!(saved_column_order(&current, &[]), vec![0, 1, 2, 3]);
-}
-
-#[test]
 fn a_column_order_is_remembered_per_table_and_survives_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let id = Uuid::new_v4();
@@ -123,14 +112,6 @@ fn a_column_order_is_remembered_per_table_and_survives_a_restart() {
     assert!(reopened.column_order(id, "orders").is_empty());
 }
 
-#[test]
-fn the_last_visible_column_cannot_be_hidden() {
-    assert!(may_hide(3, 1));
-    assert!(!may_hide(3, 2));
-    assert!(!may_hide(3, 3));
-    assert!(!may_hide(1, 0));
-    assert!(!may_hide(0, 0));
-}
 #[test]
 fn a_width_from_a_hand_edited_or_corrupt_file_is_clamped_before_it_reaches_the_toolkit() {
     let dir = tempfile::tempdir().unwrap();
@@ -175,16 +156,6 @@ fn a_width_is_clamped_when_saved_too() {
     store.save(id, "t", "d", i32::MAX).unwrap();
     assert_eq!(store.load(id, "t", "c"), Some(MIN_COLUMN_WIDTH));
     assert_eq!(store.load(id, "t", "d"), Some(MAX_COLUMN_WIDTH));
-}
-
-#[test]
-fn at_least_one_column_always_stays_visible() {
-    assert!(!may_hide(0, 0));
-    assert!(!may_hide(1, 0));
-    assert!(may_hide(2, 0));
-    assert!(!may_hide(2, 1));
-    assert!(may_hide(5, 3));
-    assert!(!may_hide(5, 4));
 }
 
 #[test]

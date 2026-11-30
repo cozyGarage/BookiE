@@ -3,6 +3,53 @@ use gpui::TestAppContext;
 use crate::ui_tests::open;
 
 #[gpui::test]
+fn a_database_file_is_created_without_replacing_existing_files_or_closed_forms(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("new.sqlite ");
+    let (generation, driver) = view.update(cx, |view, cx| {
+        view.open_connection_dialog(cx);
+        view.connection_form.driver = view
+            .connection_form
+            .drivers
+            .iter()
+            .position(|choice| choice.id == "sqlite")
+            .unwrap();
+        view.begin_database_file_picker().expect("file picker is available")
+    });
+    view.update(cx, |view, cx| {
+        view.create_selected_database_file(generation, driver, Some(path.clone()), cx)
+    });
+    cx.run_until_parked();
+    assert!(path.is_file());
+    view.read_with(cx, |view, cx| {
+        let saved =
+            bookie_app_services::connection_save::saved_from_draft(&view.connection_form.draft(cx), uuid::Uuid::nil());
+        assert_eq!(saved.database, path.to_str().unwrap());
+    });
+
+    std::fs::write(&path, b"existing").unwrap();
+    view.update(cx, |view, cx| {
+        let (generation, driver) = view.begin_database_file_picker().unwrap();
+        view.create_selected_database_file(generation, driver, Some(path.clone()), cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(std::fs::read(&path).unwrap(), b"existing");
+    view.read_with(cx, |view, _| {
+        assert!(view.connection_form.status.contains("already exists"))
+    });
+
+    let abandoned = directory.path().join("abandoned.sqlite");
+    view.update(cx, |view, cx| {
+        let (generation, driver) = view.begin_database_file_picker().unwrap();
+        view.close_connection_dialog(cx);
+        view.create_selected_database_file(generation, driver, Some(abandoned.clone()), cx);
+    });
+    cx.run_until_parked();
+    assert!(!abandoned.exists());
+}
+
+#[gpui::test]
 fn the_connection_form_sets_and_clears_color_with_swatches(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| view.open_connection_dialog(cx));
@@ -397,6 +444,42 @@ fn editing_a_connection_with_a_tunnel_opens_the_ssh_section(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn unsupported_kerberos_is_rejected_before_test_or_save(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.open_connection_dialog(cx);
+        view.connection_form.driver = view
+            .connection_form
+            .drivers
+            .iter()
+            .position(|driver| driver.id == "postgres")
+            .unwrap();
+        view.connection_form.kerberos = true;
+        view.test_connection(cx);
+        assert!(!view.connection_form.testing);
+        assert!(
+            view.connection_form
+                .status
+                .contains("Kerberos authentication is unavailable")
+        );
+        view.save_connection(cx);
+        assert!(!view.connection_form.saving);
+        assert!(
+            view.connection_form
+                .status
+                .contains("Kerberos authentication is unavailable")
+        );
+        assert!(view.connection_form.kerberos);
+        view.connection_form.kerberos = false;
+        view.clear_unsupported_kerberos_status();
+        assert!(view.connection_form.status.is_empty());
+        view.connection_form.status = "another error".into();
+        view.clear_unsupported_kerberos_status();
+        assert_eq!(view.connection_form.status, "another error");
+    });
+}
+
+#[gpui::test]
 fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let previous = uuid::Uuid::from_u128(4219);
@@ -515,6 +598,30 @@ fn a_late_test_result_does_not_replace_the_new_connection_status(cx: &mut TestAp
         assert!(view.connection_form.open);
         assert!(!view.connection_form.testing);
         assert_eq!(view.connection_form.status, "");
+    });
+}
+
+#[gpui::test]
+fn closing_or_resetting_a_connection_form_cancels_its_test(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let cancel = tokio_util::sync::CancellationToken::new();
+            view.connection_form.testing = true;
+            view.connection_form.status = "Testing…".into();
+            view.connection_form.test_cancellation = Some(cancel.clone());
+            let old_generation = view.connection_form.request_generation;
+            view.close_connection_dialog(cx);
+            assert!(cancel.is_cancelled());
+            assert!(!view.connection_form.testing);
+            assert!(view.connection_form.status.is_empty());
+            assert!(!view.connection_form.is_current_request(old_generation));
+
+            let next = tokio_util::sync::CancellationToken::new();
+            view.connection_form.test_cancellation = Some(next.clone());
+            view.reset_connection_form(cx);
+            assert!(next.is_cancelled());
+        })
     });
 }
 

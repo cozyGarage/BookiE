@@ -21,12 +21,12 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8}
 export CARGO_PROFILE_TEST_DEBUG=${CARGO_PROFILE_TEST_DEBUG:-0}
 export CARGO_PROFILE_TEST_STRIP="${CARGO_PROFILE_TEST_STRIP:-symbols}"
 nextest="$(bash scripts/ensure-nextest.sh)"
+cargo metadata --locked --format-version 1 >/dev/null
 build_workspace_bundles() {
-  cargo metadata --locked --format-version 1 >/dev/null
   local config="$ROOT/scripts/ci-test-bundle-groups.json"
   build_messages="$output/default-build.jsonl"
   if [[ ! -f "$build_messages" ]]; then
-    cargo test --locked --workspace --exclude bookie-gpui --lib --bins --tests --no-run --message-format=json-render-diagnostics > "$build_messages"
+    cargo test --locked --workspace --exclude bookie-app --exclude bookie-gpui --lib --bins --tests --no-run --message-format=json-render-diagnostics > "$build_messages"
   fi
   mapfile -t selected_groups < <(python3 -c 'import json,sys; print(*json.load(open(sys.argv[1]))["publish_groups"], sep="\n")' "$config")
   for group in "${selected_groups[@]}"; do
@@ -36,18 +36,20 @@ build_workspace_bundles() {
     )
     python3 scripts/ci-test-bundle.py create "$output/$group" "$revision" "${args[@]}"
   done
-  "$nextest" nextest archive --locked --workspace --exclude bookie-gpui --lib --bins --tests \
+  "$nextest" nextest archive --locked --workspace --exclude bookie-app --exclude bookie-gpui --lib --bins --tests \
     --archive-file "$output/workspace-nextest.tar.zst"
   python3 scripts/ci-test-bundle.py create "$output/workspace" "$revision" --messages "$build_messages" \
     --group workspace --archive "$output/workspace-nextest.tar.zst" --archive-only
 }
 for group in "${groups[@]}"; do
-  selection=(--workspace --exclude bookie-gpui)
+  selection=(--workspace)
   if [[ "$group" == gpui ]]; then
-    selection=(-p bookie-gpui)
+    selection=()
   fi
-  cargo test --locked "${selection[@]}" --lib --bins --tests --no-run --message-format=json-render-diagnostics > "$output/$group-build.jsonl"
-  "$nextest" nextest archive --locked "${selection[@]}" --lib --bins --tests --archive-file "$output/$group-nextest.tar.zst"
+  package=()
+  if [[ "$group" == gpui ]]; then package=(-p bookie-gpui); fi
+  cargo test --locked "${package[@]}" "${selection[@]}" --lib --bins --tests --no-run --message-format=json-render-diagnostics > "$output/$group-build.jsonl"
+  "$nextest" nextest archive --locked "${package[@]}" "${selection[@]}" --lib --bins --tests --archive-file "$output/$group-nextest.tar.zst"
   args=()
   if [[ "$group" == gpui ]]; then args+=(--archive-only); fi
   python3 scripts/ci-test-bundle.py create "$output/$group" "$revision" --messages "$output/$group-build.jsonl" \

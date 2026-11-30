@@ -572,6 +572,9 @@ impl GridView {
             .filter(|(id, _)| *id == connection_id)
             .map(|(_, write)| write.clone());
         let approvals = self.approval.tx.clone();
+        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         let opened_with = live.stamp.clone();
         let done = pending.done;
         self.save.refresh_diagram = pending.diagram.as_ref().map(|(_, columns)| {
@@ -595,6 +598,7 @@ impl GridView {
                             connection_id,
                             approvals,
                             opened_with.as_deref(),
+                            Some(host_key),
                         )?),
                     };
                     let precheck = relationship

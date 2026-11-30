@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 60
     env:
       CARGO_BUILD_JOBS: 2
-      CARGO_TARGET_DIR: apps/gpui/target
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -86,21 +86,21 @@ jobs:
             echo "- Scope: compile and headless tests only; no package or platform support claim"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Lint the GPUI application
-        run: cargo clippy -p bookie-gpui --all-targets --locked
+        run: cargo clippy --locked -p bookie-gpui --all-targets
       - name: Build the GPUI application
-        run: cargo build -p bookie-gpui --locked
+        run: cargo build --locked -p bookie-gpui
       - name: Test Keychain identities and failure handling
         env:
           BOOKIE_TEST_MACOS_KEYCHAIN: "1"
         run: cargo test --locked -p bookie-storage --lib secrets::secret_service::tests
       - name: Run GPUI tests
-        run: cargo nextest run -p bookie-gpui --locked --profile ci
+        run: cargo nextest run --locked -p bookie-gpui --profile gpui-ci
       - name: Upload GPUI test report
         if: failure()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: gpui-macos-junit-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.CARGO_TARGET_DIR }}/nextest/ci/junit.xml
+          path: target/nextest/gpui-ci/junit.xml
           if-no-files-found: warn
           retention-days: 7
 

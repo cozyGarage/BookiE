@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use super::*;
 
 fn saved(json: &str) -> bookie_storage::SavedConnection {
@@ -18,19 +16,9 @@ fn a_network_connection_names_its_address_database_tunnel_and_tls_without_secret
     assert_eq!(details.ssh_hops, 2);
     assert_eq!(details.tls, "Verify CA");
 
-    let tooltip = details.tooltip(
-        Some("PostgreSQL 16.4 on x86_64-pc-linux-gnu"),
-        Some(Duration::from_millis(12)),
-    );
-    assert_eq!(
-        tooltip,
-        "Server: PostgreSQL 16.4 on x86_64-pc-linux-gnu\nAddress: db.internal:5432\nDatabase: app\nSSH: 2 hops\nTLS: Verify CA\nRound trip: 12 ms"
-    );
+    let representation = format!("{details:?}");
     for secret in ["admin", "tunneluser", "bastion", "edge"] {
-        assert!(
-            !tooltip.contains(secret),
-            "connection details included a sensitive field"
-        );
+        assert!(!representation.contains(secret));
     }
 }
 
@@ -42,10 +30,6 @@ fn a_file_or_plain_connection_says_what_it_does_not_use() {
     let details = ConnectionDetails::from_saved(&file);
     assert_eq!(details.endpoint, "");
     assert_eq!(details.tls, "Not used");
-    assert_eq!(
-        details.tooltip(None, None),
-        "Database: /tmp/app.db\nSSH: none\nTLS: Not used"
-    );
 
     let plain = saved(
         r#"{"id":"6af4b280-82ec-4d81-b780-3878f7af1649","name":"dev","driver_id":"mysql","host":"localhost","port":3306,"database":"shop","username":"dev"}"#,

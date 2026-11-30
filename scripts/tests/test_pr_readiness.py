@@ -20,7 +20,7 @@ class PullRequestReadinessTests(unittest.TestCase):
         sources = {
             "pr-title": ("pr-title.yml", "  pr-title:"),
             "Pin tested revision": ("build-linux.yml", "name: Pin tested revision"),
-            "Ensure CI debian-testing GTK image": ("build-linux.yml", "name: Ensure CI debian-testing GTK image"),
+            "Ensure generic Debian testing image": ("build-linux.yml", "name: Ensure generic Debian testing image"),
             "Linux regression gate": ("build-linux.yml", "name: Linux regression gate"),
             "workflow-lint": ("linux-ci-contracts.yml", "  workflow-lint:"),
             "workflow-security": ("linux-ci-contracts.yml", "  workflow-security:"),
@@ -39,14 +39,14 @@ class PullRequestReadinessTests(unittest.TestCase):
             {
                 "pr-title",
                 "Pin tested revision",
-                "Ensure CI debian-testing GTK image",
+                "Ensure generic Debian testing image",
                 "Linux regression gate",
             }.issubset(required)
         )
         self.assertNotIn("harness", required)
 
     def test_a_manifest_change_requires_the_full_regression_gate(self):
-        for path in ["crates/agentd/Cargo.toml", "Cargo.lock", "Cargo.toml"]:
+        for path in ["crates/agentd/Cargo.toml", "Cargo.lock", "apps/gpui/Cargo.toml", "Cargo.toml"]:
             with self.subTest(path=path):
                 required = readiness.required_contexts([path])
 

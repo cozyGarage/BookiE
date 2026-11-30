@@ -16,7 +16,9 @@ pub fn use_user_state() {
 }
 
 pub fn isolated_test_state_active() -> bool {
-    cfg!(feature = "isolated-test-state") && !USER_STATE_REQUIRED.load(Ordering::SeqCst)
+    cfg!(feature = "isolated-test-state")
+        && !USER_STATE_REQUIRED.load(Ordering::SeqCst)
+        && !std::env::var_os("BOOKIE_SECRET_DBUS_ACTIVE").is_some_and(|value| value == "1")
 }
 
 pub fn isolated_test_state_dir() -> Option<&'static Path> {
@@ -24,9 +26,16 @@ pub fn isolated_test_state_dir() -> Option<&'static Path> {
         return None;
     }
     let dir = STATE_DIR.get_or_init(|| {
-        std::env::temp_dir()
-            .join("bookie-test-state")
-            .join(format!("{}-{}", std::process::id(), uuid::Uuid::new_v4()))
+        std::env::var_os("BOOKIE_ISOLATED_TEST_STATE_DIR")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| {
+                std::env::temp_dir().join("bookie-test-state").join(format!(
+                    "{}-{}",
+                    std::process::id(),
+                    uuid::Uuid::new_v4()
+                ))
+            })
     });
     Some(dir)
 }

@@ -331,7 +331,7 @@ impl SshInputs {
     }
 
     async fn builtin_hops(&self, connection_id: Option<uuid::Uuid>) -> Result<bookie_transport::SshRoute, String> {
-        let jumps = bookie_app_services::ssh_chain_connect::resolve_jump_hops(connection_id, &self.chain)
+        let jumps = crate::services::ssh_chain_connect::resolve_jump_hops(connection_id, &self.chain)
             .await
             .map_err(|error| error.to_string())?;
         let mut hops = vec![self.cfg.clone()];

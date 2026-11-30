@@ -94,6 +94,14 @@ impl QueryRows {
         self.values.append(row);
     }
 
+    pub fn append(&mut self, other: &mut Self) {
+        self.normalize_order();
+        other.normalize_order();
+        let offset = self.values.len();
+        self.starts.extend(other.starts.drain(..).map(|start| start + offset));
+        self.values.append(&mut other.values);
+    }
+
     pub fn remove(&mut self, index: usize) -> Vec<Value> {
         self.normalize_order();
         let start = self.starts[index];

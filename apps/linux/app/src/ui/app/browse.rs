@@ -789,7 +789,7 @@ impl App {
         })
     }
 
-    pub(super) fn on_export_streamed_results(&self, request: crate::ui::export_dialog::StreamExportRequest) {
+    pub(super) fn on_export_streamed_results(&self, request: bookie_results::stream_export::StreamExportRequest) {
         let Some(spool) = request.spool else {
             self.show_toast(&bookie_app_services::tr!(
                 "The complete query result is no longer available."
@@ -1089,7 +1089,7 @@ enum FrontExport {
     Browse,
     Editor {
         result: std::sync::Arc<QueryResult>,
-        retained_page: Option<crate::ui::export_dialog::StreamExportPage>,
+        retained_page: Option<bookie_results::stream_export::StreamExportPage>,
         name: String,
     },
     Empty,

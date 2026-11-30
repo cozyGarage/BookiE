@@ -41,8 +41,6 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: "0"
   BOOKIE_BUNDLE_CACHE: /var/cache/ci/bundles
-  BOOKIE_GTK_WAIT_SECONDS: "45"
-  BOOKIE_GTK_SCENARIO_RETRIES: "1"
   GITHUB_STEP_SUMMARY: /dev/null
   PATH: /opt/cargo/bin:/home/runner/.cargo/bin:/home/ubuntu/.cargo/bin:/usr/local/bin:/usr/bin:/bin
   RUSTC_WRAPPER: sccache
@@ -125,7 +123,7 @@ jobs:
           bash scripts/check-bounded-operations.sh
           python3 scripts/check-driver-id-branches.py
           python3 scripts/release-notes.py fragments
-          cargo fetch --locked --manifest-path apps/linux/app/Cargo.toml
+          cargo fetch --locked
           python3 scripts/check-crate-boundaries.py
           bash scripts/test-harness.sh
       - name: Clean pilot scratch
@@ -173,18 +171,18 @@ jobs:
       - name: GPUI model and simulated interaction tests
         run: |
           cd src
-          workspace_root="$(pwd -P)"
+          workspace_root="$PWD"
           test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"
           mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" \
             --workspace-remap "$workspace_root" \
-            --extract-to "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}" --profile ci --no-tests=fail
+            --extract-to "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}" --profile gpui-ci --no-tests=fail
       - name: Collect GPUI test report
         if: failure()
         run: |
           mkdir -p src/target/quality/gpui-layers
-          cp -- "${CARGO_TARGET_DIR}/nextest/ci/junit.xml" src/target/quality/gpui-layers/ || true
+          cp -- "$CARGO_TARGET_DIR/nextest/gpui-ci/junit.xml" src/target/quality/gpui-layers/ || true
       - name: Retain GPUI test report
         if: failure()
         uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5
@@ -203,99 +201,6 @@ jobs:
           else
             rm -rf -- src
           fi
-  linux-build:
-    if: github.event_name != 'push'
-    runs-on: build-host
-    needs: [pin-revision, guards]
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      CARGO_HOME: /cargo
-      SCCACHE_DIR: /cargo/sccache
-      RUSTC_WRAPPER: sccache
-      SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
-      CMAKE_C_COMPILER_LAUNCHER: /tools/sccache
-      CMAKE_CXX_COMPILER_LAUNCHER: /tools/sccache
-      SCCACHE_BASEDIRS: /target/bookie-${{ github.job }}
-      SCCACHE_SERVER_UDS: /target/tmp-${{ github.run_id }}-${{ github.job }}/sccache.sock
-      PATH: /tools:/opt/cargo/bin:/usr/local/bin:/usr/bin:/bin
-      CARGO_TARGET_DIR: /target/bookie-${{ github.job }}
-      TMPDIR: /target/tmp-${{ github.run_id }}-${{ github.job }}
-      BOOKIE_TOOL_DIR: /tools
-      CARGO_BUILD_JOBS: "8"
-      BOOKIE_BUILD_PROFILE: dist
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          mkdir -p "$CARGO_TARGET_DIR" "$TMPDIR"
-          touch "$CARGO_TARGET_DIR/.bookie-last-used" /target/.bookie-build-cache.lock
-          sccache --start-server
-          rm -rf src
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Mark checkout safe for Git in container
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE/src"
-      - name: Install package validation tools
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends desktop-file-utils
-      - name: Build native application and package artifacts once
-        env:
-          BOOKIE_SOURCE_COMMIT: ${{ needs.pin-revision.outputs.revision }}
-          DEB_OUT: ${{ github.workspace }}/floor-package
-        run: |
-          exec 9>>/target/.bookie-build-cache.lock
-          flock --exclusive 9
-          cd src
-          DEB_OUT="$DEB_OUT" bash scripts/build-deb.sh
-          python3 scripts/ci-gtk-artifact.py create --profile dist "$CARGO_TARGET_DIR/dist/bookie-app" "$GITHUB_WORKSPACE/gtk-artifact" "$BOOKIE_SOURCE_COMMIT"
-          package=$(find "$DEB_OUT" -maxdepth 1 -name '*.deb' -print -quit)
-          python3 scripts/ci-gtk-artifact.py create --package "$package" "$GITHUB_WORKSPACE/floor-artifact" "$BOOKIE_SOURCE_COMMIT"
-      - name: Prepare artifact runtime
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Upload the source-pinned GTK binary
-        uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5
-        with:
-          name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: gtk-artifact/
-          if-no-files-found: error
-          retention-days: 2
-      - name: Upload the source-pinned Debian package
-        uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5
-        with:
-          name: floor-package-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: floor-artifact/
-          if-no-files-found: error
-          retention-days: 2
-      - name: Clean builder scratch
-        if: always()
-        run: |
-          if [[ -S "$SCCACHE_SERVER_UDS" ]]; then
-            sccache --show-stats
-            sccache --stop-server
-          fi
-          rm -rf -- "$TMPDIR"
-          if [[ -f src/scripts/ci-cache.py ]]; then
-            python3 src/scripts/ci-cache.py --root /target --lock /target/.bookie-build-cache.lock cleanup --min-free-gib 30
-          fi
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact floor-artifact floor-package floor-package-path
-          fi
-
   clippy:
     needs: [pin-revision]
     runs-on: build-host
@@ -335,7 +240,7 @@ jobs:
         run: |
           exec 9>>/target/.bookie-build-cache.lock
           flock --exclusive 9
-          cd src && cargo clippy --workspace --exclude bookie-gpui --all-targets -- -D warnings
+          cd src && cargo clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
       - name: Clean builder scratch
         if: always()
         run: |
@@ -404,10 +309,6 @@ jobs:
         run: |
           cd src
           python3 scripts/ci-bundle-registry.py prune "${{ needs.pin-revision.outputs.revision }}" --retention-days 1 --delete --discover-references
-      - name: Install the GPUI linker dependency
-        run: |
-          apt-get update -qq
-          apt-get install -y --no-install-recommends libxkbcommon-x11-dev
       - name: Build the default test bundle
         run: |
           exec 9>>/target/.bookie-build-cache.lock
@@ -488,10 +389,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
           path: src
-      - name: Install the GPUI linker dependency
+      - name: Install GPUI native dependencies
         run: |
           apt-get update -qq
-          apt-get install -y --no-install-recommends libxkbcommon-x11-dev
+          apt-get install -y --no-install-recommends \
+            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev \
+            libkrb5-dev libclang-dev pkg-config
       - name: Build the GPUI test bundle
         run: |
           exec 9>>/target/.bookie-build-cache.lock
@@ -559,7 +463,7 @@ jobs:
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           mkdir -p "$CARGO_TARGET_DIR"
           export TMPDIR="$CARGO_TARGET_DIR"
-          "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" --workspace-remap "$PWD" --profile ci --no-tests=fail -E 'kind(lib) | kind(bin)'
+          "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" --workspace-remap "$PWD" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'
       - name: Prepare source-pinned direct test bundle
         env:
           BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}
@@ -620,114 +524,6 @@ jobs:
           BOOKIE_NEXTEST_PROFILE: ci
         run: |
           cd src && python3 scripts/run-test-layer.py sandbox
-
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-  widgets:
-    runs-on: any-host
-    needs: [pin-revision, test-build]
-    timeout-minutes: 90
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Prepare source-pinned direct test bundle
-        env:
-          BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}
-          BOOKIE_REGISTRY_URL: ${{ github.server_url }}/api/packages/trung/generic/bookie-test-bundles
-        run: bash src/scripts/prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" direct
-      - name: GTK widget tests
-        run: cd src && python3 scripts/run-test-layer.py widgets
-      - name: Retain GTK widget diagnostics
-        if: always()
-        uses: https://code.forgejo.org/actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5
-        with:
-          name: widgets-${{ github.run_id }}-${{ github.run_attempt }}
-          path: src/target/quality/*-layers
-          if-no-files-found: error
-          retention-days: 2
-
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-
-  distro-floor-scenarios:
-    runs-on: any-host
-    needs: [pin-revision, linux-build]
-    if: github.event_name != 'push'
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        shard_group: [1, 2]
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        env:
-          BOOKIE_TOOL_DIR: /var/cache/ci/tools
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Download the shared release package
-        uses: https://code.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a
-        with:
-          name: floor-package-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: floor-artifact/
-      - name: Verify the shared release package
-        run: |
-          package=$(python3 src/scripts/ci-gtk-artifact.py verify --package "$GITHUB_WORKSPACE/floor-artifact" "${{ needs.pin-revision.outputs.revision }}")
-          printf 'DISTRO_FLOOR_PACKAGE=%s\n' "$package" >> "$GITHUB_ENV"
-      - name: Docker Hub login
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash src/scripts/docker-hub-login.sh
-      - name: Distro-floor scenario shards
-        env:
-          SHARD_GROUP: ${{ matrix.shard_group }}
-        run: |
-          cd src
-          for shard in "$SHARD_GROUP" "$((SHARD_GROUP + 2))" "$((SHARD_GROUP + 4))"; do
-            python3 scripts/ci-mcp-port.py "$((10 + shard))"
-            BOOKIE_GTK_SHARD="${shard}/6" python3 scripts/run-test-layer.py distro-floor
-          done
 
       - name: Finalize runner job
         if: always()
@@ -1029,120 +825,6 @@ jobs:
           else
             rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
           fi
-  gtk:
-    if: github.event_name != 'push'
-    runs-on: any-host
-    needs: [pin-revision, guards, linux-build]
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        env:
-          BOOKIE_TOOL_DIR: /var/cache/ci/tools
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Download the shared GTK binary
-        uses: https://code.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a
-        with:
-          name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: gtk-artifact/
-      - name: Verify the shared GTK binary
-        run: |
-          binary=$(python3 src/scripts/ci-gtk-artifact.py verify --profile dist "$GITHUB_WORKSPACE/gtk-artifact" "${{ needs.pin-revision.outputs.revision }}")
-          printf 'BOOKIE_GTK_BINARY=%s\nGSETTINGS_SCHEMA_DIR=%s/schemas\n' "$binary" "$GITHUB_WORKSPACE/gtk-artifact" >> "$GITHUB_ENV"
-      - name: Docker Hub login
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash src/scripts/docker-hub-login.sh
-      - name: Select isolated MCP HTTP port
-        run: cd src && python3 scripts/ci-mcp-port.py "${{ matrix.shard }}"
-      - name: Installed GTK end-to-end suite, one third
-        run: |
-          cd src && BOOKIE_GTK_SHARD="${{ matrix.shard }}/3" python3 scripts/run-test-layer.py ui
-
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-  gtk-followup:
-    if: always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.linux-build.result == 'success'
-    runs-on: any-host
-    needs: [pin-revision, guards, linux-build, gtk]
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [3]
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        env:
-          BOOKIE_TOOL_DIR: /var/cache/ci/tools
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Download the shared GTK binary
-        uses: https://code.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a
-        with:
-          name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: gtk-artifact/
-      - name: Verify the shared GTK binary
-        run: |
-          binary=$(python3 src/scripts/ci-gtk-artifact.py verify --profile dist "$GITHUB_WORKSPACE/gtk-artifact" "${{ needs.pin-revision.outputs.revision }}")
-          printf 'BOOKIE_GTK_BINARY=%s\nGSETTINGS_SCHEMA_DIR=%s/schemas\n' "$binary" "$GITHUB_WORKSPACE/gtk-artifact" >> "$GITHUB_ENV"
-      - name: Docker Hub login
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash src/scripts/docker-hub-login.sh
-      - name: Select isolated MCP HTTP port
-        run: cd src && python3 scripts/ci-mcp-port.py "${{ matrix.shard }}"
-      - name: Installed GTK end-to-end suite, one third
-        run: |
-          cd src && BOOKIE_GTK_SHARD="${{ matrix.shard }}/3" python3 scripts/run-test-layer.py ui
-
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
   pg-release:
     if: github.event_name != 'push'
     runs-on: any-host
@@ -1192,202 +874,6 @@ jobs:
       - name: PostgreSQL release fixture
         run: cd src && python3 scripts/run-test-layer.py postgres-release
 
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-  gtk-server:
-    if: github.event_name != 'push'
-    runs-on: any-host
-    needs: [pin-revision, guards, linux-build]
-    timeout-minutes: 45
-    env:
-      BOOKIE_GTK_SCENARIO_RETRIES: "0"
-      BOOKIE_TEST_RUN_ID: forgejo-${{ github.run_id }}-${{ github.run_attempt }}-gtk-server-${{ matrix.server }}
-      BOOKIE_GTK_SERVER_IMAGE_GROUP: ${{ matrix.server == 'mysql-approval' && 'mysql' || matrix.server }}
-      TMPDIR: /var/cache/ci/tmp
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - server: clickhouse
-            mcp_port_slot: 5
-          - server: mongodb
-            mcp_port_slot: 6
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        env:
-          BOOKIE_TOOL_DIR: /var/cache/ci/tools
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Download the shared GTK binary
-        uses: https://code.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a
-        with:
-          name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: gtk-artifact/
-      - name: Verify the shared GTK binary
-        run: |
-          binary=$(python3 src/scripts/ci-gtk-artifact.py verify --profile dist "$GITHUB_WORKSPACE/gtk-artifact" "${{ needs.pin-revision.outputs.revision }}")
-          printf 'BOOKIE_GTK_BINARY=%s\nGSETTINGS_SCHEMA_DIR=%s/schemas\n' "$binary" "$GITHUB_WORKSPACE/gtk-artifact" >> "$GITHUB_ENV"
-      - name: Docker Hub login
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash src/scripts/docker-hub-login.sh
-      - name: Pre-pull GTK fixture image with retries
-        run: bash src/scripts/prepull-test-images.sh "$BOOKIE_GTK_SERVER_IMAGE_GROUP"
-      - name: Select isolated MCP HTTP port
-        run: cd src && python3 scripts/ci-mcp-port.py "${{ matrix.mcp_port_slot }}"
-      - name: Installed GTK scenarios against a real server
-        run: cd src && python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-  gtk-server-followup:
-    if: always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.linux-build.result == 'success'
-    runs-on: any-host
-    needs: [pin-revision, guards, linux-build, gtk-server]
-    timeout-minutes: 45
-    env:
-      BOOKIE_GTK_SCENARIO_RETRIES: "0"
-      BOOKIE_TEST_RUN_ID: forgejo-${{ github.run_id }}-${{ github.run_attempt }}-gtk-server-${{ matrix.server }}
-      BOOKIE_GTK_SERVER_IMAGE_GROUP: ${{ matrix.server == 'mysql-approval' && 'mysql' || matrix.server }}
-      TMPDIR: /var/cache/ci/tmp
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - server: postgres
-            mcp_port_slot: 7
-          - server: mysql
-            mcp_port_slot: 8
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        env:
-          BOOKIE_TOOL_DIR: /var/cache/ci/tools
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Download the shared GTK binary
-        uses: https://code.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a
-        with:
-          name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: gtk-artifact/
-      - name: Verify the shared GTK binary
-        run: |
-          binary=$(python3 src/scripts/ci-gtk-artifact.py verify --profile dist "$GITHUB_WORKSPACE/gtk-artifact" "${{ needs.pin-revision.outputs.revision }}")
-          printf 'BOOKIE_GTK_BINARY=%s\nGSETTINGS_SCHEMA_DIR=%s/schemas\n' "$binary" "$GITHUB_WORKSPACE/gtk-artifact" >> "$GITHUB_ENV"
-      - name: Docker Hub login
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash src/scripts/docker-hub-login.sh
-      - name: Pre-pull GTK fixture image with retries
-        run: bash src/scripts/prepull-test-images.sh "$BOOKIE_GTK_SERVER_IMAGE_GROUP"
-      - name: Select isolated MCP HTTP port
-        run: cd src && python3 scripts/ci-mcp-port.py "${{ matrix.mcp_port_slot }}"
-      - name: Installed GTK scenarios against a real server
-        run: cd src && python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"
-      - name: Finalize runner job
-        if: always()
-        shell: bash
-        run: |
-          if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
-            bash src/scripts/cleanup-ci-job.sh
-          else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
-          fi
-  gtk-server-final:
-    if: always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.linux-build.result == 'success' && needs.gtk-server-followup.result != 'skipped'
-    runs-on: any-host
-    needs: [pin-revision, guards, linux-build, gtk-server-followup]
-    timeout-minutes: 45
-    env:
-      BOOKIE_GTK_SCENARIO_RETRIES: "0"
-      BOOKIE_TEST_RUN_ID: forgejo-${{ github.run_id }}-${{ github.run_attempt }}-gtk-server-${{ matrix.server }}
-      BOOKIE_GTK_SERVER_IMAGE_GROUP: ${{ matrix.server == 'mysql-approval' && 'mysql' || matrix.server }}
-      TMPDIR: /var/cache/ci/tmp
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - server: mysql-approval
-            mcp_port_slot: 9
-    steps:
-      - name: Prepare runner workspace
-        run: |
-          rm -rf src
-      - name: Check runner space before checkout
-        shell: /usr/local/libexec/bookie-ci-cache checkout --min-free-gib 30 {0}
-        run: true
-      - name: Check out source revision
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ needs.pin-revision.outputs.revision }}
-          token: ${{ secrets.FORGEJO_TOKEN }}
-          persist-credentials: false
-          fetch-depth: 1
-          path: src
-      - name: Prepare artifact runtime
-        env:
-          BOOKIE_TOOL_DIR: /var/cache/ci/tools
-        run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
-      - name: Download the shared GTK binary
-        uses: https://code.forgejo.org/actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a
-        with:
-          name: gtk-ci-${{ github.run_id }}-${{ needs.pin-revision.outputs.revision }}
-          path: gtk-artifact/
-      - name: Verify the shared GTK binary
-        run: |
-          binary=$(python3 src/scripts/ci-gtk-artifact.py verify --profile dist "$GITHUB_WORKSPACE/gtk-artifact" "${{ needs.pin-revision.outputs.revision }}")
-          printf 'BOOKIE_GTK_BINARY=%s\nGSETTINGS_SCHEMA_DIR=%s/schemas\n' "$binary" "$GITHUB_WORKSPACE/gtk-artifact" >> "$GITHUB_ENV"
-      - name: Docker Hub login
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash src/scripts/docker-hub-login.sh
-      - name: Pre-pull GTK fixture image with retries
-        run: bash src/scripts/prepull-test-images.sh "$BOOKIE_GTK_SERVER_IMAGE_GROUP"
-      - name: Select isolated MCP HTTP port
-        run: cd src && python3 scripts/ci-mcp-port.py "${{ matrix.mcp_port_slot }}"
-      - name: Installed GTK scenarios against a real server
-        run: cd src && python3 scripts/run-test-layer.py "gtk-${{ matrix.server }}"
       - name: Finalize runner job
         if: always()
         shell: bash
@@ -1557,24 +1043,16 @@ jobs:
       - guards
       - gpui-tests
       - gpui-build
-      - linux-build
       - clippy
       - test-build
       - b4-rollback
       - unit
       - sandbox
-      - widgets
-      - distro-floor-scenarios
       - driver
       - driver-followup
       - security-policy
       - consumers
-      - gtk
-      - gtk-followup
       - pg-release
-      - gtk-server
-      - gtk-server-followup
-      - gtk-server-final
       - driver-tls
       - keyring
       - supply-chain

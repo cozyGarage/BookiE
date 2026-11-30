@@ -59,13 +59,19 @@ fn visible_stack_index(root: &gtk::Widget, prefix: &str) -> Option<usize> {
     parse_prefixed_index(stack.visible_child_name()?.as_str(), prefix)
 }
 
-fn streamed_page_for(holder: &gtk::Box, result: &StreamedResult) -> Option<crate::ui::export_dialog::StreamExportPage> {
+fn streamed_page_for(
+    holder: &gtk::Box,
+    result: &StreamedResult,
+) -> Option<bookie_results::stream_export::StreamExportPage> {
     let root = holder.clone().upcast::<gtk::Widget>();
     let page_index = visible_page_index(&root, result.generation)?;
     streamed_page_at(result, page_index)
 }
 
-fn streamed_page_at(result: &StreamedResult, page_index: u64) -> Option<crate::ui::export_dialog::StreamExportPage> {
+fn streamed_page_at(
+    result: &StreamedResult,
+    page_index: u64,
+) -> Option<bookie_results::stream_export::StreamExportPage> {
     let (page, lease) = result.resident_pages.get_with_lease(page_index).or_else(|| {
         result
             .pages
@@ -75,7 +81,7 @@ fn streamed_page_at(result: &StreamedResult, page_index: u64) -> Option<crate::u
             .and_then(|(page, _)| page.upgrade())
             .and_then(|page| result.resident_pages.retain(&page).map(|lease| (page, lease)))
     })?;
-    Some(crate::ui::export_dialog::StreamExportPage {
+    Some(bookie_results::stream_export::StreamExportPage {
         result: page,
         _lease: lease,
     })
@@ -86,7 +92,7 @@ impl SqlEditor {
         &self,
     ) -> Option<(
         Arc<QueryResult>,
-        Option<crate::ui::export_dialog::StreamExportPage>,
+        Option<bookie_results::stream_export::StreamExportPage>,
         String,
     )> {
         let outcomes = self.pinned.displayed();

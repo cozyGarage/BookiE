@@ -1,11 +1,11 @@
-name: CI debian-testing GTK image
+name: CI Debian testing image
 
 on:
   push:
     branches: [main]
     paths:
-      - "ci/debian-testing-gtk/**"
-      - ".github/workflows/ci-debian-testing-gtk.yml"
+      - "ci/debian-testing/**"
+      - ".github/workflows/ci-debian-testing.yml"
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -15,11 +15,11 @@ permissions:
   packages: write
 
 concurrency:
-  group: ci-debian-testing-gtk-${{ github.event_name }}-${{ github.ref }}
+  group: ci-debian-testing-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
 env:
-  IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing-gtk
+  IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing
 
 jobs:
   build-and-push:
@@ -44,15 +44,15 @@ jobs:
       - name: Build and push
         run: |
           set -euo pipefail
-          hash="$(sha256sum ci/debian-testing-gtk/Dockerfile | cut -c1-16)"
+          hash="$(sha256sum ci/debian-testing/Dockerfile | cut -c1-16)"
           docker build \
             --pull \
             -t "${IMAGE}:latest" \
-            -t "${IMAGE}:df-${hash}" \
+            -t "${IMAGE}:build-${hash}" \
             -t "${IMAGE}:${GITHUB_SHA}" \
-            -f ci/debian-testing-gtk/Dockerfile \
-            ci/debian-testing-gtk
+            -f ci/debian-testing/Dockerfile \
+            ci/debian-testing
           docker push "${IMAGE}:latest"
-          docker push "${IMAGE}:df-${hash}"
+          docker push "${IMAGE}:build-${hash}"
           docker push "${IMAGE}:${GITHUB_SHA}"
-          echo "Published ${IMAGE}:latest, ${IMAGE}:df-${hash}, and ${IMAGE}:${GITHUB_SHA}"
+          echo "Published ${IMAGE}:latest, ${IMAGE}:build-${hash}, and ${IMAGE}:${GITHUB_SHA}"

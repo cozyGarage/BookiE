@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/gpui-binary.yml"
+      - "scripts/install-gpui-ci-deps.sh"
+      - "scripts/stage-gpui-linux.sh"
+      - "scripts/update-third-party-notices.py"
   workflow_dispatch:
     inputs:
       ref:
@@ -17,7 +20,7 @@ permissions:
 
 concurrency:
   group: gpui-binary-${{ inputs.ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -25,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      CARGO_TARGET_DIR: apps/gpui/target
+      CARGO_TARGET_DIR: target
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -42,20 +45,24 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install the GPUI build dependencies
         run: |
-          sudo apt-get update
+          bash scripts/install-gpui-ci-deps.sh
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev
+            libkrb5-dev xvfb xauth python3-xlib mesa-vulkan-drivers gnome-keyring
       - name: Build
-        run: cargo build --release --locked -p bookie-gpui
+        run: |
+          cargo build --release --locked -p bookie-gpui
+          cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
+      - name: Generate candidate dependency notices
+        run: |
+          CARGO_ABOUT="$(bash scripts/ensure-cargo-about.sh)"
+          export CARGO_ABOUT
+          python3 scripts/update-third-party-notices.py --gpui-output "${CARGO_TARGET_DIR}/THIRD_PARTY_NOTICES.md"
       - name: Package
         id: package
         run: |
           sha="$(git rev-parse --short=9 HEAD)"
           name="bookie-gpui-linux-x86_64-${sha}"
-          mkdir -p "dist/${name}"
-          install -m 0755 apps/gpui/target/release/bookie-gpui "dist/${name}/bookie-gpui"
-          printf '%s\n' "$(git rev-parse HEAD)" > "dist/${name}/SOURCE_COMMIT"
+          bash scripts/stage-gpui-linux.sh "$CARGO_TARGET_DIR" "dist/$name"
           tar -C dist -czf "dist/${name}.tar.gz" "${name}"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
           echo "name=${name}" >> "$GITHUB_OUTPUT"
@@ -66,6 +73,17 @@ jobs:
             echo "- Artifact: \`${name}.tar.gz\` (Linux x86_64, release profile)"
             echo "- A manual test build, not a release"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke-launch the extracted candidate
+        env:
+          ARCHIVE: ${{ steps.package.outputs.name }}
+        run: |
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$smoke_dir"' EXIT
+          tar -xzf "dist/${ARCHIVE}.tar.gz" -C "$smoke_dir"
+          mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
+          env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
+            XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$ARCHIVE/bookie-gpui"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: ${{ steps.package.outputs.name }}

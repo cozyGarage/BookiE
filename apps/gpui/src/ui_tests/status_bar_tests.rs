@@ -68,8 +68,43 @@ fn bounds(cx: &mut gpui::VisualTestContext, selector: &'static str) -> gpui::Bou
 }
 
 #[gpui::test]
+fn the_filter_indicator_survives_status_changes_and_clears_with_the_filter(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&bookie_core::TableInfo {
+            schema: None,
+            name: "orders".into(),
+        });
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+        });
+        view.status = "Row 1".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("status-filter").is_some());
+    view.update(cx, |view, cx| {
+        view.set_mode(crate::Mode::All);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("status-filter").is_none());
+}
+
+#[gpui::test]
 fn a_long_status_message_never_overlaps_the_status_chips(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, _| {
+        view.tabs.open_table(&bookie_core::TableInfo {
+            schema: None,
+            name: "orders".into(),
+        });
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+        });
+    });
     for width in [WIDE, NARROW] {
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
         view.update(cx, |view, cx| {
@@ -80,11 +115,16 @@ fn a_long_status_message_never_overlaps_the_status_chips(cx: &mut TestAppContext
         cx.update(|window, cx| window.render_frame(cx));
         let bar = bounds(cx, "status-bar");
         let connection = bounds(cx, "status-connection");
+        let filter = bounds(cx, "status-filter");
         let text = bounds(cx, "status-text");
         let rows = bounds(cx, "status-count");
         assert!(
-            connection.origin.x + connection.size.width <= text.origin.x,
-            "{width}: {connection:?} {text:?}"
+            connection.origin.x + connection.size.width <= filter.origin.x,
+            "{width}: {connection:?} {filter:?}"
+        );
+        assert!(
+            filter.origin.x + filter.size.width <= text.origin.x,
+            "{width}: {filter:?} {text:?}"
         );
         assert!(
             text.origin.x + text.size.width <= rows.origin.x,

@@ -64,4 +64,4 @@ Settings pages: Appearance, Fonts, Keyboard and MCP. Fonts and theme are saved i
 
 ## Validation
 
-Headless GPUI unit and UI tests cover run-at-cursor targets, keymap chords, export scopes, grid edit staging and saved write audit records (`cargo test -p bookie-gpui`). Native rendering, accessibility and system clipboard need a desktop session and are part of the [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) gate, not this draft's automated coverage.
+Headless GPUI unit and UI tests cover run-at-cursor targets, keymap chords, export scopes, grid edit staging and saved write audit records (`cargo test --locked -p bookie-gpui`). Native rendering, accessibility and system clipboard need a desktop session and are part of the [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md) gate, not this draft's automated coverage.

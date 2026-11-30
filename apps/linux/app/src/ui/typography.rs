@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use bookie_app_services::preferences::TypographyOverride;
+use crate::services::preferences::TypographyOverride;
 
 thread_local! {
     static PROVIDER: RefCell<Option<gtk4::CssProvider>> = const { RefCell::new(None) };

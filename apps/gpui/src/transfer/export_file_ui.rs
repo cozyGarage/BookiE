@@ -671,6 +671,11 @@ fn next_export_page(
             }
             let source_row = mapped_source_row(index, map)
                 .ok_or_else(|| ExportError::Source("the filtered row range changed during export".into()))?;
+            if source_row >= source.total() {
+                return Err(ExportError::Source(
+                    "a selected row is no longer available for export".into(),
+                ));
+            }
             let mut row = source.row(source_row);
             for (column, value) in row.iter_mut().enumerate() {
                 if let Some(edited) = edits.get(&(source_row, column)) {
@@ -848,6 +853,56 @@ mod tests {
             !export_formats("postgres", bookie_core::export::MAX_WORKBOOK_ROWS as u64 + 1, true)
                 .contains(&ResultFormat::Xlsx)
         );
+    }
+
+    #[test]
+    fn export_rejects_a_stale_filtered_row() {
+        let source: bookie_gpui::source::Source = Arc::new(bookie_gpui::source::Synthetic::new(2));
+        let map = Some(Arc::new(vec![2]));
+        let mut next = 0;
+        let result = next_export_page(
+            &source,
+            &map,
+            &Default::default(),
+            &CancellationToken::new(),
+            &mut next,
+            1,
+        );
+        assert!(matches!(result, Err(ExportError::Source(_))));
+        assert_eq!(next, 0);
+
+        let directory = std::env::temp_dir().join(format!("bookie-gpui-stale-export-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("out.csv");
+        let columns = bookie_gpui::core_bridge::column_infos_for(source.columns());
+        let csv = bookie_core::export::CsvOptions::default();
+        let export = bookie_core::export::ResultExport {
+            format: ResultFormat::Csv,
+            csv: &csv,
+            sql: None,
+        };
+        let result = bookie_core::export::write_paged_file_no_replace(
+            &path,
+            &columns,
+            1,
+            &export,
+            || {
+                next_export_page(
+                    &source,
+                    &map,
+                    &Default::default(),
+                    &CancellationToken::new(),
+                    &mut next,
+                    1,
+                )
+            },
+            || false,
+            |_| {},
+        );
+        assert!(matches!(result, Err(ExportError::Source(_))));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+        std::fs::remove_dir(&directory).unwrap();
     }
 
     #[test]

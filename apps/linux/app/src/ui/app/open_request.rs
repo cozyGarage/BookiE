@@ -81,11 +81,11 @@ impl App {
                         Some(saved) => saved,
                         None => {
                             let saved = file_connection(&file);
-                            if let Err(error) = crate::services::connection_save_turn::run(
-                                bookie_storage::save_connections(std::slice::from_ref(&saved)),
-                            )
-                            .await
-                            {
+                            let result = {
+                                let _save_turn = crate::services::connection_save_turn::take().await;
+                                bookie_storage::save_connections(std::slice::from_ref(&saved)).await
+                            };
+                            if let Err(error) = result {
                                 tracing::warn!(%error, "saving the opened database file failed");
                                 reply.input(AppMsg::ImportConnectionUrlFailed);
                                 return;

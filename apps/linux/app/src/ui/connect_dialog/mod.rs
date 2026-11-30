@@ -51,7 +51,7 @@ pub struct ConnectDialog {
     submit: gtk::Button,
     toast_overlay: adw::ToastOverlay,
     test_banner: adw::Banner,
-    banner_remedy: std::cell::Cell<Option<bookie_app_services::tls_failure::TlsRemedy>>,
+    banner_remedy: std::cell::Cell<Option<connect_failure::TlsRemedy>>,
     header_title: gtk::Label,
     form: ConnectFormState,
     preferences: crate::services::preferences::PreferencesStore,
@@ -145,7 +145,7 @@ pub enum ConnectDialogInput {
         path: std::path::PathBuf,
         outcome: Result<(), bookie_app_services::database_file::CreateDatabaseFileError>,
     },
-    ApplyRemedy(bookie_app_services::tls_failure::TlsRemedy),
+    ApplyRemedy(connect_failure::TlsRemedy),
     BannerRemedy,
     Closed,
 }
@@ -758,7 +758,7 @@ impl ConnectDialog {
         self.driver_row.set_subtitle(&subtitle);
     }
 
-    fn applicable_remedy(&self, failure: &ConnectFailure) -> Option<bookie_app_services::tls_failure::TlsRemedy> {
+    fn applicable_remedy(&self, failure: &ConnectFailure) -> Option<connect_failure::TlsRemedy> {
         failure
             .tls_remedy
             .filter(|remedy| remedy_applies_to_host(*remedy, self.host.text().as_str()))
@@ -787,8 +787,8 @@ impl ConnectDialog {
         }
     }
 
-    fn apply_remedy(&self, remedy: bookie_app_services::tls_failure::TlsRemedy) {
-        use bookie_app_services::tls_failure::TlsRemedy;
+    fn apply_remedy(&self, remedy: connect_failure::TlsRemedy) {
+        use connect_failure::TlsRemedy;
         match remedy {
             TlsRemedy::ChooseCertificateAuthority => {
                 self.tls_root_cert.grab_focus();

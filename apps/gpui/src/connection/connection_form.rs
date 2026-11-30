@@ -3,11 +3,14 @@ use bookie_app_services::service_runtime::block_on;
 use bookie_core::{AuthMode, DriverCapabilities, Environment, TlsMode};
 use gpui::{Context, Div, Entity, Focusable, Stateful, Window, div, prelude::*, px, rgb};
 use secrecy::SecretString;
+use std::path::PathBuf;
 
 use crate::GridView;
 use crate::surfaces::{Button, ButtonKind, button, group, group_rows, segment, segmented, unavailable_button};
 use crate::text_input::TextInput;
 use bookie_gpui::theme::{Theme, size};
+
+const UNSUPPORTED_KERBEROS: &str = "Kerberos authentication is unavailable for this database type";
 
 pub(crate) struct DriverChoice {
     pub id: &'static str,
@@ -32,6 +35,8 @@ pub(crate) struct ConnectionForm {
     validation_error: Option<(gpui::EntityId, String)>,
     pub saving: bool,
     pub testing: bool,
+    pub(crate) test_cancellation: Option<tokio_util::sync::CancellationToken>,
+    file_picker_active: bool,
     pub confirm_delete: bool,
     pub editing: Option<uuid::Uuid>,
     pub kerberos: bool,
@@ -48,6 +53,14 @@ pub(crate) struct ConnectionForm {
     pub focus_validation: Option<gpui::FocusHandle>,
     pub restore_focus: bool,
     pub request_generation: u64,
+}
+
+impl Drop for ConnectionForm {
+    fn drop(&mut self) {
+        if let Some(cancel) = self.test_cancellation.take() {
+            cancel.cancel();
+        }
+    }
 }
 
 impl ConnectionForm {
@@ -95,6 +108,8 @@ impl ConnectionForm {
             validation_error: None,
             saving: false,
             testing: false,
+            test_cancellation: None,
+            file_picker_active: false,
             confirm_delete: false,
             editing: None,
             kerberos: false,
@@ -119,6 +134,9 @@ impl ConnectionForm {
     }
 
     pub(crate) fn next_request_generation(&mut self) -> u64 {
+        if let Some(cancel) = self.test_cancellation.take() {
+            cancel.cancel();
+        }
         self.request_generation = self.request_generation.wrapping_add(1);
         self.request_generation
     }
@@ -278,6 +296,7 @@ impl GridView {
         form.focus_validation = None;
         form.saving = false;
         form.testing = false;
+        form.file_picker_active = false;
         form.confirm_delete = false;
         form.kerberos = false;
         form.tls = TlsMode::default().index();
@@ -315,11 +334,104 @@ impl GridView {
         if self.connection_form.saving {
             return;
         }
+        if self.connection_form.testing {
+            self.connection_form.status.clear();
+        }
+        self.connection_form.next_request_generation();
+        self.connection_form.testing = false;
         self.connection_form.open = false;
+        self.connection_form.file_picker_active = false;
         self.connection_form.confirm_delete = false;
         self.connection_form.focus_on_open = false;
         self.connection_form.restore_focus = true;
         cx.notify();
+    }
+
+    pub(crate) fn begin_database_file_picker(&mut self) -> Option<(u64, &'static str)> {
+        let form = &mut self.connection_form;
+        if !form.open || form.file_picker_active || form.saving || form.testing {
+            return None;
+        }
+        let driver = form.selected().filter(|driver| driver.capabilities.is_file_based)?.id;
+        form.file_picker_active = true;
+        Some((form.next_request_generation(), driver))
+    }
+
+    fn pick_database_file_to_create(&mut self, cx: &mut Context<Self>) {
+        let Some((generation, driver)) = self.begin_database_file_picker() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let selected = rfd::AsyncFileDialog::new()
+                .set_title("Create database file")
+                .save_file()
+                .await
+                .map(|file| file.path().to_path_buf());
+            let _ = this.update(cx, |this, cx| {
+                this.create_selected_database_file(generation, driver, selected, cx)
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn create_selected_database_file(
+        &mut self,
+        generation: u64,
+        driver: &'static str,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let form = &mut self.connection_form;
+        if !form.open || !form.file_picker_active || !form.is_current_request(generation) {
+            return;
+        }
+        form.file_picker_active = false;
+        let Some(path) =
+            path.filter(|_| !form.saving && !form.testing && form.selected().is_some_and(|choice| choice.id == driver))
+        else {
+            return;
+        };
+        let Some(file_text) = path.to_str().map(str::to_owned) else {
+            form.status = "Choose a database file path that can be written as text".into();
+            cx.notify();
+            return;
+        };
+        let Some(driver_handle) = drivers_registry::default_registry().get(driver) else {
+            return;
+        };
+        form.file_picker_active = true;
+        let previous_path = form.database.read(cx).content().to_owned();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    bookie_app_services::database_file::create_database_file(driver_handle.as_ref(), &path)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let form = &mut this.connection_form;
+                if !form.open || !form.file_picker_active || !form.is_current_request(generation) {
+                    return;
+                }
+                form.file_picker_active = false;
+                if form.saving
+                    || form.testing
+                    || form.selected().is_none_or(|choice| choice.id != driver)
+                    || form.database.read(cx).content() != previous_path
+                {
+                    return;
+                }
+                match result {
+                    Ok(()) => {
+                        form.database.update(cx, |input, cx| input.set_content(&file_text, cx));
+                        form.status = "Database file created".into();
+                    }
+                    Err(error) => form.status = error.to_string(),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn connection_dialog_title(&self, cx: &gpui::App) -> String {
@@ -358,6 +470,19 @@ impl GridView {
             connection.extend(self.network_fields(theme, cx));
         }
         connection.push(form.validation_field(theme, if file_based { "File" } else { "Database" }, &form.database, cx));
+        if file_based {
+            connection.push(
+                div().child(
+                    button(
+                        ButtonKind::Ghost,
+                        "create-database-file",
+                        "Create database file…",
+                        theme,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.pick_database_file_to_create(cx))),
+                ),
+            );
+        }
         let mut sections = vec![group("Behavior", self.behaviour_fields(theme, cx), theme)];
         if !file_based {
             sections.push(self.security_section(theme, cx));
@@ -715,6 +840,7 @@ impl GridView {
                 .map(|(index, (label, selected))| {
                     segment(("auth", index), label, selected, theme).on_click(cx.listener(move |this, _, _, cx| {
                         this.connection_form.kerberos = index == 1;
+                        this.clear_unsupported_kerberos_status();
                         cx.notify();
                     }))
                 }),
@@ -758,6 +884,7 @@ impl GridView {
                 segment(("driver", index), driver.label, index == form.driver, theme).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.connection_form.driver = index;
+                        this.clear_unsupported_kerberos_status();
                         this.clear_resolved_connection_error(cx);
                         let port_text = if port == 0 { String::new() } else { port.to_string() };
                         this.connection_form
@@ -975,9 +1102,23 @@ impl GridView {
         }
     }
 
+    pub(crate) fn clear_unsupported_kerberos_status(&mut self) {
+        if self.connection_form.status == UNSUPPORTED_KERBEROS {
+            self.connection_form.status.clear();
+        }
+    }
+
     fn validate_connection(&mut self, draft: &ConnectionDraft, cx: &mut Context<Self>) -> bool {
         self.connection_form.validation_error = None;
         self.connection_form.focus_validation = None;
+        if draft.auth_mode == AuthMode::Kerberos
+            && !draft.driver_id.is_empty()
+            && !draft.capabilities.supports_integrated_auth
+        {
+            self.connection_form.security_open = true;
+            self.connection_form.status = UNSUPPORTED_KERBEROS.into();
+            return false;
+        }
         if let Err(error) = connection_save::validate(draft) {
             let message = error.to_string();
             if matches!(
@@ -1059,8 +1200,13 @@ impl GridView {
             return;
         }
         self.connection_form.testing = true;
+        let cancellation = tokio_util::sync::CancellationToken::new();
+        self.connection_form.test_cancellation = Some(cancellation.clone());
         self.connection_form.status = "Testing…".into();
         let generation = self.connection_form.request_generation;
+        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         cx.notify();
         cx.spawn(async move |this, cx| {
             let outcome = cx
@@ -1071,9 +1217,9 @@ impl GridView {
                     block_on(connection_save::test(
                         &registry,
                         &draft,
-                        tokio_util::sync::CancellationToken::new(),
+                        cancellation,
                         Some(&audit),
-                        bookie_gpui::host_key::prompter(),
+                        Some(prompter),
                     ))
                 })
                 .await;
@@ -1094,6 +1240,7 @@ impl GridView {
             return;
         }
         self.connection_form.testing = false;
+        self.connection_form.test_cancellation = None;
         self.connection_form.status = outcome.unwrap_or_else(|error| error.to_string());
         cx.notify();
     }

@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::super::stream_pages::{StreamTerminal, StreamedResult};
 use super::super::{StatementIdentity, StatementOutcome, StatementOutcomeKind};
-use crate::ui::export_dialog::{StreamExportQuery, StreamExportRequest};
+use bookie_results::stream_export::{StreamExportQuery, StreamExportRequest};
 
 const DERIVED_GENERATION_BASE: u64 = 1 << 62;
 const PREVIEW_CHARS: usize = 60;

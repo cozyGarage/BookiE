@@ -273,8 +273,11 @@ exec sleep 300
 "#;
 
     async fn wait_until_dead(pid: u32) -> bool {
+        let Some(pid) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) else {
+            return false;
+        };
         for _ in 0..100 {
-            if !Path::new(&format!("/proc/{pid}")).exists() {
+            if rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH) {
                 return true;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
