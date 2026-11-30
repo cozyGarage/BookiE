@@ -118,6 +118,7 @@ impl GridView {
             Surface::StructureInfo => self.structure.info.is_some(),
             Surface::FilterRule => self.search.rule.open,
             Surface::ValueSearch => self.search.values.open && !matches!(self.tabs.current(), Tab::Query),
+            Surface::DiagramDraft => self.diagram_draft_open(),
         }
     }
 
@@ -160,6 +161,10 @@ impl GridView {
             Surface::StructureInfo => self.structure.info = None,
             Surface::FilterRule => self.search.rule.open = false,
             Surface::ValueSearch => self.search.values.open = false,
+            Surface::DiagramDraft => {
+                self.search.diagram.ddl = None;
+                self.search.diagram.relationship = None;
+            }
         }
     }
 
@@ -180,6 +185,7 @@ impl GridView {
             Surface::ConnectionBundle if self.connection_bundle.pending.is_none() => self.unlock_connection_import(cx),
             Surface::FilterRule => self.run_filter_rule(cx),
             Surface::ValueSearch => self.run_value_search(cx),
+            Surface::DiagramDraft => self.submit_diagram_draft(cx),
             Surface::Notifications | Surface::ConnectionForm | Surface::StructureInfo => return false,
             _ => {}
         }
@@ -514,10 +520,11 @@ pub(crate) enum Surface {
     StructureInfo,
     FilterRule,
     ValueSearch,
+    DiagramDraft,
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 23] = [
+    pub(crate) const ORDER: [Surface; 24] = [
         Surface::CancelProcess,
         Surface::CloseConfirm,
         Surface::HostKey,
@@ -541,6 +548,7 @@ impl Surface {
         Surface::StructureInfo,
         Surface::FilterRule,
         Surface::ValueSearch,
+        Surface::DiagramDraft,
     ];
 
     fn blocks_keys(self) -> bool {

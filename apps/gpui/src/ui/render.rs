@@ -587,6 +587,7 @@ impl GridView {
             .or_else(|| self.one_shot_bar(theme, cx))
             .or_else(|| self.structure_info_panel(theme, cx))
             .or_else(|| self.late_bars(theme, cx))
+            .or_else(|| self.diagram_draft_bar(theme, cx))
             .map(|bar| {
                 let dialog = bar_dialog(theme, bar);
                 if let Some(surface) = self.top_surface() {

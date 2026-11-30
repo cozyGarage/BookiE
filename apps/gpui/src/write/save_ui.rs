@@ -4,6 +4,7 @@ use bookie_app_services::cell_save_plan::{
     CellChange, CellSavePlan, SaveTarget, plan_cell_saves, plan_row_deletes, plan_row_insert_named,
 };
 use bookie_app_services::csv_import_plan::plan_csv_import;
+use bookie_app_services::structure_change_plan::{plan_add_columns, plan_create_table};
 use bookie_gpui::live::{LiveSession, SaveFailure, WriteSession};
 use bookie_gpui::messages::plural;
 use bookie_gpui::save_check::{CellCheck, cell_checks, key_columns, verify};
@@ -310,7 +311,7 @@ impl GridView {
         live: Arc<LiveSession>,
         table: bookie_core::TableInfo,
         create: bool,
-        plan: CellSavePlan,
+        drafts: Vec<bookie_core::sql_ddl::DraftColumn>,
         labels: ReviewLabels,
         cx: &mut Context<Self>,
     ) {
@@ -319,10 +320,25 @@ impl GridView {
             table,
             labels,
             move |live, target| {
-                let columns = if create {
-                    None
+                let driver_id = live.driver_id.as_str();
+                let schema = target.schema.as_deref();
+                let (planned, columns) = if create {
+                    (plan_create_table(driver_id, schema, &target.name, drafts), None)
                 } else {
-                    Some(live.diagram_columns(target)?)
+                    let columns = live.diagram_columns(target)?;
+                    let existing = SaveTarget {
+                        driver_id,
+                        schema,
+                        table: &target.name,
+                        columns: &columns,
+                    };
+                    (plan_add_columns(existing, drafts), Some(columns))
+                };
+                let planned = planned.map_err(|error| error.to_string())?;
+                let plan = CellSavePlan {
+                    preview: planned.preview,
+                    statements: planned.statements,
+                    expect_one: Vec::new(),
                 };
                 Ok(((plan, None), columns))
             },

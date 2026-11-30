@@ -501,6 +501,8 @@ impl GridView {
             Some("Commit or roll back the transaction before closing the window")
         } else if self.save.busy {
             Some("A save is running; wait for it to finish before closing the window")
+        } else if self.diagram_draft_open() {
+            Some("Finish or cancel the diagram draft before closing the window")
         } else {
             None
         }

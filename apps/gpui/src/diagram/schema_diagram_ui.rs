@@ -61,6 +61,7 @@ pub(crate) struct SchemaDiagramState {
     export_scope: Option<String>,
     pub open: bool,
     pub focus: bool,
+    pub draft_focus: Option<Entity<TextInput>>,
     pub input: Option<Entity<TextInput>>,
     export_request: crate::Ticket,
     export_phase: Option<Arc<AtomicU8>>,
