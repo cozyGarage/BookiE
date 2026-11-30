@@ -1107,6 +1107,36 @@ impl GridView {
     }
 
     pub fn home_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let content = div()
+            .relative()
+            .flex_none()
+            .pt(px(size::HOME_TOP))
+            .w(px(size::HOME_WIDTH))
+            .max_w_full()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.home_stats_row(theme))
+            .child(
+                div()
+                    .flex()
+                    .gap_4()
+                    .child(self.home_quick_start_card(theme, cx))
+                    .child(self.home_shortcuts_card(theme, cx)),
+            )
+            .child(self.home_query_history_card(theme))
+            .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
+                "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
+            ));
+        let scroll = div()
+            .id("home-page-scroll")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.home_focus.scroll)
+            .flex()
+            .items_start()
+            .justify_center()
+            .child(content);
         div()
             .relative()
             .flex_1()
@@ -1126,31 +1156,14 @@ impl GridView {
                     .text_color(rgb(theme.border)),
             )
             .child(
-            div().size_full().relative().vertical_scrollbar(&self.home_focus.scroll).child(
-            div().id("home-page-scroll").size_full().overflow_y_scroll().track_scroll(&self.home_focus.scroll).flex().items_start().justify_center().child(
-            div()
-                .relative()
-                .flex_none()
-                .pt(px(size::HOME_TOP))
-                .w(px(size::HOME_WIDTH))
-                .max_w_full()
-                .flex()
-                .flex_col()
-                .gap_4()
-                .child(self.home_stats_row(theme))
-                .child(
-                    div()
-                        .flex()
-                        .gap_4()
-                        .child(self.home_quick_start_card(theme, cx))
-                        .child(self.home_shortcuts_card(theme, cx)),
-                )
-                .child(self.home_query_history_card(theme))
-                .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
-                    "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
-                )),
-        )))
+                div()
+                    .size_full()
+                    .relative()
+                    .vertical_scrollbar(&self.home_focus.scroll)
+                    .child(scroll),
+            )
     }
+
 }
 
 fn tab_is_dirty(tab: &Tab, grid_table: &bookie_core::TableInfo, pending_edits: usize) -> bool {
