@@ -11,6 +11,7 @@ pub struct FontSettings {
     pub editor_family: String,
     pub editor_size: f32,
     pub theme: String,
+    pub approval_attention: bool,
 }
 
 impl Default for FontSettings {
@@ -21,6 +22,7 @@ impl Default for FontSettings {
             editor_family: String::new(),
             editor_size: DEFAULT_SIZE,
             theme: String::new(),
+            approval_attention: true,
         }
     }
 }
@@ -39,6 +41,10 @@ fn family(value: Option<&serde_json::Value>) -> String {
         .to_string()
 }
 
+fn flag(value: Option<&serde_json::Value>, default: bool) -> bool {
+    value.and_then(serde_json::Value::as_bool).unwrap_or(default)
+}
+
 pub fn parse(text: &str) -> FontSettings {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
         return FontSettings::default();
@@ -49,6 +55,7 @@ pub fn parse(text: &str) -> FontSettings {
         editor_family: family(value.get("buffer_font_family")),
         editor_size: size(value.get("buffer_font_size")),
         theme: family(value.get("theme")),
+        approval_attention: flag(value.get("approval_attention"), true),
     }
 }
 
@@ -59,6 +66,7 @@ pub fn to_json(settings: &FontSettings) -> String {
         "buffer_font_family": settings.editor_family,
         "buffer_font_size": settings.editor_size,
         "theme": settings.theme,
+        "approval_attention": settings.approval_attention,
     })
     .to_string()
 }
@@ -199,7 +207,15 @@ mod tests {
             editor_family: "Fira Code".into(),
             editor_size: 13.5,
             theme: "Nord".into(),
+            approval_attention: false,
         };
         assert_eq!(parse(&to_json(&settings)), settings);
+    }
+
+    #[test]
+    fn approval_attention_defaults_on_and_survives_an_old_file() {
+        assert!(FontSettings::default().approval_attention);
+        assert!(parse(r#"{"ui_font_size":14}"#).approval_attention);
+        assert!(!parse(r#"{"approval_attention":false}"#).approval_attention);
     }
 }

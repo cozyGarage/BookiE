@@ -1,11 +1,65 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-pub use bookie_policy::{ApprovalOutcome, ApprovalRequest};
+pub use bookie_policy::{ApprovalOutcome, ApprovalRequest, Principal};
 use bookie_policy::{ApprovalSink, ReviewableApprovalSink};
 use tokio::sync::{mpsc, oneshot};
 
 pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(120);
+const SQL_NOTICE_CHARS: usize = 80;
+
+pub fn requester_line(principal: &Principal) -> String {
+    match principal.sanitized() {
+        Principal::Human { session } => format!("Person ({session})"),
+        Principal::Agent { token, client, model } => match (client, model) {
+            (Some(client), Some(model)) => format!("Agent {client} ({model}), token {token}"),
+            (Some(client), None) => format!("Agent {client}, token {token}"),
+            (None, Some(model)) => format!("Agent ({model}), token {token}"),
+            (None, None) => format!("Agent, token {token}"),
+        },
+    }
+}
+
+pub fn queue_line(position: usize, total: usize) -> Option<String> {
+    (position > 0 && total > 0).then(|| format!("Request {position} of {total}"))
+}
+
+pub fn approval_detail(request: &ApprovalRequest, position: usize, total: usize) -> String {
+    let mut detail = Vec::new();
+    if let Some(queue) = queue_line(position, total) {
+        detail.push(queue);
+    }
+    detail.push(format!("Rule: {}", request.rule));
+    detail.push(request.reason.clone());
+    detail.push(format!(
+        "Requester: {}  Connection: {} ({})  Class: {:?}",
+        requester_line(&request.principal),
+        request.connection_name,
+        request.environment.display_name(),
+        request.facts.class
+    ));
+    if let Some(rows) = request.estimated_rows {
+        detail.push(format!("Exact affected-row count: {rows}"));
+    }
+    if let Some(preview) = &request.preview {
+        detail.push(preview.clone());
+    }
+    detail.join("\n")
+}
+
+pub fn lapse_notice(request: &ApprovalRequest) -> String {
+    let sql: String = request.sql.chars().take(SQL_NOTICE_CHARS).collect();
+    let ellipsis = if request.sql.chars().count() > SQL_NOTICE_CHARS {
+        "…"
+    } else {
+        ""
+    };
+    format!(
+        "Approval lapsed for {} ({}): {sql}{ellipsis}",
+        request.connection_name,
+        requester_line(&request.principal)
+    )
+}
 
 pub struct PendingApproval {
     pub request: ApprovalRequest,
@@ -147,5 +201,46 @@ mod tests {
         let hidden = "SELECT 1\u{202E}; DROP TABLE t";
         assert_eq!(sink.request(request(hidden)).await, ApprovalOutcome::Deny);
         assert!(inbox.try_recv().is_err(), "the question was never asked");
+    }
+
+    fn agent_request(sql: &str) -> ApprovalRequest {
+        let mut request = sample_request(sql);
+        request.principal = Principal::Agent {
+            token: "super-secret-agent-token".into(),
+            client: Some("claude".into()),
+            model: Some("opus".into()),
+        };
+        request
+    }
+
+    #[test]
+    fn person_and_agent_requester_lines_differ_and_hide_the_raw_token() {
+        let person = requester_line(&Principal::human_gui());
+        let agent = requester_line(&agent_request("DELETE FROM t").principal);
+        assert!(person.starts_with("Person"), "{person}");
+        assert!(agent.starts_with("Agent claude"), "{agent}");
+        assert_ne!(person, agent);
+        assert!(!agent.contains("super-secret"));
+        assert!(agent.contains("sha256:"), "{agent}");
+    }
+
+    #[test]
+    fn approval_detail_names_the_requester_and_queue_position() {
+        let person = approval_detail(&sample_request("UPDATE t SET a = 1"), 1, 2);
+        let agent = approval_detail(&agent_request("DELETE FROM t"), 2, 2);
+        assert!(person.contains("Request 1 of 2"), "{person}");
+        assert!(person.contains("Requester: Person"), "{person}");
+        assert!(agent.contains("Request 2 of 2"), "{agent}");
+        assert!(agent.contains("Requester: Agent claude"), "{agent}");
+        assert!(!agent.contains("super-secret"));
+    }
+
+    #[test]
+    fn a_lapsed_request_notice_names_connection_requester_and_sql_prefix() {
+        let notice = lapse_notice(&agent_request("DELETE FROM customers WHERE id = 1"));
+        assert!(notice.contains("Approval lapsed for db"));
+        assert!(notice.contains("Agent claude"));
+        assert!(notice.contains("DELETE FROM customers"));
+        assert!(!notice.contains("super-secret"));
     }
 }

@@ -529,7 +529,11 @@ impl GridView {
     }
 
     pub(crate) fn palette_shown(&self, cx: &App) -> Vec<usize> {
-        palette_matches(self.palette.input.read(cx).content(), &self.palette_actions())
+        palette_matches(
+            self.palette.input.read(cx).content(),
+            &self.palette_actions(),
+            &self.palette.recent,
+        )
     }
 
     pub(crate) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -558,7 +562,7 @@ impl GridView {
             return self.run_picker(window, cx);
         }
         let actions = self.palette_actions();
-        let shown = palette_matches(self.palette.input.read(cx).content(), &actions);
+        let shown = palette_matches(self.palette.input.read(cx).content(), &actions, &self.palette.recent);
         let Some(index) = shown
             .get(self.palette.index.min(shown.len().saturating_sub(1)))
             .copied()
@@ -571,6 +575,7 @@ impl GridView {
             self.close_palette(window, cx);
             return;
         }
+        bookie_gpui::palette::remember_recent(&mut self.palette.recent, id);
         self.close_palette(window, cx);
         self.execute_palette_action(id, window, cx);
         cx.notify();

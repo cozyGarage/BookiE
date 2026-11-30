@@ -290,7 +290,19 @@ pub fn fuzzy_score(query: &str, text: &str) -> u32 {
     score
 }
 
-pub fn matches(query: &str, actions: &[Action]) -> Vec<usize> {
+pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<usize> {
+    if query.trim().is_empty() {
+        let enabled = |index: &usize| actions[*index].enabled;
+        let first: Vec<usize> = recent
+            .iter()
+            .filter_map(|id| actions.iter().position(|action| action.id == *id))
+            .filter(enabled)
+            .collect();
+        let rest = (0..actions.len())
+            .filter(enabled)
+            .filter(|index| !first.contains(index));
+        return first.iter().copied().chain(rest).collect();
+    }
     let mut scored: Vec<(usize, u32)> = actions
         .iter()
         .enumerate()
@@ -301,6 +313,30 @@ pub fn matches(query: &str, actions: &[Action]) -> Vec<usize> {
     scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     scored.into_iter().map(|(order, _)| order).collect()
 }
+
+pub fn match_ranges(query: &str, text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut letters = query.trim().chars().flat_map(char::to_lowercase).peekable();
+    let mut ranges = Vec::new();
+    for (start, ch) in text.char_indices() {
+        let Some(wanted) = letters.peek() else { break };
+        if ch.to_lowercase().eq(std::iter::once(*wanted)) {
+            letters.next();
+            ranges.push(start..start + ch.len_utf8());
+        }
+    }
+    if letters.peek().is_some() {
+        return Vec::new();
+    }
+    ranges
+}
+
+pub fn remember_recent(recent: &mut Vec<&'static str>, id: &'static str) {
+    recent.retain(|seen| *seen != id);
+    recent.insert(0, id);
+    recent.truncate(RECENT_COMMANDS);
+}
+
+const RECENT_COMMANDS: usize = 5;
 
 pub fn step(index: usize, count: usize, forward: bool) -> usize {
     if count == 0 {
@@ -340,16 +376,46 @@ mod tests {
     #[test]
     fn an_empty_query_lists_every_enabled_action_in_order() {
         let list = actions();
-        assert_eq!(ids(matches("", &list), &list), ["first", "last", "filter", "copy"]);
+        assert_eq!(ids(matches("", &list, &[]), &list), ["first", "last", "filter", "copy"]);
     }
 
     #[test]
     fn letters_must_appear_in_order_and_disabled_actions_never_show() {
         let list = actions();
-        assert_eq!(ids(matches("lpg", &list), &list), ["last"]);
-        assert_eq!(ids(matches("gtp", &list), &list), ["first", "last"]);
-        assert!(matches("zzz", &list).is_empty());
-        assert!(matches("clear", &list).is_empty(), "a disabled action is hidden");
+        assert_eq!(ids(matches("lpg", &list, &[]), &list), ["last"]);
+        assert_eq!(ids(matches("gtp", &list, &[]), &list), ["first", "last"]);
+        assert!(matches("zzz", &list, &[]).is_empty());
+        assert!(matches("clear", &list, &[]).is_empty(), "a disabled action is hidden");
+    }
+
+    #[test]
+    fn an_empty_query_lists_recent_commands_first_and_skips_disabled_ones() {
+        let list = actions();
+        assert_eq!(
+            ids(matches("", &list, &["copy", "clear", "last"]), &list),
+            ["copy", "last", "first", "filter"]
+        );
+        assert_eq!(
+            ids(matches("fi", &list, &["copy"]), &list),
+            ids(matches("fi", &list, &[]), &list)
+        );
+    }
+
+    #[test]
+    fn recent_commands_keep_the_latest_five_without_repeats() {
+        let mut recent = Vec::new();
+        for id in ["a", "b", "c", "a", "d", "e", "f"] {
+            remember_recent(&mut recent, id);
+        }
+        assert_eq!(recent, ["f", "e", "d", "a", "c"]);
+    }
+
+    #[test]
+    fn matched_letters_are_byte_ranges_of_the_scored_characters() {
+        assert_eq!(match_ranges("flr", "Filter rows"), [0..1, 2..3, 5..6]);
+        assert_eq!(match_ranges("é", "Café"), [3..5]);
+        assert!(match_ranges("zz", "Filter rows").is_empty());
+        assert!(match_ranges("", "Filter rows").is_empty());
     }
 
     #[test]

@@ -319,6 +319,7 @@ impl PolicyGuard {
         if batch.rows.is_empty() {
             return Ok(0);
         }
+        let control = super::person_write_control(control, &self.ctx.principal);
         let per_row: Vec<(String, Vec<Value>)> = batch
             .rows
             .iter()
@@ -332,14 +333,14 @@ impl PolicyGuard {
             .caught_write(
                 "BULK INSERT BATCH",
                 self.inner
-                    .execute_in_transaction_controlled(multi_row.as_deref().unwrap_or(&per_row), control),
+                    .execute_in_transaction_controlled(multi_row.as_deref().unwrap_or(&per_row), &control),
             )
             .await;
         if multi_row.is_some() && result.as_ref().err().and_then(rejected_row).is_some() {
             result = self
                 .caught_write(
                     "BULK INSERT BATCH",
-                    self.inner.execute_in_transaction_controlled(&per_row, control),
+                    self.inner.execute_in_transaction_controlled(&per_row, &control),
                 )
                 .await;
         }
@@ -407,6 +408,7 @@ impl PolicyGuard {
             scope.open = false;
             return Err(error);
         }
+        let control = super::person_write_control(control, &self.ctx.principal);
         let mut remaining: Vec<(usize, &Vec<Value>)> = batch.rows.iter().enumerate().collect();
         let mut skipped: Vec<SkippedRow> = Vec::new();
         while !remaining.is_empty() {
@@ -417,7 +419,7 @@ impl PolicyGuard {
             let result = self
                 .caught_write(
                     "BULK INSERT BATCH",
-                    self.inner.execute_in_transaction_controlled(&statements, control),
+                    self.inner.execute_in_transaction_controlled(&statements, &control),
                 )
                 .await;
             let Err(error) = result else { break };

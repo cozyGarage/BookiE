@@ -2,7 +2,7 @@ use crate::chrome::{STATUS_HEIGHT, TAB_HEIGHT, TOOLBAR_HEIGHT};
 use crate::palette_state::PaletteMode;
 use crate::surfaces::{
     Bar, ButtonKind, ListState, button, compact_button, compact_icon_button, dialog_surface, list_row, list_state,
-    scrim, segment, segmented, shortcut, truncated,
+    scrim, segment, segmented, shortcut, truncated, truncated_with,
 };
 use crate::*;
 use gpui::uniform_list;
@@ -58,6 +58,7 @@ impl GridView {
         let tab = self.tabs.current();
         window.set_window_title(&format!("{} — BookiE", tab.title()));
         self.window_title_tab = Some(tab.clone());
+        self.flush_approval_attention(window);
         if self.keystroke_hook.is_none() {
             let view = cx.entity();
             self.keystroke_hook = Some(cx.intercept_keystrokes(move |event, window, cx| {
@@ -793,7 +794,7 @@ impl GridView {
     fn command_rows(
         &self,
         actions: &[Action],
-        shown: &[usize],
+        (shown, query): (&[usize], &str),
         range: std::ops::Range<usize>,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -814,7 +815,14 @@ impl GridView {
                 .debug_selector(move || format!("palette-command-row-{position}"))
                 .justify_between()
                 .cursor_pointer()
-                .child(truncated(("palette-command-label", position), action.label.clone()).flex_1())
+                .child(
+                    truncated_with(
+                        ("palette-command-label", position),
+                        action.label.clone(),
+                        matched_label(query, &action.label),
+                    )
+                    .flex_1(),
+                )
                 .child(
                     div()
                         .flex()
@@ -892,11 +900,12 @@ impl GridView {
         };
         let (count, list) = if self.palette.mode == PaletteMode::Commands {
             let actions = self.palette_actions();
-            let shown = palette_matches(self.palette.input.read(cx).content(), &actions);
+            let query = self.palette.input.read(cx).content().to_string();
+            let shown = palette_matches(&query, &actions, &self.palette.recent);
             let count = shown.len();
             let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                 let theme = Theme::current(cx);
-                this.command_rows(&actions, &shown, range, &theme, cx)
+                this.command_rows(&actions, (&shown, &query), range, &theme, cx)
             });
             (count, uniform_list("palette-results", count, rows))
         } else {
@@ -951,4 +960,13 @@ mod show_all_columns_tests {
         assert!(label.contains('2'));
         assert!(!label.starts_with("Columns"));
     }
+}
+
+fn matched_label(query: &str, label: &str) -> gpui::StyledText {
+    let bold = gpui::HighlightStyle {
+        font_weight: Some(gpui::FontWeight::BOLD),
+        ..Default::default()
+    };
+    let ranges = bookie_gpui::palette::match_ranges(query, label);
+    gpui::StyledText::new(label.to_string()).with_highlights(ranges.into_iter().map(|range| (range, bold)))
 }
