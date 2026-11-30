@@ -1,0 +1,1 @@
+GPUI UI consistency batch 1: editor find and replace on Ctrl+F and Ctrl+H, one meaning per toolbar icon, row counts that agree in number, disabled pager and settings buttons, and clearer policy and transaction wording.
