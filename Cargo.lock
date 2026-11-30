@@ -1131,7 +1131,7 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.3",
  "shlex 2.0.1",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2063,6 +2063,7 @@ dependencies = [
  "oo7 0.7.1",
  "quick-xml 0.42.0",
  "secrecy",
+ "security-framework",
  "serde",
  "serde_json",
  "sha2 0.11.1",

@@ -177,6 +177,10 @@ impl DatabaseDriver for ScriptedDriver {
     async fn connect(&self, _opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
         Ok(Box::new(ScriptedConnection(self.0.clone())))
     }
+
+    fn supports_integrated_auth(&self) -> bool {
+        true
+    }
 }
 
 struct ScriptedConnection(Arc<Script>);
