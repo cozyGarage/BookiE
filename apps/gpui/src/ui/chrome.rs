@@ -1065,8 +1065,11 @@ impl GridView {
 
     pub fn home_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         div()
+            .id("home-page-scroll")
             .relative()
             .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
             .flex()
             .justify_center()
             .p_6()
