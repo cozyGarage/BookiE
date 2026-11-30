@@ -1,14 +1,14 @@
 use super::*;
 
-fn report(rows: &[(i64, &str, &str)]) -> crate::services::grid_replace::ReplaceReport {
-    let mut snapshot = crate::services::grid_replace::ReplaceSnapshot::default();
+fn report(rows: &[(i64, &str, &str)]) -> bookie_app_services::grid_replace::ReplaceReport {
+    let mut snapshot = bookie_app_services::grid_replace::ReplaceSnapshot::default();
     for (position, (id, title, body)) in rows.iter().enumerate() {
         let values = [Value::Text((*title).into()), Value::Text((*body).into())];
         snapshot
             .push(position as u32, &[Value::Int(*id)], &[(1, &values[0]), (2, &values[1])])
             .unwrap();
     }
-    let query = crate::services::grid_replace::ReplaceQuery {
+    let query = bookie_app_services::grid_replace::ReplaceQuery {
         needle: ".".into(),
         options: bookie_app_services::text_match::TextMatchOptions {
             regex: true,
@@ -16,9 +16,9 @@ fn report(rows: &[(i64, &str, &str)]) -> crate::services::grid_replace::ReplaceR
         },
         column: None,
     };
-    crate::services::grid_replace::plan_snapshot_replacements(
+    bookie_app_services::grid_replace::plan_snapshot_replacements(
         &snapshot,
-        crate::services::grid_replace::ReplaceRequest {
+        bookie_app_services::grid_replace::ReplaceRequest {
             query: &query,
             replacement: "x",
             editable: &[false, true, true],
@@ -34,8 +34,11 @@ fn report(rows: &[(i64, &str, &str)]) -> crate::services::grid_replace::ReplaceR
 
 fn apply(
     controller: &Controller<BrowseTab>,
-    report: crate::services::grid_replace::ReplaceReport,
-) -> Result<crate::services::grid_replace::ReplaceAcknowledgement, crate::services::grid_replace::ReplaceApplyError> {
+    report: bookie_app_services::grid_replace::ReplaceReport,
+) -> Result<
+    bookie_app_services::grid_replace::ReplaceAcknowledgement,
+    bookie_app_services::grid_replace::ReplaceApplyError,
+> {
     let generation = controller.model().row_store().unwrap().generation();
     let cancel = tokio_util::sync::CancellationToken::new();
     let (reply, mut response) = tokio::sync::oneshot::channel();
@@ -72,7 +75,7 @@ fn stale_later_cell_rejects_the_full_replace_batch() {
     let planned = report(&[(1, "a", "b"), (2, "a", "d")]);
     assert!(matches!(
         apply(&controller, planned),
-        Err(crate::services::grid_replace::ReplaceApplyError::Stale)
+        Err(bookie_app_services::grid_replace::ReplaceApplyError::Stale)
     ));
     let pending = controller
         .model()

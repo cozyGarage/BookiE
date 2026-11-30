@@ -23,7 +23,6 @@ pub mod editor_panel;
 pub(crate) mod error_text;
 pub mod export_pages;
 pub mod filter_settings;
-pub mod grid_replace;
 pub mod gtk_approval;
 pub mod highlight_match;
 pub mod highlight_settings;

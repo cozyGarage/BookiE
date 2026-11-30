@@ -1,8 +1,8 @@
 use tokio_util::sync::CancellationToken;
 
 use super::query::FindQuery;
-pub(super) use crate::services::grid_replace::{ReplaceError, ReplaceReport};
-use crate::services::grid_replace::{ReplaceQuery, ReplaceRequest, ReplaceSnapshot};
+pub(super) use bookie_app_services::grid_replace::{ReplaceError, ReplaceReport};
+use bookie_app_services::grid_replace::{ReplaceQuery, ReplaceRequest, ReplaceSnapshot};
 #[cfg(test)]
 use bookie_core::Value;
 
@@ -16,16 +16,16 @@ pub(super) fn plan_replacements(
     editable: &[bool],
     cancel: &CancellationToken,
 ) -> Result<ReplaceReport, ReplaceError> {
-    let query = crate::services::grid_replace::ReplaceQuery {
+    let query = bookie_app_services::grid_replace::ReplaceQuery {
         needle: query.needle.clone(),
         options: query.options,
         column: query.column,
     };
-    crate::services::grid_replace::plan_replacements(
+    bookie_app_services::grid_replace::plan_replacements(
         count,
         visit_row,
         row_key_at,
-        crate::services::grid_replace::ReplaceRequest {
+        bookie_app_services::grid_replace::ReplaceRequest {
             query: &query,
             replacement,
             editable,
@@ -47,7 +47,7 @@ pub(super) fn plan_snapshot_replacements(
         options: query.options,
         column: query.column,
     };
-    crate::services::grid_replace::plan_snapshot_replacements(
+    bookie_app_services::grid_replace::plan_snapshot_replacements(
         snapshot,
         ReplaceRequest {
             query: &query,

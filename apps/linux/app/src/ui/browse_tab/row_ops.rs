@@ -285,18 +285,18 @@ impl BrowseTab {
 
     pub(super) fn handle_grid_replace_batch(
         &mut self,
-        report: crate::services::grid_replace::ReplaceReport,
+        report: bookie_app_services::grid_replace::ReplaceReport,
         generation: u64,
         cancel: tokio_util::sync::CancellationToken,
         reply: tokio::sync::oneshot::Sender<
             Result<
-                crate::services::grid_replace::ReplaceAcknowledgement,
-                crate::services::grid_replace::ReplaceApplyError,
+                bookie_app_services::grid_replace::ReplaceAcknowledgement,
+                bookie_app_services::grid_replace::ReplaceApplyError,
             >,
         >,
     ) {
         use crate::services::change_tracker::RowKey;
-        use crate::services::grid_replace::{ReplaceAcknowledgement, ReplaceApplyError};
+        use bookie_app_services::grid_replace::{ReplaceAcknowledgement, ReplaceApplyError};
         if cancel.is_cancelled() {
             let _ = reply.send(Err(ReplaceApplyError::Cancelled));
             return;
@@ -339,10 +339,12 @@ impl BrowseTab {
 
     fn prepare_grid_replace(
         &self,
-        report: &crate::services::grid_replace::ReplaceReport,
-    ) -> Result<crate::services::grid_replace::PreparedReplaceBatch, crate::services::grid_replace::ReplaceApplyError>
-    {
-        use crate::services::grid_replace::{ReplaceApplyError, prepare_replace_plan};
+        report: &bookie_app_services::grid_replace::ReplaceReport,
+    ) -> Result<
+        bookie_app_services::grid_replace::PreparedReplaceBatch,
+        bookie_app_services::grid_replace::ReplaceApplyError,
+    > {
+        use bookie_app_services::grid_replace::{ReplaceApplyError, prepare_replace_plan};
         let key_indices = self.pk_indices();
         let store = self.row_store().ok_or(ReplaceApplyError::Stale)?;
         prepare_replace_plan(

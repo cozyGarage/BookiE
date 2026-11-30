@@ -8,7 +8,7 @@ use bookie_core::{ColumnInfo, Connection, DriverError, OperationControl, Value, 
 pub const PAGE_ROWS: usize = 1_000;
 pub const SAMPLE_ROWS: usize = 200;
 pub const MAX_PLAN_ROWS: usize = 50_000;
-const MAX_PLAN_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PLAN_BYTES: usize = crate::grid_replace::MAX_REPLACE_PLAN_BYTES;
 const SAMPLE_VALUE_CHARS: usize = 80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -725,7 +725,7 @@ fn param_term(driver_id: &str, column: &ColumnInfo, index: usize) -> String {
 
 fn retained_row_bytes(row: &[Value], capacity: usize) -> usize {
     std::mem::size_of::<Vec<Value>>()
-        .saturating_add(retained_values_bytes(row))
+        .saturating_add(crate::grid_replace::retained_values_bytes(row))
         .saturating_add(
             capacity
                 .saturating_sub(row.len())
@@ -813,29 +813,3 @@ pub async fn compare_tables(
 #[cfg(test)]
 #[path = "data_compare_tests.rs"]
 mod tests;
-
-pub fn retained_values_bytes(values: &[Value]) -> usize {
-    values.iter().fold(0usize, |total, value| {
-        let heap = match value {
-            Value::Text(text) | Value::JsonText(text) | Value::Undecodable(text) => text.capacity(),
-            Value::Bytes(bytes) | Value::TextBytes(bytes) => bytes.capacity(),
-            Value::Json(value) => json_bytes(value),
-            _ => 0,
-        };
-        total.saturating_add(heap).saturating_add(std::mem::size_of::<Value>())
-    })
-}
-
-fn json_bytes(value: &serde_json::Value) -> usize {
-    let heap = match value {
-        serde_json::Value::String(text) => text.capacity(),
-        serde_json::Value::Array(values) => values
-            .iter()
-            .fold(0usize, |sum, value| sum.saturating_add(json_bytes(value))),
-        serde_json::Value::Object(values) => values.iter().fold(0usize, |sum, (key, value)| {
-            sum.saturating_add(key.capacity()).saturating_add(json_bytes(value))
-        }),
-        _ => 0,
-    };
-    heap.saturating_add(std::mem::size_of::<serde_json::Value>())
-}

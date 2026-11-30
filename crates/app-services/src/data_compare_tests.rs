@@ -1,15 +1,5 @@
 use super::*;
 
-#[test]
-fn retained_values_count_allocated_capacity_and_nested_json() {
-    let mut text = String::with_capacity(4096);
-    text.push('x');
-    let text_bytes = retained_values_bytes(&[Value::Text(text)]);
-    assert!(text_bytes >= 4096 + std::mem::size_of::<Value>());
-    let nested = Value::Json(Box::new(serde_json::json!({"items": ["long value", 1]})));
-    assert!(retained_values_bytes(&[nested]) > std::mem::size_of::<Value>());
-}
-
 struct Pages(Vec<Vec<Vec<Value>>>);
 
 #[async_trait]
