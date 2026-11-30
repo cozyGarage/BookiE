@@ -39,6 +39,7 @@ fn report(count: usize, capped: bool, unsearchable: u64) -> FindReport {
             .map(|row| FindMatch {
                 page: row / 2,
                 row: row % 2,
+                absolute_row: row as u64,
             })
             .collect(),
         capped,
@@ -61,18 +62,60 @@ fn cursor_with(count: usize) -> (MatchCursor, u64) {
 fn stepping_forward_starts_at_the_first_match_and_wraps() {
     let (mut cursor, _) = cursor_with(3);
     let visited: Vec<_> = (0..4).map(|_| cursor.step(true).unwrap()).collect();
-    assert_eq!(visited[0], FindMatch { page: 0, row: 0 });
-    assert_eq!(visited[2], FindMatch { page: 1, row: 0 });
+    assert_eq!(
+        visited[0],
+        FindMatch {
+            page: 0,
+            row: 0,
+            absolute_row: 0
+        }
+    );
+    assert_eq!(
+        visited[2],
+        FindMatch {
+            page: 1,
+            row: 0,
+            absolute_row: 2
+        }
+    );
     assert_eq!(visited[3], visited[0]);
 }
 
 #[test]
 fn stepping_backward_starts_at_the_last_match_and_wraps() {
     let (mut cursor, _) = cursor_with(3);
-    assert_eq!(cursor.step(false), Some(FindMatch { page: 1, row: 0 }));
-    assert_eq!(cursor.step(false), Some(FindMatch { page: 0, row: 1 }));
-    assert_eq!(cursor.step(false), Some(FindMatch { page: 0, row: 0 }));
-    assert_eq!(cursor.step(false), Some(FindMatch { page: 1, row: 0 }));
+    assert_eq!(
+        cursor.step(false),
+        Some(FindMatch {
+            page: 1,
+            row: 0,
+            absolute_row: 2
+        })
+    );
+    assert_eq!(
+        cursor.step(false),
+        Some(FindMatch {
+            page: 0,
+            row: 1,
+            absolute_row: 1
+        })
+    );
+    assert_eq!(
+        cursor.step(false),
+        Some(FindMatch {
+            page: 0,
+            row: 0,
+            absolute_row: 0
+        })
+    );
+    assert_eq!(
+        cursor.step(false),
+        Some(FindMatch {
+            page: 1,
+            row: 0,
+            absolute_row: 2
+        })
+    );
 }
 
 #[test]
@@ -96,7 +139,14 @@ fn a_stale_search_result_is_dropped() {
     assert!(!cursor.accepts(first));
     assert!(!cursor.complete(first, report(5, false, 0)));
     assert!(cursor.complete(second, report(1, false, 0)));
-    assert_eq!(cursor.step(true), Some(FindMatch { page: 0, row: 0 }));
+    assert_eq!(
+        cursor.step(true),
+        Some(FindMatch {
+            page: 0,
+            row: 0,
+            absolute_row: 0
+        })
+    );
 }
 
 #[test]

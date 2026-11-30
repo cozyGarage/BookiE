@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use bookie_core::{FilterValueKind, QueryResult, QueryRows, Value, filter_value_kind};
 use bookie_results::result_compare::{CompareError, CompareInput, CompareReport, CompareRequest, compare_results};
-use bookie_results::result_find::{FindError, find_matches};
+use bookie_results::result_find::{FindError, find_matches_with_cap};
 use bookie_results::result_predicate::{CellTally, ColumnScope, ResultPredicate};
 use bookie_results::result_scan::{ScanProgress, ScanSource, scan_pages};
 use bookie_results::stream_result_spool::StreamResultSpoolManager;
@@ -316,22 +316,12 @@ pub fn find_in(
     cancel: &CancellationToken,
 ) -> Result<FindResult, &'static str> {
     validate_find(query, cap)?;
-    let report = find_matches(scan, contains(None, query), cancel, &ScanProgress::default()).map_err(find_message)?;
-    let global = |page: usize, row: usize| page as u64 * PAGE_ROWS + row as u64;
-    let mut matches: Vec<u64> = report.matches.iter().map(|hit| global(hit.page, hit.row)).collect();
-    if matches.len() <= cap {
-        return Ok(FindResult {
-            matches,
-            capped: report.capped,
-            scanned: report.rows_scanned,
-        });
-    }
-    let scanned = matches[cap] + 1;
-    matches.truncate(cap);
+    let report = find_matches_with_cap(scan, contains(None, query), cancel, &ScanProgress::default(), cap)
+        .map_err(find_message)?;
     Ok(FindResult {
-        matches,
-        capped: true,
-        scanned,
+        matches: report.matches.iter().map(|hit| hit.absolute_row).collect(),
+        capped: report.capped,
+        scanned: report.rows_scanned,
     })
 }
 
@@ -390,11 +380,13 @@ pub fn filter_in(
     let matches = prepare_filter(scan.columns().len(), kind, predicate)?;
     let mut kept = Vec::new();
     let mut tally = bookie_results::result_predicate::CellTally::default();
-    scan_pages(scan, cancel, &ScanProgress::default(), |index, page| {
-        for (row, cells) in page.rows.iter().enumerate() {
+    let mut index = 0_u64;
+    scan_pages(scan, cancel, &ScanProgress::default(), |_, page| {
+        for cells in page.rows.iter() {
             if matches(cells, &mut tally) {
-                kept.push((index as u64 * PAGE_ROWS + row as u64) as u32);
+                kept.push(u32::try_from(index).map_err(|_| bookie_results::result_scan::ScanError::TooManyRows)?);
             }
+            index = index.saturating_add(1);
         }
         Ok(std::ops::ControlFlow::Continue(()))
     })
@@ -403,6 +395,7 @@ pub fn filter_in(
         bookie_results::result_scan::ScanError::PageBudget => {
             "not enough memory to scan this result; close other large results and retry"
         }
+        bookie_results::result_scan::ScanError::TooManyRows => "the filter found too many rows",
         _ => "the scan did not finish",
     })?;
     Ok(kept)
@@ -496,6 +489,34 @@ mod tests {
         assert_eq!(source.filter(&folded, &CancellationToken::new()), Ok(vec![]));
         let bad = crate::model::parse_predicate("value = many", &columns).unwrap();
         assert_eq!(source.filter(&bad, &CancellationToken::new()), Ok(vec![]));
+    }
+
+    #[test]
+    fn scans_locate_rows_across_short_and_empty_pages() {
+        let spool = spool_manager().create().unwrap();
+        let columns = column_infos();
+        for (index, rows) in [vec![row_at(0), row_at(1)], vec![], vec![row_at(2)]]
+            .into_iter()
+            .enumerate()
+        {
+            let page = QueryResult {
+                columns: columns.clone(),
+                rows: QueryRows::from_rows(rows),
+                truncated: false,
+            };
+            block_on(spool.append_page(index as u64, Arc::new(page))).unwrap();
+        }
+        let scan = ScanSource::new(spool, columns, 3);
+        let cancel = CancellationToken::new();
+        let found = find_in(&scan, "sample 2", 10, &cancel).unwrap();
+        assert_eq!(found.matches, [2]);
+        assert_eq!(found.scanned, 3);
+        let capped = find_in(&scan, "sample", 2, &cancel).unwrap();
+        assert_eq!(capped.matches, [0, 1]);
+        assert!(capped.capped);
+        assert_eq!(capped.scanned, 3);
+        let predicate = crate::model::parse_predicate("label = Sample 2", &synthetic_columns()).unwrap();
+        assert_eq!(filter_in(&scan, &predicate, &cancel), Ok(vec![2]));
     }
 
     #[test]
