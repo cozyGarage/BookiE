@@ -470,6 +470,12 @@ fn unsupported_kerberos_is_rejected_before_test_or_save(cx: &mut TestAppContext)
                 .contains("Kerberos authentication is unavailable")
         );
         assert!(view.connection_form.kerberos);
+        view.connection_form.kerberos = false;
+        view.clear_unsupported_kerberos_status();
+        assert!(view.connection_form.status.is_empty());
+        view.connection_form.status = "another error".into();
+        view.clear_unsupported_kerberos_status();
+        assert_eq!(view.connection_form.status, "another error");
     });
 }
 

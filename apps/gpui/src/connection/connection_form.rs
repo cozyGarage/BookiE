@@ -10,6 +10,8 @@ use crate::surfaces::{Button, ButtonKind, button, group, group_rows, segment, se
 use crate::text_input::TextInput;
 use bookie_gpui::theme::{Theme, size};
 
+const UNSUPPORTED_KERBEROS: &str = "Kerberos authentication is unavailable for this database type";
+
 pub(crate) struct DriverChoice {
     pub id: &'static str,
     pub label: &'static str,
@@ -838,6 +840,7 @@ impl GridView {
                 .map(|(index, (label, selected))| {
                     segment(("auth", index), label, selected, theme).on_click(cx.listener(move |this, _, _, cx| {
                         this.connection_form.kerberos = index == 1;
+                        this.clear_unsupported_kerberos_status();
                         cx.notify();
                     }))
                 }),
@@ -881,6 +884,7 @@ impl GridView {
                 segment(("driver", index), driver.label, index == form.driver, theme).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.connection_form.driver = index;
+                        this.clear_unsupported_kerberos_status();
                         this.clear_resolved_connection_error(cx);
                         let port_text = if port == 0 { String::new() } else { port.to_string() };
                         this.connection_form
@@ -1098,6 +1102,12 @@ impl GridView {
         }
     }
 
+    pub(crate) fn clear_unsupported_kerberos_status(&mut self) {
+        if self.connection_form.status == UNSUPPORTED_KERBEROS {
+            self.connection_form.status.clear();
+        }
+    }
+
     fn validate_connection(&mut self, draft: &ConnectionDraft, cx: &mut Context<Self>) -> bool {
         self.connection_form.validation_error = None;
         self.connection_form.focus_validation = None;
@@ -1107,7 +1117,7 @@ impl GridView {
                 .is_some_and(|driver| !driver.supports_integrated_auth())
         {
             self.connection_form.security_open = true;
-            self.connection_form.status = "Kerberos authentication is unavailable for this database type".into();
+            self.connection_form.status = UNSUPPORTED_KERBEROS.into();
             return false;
         }
         if let Err(error) = connection_save::validate(draft) {
