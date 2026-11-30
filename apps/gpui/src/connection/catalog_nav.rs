@@ -763,6 +763,55 @@ mod tests {
         });
     }
 
+    #[gpui::test]
+    fn reloading_the_same_table_recounts_database_references(cx: &mut gpui::TestAppContext) {
+        use crate::ui_tests::test_kit::until;
+        let path = crate::ui_tests::test_kit::orders();
+        let writer = crate::save_ui_tests::write_session(&path, false);
+        let cancel = CancellationToken::new();
+        for sql in [
+            "CREATE TABLE notes(id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id))",
+            "INSERT INTO notes VALUES (1, 1)",
+        ] {
+            writer
+                .apply(&[(sql.into(), Vec::new())], &[], &cancel)
+                .ok()
+                .expect("prepare fixture");
+        }
+        let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
+        view.update(cx, |view, cx| {
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.row_detail_open = true;
+            cx.notify();
+        });
+        until(&view, cx, "initial references", |view| {
+            view.row_inspector
+                .references
+                .first()
+                .is_some_and(|reference| reference.count == Ok((1, false)))
+        });
+        writer
+            .apply(&[("INSERT INTO notes VALUES (2, 1)".into(), Vec::new())], &[], &cancel)
+            .ok()
+            .expect("add reference");
+        let (session, table) = view.read_with(cx, |view, _| {
+            (view.live.clone().unwrap(), view.catalog.grid_table.clone())
+        });
+        let source = session.load_table_controlled(&table, 100, &cancel).unwrap();
+        view.update(cx, |view, cx| {
+            assert!(view.show_loaded_table(table, Arc::new(source)));
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.row_detail_open = true;
+            cx.notify();
+        });
+        until(&view, cx, "refreshed references", |view| {
+            view.row_inspector
+                .references
+                .first()
+                .is_some_and(|reference| reference.count == Ok((2, false)))
+        });
+    }
+
     #[test]
     fn a_cancelled_connection_request_does_not_open_its_file() {
         let cancellation = tokio_util::sync::CancellationToken::new();
