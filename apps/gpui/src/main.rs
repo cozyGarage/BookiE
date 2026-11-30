@@ -282,17 +282,7 @@ pub(crate) fn editor_placeholder(keymap: &Keymap) -> String {
     )
 }
 
-fn thousands(value: u64) -> String {
-    let digits = value.to_string();
-    let mut out = String::new();
-    for (index, ch) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
-}
+use bookie_gpui::counts::thousands;
 
 const UI_FONTS: [&str; 7] = [
     "Inter",
@@ -493,7 +483,7 @@ impl GridView {
                     let dataset = this.base() + *row as u64;
                     this.status = match this.selection {
                         Some(selection) if selection.focus == dataset => selection.label(),
-                        _ => cursor.label(&this.column_names()),
+                        _ => cursor.label(&this.column_names(), this.base()),
                     };
                     if follow {
                         this.go_to_referenced_row(cx);
@@ -1022,7 +1012,7 @@ impl GridView {
             ScrollStrategy::Bottom
         };
         self.scroll.scroll_to_item(cursor.row, strategy);
-        self.status = cursor.label(&self.column_names());
+        self.status = cursor.label(&self.column_names(), self.base());
     }
 
     fn column_names(&self) -> Vec<String> {

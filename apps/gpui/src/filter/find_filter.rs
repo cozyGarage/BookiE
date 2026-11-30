@@ -54,17 +54,6 @@ impl GridView {
         self.search.find.read(cx).content().to_string()
     }
 
-    pub(crate) fn show_matching(&mut self) {
-        if self.search.cursor.matches.is_empty() {
-            return;
-        }
-        let kept = self.search.cursor.matches.iter().map(|row| *row as u32).collect();
-        self.set_mode(Mode::Filtered {
-            kept: std::sync::Arc::new(kept),
-        });
-        self.status = format!("Showing {} matching rows", thousands(self.dataset_count()));
-    }
-
     pub(crate) fn apply_filter(&mut self, cx: &mut Context<Self>) {
         let content = self.search.filter.read(cx).content().to_string();
         if content.trim().is_empty() {
@@ -97,7 +86,10 @@ impl GridView {
                 this.set_mode(Mode::Filtered {
                     kept: std::sync::Arc::new(kept),
                 });
-                this.status = format!("Showing {} matching rows", thousands(this.dataset_count()));
+                this.status = format!(
+                    "Showing {} matching",
+                    bookie_gpui::counts::count_noun(this.dataset_count() as u64, "row", "rows")
+                );
             },
         );
     }

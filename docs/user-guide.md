@@ -114,7 +114,7 @@ Find, **Show matching rows** and compare run on loaded rows in GPUI (Find has a 
 - **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded.
 - **Saved queries**: GPUI can save, load and delete favorites; folders, rename and Open Quickly across tabs/connections are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
 
-## Search database values
+## Find a value in all tables
 
 Open the main menu and choose **Search Database Values…** to look for a value in every table of the connection.
 

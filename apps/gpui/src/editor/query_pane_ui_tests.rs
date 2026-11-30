@@ -360,3 +360,24 @@ fn the_query_toolbar_keeps_its_tools_in_place_while_a_query_runs(cx: &mut TestAp
         );
     }
 }
+
+#[gpui::test]
+fn ctrl_f_and_ctrl_h_in_the_editor_search_it_and_leave_the_grid_filter_closed(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.search.filter_visible = false;
+            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+        })
+    });
+    for keys in ["ctrl-f", "ctrl-h"] {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        assert!(
+            !view.read_with(cx, |view, _| view.search.filter_visible),
+            "{keys} must not open the grid filter while the editor has focus"
+        );
+    }
+}

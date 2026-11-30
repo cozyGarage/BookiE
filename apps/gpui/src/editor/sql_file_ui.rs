@@ -102,6 +102,29 @@ impl GridView {
         cx.notify();
     }
 
+    pub(crate) fn browse_sql_file(&mut self, cx: &mut Context<Self>) {
+        let saving = self.search.sql_file.saving;
+        cx.spawn(async move |this, cx| {
+            let dialog = rfd::AsyncFileDialog::new().add_filter("SQL files", &["sql"]);
+            let chosen = if saving {
+                dialog.set_file_name("query.sql").save_file().await
+            } else {
+                dialog.pick_file().await
+            };
+            let Some(path) = chosen.map(|file| file.path().display().to_string()) else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                if let Some(input) = this.search.sql_file.input.clone() {
+                    input.update(cx, |input, cx| input.set_content(&path, cx));
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn run_sql_file(&mut self, cx: &mut Context<Self>) {
         let Some(input) = self.search.sql_file.input.clone() else {
             return;
@@ -165,6 +188,10 @@ impl GridView {
         Some(
             task_bar(if saving { "Save SQL file" } else { "Open SQL file" }, theme)
                 .child(div().flex_1().min_w_0().child(input))
+                .child(
+                    button(ButtonKind::Ghost, "browse-sql-file", "Browse…", theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.browse_sql_file(cx))),
+                )
                 .child(
                     button(
                         ButtonKind::Primary,

@@ -95,7 +95,6 @@ fn every_icon_only_control_in_the_grid_bar_has_a_tooltip(cx: &mut TestAppContext
             ("next", "next tooltip: Next page"),
             ("find-prev", "find-prev tooltip: Previous match"),
             ("find-next", "find-next tooltip: Next match"),
-            ("show", "show tooltip: Show matching rows only"),
             (
                 "toggle-loaded-filter",
                 "toggle-loaded-filter tooltip: Filter rows · Ctrl+F",
@@ -118,7 +117,6 @@ const KEYBOARD_PATHS: &[(&str, &str)] = &[
     ("next", "next"),
     ("find-prev", "find"),
     ("find-next", "find"),
-    ("show", "filter"),
     ("toggle-results", "results"),
 ];
 

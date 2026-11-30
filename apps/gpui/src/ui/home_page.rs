@@ -1,4 +1,3 @@
-use bookie_gpui::messages::MessageKind;
 use gpui::{
     Bounds, Context, Div, FocusHandle, Pixels, ScrollHandle, Stateful, Subscription, Window, div, prelude::*, px, rgb,
 };
@@ -152,7 +151,7 @@ impl GridView {
                 &connections.to_string(),
                 theme,
             ))
-            .child(home_stat_card("Connected", "play", &connected.to_string(), theme))
+            .child(home_stat_card("Connected", "plug", &connected.to_string(), theme))
             .child(home_stat_card(
                 "Database types",
                 "package",
@@ -196,16 +195,11 @@ impl GridView {
                                 ),
                             )
                             .child(
-                                icon_button(
-                                    ("edit-connection", index),
-                                    "sliders-horizontal",
-                                    "Edit connection",
-                                    theme,
-                                )
-                                .track_focus(&focus.edit)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.edit_connection(id, cx);
-                                })),
+                                icon_button(("edit-connection", index), "pencil", "Edit connection", theme)
+                                    .track_focus(&focus.edit)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.edit_connection(id, cx);
+                                    })),
                             ),
                     )
                 }))
@@ -253,7 +247,7 @@ impl GridView {
                         },
                     )))
                     .child(
-                        home_shortcut("s-status", "play", "Connection status", theme).on_click(cx.listener(
+                        home_shortcut("s-status", "activity", "Connection status", theme).on_click(cx.listener(
                             |this, _, _, cx| {
                                 this.show_status(cx);
                                 cx.notify();
@@ -271,29 +265,20 @@ impl GridView {
     }
 
     pub(crate) fn home_query_history_card(&self, theme: Theme) -> Div {
-        let entries = self.panel.messages.entries();
-        let rows: Vec<(String, bool)> = if self.history.is_empty() {
-            entries
-                .iter()
-                .rev()
-                .take(5)
-                .map(|entry| (entry.text.clone(), !matches!(entry.kind, MessageKind::Error)))
-                .collect()
-        } else {
-            self.history
-                .iter()
-                .map(|row| {
-                    (
-                        format!(
-                            "{} · {}",
-                            row.connection_name,
-                            one_line_sql(&row.query, MAX_STATEMENT_CHARS)
-                        ),
-                        row.succeeded,
-                    )
-                })
-                .collect()
-        };
+        let rows: Vec<(String, bool)> = self
+            .history
+            .iter()
+            .map(|row| {
+                (
+                    format!(
+                        "{} · {}",
+                        row.connection_name,
+                        one_line_sql(&row.query, MAX_STATEMENT_CHARS)
+                    ),
+                    row.succeeded,
+                )
+            })
+            .collect();
         let content = if rows.is_empty() {
             list_state(ListState::Empty("No recent statements executed yet"), theme)
         } else {

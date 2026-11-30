@@ -4,7 +4,7 @@ use gpui::{Context, Entity, Keystroke, Window, div, prelude::*};
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem};
 
 use crate::GridView;
-use crate::surfaces::{ButtonKind, button};
+use crate::surfaces::{ButtonKind, button, unavailable_button};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
@@ -127,7 +127,9 @@ impl GridView {
                     SettingField::render(move |_, _, cx| {
                         let current = view.read(cx);
                         let recording = current.recording_shortcut == Some(command);
-                        let keys = current.keymap.binding(command).map(Chord::label);
+                        let bound = current.keymap.binding(command).cloned();
+                        let is_default = bound == bookie_gpui::keymap::Keymap::default().binding(command).cloned();
+                        let keys = bound.as_ref().map(Chord::label);
                         let (record, remove, reset) = (view.clone(), view.clone(), view.clone());
                         div()
                             .flex()
@@ -138,6 +140,9 @@ impl GridView {
                                     .debug_selector(move || format!("shortcut-{}", command.name()))
                                     .min_w(gpui::px(bookie_gpui::theme::size::SHORTCUT_CHORD_WIDTH))
                                     .when(recording, |slot| slot.child("Press keys…"))
+                                    .when(!recording && keys.is_none(), |slot| {
+                                        slot.text_color(gpui::rgb(theme.muted_foreground)).child("None")
+                                    })
                                     .when(!recording, |slot| slot.children(crate::surfaces::shortcut(keys, theme))),
                             )
                             .child(
@@ -151,7 +156,7 @@ impl GridView {
                                     record.update(cx, |this, cx| this.start_recording_shortcut(command, window, cx));
                                 }),
                             )
-                            .child(
+                            .child(if bound.is_some() {
                                 button(
                                     ButtonKind::Ghost,
                                     ("remove-shortcut", command as usize),
@@ -160,14 +165,30 @@ impl GridView {
                                 )
                                 .on_click(move |_, _, cx| {
                                     remove.update(cx, |this, cx| this.remove_shortcut(command, cx))
-                                }),
-                            )
-                            .child(
+                                })
+                            } else {
+                                unavailable_button(
+                                    ButtonKind::Ghost,
+                                    ("remove-shortcut", command as usize),
+                                    "Remove",
+                                    "No shortcut to remove",
+                                    theme,
+                                )
+                            })
+                            .child(if is_default {
+                                unavailable_button(
+                                    ButtonKind::Ghost,
+                                    ("reset-shortcut", command as usize),
+                                    "Reset",
+                                    "Already the default",
+                                    theme,
+                                )
+                            } else {
                                 button(ButtonKind::Ghost, ("reset-shortcut", command as usize), "Reset", theme)
                                     .on_click(move |_, _, cx| {
                                         reset.update(cx, |this, cx| this.reset_shortcut(command, cx))
-                                    }),
-                            )
+                                    })
+                            })
                     }),
                 ))
             });

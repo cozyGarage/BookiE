@@ -97,14 +97,16 @@ impl SaveCheck {
     pub fn warning(&self) -> Option<String> {
         if self.differ > 0 {
             return Some(format!(
-                "{} saved cell(s) read back with a different value; the database changed them (a trigger, default or rounding). Check those rows before editing again.",
-                self.differ
+                "{} read back with a different value; the database changed {} (a trigger, default or rounding). Check those rows before editing again.",
+                crate::counts::count_noun(self.differ as u64, "saved cell", "saved cells"),
+                if self.differ == 1 { "it" } else { "them" }
             ));
         }
         (self.unseen > 0).then(|| {
             format!(
-                "{} saved row(s) are not in the reloaded rows, so they were not checked",
-                self.unseen
+                "{} not in the reloaded rows, so {} not checked",
+                crate::counts::count_noun(self.unseen as u64, "saved row is", "saved rows are"),
+                if self.unseen == 1 { "it was" } else { "they were" }
             )
         })
     }

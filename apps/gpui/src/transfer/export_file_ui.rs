@@ -62,7 +62,10 @@ impl GridView {
     }
 
     pub(crate) fn export_file_enabled(&self) -> bool {
-        !self.export.file.open && self.export.file.cancel.is_none() && self.dataset_count() > 0
+        !self.export.file.open
+            && self.export.file.cancel.is_none()
+            && self.dataset_count() > 0
+            && self.status_shows_grid()
     }
 
     pub(crate) fn close_export_file_bar(&mut self) {
@@ -573,12 +576,14 @@ fn row_scope_label(label: &str, count: u64, partial: bool, limit: Option<usize>)
         .map(|limit| count.min(u64::try_from(limit).unwrap_or(u64::MAX)))
         .unwrap_or(count);
     let count_label = if capped < count {
-        format!("first {capped} of {count}")
+        format!("first {} of {} rows", thousands(capped), thousands(count))
+    } else if count == 1 {
+        "1 row".to_string()
     } else {
-        count.to_string()
+        format!("{} rows", thousands(count))
     };
     format!(
-        "{label} ({count_label} rows{})",
+        "{label} ({count_label}{})",
         if partial { "; more may exist" } else { "" }
     )
 }

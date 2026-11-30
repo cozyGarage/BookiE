@@ -353,7 +353,10 @@ fn button_frame(
     .overflow_hidden()
     .rounded(px(theme.radius))
     .text_color(rgb(colors.text));
-    button.when_some(colors.fill, |button, fill| button.bg(rgb(fill)))
+    let outlined = kind != ButtonKind::Primary;
+    button
+        .when_some(colors.fill, |button, fill| button.bg(rgb(fill)))
+        .when(outlined, |button| button.border_1().border_color(rgb(theme.border)))
 }
 
 pub(crate) fn segment(
@@ -645,9 +648,11 @@ pub(crate) fn list_row(
         .py_1()
         .rounded(px(theme.radius))
         .when(selected, |row| {
-            row.bg(rgb(theme.accent)).text_color(rgb(theme.foreground))
+            row.bg(rgb(theme.accent))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(rgb(theme.foreground))
         })
-        .when(!selected, |row| row.hover(move |style| style.bg(rgb(theme.accent))))
+        .when(!selected, |row| row.hover(move |style| style.bg(rgb(theme.muted))))
 }
 
 pub(crate) fn shortcut(keys: Option<String>, theme: Theme) -> Option<Div> {

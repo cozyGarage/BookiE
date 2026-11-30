@@ -141,7 +141,8 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
         assert!(view.transaction_confirm.is_none());
         assert!(view.panel.running.is_none());
         assert!(
-            view.status.contains("Blocked by policy") && view.status.contains("Turn on Session for this editor tab"),
+            view.status.contains("Blocked by policy")
+                && view.status.contains("Use Begin transaction in the editor toolbar"),
             "confirmation dispatches through PolicyGuard without bypassing its transaction-session refusal: {}",
             view.status
         );

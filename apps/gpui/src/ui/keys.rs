@@ -356,6 +356,9 @@ impl GridView {
             return;
         }
         let chord = Chord::new(control, modifiers.shift, modifiers.alt, key);
+        if self.editor_search_key(&chord, window, cx) {
+            return;
+        }
         if let Some(command) = self.keymap.resolve(&chord) {
             if !chord.allows_while_typing() && self.typing_target_focused(window, cx) {
                 return;
@@ -379,6 +382,22 @@ impl GridView {
                 self.grid_key(key, modifiers.shift, control, window, cx);
             }
         }
+    }
+
+    fn editor_search_key(&mut self, chord: &Chord, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.tabs.current(), Tab::Query) || !self.sql_input.read(cx).focus_handle(cx).is_focused(window) {
+            return false;
+        }
+        let replace = if chord.ctrl && !chord.shift && !chord.alt && chord.key == "h" {
+            true
+        } else if self.keymap.resolve(chord) == Some(Command::Filter) {
+            false
+        } else {
+            return false;
+        };
+        self.sql_input.update(cx, |editor, cx| editor.open_search(replace, cx));
+        cx.notify();
+        true
     }
 
     pub(crate) fn run_command(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {

@@ -1042,7 +1042,7 @@ fn an_excel_file_is_reviewed_like_a_csv_file(cx: &mut TestAppContext) {
             .pending
             .as_ref()
             .unwrap_or_else(|| panic!("no review: {}", view.status));
-        assert_eq!(pending.title, "Import 2 row(s) into orders?");
+        assert_eq!(pending.title, "Import 2 rows into orders?");
         assert!(
             pending.plan.preview.contains("customer, total"),
             "{}",
@@ -1080,7 +1080,7 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
             .pending
             .as_ref()
             .unwrap_or_else(|| panic!("no review: {}", view.status));
-        assert_eq!(pending.title, "Import 2 row(s) into orders?");
+        assert_eq!(pending.title, "Import 2 rows into orders?");
         assert_eq!(pending.confirm, "Import");
         assert!(
             pending.plan.preview.contains("customer, total"),
@@ -1098,7 +1098,7 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert_eq!(view.save.banner, Some(("Imported 2 row(s)".to_string(), false)));
+        assert_eq!(view.save.banner, Some(("Imported 2 rows".to_string(), false)));
         assert!(!view.import.open, "the bar closes once the rows are saved");
         assert_eq!(view.source.total(), 8);
     });

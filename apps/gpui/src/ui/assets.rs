@@ -61,6 +61,12 @@ icons!(
     "eye",
     "git-compare",
     "layout-grid",
+    "pencil",
+    "plug",
+    "wrench",
+    "regex",
+    "terminal",
+    "activity",
 );
 
 const BACKDROP: (&str, &[u8]) = (

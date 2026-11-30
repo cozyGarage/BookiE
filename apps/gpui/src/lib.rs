@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 pub mod chart_source;
 pub mod core_bridge;
+pub mod counts;
 pub mod csv_delimiter;
 pub mod detail;
 pub mod edit;

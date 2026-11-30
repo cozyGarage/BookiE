@@ -9,7 +9,7 @@ use gpui::{Context, Div, Entity, div, prelude::*};
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem};
 
 use crate::GridView;
-use crate::surfaces::{Button, ButtonKind, button};
+use crate::surfaces::{Button, ButtonKind, button, unavailable_button};
 use crate::ui_theme::ThemeExt;
 
 #[derive(Default)]
@@ -45,6 +45,7 @@ impl McpState {
         let actions_view = view.clone();
         let actions = SettingField::render(move |_, _, cx| {
             let theme = Theme::current(cx);
+            let server_on = actions_view.read(cx).mcp.enabled();
             div()
                 .flex()
                 .flex_col()
@@ -56,6 +57,7 @@ impl McpState {
                     "Read-only token",
                     actions_view.clone(),
                     TokenPermissions::ReadOnly,
+                    server_on,
                     theme,
                 ))
                 .child(issue_token_button(
@@ -64,6 +66,7 @@ impl McpState {
                     "Read-write token",
                     actions_view.clone(),
                     TokenPermissions::ReadWrite,
+                    server_on,
                     theme,
                 ))
         });
@@ -123,8 +126,12 @@ fn issue_token_button(
     label: &'static str,
     view: Entity<GridView>,
     permissions: TokenPermissions,
+    server_on: bool,
     theme: Theme,
 ) -> Button {
+    if !server_on {
+        return unavailable_button(kind, id, label, "Turn on the MCP server first", theme);
+    }
     button(kind, id, label, theme)
         .debug_selector(move || id.into())
         .on_click(move |_, _, cx| {

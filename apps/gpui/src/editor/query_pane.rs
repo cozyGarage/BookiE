@@ -70,6 +70,7 @@ impl GridView {
             .border_b_1()
             .border_color(rgb(theme.border))
             .child(self.query_run_controls(theme, compact, cx))
+            .child(self.query_editor_find(theme, cx))
             .child(self.query_editor_tools(compact, theme, cx))
             .child(self.query_file_menu(theme, compact, cx))
             .child(div().flex_1().min_w_0())
@@ -210,6 +211,28 @@ impl GridView {
         })
     }
 
+    fn query_editor_find(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let owner = cx.entity().downgrade();
+        let find = crate::surfaces::menu_button(
+            "sql-editor-find",
+            crate::surfaces::MenuTrigger::new("Find in the editor", Bar::Small).icon("search"),
+            theme,
+        );
+        find.dropdown_menu(move |mut menu, _, _| {
+            for (label, replace, keys) in [("Find", false, "Ctrl+F"), ("Find and replace", true, "Ctrl+H")] {
+                let owner = owner.clone();
+                menu = menu.item(crate::menus::item(label, None, Some(keys.into()), false).on_click(
+                    move |_, _, cx| {
+                        let _ = owner.update(cx, |view, cx| {
+                            view.sql_input.update(cx, |editor, cx| editor.open_search(replace, cx));
+                        });
+                    },
+                ));
+            }
+            menu
+        })
+    }
+
     fn query_editor_tools(&self, compact: bool, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let owner = cx.entity().downgrade();
         let favorite_keys = self.action_shortcut("save-favorite");
@@ -219,7 +242,7 @@ impl GridView {
         let tools = crate::surfaces::menu_button(
             "sql-editor-tools",
             crate::surfaces::MenuTrigger::new("SQL editor tools", Bar::Small)
-                .icon("sliders-horizontal")
+                .icon("wrench")
                 .label((!compact).then_some("Tools")),
             theme,
         );
@@ -247,14 +270,6 @@ impl GridView {
                     }),
                 )
                 .separator();
-            for (label, replace) in [("Find in editor", false), ("Replace in editor", true)] {
-                let owner = owner.clone();
-                menu = menu.item(crate::menus::item(label, None, None, false).on_click(move |_, _, cx| {
-                    let _ = owner.update(cx, |view, cx| {
-                        view.sql_input.update(cx, |editor, cx| editor.open_search(replace, cx));
-                    });
-                }));
-            }
             let complete = owner.clone();
             menu = menu.item(
                 crate::menus::item("Suggest SQL", None, suggest_keys.clone(), false).on_click(move |_, window, cx| {
