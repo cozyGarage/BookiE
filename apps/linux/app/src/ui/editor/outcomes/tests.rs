@@ -550,6 +550,47 @@ fn reject_stream_page() -> impl FnMut(StreamUpdate) -> std::pin::Pin<Box<dyn std
     move |update| Box::pin(async move { matches!(update, StreamUpdate::Started { .. }) })
 }
 
+#[tokio::test]
+async fn cancelling_a_stalled_stream_start_closes_the_cursor() {
+    let counters = std::sync::Arc::new(CursorCounters::default());
+    let target = cursor_target(vec![Ok(cursor_page(&[1], false))], counters.clone());
+    let token = tokio_util::sync::CancellationToken::new();
+    let control = bookie_core::OperationControl::new(token.clone(), None);
+    let (started, ready) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        let mut started = Some(started);
+        run_statements_with_stream(
+            StatementRun {
+                target,
+                statements: vec!["SELECT id FROM items".into()],
+                driver_id: "postgres",
+                parameter_values: &Default::default(),
+                control: &control,
+                error_policy: BatchErrorPolicy::StopScript,
+                settings_check: None,
+                succeeded: |_: &str| {},
+            },
+            move |update| {
+                assert!(matches!(update, StreamUpdate::Started { .. }));
+                let _ = started.take().unwrap().send(());
+                std::future::pending::<bool>()
+            },
+        )
+        .await
+    });
+    ready.await.unwrap();
+    token.cancel();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(result, ScriptRunResult::Streamed(StreamTerminal::Cancelled)));
+    assert_eq!(
+        *counters.lifecycle.lock().unwrap(),
+        ["begin", "open", "close", "rollback"]
+    );
+}
+
 fn stream_export_origin() -> (
     std::sync::Arc<tokio::runtime::Runtime>,
     std::sync::Arc<crate::services::database_service::DatabaseService>,

@@ -13,7 +13,7 @@ use bookie_policy::{AuditReceipt, Audited, AuditedSession, PolicyGuard};
 mod cursor_page;
 pub use cursor_page::{
     CursorPageError, CursorStreamFailure, CursorStreamResult, CursorStreamTerminal, RetainedCursorPage,
-    SpooledCursorPage, spool_retained_page, stream_cursor_pages,
+    SpooledCursorPage, spool_retained_page, stream_cursor_pages, wait_for_stream_ack,
 };
 
 pub type SharedSession = Arc<tokio::sync::Mutex<Option<SessionHandle>>>;

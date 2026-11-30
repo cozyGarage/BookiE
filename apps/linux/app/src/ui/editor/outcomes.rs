@@ -511,18 +511,25 @@ where
         approval_wait_before,
     } = execution;
     let sent = bound_sql;
-    let started = stream_update(StreamUpdate::Started {
-        identity,
-        sql_preview: preview,
-        sql: sql.to_owned(),
-        spool: spool.clone(),
-        query_started,
-        approval_wait_before,
-    })
+    let started = bookie_app_services::interactive_session::wait_for_stream_ack(
+        control,
+        stream_update(StreamUpdate::Started {
+            identity,
+            sql_preview: preview,
+            sql: sql.to_owned(),
+            spool: spool.clone(),
+            query_started,
+            approval_wait_before,
+        }),
+    )
     .await;
-    if !started {
+    if !matches!(started, Ok(true)) {
         finish_stream_cursor(cursor, true).await;
-        return ScriptRunResult::Streamed(StreamTerminal::Cancelled);
+        return ScriptRunResult::Streamed(if matches!(started, Err(DriverError::TimedOut)) {
+            StreamTerminal::TimedOut
+        } else {
+            StreamTerminal::Cancelled
+        });
     }
     fetch_stream_pages(
         cursor,

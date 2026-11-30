@@ -41,6 +41,23 @@ pub struct CursorStreamResult {
     pub cleanup_error: Option<DriverError>,
 }
 
+pub async fn wait_for_stream_ack(
+    control: &OperationControl,
+    acknowledgement: impl std::future::Future<Output = bool>,
+) -> Result<bool, DriverError> {
+    tokio::select! {
+        biased;
+        _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+        _ = async {
+            match control.deadline() {
+                Some(deadline) => tokio::time::sleep_until(deadline).await,
+                None => std::future::pending().await,
+            }
+        } => Err(DriverError::TimedOut),
+        accepted = acknowledgement => Ok(accepted),
+    }
+}
+
 pub async fn spool_retained_page(spool: &StreamResultSpool, index: u64, page: RetainedCursorPage) -> SpooledCursorPage {
     let spool_result = spool
         .append_page_retained(index, page.result.clone(), page.lease.clone())
@@ -145,19 +162,13 @@ where
         let spooled = page.spool_result.is_ok();
         let truncated = page.page.result.truncated;
         let has_next_page = page.page.has_next_page;
-        let accepted = tokio::select! {
-            biased;
-            _ = control.cancellation_token().cancelled() => break CursorStreamTerminal::Cancelled,
-            _ = async {
-                match control.deadline() {
-                    Some(deadline) => tokio::time::sleep_until(deadline).await,
-                    None => std::future::pending().await,
-                }
-            } => break CursorStreamTerminal::TimedOut,
-            accepted = on_page(index, page) => accepted,
-        };
-        if !accepted {
-            break CursorStreamTerminal::Cancelled;
+        match wait_for_stream_ack(control, on_page(index, page)).await {
+            Ok(true) => {}
+            Ok(false) | Err(DriverError::Cancelled) => break CursorStreamTerminal::Cancelled,
+            Err(DriverError::TimedOut) => break CursorStreamTerminal::TimedOut,
+            Err(error) => {
+                break CursorStreamTerminal::Failed(CursorStreamFailure::Page(CursorPageError::Driver(error)));
+            }
         }
         if !spooled {
             break CursorStreamTerminal::Failed(CursorStreamFailure::Spool);
