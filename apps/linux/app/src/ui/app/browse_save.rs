@@ -8,7 +8,7 @@ use crate::ui::editor::SqlEditorInput;
 use super::App;
 
 fn cancel_browse_save_intents(
-    close_after_save: &mut bookie_app_services::workspace::CloseAfterSave,
+    close_after_save: &mut crate::services::workspace::CloseAfterSave,
     close_window_after_save: &std::cell::Cell<bool>,
     tab_id: Uuid,
 ) {
@@ -69,7 +69,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::cancel_browse_save_intents;
-    use bookie_app_services::workspace::CloseAfterSave;
+    use crate::services::workspace::CloseAfterSave;
     use std::cell::Cell;
     use uuid::Uuid;
 

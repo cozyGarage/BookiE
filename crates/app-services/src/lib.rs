@@ -85,7 +85,6 @@ pub mod state_file;
 pub mod statement_history;
 pub mod statement_timing;
 pub mod structure_metadata;
-pub mod tab_mark;
 pub mod table_sizes;
 pub mod tls_failure;
 pub mod transaction_idle;
@@ -96,10 +95,6 @@ mod value_input_tests;
 pub mod value_search;
 pub mod view_edit;
 pub mod window_sessions;
-pub mod workspace;
-
-mod workspace_disk;
-pub mod workspace_state;
 
 pub mod browse_query;
 

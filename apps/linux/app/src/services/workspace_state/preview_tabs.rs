@@ -42,11 +42,11 @@ fn drop_preview_tabs(state: &mut WorkspaceState) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::drop_preview_tabs;
-    use crate::workspace_state::{
+    use super::super::{
         ConnectionWorkspaceState, PersistedTableMode, RestoredWorkspaceTab, WorkspaceState, WorkspaceTabRecord,
         restored_workspace_tab,
     };
+    use super::drop_preview_tabs;
 
     fn table(name: &str, preview: bool) -> WorkspaceTabRecord {
         WorkspaceTabRecord::Table {

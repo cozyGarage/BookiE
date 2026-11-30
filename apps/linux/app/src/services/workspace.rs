@@ -161,3 +161,6 @@ pub enum TableOpenPlan {
 pub fn opens_as_preview(switch_or_append: bool, preview_tabs_enabled: bool) -> bool {
     switch_or_append && preview_tabs_enabled
 }
+
+#[cfg(test)]
+mod model_tests;
