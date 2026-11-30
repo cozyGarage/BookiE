@@ -410,3 +410,131 @@ async fn a_write_approved_after_the_read_deadline_still_runs_until_stopped() {
         outcome.result
     );
 }
+
+struct SlowCommitSession {
+    started: Arc<Notify>,
+}
+
+#[async_trait]
+impl Session for SlowCommitSession {
+    async fn query_params_controlled(
+        &mut self,
+        sql: &str,
+        _params: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResult, DriverError> {
+        if sql.trim().eq_ignore_ascii_case("COMMIT") {
+            self.started.notify_one();
+            if let Some(deadline) = control.deadline() {
+                tokio::time::sleep_until(deadline).await;
+                return Err(DriverError::TimedOut);
+            }
+            control.cancellation_token().cancelled().await;
+            return Err(DriverError::Cancelled);
+        }
+        Ok(empty_result())
+    }
+
+    fn is_usable(&self) -> bool {
+        true
+    }
+
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
+}
+
+struct SlowCommitConn {
+    started: Arc<Notify>,
+}
+
+#[async_trait]
+impl Connection for SlowCommitConn {
+    async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {
+        Ok(Vec::new())
+    }
+
+    async fn fetch_columns(&self, _schema: Option<&str>, _table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
+        Ok(Vec::new())
+    }
+
+    async fn fetch_rows(
+        &self,
+        _schema: Option<&str>,
+        _table: &str,
+        _offset: u64,
+        _limit: u64,
+    ) -> Result<QueryResult, DriverError> {
+        Ok(empty_result())
+    }
+
+    async fn query(&self, _sql: &str) -> Result<QueryResult, DriverError> {
+        Ok(empty_result())
+    }
+
+    async fn execute(&self, _sql: &str) -> Result<ExecResult, DriverError> {
+        Ok(ExecResult { rows_affected: 0 })
+    }
+
+    async fn execute_params(&self, _sql: &str, _params: &[Value]) -> Result<ExecResult, DriverError> {
+        Ok(ExecResult { rows_affected: 0 })
+    }
+
+    async fn execute_in_transaction(&self, _statements: &[(String, Vec<Value>)]) -> Result<Vec<u64>, DriverError> {
+        Ok(Vec::new())
+    }
+
+    async fn ping(&self) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    async fn open_session(&self) -> Result<Box<dyn Session>, DriverError> {
+        Ok(Box::new(SlowCommitSession {
+            started: self.started.clone(),
+        }))
+    }
+}
+
+#[tokio::test]
+async fn a_commit_after_writes_does_not_get_the_read_deadline() {
+    let started = Arc::new(Notify::new());
+    let guard = guard(
+        Arc::new(SlowCommitConn {
+            started: started.clone(),
+        }),
+        Arc::new(SequenceAuditSink::new(vec![])),
+        false,
+    );
+    let mut session = guard.open_session().await.expect("session");
+    let setup = OperationControl::with_timeout(Duration::from_secs(5));
+    session
+        .query_params_controlled("BEGIN", &[], &setup)
+        .await
+        .expect("begin");
+    session
+        .query_params_controlled("UPDATE t SET a = 1", &[], &setup)
+        .await
+        .expect("write");
+
+    let token = CancellationToken::new();
+    let control = OperationControl::new(
+        token.clone(),
+        Some(tokio::time::Instant::now() + Duration::from_millis(20)),
+    );
+    let commit = tokio::spawn(async move { session.commit_controlled(&control).await });
+    tokio::time::timeout(Duration::from_secs(2), started.notified())
+        .await
+        .expect("commit dispatched");
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(!commit.is_finished(), "a COMMIT must outlive the read deadline");
+    token.cancel();
+    let outcome = commit.await.expect("commit task");
+    assert!(
+        matches!(outcome, Err(DriverError::Cancelled)),
+        "Stop still cancels a COMMIT: {outcome:?}"
+    );
+}
