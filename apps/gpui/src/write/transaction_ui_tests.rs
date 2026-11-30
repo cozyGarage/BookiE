@@ -628,7 +628,7 @@ fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut Test
             assert!(view.notices.items.iter().all(|item| !item.read));
         });
         assert!(
-            shared.try_lock().unwrap().is_none(),
+            shared.try_is_closed() == Some(true),
             "terminal operation must release its session"
         );
     }

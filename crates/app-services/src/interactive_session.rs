@@ -41,6 +41,15 @@ impl SharedSession {
 
     pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Option<SessionHandle>> {
         let mut guard = self.inner.session.lock().await;
+        self.clear_retired(&mut guard);
+        guard
+    }
+
+    pub fn try_is_closed(&self) -> Option<bool> {
+        self.inner.session.try_lock().ok().map(|guard| guard.is_none())
+    }
+
+    fn clear_retired(&self, guard: &mut Option<SessionHandle>) {
         if self.inner.retired.is_cancelled()
             && let Some(session) = guard.take()
         {
@@ -50,7 +59,6 @@ impl SharedSession {
                 }
             });
         }
-        guard
     }
 
     fn retire(&self) {
