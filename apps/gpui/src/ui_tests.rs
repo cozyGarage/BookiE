@@ -2905,3 +2905,29 @@ fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestApp
         "the focused edit action remains visible"
     );
 }
+
+#[gpui::test]
+fn home_without_work_tabs_hides_the_empty_tab_strip(cx: &mut TestAppContext) {
+    use bookie_gpui::shell::Tab;
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.items = vec![Tab::Home];
+        view.tabs.active = 0;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("workspace-tabs").is_none(), "no empty strip on bare Home");
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.tabs.open_home();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.debug_bounds("workspace-tabs").is_some(),
+        "the strip returns when a work tab exists, even with Home active"
+    );
+}

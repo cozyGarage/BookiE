@@ -224,7 +224,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let is_numeric = crate::right_aligned(self.source.columns().get(column).map_or(false, |c| c.numeric), &cell);
+        let is_numeric = crate::right_aligned(self.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
         self.cell_edit.active = Some(Editing {
             row,
             column,

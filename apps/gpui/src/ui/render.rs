@@ -477,13 +477,13 @@ impl GridView {
             .children(self.detail_sidebar(theme, cx))
     }
 
-    fn main_layout(&self, sidebar: Option<Div>, tab_row: Stateful<Div>, content: Div) -> Div {
+    fn main_layout(&self, sidebar: Option<Div>, tab_row: Option<Stateful<Div>>, content: Div) -> Div {
         div()
             .flex_1()
             .flex()
             .min_h_0()
             .children(sidebar)
-            .child(div().flex_1().flex().flex_col().min_w_0().child(tab_row).child(content))
+            .child(div().flex_1().flex().flex_col().min_w_0().children(tab_row).child(content))
     }
 
     fn full_value_editor_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
@@ -719,7 +719,7 @@ impl Render for GridView {
         };
         let sidebar = self.sidebar.open.then(|| self.sidebar(sidebar_width, theme, cx));
         let toolbar = self.toolbar(theme, window, cx);
-        let tab_row = self.tab_bar(theme, cx);
+        let tab_row = self.has_work_tabs().then(|| self.tab_bar(theme, cx));
         div()
             .size_full()
             .relative()
@@ -955,6 +955,15 @@ fn show_all_columns_label(hidden: usize) -> String {
     format!("Show hidden columns ({hidden})")
 }
 
+fn matched_label(query: &str, label: &str) -> gpui::StyledText {
+    let bold = gpui::HighlightStyle {
+        font_weight: Some(gpui::FontWeight::BOLD),
+        ..Default::default()
+    };
+    let ranges = bookie_gpui::palette::match_ranges(query, label);
+    gpui::StyledText::new(label.to_string()).with_highlights(ranges.into_iter().map(|range| (range, bold)))
+}
+
 #[cfg(test)]
 mod show_all_columns_tests {
     #[test]
@@ -963,13 +972,4 @@ mod show_all_columns_tests {
         assert!(label.contains('2'));
         assert!(!label.starts_with("Columns"));
     }
-}
-
-fn matched_label(query: &str, label: &str) -> gpui::StyledText {
-    let bold = gpui::HighlightStyle {
-        font_weight: Some(gpui::FontWeight::BOLD),
-        ..Default::default()
-    };
-    let ranges = bookie_gpui::palette::match_ranges(query, label);
-    gpui::StyledText::new(label.to_string()).with_highlights(ranges.into_iter().map(|range| (range, bold)))
 }

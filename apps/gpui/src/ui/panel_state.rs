@@ -2,10 +2,13 @@ use bookie_app_services::explain_plan::PlanNode;
 use bookie_gpui::messages::MessageLog;
 use bookie_gpui::shell::ResultView;
 
+/// Statement text, line, run id, and optional (file, byte range) of an error.
+pub(crate) type ErrorLocation = (String, usize, u64, Option<(String, std::ops::Range<usize>)>);
+
 pub(crate) struct PanelState {
     pub view: ResultView,
     pub messages: MessageLog,
-    pub error_location: Option<(String, usize, u64, Option<(String, std::ops::Range<usize>)>)>,
+    pub error_location: Option<ErrorLocation>,
     pub plan: Vec<PlanNode>,
     pub chart: Option<bookie_gpui::chart_source::ChartState>,
     pub chart_loading: bool,

@@ -9,8 +9,10 @@ use crate::surfaces::{ButtonKind, button};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
     Appearance,
+    #[cfg(test)]
     Fonts,
     Keyboard,
+    #[cfg(test)]
     Mcp,
 }
 

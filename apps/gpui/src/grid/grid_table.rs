@@ -183,6 +183,10 @@ pub struct GridDelegate {
     manual_widths: HashMap<WidthScope, HashMap<String, f32>>,
 }
 
+/// Column names with widths, numeric flags, and (type label, primary key) pairs.
+type GridColumns = (Vec<(String, f32)>, Vec<bool>, Vec<(String, bool)>);
+
+#[expect(clippy::too_many_arguments, reason = "one value per menu entry; a parameter struct would only rename them")]
 fn header_menu(
     col_ix: usize,
     source_col: usize,
@@ -264,7 +268,7 @@ fn header_menu(
                 format!("Pin through {column_name}")
             };
             menu = menu.item(PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                let _ = table.update(cx, |table, cx| {
+                table.update(cx, |table, cx| {
                     let delegate = table.delegate_mut();
                     delegate.pinned_columns =
                         next_pinned_count(delegate.pinned_columns, col_ix, delegate.columns.len());
@@ -355,7 +359,7 @@ impl TableDelegate for GridDelegate {
         }
         let table = cx.entity();
         window.on_next_frame(move |_, cx| {
-            let _ = table.update(cx, |table, cx| table.refresh(cx));
+            table.update(cx, |table, cx| table.refresh(cx));
         });
     }
 
@@ -581,6 +585,7 @@ impl GridDelegate {
         self.hidden_columns.len()
     }
 
+    #[cfg(test)]
     pub(crate) fn set_hidden_columns(&mut self, column_count: usize, hidden: HashSet<usize>) {
         self.projection = ColumnProjection::new(column_count, &hidden);
         self.hidden_columns = hidden;
@@ -594,6 +599,7 @@ impl GridDelegate {
                 .is_some_and(|index| self.edits.contains_key(&(index, col_ix)))
     }
 
+    #[expect(clippy::too_many_arguments, reason = "compares every input the grid renders from")]
     fn is_changed(
         &self,
         source: &Source,
@@ -892,7 +898,7 @@ impl GridView {
         }
     }
 
-    fn grid_columns(&self) -> (Vec<(String, f32)>, Vec<bool>, Vec<(String, bool)>) {
+    fn grid_columns(&self) -> GridColumns {
         let mut columns: Vec<_> = self
             .source
             .columns()
@@ -1371,6 +1377,7 @@ fn measure_scroll_growth(
     grew
 }
 
+#[expect(clippy::too_many_arguments, reason = "sampling window and measuring callback are separate inputs")]
 fn measure_visible_columns(
     source: &Source,
     map: &RowMap,
@@ -1430,7 +1437,7 @@ fn measure_header_width(name: &str, kind: Option<&(String, bool)>, measure: &mut
             width += size::ICON + size::XS;
         }
     }
-    width.max(MIN_CONTENT_WIDTH).min(MAX_CONTENT_WIDTH)
+    width.clamp(MIN_CONTENT_WIDTH, MAX_CONTENT_WIDTH)
 }
 
 fn measure_text(text: &str, window: &Window) -> f32 {

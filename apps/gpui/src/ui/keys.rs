@@ -11,12 +11,10 @@ impl GridView {
         let key = event.keystroke.key.as_str();
         let top = self.top_surface();
         if top.is_some_and(Surface::blocks_keys) {
-            if key == "escape" {
-                self.surface_key(key, cx);
-                cx.stop_propagation();
-            } else if key == "enter"
-                && top == Some(Surface::SaveReview)
-                && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive)
+            if key == "escape"
+                || (key == "enter"
+                    && top == Some(Surface::SaveReview)
+                    && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive))
             {
                 self.surface_key(key, cx);
                 cx.stop_propagation();
@@ -342,11 +340,12 @@ impl GridView {
         {
             return;
         }
-        if control && matches!(self.tabs.current(), Tab::Query) {
-            if let Some(delta) = zoom_key(key) {
-                self.zoom_editor(delta, cx);
-                return;
-            }
+        if control
+            && matches!(self.tabs.current(), Tab::Query)
+            && let Some(delta) = zoom_key(key)
+        {
+            self.zoom_editor(delta, cx);
+            return;
         }
         let chord = Chord::new(control, modifiers.shift, modifiers.alt, key);
         if let Some(command) = self.keymap.resolve(&chord) {

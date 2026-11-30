@@ -789,6 +789,11 @@ impl GridView {
             }))
     }
 
+    /// Home is not drawn as a tab, so the strip is empty until a work tab exists (#4358).
+    pub(crate) fn has_work_tabs(&self) -> bool {
+        self.tabs.items.iter().any(|tab| *tab != Tab::Home)
+    }
+
     pub fn tab_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = self.tabs.active;
         let tabs = self
