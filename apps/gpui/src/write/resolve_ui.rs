@@ -41,6 +41,7 @@ impl GridView {
     pub(crate) fn close_resolve_panel(&mut self) {
         self.resolve.open = false;
         self.resolve.items.clear();
+        self.resolve.scope = None;
         self.resolve.choice = None;
         self.resolve.checked = false;
     }
@@ -52,6 +53,7 @@ impl GridView {
         let scope = self.saved_connection_id();
         self.resolve.busy = true;
         self.status = "Reading the audit journal…".into();
+        cx.notify();
         cx.spawn(async move |this, cx| {
             let listed = cx
                 .background_executor()
