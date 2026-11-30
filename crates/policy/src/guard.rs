@@ -9,6 +9,7 @@ use bookie_core::{
     Transaction, Value, check_pre_dispatch,
 };
 use chrono::Utc;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::approval::{ApprovalOutcome, ApprovalRequest, ApprovalSink};
@@ -258,7 +259,6 @@ impl PolicyGuard {
             return self.resolve_authorization(sql, analysis, decision, None, control).await;
         }
         let facts = &analysis.facts;
-        let effects = facts.effects;
         let env_policy = self
             .ctx
             .policy
@@ -280,21 +280,25 @@ impl PolicyGuard {
                 &env_policy,
                 None,
             );
-            return self.resolve_authorization(sql, analysis, joined, None, control).await;
+            return self
+                .resolve_authorization_counting(sql, analysis, joined, None, control, counter)
+                .await;
         }
 
         if let Some(decision) = self.governed_write_refusal() {
             return self.resolve_authorization(sql, analysis, decision, None, control).await;
         }
-        let estimated_rows = if facts.contains_mutating_dml()
-            && facts.class != StatementClass::Administrative
-            && !effects.contains(Effects::ADMIN)
-            && !effects.contains(Effects::UNKNOWN)
-            && env_policy.blast_radius_max_rows.is_some()
-        {
+        let mut counter = counter;
+        let defer_count = enforced_rows.is_none()
+            && !self.ctx.principal.is_agent()
+            && matches!(
+                evaluate_eligible_write(&self.ctx.principal, self.ctx.environment, facts, &env_policy, Some(0)),
+                Decision::RequireApproval { .. }
+            );
+        let estimated_rows = if counts_rows(facts) && env_policy.blast_radius_max_rows.is_some() && !defer_count {
             match enforced_rows {
                 Some(rows) => Some(rows),
-                None => self.estimate_blast_radius(&analysis, control, counter).await?,
+                None => self.estimate_blast_radius(&analysis, control, counter.take()).await?,
             }
         } else {
             None
@@ -304,9 +308,9 @@ impl PolicyGuard {
             self.ctx.environment,
             facts,
             &env_policy,
-            estimated_rows,
+            if defer_count { Some(0) } else { estimated_rows },
         );
-        self.resolve_authorization(sql, analysis, decision, estimated_rows, control)
+        self.resolve_authorization_counting(sql, analysis, decision, estimated_rows, control, counter)
             .await
     }
 
@@ -317,6 +321,19 @@ impl PolicyGuard {
         decision: Decision,
         estimated_rows: Option<u64>,
         control: Option<&OperationControl>,
+    ) -> Result<Authorization, DriverError> {
+        self.resolve_authorization_counting(sql, analysis, decision, estimated_rows, control, None)
+            .await
+    }
+
+    async fn resolve_authorization_counting(
+        &self,
+        sql: &str,
+        analysis: StatementAnalysis,
+        decision: Decision,
+        estimated_rows: Option<u64>,
+        control: Option<&OperationControl>,
+        counter: Option<Counter<'_>>,
     ) -> Result<Authorization, DriverError> {
         let facts = &analysis.facts;
         let runs_past_the_read_deadline = !matches!(self.ctx.principal, Principal::Agent { .. })
@@ -374,6 +391,8 @@ impl PolicyGuard {
                 ref reason,
                 ref preview,
             } => {
+                let row_count = (estimated_rows.is_none() && counts_rows(facts) && analysis.blast_radius.is_some())
+                    .then(|| tokio::sync::watch::channel(None));
                 let approval = self.ctx.approval.request(ApprovalRequest {
                     principal: self.ctx.principal.clone(),
                     environment: self.ctx.environment,
@@ -386,23 +405,18 @@ impl PolicyGuard {
                     preview: preview.clone(),
                     estimated_rows,
                     cancellation: control.map(|control| control.cancellation_token().clone()),
+                    row_count: row_count.as_ref().map(|(_, receiver)| receiver.clone()),
                 });
-                tokio::pin!(approval);
                 let approval_started = tokio::time::Instant::now();
-                let outcome = match control {
-                    Some(control) => tokio::select! {
-                        biased;
-                        _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
-                        _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => {
-                            control.cancellation_token().cancel();
-                            Err(DriverError::TimedOut)
-                        },
-                        outcome = &mut approval => Ok(outcome),
-                    },
-                    None => tokio::time::timeout(APPROVAL_WAIT_LIMIT, &mut approval)
-                        .await
-                        .map_err(|_| DriverError::TimedOut),
-                };
+                let outcome = self
+                    .wait_for_approval(
+                        approval,
+                        control,
+                        &analysis,
+                        row_count.map(|(sender, _)| sender),
+                        counter,
+                    )
+                    .await;
                 let preview_state = match preview {
                     Some(value) => AuditPreviewState::Available(value.clone()),
                     None => AuditPreviewState::Unavailable,
@@ -466,6 +480,77 @@ impl PolicyGuard {
                     }
                 }
             }
+        }
+    }
+
+    async fn wait_for_approval(
+        &self,
+        approval: impl std::future::Future<Output = ApprovalOutcome>,
+        control: Option<&OperationControl>,
+        analysis: &StatementAnalysis,
+        row_count: Option<tokio::sync::watch::Sender<Option<u64>>>,
+        counter: Option<Counter<'_>>,
+    ) -> Result<ApprovalOutcome, DriverError> {
+        let count_token = control.map_or_else(CancellationToken::new, |control| {
+            control.cancellation_token().child_token()
+        });
+        let counting = self.count_while_waiting(analysis, row_count, counter, &count_token);
+        let counted = std::sync::atomic::AtomicBool::new(false);
+        tokio::pin!(approval, counting);
+        let outcome = {
+            let waited = async {
+                loop {
+                    tokio::select! {
+                        biased;
+                        outcome = &mut approval => return outcome,
+                        () = &mut counting, if !counted.load(std::sync::atomic::Ordering::Relaxed) => {
+                            counted.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                }
+            };
+            match control {
+                Some(control) => tokio::select! {
+                    biased;
+                    _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+                    _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => {
+                        control.cancellation_token().cancel();
+                        Err(DriverError::TimedOut)
+                    },
+                    outcome = waited => Ok(outcome),
+                },
+                None => tokio::time::timeout(APPROVAL_WAIT_LIMIT, waited)
+                    .await
+                    .map_err(|_| DriverError::TimedOut),
+            }
+        };
+        count_token.cancel();
+        if !counted.load(std::sync::atomic::Ordering::Relaxed) {
+            counting.await;
+        }
+        outcome
+    }
+
+    async fn count_while_waiting(
+        &self,
+        analysis: &StatementAnalysis,
+        row_count: Option<tokio::sync::watch::Sender<Option<u64>>>,
+        counter: Option<Counter<'_>>,
+        token: &CancellationToken,
+    ) {
+        let Some(sender) = row_count else { return };
+        let control = OperationControl::new(token.clone(), None);
+        let estimate = self.estimate_blast_radius(analysis, Some(&control), counter);
+        tokio::pin!(estimate);
+        let counted = tokio::select! {
+            counted = &mut estimate => counted,
+            () = tokio::time::sleep(BLAST_RADIUS_TIMEOUT) => {
+                token.cancel();
+                estimate.await
+            }
+        };
+        if let Ok(Some(rows)) = counted {
+            let _ = sender.send(Some(rows));
         }
     }
 
@@ -1219,4 +1304,11 @@ fn approved_audit_outcome(outcome: ApprovalOutcome) -> AuditApprovalOutcome {
         ApprovalOutcome::UsedGrant => AuditApprovalOutcome::ApprovedByGrant,
         _ => AuditApprovalOutcome::Approved,
     }
+}
+
+fn counts_rows(facts: &StatementFacts) -> bool {
+    facts.contains_mutating_dml()
+        && facts.class != StatementClass::Administrative
+        && !facts.effects.contains(Effects::ADMIN)
+        && !facts.effects.contains(Effects::UNKNOWN)
 }
