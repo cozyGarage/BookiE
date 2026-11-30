@@ -102,6 +102,9 @@ impl StreamPageCache {
         if self.columns.is_none() {
             self.columns = Some(result.columns.clone());
         }
+        if !spooled {
+            self.unspooled_page = Some(index);
+        }
         if empty {
             return Ok(());
         }
@@ -119,9 +122,6 @@ impl StreamPageCache {
                 self.retained_bytes = self.retained_bytes.saturating_sub(bytes);
                 self.retained_rows = self.retained_rows.saturating_sub(retired.rows.len());
             }
-        }
-        if !spooled {
-            self.unspooled_page = Some(index);
         }
         Ok(())
     }
@@ -210,6 +210,16 @@ mod tests {
     use super::*;
     use crate::result_test_support::{numbered, page};
     use crate::stream_page_budget::StreamPageBudget;
+
+    #[test]
+    fn an_empty_unspooled_page_is_still_incomplete() {
+        let mut cache = StreamPageCache::default();
+        cache
+            .append_with_storage_status(0, Arc::new(page(vec![])), false)
+            .unwrap();
+        assert!(cache.has_unspooled_page());
+        assert_eq!(cache.total_rows(), 0);
+    }
 
     #[test]
     fn terminal_snapshot_releases_only_spooled_pages_after_loading() {
