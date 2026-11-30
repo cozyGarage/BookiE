@@ -275,13 +275,7 @@ impl GridView {
         {
             return;
         }
-        if self
-            .fk_label_requests
-            .request
-            .as_ref()
-            .is_some_and(|(source, previous)| {
-                std::sync::Arc::ptr_eq(source, &self.source) && indices.iter().all(|index| previous.contains(index))
-            })
+        if self.fk_label_requests.covers(&self.source, &indices)
             && self.fonts.settings.foreign_key_labels
             && !self.grid_is_query
         {
@@ -299,6 +293,7 @@ impl GridView {
         let cancel = self.fk_label_work.cancel.clone();
         let table = self.catalog.grid_table.clone();
         let source = self.source.clone();
+        let requested_indices = indices.clone();
         cx.spawn(async move |this, cx| {
             let query_session = session.clone();
             let query_table = table.clone();
@@ -319,7 +314,8 @@ impl GridView {
                 }
                 if let Ok(labels) = result {
                     if labels.incomplete {
-                        this.fk_label_requests.request = None;
+                        this.fk_label_requests
+                            .record_incomplete(source.clone(), requested_indices.clone());
                     }
                     this.table.update(cx, |table, cx| {
                         let delegate = table.delegate_mut();
@@ -346,6 +342,18 @@ impl GridView {
 pub(crate) struct LabelRequests {
     pub(crate) request: Option<(bookie_gpui::source::Source, Vec<u64>)>,
     pub(crate) failed: Option<bookie_gpui::source::Source>,
+}
+
+impl LabelRequests {
+    fn covers(&self, source: &bookie_gpui::source::Source, indices: &[u64]) -> bool {
+        self.request.as_ref().is_some_and(|(requested_source, previous)| {
+            std::sync::Arc::ptr_eq(requested_source, source) && indices.iter().all(|index| previous.contains(index))
+        })
+    }
+
+    fn record_incomplete(&mut self, source: bookie_gpui::source::Source, indices: Vec<u64>) {
+        self.request = Some((source, indices));
+    }
 }
 
 #[derive(Clone, Default)]
@@ -507,6 +515,23 @@ mod tests {
         assert_eq!(requested_indices(vec![380, 900], 1_000), [380, 900]);
         assert_eq!(requested_indices(vec![130, 131], 200), (128..200).collect::<Vec<_>>());
         assert!(requested_indices(vec![500], 1_000).len() <= MAX_LABEL_ROWS);
+    }
+
+    #[test]
+    fn an_incomplete_label_lookup_does_not_retry_the_same_window() {
+        let source: bookie_gpui::source::Source = std::sync::Arc::new(bookie_gpui::source::Synthetic::new(3));
+        let indices = vec![0, 1, 2];
+        let mut requests = LabelRequests {
+            request: Some((source.clone(), indices.clone())),
+            failed: None,
+        };
+
+        requests.record_incomplete(source.clone(), indices.clone());
+
+        assert!(
+            requests.covers(&source, &indices),
+            "the same rows are not scheduled again after an incomplete lookup"
+        );
     }
 
     #[test]
