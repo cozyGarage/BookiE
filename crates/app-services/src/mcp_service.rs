@@ -152,7 +152,7 @@ async fn serve_http_and_socket(bridge: Arc<McpBridge>, config: McpServerConfig, 
     };
     let socket = async {
         let Some(path) = bookie_mcp::default_socket_path() else {
-            tracing::warn!("XDG_RUNTIME_DIR is not set; the MCP socket is not started");
+            tracing::warn!("no private runtime directory is available; the MCP socket is not started");
             return;
         };
         if let Err(e) = bookie_mcp::serve_unix_socket_until(bridge_socket, path, socket_shutdown).await {
