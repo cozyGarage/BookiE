@@ -1292,7 +1292,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("bookie-driver-redis", (ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         self.assertIn("--package-kind", builder)
         self.assertIn("ci-test-bundle-groups.json", builder)
-        self.assertIn("nextest archive --locked --workspace --lib --bins --tests", builder)
+        self.assertIn("nextest archive --locked --workspace --exclude bookie-gpui --lib --bins --tests", builder)
         self.assertIn("--group workspace", builder)
         self.assertNotIn("sandbox-nextest.tar.zst", builder)
         bundle_config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
