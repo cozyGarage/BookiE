@@ -709,7 +709,8 @@ fn count_statement(driver_id: &str, schema: Option<&str>, table: &str) -> Result
         Some(schema) => format!("{}.{}", quote_ident(driver_id, &validated_identifier(schema)?), table),
         None => table,
     };
-    Ok(format!("SELECT COUNT(*) AS row_count FROM {target}"))
+    let count = bookie_core::sql_dialect::count_all_expression(driver_id);
+    Ok(format!("SELECT {count} AS row_count FROM {target}"))
 }
 
 fn count_from_value(value: &Value) -> Result<u64, String> {
