@@ -1,5 +1,6 @@
 use gpui::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
+use std::time::Duration;
 
 use super::run_target;
 use crate::ui_tests::open;
@@ -149,6 +150,39 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
             1,
             "the refusal is recorded in query output"
         );
+    });
+}
+
+#[gpui::test]
+fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("BEGIN;\nSELECT 2;", window, cx);
+            });
+        });
+    });
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.sql_mark_revision.statement_ranges().len(), 2)
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let marker = cx
+        .debug_bounds("run-statement-marker-0")
+        .expect("the first statement has a gutter marker");
+    cx.simulate_click(marker.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(view.transaction_confirm.is_some());
+        assert!(
+            view.panel.running.is_none(),
+            "clicking a marker must not bypass confirmation"
+        );
+        assert_eq!(view.sql_input.read(cx).cursor_position().line, 0);
     });
 }
 

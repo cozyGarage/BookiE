@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use bookie_app_services::statement_plan::{statement_at_cursor, statement_range_at};
+use gpui_component::RopeExt as _;
 
 use crate::*;
 
@@ -121,6 +122,14 @@ impl GridView {
 
     pub(crate) fn run_statement_at_cursor(&mut self, cx: &mut Context<Self>) {
         self.run_from_cursor(false, cx);
+    }
+
+    pub(crate) fn run_statement_at_offset(&mut self, offset: usize, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        self.sql_input.update(cx, |editor, cx| {
+            let position = editor.text().offset_to_position(offset.min(editor.text().len()));
+            editor.set_cursor_position(position, window, cx);
+        });
+        self.run_statement_at_cursor(cx);
     }
 
     fn run_from_cursor(&mut self, use_selection: bool, cx: &mut Context<Self>) {
