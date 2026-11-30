@@ -10,6 +10,7 @@ RUN apt-get update \
         git \
         nodejs \
         locales \
+        gettext \
         pkg-config \
         libssl-dev \
         libsecret-1-dev \

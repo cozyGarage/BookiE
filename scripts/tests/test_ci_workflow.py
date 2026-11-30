@@ -1935,7 +1935,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]", release)
         self.assertIn("ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}", release)
         self.assertIn("/var/run/docker.sock:/var/run/docker.sock", release)
-        for package in ["docker-compose", "gnome-keyring", "libsecret-tools", "libglib2.0-bin", "openssh-client"]:
+        for package in ["docker-compose", "gettext", "gnome-keyring", "libsecret-tools", "libglib2.0-bin", "openssh-client"]:
             with self.subTest(package=package):
                 self.assertIn(package, image)
         for package in ["libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev", "xvfb", "at-spi2-core"]:
