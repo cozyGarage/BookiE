@@ -372,10 +372,12 @@ impl LiveSession {
         control: &OperationControl,
     ) -> Result<bookie_app_services::interactive_session::SharedSession, QueryFailure> {
         self.runtime.block_on(async {
+            let ceiling = tokio::time::Instant::now() + PAGE_TIMEOUT;
+            let deadline = control.deadline().map_or(ceiling, |deadline| deadline.min(ceiling));
             tokio::select! {
                 biased;
                 _ = control.cancellation_token().cancelled() => Err(QueryFailure::from(bookie_app_services::driver_error_presentation::DriverFailurePresentation::Cancelled)),
-                _ = tokio::time::sleep(PAGE_TIMEOUT) => Err(QueryFailure::from("Opening the query session timed out".to_owned())),
+                _ = tokio::time::sleep_until(deadline) => Err(QueryFailure::from("Opening the query session timed out".to_owned())),
                 result = self.sessions.open_interactive(self.session_id) => result.map_err(QueryFailure::from),
             }
         })

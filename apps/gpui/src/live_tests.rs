@@ -92,6 +92,20 @@ fn table_pages_reject_schema_changes_and_wrong_row_widths() {
 }
 
 #[test]
+fn opening_an_editor_session_honors_an_expired_deadline() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let control = bookie_core::OperationControl::new(
+        tokio_util::sync::CancellationToken::new(),
+        Some(tokio::time::Instant::now() - std::time::Duration::from_secs(1)),
+    );
+    let result = session.open_editor_session(&control);
+    assert!(result.is_err(), "an expired request must not open a session");
+    let error = result.err().unwrap();
+    assert!(!error.cancelled);
+    assert!(error.message.to_ascii_lowercase().contains("timed out"));
+}
+
+#[test]
 fn sqlite_editor_query_keeps_the_first_rows_and_reports_the_limit() {
     let session = LiveSession::open(&fixture()).unwrap();
     let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
