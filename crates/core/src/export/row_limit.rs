@@ -5,6 +5,8 @@ use super::error::ExportError;
 use super::paged::RowPage;
 use crate::query::QueryResult;
 
+const MAX_EMPTY_PROBE_PAGES: usize = 4096;
+
 pub fn limit_result(result: &QueryResult, max: usize) -> (QueryResult, bool) {
     let capped = result.rows.len() > max;
     let mut rows = result.rows.clone();
@@ -29,10 +31,23 @@ pub fn cap_pages(
     move || {
         if taken >= max {
             if !probed {
-                probed = true;
-                if next_page()?.is_some_and(|page| !page.is_empty()) {
-                    capped.store(true, Ordering::SeqCst);
+                for _ in 0..=MAX_EMPTY_PROBE_PAGES {
+                    match next_page()? {
+                        None => {
+                            probed = true;
+                            return Ok(None);
+                        }
+                        Some(page) if !page.is_empty() => {
+                            probed = true;
+                            capped.store(true, Ordering::SeqCst);
+                            return Ok(None);
+                        }
+                        Some(_) => {}
+                    }
                 }
+                return Err(ExportError::Source(
+                    "too many empty pages while checking the export limit".into(),
+                ));
             }
             return Ok(None);
         }
@@ -96,6 +111,43 @@ mod tests {
     fn a_source_with_more_pages_after_the_limit_is_capped_without_reading_them_all() {
         let capped = Arc::new(AtomicBool::new(false));
         assert_eq!(drain(cap_pages(pages(&[3, 3, 3]), 3, capped.clone())), 3);
+        assert!(capped.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn empty_pages_after_the_limit_do_not_hide_later_rows() {
+        let capped = Arc::new(AtomicBool::new(false));
+        assert_eq!(drain(cap_pages(pages(&[3, 0, 0, 1]), 3, capped.clone())), 3);
+        assert!(capped.load(Ordering::SeqCst));
+        let capped = Arc::new(AtomicBool::new(false));
+        assert_eq!(drain(cap_pages(pages(&[3, 0, 0]), 3, capped.clone())), 3);
+        assert!(!capped.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn an_unending_empty_probe_is_rejected() {
+        let capped = Arc::new(AtomicBool::new(false));
+        let mut source = cap_pages(|| Ok(Some(Vec::new())), 0, capped);
+        assert!(matches!(source(), Err(ExportError::Source(_))));
+    }
+
+    #[test]
+    fn a_failed_probe_does_not_hide_rows_on_retry() {
+        let capped = Arc::new(AtomicBool::new(false));
+        let mut first = true;
+        let mut source = cap_pages(
+            || {
+                if std::mem::take(&mut first) {
+                    Err(ExportError::Source("temporary read failure".into()))
+                } else {
+                    Ok(Some(vec![vec![Value::Int(1)]]))
+                }
+            },
+            0,
+            capped.clone(),
+        );
+        assert!(source().is_err());
+        assert!(source().unwrap().is_none());
         assert!(capped.load(Ordering::SeqCst));
     }
 
