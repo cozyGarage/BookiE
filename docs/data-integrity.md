@@ -87,7 +87,7 @@ A case with `bookie_session` reads through its own connection whose session sett
 - PostgreSQL: the harness creates a login role for the case, grants it `pg_read_all_data` and sets each setting with `ALTER ROLE ... SET`. BookiE connects as that role. The check reads `current_setting(name)` through BookiE.
 - MySQL and MariaDB: the harness sets each setting with `SET GLOBAL` before BookiE connects and restores the default afterwards. The check reads `@@GLOBAL.name` with the server client. BookiE sets its own session `time_zone` to UTC on connect, so these cases prove a non-UTC server default does not move a stored instant.
 - ClickHouse: the harness creates a user for the case whose profile carries the settings (`CREATE USER ... SETTINGS`), grants it `SELECT` and drops it afterwards. BookiE logs in as that user. The check reads `getSetting(name)` through BookiE. A second ClickHouse server runs with the server time zone `America/New_York`, so `DateTime` without a zone is also read on a non-UTC server.
-- DuckDB and SQLite: there is no server or login, so BookiE runs `SET name = value` (DuckDB) or `PRAGMA` (SQLite) itself on a writable session before it reads, as a user would in the editor. The check reads `current_setting(name)` or the pragma through BookiE. A read-only DuckDB session refuses `SET TimeZone` ([#4229](https://github.com/cozyGarage/BookiE/issues/4229)).
+- DuckDB and SQLite: there is no server or login, so BookiE runs `SET name = value` (DuckDB) or `PRAGMA` (SQLite) itself on a writable session before it reads, as a user would in the editor. The check reads `current_setting(name)` or the pragma through BookiE. A read-only DuckDB session refuses `SET TimeZone`.
 - Redis has no session settings that change how a reply is decoded.
 
 The PostgreSQL driver sends `DateStyle = 'ISO, MDY'` and `extra_float_digits` in its startup packet, so role and database defaults for those two settings never reach BookiE's session; the setting check confirmed this. A user `SET DateStyle` or `SET extra_float_digits` belongs to the planned `session_query` route.
@@ -288,7 +288,7 @@ Engines and routes. "Refused" lists cases where BookiE refuses a value on that r
 
 Defects found while building the corpus that do not affect a route above:
 
-- [#4229](https://github.com/cozyGarage/BookiE/issues/4229): a read-only DuckDB session still refuses `SET TimeZone` (see session settings above). ClickHouse `DateTime('…')` casts and PostgreSQL `COLLATE` after a cast classify as reads.
+- A read-only DuckDB session refuses `SET TimeZone` (see session settings above).
 - [#4230](https://github.com/cozyGarage/BookiE/issues/4230): a read-only Redis connection refuses every command, including `GET`.
 - [#4231](https://github.com/cozyGarage/BookiE/issues/4231): DuckDB `JSON` reads as `Text` while PostgreSQL `json` reads as `JsonText` (now a marked DuckDB case).
 - ClickHouse `DateTime` without a zone reads as a wall clock without its zone. On the New York server two different instants at the 01:30 fold read as the same value, which a write back cannot tell apart; the `datetime-server-zone` case pins this reading against the server's own `toString`.

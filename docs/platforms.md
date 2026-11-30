@@ -1,6 +1,6 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Toolkit floor, AppImage host notes, AUR recipe and TLS runtime-library notes for that package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
+BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted; package and tree execution still gated). Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Toolkit floor, AppImage host notes, AUR recipe and TLS runtime-library notes for that package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Published artifacts
 
@@ -41,9 +41,9 @@ GPUI accessibility is part of the [ADR 0058](decisions/0058-gpui-primary-gtk-his
 
 ## Current release work
 
-The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
+The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI. [ADR 0059](decisions/0059-gpui-030-cutover.md) locks the cutover shape; it does not by itself publish packages or delete `apps/linux/`. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
 
-GPUI becomes a supported release only after it passes the ADR 0058 gate.
+GPUI becomes a supported release only after it passes the ADR 0058 gate and the ADR 0059 cutover checklist.
 
 The session temporary-table engine matrix ([#3604](https://github.com/cozyGarage/BookiE/issues/3604)) and database snapshots ([#547](https://github.com/cozyGarage/BookiE/issues/547)) remain backlog feature work. A file copy alone does not satisfy the snapshot design.
 
