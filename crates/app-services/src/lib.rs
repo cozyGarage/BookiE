@@ -82,6 +82,7 @@ pub mod statement_history;
 pub mod statement_timing;
 pub mod stream_functions;
 pub mod structure_metadata;
+pub mod structure_tracker;
 pub mod table_sizes;
 pub mod tls_failure;
 pub mod transaction_idle;
