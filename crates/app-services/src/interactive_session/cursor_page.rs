@@ -219,6 +219,19 @@ mod tests {
     use super::*;
     use crate::interactive_session::StatementTarget;
 
+    #[tokio::test]
+    async fn stream_ack_preserves_acceptance_and_honours_preexisting_cancellation() {
+        let token = tokio_util::sync::CancellationToken::new();
+        let control = OperationControl::new(token.clone(), None);
+        assert!(wait_for_stream_ack(&control, async { true }).await.unwrap());
+        assert!(!wait_for_stream_ack(&control, async { false }).await.unwrap());
+        token.cancel();
+        assert!(matches!(
+            wait_for_stream_ack(&control, async { true }).await,
+            Err(DriverError::Cancelled)
+        ));
+    }
+
     struct CursorSession {
         events: Arc<std::sync::Mutex<Vec<&'static str>>>,
     }
