@@ -727,13 +727,23 @@ mod tests {
         let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
             .create()
             .unwrap();
-        let control = OperationControl::with_timeout(std::time::Duration::from_secs(2));
-        let outcome = tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            stream_cursor_pages(cursor, &spool, &control, |_, _| std::future::pending()),
-        )
-        .await
-        .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(60));
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let mut started = Some(started);
+            stream_cursor_pages(cursor, &spool, &control, |_, _| {
+                let _ = started.take().unwrap().send(());
+                std::future::pending()
+            })
+            .await
+        });
+        ready.await.unwrap();
+        tokio::time::pause();
+        tokio::time::advance(std::time::Duration::from_secs(60)).await;
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .unwrap()
+            .unwrap();
         assert!(matches!(outcome.terminal, CursorStreamTerminal::TimedOut));
         assert_eq!(*events.lock().unwrap(), ["fetch", "close", "rollback"]);
     }
