@@ -99,7 +99,9 @@ fn each_format_renders_its_tables_and_the_relation() {
     assert!(dbml.contains("Ref"), "{dbml}");
 }
 
-fn scripted_live(columns_reply: bookie_app_services::scripted_driver::Reply) -> std::sync::Arc<bookie_gpui::live::LiveSession> {
+fn scripted_live(
+    columns_reply: bookie_app_services::scripted_driver::Reply,
+) -> std::sync::Arc<bookie_gpui::live::LiveSession> {
     use bookie_app_services::scripted_driver::{Script, ScriptedDriver};
     use std::sync::Arc;
     let script = Script::new();
@@ -194,6 +196,9 @@ fn a_diagram_export_whose_write_fails_after_the_read_reports_the_failure(cx: &mu
             "{}",
             view.status
         );
-        assert!(view.search.diagram.export_phase.is_none(), "the export is no longer running");
+        assert!(
+            view.search.diagram.export_phase.is_none(),
+            "the export is no longer running"
+        );
     });
 }

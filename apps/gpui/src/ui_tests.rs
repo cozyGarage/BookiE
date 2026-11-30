@@ -3060,7 +3060,10 @@ fn home_without_work_tabs_hides_the_empty_tab_strip(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    assert!(cx.debug_bounds("workspace-tabs").is_none(), "no empty strip on bare Home");
+    assert!(
+        cx.debug_bounds("workspace-tabs").is_none(),
+        "no empty strip on bare Home"
+    );
     view.update(cx, |view, cx| {
         view.tabs.open_query();
         view.tabs.open_home();

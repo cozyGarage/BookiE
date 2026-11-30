@@ -381,12 +381,12 @@ impl GridView {
             .tooltip(tip(connection_tooltip))
             .child(self.connection_chip_text());
         let filter = match (&self.mode, grid) {
-            (crate::Mode::Filtered { label, .. }, true) => Some(
+            (crate::Mode::Filtered { kept }, true) => Some(
                 div()
                     .id("status-filter")
                     .debug_selector(|| "status-filter".into())
                     .flex_none()
-                    .tooltip(tip(label.clone()))
+                    .tooltip(tip(format!("{} matching rows", crate::thousands(kept.len() as u64))))
                     .child("Filter active"),
             ),
             _ => None,

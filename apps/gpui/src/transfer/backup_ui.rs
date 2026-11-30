@@ -224,9 +224,8 @@ impl GridView {
 
     pub(crate) fn finish_backup(&mut self, result: Result<(), String>, restore: bool, shown: &str) {
         match result {
-            Ok(()) if restore => self.report_success(
-                "The database was restored from the backup; reopen tables to see the changes".into(),
-            ),
+            Ok(()) if restore => self
+                .report_success("The database was restored from the backup; reopen tables to see the changes".into()),
             Ok(()) => self.report_success(format!("The backup was saved to {shown}")),
             Err(message) => {
                 self.status = message;

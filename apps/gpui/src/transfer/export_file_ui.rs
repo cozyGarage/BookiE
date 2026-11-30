@@ -697,11 +697,33 @@ mod tests {
     fn current_page_and_selection_have_distinct_ranges() {
         let selection = crate::Selection { anchor: 3, focus: 5 };
         assert_eq!(
-            scope_range(ExportScope::CurrentPage, 30, 30, 2, 10, Some(selection), ScopeAllowed { page_available: true, full_allowed: true }),
+            scope_range(
+                ExportScope::CurrentPage,
+                30,
+                30,
+                2,
+                10,
+                Some(selection),
+                ScopeAllowed {
+                    page_available: true,
+                    full_allowed: true
+                }
+            ),
             Some(20..30)
         );
         assert_eq!(
-            scope_range(ExportScope::Selected, 30, 30, 2, 10, Some(selection), ScopeAllowed { page_available: true, full_allowed: true }),
+            scope_range(
+                ExportScope::Selected,
+                30,
+                30,
+                2,
+                10,
+                Some(selection),
+                ScopeAllowed {
+                    page_available: true,
+                    full_allowed: true
+                }
+            ),
             Some(3..6)
         );
         assert_eq!(
@@ -721,11 +743,33 @@ mod tests {
             "stale selections are not offered as export scopes"
         );
         assert_eq!(
-            scope_range(ExportScope::CurrentPage, 0, 0, 0, 10, None, ScopeAllowed { page_available: true, full_allowed: true }),
+            scope_range(
+                ExportScope::CurrentPage,
+                0,
+                0,
+                0,
+                10,
+                None,
+                ScopeAllowed {
+                    page_available: true,
+                    full_allowed: true
+                }
+            ),
             None
         );
         assert_eq!(
-            scope_range(ExportScope::CurrentPage, 30, 30, 2, 10, None, ScopeAllowed { page_available: false, full_allowed: true }),
+            scope_range(
+                ExportScope::CurrentPage,
+                30,
+                30,
+                2,
+                10,
+                None,
+                ScopeAllowed {
+                    page_available: false,
+                    full_allowed: true
+                }
+            ),
             None
         );
     }
@@ -739,7 +783,18 @@ mod tests {
         assert_eq!(rows, vec![Some(4), Some(8), Some(12)]);
         assert_eq!(mapped_source_row(3, &mapping), None);
         assert_eq!(
-            scope_range(ExportScope::Loaded, 3, 20, 0, 10, None, ScopeAllowed { page_available: true, full_allowed: false }),
+            scope_range(
+                ExportScope::Loaded,
+                3,
+                20,
+                0,
+                10,
+                None,
+                ScopeAllowed {
+                    page_available: true,
+                    full_allowed: false
+                }
+            ),
             Some(0..3)
         );
         assert_eq!(

@@ -77,7 +77,6 @@ fn the_filter_indicator_survives_status_changes_and_clears_with_the_filter(cx: &
         });
         view.set_mode(crate::Mode::Filtered {
             kept: std::sync::Arc::new(vec![0]),
-            label: "Filter id = 1".into(),
         });
         view.status = "Row 1".into();
         cx.notify();
@@ -104,7 +103,6 @@ fn a_long_status_message_never_overlaps_the_status_chips(cx: &mut TestAppContext
         });
         view.set_mode(crate::Mode::Filtered {
             kept: std::sync::Arc::new(vec![0]),
-            label: "Filter id = 1".into(),
         });
     });
     for width in [WIDE, NARROW] {

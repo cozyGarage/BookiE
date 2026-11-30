@@ -58,10 +58,7 @@ impl GridView {
         match std::env::current_exe().and_then(|executable| new_window_command(&executable).spawn()) {
             Ok(_) => cx.quit(),
             Err(error) => {
-                self.report_failure(
-                    "open a clean window, so the connection stays open",
-                    &error.to_string(),
-                );
+                self.report_failure("open a clean window, so the connection stays open", &error.to_string());
                 cx.notify();
             }
         }
