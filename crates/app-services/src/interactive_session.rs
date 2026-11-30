@@ -611,10 +611,15 @@ pub async fn open_query_cursor_on_target(
                 Some(session) => Box::new(session).close().await,
                 None => Ok(()),
             };
-            let cleanup = rollback.result.map(|_| ()).and(close);
             Audited {
-                result: if let Err(cleanup_error) = cleanup {
-                    Err(cleanup_error)
+                result: if let Err(rollback_error) = rollback.result {
+                    Err(DriverError::TransactionRollbackFailed {
+                        statement_index: 0,
+                        source: Box::new(error),
+                        rollback_error: Box::new(rollback_error),
+                    })
+                } else if let Err(close_error) = close {
+                    Err(close_error)
                 } else if begin_succeeded && matches!(error, DriverError::Unsupported(_)) {
                     Ok(None)
                 } else {
