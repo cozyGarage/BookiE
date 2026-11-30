@@ -244,6 +244,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_busy_session_timeout_never_dispatches_and_the_next_query_can_run() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = Arc::new(tokio::sync::Mutex::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession { events: events.clone() }),
+        ))));
+        let guard = shared.lock().await;
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let control = OperationControl::with_timeout(std::time::Duration::from_millis(20));
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            target.query_with_audit("SELECT 1", &[], &control),
+        )
+        .await
+        .expect("a busy session must honor the deadline");
+        assert!(matches!(outcome.result, Err(DriverError::TimedOut)));
+        assert!(outcome.audit_receipts.is_empty());
+        assert!(events.lock().unwrap().is_empty());
+        drop(guard);
+        let retry = OperationControl::with_timeout(std::time::Duration::from_secs(2));
+        assert!(target.query_with_audit("SELECT 1", &[], &retry).await.result.is_ok());
+        assert_eq!(*events.lock().unwrap(), ["begin"]);
+    }
+
+    #[tokio::test]
     async fn spooled_cursor_closes_and_rolls_back_the_snapshot() {
         let events = Arc::new(std::sync::Mutex::new(Vec::new()));
         let target = StatementTarget::Session {
