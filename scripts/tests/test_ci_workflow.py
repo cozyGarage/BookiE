@@ -1023,14 +1023,15 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn(lock_check, build)
         self.assertLess(build.index(lock_check), build.index('cargo test --locked'))
 
-    def test_forgejo_gpui_test_builder_installs_native_dependencies_and_lints(self):
+    def test_forgejo_gpui_test_builder_installs_native_dependencies_and_builds_tests(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         job = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
         self.assertIn("- name: Install GPUI native dependencies", job)
         for package in ("libfontconfig-dev", "libwayland-dev", "libxkbcommon-x11-dev", "libvulkan-dev"):
             with self.subTest(package=package):
                 self.assertIn(package, job)
-        self.assertIn("cargo clippy --locked -p bookie-gpui --all-targets", job)
+        self.assertIn("- name: Build the GPUI test bundle", job)
+        self.assertIn("build-test-bundles.sh", job)
 
     def test_forgejo_temporary_files_use_the_persistent_runner_volume(self):
         workflow = (ROOT / ".forgejo/workflows/ci.yml").read_text()
