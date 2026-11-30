@@ -11,6 +11,8 @@ pub mod catalog;
 pub mod catalog_changes;
 pub mod change_tracker;
 pub mod column_selection;
+#[cfg(test)]
+mod column_width_policy;
 pub mod connection_color;
 pub mod connection_form;
 pub mod csv_import_mappings;

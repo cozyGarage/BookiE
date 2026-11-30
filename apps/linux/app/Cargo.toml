@@ -63,6 +63,7 @@ async-trait.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
+unicode-width.workspace = true
 futures.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 bookie-app-services = { path = "../../../crates/app-services", features = ["test-support"] }

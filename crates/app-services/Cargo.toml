@@ -40,7 +40,6 @@ tokio-util.workspace = true
 async-trait.workspace = true
 uuid.workspace = true
 sqlparser.workspace = true
-unicode-width.workspace = true
 
 [dev-dependencies]
 tracing-subscriber.workspace = true
