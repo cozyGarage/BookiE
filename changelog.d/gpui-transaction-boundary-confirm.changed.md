@@ -1,0 +1,1 @@
+GPUI: Mark each SQL statement in the editor gutter and let a marker run that statement through the normal guarded path. Ask before running transaction boundaries; confirmed statements still pass through the usual policy checks.

@@ -8,6 +8,15 @@ fn a_driver_cancelled_result_is_distinct_from_an_unconfirmed_write() {
 }
 
 #[test]
+fn a_timeout_before_write_dispatch_is_not_reported_as_an_unknown_outcome() {
+    use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
+    assert!(!super::save_outcome_is_unknown(&Failure::TimedOut));
+    assert!(super::save_outcome_is_unknown(&Failure::OperationOutcomeUnknown(Box::new(
+        Failure::TimedOut
+    ))));
+}
+
+#[test]
 fn saved_write_with_a_lost_ack_is_audited_as_unknown_not_success() {
     if std::env::var_os("BOOKIE_SAVED_WRITE_UNKNOWN_CHILD").is_some() {
         run_saved_write_with_lost_ack();

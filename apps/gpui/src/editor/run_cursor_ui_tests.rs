@@ -1,5 +1,6 @@
 use gpui::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
+use std::time::Duration;
 
 use super::run_target;
 use crate::ui_tests::open;
@@ -71,6 +72,118 @@ fn source_range_tracks_selection_and_duplicate_caret_statements() {
     let range = super::run_source_range("  SELECT x  ", "postgres", 0, 0..12).unwrap();
     assert_eq!(range, 2..10);
     assert!(super::run_source_range("é", "postgres", 0, 1..2).is_none());
+}
+
+#[test]
+fn transaction_boundaries_are_confirmed_without_matching_literals_or_batches() {
+    for (sql, driver) in [
+        ("BEGIN", "postgres"),
+        ("START TRANSACTION", "mysql"),
+        ("BEGIN TRAN", "mssql"),
+        ("COMMIT", "sqlite"),
+        ("ROLLBACK", "postgres"),
+    ] {
+        assert!(super::transaction_boundary(sql, driver).is_some(), "{driver}: {sql}");
+    }
+    for (sql, driver) in [
+        ("SELECT 'BEGIN'", "postgres"),
+        ("SELECT 1; COMMIT", "postgres"),
+        ("UPDATE orders SET status = 'done'", "sqlite"),
+    ] {
+        assert!(super::transaction_boundary(sql, driver).is_none(), "{driver}: {sql}");
+    }
+}
+
+#[gpui::test]
+fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("BEGIN", window, cx);
+                editor.set_cursor_position(gpui_kit::component::input::Position::new(0, 2), window, cx);
+            });
+            view.run_statement_at_cursor(cx);
+        });
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_confirm.is_some());
+        assert!(view.panel.running.is_none(), "BEGIN must not run before confirmation");
+        assert_eq!(view.top_surface(), Some(crate::ui::keys::Surface::TransactionConfirm));
+    });
+    assert!(cx.debug_bounds("transaction-confirm-dialog").is_some());
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_confirm.is_none());
+        assert!(
+            view.panel.running.is_none(),
+            "cancelling must not dispatch the statement"
+        );
+        assert_eq!(view.status, "Transaction command was not run");
+    });
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_statement_at_cursor(cx);
+            cx.notify();
+        });
+        window.render_frame(cx);
+    });
+    assert!(cx.debug_bounds("transaction-confirm-dialog").is_some());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_confirm.is_none());
+        assert!(view.panel.running.is_none());
+        assert!(
+            view.status.contains("Blocked by policy") && view.status.contains("Turn on Session for this editor tab"),
+            "confirmation dispatches through PolicyGuard without bypassing its transaction-session refusal: {}",
+            view.status
+        );
+        assert_eq!(
+            view.panel.messages.entries().len(),
+            1,
+            "the refusal is recorded in query output"
+        );
+    });
+}
+
+#[gpui::test]
+fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("BEGIN;\nSELECT 2;", window, cx);
+            });
+        });
+    });
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.sql_mark_revision.statement_ranges().len(), 2)
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let marker = cx
+        .debug_bounds("run-statement-marker-0")
+        .expect("the first statement has a gutter marker");
+    cx.simulate_click(marker.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(view.transaction_confirm.is_some());
+        assert!(
+            view.panel.running.is_none(),
+            "clicking a marker must not bypass confirmation"
+        );
+        assert_eq!(view.sql_input.read(cx).cursor_position().line, 0);
+    });
 }
 
 #[test]

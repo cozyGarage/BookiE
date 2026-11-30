@@ -412,3 +412,23 @@ fn only_mysql_has_an_engine_check_and_a_statement_without_tables_needs_none() {
         EngineCheck::NotApplicable
     ));
 }
+
+#[test]
+fn identifiers_follow_the_core_rule_including_unicode_line_separators() {
+    assert_eq!(validated_identifier("  orders  ").as_deref(), Ok("orders"));
+    for hostile in ["orders\u{2028}x", "or\u{2029}ders", "or\nders"] {
+        let error = validated_identifier(hostile).expect_err(hostile);
+        assert!(error.contains("control characters"), "{error}");
+    }
+    assert!(validated_identifier("   ").is_err());
+    assert!(validated_identifier(&"x".repeat(257)).is_err());
+}
+
+#[test]
+fn a_quote_in_a_mysql_table_name_is_escaped_in_the_engine_check() {
+    let query = engine_query("UPDATE `o'brien`.`it's` SET v = 2 WHERE id = 1");
+    assert!(
+        query.contains("table_schema = 'o''brien' AND table_name = 'it''s'"),
+        "{query}"
+    );
+}

@@ -245,6 +245,7 @@ struct GridView {
     pending_cancel_process: bool,
     close_confirm: bool,
     cancel_confirm: Option<(i64, String)>,
+    transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
     selection: Option<Selection>,
@@ -693,6 +694,7 @@ impl GridView {
             pending_cancel_process: false,
             close_confirm: false,
             cancel_confirm: None,
+            transaction_confirm: None,
             status: String::new(),
         };
         if !cfg!(test) {
@@ -1036,6 +1038,17 @@ mod tests {
         assert_eq!(render::page_summary(40, false, None), "40 rows");
         assert_eq!(render::page_summary(1_500, true, None), "≥ 1,500 rows");
         assert_eq!(render::page_summary(0, false, None), "0 rows");
+    }
+
+    #[test]
+    fn the_compact_pager_label_keeps_the_range_and_an_honest_total() {
+        assert_eq!(
+            render::compact_page_summary(1_000_000, true, Some((1, 5_000))),
+            "1–5,000 of ≥ 1,000,000"
+        );
+        assert_eq!(render::compact_page_summary(40, false, Some((1, 20))), "1–20 of 40");
+        assert_eq!(render::compact_page_summary(1_500, true, None), "≥ 1,500 rows");
+        assert_eq!(render::compact_page_summary(7, false, None), "7 rows");
     }
 
     #[test]
