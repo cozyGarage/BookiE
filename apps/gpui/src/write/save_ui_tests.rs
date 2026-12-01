@@ -451,6 +451,33 @@ fn a_cached_write_session_for_another_connection_is_never_used(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn restoring_a_cell_before_save_does_not_open_a_write_review(cx: &mut TestAppContext) {
+    use bookie_gpui::model::CellText;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let original = view.read_with(cx, |view, _| view.source.row(0)[1].display());
+    for text in ["changed by test", original.as_str()] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.start_edit(0, 1, window, cx);
+                view.cell_edit
+                    .editor
+                    .update(cx, |editor, cx| editor.set_content(text, cx));
+                view.apply_active_cell_edit(window, cx);
+            })
+        });
+    }
+    view.read_with(cx, |view, _| assert_eq!(view.status, "No pending changes"));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
+    view.read_with(cx, |view, _| {
+        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.save.pending.is_none());
+        assert_eq!(view.status, "No changes to save");
+    });
+    assert_eq!(saved_customer(&path, 1), original);
+}
+
+#[gpui::test]
 fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx: &mut TestAppContext) {
     use bookie_gpui::model::CellText;
     let path = orders();
@@ -2131,6 +2158,27 @@ fn the_schema_diagram_is_written_to_a_new_file_in_the_format_of_its_extension(cx
         );
     });
     std::fs::remove_dir_all(&directory).ok();
+}
+
+#[gpui::test]
+fn pasting_an_original_value_clears_the_last_edit_and_reports_no_pending_changes(cx: &mut TestAppContext) {
+    use bookie_gpui::model::CellText;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let original = view.read_with(cx, |view, _| view.source.row(0)[1].display());
+    for text in ["changed by test", original.as_str()] {
+        cx.update(|_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()));
+            view.update(cx, |view, cx| {
+                view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+                view.paste_cells(cx);
+            });
+        });
+    }
+    view.read_with(cx, |view, _| {
+        assert!(view.cell_edit.edits.is_empty());
+        assert_eq!(view.status, "No pending changes");
+    });
 }
 
 #[gpui::test]

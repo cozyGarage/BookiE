@@ -51,13 +51,13 @@ Click any table in the sidebar to open it. In GPUI, reopening a table that is al
 
 Navigation uses **Previous** and **Next** (and First/Last where the pager offers them). In GPUI, choose a page size from the paging menu (500, 1,000, 5,000 or 20,000 rows). Shared default page size on the Latest package is a product preference (1 to 5,000). The status line shows how long the current page took to load beside its row count. Unsorted tables with primary keys use fast keyset seeks where the path supports them.
 
-![Structured filter presets and condition builder](images/filter-builder.png)
+![Earlier structured filter builder (before the GPUI funnel)](images/filter-builder.png)
 
 ### Grid operations
 
 - **Edit cells**: Double-click or press F2/Enter. Changes remain pending (marked with a dot on the tab) until saved with `Ctrl+S`. Preview the exact SQL changes before saving. Undo and redo with `Ctrl+Z` / `Ctrl+Y`.
 - **Insert and delete**: Press `Ctrl+N` to insert a row, `Delete` to remove selected rows, and `Ctrl+Shift+N` to set a cell to NULL.
-- **Filter and sort**: Press `Ctrl+F` to open the structured filter bar. The WHERE field, **Saved filters** menu, **Clear all**, and **Apply** share one row, with the rule editor available under disclosure. Save named filter presets per table. Right-click any cell to **Filter by This Value**. Click a column header to sort; click the same header again to reverse that key. Click another header to add a secondary local sort key on the loaded rows (the previous key becomes a tie-breaker). The active keys appear in order above the grid or on the browse pager; **Clear sort** (header menu or pager) removes them. Query-result sort stays local and does not re-run SQL.
+- **Filter and sort**: The funnel above the grid opens one menu: **Filter by column rule…**, **Filter with SQL WHERE…** (tables only), **Filter loaded rows…**, **Clear all filters**, and sort ascending, descending or clear for the selected column. The funnel shows how many filters are active. The rule dialog takes one or more conditions, each a column, an operator that fits the column's type and a value; **+ Add condition** adds a row and **All conditions** or **Any condition** decides how they combine. On a table the conditions run on the server as a WHERE filter; on a query result they filter the loaded rows only. **Write SQL instead** switches the dialog to the WHERE row. Save named filter presets per table. Right-click any cell to **Filter by This Value**. You can also sort from a column's header menu; the strip above the grid shows "Sorted by …" and **Clear sort** removes it. Query-result sort stays local and does not re-run SQL.
 - **Foreign key jumps**: Right-click a foreign key cell and choose **Go to Referenced Row** to open the target table filtered to that specific record.
 - **Referencing rows**: Right-click a saved row in a table with detected incoming foreign keys and choose **Show Referencing Rows** to open matching child records with pre-populated filters. The action is unavailable for new draft rows; referenced values must be present and non-NULL.
 - **Value choices**: Single-column foreign keys offer up to 100 candidate values in the cell editor. Scalar PostgreSQL enum and MySQL/MariaDB enum/set columns have choice popovers. Composite foreign keys do not have a candidate picker. Changes remain pending until Save.
@@ -105,7 +105,7 @@ GPUI holds table loads and query results in memory, capped at 100,000 rows withi
 
 On the published Latest package, single-statement PostgreSQL `SELECT` queries stream progressively into a 64 MiB estimated row window with an encrypted disk spool (up to 4,096 pages, 1 GiB quota) and a shared 256 MiB estimated page budget. Continuous scrolling, Find in all rows over the spool, Show All Rows Equal/Not Equal across saved pages, and Export all rows from the spool are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](known-limitations.md)).
 
-Find, **Show matching rows** and compare run on loaded rows in GPUI (Find has a 10,000-match cap). **Compare table data…** compares two tables on the same connection by shared primary key where offered ([known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview)). Other statement shapes and engines load capped results.
+Find, the loaded-row filter and compare run on loaded rows in GPUI (Find has a 10,000-match cap). **Compare table data…** compares two tables on the same connection by shared primary key where offered ([known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview)). Other statement shapes and engines load capped results.
 
 ### Sessions, explain plans and history
 
@@ -116,7 +116,7 @@ Find, **Show matching rows** and compare run on loaded rows in GPUI (Find has a 
 
 ## Find a value in all tables
 
-Open the main menu and choose **Search Database Values…** to look for a value in every table of the connection.
+Open the main menu and choose **Find a value in all tables…** to look for a value in every table of the connection.
 
 1. Type the value. **Contains** matches part of a text column and ignores case where the engine allows it. **Equals the value exactly** matches whole values; turn on **Also match numbers and ids** to compare integer, decimal and UUID columns as well.
 2. Press **Search**. Tables are read one at a time and the dialog names the table in progress. **Cancel** stops the search.
@@ -234,14 +234,14 @@ In GPUI, open **Settings → Keyboard** for overrides and the command palette (`
 | Ctrl+Shift+Enter | Run all statements in the buffer (GPUI; at most 64) |
 | Ctrl+S | Save pending changes (or the SQL file) |
 | Ctrl+Z / Ctrl+Y | Undo / redo a pending change |
-| Ctrl+F | Filter loaded rows |
+| Ctrl+F | Find in the SQL editor when it has focus; otherwise filter loaded rows |
 | Ctrl+Space | SQL/catalog suggestions (GPUI); column selection on some Latest grids |
 | Ctrl+B | Toggle the sidebar (GPUI). In a window too narrow for the sidebar, the grid and the detail panel together, the sidebar steps aside while the detail panel is open; showing it again closes the detail panel. |
 | Ctrl+J | Toggle the results panel |
 | Ctrl+D | Save query as favorite |
 | Ctrl+Shift+B | Open saved queries (favorites) |
 | Ctrl+Shift+E | Export results from the front tab |
-| Ctrl+H | Query history |
+| Ctrl+H | Find and replace in the SQL editor (editor focused) |
 | F5 | Refresh the table |
 | Ctrl+W | Close the tab |
 

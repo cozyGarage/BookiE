@@ -280,3 +280,29 @@ fn clearing_only_a_loaded_row_filter_does_not_reload_the_table(cx: &mut TestAppC
         assert_eq!(view.source.total(), 2);
     });
 }
+
+#[gpui::test]
+fn clear_all_is_available_while_a_filter_row_is_open_even_with_nothing_applied(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.read_with(cx, |view, _| assert!(!view.can_clear_filters(), "nothing to clear yet"));
+    view.update(cx, |view, cx| {
+        view.search.filter_visible = true;
+        cx.notify();
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.can_clear_filters(), "an open loaded-row filter row can be cleared")
+    });
+    view.update(cx, |view, cx| {
+        view.clear_all_filters(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.can_clear_filters(), "clearing closes the row")
+    });
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.can_clear_filters(), "an open WHERE row can be cleared too")
+    });
+}

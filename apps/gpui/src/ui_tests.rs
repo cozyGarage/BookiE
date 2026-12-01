@@ -478,6 +478,24 @@ fn closing_a_run_forgets_the_undo_history_so_redo_cannot_stage_an_edit_in_anothe
 }
 
 #[gpui::test]
+fn returning_an_edited_cell_to_its_original_value_clears_the_pending_change(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let original = view.source.row(1)[1].clone();
+            let changed = Cell::Text("a different value".into());
+            view.record_edit((1, 1), changed.clone());
+            view.record_edit((1, 1), original);
+            assert!(view.cell_edit.edits.is_empty());
+            view.undo_edit(cx);
+            assert_eq!(view.cell_edit.edits.get(&(1, 1)), Some(&changed));
+            view.redo_edit(cx);
+            assert!(view.cell_edit.edits.is_empty());
+        })
+    });
+}
+
+#[gpui::test]
 fn the_undo_history_is_bounded_by_count_and_by_size(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
