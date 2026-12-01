@@ -372,7 +372,7 @@ impl GridView {
         }
         self.panel.long_running_notice_sent = true;
         let seconds = crate::editor::query_execution::QUERY_READ_DEADLINE_SECS;
-        if self.status == RUNNING_STATUS {
+        if self.status == RUNNING_STATUS && matches!(self.tabs.current(), Tab::Query) {
             self.status = format!("Query is still running after {seconds} seconds");
         }
         self.notices.push(
