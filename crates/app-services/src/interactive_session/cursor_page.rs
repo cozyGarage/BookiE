@@ -467,7 +467,7 @@ mod tests {
             true
         }
         fn transaction_open(&self) -> bool {
-            false
+            self.events.lock().unwrap().contains(&"external_begin")
         }
         async fn close(self: Box<Self>) -> Result<(), DriverError> {
             if let Some(count) = &self.close_count {
@@ -475,6 +475,141 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn cursor_setup_does_not_replace_a_transaction_opened_after_the_initial_check() {
+        let events = Arc::new(std::sync::Mutex::new(vec!["external_begin"]));
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: None,
+                close_count: None,
+            }),
+        )));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let result = super::super::open_query_cursor_on_target(
+            target,
+            false,
+            "SELECT 1",
+            &[],
+            &OperationControl::with_timeout(std::time::Duration::from_secs(1)),
+        )
+        .await;
+        assert!(matches!(result.result, Ok(None)));
+        assert_eq!(*events.lock().unwrap(), ["external_begin"]);
+        assert!(shared.lock().await.is_some());
+    }
+
+    #[tokio::test]
+    async fn another_statement_cannot_run_during_a_borrowed_cursor() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: None,
+                close_count: None,
+            }),
+        )));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared,
+        };
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(1));
+        let cursor = target
+            .open_query_cursor_with_audit("SELECT 1", &[], &control)
+            .await
+            .result
+            .unwrap()
+            .unwrap();
+        let competing = OperationControl::with_timeout(std::time::Duration::from_millis(20));
+        assert!(target.query_with_audit("BEGIN", &[], &competing).await.result.is_err());
+        assert_eq!(*events.lock().unwrap(), ["begin", "open"]);
+        cursor.finish(true).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn dropping_a_borrowed_cursor_retires_its_session() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events,
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: None,
+                close_count: None,
+            }),
+        )));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let cursor = target
+            .open_query_cursor_with_audit(
+                "SELECT 1",
+                &[],
+                &OperationControl::with_timeout(std::time::Duration::from_secs(1)),
+            )
+            .await
+            .result
+            .unwrap()
+            .unwrap();
+        drop(cursor);
+        let result = target
+            .query_with_audit(
+                "SELECT 2",
+                &[],
+                &OperationControl::with_timeout(std::time::Duration::from_millis(100)),
+            )
+            .await;
+        assert!(
+            result.result.is_err(),
+            "an abandoned cursor must not leave the session usable"
+        );
+    }
+
+    #[tokio::test]
+    async fn dropping_a_cursor_outside_the_runtime_does_not_panic_or_reuse_the_session() {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events,
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: None,
+                close_count: None,
+            }),
+        )));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared,
+        };
+        let cursor = target
+            .open_query_cursor_with_audit(
+                "SELECT 1",
+                &[],
+                &OperationControl::with_timeout(std::time::Duration::from_secs(1)),
+            )
+            .await
+            .result
+            .unwrap()
+            .unwrap();
+        std::thread::spawn(move || drop(cursor)).join().unwrap();
+        let outcome = target
+            .query_with_audit(
+                "SELECT 2",
+                &[],
+                &OperationControl::with_timeout(std::time::Duration::from_secs(1)),
+            )
+            .await;
+        assert!(outcome.result.is_err());
     }
 
     #[tokio::test]
@@ -551,12 +686,13 @@ mod tests {
             .unwrap()
             .unwrap();
         let cursor = opened.result.unwrap().unwrap();
+        assert_eq!(*events.lock().unwrap(), ["begin", "open"]);
+        cursor.finish(true).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(2), other)
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(*events.lock().unwrap(), ["begin", "open", "other"]);
-        cursor.finish(true).await.unwrap();
+        assert_eq!(*events.lock().unwrap(), ["begin", "open", "close", "rollback", "other"]);
     }
 
     #[tokio::test]
@@ -578,6 +714,8 @@ mod tests {
             target: target.clone(),
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
+            reserved: false,
+            runtime: None,
         };
         assert!(matches!(
             cursor.fetch_page_with_audit(&control).await.result,
@@ -796,6 +934,8 @@ mod tests {
             },
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
+            reserved: false,
+            runtime: None,
         };
         assert!(matches!(cursor.finish(true).await, Err(DriverError::Internal(_))));
         assert_eq!(*events.lock().unwrap(), ["close", "rollback"]);
@@ -822,6 +962,8 @@ mod tests {
             },
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
+            reserved: false,
+            runtime: None,
         };
         tokio::time::pause();
         let waiting_shared = shared.clone();
@@ -908,6 +1050,8 @@ mod tests {
             },
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
+            reserved: false,
+            runtime: None,
         };
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(1));
         let unavailable = StreamPageBudget::new(MAX_QUERY_RESULT_BYTES - 1);
@@ -1015,6 +1159,8 @@ mod tests {
             },
             id: bookie_core::QueryCursorId::new(),
             owned_session: false,
+            reserved: false,
+            runtime: None,
         }
     }
 

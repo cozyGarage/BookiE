@@ -23,6 +23,8 @@ pub struct SharedSession {
 struct SharedSessionInner {
     session: Arc<tokio::sync::Mutex<Option<SessionHandle>>>,
     retired: tokio_util::sync::CancellationToken,
+    cursor_active: std::sync::atomic::AtomicBool,
+    cursor_finished: tokio::sync::Notify,
 }
 
 impl SharedSession {
@@ -31,6 +33,8 @@ impl SharedSession {
             inner: Arc::new(SharedSessionInner {
                 session: Arc::new(tokio::sync::Mutex::new(session)),
                 retired: tokio_util::sync::CancellationToken::new(),
+                cursor_active: std::sync::atomic::AtomicBool::new(false),
+                cursor_finished: tokio::sync::Notify::new(),
             }),
         }
     }
@@ -40,9 +44,18 @@ impl SharedSession {
     }
 
     pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Option<SessionHandle>> {
-        let mut guard = self.inner.session.lock().await;
-        self.clear_retired(&mut guard);
-        guard
+        loop {
+            let notified = self.inner.cursor_finished.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let mut guard = self.inner.session.lock().await;
+            if !self.inner.cursor_active.load(std::sync::atomic::Ordering::Acquire) {
+                self.clear_retired(&mut guard);
+                return guard;
+            }
+            drop(guard);
+            notified.await;
+        }
     }
 
     pub fn try_is_closed(&self) -> Option<bool> {
@@ -54,7 +67,8 @@ impl SharedSession {
             return None;
         }
         let guard = self.inner.session.clone().try_lock_owned().ok()?;
-        (!self.inner.retired.is_cancelled()).then_some(guard)
+        (!self.inner.retired.is_cancelled() && !self.inner.cursor_active.load(std::sync::atomic::Ordering::Acquire))
+            .then_some(guard)
     }
 
     fn clear_retired(&self, guard: &mut Option<SessionHandle>) {
@@ -108,6 +122,25 @@ pub async fn lock_session<'a>(
                 Ok(guard)
             }
         },
+    }
+}
+
+async fn lock_cursor_session<'a>(
+    shared: &'a SharedSession,
+    control: &OperationControl,
+) -> Result<tokio::sync::MutexGuard<'a, Option<SessionHandle>>, DriverError> {
+    bookie_core::check_pre_dispatch(control)?;
+    tokio::select! {
+        biased;
+        _ = shared.inner.retired.cancelled() => Err(retired_session_error()),
+        _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+        _ = async {
+            match control.deadline() {
+                Some(deadline) => tokio::time::sleep_until(deadline).await,
+                None => std::future::pending().await,
+            }
+        } => Err(DriverError::TimedOut),
+        guard = shared.inner.session.lock() => Ok(guard),
     }
 }
 
@@ -339,6 +372,34 @@ pub struct StatementCursor {
     pub target: StatementTarget,
     pub id: QueryCursorId,
     pub owned_session: bool,
+    reserved: bool,
+    runtime: Option<tokio::runtime::Handle>,
+}
+
+impl Drop for StatementCursor {
+    fn drop(&mut self) {
+        if self.reserved
+            && let StatementTarget::Session { shared, .. } = &self.target
+        {
+            shared.inner.retired.cancel();
+            if let Some(runtime) = &self.runtime {
+                let session_shared = shared.clone();
+                runtime.spawn(async move {
+                    let session = session_shared.inner.session.lock().await.take();
+                    if let Some(session) = session
+                        && let Err(error) = Box::new(session).close().await
+                    {
+                        crate::driver_diagnostics::warn_driver_cleanup(&error, "session_close");
+                    }
+                });
+            }
+            shared
+                .inner
+                .cursor_active
+                .store(false, std::sync::atomic::Ordering::Release);
+            shared.inner.cursor_finished.notify_waiters();
+        }
+    }
 }
 
 impl StatementCursor {
@@ -353,7 +414,7 @@ impl StatementCursor {
                 false,
             );
         };
-        let mut session = match lock_session(shared, control).await {
+        let mut session = match lock_cursor_session(shared, control).await {
             Ok(session) => session,
             Err(error) => return (audited_error(error), false),
         };
@@ -366,12 +427,12 @@ impl StatementCursor {
         }
     }
 
-    pub async fn finish_with_audit(self, close_cursor: bool) -> Audited<()> {
+    pub async fn finish_with_audit(mut self, close_cursor: bool) -> Audited<()> {
         let StatementTarget::Session { shared, .. } = &self.target else {
             return audited_error(DriverError::Internal("cursor target is not a session".into()));
         };
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
-        let mut guard = match lock_session(shared, &control).await {
+        let mut guard = match lock_cursor_session(shared, &control).await {
             Ok(guard) => guard,
             Err(error) => {
                 shared.retire();
@@ -403,6 +464,12 @@ impl StatementCursor {
         } else {
             None
         };
+        self.reserved = false;
+        shared
+            .inner
+            .cursor_active
+            .store(false, std::sync::atomic::Ordering::Release);
+        shared.inner.cursor_finished.notify_waiters();
         drop(guard);
         let session_close = match detached {
             Some(session) => Box::new(session).close().await,
@@ -574,6 +641,9 @@ pub async fn open_query_cursor_on_target(
     let Some(session) = guard.as_mut() else {
         return audited_error(retired_session_error());
     };
+    if !owned_session && session.transaction_open() {
+        return audited_ok(None);
+    }
     let begin = session
         .query_result_sets_with_audit("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", &[], control)
         .await;
@@ -588,12 +658,18 @@ pub async fn open_query_cursor_on_target(
     };
     match cursor {
         Ok(id) => {
+            shared
+                .inner
+                .cursor_active
+                .store(true, std::sync::atomic::Ordering::Release);
             drop(guard);
             Audited {
                 result: Ok(Some(StatementCursor {
                     target,
                     id,
                     owned_session,
+                    reserved: true,
+                    runtime: Some(tokio::runtime::Handle::current()),
                 })),
                 audit_receipts,
             }
