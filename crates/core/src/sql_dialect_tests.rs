@@ -774,6 +774,15 @@ fn postgres_dollar_quoted_text_is_not_changed_when_parameters_are_inlined() {
 }
 
 #[test]
+fn postgres_escape_string_is_not_changed_when_parameters_are_inlined() {
+    let sql = "SELECT E'it\\'s $1', $1";
+    assert_eq!(
+        inline_simple_params("postgres", sql, &[Value::Int(7)]).as_deref(),
+        Some("SELECT E'it\\'s $1', 7")
+    );
+}
+
+#[test]
 fn values_that_cannot_be_written_safely_are_not_inlined() {
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\\b".into())]).is_none());
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\nb".into())]).is_none());
