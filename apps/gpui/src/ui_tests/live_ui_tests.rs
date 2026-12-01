@@ -1162,6 +1162,32 @@ fn a_late_connection_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn opening_normalization_distinct_tables_preserves_their_identity(cx: &mut TestAppContext) {
+    let fixture = sqlite_fixture(&[
+        "CREATE TABLE \"caf\u{e9}\" (value INTEGER)",
+        "INSERT INTO \"caf\u{e9}\" VALUES (11)",
+        "CREATE TABLE \"cafe\u{301}\" (value INTEGER)",
+        "INSERT INTO \"cafe\u{301}\" VALUES (22)",
+    ]);
+    let (view, cx) = open(cx);
+    let origin = bookie_gpui::live::Origin::File(fixture.0.clone());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    for (name, value) in [("caf\u{e9}", 11), ("cafe\u{301}", 22)] {
+        let table = table_info(name);
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&table, window, cx)));
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.catalog.grid_table, table);
+            assert_eq!(view.source.total(), 1);
+            assert_eq!(view.source.row(0)[0], Cell::Int(value));
+        });
+    }
+}
+
+#[gpui::test]
 fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut TestAppContext) {
     let fixture = sqlite_fixture(&[
         "CREATE TABLE alpha (id INTEGER, name TEXT)",
