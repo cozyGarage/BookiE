@@ -108,7 +108,7 @@ Every database handle that the desktop apps, the MCP tools and `bookie-agentd` r
 
 ## Development
 
-The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE), and current development is on the `main` branch. BookiE is built with Rust and GPUI. The root Cargo workspace contains `crates/`, `apps/linux/` and `tests/` and requires Rust 1.98. The GPUI application has a separate workspace in `apps/gpui/`.
+The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE), and current development is on the `main` branch. BookiE is built with Rust and GPUI. The root Cargo workspace contains `crates/`, `apps/linux/` and `tests/` and requires Rust 1.100. The GPUI application has a separate workspace in `apps/gpui/`.
 
 Start with the [documentation map](docs/README.md) and [Project #3](https://github.com/users/cozyGarage/projects/3) for selected work and acceptance criteria.
 
@@ -121,7 +121,7 @@ Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app I
 
 ## Build requirements
 
-Rust 1.98. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets and `pkg-config` checks for the published 0.2.12 GTK line (`bookie-app`) live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+Rust 1.100. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets and `pkg-config` checks for the published 0.2.12 GTK line (`bookie-app`) live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 ```bash
 rustc --version

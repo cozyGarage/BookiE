@@ -158,12 +158,11 @@ pub async fn recent(limit: usize) -> Result<Vec<RecentStatement>, String> {
 const DEFAULT_RETENTION_DAYS: u32 = 30;
 
 pub fn retention_days() -> u32 {
-    let Ok(path) = bookie_storage::config_path("preferences.json") else {
-        return DEFAULT_RETENTION_DAYS;
-    };
-    std::fs::read(path)
+    let read = |path: std::path::PathBuf| std::fs::read(path).ok().and_then(|bytes| retention_from_json(&bytes));
+    crate::gpui_config_path("settings.json")
         .ok()
-        .and_then(|bytes| retention_from_json(&bytes))
+        .and_then(read)
+        .or_else(|| bookie_storage::config_path("preferences.json").ok().and_then(read))
         .unwrap_or(DEFAULT_RETENTION_DAYS)
 }
 
