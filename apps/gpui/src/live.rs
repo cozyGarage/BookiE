@@ -343,8 +343,8 @@ impl LiveSession {
         if failure.message.contains("marked read-only") {
             failure.message =
                 "Query tabs only read. To change data, press Begin transaction, run the statement, then Commit".into();
-        } else if failure.message.contains("could not be parsed (typo?)") {
-            failure.message = "This statement could not be parsed (typo?)".into();
+        } else if failure.message.contains("could not be parsed") {
+            failure.message = "This statement could not be parsed (check it for a typo)".into();
         }
         failure
     }
