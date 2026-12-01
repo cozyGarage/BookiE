@@ -21,6 +21,7 @@ pub(crate) mod insert_ui;
 pub(crate) mod local_sort;
 pub(crate) mod paste_ui;
 pub(crate) mod refresh_ui;
+pub(crate) mod replace_ui;
 #[cfg(test)]
 pub(crate) mod row_inspector_tests;
 pub(crate) mod row_inspector_ui;
