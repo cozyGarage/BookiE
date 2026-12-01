@@ -2,18 +2,19 @@ use bookie_app_services::filter_catalog::{
     OPERATORS, ValueShape, operator, operator_allowed, operators_for_kind, rule_from_text,
 };
 use bookie_core::{
-    ColumnInfo, FilterRule, FilterSet, TableInfo, Value, build_filter_where, filter::Combinator, filter_value_kind,
+    ColumnInfo, FilterSet, TableInfo, Value, build_filter_where, filter::Combinator, filter_value_kind,
     sql_dialect::qualified_table,
 };
 
 use crate::surfaces::{ButtonKind, button, icon_button, segment, segmented, task_bar, task_bar_frame, task_title};
 use crate::*;
 
+#[cfg(test)]
 pub(crate) fn filter_statement(
     driver_id: &str,
     table: &TableInfo,
     columns: &[ColumnInfo],
-    rule: &FilterRule,
+    rule: &bookie_core::FilterRule,
 ) -> Result<(String, Vec<Value>), String> {
     let set = FilterSet {
         rules: vec![rule.clone()],
