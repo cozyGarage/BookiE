@@ -170,7 +170,9 @@ impl GridView {
                 }
                 match found {
                     Ok(((sql, params), count, table)) => {
-                        this.show_run_sql(&sql, &params);
+                        if !this.show_run_sql(&sql, &params, cx) {
+                            return;
+                        }
                         this.run_sql_with(sql, params, cx);
                         if count > 1 {
                             this.status = format!("{count} foreign keys match; showing {table}, the first");

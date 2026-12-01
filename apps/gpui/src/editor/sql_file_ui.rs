@@ -63,16 +63,20 @@ impl GridView {
         ]
     }
 
-    pub(crate) fn show_run_sql(&mut self, sql: &str, params: &[bookie_core::Value]) {
+    pub(crate) fn show_run_sql(&mut self, sql: &str, params: &[bookie_core::Value], cx: &mut Context<Self>) -> bool {
+        if !self.can_open_external_sql(cx) {
+            return false;
+        }
         let Some(driver_id) = self.live.as_ref().map(|live| live.driver_id.clone()) else {
-            return;
+            return false;
         };
         self.search.sql_file.shown = bookie_core::sql_dialect::inline_simple_params(&driver_id, sql, params);
+        true
     }
 
     pub(crate) fn apply_shown_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = self.search.sql_file.shown.take() {
-            self.set_sql_text(text, window, cx);
+            self.open_external_sql(text, window, cx);
         }
     }
 
