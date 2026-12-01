@@ -156,10 +156,14 @@ impl GridView {
                     self.record_edit(key, value);
                 }
                 self.edits_changed();
-                self.status = format!(
-                    "{} pasted; review and save to apply",
-                    bookie_gpui::messages::plural(count, "cell", "cells")
-                );
+                self.status = if self.cell_edit.edits.is_empty() {
+                    "No pending changes".into()
+                } else {
+                    format!(
+                        "{} pasted; review and save to apply",
+                        bookie_gpui::messages::plural(count, "cell", "cells")
+                    )
+                };
             }
             Err(reason) => self.status = format!("Nothing was pasted: {reason}"),
         }

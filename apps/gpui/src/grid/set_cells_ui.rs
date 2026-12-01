@@ -117,10 +117,14 @@ impl GridView {
                 }
                 self.edits_changed();
                 self.close_set_cells_bar();
-                self.status = format!(
-                    "{} set; review and save to apply",
-                    bookie_gpui::messages::plural(count, "cell", "cells")
-                );
+                self.status = if self.cell_edit.edits.is_empty() {
+                    "No pending changes".into()
+                } else {
+                    format!(
+                        "{} set; review and save to apply",
+                        bookie_gpui::messages::plural(count, "cell", "cells")
+                    )
+                };
             }
             Err(reason) => self.status = format!("No cells were changed: {reason}"),
         }

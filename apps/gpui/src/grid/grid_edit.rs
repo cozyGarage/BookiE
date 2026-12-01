@@ -119,7 +119,9 @@ impl GridView {
 
     pub(crate) fn pending_edit_status(&self) -> String {
         let count = self.cell_edit.edits.len();
-        if self.can_save_edits() {
+        if count == 0 {
+            "No pending changes".into()
+        } else if self.can_save_edits() {
             format!(
                 "{} pending; {}",
                 bookie_gpui::messages::plural(count, "change", "changes"),
