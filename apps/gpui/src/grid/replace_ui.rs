@@ -1,4 +1,4 @@
-use bookie_app_services::grid_replace::{ReplaceQuery, ReplaceRequest, plan_replacements};
+use bookie_app_services::grid_replace::{ReplaceQuery, ReplaceRequest, ReplaceSnapshot, plan_snapshot_replacements};
 use bookie_app_services::text_match::TextMatchOptions;
 use bookie_gpui::edit::parse_edit;
 use bookie_gpui::model::{Cell, CellText};
@@ -27,29 +27,43 @@ pub(crate) struct StagedReplacements {
     pub rejected: usize,
 }
 
-pub(crate) fn stage_replacements(
+#[cfg(test)]
+fn stage_replacements(
     rows: &[(u64, Vec<Cell>)],
     editable: &[bool],
     query: &ReplaceQuery,
     replacement: &str,
 ) -> Result<StagedReplacements, String> {
-    let cancel = CancellationToken::new();
-    let report = plan_replacements(
-        u32::try_from(rows.len()).map_err(|_| "Too many rows to replace in".to_string())?,
-        |position, visit| {
-            if let Some((_, cells)) = rows.get(position as usize) {
+    let mut snapshot = ReplaceSnapshot::default();
+    for (position, (source, cells)) in rows.iter().enumerate() {
+        let position = u32::try_from(position).map_err(|_| "Too many rows to replace in".to_string())?;
+        let source = i64::try_from(*source).map_err(|_| "Row index is too large".to_string())?;
+        snapshot
+            .push_row(position, &[bookie_core::Value::Int(source)], |visit| {
                 for (column, cell) in cells.iter().enumerate() {
                     visit(column, cell);
                 }
-            }
-        },
-        |position| Some(vec![bookie_core::Value::Int(i64::from(position))]),
+            })
+            .map_err(|error| error.to_string())?;
+    }
+    stage_snapshot(&snapshot, editable, query, replacement, &CancellationToken::new())
+}
+
+fn stage_snapshot(
+    snapshot: &ReplaceSnapshot,
+    editable: &[bool],
+    query: &ReplaceQuery,
+    replacement: &str,
+    cancel: &CancellationToken,
+) -> Result<StagedReplacements, String> {
+    let report = plan_snapshot_replacements(
+        &snapshot,
         ReplaceRequest {
             query,
             replacement,
             editable,
         },
-        &cancel,
+        cancel,
         |cell| cell.display(),
     )
     .map_err(|error| error.to_string())?;
@@ -58,15 +72,14 @@ pub(crate) fn stage_replacements(
         ..StagedReplacements::default()
     };
     for edit in &report.edits {
-        let Some((source_row, cells)) = rows.get(edit.position as usize) else {
-            continue;
+        let Some(bookie_core::Value::Int(source_row)) = edit.row_key.first() else {
+            return Err("Replacement row identity is invalid".into());
         };
-        let Some(current) = cells.get(edit.column) else {
-            continue;
-        };
+        let source_row = u64::try_from(*source_row).map_err(|_| "Replacement row identity is invalid")?;
+        let current = &edit.original;
         match parse_edit(current.kind(), &edit.new_value) {
             Ok(value) if !exact_equal(&value, current) => {
-                staged.cells.push((*source_row, edit.column, value));
+                staged.cells.push((source_row, edit.column, value));
                 staged.matches += edit.matches;
             }
             Ok(_) => {}
@@ -96,6 +109,9 @@ impl GridView {
 
     pub(crate) fn close_replace_bar(&mut self) {
         self.replace.open = false;
+        if let Some(ticket) = self.tool_jobs.get_mut(&ToolKind::Replace) {
+            ticket.invalidate();
+        }
     }
 
     pub(crate) fn open_replace_bar(&mut self, cx: &mut Context<Self>) {
@@ -148,15 +164,19 @@ impl GridView {
             cx.notify();
             return;
         }
-        let rows: Vec<(u64, Vec<Cell>)> = (0..count)
-            .map(|position| {
-                let source = self.source_row(position);
-                let cells = (0..self.source.columns().len())
-                    .map(|column| self.cell_at(source, column))
-                    .collect();
-                (source, cells)
-            })
-            .collect();
+        let mut pending = ReplaceSnapshot::default();
+        for ((row, column), cell) in &self.cell_edit.edits {
+            let Ok(key) = i64::try_from(*row) else {
+                self.status = "Replacement row identity is invalid".into();
+                cx.notify();
+                return;
+            };
+            if let Err(error) = pending.push(0, &[Cell::Int(key)], &[(*column, cell)]) {
+                self.status = format!("No cells were changed: {error}");
+                cx.notify();
+                return;
+            }
+        }
         let column = self
             .replace
             .active_column_only
@@ -169,7 +189,97 @@ impl GridView {
             column,
         };
         let replacement = with.read(cx).content().to_string();
-        match stage_replacements(&rows, &editable, &query, &replacement) {
+        let source = self.source.clone();
+        let generation = self.save.generation;
+        let owner = self.tabs.current().clone();
+        let order = self.local_order.clone();
+        let filtered = match &self.mode {
+            Mode::All => None,
+            Mode::Filtered { kept } => Some(kept.clone()),
+        };
+        let expected_find = query.needle.clone();
+        let expected_replacement = replacement.clone();
+        let options = query.options;
+        let active_column_only = self.replace.active_column_only;
+        let selected_column = self.cell_cursor.map(|cursor| cursor.column);
+        let worker_source = source.clone();
+        let worker_order = order.clone();
+        let worker_filter = filtered.clone();
+        self.status = "Planning replacements…".into();
+        self.begin_background_with_context(
+            Work::Tool(ToolKind::Replace),
+            cx,
+            move |cancel| {
+                let edits: std::collections::HashMap<_, _> = pending
+                    .rows()
+                    .iter()
+                    .filter_map(|row| {
+                        let Cell::Int(key) = row.key.first()? else { return None };
+                        let (column, cell) = row.cells.first()?;
+                        Some(((u64::try_from(*key).ok()?, *column), cell))
+                    })
+                    .collect();
+                let mut snapshot = ReplaceSnapshot::default();
+                for position in 0..count {
+                    if cancel.is_cancelled() {
+                        return Err("Replacement cancelled".into());
+                    }
+                    let mapping = worker_order.as_ref().or(worker_filter.as_ref());
+                    let index = mapping
+                        .and_then(|rows| rows.get(position as usize))
+                        .map_or(position, |row| u64::from(*row));
+                    let key = i64::try_from(index).map_err(|_| "Replacement row identity is invalid")?;
+                    let fallback = worker_source.row_ref(index).is_none().then(|| worker_source.row(index));
+                    let row = worker_source
+                        .row_ref(index)
+                        .or(fallback.as_deref())
+                        .ok_or("Replacement row is unavailable")?;
+                    if row.len() != editable.len() {
+                        return Err("Replacement row does not match the result columns".into());
+                    }
+                    snapshot
+                        .push_row_cancellable(position as u32, &[Cell::Int(key)], Some(&cancel), |visit| {
+                            for (column, cell) in row.iter().enumerate() {
+                                visit(column, edits.get(&(index, column)).copied().unwrap_or(cell));
+                            }
+                        })
+                        .map_err(|error| error.to_string())?;
+                }
+                stage_snapshot(&snapshot, &editable, &query, &replacement, &cancel)
+            },
+            move |this, result, cx| {
+                let same_filter = match (&this.mode, &filtered) {
+                    (Mode::All, None) => true,
+                    (Mode::Filtered { kept }, Some(old)) => std::sync::Arc::ptr_eq(kept, old),
+                    _ => false,
+                };
+                let same_order = match (&this.local_order, &order) {
+                    (None, None) => true,
+                    (Some(current), Some(old)) => std::sync::Arc::ptr_eq(current, old),
+                    _ => false,
+                };
+                if !this.replace.open
+                    || this.tabs.current() != &owner
+                    || this.save.generation != generation
+                    || !std::sync::Arc::ptr_eq(&this.source, &source)
+                    || !same_filter
+                    || !same_order
+                    || this.replace.options != options
+                    || this.replace.active_column_only != active_column_only
+                    || (active_column_only && this.cell_cursor.map(|cursor| cursor.column) != selected_column)
+                    || find.read(cx).content().to_string() != expected_find
+                    || with.read(cx).content().to_string() != expected_replacement
+                {
+                    return;
+                }
+                this.finish_replace(result, cx);
+            },
+        );
+        cx.notify();
+    }
+
+    fn finish_replace(&mut self, result: Result<StagedReplacements, String>, cx: &mut Context<Self>) {
+        match result {
             Ok(staged) if staged.cells.is_empty() => {
                 self.status = match (staged.rejected, staged.skipped) {
                     (0, 0) => "Nothing matched, so no cells were changed".into(),
@@ -298,6 +408,12 @@ mod tests {
             (10, vec![Cell::Int(1), text("Ada Lovelace"), text("ada")]),
             (11, vec![Cell::Int(2), text("Bob"), text("ADA!")]),
         ]
+    }
+
+    #[test]
+    fn replacing_an_oversized_snapshot_is_refused_without_staging_edits() {
+        let rows = vec![(0, vec![text(&"a".repeat(17 * 1024 * 1024))])];
+        assert!(stage_replacements(&rows, &[true], &query("z", TextMatchOptions::default(), None), "x").is_err());
     }
 
     #[test]

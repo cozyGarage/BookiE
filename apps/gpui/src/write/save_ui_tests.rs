@@ -949,6 +949,7 @@ fn replacing_text_stages_pending_edits_and_changes_the_database_only_when_saved(
             view.apply_replace(cx);
         })
     });
+    cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(!view.replace.open, "{}", view.status);
         assert!(view.status.starts_with("Replaced "), "{}", view.status);
