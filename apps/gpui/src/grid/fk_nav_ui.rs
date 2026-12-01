@@ -48,17 +48,22 @@ impl GridView {
                         return Err("Canceled the foreign key peek".into());
                     }
                     let live_table = query_session.run_query_bound(&sql, &params, 1, &cancel)?;
+                    if live_table.total() == 0 {
+                        return Err(if live_table.is_partial() {
+                            "Foreign key lookup was incomplete; the referenced row could not be verified".into()
+                        } else {
+                            "Referenced row not found".into()
+                        });
+                    }
                     let cols = live_table.columns();
                     let first_row = live_table.row(0);
+                    if first_row.len() != cols.len() {
+                        return Err("Foreign key lookup returned an invalid row".into());
+                    }
                     let fields: Vec<(String, String)> = cols
                         .iter()
-                        .enumerate()
-                        .map(|(idx, col)| {
-                            let val_str = first_row
-                                .get(idx)
-                                .map_or_else(|| "NULL".to_string(), bookie_gpui::preview::cell_preview);
-                            (col.name.clone(), val_str)
-                        })
+                        .zip(&first_row)
+                        .map(|(col, value)| (col.name.clone(), bookie_gpui::preview::cell_preview(value)))
                         .collect();
                     Ok::<_, String>((target.table, fields, sql, params))
                 })

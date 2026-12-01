@@ -2375,6 +2375,49 @@ fn process_cancellation_is_available_only_for_marked_activity_results(cx: &mut T
 }
 
 #[gpui::test]
+fn foreign_key_peek_does_not_invent_a_missing_row(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let fixture = sqlite_fixture(&[
+        "CREATE TABLE z_parent (id INTEGER PRIMARY KEY, name TEXT)",
+        "CREATE TABLE a_child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES z_parent(id))",
+        "INSERT INTO z_parent VALUES (99, NULL)",
+        "INSERT INTO a_child VALUES (1, 99)",
+    ]);
+    connect_and_settle(&view, cx, fixture.0.clone());
+    view.update(cx, |view, cx| {
+        assert_eq!(view.catalog.grid_table, table_info("a_child"));
+        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.peek_referenced_row(cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        let peek = view.fk_peek.as_ref().expect("existing referenced row");
+        assert!(
+            peek.fields
+                .iter()
+                .any(|(name, value)| name == "name" && value == "NULL")
+        );
+    });
+    let status = std::process::Command::new("python3")
+        .args([
+            "-c",
+            "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('DELETE FROM z_parent'); c.commit()",
+        ])
+        .arg(&fixture.0)
+        .status()
+        .expect("delete parent using a separate connection");
+    assert!(status.success());
+    view.update(cx, |view, cx| {
+        view.peek_referenced_row(cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.fk_peek.is_none(), "a missing row must not appear as NULL values");
+        assert!(view.status.contains("not found"), "{}", view.status);
+    });
+}
+
+#[gpui::test]
 fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestAppContext) {
     use bookie_gpui::live::{LiveTable, Origin};
 
