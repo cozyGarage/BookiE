@@ -75,6 +75,7 @@ pub(crate) struct FilterRuleState {
     pub value: Option<Entity<TextInput>>,
     pub extra: Vec<ExtraCondition>,
     pub any: bool,
+    pub table: Option<TableInfo>,
 }
 
 pub(crate) struct ExtraCondition {
@@ -160,6 +161,7 @@ impl GridView {
         self.set_filter_column(&active, cx);
         self.search.rule.extra.clear();
         self.search.rule.any = false;
+        self.search.rule.table = Some(self.catalog.grid_table.clone());
         self.search.rule.open = true;
         self.search.rule.focus = true;
         self.status = "Choose the operator, type a value and press Enter".into();
@@ -167,6 +169,12 @@ impl GridView {
     }
 
     pub(crate) fn run_filter_rule(&mut self, cx: &mut Context<Self>) {
+        if self.search.rule.open && self.search.rule.table.as_ref() != Some(&self.catalog.grid_table) {
+            self.search.rule.open = false;
+            self.status = "The table changed; open the filter again".into();
+            cx.notify();
+            return;
+        }
         let (Some(session), Some(column), Some(value)) = (
             self.live.clone(),
             self.search.rule.column.clone(),
@@ -218,10 +226,11 @@ impl GridView {
         cx: &mut Context<Self>,
     ) {
         let table = self.catalog.grid_table.clone();
-        self.search.rule.open = false;
         self.status = "Filtering…".into();
         let fallback = set.clone();
         let fallback_session = session.clone();
+        let (expected_session, expected_table) = (session.clone(), table.clone());
+        let active_tab = self.tabs.current().clone();
         self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Filter),
             cx,
@@ -234,15 +243,28 @@ impl GridView {
                     &params,
                 ))
             },
-            move |this, result, cx| match result {
-                Ok(Some(where_sql)) => {
-                    if let Some(input) = this.search.server.input.clone() {
-                        input.update(cx, |input, cx| input.set_content_quiet(&where_sql, cx));
+            move |this, result, cx| {
+                if !this.is_current_session(&expected_session)
+                    || this.catalog.grid_table != expected_table
+                    || this.tabs.current() != &active_tab
+                    || this.grid_is_query
+                {
+                    if this.status == "Filtering…" {
+                        this.status.clear();
                     }
-                    this.load_where(where_sql, cx);
+                    return;
                 }
-                Ok(None) => this.run_rule_as_query(fallback_session, fallback, cx),
-                Err(message) => this.report_failure("filter", &message),
+                match result {
+                    Ok(Some(where_sql)) => {
+                        this.search.rule.open = false;
+                        if let Some(input) = this.search.server.input.clone() {
+                            input.update(cx, |input, cx| input.set_content_quiet(&where_sql, cx));
+                        }
+                        this.load_where(where_sql, cx);
+                    }
+                    Ok(None) => this.run_rule_as_query(fallback_session, fallback, cx),
+                    Err(message) => this.report_failure("filter", &message),
+                }
             },
         );
     }

@@ -3365,3 +3365,59 @@ fn the_rule_dialog_counts_its_conditions_and_can_hand_over_to_sql(cx: &mut TestA
         "the WHERE row takes over"
     );
 }
+
+#[gpui::test]
+fn a_rule_that_fails_keeps_the_dialog_and_the_typed_conditions(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.open_filter_rule_bar(cx);
+            view.search
+                .rule
+                .column
+                .clone()
+                .expect("column field")
+                .update(cx, |input, cx| input.set_content("no_such_column", cx));
+            view.search
+                .rule
+                .value
+                .clone()
+                .expect("value field")
+                .update(cx, |input, cx| input.set_content("Ada", cx));
+            view.add_filter_condition(cx);
+            view.run_filter_rule(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.search.rule.open,
+            "an error leaves the dialog open: {}",
+            view.status
+        );
+        assert_eq!(view.search.rule.extra.len(), 1, "the typed conditions are kept");
+    });
+}
+
+#[gpui::test]
+fn a_rule_opened_for_one_table_is_not_applied_to_another(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_filter_rule_bar(cx);
+            view.catalog.grid_table = bookie_core::TableInfo {
+                schema: None,
+                name: "a_different_table".into(),
+            };
+            view.run_filter_rule(cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert!(!view.search.rule.open);
+        assert_eq!(view.status, "The table changed; open the filter again");
+        assert!(view.table_where(&view.catalog.grid_table).is_empty());
+    });
+}

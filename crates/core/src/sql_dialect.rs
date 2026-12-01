@@ -413,36 +413,81 @@ pub fn inline_simple_params(driver_id: &str, sql: &str, params: &[Value]) -> Opt
         .iter()
         .map(|value| simple_literal(driver_id, value))
         .collect::<Option<_>>()?;
-    if placeholder_for(driver_id, 0) == "?" {
-        if sql.matches('?').count() != literals.len() {
-            return None;
+    let numbered_prefix = match placeholder_for(driver_id, 0).as_str() {
+        "?" => None,
+        first => Some(first.trim_end_matches(char::is_numeric).to_string()),
+    };
+    let mut out = String::with_capacity(sql.len());
+    let mut rest = sql;
+    let mut positional = 0usize;
+    while let Some(ch) = rest.chars().next() {
+        if matches!(ch, '\'' | '"' | '`') {
+            let end = quoted_len(rest, ch);
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+            continue;
         }
-        let mut next = literals.iter();
-        return Some(
-            sql.chars()
-                .map(|ch| match ch {
-                    '?' => next.next().cloned().unwrap_or_default(),
-                    other => other.to_string(),
-                })
-                .collect(),
-        );
+        match &numbered_prefix {
+            None if ch == '?' => {
+                out.push_str(literals.get(positional)?);
+                positional += 1;
+                rest = &rest[1..];
+            }
+            Some(prefix) if rest.starts_with(prefix.as_str()) => {
+                let digits = rest[prefix.len()..].chars().take_while(char::is_ascii_digit).count();
+                if digits == 0 {
+                    out.push(ch);
+                    rest = &rest[ch.len_utf8()..];
+                    continue;
+                }
+                let number: usize = rest[prefix.len()..prefix.len() + digits].parse().ok()?;
+                out.push_str(literals.get(number.checked_sub(1)?)?);
+                rest = &rest[prefix.len() + digits..];
+            }
+            _ => {
+                out.push(ch);
+                rest = &rest[ch.len_utf8()..];
+            }
+        }
     }
-    let mut text = sql.to_string();
-    for (index, literal) in literals.iter().enumerate().rev() {
-        text = text.replace(&placeholder_for(driver_id, index), literal);
+    (numbered_prefix.is_some() || positional == literals.len()).then_some(out)
+}
+
+fn quoted_len(text: &str, quote: char) -> usize {
+    let mut chars = text.char_indices().skip(1).peekable();
+    while let Some((at, ch)) = chars.next() {
+        if ch == quote {
+            if chars.peek().is_some_and(|(_, next)| *next == quote) {
+                chars.next();
+            } else {
+                return at + ch.len_utf8();
+            }
+        }
     }
-    Some(text)
+    text.len()
 }
 
 fn simple_literal(driver_id: &str, value: &Value) -> Option<String> {
+    let signed = |text: String| {
+        if text.starts_with('-') {
+            format!("({text})")
+        } else {
+            text
+        }
+    };
     match value {
         Value::Null => Some("NULL".to_string()),
         Value::Bool(flag) if driver_id == "mssql" => Some(if *flag { "1" } else { "0" }.to_string()),
         Value::Bool(flag) => Some(if *flag { "TRUE" } else { "FALSE" }.to_string()),
-        Value::Int(number) => Some(number.to_string()),
-        Value::Float(number) if number.is_finite() => Some(number.to_string()),
+        Value::Int(number) => Some(signed(number.to_string())),
+        Value::Float(number) if number.is_finite() => Some(signed(format!("{number:?}"))),
         Value::Text(text) if !text.chars().any(|ch| ch == '\\' || ch.is_control()) => {
-            Some(format!("'{}'", text.replace('\'', "''")))
+            let unicode = if driver_id == "mssql" && !text.is_ascii() {
+                "N"
+            } else {
+                ""
+            };
+            Some(format!("{unicode}'{}'", text.replace('\'', "''")))
         }
         _ => None,
     }
