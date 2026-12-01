@@ -38,11 +38,14 @@ impl GridView {
     }
 
     pub(crate) fn remember_query_draft(&mut self, cx: &App) -> bool {
+        let context = self.recovered_query_context.clone();
         let draft = ClosedDraft {
             sql: self.sql_input.read(cx).value().to_string(),
-            connection: self.saved_connection_id(),
-            database: None,
-            from_workspace: false,
+            connection: context
+                .as_ref()
+                .map_or_else(|| self.saved_connection_id(), |(connection, _)| *connection),
+            database: context.as_ref().and_then(|(_, database)| database.clone()),
+            from_workspace: context.is_some(),
         };
         if draft.sql.trim().is_empty() {
             return true;
@@ -68,7 +71,16 @@ impl GridView {
 
     pub(crate) fn forget_reopened_draft(&mut self, cx: &App) {
         if let Some(drafts) = &self.closed_drafts {
-            drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref(), self.saved_connection_id());
+            if let Some((connection, database)) = &self.recovered_query_context {
+                drafts.forget_latest(&ClosedDraft {
+                    sql: self.sql_input.read(cx).value().to_string(),
+                    connection: *connection,
+                    database: database.clone(),
+                    from_workspace: true,
+                });
+            } else {
+                drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref(), self.saved_connection_id());
+            }
         }
     }
 
@@ -95,6 +107,7 @@ impl GridView {
         self.tabs.open_query();
         self.sync_grid_owner();
         self.set_sql_text(draft.sql, window, cx);
+        self.recovered_query_context = draft.from_workspace.then(|| (draft.connection, draft.database.clone()));
         self.status = if let Some(database) = draft.database {
             format!(
                 "This query was saved for database {database}. Check the active connection and database before running it"

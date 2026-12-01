@@ -211,6 +211,7 @@ impl GridView {
     }
 
     pub(crate) fn set_sql_text(&mut self, text: impl Into<InputContent>, window: &mut Window, cx: &mut Context<Self>) {
+        self.recovered_query_context = None;
         self.sql_input
             .update(cx, |editor, cx| editor.set_value(text, window, cx));
         self.sql_mark_revision.advance();

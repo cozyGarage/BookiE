@@ -22,6 +22,22 @@ fn reopening_a_recovered_workspace_query_shows_its_original_database(cx: &mut Te
             assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
             assert!(view.status.contains("archive"));
             assert!(view.status.contains("before running"));
+            let query_tab = view.tabs.active;
+            view.close_tab(query_tab, cx);
+            view.reopen_closed_tab(window, cx);
+            assert_eq!(view.closed_drafts.as_ref().unwrap().len(), 0);
+            assert_eq!(
+                view.recovered_query_context.as_ref().unwrap().1.as_deref(),
+                Some("archive")
+            );
+            let query_tab = view.tabs.active;
+            view.close_tab(query_tab, cx);
+            view.search.closed = Default::default();
+            view.reopen_closed_tab(window, cx);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
+            assert!(view.status.contains("archive"));
+            view.set_sql_text("SELECT 2", window, cx);
+            assert!(view.recovered_query_context.is_none());
         })
     });
 }

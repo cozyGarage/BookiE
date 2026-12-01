@@ -125,6 +125,14 @@ impl ClosedDraftStore {
         });
     }
 
+    pub fn forget_latest(&self, draft: &ClosedDraft) {
+        let _ = self.file.update(|drafts| {
+            if drafts.last() == Some(draft) {
+                drafts.pop();
+            }
+        });
+    }
+
     pub fn len(&self) -> usize {
         self.file.read(Vec::len).unwrap_or(0)
     }
