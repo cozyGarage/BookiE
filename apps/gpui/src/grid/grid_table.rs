@@ -414,6 +414,10 @@ impl TableDelegate for GridDelegate {
         self.map.count
     }
 
+    fn cell_label(&self, row_ix: usize, col_ix: usize, _cx: &App) -> Option<gpui::SharedString> {
+        self.accessible_cell_label(row_ix, col_ix).map(Into::into)
+    }
+
     fn column(&self, col_ix: usize, _cx: &App) -> Column {
         let source_col = self.projection.source_index(col_ix).unwrap_or(col_ix);
         let (name, width) = &self.columns[source_col];
@@ -728,6 +732,39 @@ impl GridDelegate {
             || self.edits != **edits
             || self.editor.as_ref().map(|(row, column, _)| (*row, *column))
                 != editor.as_ref().map(|(row, column, _)| (*row, *column))
+    }
+
+    fn accessible_cell_label(&self, row_ix: usize, col_ix: usize) -> Option<String> {
+        if row_ix >= self.map.count {
+            return None;
+        }
+        let col_ix = self.projection.source_index(col_ix)?;
+        if let Some(diff) = &self.map.compare {
+            let row = diff.rows.get(row_ix)?;
+            if col_ix == 0 {
+                return Some(row.change.to_string());
+            }
+            let cell = row.cells.get(col_ix - 1)?;
+            return Some(crate::binary_mode::preview(
+                cell,
+                self.binary_modes.get(col_ix).copied().unwrap_or_default(),
+            ));
+        }
+        let index = self.map.source_row(row_ix)?;
+        let source = self.source.as_ref()?;
+        let owned;
+        let cells = match source.row_ref(index) {
+            Some(cells) => cells,
+            None => {
+                owned = source.row(index);
+                &owned
+            }
+        };
+        let cell = self.edits.get(&(index, col_ix)).or_else(|| cells.get(col_ix))?;
+        Some(crate::binary_mode::preview(
+            cell,
+            self.binary_modes.get(col_ix).copied().unwrap_or_default(),
+        ))
     }
 
     fn boolean_at(&self, row_ix: usize, col_ix: usize) -> Option<bool> {
@@ -1882,6 +1919,31 @@ mod tests {
         row_copies: AtomicUsize,
     }
 
+    #[test]
+    fn accessible_cell_labels_follow_visible_columns_and_pending_edits() {
+        let source = Arc::new(BorrowedRowSource {
+            cells: vec![Cell::Text("hidden".into()), Cell::Text("original".into())],
+            rows: 4,
+            row_copies: AtomicUsize::new(0),
+        });
+        let mut delegate = GridDelegate {
+            projection: ColumnProjection::new(2, &HashSet::from([0])),
+            source: Some(source.clone()),
+            map: RowMap {
+                count: 1,
+                kept: Some(Arc::new(vec![3])),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(delegate.accessible_cell_label(0, 0).as_deref(), Some("original"));
+        delegate.edits.insert((3, 1), Cell::Text("pending".into()));
+        assert_eq!(delegate.accessible_cell_label(0, 0).as_deref(), Some("pending"));
+        assert_eq!(delegate.accessible_cell_label(1, 0), None);
+        assert_eq!(delegate.accessible_cell_label(0, 1), None);
+        assert_eq!(source.row_copies.load(Ordering::Relaxed), 0);
+    }
+
     impl ResultSource for BorrowedRowSource {
         fn columns(&self) -> &[bookie_gpui::model::ColumnMeta] {
             &[]
@@ -2152,6 +2214,7 @@ mod tests {
             capped: false,
         };
         let mut delegate = GridDelegate {
+            projection: ColumnProjection::new(4, &HashSet::new()),
             map: RowMap {
                 base: 0,
                 count: 1,
@@ -2170,6 +2233,8 @@ mod tests {
         assert_eq!(delegate.label_of(0, 0).0, "changed");
         assert_eq!(delegate.label_of(0, 2).0, "7");
         assert_eq!(delegate.label_of(0, 3).0, "AP9B");
+        assert_eq!(delegate.accessible_cell_label(0, 0).as_deref(), Some("changed"));
+        assert_eq!(delegate.accessible_cell_label(0, 3).as_deref(), Some("AP9B"));
     }
 
     #[test]
