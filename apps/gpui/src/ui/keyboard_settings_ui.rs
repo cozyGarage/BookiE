@@ -68,7 +68,15 @@ impl GridView {
             cx.notify();
             return true;
         }
-        let owners = self.keymap.owners_of(&chord, command);
+        if self.confirm_shortcut_conflict(command, &chord, cx) {
+            return true;
+        }
+        self.apply_shortcut(command, chord, cx);
+        true
+    }
+
+    fn confirm_shortcut_conflict(&mut self, command: Command, chord: &Chord, cx: &mut Context<Self>) -> bool {
+        let owners = self.keymap.owners_of(chord, command);
         if !owners.is_empty() {
             let names: Vec<&str> = owners.iter().map(|owner| owner.title()).collect();
             self.status = format!(
@@ -78,12 +86,11 @@ impl GridView {
                 chord.label(),
                 command.title()
             );
-            self.pending_shortcut = Some((command, chord));
+            self.pending_shortcut = Some((command, chord.clone()));
             cx.notify();
             return true;
         }
-        self.apply_shortcut(command, chord, cx);
-        true
+        false
     }
 
     fn apply_shortcut(&mut self, command: Command, chord: Chord, cx: &mut Context<Self>) {
@@ -126,6 +133,11 @@ impl GridView {
 
     pub(crate) fn reset_shortcut(&mut self, command: Command, cx: &mut Context<Self>) {
         self.pending_shortcut = None;
+        if let Some(chord) = bookie_gpui::keymap::Keymap::default().binding(command)
+            && self.confirm_shortcut_conflict(command, chord, cx)
+        {
+            return;
+        }
         self.keymap.reset(command);
         self.status = match self.keymap.binding(command) {
             Some(chord) => format!("{} is back to {}", command.title(), chord.label()),

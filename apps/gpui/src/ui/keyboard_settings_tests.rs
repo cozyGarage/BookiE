@@ -63,6 +63,25 @@ fn a_recorded_shortcut_replaces_the_old_one_and_names_the_command_it_takes_from(
 }
 
 #[gpui::test]
+fn resetting_a_shortcut_asks_before_replacing_its_current_owner(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        let default = Keymap::default().binding(Command::ToggleSidebar).cloned().unwrap();
+        view.keymap.rebind_taking(Command::Filter, default.clone());
+        view.reset_shortcut(Command::ToggleSidebar, cx);
+        assert_eq!(view.keymap.binding(Command::Filter), Some(&default));
+        assert_eq!(view.keymap.binding(Command::ToggleSidebar), None);
+        assert!(view.pending_shortcut.is_some());
+        view.keep_existing_shortcut(cx);
+        assert_eq!(view.keymap.binding(Command::Filter), Some(&default));
+        view.reset_shortcut(Command::ToggleSidebar, cx);
+        view.replace_pending_shortcut(cx);
+        assert_eq!(view.keymap.binding(Command::Filter), None);
+        assert_eq!(view.keymap.binding(Command::ToggleSidebar), Some(&default));
+    });
+}
+
+#[gpui::test]
 fn keeping_the_existing_shortcut_leaves_both_commands_as_they_were(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let before = view.read_with(cx, |view, _| view.keymap.clone());
