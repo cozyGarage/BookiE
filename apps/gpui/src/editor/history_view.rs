@@ -8,7 +8,9 @@ use gpui::{Context, Div, Entity, Stateful, Window, div, prelude::*, px, rgb};
 use crate::GridView;
 use crate::assets::icon;
 use crate::connection_form::choice_row;
-use crate::surfaces::{Bar, ListState, icon_button, list_row, list_state, segment, toggle_icon_button, truncated};
+use crate::surfaces::{
+    Bar, ButtonKind, ListState, button, icon_button, list_row, list_state, segment, toggle_icon_button, truncated,
+};
 use crate::text_input::{InputEvent, TextInput};
 use bookie_gpui::messages::{MAX_STATEMENT_CHARS, one_line_sql};
 
@@ -22,6 +24,7 @@ pub(crate) struct HistoryPage {
     pub window: TimeWindow,
     pub rows: Vec<HistoryRow>,
     pub load: HistoryLoad,
+    pub confirm_clear: bool,
     requests: crate::Ticket,
 }
 
@@ -57,6 +60,7 @@ impl HistoryPage {
             window: TimeWindow::Any,
             rows: Vec::new(),
             load: HistoryLoad::Loading,
+            confirm_clear: false,
             requests: crate::Ticket::new(),
         }
     }
@@ -160,6 +164,46 @@ impl GridView {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn ask_clear_history(&mut self, cx: &mut Context<Self>) {
+        self.history_page.confirm_clear = true;
+        cx.notify();
+    }
+
+    pub(crate) fn keep_history(&mut self, cx: &mut Context<Self>) {
+        self.history_page.confirm_clear = false;
+        cx.notify();
+    }
+
+    pub(crate) fn clear_history(&mut self, cx: &mut Context<Self>) {
+        self.history_page.confirm_clear = false;
+        self.status = "Cleared the history except pinned statements".into();
+        self.change_history(async { statement_history::clear_unpinned().await.map(drop) }, cx);
+    }
+
+    fn history_clear_row(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let row = div().flex().items_center().gap_2();
+        if self.history_page.confirm_clear {
+            return row
+                .child(
+                    div()
+                        .text_color(rgb(theme.muted_foreground))
+                        .child("Delete every statement that is not pinned? Pinned ones stay."),
+                )
+                .child(
+                    button(ButtonKind::Destructive, "history-clear-confirm", "Delete", theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.clear_history(cx))),
+                )
+                .child(
+                    button(ButtonKind::Ghost, "history-clear-keep", "Keep", theme)
+                        .on_click(cx.listener(|this, _, _, cx| this.keep_history(cx))),
+                );
+        }
+        row.child(
+            button(ButtonKind::Ghost, "history-clear", "Clear history…", theme)
+                .on_click(cx.listener(|this, _, _, cx| this.ask_clear_history(cx))),
+        )
     }
 
     fn reuse_statement(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -294,6 +338,7 @@ impl GridView {
             .child(div().h(px(size::FORM_CONTROL)).child(self.history_page.search.clone()))
             .child(filters)
             .child(windows)
+            .child(self.history_clear_row(theme, cx))
             .child(
                 div()
                     .id("history-list")
@@ -379,5 +424,25 @@ mod tests {
     #[test]
     fn a_row_says_where_how_long_and_when() {
         assert_eq!(meta(&row(false)), "demo · 3 ms · just now");
+    }
+
+    #[gpui::test]
+    fn clearing_history_asks_first_and_keep_changes_nothing(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                assert!(!view.history_page.confirm_clear);
+                view.ask_clear_history(cx);
+                assert!(view.history_page.confirm_clear, "the first click only asks");
+                view.keep_history(cx);
+                assert!(!view.history_page.confirm_clear);
+                assert!(!view.status.contains("Cleared"), "{}", view.status);
+                view.ask_clear_history(cx);
+                view.clear_history(cx);
+                assert!(!view.history_page.confirm_clear);
+                assert_eq!(view.status, "Cleared the history except pinned statements");
+            })
+        });
+        cx.run_until_parked();
     }
 }

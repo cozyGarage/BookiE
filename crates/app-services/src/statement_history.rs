@@ -118,6 +118,15 @@ pub async fn delete(id: i64) -> Result<(), String> {
     store.delete(id).await.map_err(|error| error.to_string())
 }
 
+pub async fn clear_unpinned() -> Result<usize, String> {
+    let store = HistoryStore::open_default().await.map_err(|error| error.to_string())?;
+    clear_unpinned_in(&store).await
+}
+
+pub async fn clear_unpinned_in(store: &HistoryStore) -> Result<usize, String> {
+    store.clear_unpinned().await.map_err(|error| error.to_string())
+}
+
 pub async fn search_in(store: &HistoryStore, query: HistoryQuery) -> Result<Vec<HistoryRow>, String> {
     let filter = search_filter(&query, SystemTime::now());
     let entries = store.search(filter).await.map_err(|error| error.to_string())?;
@@ -243,6 +252,25 @@ mod tests {
         assert_eq!(retention_from_json(br#"{"history_retention_days": 7}"#), Some(7));
         assert_eq!(retention_from_json(br#"{"other": 1}"#), None);
         assert_eq!(retention_from_json(b"not json"), None);
+    }
+
+    #[tokio::test]
+    async fn clearing_history_keeps_only_the_pinned_statements() {
+        let path = std::env::temp_dir().join(format!("bookie-history-clear-{}.db", Uuid::new_v4()));
+        let store = HistoryStore::open(path.clone()).await.unwrap();
+        record_in(&store, statement("SELECT 1", None)).await.unwrap();
+        record_in(&store, statement("SELECT 2", None)).await.unwrap();
+        let rows = search_in(&store, HistoryQuery::default()).await.unwrap();
+        assert_eq!(rows.len(), 2);
+        let keep = rows.iter().find(|row| row.query == "SELECT 2").unwrap().id;
+        store.set_pinned(keep, true).await.unwrap();
+
+        assert_eq!(clear_unpinned_in(&store).await.unwrap(), 1);
+        let left = search_in(&store, HistoryQuery::default()).await.unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].query, "SELECT 2");
+        drop(store);
+        let _ = std::fs::remove_file(path);
     }
 
     #[tokio::test]
