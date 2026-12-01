@@ -394,7 +394,8 @@ impl GridView {
                     if this.connect_live(table, cx) {
                         this.search.origin = Some(origin);
                         if retained_query {
-                            let warning = "The editor kept a query from the previous connection. Check it before running";
+                            let warning =
+                                "The editor kept a query from the previous connection. Check it before running";
                             this.status = warning.into();
                             this.notices
                                 .push(warning.into(), crate::notifications::NoticeKind::Warning);

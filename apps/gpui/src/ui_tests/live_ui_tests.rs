@@ -3650,12 +3650,23 @@ fn switching_connections_warns_when_the_editor_keeps_its_query(cx: &mut TestAppC
     });
     connect_and_settle(&view, cx, first.0.clone());
     view.read_with(cx, |view, _| {
-        assert!(!view.notices.items.iter().any(|notice| notice.text.contains("previous connection")));
+        assert!(
+            !view
+                .notices
+                .items
+                .iter()
+                .any(|notice| notice.text.contains("previous connection"))
+        );
     });
     connect_and_settle(&view, cx, second.0.clone());
     view.read_with(cx, |view, cx| {
         assert_eq!(view.sql_input.read(cx).value(), "SELECT * FROM first_table");
-        assert!(view.notices.items.iter().any(|notice| notice.text.contains("previous connection")));
+        assert!(
+            view.notices
+                .items
+                .iter()
+                .any(|notice| notice.text.contains("previous connection"))
+        );
     });
 }
 
