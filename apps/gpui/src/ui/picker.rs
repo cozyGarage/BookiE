@@ -20,6 +20,8 @@ pub(crate) enum Pick {
     Snippet(usize),
     NameSnippet(String),
     DeleteSnippet(String),
+    SequenceValue(i64),
+    CancelProcess(i64),
     Favorite(String),
     DeleteFavorite(uuid::Uuid, String),
     SavedFilter(String),
@@ -59,6 +61,8 @@ impl GridView {
             PaletteMode::Shortcuts => self.shortcut_items(needle),
             PaletteMode::Snippets | PaletteMode::DeleteSnippet => self.snippet_items(needle),
             PaletteMode::NameSnippet => self.name_snippet_items(needle),
+            PaletteMode::SequenceValue => self.sequence_value_items(needle),
+            PaletteMode::ProcessId => self.process_id_items(needle),
             PaletteMode::Favorites | PaletteMode::DeleteFavorite => self.favorite_items(needle),
             PaletteMode::SavedFilters | PaletteMode::DeleteSavedFilter => self.saved_filter_items(needle),
             PaletteMode::NameFilter => self.name_filter_items(needle, cx),
@@ -214,6 +218,37 @@ impl GridView {
         }]
     }
 
+    fn sequence_value_items(&self, needle: &str) -> Vec<PickerItem> {
+        let (Some(sequence), Ok(value)) = (
+            self.pending_sequence.as_ref(),
+            bookie_app_services::sequence_value::parse_sequence_value(needle),
+        ) else {
+            return Vec::new();
+        };
+        vec![PickerItem {
+            title: format!("Restart \u{201c}{}\u{201d} at {value}", sequence.name),
+            subtitle: "Writes ALTER SEQUENCE into the editor; you run it".into(),
+            pick: Pick::SequenceValue(value),
+        }]
+    }
+
+    fn process_id_items(&self, needle: &str) -> Vec<PickerItem> {
+        let (Some(live), Some(pid)) = (
+            self.live.as_ref(),
+            bookie_app_services::server_process::parse_process_id(needle),
+        ) else {
+            return Vec::new();
+        };
+        let Some(statement) = bookie_app_services::server_process::cancel_statement(&live.driver_id, pid) else {
+            return Vec::new();
+        };
+        vec![PickerItem {
+            title: format!("Cancel server process {pid}"),
+            subtitle: statement,
+            pick: Pick::CancelProcess(pid),
+        }]
+    }
+
     fn saved_filter_items(&self, needle: &str) -> Vec<PickerItem> {
         let delete = self.palette.mode == PaletteMode::DeleteSavedFilter;
         let mut scored: Vec<(u32, usize, PickerItem)> = self
@@ -341,6 +376,8 @@ impl GridView {
                     self.insert_sql_snippet(&body, window, cx);
                 }
             }
+            Pick::SequenceValue(value) => self.write_sequence_restart(value, window, cx),
+            Pick::CancelProcess(pid) => self.ask_to_cancel_process(pid, cx),
             Pick::NameSnippet(name) => self.save_editor_as_snippet(&name, cx),
             Pick::DeleteSnippet(name) => self.delete_snippet_named(&name, cx),
             Pick::Favorite(sql) => self.load_favorite(&sql, window, cx),

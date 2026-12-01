@@ -521,6 +521,13 @@ impl GridView {
                 matches!(self.tabs.current(), Tab::Query),
             ),
             action("delete-snippet", "Delete a saved snippet…", true),
+            action(
+                "cancel-process-by-id",
+                "Cancel a server query by process id…",
+                self.live.as_ref().is_some_and(|live| {
+                    bookie_app_services::server_process::cancel_statement(&live.driver_id, 1).is_some()
+                }),
+            ),
             action("import-snippets", "Import snippets…", true),
             action("export-snippets", "Export snippets…", true),
             action(
@@ -811,6 +818,7 @@ impl GridView {
             "export-connections" => self.pick_connection_export(cx),
             "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),
             "delete-snippet" => self.open_picker(PaletteMode::DeleteSnippet, window, cx),
+            "cancel-process-by-id" => self.open_picker(PaletteMode::ProcessId, window, cx),
             "import-snippets" => self.pick_snippet_import(cx),
             "export-snippets" => self.pick_snippet_export(cx),
             "insert-snippet" => self.open_picker(PaletteMode::Snippets, window, cx),
