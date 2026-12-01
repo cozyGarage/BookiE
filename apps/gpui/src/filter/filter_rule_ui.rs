@@ -2,36 +2,56 @@ use bookie_app_services::filter_catalog::{
     OPERATORS, ValueShape, operator, operator_allowed, operators_for_kind, rule_from_text,
 };
 use bookie_core::{
-    ColumnInfo, FilterRule, FilterSet, TableInfo, Value, build_filter_where, filter_value_kind,
+    ColumnInfo, FilterSet, TableInfo, Value, build_filter_where, filter::Combinator, filter_value_kind,
     sql_dialect::qualified_table,
 };
 
-use crate::surfaces::{ButtonKind, button, task_bar};
+use crate::surfaces::{ButtonKind, button, icon_button, segment, segmented, task_bar, task_bar_frame, task_title};
 use crate::*;
 
+#[cfg(test)]
 pub(crate) fn filter_statement(
     driver_id: &str,
     table: &TableInfo,
     columns: &[ColumnInfo],
-    rule: &FilterRule,
+    rule: &bookie_core::FilterRule,
 ) -> Result<(String, Vec<Value>), String> {
-    if let Some(column) = columns.iter().find(|column| column.name == rule.column)
-        && !operator_allowed(filter_value_kind(column), rule.op)
-    {
-        return Err(format!(
-            "\"{}\" does not apply to the {} column {}",
-            operator(rule.op).label,
-            column.data_type,
-            column.name
-        ));
-    }
     let set = FilterSet {
         rules: vec![rule.clone()],
         ..FilterSet::default()
     };
-    let (clause, params) = build_filter_where(driver_id, columns, &set)
+    filter_set_statement(driver_id, table, columns, &set)
+}
+
+pub(crate) fn filter_set_clause(
+    driver_id: &str,
+    columns: &[ColumnInfo],
+    set: &FilterSet,
+) -> Result<(String, Vec<Value>), String> {
+    for rule in &set.rules {
+        if let Some(column) = columns.iter().find(|column| column.name == rule.column)
+            && !operator_allowed(filter_value_kind(column), rule.op)
+        {
+            return Err(format!(
+                "\"{}\" does not apply to the {} column {}",
+                operator(rule.op).label,
+                column.data_type,
+                column.name
+            ));
+        }
+    }
+    build_filter_where(driver_id, columns, set)
         .map_err(|error| error.to_string())?
-        .ok_or("The rule is empty")?;
+        .ok_or_else(|| "The rule is empty".to_string())
+}
+
+pub(crate) fn filter_set_statement(
+    driver_id: &str,
+    table: &TableInfo,
+    columns: &[ColumnInfo],
+    set: &FilterSet,
+) -> Result<(String, Vec<Value>), String> {
+    let (clause, params) = filter_set_clause(driver_id, columns, set)?;
     let target = qualified_table(driver_id, table.schema.as_deref(), &table.name);
     Ok((format!("SELECT * FROM {target} WHERE {clause}"), params))
 }
@@ -43,6 +63,14 @@ pub(crate) struct FilterRuleState {
     pub operator: usize,
     pub column: Option<Entity<TextInput>>,
     pub value: Option<Entity<TextInput>>,
+    pub extra: Vec<ExtraCondition>,
+    pub any: bool,
+}
+
+pub(crate) struct ExtraCondition {
+    pub column: String,
+    pub operator: usize,
+    pub value: Entity<TextInput>,
 }
 
 pub(crate) fn column_kind(column: &bookie_gpui::model::ColumnMeta) -> bookie_core::FilterValueKind {
@@ -120,6 +148,8 @@ impl GridView {
             value.update(cx, |input, cx| input.set_content("", cx));
         }
         self.set_filter_column(&active, cx);
+        self.search.rule.extra.clear();
+        self.search.rule.any = false;
         self.search.rule.open = true;
         self.search.rule.focus = true;
         self.status = "Choose the operator, type a value and press Enter".into();
@@ -143,6 +173,76 @@ impl GridView {
                 return;
             }
         };
+        let mut rules = vec![rule];
+        for extra in &self.search.rule.extra {
+            let op = OPERATORS[extra.operator % OPERATORS.len()].op;
+            match rule_from_text(extra.column.trim(), op, extra.value.read(cx).content()) {
+                Ok(next) => rules.push(next),
+                Err(message) => {
+                    self.status = message;
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        let set = FilterSet {
+            combinator: if self.search.rule.any {
+                Combinator::Or
+            } else {
+                Combinator::And
+            },
+            rules,
+            extra_sql: None,
+        };
+        if self.shows_server_filter() {
+            self.apply_rule_in_place(session, set, cx);
+        } else {
+            self.run_rule_as_query(session, set, cx);
+        }
+    }
+
+    fn apply_rule_in_place(
+        &mut self,
+        session: std::sync::Arc<bookie_gpui::live::LiveSession>,
+        set: FilterSet,
+        cx: &mut Context<Self>,
+    ) {
+        let table = self.catalog.grid_table.clone();
+        self.search.rule.open = false;
+        self.status = "Filtering…".into();
+        let fallback = set.clone();
+        let fallback_session = session.clone();
+        self.begin_background_with_context(
+            Work::Tool(crate::ToolKind::Filter),
+            cx,
+            move |cancel| {
+                let columns = session.table_columns_controlled(&table, &cancel)?;
+                let (clause, params) = filter_set_clause(&session.driver_id, &columns, &set)?;
+                Ok::<_, String>(bookie_core::sql_dialect::inline_simple_params(
+                    &session.driver_id,
+                    &clause,
+                    &params,
+                ))
+            },
+            move |this, result, cx| match result {
+                Ok(Some(where_sql)) => {
+                    if let Some(input) = this.search.server.input.clone() {
+                        input.update(cx, |input, cx| input.set_content_quiet(&where_sql, cx));
+                    }
+                    this.load_where(where_sql, cx);
+                }
+                Ok(None) => this.run_rule_as_query(fallback_session, fallback, cx),
+                Err(message) => this.report_failure("filter", &message),
+            },
+        );
+    }
+
+    fn run_rule_as_query(
+        &mut self,
+        session: std::sync::Arc<bookie_gpui::live::LiveSession>,
+        set: FilterSet,
+        cx: &mut Context<Self>,
+    ) {
         let table = self.catalog.grid_table.clone();
         self.tabs.open_query();
         self.sync_grid_owner();
@@ -157,7 +257,7 @@ impl GridView {
             move |cancel| {
                 let started = Instant::now();
                 let columns = session.table_columns(&table)?;
-                let (sql, params) = filter_statement(&session.driver_id, &table, &columns, &rule)?;
+                let (sql, params) = filter_set_statement(&session.driver_id, &table, &columns, &set)?;
                 let result = session.run_query_bound(&sql, &params, bookie_gpui::live::ROW_CAP, &cancel);
                 result.map(|loaded| (started.elapsed(), loaded))
             },
@@ -174,6 +274,156 @@ impl GridView {
                 Err(message) => this.report_failure("filter", &message),
             },
         );
+    }
+
+    pub(crate) fn add_filter_condition(&mut self, cx: &mut Context<Self>) {
+        let column = self
+            .source
+            .columns()
+            .first()
+            .map(|column| column.name.clone())
+            .unwrap_or_default();
+        let value = self.rule_input("Value", cx);
+        self.search.rule.extra.push(ExtraCondition {
+            column,
+            operator: 0,
+            value,
+        });
+        let index = self.search.rule.extra.len() - 1;
+        self.fit_condition_operator(index);
+        cx.notify();
+    }
+
+    pub(crate) fn remove_filter_condition(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.search.rule.extra.len() {
+            self.search.rule.extra.remove(index);
+        }
+        cx.notify();
+    }
+
+    fn condition_kind(&self, index: usize) -> Option<bookie_core::FilterValueKind> {
+        let name = &self.search.rule.extra.get(index)?.column;
+        self.source
+            .columns()
+            .iter()
+            .find(|column| &column.name == name)
+            .map(column_kind)
+    }
+
+    fn fit_condition_operator(&mut self, index: usize) {
+        let allowed = operator_indices(self.condition_kind(index));
+        if let Some(extra) = self.search.rule.extra.get_mut(index)
+            && !allowed.contains(&(extra.operator % OPERATORS.len()))
+        {
+            extra.operator = allowed.first().copied().unwrap_or(0);
+        }
+    }
+
+    pub(crate) fn set_condition_column(&mut self, index: usize, name: &str) {
+        if let Some(extra) = self.search.rule.extra.get_mut(index) {
+            extra.column = name.to_string();
+        }
+        self.fit_condition_operator(index);
+    }
+
+    pub(crate) fn set_condition_operator(&mut self, index: usize, operator: usize) {
+        if let Some(extra) = self.search.rule.extra.get_mut(index) {
+            extra.operator = operator % OPERATORS.len();
+        }
+    }
+
+    fn condition_row(&self, index: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
+        use gpui_component::menu::DropdownMenu as _;
+        let extra = &self.search.rule.extra[index];
+        let entry = operator(OPERATORS[extra.operator % OPERATORS.len()].op);
+        let owner = cx.entity().downgrade();
+        let names: Vec<gpui::SharedString> = self
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone().into())
+            .collect();
+        let current: gpui::SharedString = extra.column.clone().into();
+        let selected_column = current.clone();
+        let column_owner = owner.clone();
+        let column_menu = crate::surfaces::select_button(
+            ("filter-condition-column", index),
+            Some(&extra.column),
+            "Column to filter on",
+            crate::surfaces::Bar::Small,
+            theme,
+        )
+        .dropdown_menu(move |menu, _, _| {
+            let options: Vec<(gpui::SharedString, gpui::SharedString)> =
+                names.iter().map(|name| (name.clone(), name.clone())).collect();
+            let owner = column_owner.clone();
+            crate::menus::select(menu, &options, Some(&selected_column), move |name, _, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    this.set_condition_column(index, &name);
+                    cx.notify();
+                });
+            })
+        });
+        let allowed = operator_indices(self.condition_kind(index));
+        let selected_operator = extra.operator % OPERATORS.len();
+        let operator_owner = owner.clone();
+        let operator_menu = crate::surfaces::select_button(
+            ("filter-condition-operator", index),
+            Some(entry.label),
+            "Operator",
+            crate::surfaces::Bar::Small,
+            theme,
+        )
+        .dropdown_menu(move |menu, _, _| {
+            let options: Vec<(gpui::SharedString, usize)> =
+                allowed.iter().map(|at| (OPERATORS[*at].label.into(), *at)).collect();
+            let owner = operator_owner.clone();
+            crate::menus::select(menu, &options, Some(&selected_operator), move |at, _, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    this.set_condition_operator(index, at);
+                    cx.notify();
+                });
+            })
+        });
+        let row = task_bar_frame(theme)
+            .debug_selector(move || format!("filter-condition-{index}"))
+            .child(task_title(if self.search.rule.any { "or" } else { "and" }))
+            .child(column_menu)
+            .child(operator_menu);
+        let row = if entry.shape == ValueShape::None {
+            row.child(div().flex_1())
+        } else {
+            row.child(div().flex_1().min_w_0().child(extra.value.clone()))
+        };
+        row.child(
+            icon_button(("remove-condition", index), "x", "Remove condition", theme)
+                .on_click(cx.listener(move |this, _, _, cx| this.remove_filter_condition(index, cx))),
+        )
+    }
+
+    fn condition_footer(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let any = self.search.rule.any;
+        let footer = task_bar_frame(theme).child(
+            button(ButtonKind::Ghost, "add-filter-condition", "+ Add condition", theme)
+                .on_click(cx.listener(|this, _, _, cx| this.add_filter_condition(cx))),
+        );
+        if self.search.rule.extra.is_empty() {
+            return footer;
+        }
+        let choices = [
+            ("rule-match-all", "All conditions", false),
+            ("rule-match-any", "Any condition", true),
+        ];
+        let switch: Vec<_> = choices
+            .into_iter()
+            .map(|(id, label, value)| {
+                segment(id, label, any == value, theme).on_click(cx.listener(move |this, _, _, cx| {
+                    this.search.rule.any = value;
+                    cx.notify();
+                }))
+            })
+            .collect();
+        footer.child(task_title("Match")).child(segmented(switch, theme))
     }
 
     pub(crate) fn set_filter_operator(&mut self, index: usize) {
@@ -285,8 +535,8 @@ impl GridView {
         } else {
             bar = bar.child(div().flex_1());
         }
-        Some(
-            bar.child(
+        let bar = bar
+            .child(
                 button(ButtonKind::Primary, "run-filter-rule", "Filter", theme)
                     .on_click(cx.listener(|this, _, _, cx| this.run_filter_rule(cx))),
             )
@@ -297,7 +547,17 @@ impl GridView {
                         cx.notify();
                     },
                 )),
-            ),
+            );
+        let rows: Vec<Div> = (0..self.search.rule.extra.len())
+            .map(|index| self.condition_row(index, theme, cx))
+            .collect();
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .child(bar)
+                .children(rows)
+                .child(self.condition_footer(theme, cx)),
         )
     }
 }

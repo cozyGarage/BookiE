@@ -2163,7 +2163,7 @@ fn pasting_clipboard_rows_stages_them_down_the_column_from_the_active_cell(cx: &
 }
 
 #[gpui::test]
-fn a_structured_rule_filters_the_table_into_a_result(cx: &mut TestAppContext) {
+fn a_structured_rule_filters_the_table_in_place(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
@@ -2184,8 +2184,10 @@ fn a_structured_rule_filters_the_table_into_a_result(cx: &mut TestAppContext) {
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert!(!view.search.rule.open);
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
-        assert_eq!(view.run_tabs.slots[0].run.rows, 2, "two orders belong to Ada");
+        assert!(view.run_tabs.slots.is_empty(), "no result tab: {}", view.status);
+        assert!(!view.grid_is_query, "the table itself is filtered");
+        assert_eq!(view.source.total(), 2, "two orders belong to Ada: {}", view.status);
+        assert!(view.table_where(&view.catalog.grid_table).contains("Ada"));
     });
 }
 
@@ -2198,7 +2200,7 @@ fn a_refused_switch_to_the_query_grid_starts_no_filter_or_dictionary_read(cx: &m
             view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             let value = view.search.rule.value.clone().expect("value field");
-            value.update(cx, |input, cx| input.set_content("Ada", cx));
+            value.update(cx, |input, cx| input.set_content("Ad\\a", cx));
             view.structure.open = true;
             view.run_filter_rule(cx);
             view.show_data_dictionary(cx);
@@ -3227,5 +3229,91 @@ fn a_missing_import_file_says_why_inside_the_import_dialog(cx: &mut TestAppConte
             "the import error is retained while the form stays open"
         );
         assert!(view.import.open, "a failed review keeps the import form open");
+    });
+}
+
+fn rows_after_two_conditions(cx: &mut TestAppContext, any: bool) -> u64 {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.open_filter_rule_bar(cx);
+            view.search
+                .rule
+                .value
+                .clone()
+                .expect("value field")
+                .update(cx, |input, cx| input.set_content("Ada", cx));
+            view.add_filter_condition(cx);
+            view.set_condition_column(0, "customer");
+            view.search.rule.extra[0]
+                .value
+                .update(cx, |input, cx| input.set_content("nobody-has-this-name", cx));
+            view.search.rule.any = any;
+            view.run_filter_rule(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| view.source.total())
+}
+
+#[gpui::test]
+fn a_second_condition_narrows_the_result_when_all_must_match(cx: &mut TestAppContext) {
+    assert_eq!(rows_after_two_conditions(cx, false), 0);
+}
+
+#[gpui::test]
+fn a_second_condition_widens_the_result_when_any_may_match(cx: &mut TestAppContext) {
+    assert_eq!(
+        rows_after_two_conditions(cx, true),
+        2,
+        "the two Ada orders match the first condition"
+    );
+}
+
+#[gpui::test]
+fn extra_conditions_are_added_drawn_and_removed(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(900.0)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_filter_rule_bar(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("add-filter-condition").is_some());
+    assert!(cx.debug_bounds("filter-condition-0").is_none());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.add_filter_condition(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("filter-condition-0").is_some());
+    assert!(
+        cx.debug_bounds("Any condition").is_some(),
+        "the match switch appears with two conditions"
+    );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.remove_filter_condition(0, cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("filter-condition-0").is_none());
+    assert!(cx.debug_bounds("Any condition").is_none());
+}
+
+#[gpui::test]
+fn a_rule_value_that_cannot_be_written_safely_still_runs_as_a_result(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.open_filter_rule_bar(cx);
+            view.search
+                .rule
+                .value
+                .clone()
+                .expect("value field")
+                .update(cx, |input, cx| input.set_content("A\\da", cx));
+            view.run_filter_rule(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert!(view.table_where(&view.catalog.grid_table).is_empty());
     });
 }
