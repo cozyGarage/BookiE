@@ -309,6 +309,7 @@ fn buffered_results_find_and_filter_across_page_boundaries() {
     assert!(capped.capped);
     assert_eq!(capped.scanned, 11);
     let predicate = Predicate {
+        rules: None,
         column: 0,
         op: Op::Equals,
         text: PAGE_ROWS.to_string(),

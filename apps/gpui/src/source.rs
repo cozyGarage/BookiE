@@ -330,7 +330,20 @@ fn prepare_filter(
     kind: Option<FilterValueKind>,
     predicate: &Predicate,
 ) -> Result<impl Fn(&[Value], &mut CellTally) -> bool, &'static str> {
+    let rules = predicate
+        .rules
+        .as_ref()
+        .map(|filter| {
+            ResultPredicate::Rules {
+                rules: filter.rules.clone(),
+                any: filter.any,
+            }
+            .prepare(column_count)
+            .map_err(|_| "these conditions cannot be applied to this result")
+        })
+        .transpose()?;
     let (contains, equality) = match predicate.op {
+        _ if rules.is_some() => (None, None),
         Op::Contains => (
             Some(
                 contains(Some(predicate.column), &predicate.text)
@@ -342,6 +355,7 @@ fn prepare_filter(
         Op::Equals | Op::NotEquals => (None, Some(equality(column_count, kind, predicate)?)),
     };
     Ok(move |cells: &[Value], tally: &mut CellTally| match &equality {
+        _ if rules.is_some() => rules.as_ref().is_some_and(|prepared| prepared.matches(cells, tally)),
         Some(Equality::Typed(prepared)) => prepared.matches(cells, tally),
         Some(Equality::Displayed { column, text, negate }) => displayed_equals(cells, *column, text, *negate),
         None => contains.as_ref().is_some_and(|prepared| prepared.matches(cells, tally)),
