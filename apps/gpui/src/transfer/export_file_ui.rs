@@ -231,8 +231,10 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let mut columns = column_infos_for(self.source.columns());
-        for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
-            column.data_type.clone_from(&meta.data_type);
+        if driver_id == "sqlite" && !self.grid_is_query {
+            for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
+                column.data_type.clone_from(&meta.data_type);
+            }
         }
         let source = self.source.clone();
         let index_map = if scope == ExportScope::Full {
