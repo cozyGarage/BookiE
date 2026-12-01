@@ -565,28 +565,11 @@ impl TableDelegate for GridDelegate {
             }
             _ => {
                 let (text, right) = self.label_of(row_ix, source_col);
-                let fk_label = self.map.source_row(row_ix).and_then(|index| {
-                    let source = self.source.as_ref()?;
-                    if self.fk_labels.is_empty() || !self.fk_labels.matches_source(source) || self.map.compare.is_some()
-                    {
-                        return None;
-                    }
-                    let value = self
-                        .edits
-                        .get(&(index, source_col))
-                        .cloned()
-                        .or_else(|| source.row_ref(index).and_then(|row| row.get(source_col)).cloned())
-                        .or_else(|| source.row(index).get(source_col).cloned())?;
-                    self.fk_labels
-                        .get(index, source_col, &value, |key_column| {
-                            self.edits
-                                .get(&(index, key_column))
-                                .cloned()
-                                .or_else(|| source.row_ref(index).and_then(|row| row.get(key_column)).cloned())
-                                .or_else(|| source.row(index).get(key_column).cloned())
-                        })
-                        .map(str::to_owned)
-                });
+                let fk_label = self
+                    .map
+                    .source_row(row_ix)
+                    .and_then(|index| self.foreign_key_label(index, source_col))
+                    .map(str::to_owned);
                 let link = self.cell_style.0.get(source_col).copied().unwrap_or(false);
                 let wrap = self.cell_style.1;
                 let checked = self
@@ -761,10 +744,26 @@ impl GridDelegate {
             }
         };
         let cell = self.edits.get(&(index, col_ix)).or_else(|| cells.get(col_ix))?;
-        Some(crate::binary_mode::preview(
-            cell,
-            self.binary_modes.get(col_ix).copied().unwrap_or_default(),
-        ))
+        let value = crate::binary_mode::preview(cell, self.binary_modes.get(col_ix).copied().unwrap_or_default());
+        Some(match self.foreign_key_label(index, col_ix) {
+            Some(label) => format!("{value} · {label}"),
+            None => value,
+        })
+    }
+
+    fn foreign_key_label(&self, index: u64, column: usize) -> Option<&str> {
+        let source = self.source.as_ref()?;
+        if self.fk_labels.is_empty() || !self.fk_labels.matches_source(source) || self.map.compare.is_some() {
+            return None;
+        }
+        let cell = |column| {
+            self.edits
+                .get(&(index, column))
+                .cloned()
+                .or_else(|| source.row_ref(index).and_then(|row| row.get(column)).cloned())
+                .or_else(|| source.row(index).get(column).cloned())
+        };
+        self.fk_labels.get(index, column, &cell(column)?, cell)
     }
 
     fn boolean_at(&self, row_ix: usize, col_ix: usize) -> Option<bool> {
@@ -1942,6 +1941,30 @@ mod tests {
         assert_eq!(delegate.accessible_cell_label(1, 0), None);
         assert_eq!(delegate.accessible_cell_label(0, 1), None);
         assert_eq!(source.row_copies.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn accessible_foreign_key_label_tracks_composite_key_edits() {
+        let source: Source = Arc::new(BorrowedRowSource {
+            cells: vec![Cell::Int(12), Cell::Int(7)],
+            rows: 1,
+            row_copies: AtomicUsize::new(0),
+        });
+        let mut labels = crate::grid::fk_labels::ForeignKeyLabels::for_source(source.clone());
+        labels.insert(0, 1, &[0, 1], &[Cell::Int(12), Cell::Int(7)], "Ada".into());
+        let mut delegate = GridDelegate {
+            projection: ColumnProjection::new(2, &HashSet::new()),
+            source: Some(source),
+            fk_labels: labels,
+            map: RowMap {
+                count: 1,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(delegate.accessible_cell_label(0, 1).as_deref(), Some("7 · Ada"));
+        delegate.edits.insert((0, 0), Cell::Int(13));
+        assert_eq!(delegate.accessible_cell_label(0, 1).as_deref(), Some("7"));
     }
 
     impl ResultSource for BorrowedRowSource {
