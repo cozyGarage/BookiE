@@ -32,7 +32,7 @@ async fn serve_for_owner(
     let listener = bind_private_socket(&path).await?;
     let owner = match expected_owner {
         Some(owner) => owner,
-        None => std::fs::metadata(&path).map_err(|error| error.to_string())?.uid(),
+        None => rustix::process::geteuid().as_raw(),
     };
     tracing::info!(path = %path.display(), "MCP socket listening");
     let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
@@ -74,6 +74,7 @@ async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
                 .mode(0o700)
                 .create(directory)
                 .map_err(|error| error.to_string())?;
+            ensure_private_directory(directory)?;
         }
         Err(error) => return Err(error.to_string()),
     }
@@ -195,18 +196,13 @@ mod tests {
         }
     }
 
-    async fn answer_to_ping(expected_owner: u32) -> Vec<u8> {
+    async fn answer_to_ping(expected_owner: Option<u32>) -> Vec<u8> {
         let directory = tempfile::tempdir().unwrap();
         let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
         let bridge = Arc::new(McpBridge::new(Arc::new(NoProvider), tokens));
         let path = directory.path().join("run").join("mcp.sock");
         let shutdown = CancellationToken::new();
-        let server = tokio::spawn(serve_for_owner(
-            bridge,
-            path.clone(),
-            shutdown.clone(),
-            Some(expected_owner),
-        ));
+        let server = tokio::spawn(serve_for_owner(bridge, path.clone(), shutdown.clone(), expected_owner));
         for _ in 0..200 {
             if std::fs::symlink_metadata(&path).is_ok() {
                 break;
@@ -235,7 +231,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_from_another_user_is_dropped_without_an_answer() {
-        let received = answer_to_ping(own_uid() + 1).await;
+        let received = answer_to_ping(Some(own_uid() + 1)).await;
         assert!(
             received.is_empty(),
             "a stranger got: {}",
@@ -245,11 +241,30 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_from_the_owner_gets_an_answer() {
-        let received = answer_to_ping(own_uid()).await;
+        let received = answer_to_ping(Some(own_uid())).await;
         assert!(
             String::from_utf8_lossy(&received).contains("\"result\""),
             "{}",
             String::from_utf8_lossy(&received)
         );
+    }
+
+    #[tokio::test]
+    async fn without_an_explicit_owner_the_effective_user_is_trusted() {
+        let received = answer_to_ping(None).await;
+        assert!(
+            String::from_utf8_lossy(&received).contains("\"result\""),
+            "{}",
+            String::from_utf8_lossy(&received)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_freshly_created_socket_directory_is_private() {
+        let temporary = tempfile::tempdir().unwrap();
+        let path = temporary.path().join("fresh").join("mcp.sock");
+        let _listener = bind_private_socket(&path).await.unwrap();
+        let mode = std::fs::metadata(path.parent().unwrap()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
     }
 }
