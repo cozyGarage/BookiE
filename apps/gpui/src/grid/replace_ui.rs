@@ -57,7 +57,7 @@ fn stage_snapshot(
     cancel: &CancellationToken,
 ) -> Result<StagedReplacements, String> {
     let report = plan_snapshot_replacements(
-        &snapshot,
+        snapshot,
         ReplaceRequest {
             query,
             replacement,
@@ -269,8 +269,8 @@ impl GridView {
                     || this.replace.options != options
                     || this.replace.active_column_only != active_column_only
                     || (active_column_only && this.cell_cursor.map(|cursor| cursor.column) != selected_column)
-                    || find.read(cx).content().to_string() != expected_find
-                    || with.read(cx).content().to_string() != expected_replacement
+                    || find.read(cx).content() != expected_find
+                    || with.read(cx).content() != expected_replacement
                 {
                     return;
                 }
