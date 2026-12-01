@@ -5,7 +5,10 @@ use bookie_policy::{StatementClass, classify};
 fn an_in_list_and_an_in_subquery_that_only_read_stay_reads() {
     for (sql, engine) in [
         ("SELECT * FROM users WHERE id IN (1, 2, 3)", "postgres"),
-        ("SELECT * FROM users WHERE id IN (SELECT user_id FROM orders)", "postgres"),
+        (
+            "SELECT * FROM users WHERE id IN (SELECT user_id FROM orders)",
+            "postgres",
+        ),
         ("SELECT * FROM users WHERE id IN orders_ids", "sqlite"),
     ] {
         let facts = classify(sql, engine);
