@@ -379,6 +379,7 @@ impl GridView {
         self.focus_export_file_input(window, cx);
         self.focus_insert_form_input(window, cx);
         self.focus_set_cells_input(window, cx);
+        self.focus_replace_input(window, cx);
         self.focus_value_search_input(window, cx);
         self.focus_schema_diagram_input(window, cx);
         self.focus_filter_rule_input(window, cx);

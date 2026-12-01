@@ -59,7 +59,13 @@ pub(crate) const ROW_GROUPS: &[&[&str]] = &[
     ],
     &["filter-by-value", "exclude-value"],
     &["show-row-vertically", "selection-stats", "count-table-rows"],
-    &["edit", "set-cells", "duplicate-row", "clear-selection"],
+    &[
+        "edit",
+        "set-cells",
+        "replace-in-rows",
+        "duplicate-row",
+        "clear-selection",
+    ],
     &["delete-rows"],
 ];
 

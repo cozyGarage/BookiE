@@ -61,6 +61,7 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "delete-rows" => "Delete rows…",
         "insert-row" => "Add row…",
         "duplicate-row" => "Duplicate row…",
+        "replace-in-rows" => "Replace text…",
         "auto-refresh" => "Auto-refresh",
         "filter" => "Filter rows",
         "first" => "First page",
@@ -89,6 +90,7 @@ pub fn opens_dialog(id: &str) -> bool {
             | "insert-snippet"
             | "save-snippet"
             | "delete-snippet"
+            | "cancel-process-by-id"
             | "quick-switcher"
             | "jump-column"
             | "shortcuts"
@@ -107,6 +109,7 @@ pub fn opens_dialog(id: &str) -> bool {
             | "set-cells"
             | "insert-row"
             | "duplicate-row"
+            | "replace-in-rows"
             | "delete-rows"
             | "save-changes"
             | "resolve-outcome"
@@ -181,6 +184,7 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "server-variables"
         | "server-status"
         | "cancel-process"
+        | "cancel-process-by-id"
         | "check-tcp"
         | "kafka-topics"
         | "sample-pubsub"
@@ -259,6 +263,7 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "delete-rows"
             | "insert-row"
             | "duplicate-row"
+            | "replace-in-rows"
             | "import-csv"
             | "resolve-outcome"
             | "discard-view-edits"

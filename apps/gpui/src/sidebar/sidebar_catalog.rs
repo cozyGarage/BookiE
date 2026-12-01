@@ -116,7 +116,27 @@ impl GridView {
                 }))
                 .into_any_element()
             }
-            CatalogLine::Entry(kind, entry) => state_row(self.catalog_state(kind), kind, entry, theme),
+            CatalogLine::Entry(kind, entry) => {
+                let row = state_row(self.catalog_state(kind), kind, entry, theme);
+                let sequence = match self.catalog_state(kind) {
+                    Some(ObjectState::Loaded(objects)) if kind == CatalogObjectKind::Sequence => {
+                        objects.get(entry).cloned()
+                    }
+                    _ => None,
+                };
+                match sequence {
+                    Some(object) => div()
+                        .on_mouse_down(
+                            gpui::MouseButton::Right,
+                            cx.listener(move |this, _: &gpui::MouseDownEvent, window, cx| {
+                                this.open_sequence_menu(&object, window, cx);
+                            }),
+                        )
+                        .child(row)
+                        .into_any_element(),
+                    None => row,
+                }
+            }
         }
     }
 }

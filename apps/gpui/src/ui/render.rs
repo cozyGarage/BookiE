@@ -907,6 +907,8 @@ impl GridView {
             PaletteMode::Snippets if self.sql_snippets.is_none() => "Loading saved snippets…",
             PaletteMode::Snippets | PaletteMode::DeleteSnippet => "No matching saved snippet",
             PaletteMode::NameSnippet => "Type a name for the snippet",
+            PaletteMode::SequenceValue => "Type a whole number for the next value",
+            PaletteMode::ProcessId => "Type a process id (a positive whole number)",
             PaletteMode::Tables => "No matching table",
             PaletteMode::Columns => "No matching column",
             PaletteMode::ChartValues => "No matching numeric column",

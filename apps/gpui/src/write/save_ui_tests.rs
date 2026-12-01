@@ -927,6 +927,64 @@ fn a_new_row_is_filled_in_reviewed_then_inserted_and_the_table_shows_it(cx: &mut
 }
 
 #[gpui::test]
+fn replacing_text_stages_pending_edits_and_changes_the_database_only_when_saved(cx: &mut TestAppContext) {
+    let path = orders();
+    let before = saved_customer(&path, 1);
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.replace_enabled());
+            view.open_replace_bar(cx);
+            assert!(view.replace.open);
+            view.replace
+                .find
+                .clone()
+                .expect("find field")
+                .update(cx, |input, cx| input.set_content(&before, cx));
+            view.replace
+                .with
+                .clone()
+                .expect("replace field")
+                .update(cx, |input, cx| input.set_content("Replaced", cx));
+            view.apply_replace(cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert!(!view.replace.open, "{}", view.status);
+        assert!(view.status.starts_with("Replaced "), "{}", view.status);
+        assert!(!view.cell_edit.edits.is_empty(), "the replacement is a pending edit");
+        assert!(
+            view.cell_edit
+                .edits
+                .values()
+                .all(|cell| bookie_gpui::model::CellText::display(cell).contains("Replaced"))
+        );
+    });
+    assert_eq!(
+        saved_customer(&path, 1),
+        before,
+        "nothing is written before the review is confirmed"
+    );
+}
+
+#[gpui::test]
+fn replacing_with_no_search_text_changes_nothing_and_says_so(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_replace_bar(cx);
+            view.apply_replace(cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.replace.open, "the bar stays open so the text can be typed");
+        assert_eq!(view.status, "Type the text to find");
+        assert!(view.cell_edit.edits.is_empty());
+    });
+}
+
+#[gpui::test]
 fn duplicating_a_row_opens_the_new_row_form_filled_with_that_rows_values(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
