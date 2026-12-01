@@ -75,6 +75,10 @@ async fn the_round_trips_each_statement_costs_are_counted() {
     }
     let empty = per_statement("empty SELECT (query)", proxy.bursts());
     println!("empty-result overhead: {:.2} round trips", empty - plain);
+    assert!(
+        empty < plain + 0.75,
+        "empty SELECT used an extra round trip: {empty} versus {plain}"
+    );
 
     proxy.reset();
     for _ in 0..RUNS {
