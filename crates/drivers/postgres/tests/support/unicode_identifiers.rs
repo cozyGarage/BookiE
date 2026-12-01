@@ -71,5 +71,19 @@ async fn normalization_distinct_identifiers_remain_distinct_in_catalog_and_reads
             .await
             .unwrap();
         assert_eq!(result.rows[0][0], Value::Int(value));
+        let insert = bookie_core::sql_literal::build_insert_literal(
+            "postgres",
+            Some(schema),
+            "items",
+            &columns,
+            &[Value::Int(value + 1)],
+        )
+        .unwrap();
+        connection.execute(&insert).await.unwrap();
+        let result = connection
+            .query(&format!("SELECT id FROM {quoted}.items ORDER BY id"))
+            .await
+            .unwrap();
+        assert_eq!(result.rows[1][0], Value::Int(value + 1));
     }
 }
