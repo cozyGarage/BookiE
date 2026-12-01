@@ -24,6 +24,8 @@ struct FitSource {
     row: Vec<Cell>,
 }
 
+struct EmptySource(Vec<ColumnMeta>);
+
 impl ResultSource for FitSource {
     fn columns(&self) -> &[ColumnMeta] {
         &self.columns
@@ -39,6 +41,27 @@ impl ResultSource for FitSource {
     }
     fn row_ref(&self, _: u64) -> Option<&[Cell]> {
         Some(&self.row)
+    }
+    fn find(&self, _: &str, _: usize, _: &CancellationToken) -> Result<FindResult, &'static str> {
+        Err("unused")
+    }
+    fn filter(&self, _: &Predicate, _: &CancellationToken) -> Result<Vec<u32>, &'static str> {
+        Err("unused")
+    }
+    fn compare(&self, _: bool, _: &CancellationToken) -> Result<Diff, &'static str> {
+        Err("unused")
+    }
+}
+
+impl ResultSource for EmptySource {
+    fn columns(&self) -> &[ColumnMeta] {
+        &self.0
+    }
+    fn total(&self) -> u64 {
+        0
+    }
+    fn row(&self, _: u64) -> Vec<Cell> {
+        Vec::new()
     }
     fn find(&self, _: &str, _: usize, _: &CancellationToken) -> Result<FindResult, &'static str> {
         Err("unused")
@@ -799,6 +822,45 @@ fn grid_column_menu_applies_and_clears_sort(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| assert!(view.local_sort.is_none()));
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("column-sort-direction-0").is_none());
+}
+
+#[gpui::test]
+fn clear_sort_menu_works_when_the_result_has_no_rows(cx: &mut TestAppContext) {
+    let source = Arc::new(EmptySource(vec![ColumnMeta {
+        name: "id".into(),
+        width: 120.0,
+        numeric: true,
+        data_type: "integer".into(),
+        primary_key: false,
+    }]));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    view.update(cx, |view, cx| {
+        view.grid_is_query = true;
+        view.table_sorts.push((
+            view.catalog.grid_table.clone(),
+            bookie_app_services::read_session::TableSort {
+                column: "previous_table_sort".into(),
+                ascending: true,
+            },
+        ));
+        view.local_sort = Some(bookie_app_services::read_session::TableSort {
+            column: "id".into(),
+            ascending: false,
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let funnel = cx.debug_bounds("grid-filter-menu").expect("filter menu");
+    cx.simulate_click(funnel.center(), Default::default());
+    cx.run_until_parked();
+    let clear = cx.update(|window, _| window.find_by_label("Clear sort").bounds());
+    cx.simulate_click(clear.center(), Default::default());
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| assert!(view.local_sort.is_none()));
+    assert!(cx.debug_bounds("sort-chip").is_none());
 }
 
 #[gpui::test]

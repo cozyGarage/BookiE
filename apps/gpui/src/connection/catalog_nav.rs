@@ -142,11 +142,6 @@ impl GridView {
             cx.notify();
             return;
         }
-        if result_column_index(self.source.columns(), column_index, column).is_none() {
-            self.report_failure("sort", &format!("the result has no column {column}"));
-            cx.notify();
-            return;
-        }
         if ascending.is_none() {
             self.local_order = None;
             self.local_sort = None;
@@ -156,6 +151,11 @@ impl GridView {
             self.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
             self.status = "Restored the result's original row order".into();
             self.table.update(cx, |table, cx| table.refresh(cx));
+            cx.notify();
+            return;
+        }
+        if result_column_index(self.source.columns(), column_index, column).is_none() {
+            self.report_failure("sort", &format!("the result has no column {column}"));
             cx.notify();
             return;
         }

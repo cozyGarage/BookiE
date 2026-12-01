@@ -183,9 +183,19 @@ impl GridView {
     }
 
     fn sort_chip(&self) -> Option<(String, &'static str)> {
-        self.table_sort(&self.catalog.grid_table)
-            .or(self.local_sort.as_ref())
+        self.current_sort()
             .map(|sort| sort_chip_parts(&sort.column, sort.ascending))
+    }
+
+    fn current_sort(&self) -> Option<&bookie_app_services::read_session::TableSort> {
+        if self.compare.is_some() {
+            return None;
+        }
+        if self.grid_is_query {
+            self.local_sort.as_ref()
+        } else {
+            self.table_sort(&self.catalog.grid_table).or(self.local_sort.as_ref())
+        }
     }
 
     pub(crate) fn active_filter_count(&self) -> usize {
@@ -195,6 +205,12 @@ impl GridView {
     }
 
     pub(crate) fn sort_selected_column(&mut self, order: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
+        if order.is_none() {
+            if let Some(sort) = self.current_sort().cloned() {
+                self.sort_current_column(0, &sort.column, None, window, cx);
+            }
+            return;
+        }
         let Some(cursor) = self.painted_cursor() else {
             self.status = "Select a cell to sort by its column".into();
             return;
