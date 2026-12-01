@@ -980,6 +980,7 @@ impl GridView {
         let keyboard = self.keyboard_group(cx.entity(), theme);
         let pages = [
             self.appearance_settings_page(theme, cx),
+            self.data_settings_page(theme, cx),
             gpui_kit::component::setting::SettingPage::new("Fonts").group(fonts),
             gpui_kit::component::setting::SettingPage::new("Keyboard").group(keyboard),
             gpui_kit::component::setting::SettingPage::new("MCP").group(mcp),
@@ -1091,8 +1092,23 @@ impl GridView {
             ))
     }
 
+    fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
+        let display = self.fonts.settings.display;
+        self.table.update(cx, |table, cx| {
+            if table.delegate().display != display {
+                table.delegate_mut().display = display;
+                table.refresh(cx);
+            }
+        });
+        let rows = self.fonts.settings.page_size;
+        if self.pager.rows != rows {
+            self.pager = self.pager.resized(rows);
+        }
+    }
+
     pub fn edit_fonts(&mut self, edit: impl FnOnce(&mut font_settings::FontSettings), cx: &mut Context<Self>) {
         edit(&mut self.fonts.settings);
+        self.sync_data_preferences(cx);
         for (input, value) in self
             .font_inputs
             .iter()
