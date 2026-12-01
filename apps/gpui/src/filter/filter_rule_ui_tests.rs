@@ -1,4 +1,4 @@
-use bookie_core::{ColumnInfo, FilterOp, FilterRule, FilterValue, TableInfo, Value};
+use bookie_core::{ColumnInfo, FilterOp, FilterRule, FilterSet, FilterValue, TableInfo, Value};
 
 use super::filter_statement;
 
@@ -76,6 +76,45 @@ fn a_null_test_binds_nothing() {
     let (sql, params) = filter_statement("postgres", &table(), &columns, &rule("id", FilterOp::IsNull, None)).unwrap();
     assert!(sql.ends_with("IS NULL"), "{sql}");
     assert!(params.is_empty());
+}
+
+#[test]
+fn a_cancelled_filter_does_not_read_table_metadata() {
+    use bookie_app_services::{
+        database_service::DatabaseService,
+        read_session_store::ReadSessionStore,
+        scripted_driver::{Script, ScriptedDriver},
+    };
+    use bookie_core::{DriverRegistry, OperationControl};
+    use std::{sync::Arc, time::Duration};
+    use tokio_util::sync::CancellationToken;
+
+    let script = Script::new();
+    script.set_tables(vec![table()]);
+    let mut registry = DriverRegistry::new();
+    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    let sessions = ReadSessionStore::new(Arc::new(registry), Arc::new(DatabaseService::new_isolated()));
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let control = OperationControl::with_timeout(Duration::from_secs(10));
+    let opened = runtime
+        .block_on(sessions.open_scripted_for_tests(&control))
+        .expect("scripted session");
+    let session = bookie_gpui::live::LiveSession::from_store(runtime, sessions, opened);
+    let cancellation = CancellationToken::new();
+    cancellation.cancel();
+
+    let set = FilterSet {
+        rules: vec![rule("id", FilterOp::Eq, Some(FilterValue::Single("1".into())))],
+        ..FilterSet::default()
+    };
+    let result = super::controlled_filter_statement(&session, &table(), &set, &cancellation);
+
+    assert!(matches!(result, Err(message) if message == "Canceled the operation"));
+    assert!(script.calls().is_empty(), "metadata was read after cancellation");
 }
 
 #[test]

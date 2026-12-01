@@ -56,6 +56,16 @@ pub(crate) fn filter_set_statement(
     Ok((format!("SELECT * FROM {target} WHERE {clause}"), params))
 }
 
+fn controlled_filter_statement(
+    session: &bookie_gpui::live::LiveSession,
+    table: &TableInfo,
+    set: &FilterSet,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> Result<(String, Vec<Value>), String> {
+    let columns = session.table_columns_controlled(table, cancellation)?;
+    filter_set_statement(&session.driver_id, table, &columns, set)
+}
+
 #[derive(Default)]
 pub(crate) struct FilterRuleState {
     pub open: bool,
@@ -256,8 +266,7 @@ impl GridView {
             cx,
             move |cancel| {
                 let started = Instant::now();
-                let columns = session.table_columns(&table)?;
-                let (sql, params) = filter_set_statement(&session.driver_id, &table, &columns, &set)?;
+                let (sql, params) = controlled_filter_statement(&session, &table, &set, &cancel)?;
                 let result = session.run_query_bound(&sql, &params, bookie_gpui::live::ROW_CAP, &cancel);
                 result.map(|loaded| (started.elapsed(), loaded))
             },
