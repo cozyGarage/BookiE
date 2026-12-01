@@ -12,6 +12,7 @@ macro_rules! icons {
 
 icons!(
     "check",
+    "copy",
     "key-round",
     "info",
     "chevron-left",
