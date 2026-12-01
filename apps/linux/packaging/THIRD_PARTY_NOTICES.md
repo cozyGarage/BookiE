@@ -7762,7 +7762,7 @@ DEALINGS IN THE SOFTWARE.
 
 Packages:
 
-- `libduckdb-sys 1.20000.2`
+- `libduckdb-sys 1.20001.0`
 
 ```text
 Copyright 2021-2026 Stichting DuckDB Foundation
@@ -8624,7 +8624,7 @@ DEALINGS IN THE SOFTWARE.
 
 Packages:
 
-- `ashpd 0.14.0`
+- `ashpd 0.14.3`
 
 ```text
 MIT License
@@ -8804,7 +8804,7 @@ SOFTWARE.
 
 Packages:
 
-- `oo7 0.7.1`
+- `oo7 0.7.3`
 
 ```text
 MIT License
@@ -8898,7 +8898,7 @@ Packages:
 - `clickhouse-macros 0.3.0`
 - `clickhouse-types 0.1.4`
 - `delegate 0.13.5`
-- `duckdb 1.20000.2`
+- `duckdb 1.20001.0`
 - `libgssapi 0.11.0`
 - `libgssapi-sys 0.3.4`
 - `libm 0.2.16`
