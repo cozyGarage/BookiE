@@ -110,6 +110,7 @@ impl GridView {
             Surface::DataCompare => self.search.data_compare.open,
             Surface::Structure => self.structure.open,
             Surface::SetCells => self.cell_edit.set.open,
+            Surface::Replace => self.replace.open,
             Surface::Resolve => self.resolve.open,
             Surface::Backup => self.search.backup.open,
             Surface::SqlFile => self.search.sql_file.open,
@@ -156,6 +157,7 @@ impl GridView {
             Surface::DataCompare => self.close_data_compare(cx),
             Surface::Structure => self.cancel_structure_bar(cx),
             Surface::SetCells => self.close_set_cells_bar(),
+            Surface::Replace => self.close_replace_bar(),
             Surface::Resolve => self.close_resolve_panel(),
             Surface::Backup => self.search.backup.open = false,
             Surface::SqlFile => self.search.sql_file.open = false,
@@ -183,6 +185,7 @@ impl GridView {
             Surface::Insert => self.review_insert(cx),
             Surface::Structure => self.review_structure(cx),
             Surface::SetCells => self.apply_set_cells(false, cx),
+            Surface::Replace => self.apply_replace(cx),
             Surface::Backup if !self.search.backup.restore => self.start_backup_job(cx),
             Surface::SqlFile => self.run_sql_file(cx),
             Surface::TablesExport => self.start_tables_export(cx),
@@ -526,6 +529,7 @@ pub(crate) enum Surface {
     DataCompare,
     Structure,
     SetCells,
+    Replace,
     Resolve,
     Backup,
     SqlFile,
@@ -538,7 +542,7 @@ pub(crate) enum Surface {
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 25] = [
+    pub(crate) const ORDER: [Surface; 26] = [
         Surface::CancelProcess,
         Surface::TransactionConfirm,
         Surface::CloseConfirm,
@@ -555,6 +559,7 @@ impl Surface {
         Surface::DataCompare,
         Surface::Structure,
         Surface::SetCells,
+        Surface::Replace,
         Surface::Resolve,
         Surface::Backup,
         Surface::SqlFile,

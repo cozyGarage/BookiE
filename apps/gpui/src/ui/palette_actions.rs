@@ -371,6 +371,11 @@ impl GridView {
             ),
             action("insert-row", "Add row…", self.row_change_enabled()),
             action(
+                "replace-in-rows",
+                "Replace text in loaded rows…",
+                self.replace_enabled(),
+            ),
+            action(
                 "duplicate-row",
                 "Duplicate the active row…",
                 self.duplicate_active_row_enabled(),
@@ -780,6 +785,7 @@ impl GridView {
             "drop-foreign-key" => self.open_structure_bar(StructureChangeKind::DropForeignKey, cx),
             "insert-row" => self.open_insert_form(cx),
             "duplicate-row" => self.duplicate_active_row(cx),
+            "replace-in-rows" => self.open_replace_bar(cx),
             "auto-refresh" => self.toggle_auto_refresh(cx),
             _ => return false,
         }
