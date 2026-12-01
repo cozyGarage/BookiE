@@ -237,6 +237,17 @@ pub fn parse_predicate(input: &str, columns: &[ColumnMeta]) -> Result<Predicate,
             names.join(", ")
         ));
     };
+    if columns
+        .iter()
+        .filter(|candidate| candidate.name.eq_ignore_ascii_case(&columns[column].name))
+        .count()
+        > 1
+    {
+        return Err(format!(
+            "Column {} appears more than once; use unique column aliases before filtering",
+            columns[column].name
+        ));
+    }
     let (operator, text) = rest.split_once(' ').unwrap_or((rest, ""));
     let op = Op::parse(operator).ok_or_else(|| format!("Use contains, = or != after the column, {example}"))?;
     let text = text.trim();

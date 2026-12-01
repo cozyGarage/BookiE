@@ -2,6 +2,38 @@ use bookie_core::{ColumnInfo, FilterOp, FilterRule, FilterSet, FilterValue, Tabl
 
 use super::filter_statement;
 
+#[gpui::test]
+fn rule_filter_refuses_duplicate_result_columns(cx: &mut gpui::TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.sql_input.update(cx, |input, cx| {
+                input.set_value("SELECT 1 AS value, 2 AS value UNION ALL SELECT 2, 1", window, cx)
+            });
+            view.run_sql("SELECT 1 AS value, 2 AS value UNION ALL SELECT 2, 1".into(), cx);
+        });
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        assert_eq!(view.dataset_count(), 2);
+        view.open_filter_rule_bar(cx);
+        view.set_filter_column("value", cx);
+        view.search
+            .rule
+            .value
+            .clone()
+            .unwrap()
+            .update(cx, |input, cx| input.set_content("2", cx));
+        view.run_filter_rule(cx);
+        assert!(view.search.rule.open);
+        assert_eq!(view.dataset_count(), 2);
+        assert!(view.status.contains("more than once"), "{}", view.status);
+    });
+}
+
 fn column(name: &str, data_type: &str) -> ColumnInfo {
     ColumnInfo {
         name: name.into(),

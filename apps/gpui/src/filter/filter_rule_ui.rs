@@ -235,6 +235,14 @@ impl GridView {
                 cx.notify();
                 return;
             };
+            if columns.iter().filter(|name| **name == rule.column).count() > 1 {
+                self.status = format!(
+                    "Column {} appears more than once; use unique column aliases before filtering",
+                    rule.column
+                );
+                cx.notify();
+                return;
+            }
             rules.push(bookie_results::rule_match::ColumnRule {
                 column,
                 op: rule.op,

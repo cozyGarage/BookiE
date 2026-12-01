@@ -4,6 +4,17 @@ use bookie_core::{QueryResult, QueryRows};
 use tokio_util::sync::CancellationToken;
 
 #[test]
+fn text_filter_refuses_duplicate_column_names() {
+    let mut columns = synthetic_columns();
+    columns[1].name = columns[0].name.clone();
+    let message = parse_predicate(&format!("{} = 1", columns[0].name), &columns).unwrap_err();
+    assert!(message.contains("more than once"), "{message}");
+    columns[1].name = columns[0].name.to_ascii_uppercase();
+    let message = parse_predicate(&format!("{} = 1", columns[0].name), &columns).unwrap_err();
+    assert!(message.contains("more than once"), "{message}");
+}
+
+#[test]
 fn row_count_selection_accepts_only_the_three_sizes() {
     assert_eq!(rows_from(Some("150000")), 150_000);
     assert_eq!(rows_from(Some("500000")), 500_000);
