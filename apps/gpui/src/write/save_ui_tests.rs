@@ -3568,3 +3568,20 @@ fn a_rule_opened_for_one_table_is_not_applied_to_another(cx: &mut TestAppContext
         assert!(view.table_where(&view.catalog.grid_table).is_empty());
     });
 }
+
+#[gpui::test]
+fn csv_export_offers_spreadsheet_safe_text_and_plain_numbers(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    let defaults = view.read_with(cx, |view, cx| view.export_csv_options(cx));
+    assert!(defaults.sanitize_formulas && !defaults.spare_plain_numbers);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.export.file.csv_safe_text = false;
+            view.export.file.csv_plain_numbers = true;
+        })
+    });
+    let changed = view.read_with(cx, |view, cx| view.export_csv_options(cx));
+    assert!(!changed.sanitize_formulas && changed.spare_plain_numbers);
+}
