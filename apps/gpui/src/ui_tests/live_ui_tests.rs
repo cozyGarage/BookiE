@@ -3568,7 +3568,7 @@ fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn the_messages_log_starts_empty_for_a_different_connection(cx: &mut TestAppContext) {
+fn the_messages_log_and_status_start_empty_for_a_different_connection(cx: &mut TestAppContext) {
     use bookie_gpui::live::{LiveTable, Origin};
     let (view, cx, orders_copy) = open_live(cx);
     view.update(cx, |view, _| {
@@ -3577,6 +3577,7 @@ fn the_messages_log_starts_empty_for_a_different_connection(cx: &mut TestAppCont
             "select 1 on the first connection",
         );
         assert_eq!(view.panel.messages.entries().len(), 1);
+        view.status = "TLS handshake failed".into();
     });
     let other = std::sync::Arc::new(
         LiveTable::load(
@@ -3590,5 +3591,43 @@ fn the_messages_log_starts_empty_for_a_different_connection(cx: &mut TestAppCont
         .expect("load a second session"),
     );
     view.update(cx, |view, _| view.attach_live(other));
-    view.read_with(cx, |view, _| assert!(view.panel.messages.entries().is_empty()));
+    view.read_with(cx, |view, _| {
+        assert!(view.panel.messages.entries().is_empty());
+        assert!(view.status.is_empty(), "{}", view.status);
+    });
+}
+
+#[gpui::test]
+fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |editor, cx| editor.set_value("select 1", window, cx));
+            view.show_run_sql(
+                "SELECT * FROM \"orders\" WHERE \"id\" = ?",
+                &[bookie_core::Value::Int(3)],
+            );
+            view.apply_shown_sql(window, cx);
+        })
+    });
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.sql_input.read(cx).value().to_string(),
+            "SELECT * FROM \"orders\" WHERE \"id\" = 3"
+        );
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])]);
+            view.apply_shown_sql(window, cx);
+        })
+    });
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.sql_input.read(cx).value().to_string(),
+            "SELECT * FROM \"orders\" WHERE \"id\" = 3",
+            "values that cannot be written safely leave the editor alone"
+        );
+    });
 }

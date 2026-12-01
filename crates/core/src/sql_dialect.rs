@@ -408,6 +408,46 @@ fn build_where_clause(
     clauses.join(" AND ")
 }
 
+pub fn inline_simple_params(driver_id: &str, sql: &str, params: &[Value]) -> Option<String> {
+    let literals: Vec<String> = params
+        .iter()
+        .map(|value| simple_literal(driver_id, value))
+        .collect::<Option<_>>()?;
+    if placeholder_for(driver_id, 0) == "?" {
+        if sql.matches('?').count() != literals.len() {
+            return None;
+        }
+        let mut next = literals.iter();
+        return Some(
+            sql.chars()
+                .map(|ch| match ch {
+                    '?' => next.next().cloned().unwrap_or_default(),
+                    other => other.to_string(),
+                })
+                .collect(),
+        );
+    }
+    let mut text = sql.to_string();
+    for (index, literal) in literals.iter().enumerate().rev() {
+        text = text.replace(&placeholder_for(driver_id, index), literal);
+    }
+    Some(text)
+}
+
+fn simple_literal(driver_id: &str, value: &Value) -> Option<String> {
+    match value {
+        Value::Null => Some("NULL".to_string()),
+        Value::Bool(flag) if driver_id == "mssql" => Some(if *flag { "1" } else { "0" }.to_string()),
+        Value::Bool(flag) => Some(if *flag { "TRUE" } else { "FALSE" }.to_string()),
+        Value::Int(number) => Some(number.to_string()),
+        Value::Float(number) if number.is_finite() => Some(number.to_string()),
+        Value::Text(text) if !text.chars().any(|ch| ch == '\\' || ch.is_control()) => {
+            Some(format!("'{}'", text.replace('\'', "''")))
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 #[path = "sql_dialect_tests.rs"]
 mod tests;

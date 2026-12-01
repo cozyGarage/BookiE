@@ -708,3 +708,53 @@ fn rows_page_sql_keeps_each_dialects_clause_order_and_quoting() {
         "SELECT * FROM \"users\" LIMIT 4 OFFSET 3"
     );
 }
+
+#[test]
+fn simple_parameters_are_inlined_with_the_drivers_own_placeholders() {
+    let params = [
+        Value::Int(7),
+        Value::Text("O'Brien".into()),
+        Value::Bool(true),
+        Value::Null,
+    ];
+    assert_eq!(
+        inline_simple_params(
+            "postgres",
+            "SELECT * FROM t WHERE a = $1 AND b = $2 AND c = $3 AND d = $4",
+            &params
+        )
+        .as_deref(),
+        Some("SELECT * FROM t WHERE a = 7 AND b = 'O''Brien' AND c = TRUE AND d = NULL")
+    );
+    assert_eq!(
+        inline_simple_params("mysql", "SELECT * FROM t WHERE a = ? AND b = ?", &params[..2]).as_deref(),
+        Some("SELECT * FROM t WHERE a = 7 AND b = 'O''Brien'")
+    );
+    assert_eq!(
+        inline_simple_params(
+            "mssql",
+            "SELECT * FROM t WHERE a = @P1 AND c = @P2",
+            &[Value::Int(1), Value::Bool(false)]
+        )
+        .as_deref(),
+        Some("SELECT * FROM t WHERE a = 1 AND c = 0")
+    );
+}
+
+#[test]
+fn ten_or_more_postgres_parameters_do_not_collide() {
+    let params: Vec<Value> = (1..=10).map(Value::Int).collect();
+    let sql = (1..=10).map(|n| format!("${n}")).collect::<Vec<_>>().join(", ");
+    assert_eq!(
+        inline_simple_params("postgres", &sql, &params).as_deref(),
+        Some("1, 2, 3, 4, 5, 6, 7, 8, 9, 10")
+    );
+}
+
+#[test]
+fn values_that_cannot_be_written_safely_are_not_inlined() {
+    assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\\b".into())]).is_none());
+    assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\nb".into())]).is_none());
+    assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Bytes(vec![1])]).is_none());
+    assert!(inline_simple_params("mysql", "SELECT '?', ?", &[Value::Int(1)]).is_none());
+}

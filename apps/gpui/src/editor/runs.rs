@@ -602,6 +602,7 @@ impl GridView {
             }
             self.cell_edit.edits = std::mem::take(&mut self.cell_edit.table);
             self.source = self.table_source.clone();
+            self.status.clear();
             self.set_mode(Mode::All);
         }
         self.grid_is_query = query;

@@ -98,8 +98,9 @@ impl GridView {
             confirm: "Import",
             destructive: false,
             note: Some(
-                "Fields are matched to columns by name; unmatched fields are ignored. At most 1,000 rows are \
-                 imported per run, all in one transaction; running it again repeats the first rows.",
+                "Fields are matched to columns by name; unmatched fields are ignored. Only the first 1,000 rows \
+                 are imported per run, all in one transaction. Importing the same file again would add those \
+                 rows a second time, so split a larger file instead.",
             ),
             reconnect: None,
         };

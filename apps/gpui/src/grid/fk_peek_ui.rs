@@ -65,6 +65,7 @@ impl GridView {
                                     compact_button(ButtonKind::Ghost, "open-fk-tab", "Run in query results", theme)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.clear_fk_peek();
+                                            this.show_run_sql(&sql, &params);
                                             this.run_sql_with(sql.clone(), params.clone(), cx);
                                             cx.notify();
                                         })),
