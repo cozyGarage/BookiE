@@ -594,6 +594,17 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
     });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.clear();
+            view.edits_changed();
+            view.live.as_ref().unwrap().forget_columns();
+            view.copy_selection_as(CopyFormat::Update, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Table column metadata is unavailable; reload the table")
+    });
 }
 
 #[gpui::test]
