@@ -88,3 +88,24 @@ fn help_is_available_even_when_the_token_file_is_unreadable() {
         .unwrap();
     assert!(output.status.success());
 }
+
+#[test]
+fn issuing_a_token_does_not_read_the_input_token_file() {
+    let root = tempfile::tempdir().unwrap();
+    let policy = root.path().join("policy.toml");
+    std::fs::write(&policy, "").unwrap();
+    let output = Command::new(daemon_binary())
+        .arg("--policy")
+        .arg(&policy)
+        .arg("--issue-token")
+        .arg("test")
+        .arg("--token-file")
+        .arg(root.path().join("issued"))
+        .env("XDG_CONFIG_HOME", root.path().join("config"))
+        .env("XDG_DATA_HOME", root.path().join("data"))
+        .env_remove("BOOKIE_MCP_TOKEN")
+        .env("BOOKIE_MCP_TOKEN_FILE", root.path().join("missing"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
