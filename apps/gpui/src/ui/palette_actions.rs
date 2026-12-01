@@ -376,6 +376,15 @@ impl GridView {
                 self.duplicate_active_row_enabled(),
             ),
             action(
+                "auto-refresh",
+                if self.auto_refresh {
+                    "Stop refreshing the table automatically"
+                } else {
+                    "Refresh the table every 15 seconds"
+                },
+                self.shows_live_table(),
+            ),
+            action(
                 "delete-rows",
                 "Delete rows…",
                 self.can_save_edits()
@@ -764,6 +773,7 @@ impl GridView {
             "drop-foreign-key" => self.open_structure_bar(StructureChangeKind::DropForeignKey, cx),
             "insert-row" => self.open_insert_form(cx),
             "duplicate-row" => self.duplicate_active_row(cx),
+            "auto-refresh" => self.toggle_auto_refresh(cx),
             _ => return false,
         }
         true

@@ -74,7 +74,7 @@ pub(crate) const GRID_MORE_GROUPS: &[&[&str]] = &[
         "reset-grid-widths",
         "show-hidden-columns",
     ],
-    &["refresh-table", "insert-row", "compare"],
+    &["refresh-table", "auto-refresh", "insert-row", "compare"],
     &["export-file", "export-csv"],
 ];
 

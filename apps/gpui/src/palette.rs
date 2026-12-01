@@ -61,6 +61,7 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "delete-rows" => "Delete rows…",
         "insert-row" => "Add row…",
         "duplicate-row" => "Duplicate row…",
+        "auto-refresh" => "Auto-refresh",
         "filter" => "Filter rows",
         "first" => "First page",
         "last" => "Last page",
@@ -230,6 +231,7 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "show-hidden-columns"
             | "reveal-sidebar"
             | "refresh-table"
+            | "auto-refresh"
             | "first"
             | "append-pages"
             | "previous"
