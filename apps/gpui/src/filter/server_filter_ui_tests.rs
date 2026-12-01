@@ -198,9 +198,45 @@ fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
         assert_eq!(view.active_filter_count(), 1, "{}", view.status)
     });
     view.update(cx, |view, cx| {
-        view.clear_where(cx);
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+        });
         cx.notify();
     });
+    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 2));
+    view.update(cx, |view, cx| {
+        view.clear_all_filters(cx);
+        cx.notify();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 0));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.active_filter_count(), 0);
+        assert!(matches!(view.mode, crate::Mode::All));
+        assert_eq!(view.source.total(), 2, "the server WHERE filter is cleared");
+    });
+}
+
+#[gpui::test]
+fn clearing_only_a_loaded_row_filter_does_not_reload_the_table(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.update(cx, |view, cx| {
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+        });
+        assert_eq!(view.active_filter_count(), 1);
+        view.clear_all_filters(cx);
+        cx.notify();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(matches!(view.mode, crate::Mode::All));
+        assert!(
+            view.status.is_empty(),
+            "a server reload would set a status message: {}",
+            view.status
+        );
+        assert_eq!(view.source.total(), 2);
+    });
 }

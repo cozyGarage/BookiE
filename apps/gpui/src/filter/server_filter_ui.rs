@@ -220,9 +220,7 @@ impl GridView {
                     this.run_palette_id("filter", window, cx)
                 }),
                 ("Clear all filters", active > 0, |this, _, cx| {
-                    this.clear_where(cx);
-                    this.clear_filter(cx);
-                    this.search.filter_visible = false;
+                    this.clear_all_filters(cx)
                 }),
             ];
             entries.into_iter().fold(menu, |menu, (label, enabled, run)| {
@@ -240,6 +238,14 @@ impl GridView {
             })
         });
         div().flex_none().child(funnel)
+    }
+
+    pub(crate) fn clear_all_filters(&mut self, cx: &mut Context<Self>) {
+        if !self.table_where(&self.catalog.grid_table).is_empty() {
+            self.clear_where(cx);
+        }
+        self.clear_filter(cx);
+        self.search.filter_visible = false;
     }
 
     pub(crate) fn server_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
