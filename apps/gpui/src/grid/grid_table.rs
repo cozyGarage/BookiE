@@ -1066,7 +1066,7 @@ impl GridView {
         (hidden, projection)
     }
 
-    fn sort_state(&self) -> (bool, Option<bookie_app_services::read_session::TableSort>) {
+    pub(crate) fn sort_state(&self) -> (bool, Option<bookie_app_services::read_session::TableSort>) {
         let server_sortable = !self.grid_is_query
             && self.compare.is_none()
             && self

@@ -194,10 +194,28 @@ impl GridView {
         usize::from(server) + usize::from(loaded)
     }
 
+    pub(crate) fn sort_selected_column(&mut self, order: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cursor) = self.painted_cursor() else {
+            self.status = "Select a cell to sort by its column".into();
+            return;
+        };
+        let Some(name) = self
+            .source
+            .columns()
+            .get(cursor.column)
+            .map(|column| column.name.clone())
+        else {
+            return;
+        };
+        self.sort_current_column(cursor.column, &name, order, window, cx);
+    }
+
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_component::menu::DropdownMenu as _;
         let active = self.active_filter_count();
         let (by_rule, with_sql) = (self.shows_live_table(), self.shows_server_filter());
+        let can_sort = self.sort_state().0 && self.painted_cursor().is_some();
+        let sorted = self.sort_chip().is_some();
         let label = (active > 0).then(|| active.to_string());
         let owner = cx.entity().downgrade();
         let funnel = crate::surfaces::menu_button(
@@ -209,7 +227,7 @@ impl GridView {
         )
         .dropdown_menu(move |menu, _, _| {
             type Run = fn(&mut GridView, &mut Window, &mut Context<GridView>);
-            let entries: [(&'static str, bool, Run); 4] = [
+            let entries: [(&'static str, bool, Run); 7] = [
                 ("Filter by column rule…", by_rule, |this, _, cx| {
                     this.open_filter_rule_bar(cx)
                 }),
@@ -221,6 +239,17 @@ impl GridView {
                 }),
                 ("Clear all filters", active > 0, |this, _, cx| {
                     this.clear_all_filters(cx)
+                }),
+                ("Sort ascending by the selected column", can_sort, |this, window, cx| {
+                    this.sort_selected_column(Some(true), window, cx)
+                }),
+                (
+                    "Sort descending by the selected column",
+                    can_sort,
+                    |this, window, cx| this.sort_selected_column(Some(false), window, cx),
+                ),
+                ("Clear sort", sorted, |this, window, cx| {
+                    this.sort_selected_column(None, window, cx)
                 }),
             ];
             entries.into_iter().fold(menu, |menu, (label, enabled, run)| {
