@@ -74,7 +74,6 @@ pub trait ResultSource: Send + Sync + 'static {
     fn row_ref(&self, _index: u64) -> Option<&[Cell]> {
         None
     }
-    // Implementations may generate a row only when its allocation has a known bound.
     fn visit_row_bounded(&self, index: u64, visit: &mut dyn FnMut(&[Cell])) -> bool {
         if let Some(row) = self.row_ref(index) {
             visit(row);
