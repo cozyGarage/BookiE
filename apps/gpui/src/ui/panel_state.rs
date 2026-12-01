@@ -67,17 +67,12 @@ impl FontState {
 }
 
 impl crate::GridView {
-    pub(crate) fn scope_status_to_tab(&mut self) {
+    pub(crate) fn clear_status_on_tab_change(&mut self) {
         let current = self.tabs.current().clone();
-        match &self.status_owner {
-            Some((tab, text)) if *text == self.status => {
-                if *tab != current {
-                    self.status.clear();
-                    self.status_owner = None;
-                }
-            }
-            _ => self.status_owner = Some((current, self.status.clone())),
+        if self.status_tab.as_ref().is_some_and(|tab| *tab != current) {
+            self.status.clear();
         }
+        self.status_tab = Some(current);
     }
 }
 
