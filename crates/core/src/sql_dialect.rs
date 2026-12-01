@@ -420,11 +420,22 @@ pub fn inline_simple_params(driver_id: &str, sql: &str, params: &[Value]) -> Opt
     let mut out = String::with_capacity(sql.len());
     let mut rest = sql;
     let mut positional = 0usize;
+    let mut used = vec![false; literals.len()];
     while let Some(ch) = rest.chars().next() {
-        if matches!(ch, '\'' | '"' | '`') {
-            let end = quoted_len(rest, ch);
-            out.push_str(&rest[..end]);
-            rest = &rest[end..];
+        let skip = if matches!(ch, '\'' | '"' | '`') {
+            quoted_len(rest, ch)
+        } else if ch == '[' && driver_id == "mssql" {
+            bracket_len(rest)
+        } else if rest.starts_with("--") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map_or(rest.len(), |at| at + 2)
+        } else {
+            0
+        };
+        if skip > 0 {
+            out.push_str(&rest[..skip]);
+            rest = &rest[skip..];
             continue;
         }
         match &numbered_prefix {
@@ -441,7 +452,9 @@ pub fn inline_simple_params(driver_id: &str, sql: &str, params: &[Value]) -> Opt
                     continue;
                 }
                 let number: usize = rest[prefix.len()..prefix.len() + digits].parse().ok()?;
-                out.push_str(literals.get(number.checked_sub(1)?)?);
+                let index = number.checked_sub(1)?;
+                out.push_str(literals.get(index)?);
+                used[index] = true;
                 rest = &rest[prefix.len() + digits..];
             }
             _ => {
@@ -450,7 +463,26 @@ pub fn inline_simple_params(driver_id: &str, sql: &str, params: &[Value]) -> Opt
             }
         }
     }
-    (numbered_prefix.is_some() || positional == literals.len()).then_some(out)
+    let all_bound = if numbered_prefix.is_some() {
+        used.iter().all(|seen| *seen)
+    } else {
+        positional == literals.len()
+    };
+    all_bound.then_some(out)
+}
+
+fn bracket_len(text: &str) -> usize {
+    let mut chars = text.char_indices().skip(1).peekable();
+    while let Some((at, ch)) = chars.next() {
+        if ch == ']' {
+            if chars.peek().is_some_and(|(_, next)| *next == ']') {
+                chars.next();
+            } else {
+                return at + 1;
+            }
+        }
+    }
+    text.len()
 }
 
 fn quoted_len(text: &str, quote: char) -> usize {

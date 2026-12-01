@@ -3735,6 +3735,38 @@ fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut Tes
 }
 
 #[gpui::test]
+fn a_running_query_shows_its_status_again_when_you_return_to_the_query_tab(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        view.queries.cancel = tokio_util::sync::CancellationToken::new();
+        view.panel.running = Some((view.queries.generation, std::time::Instant::now()));
+        view.status = crate::editor::runs::RUNNING_STATUS.into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.update(cx, |view, cx| {
+        view.tabs.open_history();
+        view.sync_grid_owner();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, crate::editor::runs::RUNNING_STATUS);
+    });
+}
+
+#[gpui::test]
 fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {

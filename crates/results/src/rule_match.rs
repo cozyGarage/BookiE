@@ -27,9 +27,11 @@ struct Operand {
 
 impl Operand {
     fn new(text: &str) -> Self {
-        let text = text.trim().to_string();
-        let number = text.parse::<f64>().ok().filter(|number| number.is_finite());
-        Self { text, number }
+        let number = text.trim().parse::<f64>().ok().filter(|number| number.is_finite());
+        Self {
+            text: text.to_string(),
+            number,
+        }
     }
 }
 
@@ -150,8 +152,8 @@ fn compare(cell: &Value, operand: &Operand) -> Option<Ordering> {
     if let Value::Bool(flag) = cell {
         return parse_bool(&operand.text).map(|wanted| flag.cmp(&wanted));
     }
-    if let (Some(number), Some(wanted)) = (cell_number(cell), operand.number) {
-        return number.partial_cmp(&wanted);
+    if let Some(number) = cell_number(cell) {
+        return number.partial_cmp(&operand.number?);
     }
     cell_text(cell).map(|text| text.as_ref().cmp(operand.text.as_str()))
 }
@@ -191,6 +193,20 @@ mod tests {
 
     fn one(text: &str) -> Option<FilterValue> {
         Some(FilterValue::Single(text.into()))
+    }
+
+    #[test]
+    fn whitespace_in_the_operand_is_kept_for_text_and_ignored_for_numbers() {
+        assert!(!run(FilterOp::Contains, one(" "), Value::Text("ab".into())));
+        assert!(run(FilterOp::Contains, one(" "), Value::Text("a b".into())));
+        assert!(run(FilterOp::Eq, one("foo "), Value::Text("foo ".into())));
+        assert!(run(FilterOp::Eq, one(" 5 "), Value::Int(5)));
+    }
+
+    #[test]
+    fn a_letters_only_operand_matches_no_number() {
+        assert!(!run(FilterOp::Gt, one("abc"), Value::Int(5)));
+        assert!(!run(FilterOp::NotEq, one("abc"), Value::Int(5)));
     }
 
     #[test]
