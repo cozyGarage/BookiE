@@ -95,10 +95,7 @@ fn every_icon_only_control_in_the_grid_bar_has_a_tooltip(cx: &mut TestAppContext
             ("next", "next tooltip: Next page"),
             ("find-prev", "find-prev tooltip: Previous match"),
             ("find-next", "find-next tooltip: Next match"),
-            (
-                "toggle-loaded-filter",
-                "toggle-loaded-filter tooltip: Filter rows · Ctrl+F",
-            ),
+            ("grid-filter-menu", "grid-filter-menu tooltip: Filter rows · Ctrl+F"),
             ("grid-columns-menu", "grid-columns-menu tooltip: Columns"),
             ("grid-export", "grid-export tooltip: Export"),
         ],

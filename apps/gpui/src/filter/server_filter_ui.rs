@@ -188,29 +188,58 @@ impl GridView {
             .map(|sort| sort_chip_parts(&sort.column, sort.ascending))
     }
 
-    pub(crate) fn where_toggle(&self, theme: Theme, cx: &mut Context<Self>) -> Option<crate::surfaces::Button> {
-        if !self.shows_server_filter() {
-            return None;
-        }
-        let applied = !self.table_where(&self.catalog.grid_table).is_empty();
-        Some(
-            compact_button(
-                ButtonKind::Ghost,
-                "toggle-where",
-                if applied { "Filter on" } else { "SQL filter" },
-                theme,
-            )
-            .tooltip("Filter this table on the server")
-            .on_click(cx.listener(|this, _, window, cx| {
-                if this.search.server.visible {
-                    this.search.server.visible = false;
-                    window.focus(&this.focus, cx);
-                    cx.notify();
-                } else {
-                    this.focus_where(window, cx);
-                }
-            })),
+    pub(crate) fn active_filter_count(&self) -> usize {
+        let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table).is_empty();
+        let loaded = matches!(self.mode, crate::Mode::Filtered { .. });
+        usize::from(server) + usize::from(loaded)
+    }
+
+    pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        use gpui_component::menu::DropdownMenu as _;
+        let active = self.active_filter_count();
+        let (by_rule, with_sql) = (self.shows_live_table(), self.shows_server_filter());
+        let label = (active > 0).then(|| active.to_string());
+        let owner = cx.entity().downgrade();
+        let funnel = crate::surfaces::menu_button(
+            "grid-filter-menu",
+            crate::surfaces::MenuTrigger::new(self.grid_command_tip("filter"), crate::surfaces::Bar::Compact)
+                .icon("funnel")
+                .label(label.as_deref()),
+            theme,
         )
+        .dropdown_menu(move |menu, _, _| {
+            type Run = fn(&mut GridView, &mut Window, &mut Context<GridView>);
+            let entries: [(&'static str, bool, Run); 4] = [
+                ("Filter by column rule…", by_rule, |this, _, cx| {
+                    this.open_filter_rule_bar(cx)
+                }),
+                ("Filter with SQL WHERE…", with_sql, |this, window, cx| {
+                    this.focus_where(window, cx)
+                }),
+                ("Filter loaded rows…", true, |this, window, cx| {
+                    this.run_palette_id("filter", window, cx)
+                }),
+                ("Clear all filters", active > 0, |this, _, cx| {
+                    this.clear_where(cx);
+                    this.clear_filter(cx);
+                    this.search.filter_visible = false;
+                }),
+            ];
+            entries.into_iter().fold(menu, |menu, (label, enabled, run)| {
+                let owner = owner.clone();
+                menu.item(
+                    crate::menus::item(label, None, None, false)
+                        .disabled(!enabled)
+                        .on_click(move |_, window, cx| {
+                            let _ = owner.update(cx, |this, cx| {
+                                run(this, window, cx);
+                                cx.notify();
+                            });
+                        }),
+                )
+            })
+        });
+        div().flex_none().child(funnel)
     }
 
     pub(crate) fn server_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {

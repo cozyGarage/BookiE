@@ -54,8 +54,15 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_none());
-    let toggle = cx.debug_bounds("toggle-where").expect("the table offers WHERE");
-    cx.simulate_click(toggle.center(), Default::default());
+    assert!(
+        cx.debug_bounds("grid-filter-menu").is_some(),
+        "one funnel offers every filter"
+    );
+    assert!(
+        cx.debug_bounds("toggle-where").is_none(),
+        "the separate WHERE button is gone"
+    );
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_some());
 
@@ -66,7 +73,6 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_none());
-    assert!(cx.debug_bounds("toggle-where").is_none());
 }
 
 #[gpui::test]
@@ -181,4 +187,20 @@ fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAp
         assert!(!view.search.filter_visible);
         assert_eq!(view.search.filter.read(cx).content(), "");
     });
+}
+
+#[gpui::test]
+fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 0));
+    submit_where(&view, cx, "id = 6");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.active_filter_count(), 1, "{}", view.status)
+    });
+    view.update(cx, |view, cx| {
+        view.clear_where(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 0));
 }
