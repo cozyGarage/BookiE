@@ -104,6 +104,7 @@ enum ToolKind {
     Filter,
     Dictionary,
     Health,
+    Replace,
 }
 
 struct Ticket {
