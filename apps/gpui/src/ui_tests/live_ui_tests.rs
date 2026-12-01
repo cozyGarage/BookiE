@@ -825,7 +825,7 @@ fn copy_as_uses_the_live_tables_columns_driver_and_name(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn every_statement_is_logged_and_a_refused_one_opens_the_messages_view(cx: &mut TestAppContext) {
+fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &mut TestAppContext) {
     let orders_copy = orders();
     use bookie_gpui::live::{LiveTable, Origin};
     use bookie_gpui::messages::MessageKind;
@@ -879,12 +879,12 @@ fn every_statement_is_logged_and_a_refused_one_opens_the_messages_view(cx: &mut 
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.view, ResultView::Messages, "a refused statement shows why");
         let entries = view.panel.messages.entries();
-        assert_eq!(entries.len(), 2);
-        assert_eq!(entries[1].kind, MessageKind::Error);
+        assert_eq!(entries.len(), 1, "a new run starts a fresh log");
+        assert_eq!(entries[0].kind, MessageKind::Error);
         assert!(
-            entries[1].text.starts_with("DELETE FROM orders · "),
+            entries[0].text.starts_with("DELETE FROM orders · "),
             "{}",
-            entries[1].text
+            entries[0].text
         );
         assert_eq!(
             view.run_tabs.slots.len(),

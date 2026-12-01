@@ -187,6 +187,7 @@ impl GridView {
                 }
             }
             self.panel.error_location = None;
+            self.panel.messages = Default::default();
             self.sql_input.update(cx, Self::clear_sql_diagnostics);
             self.status = RUNNING_STATUS.into();
             let explaining = crate::plan_view::typed_explain(&sql);
