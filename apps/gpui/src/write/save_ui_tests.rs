@@ -3229,3 +3229,65 @@ fn a_missing_import_file_says_why_inside_the_import_dialog(cx: &mut TestAppConte
         assert!(view.import.open, "a failed review keeps the import form open");
     });
 }
+
+fn rows_after_two_conditions(cx: &mut TestAppContext, any: bool) -> u64 {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.open_filter_rule_bar(cx);
+            view.search
+                .rule
+                .value
+                .clone()
+                .expect("value field")
+                .update(cx, |input, cx| input.set_content("Ada", cx));
+            view.add_filter_condition(cx);
+            view.set_condition_column(0, "customer");
+            view.search.rule.extra[0]
+                .value
+                .update(cx, |input, cx| input.set_content("nobody-has-this-name", cx));
+            view.search.rule.any = any;
+            view.run_filter_rule(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| view.run_tabs.slots.last().expect("a result").run.rows)
+}
+
+#[gpui::test]
+fn a_second_condition_narrows_the_result_when_all_must_match(cx: &mut TestAppContext) {
+    assert_eq!(rows_after_two_conditions(cx, false), 0);
+}
+
+#[gpui::test]
+fn a_second_condition_widens_the_result_when_any_may_match(cx: &mut TestAppContext) {
+    assert_eq!(
+        rows_after_two_conditions(cx, true),
+        2,
+        "the two Ada orders match the first condition"
+    );
+}
+
+#[gpui::test]
+fn extra_conditions_are_added_drawn_and_removed(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(900.0)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_filter_rule_bar(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("add-filter-condition").is_some());
+    assert!(cx.debug_bounds("filter-condition-0").is_none());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.add_filter_condition(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("filter-condition-0").is_some());
+    assert!(
+        cx.debug_bounds("Any condition").is_some(),
+        "the match switch appears with two conditions"
+    );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.remove_filter_condition(0, cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("filter-condition-0").is_none());
+    assert!(cx.debug_bounds("Any condition").is_none());
+}

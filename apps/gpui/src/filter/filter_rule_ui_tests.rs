@@ -120,3 +120,30 @@ fn the_operator_choices_narrow_to_the_column_type() {
     assert!(ops(Some(FilterValueKind::Int)).contains(&FilterOp::Between));
     assert!(!ops(Some(FilterValueKind::Bool)).contains(&FilterOp::Between));
 }
+
+#[test]
+fn several_conditions_join_with_and_or_or_and_bind_every_value() {
+    use super::filter_set_statement;
+    use bookie_core::filter::Combinator;
+
+    let columns = [column("id", "integer"), column("customer", "text")];
+    let rules = vec![
+        rule("id", FilterOp::Gt, Some(FilterValue::Single("3".into()))),
+        rule("customer", FilterOp::StartsWith, Some(FilterValue::Single("Ad".into()))),
+    ];
+    for (combinator, joiner) in [(Combinator::And, " AND "), (Combinator::Or, " OR ")] {
+        let set = bookie_core::FilterSet {
+            combinator,
+            rules: rules.clone(),
+            extra_sql: None,
+        };
+        let (sql, params) = filter_set_statement("postgres", &table(), &columns, &set).unwrap();
+        assert!(sql.contains(joiner), "{sql}");
+        assert_eq!(params.len(), 2, "{sql}");
+    }
+    let wrong = bookie_core::FilterSet {
+        rules: vec![rule("id", FilterOp::StartsWith, Some(FilterValue::Single("1".into())))],
+        ..Default::default()
+    };
+    assert!(filter_set_statement("postgres", &table(), &columns, &wrong).is_err());
+}
