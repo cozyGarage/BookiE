@@ -1703,7 +1703,48 @@ struct Tiny;
 
 struct CountingSource(std::sync::Arc<std::sync::atomic::AtomicUsize>);
 
+struct MutableSource(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl bookie_gpui::source::ResultSource for MutableSource {
+    fn columns(&self) -> &[bookie_gpui::model::ColumnMeta] {
+        test_columns()
+    }
+    fn total(&self) -> u64 {
+        3
+    }
+    fn row(&self, index: u64) -> Vec<Cell> {
+        let mut row = bookie_gpui::source::ResultSource::row(&Tiny, index);
+        row[1] = Cell::Text(self.0.load(std::sync::atomic::Ordering::Relaxed).to_string());
+        row
+    }
+    fn find(
+        &self,
+        query: &str,
+        cap: usize,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<bookie_gpui::model::FindResult, &'static str> {
+        bookie_gpui::source::ResultSource::find(&Tiny, query, cap, cancel)
+    }
+    fn filter(
+        &self,
+        predicate: &bookie_gpui::model::Predicate,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<Vec<u32>, &'static str> {
+        bookie_gpui::source::ResultSource::filter(&Tiny, predicate, cancel)
+    }
+    fn compare(
+        &self,
+        keyed: bool,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<bookie_gpui::model::Diff, &'static str> {
+        bookie_gpui::source::ResultSource::compare(&Tiny, keyed, cancel)
+    }
+}
+
 impl bookie_gpui::source::ResultSource for CountingSource {
+    fn rows_are_stable(&self) -> bool {
+        true
+    }
     fn editable(&self) -> bool {
         true
     }
@@ -1745,6 +1786,57 @@ impl bookie_gpui::source::ResultSource for CountingSource {
     ) -> Result<bookie_gpui::model::Diff, &'static str> {
         bookie_gpui::source::ResultSource::compare(&Tiny, keyed, cancel)
     }
+}
+
+#[gpui::test]
+fn grid_sync_refreshes_a_mutable_source_without_replacing_its_handle(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let value = std::sync::Arc::new(AtomicUsize::new(1));
+    let source = std::sync::Arc::new(MutableSource(value.clone()));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sync_table(window, cx);
+            view.table
+                .update(cx, |table, _| assert_eq!(table.delegate_mut().label_of(1, 1).0, "1"));
+            value.store(2, Ordering::Relaxed);
+            view.sync_table(window, cx);
+            view.table
+                .update(cx, |table, _| assert_eq!(table.delegate_mut().label_of(1, 1).0, "2"));
+        })
+    });
+}
+
+#[gpui::test]
+fn unchanged_grid_sync_reuses_cached_row_and_edit_invalidates_it(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let requests = std::sync::Arc::new(AtomicUsize::new(0));
+    let source = std::sync::Arc::new(CountingSource(requests.clone()));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sync_table(window, cx);
+            view.table.update(cx, |table, _| {
+                table.delegate_mut().label_of(1, 1);
+            });
+            requests.store(0, Ordering::Relaxed);
+            view.sync_table(window, cx);
+            view.table.update(cx, |table, _| {
+                table.delegate_mut().label_of(1, 1);
+            });
+            assert_eq!(requests.load(Ordering::Relaxed), 0);
+            view.cell_edit.edits.insert((1, 1), Cell::Text("changed".into()));
+            view.sync_table(window, cx);
+            view.table.update(cx, |table, _| {
+                assert_eq!(table.delegate_mut().label_of(1, 1).0, "changed")
+            });
+            assert_eq!(requests.load(Ordering::Relaxed), 1);
+        })
+    });
 }
 
 #[gpui::test]
