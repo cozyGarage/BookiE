@@ -1748,6 +1748,36 @@ impl bookie_gpui::source::ResultSource for CountingSource {
 }
 
 #[gpui::test]
+fn unchanged_grid_sync_reuses_cached_row_and_edit_invalidates_it(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let requests = std::sync::Arc::new(AtomicUsize::new(0));
+    let source = std::sync::Arc::new(CountingSource(requests.clone()));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sync_table(window, cx);
+            view.table.update(cx, |table, _| {
+                table.delegate_mut().label_of(1, 1);
+            });
+            requests.store(0, Ordering::Relaxed);
+            view.sync_table(window, cx);
+            view.table.update(cx, |table, _| {
+                table.delegate_mut().label_of(1, 1);
+            });
+            assert_eq!(requests.load(Ordering::Relaxed), 0);
+            view.cell_edit.edits.insert((1, 1), Cell::Text("changed".into()));
+            view.sync_table(window, cx);
+            view.table.update(cx, |table, _| {
+                assert_eq!(table.delegate_mut().label_of(1, 1).0, "changed")
+            });
+            assert_eq!(requests.load(Ordering::Relaxed), 1);
+        })
+    });
+}
+
+#[gpui::test]
 fn painting_a_row_reads_the_source_once_and_keeps_pending_edits_available(cx: &mut TestAppContext) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let requests = std::sync::Arc::new(AtomicUsize::new(0));

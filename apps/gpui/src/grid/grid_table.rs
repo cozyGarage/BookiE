@@ -1173,7 +1173,6 @@ impl GridView {
                 }
             }
             let delegate = table.delegate_mut();
-            delegate.cached = None;
             delegate.sync_fk_label_source(&self.source);
             if let Some(scope) = &width_scope {
                 for (name, width) in saved_widths {
@@ -1206,6 +1205,7 @@ impl GridView {
             {
                 return;
             }
+            delegate.cached = None;
             delegate.cell_style = cell_style;
             delegate.columns = columns;
             delegate.hidden_columns = hidden_columns;
