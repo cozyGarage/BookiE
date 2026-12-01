@@ -432,6 +432,29 @@ impl GridView {
         )
     }
 
+    fn match_switch(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let any = self.search.rule.any;
+        let choices = [
+            ("rule-match-all", "All conditions", false),
+            ("rule-match-any", "Any condition", true),
+        ];
+        let switch: Vec<_> = choices
+            .into_iter()
+            .map(|(id, label, value)| {
+                segment(id, label, any == value, theme).on_click(cx.listener(move |this, _, _, cx| {
+                    this.search.rule.any = value;
+                    cx.notify();
+                }))
+            })
+            .collect();
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(task_title("Match"))
+            .child(segmented(switch, theme))
+    }
+
     pub(crate) fn rule_header(&self) -> String {
         let count = 1 + self.search.rule.extra.len();
         format!(
@@ -441,27 +464,10 @@ impl GridView {
     }
 
     fn condition_footer(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let any = self.search.rule.any;
         let mut footer = task_bar_frame(theme).child(
             button(ButtonKind::Ghost, "add-filter-condition", "+ Add condition", theme)
                 .on_click(cx.listener(|this, _, _, cx| this.add_filter_condition(cx))),
         );
-        if !self.search.rule.extra.is_empty() {
-            let choices = [
-                ("rule-match-all", "All conditions", false),
-                ("rule-match-any", "Any condition", true),
-            ];
-            let switch: Vec<_> = choices
-                .into_iter()
-                .map(|(id, label, value)| {
-                    segment(id, label, any == value, theme).on_click(cx.listener(move |this, _, _, cx| {
-                        this.search.rule.any = value;
-                        cx.notify();
-                    }))
-                })
-                .collect();
-            footer = footer.child(task_title("Match")).child(segmented(switch, theme));
-        }
         footer = footer.child(div().flex_1());
         if self.shows_server_filter() {
             footer = footer.child(
@@ -589,7 +595,10 @@ impl GridView {
         }
         let entry = operator(OPERATORS[self.search.rule.operator % OPERATORS.len()].op);
         let needs_value = entry.shape != ValueShape::None;
-        let header = task_bar(self.rule_header(), theme);
+        let mut header = task_bar(self.rule_header(), theme);
+        if !self.search.rule.extra.is_empty() {
+            header = header.child(div().flex_1()).child(self.match_switch(theme, cx));
+        }
         let mut bar = task_bar_frame(theme)
             .debug_selector(|| "filter-condition-first".into())
             .child(task_title("where"))

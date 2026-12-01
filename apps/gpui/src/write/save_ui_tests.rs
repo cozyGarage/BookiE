@@ -3336,6 +3336,10 @@ fn the_rule_dialog_puts_its_buttons_in_a_footer_below_every_condition(cx: &mut T
     );
     assert!(run.origin.y > second.origin.y, "Filter is below the last condition");
     assert!(
+        run.right() <= second.right(),
+        "the Filter button stays inside the dialog with two conditions"
+    );
+    assert!(
         cancel.origin.x < run.origin.x,
         "Cancel sits left of the primary Filter button"
     );
