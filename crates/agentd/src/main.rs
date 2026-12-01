@@ -396,6 +396,10 @@ fn token_from_file(path: &std::path::Path) -> Result<SecretString, &'static str>
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Args::parse();
+    if args.issue_token.is_some() && args.connect_socket.is_none() {
+        return run(args, None);
+    }
     let file = std::env::var_os("BOOKIE_MCP_TOKEN_FILE");
     let direct = std::env::var_os("BOOKIE_MCP_TOKEN");
     let token = match (file, direct) {
@@ -409,11 +413,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     // SAFETY: this runs before the Tokio runtime and any application threads start.
     unsafe { std::env::remove_var("BOOKIE_MCP_TOKEN_FILE") };
-    run(token)
+    run(args, token)
 }
 
 #[tokio::main]
-async fn run(token: Option<SecretString>) -> Result<(), Box<dyn std::error::Error>> {
+async fn run(mut args: Args, token: Option<SecretString>) -> Result<(), Box<dyn std::error::Error>> {
     bookie_transport::install_crypto_provider();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
@@ -425,7 +429,6 @@ async fn run(token: Option<SecretString>) -> Result<(), Box<dyn std::error::Erro
         tracing::error!(%error, "legacy tablepro state could not be copied; it was left untouched");
     }
 
-    let mut args = Args::parse();
     if let Some(socket) = args.connect_socket.take() {
         let path = socket
             .or_else(bookie_mcp::default_socket_path)

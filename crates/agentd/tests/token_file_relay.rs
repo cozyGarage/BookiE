@@ -77,3 +77,14 @@ fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Set only one MCP token input"));
 }
+
+#[test]
+fn help_is_available_even_when_the_token_file_is_unreadable() {
+    let output = Command::new(daemon_binary())
+        .arg("--help")
+        .env_remove("BOOKIE_MCP_TOKEN")
+        .env("BOOKIE_MCP_TOKEN_FILE", "/nonexistent/bookie-token")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+}
