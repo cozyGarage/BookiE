@@ -172,36 +172,16 @@ impl GridView {
         cx.notify();
     }
 
-    pub(crate) fn run_filter_rule(&mut self, cx: &mut Context<Self>) {
-        if self.search.rule.open && self.search.rule.table.as_ref() != Some(&self.catalog.grid_table) {
-            self.search.rule.open = false;
-            self.status = "The table changed; open the filter again".into();
-            cx.notify();
-            return;
-        }
+    pub(crate) fn rule_set_from_dialog(&self, cx: &Context<Self>) -> Result<FilterSet, String> {
         let (Some(column), Some(value)) = (self.search.rule.column.clone(), self.search.rule.value.clone()) else {
-            return;
+            return Err("Choose a column first".to_string());
         };
         let op = OPERATORS[self.search.rule.operator % OPERATORS.len()].op;
-        let rule = match rule_from_text(column.read(cx).content().trim(), op, value.read(cx).content()) {
-            Ok(rule) => rule,
-            Err(message) => {
-                self.status = message;
-                cx.notify();
-                return;
-            }
-        };
+        let rule = rule_from_text(column.read(cx).content().trim(), op, value.read(cx).content())?;
         let mut rules = vec![rule];
         for extra in &self.search.rule.extra {
             let op = OPERATORS[extra.operator % OPERATORS.len()].op;
-            match rule_from_text(extra.column.trim(), op, extra.value.read(cx).content()) {
-                Ok(next) => rules.push(next),
-                Err(message) => {
-                    self.status = message;
-                    cx.notify();
-                    return;
-                }
-            }
+            rules.push(rule_from_text(extra.column.trim(), op, extra.value.read(cx).content())?);
         }
         let set = FilterSet {
             combinator: if self.search.rule.any {
@@ -211,6 +191,24 @@ impl GridView {
             },
             rules,
             extra_sql: None,
+        };
+        Ok(set)
+    }
+
+    pub(crate) fn run_filter_rule(&mut self, cx: &mut Context<Self>) {
+        if self.search.rule.open && self.search.rule.table.as_ref() != Some(&self.catalog.grid_table) {
+            self.search.rule.open = false;
+            self.status = "The table changed; open the filter again".into();
+            cx.notify();
+            return;
+        }
+        let set = match self.rule_set_from_dialog(cx) {
+            Ok(set) => set,
+            Err(message) => {
+                self.status = message;
+                cx.notify();
+                return;
+            }
         };
         if self.grid_is_query {
             self.apply_rule_to_loaded_rows(&set, cx);
@@ -512,6 +510,12 @@ impl GridView {
                         this.focus_where(window, cx);
                     },
                 )),
+            );
+        }
+        if self.can_open_rule_in_editor() {
+            footer = footer.child(
+                button(ButtonKind::Ghost, "rule-open-in-editor", "Open in SQL editor", theme)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_rule_in_editor(window, cx))),
             );
         }
         footer
