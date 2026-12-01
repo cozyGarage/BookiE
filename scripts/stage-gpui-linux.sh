@@ -9,6 +9,8 @@ install -m 0755 "$target/release/"{bookie-gpui,bookie-askpass,bookie-agentd,book
 install -m 0644 LICENSE.md "$destination/LICENSE.md"
 install -m 0644 "$target/THIRD_PARTY_NOTICES.md" "$destination/THIRD_PARTY_NOTICES.md"
 install -Dm644 apps/gpui/assets/icons/LICENSE "$destination/licenses/icons/LICENSE"
+install -Dm644 apps/gpui/packaging/com.bookie.linux.desktop "$destination/share/applications/com.bookie.linux.desktop"
+install -Dm644 apps/linux/flatpak/icons/scalable/com.bookie.linux.svg "$destination/share/icons/hicolor/scalable/apps/com.bookie.linux.svg"
 install -Dm644 docs/adopted-code-attribution.md "$destination/licenses/adopted-code-attribution.md"
 install -d "$destination/licenses/themes"
 install -m 0644 apps/gpui/themes/*-LICENSE.txt "$destination/licenses/themes/"
