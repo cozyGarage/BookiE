@@ -451,6 +451,32 @@ fn a_cached_write_session_for_another_connection_is_never_used(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn restoring_a_cell_before_save_does_not_open_a_write_review(cx: &mut TestAppContext) {
+    use bookie_gpui::model::CellText;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let original = view.read_with(cx, |view, _| view.source.row(0)[1].display());
+    for text in ["changed by test", original.as_str()] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.start_edit(0, 1, window, cx);
+                view.cell_edit
+                    .editor
+                    .update(cx, |editor, cx| editor.set_content(text, cx));
+                view.apply_active_cell_edit(window, cx);
+            })
+        });
+    }
+    cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
+    view.read_with(cx, |view, _| {
+        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.save.pending.is_none());
+        assert_eq!(view.status, "No changes to save");
+    });
+    assert_eq!(saved_customer(&path, 1), original);
+}
+
+#[gpui::test]
 fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx: &mut TestAppContext) {
     use bookie_gpui::model::CellText;
     let path = orders();
