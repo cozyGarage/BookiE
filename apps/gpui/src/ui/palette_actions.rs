@@ -212,6 +212,16 @@ impl GridView {
             enabled,
         };
         vec![
+            action(
+                "filter-by-value",
+                "Filter by the active cell's value",
+                self.cell_filter_enabled(),
+            ),
+            action(
+                "exclude-value",
+                "Exclude the active cell's value",
+                self.cell_filter_enabled(),
+            ),
             action("copy", "Copy selected rows as TSV", self.selection.is_some()),
             action("copy-csv", "Copy selected rows as CSV", self.selection.is_some()),
             action("set-cells", "Set selected cells to a value…", self.set_cells_enabled()),
@@ -361,6 +371,20 @@ impl GridView {
             ),
             action("insert-row", "Add row…", self.row_change_enabled()),
             action(
+                "duplicate-row",
+                "Duplicate the active row…",
+                self.duplicate_active_row_enabled(),
+            ),
+            action(
+                "auto-refresh",
+                if self.auto_refresh {
+                    "Stop refreshing the table automatically"
+                } else {
+                    "Refresh the table every 15 seconds"
+                },
+                self.shows_live_table(),
+            ),
+            action(
                 "delete-rows",
                 "Delete rows…",
                 self.can_save_edits()
@@ -491,6 +515,12 @@ impl GridView {
             action("new-connection", "New connection…", true),
             action("import-connections", "Import connections…", true),
             action("export-connections", "Export connections…", true),
+            action(
+                "save-snippet",
+                "Save the editor text as a snippet…",
+                matches!(self.tabs.current(), Tab::Query),
+            ),
+            action("delete-snippet", "Delete a saved snippet…", true),
             action("import-snippets", "Import snippets…", true),
             action("export-snippets", "Export snippets…", true),
             action(
@@ -652,6 +682,8 @@ impl GridView {
                 self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
             }
             "copy" => self.copy_selection(false, cx),
+            "filter-by-value" => self.filter_by_active_cell(false, cx),
+            "exclude-value" => self.filter_by_active_cell(true, cx),
             "copy-csv" => self.copy_selection_as(CopyFormat::Csv, cx),
             "export-csv" => self.export_selection_or_page(cx),
             "export-file" => self.open_export_file_bar(cx),
@@ -740,6 +772,8 @@ impl GridView {
             "add-foreign-key" => self.open_structure_bar(StructureChangeKind::AddForeignKey, cx),
             "drop-foreign-key" => self.open_structure_bar(StructureChangeKind::DropForeignKey, cx),
             "insert-row" => self.open_insert_form(cx),
+            "duplicate-row" => self.duplicate_active_row(cx),
+            "auto-refresh" => self.toggle_auto_refresh(cx),
             _ => return false,
         }
         true
@@ -775,6 +809,8 @@ impl GridView {
             "append-pages" => self.pager.append = !self.pager.append,
             "import-connections" => self.pick_connection_import(cx),
             "export-connections" => self.pick_connection_export(cx),
+            "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),
+            "delete-snippet" => self.open_picker(PaletteMode::DeleteSnippet, window, cx),
             "import-snippets" => self.pick_snippet_import(cx),
             "export-snippets" => self.pick_snippet_export(cx),
             "insert-snippet" => self.open_picker(PaletteMode::Snippets, window, cx),

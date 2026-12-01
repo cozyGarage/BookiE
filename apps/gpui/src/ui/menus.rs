@@ -57,8 +57,9 @@ pub(crate) const ROW_GROUPS: &[&[&str]] = &[
         "copy-insert",
         "copy-in-list",
     ],
+    &["filter-by-value", "exclude-value"],
     &["show-row-vertically", "selection-stats", "count-table-rows"],
-    &["edit", "set-cells", "clear-selection"],
+    &["edit", "set-cells", "duplicate-row", "clear-selection"],
     &["delete-rows"],
 ];
 
@@ -73,7 +74,7 @@ pub(crate) const GRID_MORE_GROUPS: &[&[&str]] = &[
         "reset-grid-widths",
         "show-hidden-columns",
     ],
-    &["refresh-table", "insert-row", "compare"],
+    &["refresh-table", "auto-refresh", "insert-row", "compare"],
     &["export-file", "export-csv"],
 ];
 

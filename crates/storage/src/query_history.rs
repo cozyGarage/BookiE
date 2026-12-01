@@ -516,6 +516,15 @@ impl HistoryStore {
         Ok(affected as usize)
     }
 
+    pub async fn clear_unpinned(&self) -> Result<usize, StorageError> {
+        let pool = &self.pool;
+        let affected = sqlx::query("DELETE FROM history WHERE pinned = 0")
+            .execute(pool)
+            .await?
+            .rows_affected();
+        Ok(affected as usize)
+    }
+
     pub async fn clear_all(&self) -> Result<usize, StorageError> {
         let pool = &self.pool;
         let affected = sqlx::query("DELETE FROM history").execute(pool).await?.rows_affected();

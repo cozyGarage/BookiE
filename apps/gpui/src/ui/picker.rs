@@ -18,6 +18,8 @@ pub(crate) enum Pick {
     ChartValue(usize),
     Command(Command),
     Snippet(usize),
+    NameSnippet(String),
+    DeleteSnippet(String),
     Favorite(String),
     DeleteFavorite(uuid::Uuid, String),
     SavedFilter(String),
@@ -55,7 +57,8 @@ impl GridView {
                 })
                 .collect(),
             PaletteMode::Shortcuts => self.shortcut_items(needle),
-            PaletteMode::Snippets => self.snippet_items(needle),
+            PaletteMode::Snippets | PaletteMode::DeleteSnippet => self.snippet_items(needle),
+            PaletteMode::NameSnippet => self.name_snippet_items(needle),
             PaletteMode::Favorites | PaletteMode::DeleteFavorite => self.favorite_items(needle),
             PaletteMode::SavedFilters | PaletteMode::DeleteSavedFilter => self.saved_filter_items(needle),
             PaletteMode::NameFilter => self.name_filter_items(needle, cx),
@@ -174,7 +177,11 @@ impl GridView {
                         PickerItem {
                             title: snippet.name.clone(),
                             subtitle: "Saved snippet".into(),
-                            pick: Pick::Snippet(index),
+                            pick: if self.palette.mode == PaletteMode::DeleteSnippet {
+                                Pick::DeleteSnippet(snippet.name.clone())
+                            } else {
+                                Pick::Snippet(index)
+                            },
                         },
                     )
                 })
@@ -182,6 +189,29 @@ impl GridView {
             .collect();
         items.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         items.into_iter().map(|(_, _, item)| item).collect()
+    }
+
+    fn name_snippet_items(&self, needle: &str) -> Vec<PickerItem> {
+        let name = needle.trim();
+        if name.is_empty() {
+            return Vec::new();
+        }
+        let exists = self
+            .sql_snippets
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|snippet| snippet.name.eq_ignore_ascii_case(name));
+        vec![PickerItem {
+            title: format!("Save the editor text as \u{201c}{name}\u{201d}"),
+            subtitle: if exists {
+                "Replaces the saved snippet with this name"
+            } else {
+                "New snippet"
+            }
+            .into(),
+            pick: Pick::NameSnippet(name.to_string()),
+        }]
     }
 
     fn saved_filter_items(&self, needle: &str) -> Vec<PickerItem> {
@@ -311,6 +341,8 @@ impl GridView {
                     self.insert_sql_snippet(&body, window, cx);
                 }
             }
+            Pick::NameSnippet(name) => self.save_editor_as_snippet(&name, cx),
+            Pick::DeleteSnippet(name) => self.delete_snippet_named(&name, cx),
             Pick::Favorite(sql) => self.load_favorite(&sql, window, cx),
             Pick::DeleteFavorite(id, name) => self.delete_favorite(id, name, cx),
             Pick::SavedFilter(name) => self.apply_saved_filter(&name, cx),

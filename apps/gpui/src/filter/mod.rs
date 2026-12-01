@@ -1,3 +1,4 @@
+pub(crate) mod cell_filter;
 pub(crate) mod filter_rule_editor;
 pub(crate) mod filter_rule_ui;
 pub(crate) mod find_filter;

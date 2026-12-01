@@ -16,6 +16,7 @@ pub(crate) struct InsertState {
     pub loading: bool,
     pub focus_input: bool,
     pub fields: Vec<InsertField>,
+    pub prefill: Option<Vec<(String, String)>>,
 }
 
 impl GridView {
@@ -79,7 +80,36 @@ impl GridView {
         .detach();
     }
 
+    pub(crate) fn duplicate_active_row_enabled(&self) -> bool {
+        self.row_change_enabled() && self.cell_cursor.is_some() && !self.grid_is_query
+    }
+
+    pub(crate) fn duplicate_active_row(&mut self, cx: &mut Context<Self>) {
+        let Some(cursor) = self.cell_cursor.filter(|_| self.duplicate_active_row_enabled()) else {
+            return;
+        };
+        let source_row = self.source_row(self.base() + cursor.row as u64);
+        let values = self
+            .column_names()
+            .into_iter()
+            .zip(self.source.row(source_row))
+            .map(|(name, cell)| {
+                let text = match &cell {
+                    Cell::Null | Cell::Bytes(_) | Cell::TextBytes(_) | Cell::Undecodable(_) => String::new(),
+                    other => other.display(),
+                };
+                (name, text)
+            })
+            .collect();
+        self.insert.prefill = Some(values);
+        self.open_insert_form(cx);
+        if !self.insert.loading && !self.insert.open {
+            self.insert.prefill = None;
+        }
+    }
+
     fn show_insert_form(&mut self, columns: &[ColumnInfo], cx: &mut Context<Self>) {
+        let prefill = self.insert.prefill.take().unwrap_or_default();
         let fields: Vec<InsertField> = columns
             .iter()
             .filter(|column| !column.is_auto_increment && !column.is_generated)
@@ -89,6 +119,9 @@ impl GridView {
                     None => column.data_type.clone(),
                 };
                 let input = cx.new(|cx| TextInput::new(&hint, cx));
+                if let Some((_, text)) = prefill.iter().find(|(name, _)| *name == column.name) {
+                    input.update(cx, |input, cx| input.set_content(text, cx));
+                }
                 cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
                     if matches!(event, InputEvent::Submit) {
                         this.review_insert(cx);
@@ -115,6 +148,7 @@ impl GridView {
     pub(crate) fn close_insert_form(&mut self) {
         self.insert.open = false;
         self.insert.focus_input = false;
+        self.insert.prefill = None;
         self.insert.fields.clear();
         self.restore_grid_focus = true;
     }
