@@ -11,7 +11,7 @@ BookiE is a Linux-first native database client. GPUI is the primary frontend for
 
 ## Development setup
 
-Install Rust 1.98 and follow the [README](README.md) and [platform guide](docs/platforms.md). Replace `OWNER` with your GitHub account, then clone your fork and check the environment:
+Install Rust 1.100 and follow the [README](README.md) and [platform guide](docs/platforms.md). Replace `OWNER` with your GitHub account, then clone your fork and check the environment:
 
 ```bash
 git clone https://github.com/OWNER/BookiE.git
