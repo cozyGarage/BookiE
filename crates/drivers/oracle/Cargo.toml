@@ -14,7 +14,7 @@ path = "src/lib.rs"
 bookie-core = { path = "../../core" }
 async-trait.workspace = true
 chrono.workspace = true
-oracledb = "=26.0.0-beta.5"
+oracledb = "=26.0.0-beta.6"
 rust_decimal.workspace = true
 secrecy.workspace = true
 tokio = { workspace = true, features = ["net", "time"] }
