@@ -1000,6 +1000,40 @@ fn closing_replace_cancels_pending_changes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn replacement_does_not_overwrite_a_newer_edit(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_replace_bar(cx);
+            view.replace
+                .find
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("a", cx));
+            view.replace
+                .with
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("changed", cx));
+            view.apply_replace(cx);
+            view.cell_edit
+                .edits
+                .insert((0, 1), bookie_core::Value::Text("newer".into()));
+            view.edits_changed();
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.cell_edit.edits.len(), 1);
+        assert_eq!(
+            view.cell_edit.edits.get(&(0, 1)),
+            Some(&bookie_core::Value::Text("newer".into()))
+        );
+    });
+}
+
+#[gpui::test]
 fn replacing_with_no_search_text_changes_nothing_and_says_so(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
