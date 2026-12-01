@@ -2392,10 +2392,17 @@ fn foreign_key_peek_does_not_invent_a_missing_row(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         let peek = view.fk_peek.as_ref().expect("existing referenced row");
-        assert!(peek.fields.iter().any(|(name, value)| name == "name" && value == "NULL"));
+        assert!(
+            peek.fields
+                .iter()
+                .any(|(name, value)| name == "name" && value == "NULL")
+        );
     });
     let status = std::process::Command::new("python3")
-        .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('DELETE FROM z_parent'); c.commit()"])
+        .args([
+            "-c",
+            "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('DELETE FROM z_parent'); c.commit()",
+        ])
         .arg(&fixture.0)
         .status()
         .expect("delete parent using a separate connection");
