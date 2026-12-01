@@ -375,7 +375,13 @@ async fn issue_token_command(name: String, args: Args, tokens: &TokenStore) -> R
 fn token_from_file(path: &std::path::Path) -> Result<SecretString, &'static str> {
     use std::io::Read;
     const LIMIT: u64 = 4096;
-    let file = std::fs::File::open(path).map_err(|_| "Cannot open MCP token file")?;
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NONBLOCK);
+    let file = options.open(path).map_err(|_| "Cannot open MCP token file")?;
     if !file.metadata().map_err(|_| "Cannot inspect MCP token file")?.is_file() {
         return Err("MCP token file must be a regular file");
     }

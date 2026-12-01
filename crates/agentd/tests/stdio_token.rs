@@ -87,12 +87,15 @@ async fn a_client_without_a_token_reads_a_real_database_through_the_daemons_envi
     std::fs::write(&policy, "").unwrap();
 
     let connection_id = saved.id;
+    let token_path = root.path().join("token");
+    std::fs::write(&token_path, &token).unwrap();
     let answers = tokio::task::spawn_blocking(move || {
         let mut command = Command::new(daemon_binary());
         command
             .arg("--policy")
             .arg(&policy)
-            .env("BOOKIE_MCP_TOKEN", &token)
+            .env_remove("BOOKIE_MCP_TOKEN")
+            .env("BOOKIE_MCP_TOKEN_FILE", &token_path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
