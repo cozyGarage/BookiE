@@ -88,7 +88,7 @@ impl GridView {
                 });
                 this.status = format!(
                     "Showing {} matching",
-                    bookie_gpui::counts::count_noun(this.dataset_count() as u64, "row", "rows")
+                    bookie_gpui::counts::count_noun(this.dataset_count(), "row", "rows")
                 );
             },
         );
