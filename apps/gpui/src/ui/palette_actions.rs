@@ -371,6 +371,11 @@ impl GridView {
             ),
             action("insert-row", "Add row…", self.row_change_enabled()),
             action(
+                "duplicate-row",
+                "Duplicate the active row…",
+                self.duplicate_active_row_enabled(),
+            ),
+            action(
                 "delete-rows",
                 "Delete rows…",
                 self.can_save_edits()
@@ -758,6 +763,7 @@ impl GridView {
             "add-foreign-key" => self.open_structure_bar(StructureChangeKind::AddForeignKey, cx),
             "drop-foreign-key" => self.open_structure_bar(StructureChangeKind::DropForeignKey, cx),
             "insert-row" => self.open_insert_form(cx),
+            "duplicate-row" => self.duplicate_active_row(cx),
             _ => return false,
         }
         true

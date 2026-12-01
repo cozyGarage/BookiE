@@ -60,6 +60,7 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "clear-selection" => "Clear selection",
         "delete-rows" => "Delete rows…",
         "insert-row" => "Add row…",
+        "duplicate-row" => "Duplicate row…",
         "filter" => "Filter rows",
         "first" => "First page",
         "last" => "Last page",
@@ -104,6 +105,7 @@ pub fn opens_dialog(id: &str) -> bool {
             | "import-csv"
             | "set-cells"
             | "insert-row"
+            | "duplicate-row"
             | "delete-rows"
             | "save-changes"
             | "resolve-outcome"
@@ -254,6 +256,7 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "redo-edit"
             | "delete-rows"
             | "insert-row"
+            | "duplicate-row"
             | "import-csv"
             | "resolve-outcome"
             | "discard-view-edits"
