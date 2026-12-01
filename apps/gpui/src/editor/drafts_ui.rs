@@ -5,6 +5,15 @@ use gpui::{App, Context, Window};
 use crate::GridView;
 
 impl GridView {
+    pub(crate) fn recovered_query_warning(&self) -> Option<String> {
+        self.recovered_query_context.as_ref().map(|(_, database)| match database {
+            Some(database) => format!(
+                "This query was saved for database {database}. Check the active connection and database before running it"
+            ),
+            None => "The saved database is unknown. Check the active connection and database before running this query".into(),
+        })
+    }
+
     pub(crate) fn recover_gtk_drafts(&mut self, cx: &mut Context<Self>) {
         let (Some(connection), Some(store)) = (self.saved_connection_id(), self.closed_drafts.clone()) else {
             self.status = "Open a saved connection and enable draft storage first".into();
@@ -108,17 +117,13 @@ impl GridView {
         self.sync_grid_owner();
         self.set_sql_text(draft.sql, window, cx);
         self.recovered_query_context = draft.from_workspace.then(|| (draft.connection, draft.database.clone()));
-        self.status = if let Some(database) = draft.database {
-            format!(
-                "This query was saved for database {database}. Check the active connection and database before running it"
-            )
-        } else if draft.from_workspace {
-            "The saved database is unknown. Check the active connection and database before running this query".into()
-        } else if different_connection {
-            "Reopened a query from a different connection. Check the connection before running it".into()
-        } else {
-            "Reopened the last closed query".into()
-        };
+        self.status = self.recovered_query_warning().unwrap_or_else(|| {
+            if different_connection {
+                "Reopened a query from a different connection. Check the connection before running it".into()
+            } else {
+                "Reopened the last closed query".into()
+            }
+        });
         true
     }
 
