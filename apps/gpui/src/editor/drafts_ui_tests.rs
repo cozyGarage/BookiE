@@ -4,6 +4,29 @@ use gpui_kit::component::input::Position;
 use crate::live_ui_tests::open_live;
 
 #[gpui::test]
+fn reopening_a_recovered_workspace_query_shows_its_original_database(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.closed_drafts
+                .as_ref()
+                .unwrap()
+                .import(vec![bookie_app_services::closed_drafts::ClosedDraft {
+                    sql: "SELECT 1".into(),
+                    connection: None,
+                    database: Some("archive".into()),
+                    from_workspace: true,
+                }])
+                .unwrap();
+            view.reopen_closed_tab(window, cx);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
+            assert!(view.status.contains("archive"));
+            assert!(view.status.contains("before running"));
+        })
+    });
+}
+
+#[gpui::test]
 fn reopening_an_unreadable_draft_reports_the_error_and_preserves_the_file(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("closed-drafts.json");
@@ -31,6 +54,8 @@ fn reopening_a_draft_from_a_different_connection_warns_before_execution(cx: &mut
                 .remember(bookie_app_services::closed_drafts::ClosedDraft {
                     sql: "SELECT 'saved'".into(),
                     connection: Some(uuid::Uuid::new_v4()),
+                    database: None,
+                    from_workspace: false,
                 })
                 .unwrap();
             view.reopen_closed_tab(window, cx);
@@ -92,6 +117,8 @@ fn reopening_a_saved_draft_does_not_replace_an_open_query(cx: &mut TestAppContex
                 .remember(bookie_app_services::closed_drafts::ClosedDraft {
                     sql: "SELECT 'saved'".into(),
                     connection: None,
+                    database: None,
+                    from_workspace: false,
                 })
                 .expect("save draft");
             view.tabs.open_query();

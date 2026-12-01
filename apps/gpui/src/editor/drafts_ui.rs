@@ -5,10 +5,44 @@ use gpui::{App, Context, Window};
 use crate::GridView;
 
 impl GridView {
+    pub(crate) fn recover_gtk_drafts(&mut self, cx: &mut Context<Self>) {
+        let (Some(connection), Some(store)) = (self.saved_connection_id(), self.closed_drafts.clone()) else {
+            self.status = "Open a saved connection and enable draft storage first".into();
+            return;
+        };
+        self.status = "Reading saved workspace queries…".into();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let queries = bookie_app_services::workspace_recovery::read_default_saved_sql(connection)?;
+                    let imported = queries.len();
+                    store.import(queries)?;
+                    store.flush()?;
+                    Ok::<_, String>(imported)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.status = match result {
+                    Ok(count) => {
+                        format!("Processed {count} saved queries. Use Reopen the last closed tab to open them")
+                    }
+                    Err(error) => format!("Could not import workspace queries: {error}"),
+                };
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn remember_query_draft(&mut self, cx: &App) -> bool {
         let draft = ClosedDraft {
             sql: self.sql_input.read(cx).value().to_string(),
             connection: self.saved_connection_id(),
+            database: None,
+            from_workspace: false,
         };
         if draft.sql.trim().is_empty() {
             return true;
@@ -61,7 +95,13 @@ impl GridView {
         self.tabs.open_query();
         self.sync_grid_owner();
         self.set_sql_text(draft.sql, window, cx);
-        self.status = if different_connection {
+        self.status = if let Some(database) = draft.database {
+            format!(
+                "This query was saved for database {database}. Check the active connection and database before running it"
+            )
+        } else if draft.from_workspace {
+            "The saved database is unknown. Check the active connection and database before running this query".into()
+        } else if different_connection {
             "Reopened a query from a different connection. Check the connection before running it".into()
         } else {
             "Reopened the last closed query".into()

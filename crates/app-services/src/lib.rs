@@ -95,6 +95,7 @@ pub mod value_search;
 pub mod view_edit;
 pub mod window_sessions;
 mod workspace_disk;
+pub mod workspace_recovery;
 pub mod workspace_state;
 pub mod workspace_tabs;
 

@@ -160,7 +160,7 @@ pub(super) fn load_connection_drafts(
     Ok(())
 }
 
-fn read_draft(path: &Path) -> std::io::Result<String> {
+pub(super) fn read_draft(path: &Path) -> std::io::Result<String> {
     use std::io::Read;
 
     let limit = crate::sql_text::EDITOR_MAX_SQL_BYTES;
