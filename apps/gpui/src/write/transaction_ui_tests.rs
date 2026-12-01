@@ -668,7 +668,7 @@ fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut Test
         (
             CommitResult::CommittedCloseFails,
             "Transaction committed; closing the session failed",
-            None,
+            Some(NoticeKind::Error),
         ),
     ] {
         let path = orders();
