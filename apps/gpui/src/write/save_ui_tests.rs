@@ -3317,3 +3317,51 @@ fn a_rule_value_that_cannot_be_written_safely_still_runs_as_a_result(cx: &mut Te
         assert!(view.table_where(&view.catalog.grid_table).is_empty());
     });
 }
+
+#[gpui::test]
+fn the_rule_dialog_puts_its_buttons_in_a_footer_below_every_condition(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(900.0)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_filter_rule_bar(cx)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.add_filter_condition(cx)));
+    cx.run_until_parked();
+    let first = cx.debug_bounds("filter-condition-first").expect("the first condition");
+    let second = cx.debug_bounds("filter-condition-0").expect("the second condition");
+    let run = cx.debug_bounds("run-filter-rule").expect("the Filter button");
+    let cancel = cx.debug_bounds("cancel-filter-rule").expect("the Cancel button");
+    assert_eq!(
+        first.size.width, second.size.width,
+        "every condition row has the same width"
+    );
+    assert!(run.origin.y > second.origin.y, "Filter is below the last condition");
+    assert!(
+        cancel.origin.x < run.origin.x,
+        "Cancel sits left of the primary Filter button"
+    );
+}
+
+#[gpui::test]
+fn the_rule_dialog_counts_its_conditions_and_can_hand_over_to_sql(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(900.0)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_filter_rule_bar(cx)));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.rule_header(), "Filter by rule · 1 condition")
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.add_filter_condition(cx)));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.rule_header(), "Filter by rule · 2 conditions")
+    });
+    let sql = cx.debug_bounds("rule-use-sql").expect("a table offers SQL as well");
+    cx.simulate_click(sql.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(!view.search.rule.open, "the dialog closes"));
+    assert!(
+        cx.debug_bounds("server-filter-row").is_some(),
+        "the WHERE row takes over"
+    );
+}
