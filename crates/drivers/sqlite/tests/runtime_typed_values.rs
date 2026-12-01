@@ -696,3 +696,34 @@ async fn bound_blob_in_text_column_is_preserved_and_strict_table_refuses_it() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn csv_round_trip_preserves_real_stored_in_integer_affinity() {
+    use bookie_core::export::{CsvOptions, render_csv};
+    use bookie_core::import::{CsvImportOptions, ImportTarget, build_insert_plan, read_csv};
+    let conn = SqliteDriver.connect(memory_options()).await.unwrap();
+    conn.execute("CREATE TABLE original (value INTEGER)").await.unwrap();
+    conn.execute("INSERT INTO original VALUES (3.5)").await.unwrap();
+    conn.execute("CREATE TABLE restored (value INTEGER)").await.unwrap();
+    let original = conn.query("SELECT value FROM original").await.unwrap();
+    let columns = conn.fetch_columns(None, "restored").await.unwrap();
+    let options = CsvOptions {
+        preserve_sqlite_result_types: true,
+        ..Default::default()
+    };
+    let csv = render_csv(&columns, &original.rows, &options);
+    let import = CsvImportOptions::default();
+    let sheet = read_csv(csv.as_bytes(), &import, None).unwrap();
+    let target = ImportTarget {
+        driver_id: "sqlite",
+        capabilities: Default::default(),
+        schema: None,
+        table: "restored",
+        columns: &columns,
+        mapping: &[Some(0)],
+    };
+    let plan = build_insert_plan(&target, &sheet, &import).unwrap();
+    conn.execute_params(&plan.statement, &plan.rows[0]).await.unwrap();
+    let check = conn.query("SELECT value, typeof(value) FROM restored").await.unwrap();
+    assert_eq!(check.rows[0], vec![Value::Float(3.5), Value::Text("real".into())]);
+}
