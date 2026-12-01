@@ -1,8 +1,14 @@
 use std::path::{Path, PathBuf};
 
+use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
+
+use crate::display_prefs::DisplayPrefs;
+
 pub const MIN_SIZE: f32 = 6.0;
 pub const MAX_SIZE: f32 = 100.0;
 const DEFAULT_SIZE: f32 = 14.0;
+pub const DEFAULT_RETENTION_DAYS: u32 = 30;
+pub const MAX_RETENTION_DAYS: u32 = 3650;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FontSettings {
@@ -13,6 +19,9 @@ pub struct FontSettings {
     pub theme: String,
     pub approval_attention: bool,
     pub foreign_key_labels: bool,
+    pub display: DisplayPrefs,
+    pub page_size: u64,
+    pub history_retention_days: u32,
 }
 
 impl Default for FontSettings {
@@ -25,6 +34,9 @@ impl Default for FontSettings {
             theme: String::new(),
             approval_attention: true,
             foreign_key_labels: false,
+            display: DisplayPrefs::default(),
+            page_size: crate::model::PAGE_ROWS,
+            history_retention_days: DEFAULT_RETENTION_DAYS,
         }
     }
 }
@@ -43,6 +55,23 @@ fn family(value: Option<&serde_json::Value>) -> String {
         .to_string()
 }
 
+fn page_size(value: Option<&serde_json::Value>) -> u64 {
+    value
+        .and_then(serde_json::Value::as_u64)
+        .filter(|rows| crate::model::PAGE_SIZES.contains(rows))
+        .unwrap_or(crate::model::PAGE_ROWS)
+}
+
+fn retention_days(value: Option<&serde_json::Value>) -> u32 {
+    value
+        .and_then(serde_json::Value::as_u64)
+        .map_or(DEFAULT_RETENTION_DAYS, |days| {
+            u32::try_from(days)
+                .unwrap_or(MAX_RETENTION_DAYS)
+                .min(MAX_RETENTION_DAYS)
+        })
+}
+
 fn flag(value: Option<&serde_json::Value>, default: bool) -> bool {
     value.and_then(serde_json::Value::as_bool).unwrap_or(default)
 }
@@ -59,6 +88,12 @@ pub fn parse(text: &str) -> FontSettings {
         theme: family(value.get("theme")),
         approval_attention: flag(value.get("approval_attention"), true),
         foreign_key_labels: flag(value.get("foreign_key_labels"), false),
+        display: DisplayPrefs {
+            null: NullDisplayPref::from_key(family(value.get("null_display")).as_str()),
+            date: DateFormatPref::from_key(family(value.get("date_format")).as_str()),
+        },
+        page_size: page_size(value.get("page_size")),
+        history_retention_days: retention_days(value.get("history_retention_days")),
     }
 }
 
@@ -71,6 +106,10 @@ pub fn to_json(settings: &FontSettings) -> String {
         "theme": settings.theme,
         "approval_attention": settings.approval_attention,
         "foreign_key_labels": settings.foreign_key_labels,
+        "null_display": settings.display.null.key(),
+        "date_format": settings.display.date.key(),
+        "page_size": settings.page_size,
+        "history_retention_days": settings.history_retention_days,
     })
     .to_string()
 }
@@ -227,6 +266,12 @@ mod tests {
             theme: "Nord".into(),
             approval_attention: false,
             foreign_key_labels: true,
+            display: DisplayPrefs {
+                null: NullDisplayPref::Parenthesized,
+                date: DateFormatPref::EuLong,
+            },
+            page_size: 500,
+            history_retention_days: 0,
         };
         assert_eq!(parse(&to_json(&settings)), settings);
     }
@@ -243,5 +288,29 @@ mod tests {
         assert!(!FontSettings::default().foreign_key_labels);
         assert!(!parse(r#"{"ui_font_size":14}"#).foreign_key_labels);
         assert!(parse(r#"{"foreign_key_labels":true}"#).foreign_key_labels);
+    }
+
+    #[test]
+    fn data_preferences_default_for_an_old_file_and_bad_values_fall_back() {
+        let old = parse(r#"{"ui_font_size":14}"#);
+        assert_eq!(old.display, DisplayPrefs::default());
+        assert_eq!(old.page_size, crate::model::PAGE_ROWS);
+        assert_eq!(old.history_retention_days, DEFAULT_RETENTION_DAYS);
+
+        let bad =
+            parse(r#"{"null_display":"nonsense","date_format":"x","page_size":123,"history_retention_days":99999}"#);
+        assert_eq!(bad.display, DisplayPrefs::default());
+        assert_eq!(
+            bad.page_size,
+            crate::model::PAGE_ROWS,
+            "only the offered sizes are accepted"
+        );
+        assert_eq!(bad.history_retention_days, MAX_RETENTION_DAYS);
+
+        let chosen =
+            parse(r#"{"null_display":"symbol","date_format":"us-short","page_size":20000,"history_retention_days":0}"#);
+        assert_eq!(chosen.display.null, NullDisplayPref::Symbol);
+        assert_eq!(chosen.display.date, DateFormatPref::UsShort);
+        assert_eq!((chosen.page_size, chosen.history_retention_days), (20_000, 0));
     }
 }

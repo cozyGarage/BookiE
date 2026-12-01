@@ -1,6 +1,7 @@
 pub(crate) mod assets;
 pub(crate) mod audit_page;
 pub(crate) mod chrome;
+pub(crate) mod data_settings_ui;
 pub(crate) mod home_page;
 #[cfg(test)]
 pub(crate) mod keyboard_settings_tests;
