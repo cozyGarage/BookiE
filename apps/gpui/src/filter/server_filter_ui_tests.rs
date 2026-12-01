@@ -233,12 +233,19 @@ fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
         cx.notify();
     });
     view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 2));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("server-filter-row").is_some());
     view.update(cx, |view, cx| {
         view.clear_all_filters(cx);
         cx.notify();
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("server-filter-row").is_none(),
+        "clearing closes the WHERE row"
+    );
     view.read_with(cx, |view, _| {
         assert_eq!(view.active_filter_count(), 0);
         assert!(matches!(view.mode, crate::Mode::All));

@@ -291,6 +291,7 @@ impl GridView {
         }
         self.clear_filter(cx);
         self.search.filter_visible = false;
+        self.search.server.visible = false;
     }
 
     pub(crate) fn server_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
