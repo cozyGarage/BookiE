@@ -1704,6 +1704,9 @@ struct Tiny;
 struct CountingSource(std::sync::Arc<std::sync::atomic::AtomicUsize>);
 
 impl bookie_gpui::source::ResultSource for CountingSource {
+    fn rows_are_stable(&self) -> bool {
+        true
+    }
     fn editable(&self) -> bool {
         true
     }
