@@ -52,7 +52,10 @@ pub(crate) fn is_binary_type(data_type: &str) -> bool {
     kind.contains("byte") || kind.contains("blob") || kind.contains("binary") || kind == "image"
 }
 
-pub(crate) fn preview(cell: &Cell, mode: BinaryMode) -> String {
+pub(crate) fn preview(cell: &Cell, mode: BinaryMode, display: bookie_gpui::display_prefs::DisplayPrefs) -> String {
+    if let Some(text) = bookie_gpui::display_prefs::display_text(cell, display) {
+        return text;
+    }
     let Cell::Bytes(bytes) = cell else {
         return bookie_gpui::preview::cell_preview(cell);
     };
@@ -161,10 +164,13 @@ mod tests {
     #[test]
     fn previews_and_details_are_bounded_and_reject_invalid_utf8() {
         let bytes = vec![b'a'; 1_000_000];
-        assert!(preview(&Cell::Bytes(bytes.clone()), BinaryMode::Base64).len() < 100);
+        assert!(preview(&Cell::Bytes(bytes.clone()), BinaryMode::Base64, Default::default()).len() < 100);
         assert!(super::detail_text(&bytes, BinaryMode::Base64).len() < 6000);
         assert!(bounded_text(&[0xff], 24).starts_with("Invalid UTF-8"));
-        assert_eq!(preview(&Cell::Bytes(b"hello".to_vec()), BinaryMode::Utf8), "hello");
+        assert_eq!(
+            preview(&Cell::Bytes(b"hello".to_vec()), BinaryMode::Utf8, Default::default()),
+            "hello"
+        );
         assert_eq!(bounded_base64(b"A", 24), "QQ==");
     }
 

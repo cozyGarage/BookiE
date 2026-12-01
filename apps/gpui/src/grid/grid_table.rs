@@ -161,6 +161,7 @@ impl RowMap {
 
 #[derive(Default)]
 pub struct GridDelegate {
+    pub(crate) display: bookie_gpui::display_prefs::DisplayPrefs,
     pub(crate) fk_labels: crate::grid::fk_labels::ForeignKeyLabels,
     owner: Option<WeakEntity<GridView>>,
     sortable: bool,
@@ -731,6 +732,7 @@ impl GridDelegate {
             return Some(crate::binary_mode::preview(
                 cell,
                 self.binary_modes.get(col_ix).copied().unwrap_or_default(),
+                self.display,
             ));
         }
         let index = self.map.source_row(row_ix)?;
@@ -744,7 +746,11 @@ impl GridDelegate {
             }
         };
         let cell = self.edits.get(&(index, col_ix)).or_else(|| cells.get(col_ix))?;
-        let value = crate::binary_mode::preview(cell, self.binary_modes.get(col_ix).copied().unwrap_or_default());
+        let value = crate::binary_mode::preview(
+            cell,
+            self.binary_modes.get(col_ix).copied().unwrap_or_default(),
+            self.display,
+        );
         Some(match self.foreign_key_label(index, col_ix) {
             Some(label) => format!("{value} · {label}"),
             None => value,
@@ -784,7 +790,11 @@ impl GridDelegate {
                 let cell = self.edits.get(&(index, col_ix)).unwrap_or(cell);
                 let right = crate::right_aligned(self.numeric.get(col_ix).copied().unwrap_or(false), cell);
                 (
-                    crate::binary_mode::preview(cell, self.binary_modes.get(col_ix).copied().unwrap_or_default()),
+                    crate::binary_mode::preview(
+                        cell,
+                        self.binary_modes.get(col_ix).copied().unwrap_or_default(),
+                        self.display,
+                    ),
                     right,
                 )
             });
@@ -792,9 +802,9 @@ impl GridDelegate {
         if self.cached.as_ref().is_none_or(|(row, _)| *row != row_ix) {
             let numeric = &self.numeric;
             let labels = match (&self.map.compare, &self.source) {
-                (Some(diff), _) => compare_labels(diff, row_ix, numeric, &self.binary_modes),
+                (Some(diff), _) => compare_labels(diff, row_ix, numeric, &self.binary_modes, self.display),
                 (None, Some(source)) => match self.map.source_row(row_ix) {
-                    Some(index) => source_labels(source, index, numeric, &self.edits, &self.binary_modes),
+                    Some(index) => source_labels(source, index, numeric, &self.edits, &self.binary_modes, self.display),
                     None => Vec::new(),
                 },
                 (None, None) => Vec::new(),
@@ -1632,14 +1642,19 @@ fn measure_text(text: &str, window: &Window) -> f32 {
     ) + size::MD
 }
 
-fn labels(cells: &[Cell], numeric: &[bool], binary_modes: &[crate::binary_mode::BinaryMode]) -> Vec<(String, bool)> {
+fn labels(
+    cells: &[Cell],
+    numeric: &[bool],
+    binary_modes: &[crate::binary_mode::BinaryMode],
+    display: bookie_gpui::display_prefs::DisplayPrefs,
+) -> Vec<(String, bool)> {
     cells
         .iter()
         .enumerate()
         .map(|(column, cell)| {
             let right = crate::right_aligned(numeric.get(column).copied().unwrap_or(false), cell);
             (
-                crate::binary_mode::preview(cell, binary_modes.get(column).copied().unwrap_or_default()),
+                crate::binary_mode::preview(cell, binary_modes.get(column).copied().unwrap_or_default(), display),
                 right,
             )
         })
@@ -1652,10 +1667,11 @@ fn source_labels(
     numeric: &[bool],
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
+    display: bookie_gpui::display_prefs::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     match source.row_ref(index) {
-        Some(cells) => labels_with_edits(cells, numeric, index, edits, binary_modes),
-        None => labels_with_edits(&source.row(index), numeric, index, edits, binary_modes),
+        Some(cells) => labels_with_edits(cells, numeric, index, edits, binary_modes, display),
+        None => labels_with_edits(&source.row(index), numeric, index, edits, binary_modes, display),
     }
 }
 
@@ -1665,6 +1681,7 @@ fn labels_with_edits(
     row: u64,
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
+    display: bookie_gpui::display_prefs::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     cells
         .iter()
@@ -1673,7 +1690,7 @@ fn labels_with_edits(
             let cell = edits.get(&(row, column)).unwrap_or(cell);
             let right = crate::right_aligned(numeric.get(column).copied().unwrap_or(false), cell);
             (
-                crate::binary_mode::preview(cell, binary_modes.get(column).copied().unwrap_or_default()),
+                crate::binary_mode::preview(cell, binary_modes.get(column).copied().unwrap_or_default(), display),
                 right,
             )
         })
@@ -1685,6 +1702,7 @@ fn compare_labels(
     row: usize,
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
+    display: bookie_gpui::display_prefs::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     let Some(row) = diff.rows.get(row) else {
         return Vec::new();
@@ -1694,6 +1712,7 @@ fn compare_labels(
             &row.cells,
             numeric.get(1..).unwrap_or(&[]),
             binary_modes.get(1..).unwrap_or(&[]),
+            display,
         ))
         .collect()
 }
@@ -2266,6 +2285,7 @@ mod tests {
             &[Cell::Int(7), Cell::Null, Cell::Text("x".into())],
             &[true, true, false],
             &[],
+            Default::default(),
         )
         .into_iter()
         .map(|(_, right)| right)

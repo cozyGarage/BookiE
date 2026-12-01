@@ -10,6 +10,8 @@ use crate::surfaces::{ButtonKind, button, unavailable_button};
 pub(crate) enum SettingsPage {
     Appearance,
     #[cfg(test)]
+    Data,
+    #[cfg(test)]
     Fonts,
     Keyboard,
     #[cfg(test)]

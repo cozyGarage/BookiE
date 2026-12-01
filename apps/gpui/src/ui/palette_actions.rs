@@ -453,6 +453,7 @@ impl GridView {
             action("show-structure", "Structure", self.structure_info_enabled()),
             action("add-column", "Add a column…", self.row_change_enabled()),
             action("rename-column", "Rename a column…", self.row_change_enabled()),
+            action("alter-column", "Change a column…", self.row_change_enabled()),
             action("drop-column", "Drop a column…", self.row_change_enabled()),
             action("add-index", "Create an index…", self.row_change_enabled()),
             action("drop-index", "Drop an index…", self.row_change_enabled()),
@@ -532,6 +533,11 @@ impl GridView {
                 self.live.as_ref().is_some_and(|live| {
                     bookie_app_services::server_process::cancel_statement(&live.driver_id, 1).is_some()
                 }),
+            ),
+            action(
+                "show-hidden-schemas",
+                "Show hidden schemas",
+                !self.sidebar.hidden_schemas.is_empty(),
             ),
             action("import-snippets", "Import snippets…", true),
             action("export-snippets", "Export snippets…", true),
@@ -777,6 +783,7 @@ impl GridView {
             "resolve-outcome" => self.open_resolve_panel(cx),
             "add-column" => self.open_structure_bar(StructureChangeKind::AddColumn, cx),
             "rename-column" => self.open_structure_bar(StructureChangeKind::RenameColumn, cx),
+            "alter-column" => self.open_structure_bar(StructureChangeKind::AlterColumn, cx),
             "drop-column" => self.open_structure_bar(StructureChangeKind::DropColumn, cx),
             "add-index" => self.open_structure_bar(StructureChangeKind::AddIndex, cx),
             "drop-index" => self.open_structure_bar(StructureChangeKind::DropIndex, cx),
@@ -825,6 +832,7 @@ impl GridView {
             "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),
             "delete-snippet" => self.open_picker(PaletteMode::DeleteSnippet, window, cx),
             "cancel-process-by-id" => self.open_picker(PaletteMode::ProcessId, window, cx),
+            "show-hidden-schemas" => self.show_hidden_schemas(),
             "import-snippets" => self.pick_snippet_import(cx),
             "export-snippets" => self.pick_snippet_export(cx),
             "insert-snippet" => self.open_picker(PaletteMode::Snippets, window, cx),
