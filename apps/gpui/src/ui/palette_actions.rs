@@ -343,7 +343,7 @@ impl GridView {
             action("favorites", "Open favorite…", true),
             action(
                 "recover-gtk-drafts",
-                "Import saved GTK workspace queries",
+                "Import saved workspace queries",
                 self.saved_connection_id().is_some(),
             ),
             action("undo-edit", "Undo edit", self.can_undo_edit()),
