@@ -631,6 +631,8 @@ impl GridView {
         let font_names = installed_font_names(cx);
         let saved_fonts = font_settings::load();
         let font_inputs = Self::init_font_inputs(&saved_fonts, cx);
+        table.update(cx, |table, _| table.delegate_mut().display = saved_fonts.display);
+        let pager = Pager::new(total).resized(saved_fonts.page_size);
 
         let (approval, host_key) = Self::install_prompts(cx);
         let view = GridView {
@@ -643,7 +645,7 @@ impl GridView {
             table_source: source.clone(),
             source,
             mode: Mode::All,
-            pager: Pager::new(total),
+            pager,
             sql_input,
             sql_mark_revision,
             palette: palette_state::PaletteState::new(palette_input),

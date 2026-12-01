@@ -18,16 +18,16 @@ The workflow builds the Arch package against current Arch packages and the AppIm
 
 ## Rust toolchain
 
-Rust 1.98 is the minimum supported version, declared in `rust-toolchain.toml`, `Cargo.toml` and `clippy.toml`. Use rustup to select the repository toolchain. On Arch, the `rust` and `rustup` packages conflict; install `rustup` instead:
+Rust 1.100 is the minimum supported version, declared in `rust-toolchain.toml`, `Cargo.toml` and `clippy.toml`. Use rustup to select the repository toolchain. On Arch, the `rust` and `rustup` packages conflict; install `rustup` instead:
 
 ```bash
 sudo pacman -S rustup
-rustup toolchain install 1.98.0 --profile minimal --component rustfmt,clippy
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
 rustup toolchain install stable --profile minimal --component clippy
 rustup default stable
 ```
 
-In this repository, the pin selects 1.98. Use `cargo +stable clippy ...` for the forward-compatibility check.
+In this repository, the pin selects 1.100. Use `cargo +stable clippy ...` for the forward-compatibility check.
 
 ## Package builds
 

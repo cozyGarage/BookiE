@@ -3039,7 +3039,7 @@ fn paste_after_a_hidden_column_uses_the_clicked_pinned_scrolled_column(cx: &mut 
         );
     });
 
-    let cell = cx.update(|window, _| window.find("table-cell-0:2").bounds());
+    let cell = cx.update(|window, _| window.find(crate::ui_tests::table_cell_id(0, 2)).bounds());
     cx.simulate_click(cell.center(), Default::default());
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
