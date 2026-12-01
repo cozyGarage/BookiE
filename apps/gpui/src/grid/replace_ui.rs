@@ -5,8 +5,9 @@ use bookie_gpui::model::{Cell, CellText};
 use bookie_results::value_exact::exact_equal;
 use tokio_util::sync::CancellationToken;
 
-use crate::surfaces::{ButtonKind, button, segment, segmented, task_bar};
+use crate::surfaces::{ButtonKind, button, segment, segmented, task_bar, task_bar_frame, task_title};
 use crate::*;
+use bookie_gpui::theme::size;
 
 #[derive(Default)]
 pub(crate) struct ReplaceState {
@@ -243,23 +244,34 @@ impl GridView {
             ],
             theme,
         );
+        let field = |label: &'static str, input: Entity<TextInput>| {
+            task_bar_frame(theme)
+                .child(div().w(px(size::FORM_LABEL_WIDTH)).flex_none().child(task_title(label)))
+                .child(div().flex_1().min_w_0().child(input))
+        };
         Some(
-            task_bar("Replace in loaded rows", theme)
-                .child(div().flex_1().min_w_0().child(find))
-                .child(div().flex_1().min_w_0().child(with))
-                .child(toggles)
-                .child(scope)
+            div()
+                .flex()
+                .flex_col()
+                .child(task_bar("Replace in loaded rows", theme))
+                .child(field("Find", find))
+                .child(field("Replace with", with))
+                .child(task_bar_frame(theme).child(toggles).child(scope))
                 .child(
-                    button(ButtonKind::Primary, "apply-replace", "Replace all", theme)
-                        .on_click(cx.listener(|this, _, _, cx| this.apply_replace(cx))),
-                )
-                .child(
-                    button(ButtonKind::Ghost, "cancel-replace", "Cancel", theme).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.close_replace_bar();
-                            cx.notify();
-                        },
-                    )),
+                    task_bar_frame(theme)
+                        .child(div().flex_1())
+                        .child(
+                            button(ButtonKind::Ghost, "cancel-replace", "Cancel", theme).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.close_replace_bar();
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .child(
+                            button(ButtonKind::Primary, "apply-replace", "Replace all", theme)
+                                .on_click(cx.listener(|this, _, _, cx| this.apply_replace(cx))),
+                        ),
                 ),
         )
     }
