@@ -146,10 +146,20 @@ impl GridView {
             self.status = "No active database connection".into();
             return;
         };
-        let Some(sql) = bookie_app_services::server_process::cancel_statement(&live.driver_id, pid) else {
+        let driver = live.driver_id.clone();
+        let Some(sql) = bookie_app_services::server_process::cancel_statement(&driver, pid) else {
             self.status = "Canceling processes is not supported for this database engine".into();
             return;
         };
+        if !self.transaction_open() {
+            let current = self.sql_input.read(cx).value().to_string();
+            self.search.sql_file.shown = Some(crate::filter::filter_rule_editor::editor_text_with(&current, "", sql));
+            self.tabs.open_query();
+            self.sync_grid_owner();
+            self.status = bookie_app_services::server_process::cancel_guidance(&driver).into();
+            cx.notify();
+            return;
+        }
         self.status = format!("Canceling server process {pid}…");
         self.run_sql(sql, cx);
     }
