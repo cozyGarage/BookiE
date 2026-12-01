@@ -229,21 +229,21 @@ impl GridView {
                         .and_then(|rows| rows.get(position as usize))
                         .map_or(position, |row| u64::from(*row));
                     let key = i64::try_from(index).map_err(|_| "Replacement row identity is invalid")?;
-                    let fallback = worker_source.row_ref(index).is_none().then(|| worker_source.row(index));
-                    let row = worker_source
-                        .row_ref(index)
-                        .or(fallback.as_deref())
-                        .ok_or("Replacement row is unavailable")?;
-                    if row.len() != editable.len() {
-                        return Err("Replacement row does not match the result columns".into());
-                    }
-                    snapshot
-                        .push_row_cancellable(position as u32, &[Cell::Int(key)], Some(&cancel), |visit| {
-                            for (column, cell) in row.iter().enumerate() {
-                                visit(column, edits.get(&(index, column)).copied().unwrap_or(cell));
-                            }
-                        })
-                        .map_err(|error| error.to_string())?;
+                    let mut row_result = Err("This result cannot provide a bounded row for replacement".to_string());
+                    worker_source.visit_row_bounded(index, &mut |row| {
+                        if row.len() != editable.len() {
+                            row_result = Err("Replacement row does not match the result columns".into());
+                            return;
+                        }
+                        row_result = snapshot
+                            .push_row_cancellable(position as u32, &[Cell::Int(key)], Some(&cancel), |visit| {
+                                for (column, cell) in row.iter().enumerate() {
+                                    visit(column, edits.get(&(index, column)).copied().unwrap_or(cell));
+                                }
+                            })
+                            .map_err(|error| error.to_string());
+                    });
+                    row_result?;
                 }
                 stage_snapshot(&snapshot, &editable, &query, &replacement, &cancel)
             },

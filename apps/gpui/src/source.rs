@@ -74,6 +74,15 @@ pub trait ResultSource: Send + Sync + 'static {
     fn row_ref(&self, _index: u64) -> Option<&[Cell]> {
         None
     }
+    // Implementations may generate a row only when its allocation has a known bound.
+    fn visit_row_bounded(&self, index: u64, visit: &mut dyn FnMut(&[Cell])) -> bool {
+        if let Some(row) = self.row_ref(index) {
+            visit(row);
+            true
+        } else {
+            false
+        }
+    }
     fn find(&self, query: &str, cap: usize, cancel: &CancellationToken) -> Result<FindResult, &'static str>;
     fn filter(&self, predicate: &Predicate, cancel: &CancellationToken) -> Result<Vec<u32>, &'static str>;
     fn compare(&self, keyed: bool, cancel: &CancellationToken) -> Result<Diff, &'static str>;
@@ -240,6 +249,14 @@ impl ResultSource for Synthetic {
 
     fn row(&self, index: u64) -> Vec<Cell> {
         row_at(index)
+    }
+
+    fn visit_row_bounded(&self, index: u64, visit: &mut dyn FnMut(&[Cell])) -> bool {
+        if index >= self.total {
+            return false;
+        }
+        visit(&row_at(index));
+        true
     }
 
     fn find(&self, query: &str, cap: usize, cancel: &CancellationToken) -> Result<FindResult, &'static str> {
@@ -486,6 +503,42 @@ mod tests {
             Ok(vec![999])
         );
         assert!(!source.compare(false, &CancellationToken::new()).unwrap().summary.keyed);
+    }
+
+    #[test]
+    fn bounded_visit_does_not_clone_a_non_lending_source() {
+        struct NonLending(Synthetic);
+        impl ResultSource for NonLending {
+            fn columns(&self) -> &[ColumnMeta] {
+                self.0.columns()
+            }
+            fn total(&self) -> u64 {
+                self.0.total()
+            }
+            fn row(&self, _: u64) -> Vec<Cell> {
+                panic!("must not allocate a row")
+            }
+            fn find(&self, q: &str, cap: usize, cancel: &CancellationToken) -> Result<FindResult, &'static str> {
+                self.0.find(q, cap, cancel)
+            }
+            fn filter(&self, p: &Predicate, cancel: &CancellationToken) -> Result<Vec<u32>, &'static str> {
+                self.0.filter(p, cancel)
+            }
+            fn compare(&self, keyed: bool, cancel: &CancellationToken) -> Result<Diff, &'static str> {
+                self.0.compare(keyed, cancel)
+            }
+        }
+        let source = NonLending(Synthetic::new(1));
+        assert!(!source.visit_row_bounded(0, &mut |_| panic!("must not visit")));
+    }
+
+    #[test]
+    fn synthetic_bounded_visit_produces_the_same_row_and_checks_bounds() {
+        let source = Synthetic::new(1);
+        let mut row = None;
+        assert!(source.visit_row_bounded(0, &mut |cells| row = Some(cells.to_vec())));
+        assert_eq!(row, Some(row_at(0)));
+        assert!(!source.visit_row_bounded(1, &mut |_| panic!("out of bounds")));
     }
 
     #[test]
