@@ -27,6 +27,7 @@ fn sidebar_connection_menu_offers_saved_profiles_and_uses_the_switch_guard(cx: &
             read_only: false,
             environment: bookie_core::Environment::Dev,
             color: None,
+            location: Default::default(),
         }];
         view.save.busy = true;
         cx.notify();

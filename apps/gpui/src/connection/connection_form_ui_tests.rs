@@ -279,6 +279,7 @@ fn editing_a_coloured_connection_shows_its_colour_and_clearing_drops_it(cx: &mut
                     read_only: false,
                     environment: bookie_core::Environment::Local,
                     color: Some("teal".into()),
+                    location: Default::default(),
                 });
             let mut draft = view.connection_form.draft(cx);
             draft.id = Some(id);
@@ -903,4 +904,25 @@ fn an_existing_connection_keeps_its_driver_when_another_driver_tab_is_clicked(cx
     cx.simulate_click(bounds.center(), Default::default());
     cx.run_until_parked();
     view.read_with(cx, |view, _| assert_eq!(view.connection_form.driver, before));
+}
+
+#[gpui::test]
+fn a_test_result_is_marked_as_success_or_failure_until_another_message_replaces_it(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_connection_dialog(cx)));
+    let generation = view.read_with(cx, |view, _| view.connection_form.request_generation);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.finish_connection_test_request(generation, Ok("Connected in 12 ms".into()), cx);
+            assert_eq!(view.connection_form.outcome_succeeded(), Some(true));
+            view.finish_connection_test_request(generation, Err("password authentication failed".into()), cx);
+            assert_eq!(view.connection_form.outcome_succeeded(), Some(false));
+            view.connection_form.status = "Testing…".into();
+            assert_eq!(
+                view.connection_form.outcome_succeeded(),
+                None,
+                "a later message is not coloured as the old result"
+            );
+        })
+    });
 }

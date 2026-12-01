@@ -566,6 +566,7 @@ mod tests {
                 read_only: true,
                 environment: bookie_core::Environment::Local,
                 color: None,
+                location: Default::default(),
             }]),
         };
 

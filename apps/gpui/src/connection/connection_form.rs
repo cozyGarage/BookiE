@@ -33,6 +33,7 @@ pub(crate) struct ConnectionForm {
     pub environment: Environment,
     pub color: Option<String>,
     pub status: String,
+    pub outcome: Option<(String, bool)>,
     validation_error: Option<(gpui::EntityId, String)>,
     pub saving: bool,
     pub testing: bool,
@@ -106,6 +107,7 @@ impl ConnectionForm {
             environment: Environment::default(),
             color: None,
             status: String::new(),
+            outcome: None,
             validation_error: None,
             saving: false,
             testing: false,
@@ -128,6 +130,18 @@ impl ConnectionForm {
             socket: input("Socket directory or file (optional)", cx),
             ssh: crate::ssh_form::SshForm::new(cx),
         }
+    }
+
+    pub fn record_outcome(&mut self, text: String, succeeded: bool) {
+        self.status.clone_from(&text);
+        self.outcome = Some((text, succeeded));
+    }
+
+    pub fn outcome_succeeded(&self) -> Option<bool> {
+        self.outcome
+            .as_ref()
+            .filter(|(text, _)| *text == self.status)
+            .map(|(_, succeeded)| *succeeded)
     }
 
     pub fn selected(&self) -> Option<&DriverChoice> {
@@ -425,9 +439,9 @@ impl GridView {
                 match result {
                     Ok(()) => {
                         form.database.update(cx, |input, cx| input.set_content(&file_text, cx));
-                        form.status = "Database file created".into();
+                        form.record_outcome("Database file created".into(), true);
                     }
-                    Err(error) => form.status = error.to_string(),
+                    Err(error) => form.record_outcome(error.to_string(), false),
                 }
                 cx.notify();
             });
@@ -620,7 +634,9 @@ impl GridView {
                 }
                 self.connection_form.status = "Filled from the connection URL. Review it, then save".into();
             }
-            Err(message) => self.connection_form.status = format!("Could not read the connection URL: {message}"),
+            Err(message) => self
+                .connection_form
+                .record_outcome(format!("Could not read the connection URL: {message}"), false),
         }
         cx.notify();
     }
@@ -669,7 +685,11 @@ impl GridView {
                 .w_full()
                 .max_h(px(size::FORM_CONTROL * 2.0))
                 .overflow_y_scroll()
-                .text_color(rgb(theme.muted_foreground))
+                .text_color(rgb(match form.outcome_succeeded() {
+                    Some(true) => theme.success,
+                    Some(false) => theme.destructive,
+                    None => theme.muted_foreground,
+                }))
                 .child(form.status.clone())
         });
         let auxiliary = div()
@@ -1189,7 +1209,7 @@ impl GridView {
                 self.connection_form.validation_error = Some((input.entity_id(), message.clone()));
                 self.connection_form.focus_validation = Some(input.read(cx).focus_handle(cx));
             }
-            self.connection_form.status = message;
+            self.connection_form.record_outcome(message, false);
             cx.notify();
             return false;
         }
@@ -1246,7 +1266,10 @@ impl GridView {
         }
         self.connection_form.testing = false;
         self.connection_form.test_cancellation = None;
-        self.connection_form.status = outcome.unwrap_or_else(|error| error.to_string());
+        match outcome {
+            Ok(message) => self.connection_form.record_outcome(message, true),
+            Err(error) => self.connection_form.record_outcome(error, false),
+        }
         cx.notify();
     }
 
@@ -1423,7 +1446,7 @@ impl GridView {
                 color_saved.then_some(id)
             }
             Err(message) => {
-                self.connection_form.status = message;
+                self.connection_form.record_outcome(message, false);
                 None
             }
         }
