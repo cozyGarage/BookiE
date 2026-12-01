@@ -19,6 +19,10 @@ pub(crate) fn should_preserve_type(data_type: &str) -> bool {
     is_any_type(data_type) || is_unknown_type(data_type) || crate::sqlite_declared_type_has_numeric_affinity(data_type)
 }
 
+pub(crate) fn needs_escape(value: &Value) -> bool {
+    matches!(value, Value::Text(text) if text.starts_with(PREFIX)) || matches!(value, Value::Bytes(_))
+}
+
 pub(crate) fn encode(value: &Value) -> Option<String> {
     let (kind, text) = match value {
         Value::Int(value) => ("integer", value.to_string()),

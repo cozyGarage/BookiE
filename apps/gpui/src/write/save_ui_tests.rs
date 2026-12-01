@@ -1749,6 +1749,61 @@ fn set_export_format(
 }
 
 #[gpui::test]
+fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
+    use bookie_core::ConnectOptions;
+    let path = orders();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let registry = drivers_registry::default_registry();
+        let conn = registry
+            .get("sqlite")
+            .unwrap()
+            .connect(ConnectOptions {
+                database: path.to_string_lossy().to_string(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        conn.execute("UPDATE orders SET note = 'bookie:sqlite-any:v1:text:original' WHERE id = 2")
+            .await
+            .unwrap();
+        conn.execute("ALTER TABLE orders ADD COLUMN flexible").await.unwrap();
+        conn.execute("UPDATE orders SET flexible = CASE id WHEN 1 THEN 7 ELSE '007' END")
+            .await
+            .unwrap();
+    });
+    let (view, cx) = saving_view(cx, &path);
+    let directory = TestDirectory::new("sqlite-csv-types");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    set_export_format(&view, cx, bookie_core::export::ResultFormat::Csv);
+    let target = directory.file("orders");
+    set_export_path(&view, cx, &target);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    let csv = directory.file("orders.csv");
+    let written = read_when_written(&view, cx, &csv, |text| text.lines().count() >= 6);
+    let lines: Vec<_> = written.lines().collect();
+    assert!(
+        lines[1].starts_with("1,Ada,10.5,1,first,"),
+        "declared columns should be readable: {written}"
+    );
+    assert!(
+        lines[1].ends_with("bookie:sqlite-any:v1:integer:7"),
+        "unknown columns retain integer types: {written}"
+    );
+    assert!(
+        lines[2].contains("bookie:sqlite-any:v1:text:bookie:sqlite-any:v1:text:original"),
+        "tag-like literal text must survive reimport: {written}"
+    );
+    assert!(
+        lines[2].ends_with("bookie:sqlite-any:v1:text:007"),
+        "unknown columns retain text types: {written}"
+    );
+}
+
+#[gpui::test]
 fn export_uses_the_selected_scope_and_format_and_never_overwrites_a_file(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

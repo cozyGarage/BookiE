@@ -670,3 +670,29 @@ async fn a_time_text_read_and_written_back_keeps_its_stored_spelling() {
         .collect();
     assert_eq!(written.rows, expected);
 }
+
+#[tokio::test]
+async fn bound_blob_in_text_column_is_preserved_and_strict_table_refuses_it() {
+    let connection = SqliteDriver.connect(memory_options()).await.unwrap();
+    connection.execute("CREATE TABLE flexible (value TEXT)").await.unwrap();
+    connection
+        .execute("CREATE TABLE strict_text (value TEXT) STRICT")
+        .await
+        .unwrap();
+    let value = Value::Bytes(vec![0, 255]);
+    connection
+        .execute_params("INSERT INTO flexible VALUES (?)", std::slice::from_ref(&value))
+        .await
+        .unwrap();
+    let result = connection
+        .query("SELECT value, typeof(value) FROM flexible")
+        .await
+        .unwrap();
+    assert_eq!(result.rows[0], vec![value.clone(), Value::Text("blob".into())]);
+    assert!(
+        connection
+            .execute_params("INSERT INTO strict_text VALUES (?)", &[value])
+            .await
+            .is_err()
+    );
+}
