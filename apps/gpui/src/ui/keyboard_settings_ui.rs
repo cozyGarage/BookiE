@@ -40,6 +40,7 @@ impl GridView {
 
     pub(crate) fn start_recording_shortcut(&mut self, command: Command, window: &mut Window, cx: &mut Context<Self>) {
         self.recording_shortcut = Some(command);
+        self.pending_shortcut = None;
         self.status = format!("Press the new shortcut for {}, or Escape to cancel", command.title());
         window.focus(&self.focus, cx);
         cx.notify();
@@ -67,6 +68,25 @@ impl GridView {
             cx.notify();
             return true;
         }
+        let owners = self.keymap.owners_of(&chord, command);
+        if !owners.is_empty() {
+            let names: Vec<&str> = owners.iter().map(|owner| owner.title()).collect();
+            self.status = format!(
+                "{} is used by {}. Replace it to give {} to {}, or keep it",
+                chord.label(),
+                names.join(", "),
+                chord.label(),
+                command.title()
+            );
+            self.pending_shortcut = Some((command, chord));
+            cx.notify();
+            return true;
+        }
+        self.apply_shortcut(command, chord, cx);
+        true
+    }
+
+    fn apply_shortcut(&mut self, command: Command, chord: Chord, cx: &mut Context<Self>) {
         let displaced = self.keymap.rebind_taking(command, chord.clone());
         self.status = if displaced.is_empty() {
             format!("{} is now {}", command.title(), chord.label())
@@ -81,10 +101,23 @@ impl GridView {
         };
         self.save_keymap();
         cx.notify();
-        true
+    }
+
+    pub(crate) fn replace_pending_shortcut(&mut self, cx: &mut Context<Self>) {
+        if let Some((command, chord)) = self.pending_shortcut.take() {
+            self.apply_shortcut(command, chord, cx);
+        }
+    }
+
+    pub(crate) fn keep_existing_shortcut(&mut self, cx: &mut Context<Self>) {
+        if self.pending_shortcut.take().is_some() {
+            self.status = "Shortcut unchanged".into();
+            cx.notify();
+        }
     }
 
     pub(crate) fn remove_shortcut(&mut self, command: Command, cx: &mut Context<Self>) {
+        self.pending_shortcut = None;
         self.keymap.unbind(command);
         self.status = format!("{} has no shortcut", command.title());
         self.save_keymap();
@@ -92,6 +125,7 @@ impl GridView {
     }
 
     pub(crate) fn reset_shortcut(&mut self, command: Command, cx: &mut Context<Self>) {
+        self.pending_shortcut = None;
         self.keymap.reset(command);
         self.status = match self.keymap.binding(command) {
             Some(chord) => format!("{} is back to {}", command.title(), chord.label()),
@@ -131,6 +165,41 @@ impl GridView {
                         let is_default = bound == bookie_gpui::keymap::Keymap::default().binding(command).cloned();
                         let keys = bound.as_ref().map(Chord::label);
                         let (record, remove, reset) = (view.clone(), view.clone(), view.clone());
+                        let pending = current
+                            .pending_shortcut
+                            .as_ref()
+                            .filter(|(pending_command, _)| *pending_command == command)
+                            .map(|(_, chord)| chord.label());
+                        if let Some(label) = pending {
+                            let (replace, keep) = (view.clone(), view.clone());
+                            return div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .debug_selector(move || format!("shortcut-{}", command.name()))
+                                        .min_w(gpui::px(bookie_gpui::theme::size::SHORTCUT_CHORD_WIDTH))
+                                        .child(label),
+                                )
+                                .child(
+                                    button(
+                                        ButtonKind::Primary,
+                                        ("replace-shortcut", command as usize),
+                                        "Replace",
+                                        theme,
+                                    )
+                                    .on_click(move |_, _, cx| {
+                                        replace.update(cx, |this, cx| this.replace_pending_shortcut(cx))
+                                    }),
+                                )
+                                .child(
+                                    button(ButtonKind::Ghost, ("keep-shortcut", command as usize), "Keep", theme)
+                                        .on_click(move |_, _, cx| {
+                                            keep.update(cx, |this, cx| this.keep_existing_shortcut(cx))
+                                        }),
+                                );
+                        }
                         div()
                             .flex()
                             .items_center()

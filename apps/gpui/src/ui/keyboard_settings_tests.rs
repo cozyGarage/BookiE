@@ -26,9 +26,21 @@ fn a_recorded_shortcut_replaces_the_old_one_and_names_the_command_it_takes_from(
     view.read_with(cx, |view, _| {
         assert_eq!(
             view.keymap.binding(Command::Filter),
+            Some(&Chord::parse("ctrl-g").unwrap()),
+            "a used shortcut is not taken until the user confirms"
+        );
+        assert!(view.keymap.binding(Command::ToggleSidebar).is_some());
+        assert!(view.pending_shortcut.is_some());
+        assert!(view.status.contains(Command::ToggleSidebar.title()), "{}", view.status);
+    });
+    view.update(cx, |view, cx| view.replace_pending_shortcut(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.keymap.binding(Command::Filter),
             Some(&Chord::parse("ctrl-b").unwrap())
         );
         assert_eq!(view.keymap.binding(Command::ToggleSidebar), None);
+        assert!(view.pending_shortcut.is_none());
         assert!(view.status.contains(Command::ToggleSidebar.title()), "{}", view.status);
     });
 
@@ -47,6 +59,19 @@ fn a_recorded_shortcut_replaces_the_old_one_and_names_the_command_it_takes_from(
         view.reset_shortcut(Command::Filter, cx);
         view.reset_shortcut(Command::ToggleSidebar, cx);
         assert_eq!(view.keymap, Keymap::default());
+    });
+}
+
+#[gpui::test]
+fn keeping_the_existing_shortcut_leaves_both_commands_as_they_were(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let before = view.read_with(cx, |view, _| view.keymap.clone());
+    record(&view, cx, Command::Filter, "ctrl-b");
+    view.update(cx, |view, cx| view.keep_existing_shortcut(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.keymap, before);
+        assert!(view.pending_shortcut.is_none());
+        assert_eq!(view.status, "Shortcut unchanged");
     });
 }
 

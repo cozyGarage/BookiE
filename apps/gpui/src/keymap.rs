@@ -310,6 +310,14 @@ impl Keymap {
         Ok(())
     }
 
+    pub fn owners_of(&self, chord: &Chord, except: Command) -> Vec<Command> {
+        self.bindings
+            .iter()
+            .filter(|(owner, bound)| *bound == chord && **owner != except)
+            .map(|(owner, _)| *owner)
+            .collect()
+    }
+
     pub fn unbind(&mut self, command: Command) {
         self.bindings.remove(&command);
     }
