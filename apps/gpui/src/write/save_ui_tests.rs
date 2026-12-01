@@ -3414,11 +3414,21 @@ fn the_import_dialog_offers_a_separator_and_null_text(cx: &mut TestAppContext) {
     cx.update(|_, cx| view.update(cx, |view, cx| view.open_import_bar(cx)));
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    for selector in ["import-form", "import-separator", "import-null"] {
+    for selector in [
+        "import-form",
+        "import-separator",
+        "import-null",
+        "import-encoding",
+        "import-quote",
+        "import-header",
+    ] {
         assert!(cx.debug_bounds(selector).is_some(), "{selector} is shown");
     }
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            view.import.encoding = Some(bookie_core::import::CsvImportEncoding::Windows1252);
+            view.import.quote = Some(bookie_core::import::CsvImportQuote::Single);
+            view.import.has_header = Some(true);
             view.import.delimiter = Some(CsvDelimiter::Pipe);
             if let Some(input) = view.import.null_input.clone() {
                 input.update(cx, |input, cx| input.set_content("NULL", cx));
@@ -3428,6 +3438,12 @@ fn the_import_dialog_offers_a_separator_and_null_text(cx: &mut TestAppContext) {
     let choices = view.read_with(cx, |view, cx| view.import_choices(cx));
     assert_eq!(choices.delimiter, Some(CsvDelimiter::Pipe));
     assert_eq!(choices.null_marker, "NULL");
+    assert_eq!(
+        choices.encoding,
+        Some(bookie_core::import::CsvImportEncoding::Windows1252)
+    );
+    assert_eq!(choices.quote, Some(bookie_core::import::CsvImportQuote::Single));
+    assert_eq!(choices.has_header, Some(true));
     for (file, separator) in [("orders.XLSX", false), ("orders.xls", false), ("orders.csv", true)] {
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
@@ -3440,6 +3456,7 @@ fn the_import_dialog_offers_a_separator_and_null_text(cx: &mut TestAppContext) {
         cx.run_until_parked();
         cx.update(|window, cx| window.render_frame(cx));
         assert_eq!(cx.debug_bounds("import-separator").is_some(), separator, "{file}");
+        assert_eq!(cx.debug_bounds("import-encoding").is_some(), separator, "{file}");
     }
 }
 

@@ -14,6 +14,9 @@ pub(crate) struct ImportState {
     pub input: Option<Entity<TextInput>>,
     pub delimiter: Option<bookie_core::export::CsvDelimiter>,
     pub null_input: Option<Entity<TextInput>>,
+    pub encoding: Option<bookie_core::import::CsvImportEncoding>,
+    pub quote: Option<bookie_core::import::CsvImportQuote>,
+    pub has_header: Option<bool>,
     pub error: Option<String>,
 }
 
@@ -60,6 +63,9 @@ impl GridView {
         if self.import.null_input.is_none() {
             self.import.null_input = Some(cx.new(|cx| TextInput::new("Leave empty: an empty field is NULL", cx)));
         }
+        self.import.encoding = None;
+        self.import.quote = None;
+        self.import.has_header = None;
         self.import.open = true;
         self.import.focus_input = true;
         self.restore_grid_focus = false;
@@ -122,6 +128,9 @@ impl GridView {
                 .as_ref()
                 .map(|input| input.read(cx).content().to_string())
                 .unwrap_or_default(),
+            encoding: self.import.encoding,
+            quote: self.import.quote,
+            has_header: self.import.has_header,
         }
     }
 
@@ -152,6 +161,54 @@ impl GridView {
                     this.import.delimiter = delimiter;
                     cx.notify();
                 }))
+            })
+            .collect();
+        let encodings: Vec<_> = std::iter::once((None, "Auto"))
+            .chain(
+                bookie_core::import::CsvImportEncoding::ALL
+                    .into_iter()
+                    .map(|encoding| (Some(encoding), encoding_label(encoding))),
+            )
+            .enumerate()
+            .map(|(index, (encoding, label))| {
+                segment(
+                    ("import-encoding", index),
+                    label,
+                    self.import.encoding == encoding,
+                    theme,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.import.encoding = encoding;
+                    cx.notify();
+                }))
+            })
+            .collect();
+        let quotes: Vec<_> = std::iter::once((None, "Auto"))
+            .chain(
+                bookie_core::import::CsvImportQuote::ALL
+                    .into_iter()
+                    .map(|quote| (Some(quote), quote_label(quote))),
+            )
+            .enumerate()
+            .map(|(index, (quote, label))| {
+                segment(("import-quote", index), label, self.import.quote == quote, theme).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.import.quote = quote;
+                        cx.notify();
+                    },
+                ))
+            })
+            .collect();
+        let first_row: Vec<_> = [(None, "Auto"), (Some(true), "Names"), (Some(false), "Data")]
+            .into_iter()
+            .enumerate()
+            .map(|(index, (header, label))| {
+                segment(("import-header", index), label, self.import.has_header == header, theme).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.import.has_header = header;
+                        cx.notify();
+                    },
+                ))
             })
             .collect();
         Some(
@@ -213,6 +270,20 @@ impl GridView {
                             .debug_selector(|| "import-separator".into()),
                     )
                 })
+                .when(!spreadsheet_path(input.read(cx).content()), |form| {
+                    form.child(
+                        labelled_row(theme, "Encoding", segmented(encodings, theme).flex_wrap().h_auto())
+                            .debug_selector(|| "import-encoding".into()),
+                    )
+                    .child(
+                        labelled_row(theme, "Quote", segmented(quotes, theme).flex_wrap().h_auto())
+                            .debug_selector(|| "import-quote".into()),
+                    )
+                    .child(
+                        labelled_row(theme, "First row", segmented(first_row, theme))
+                            .debug_selector(|| "import-header".into()),
+                    )
+                })
                 .children(
                     self.import
                         .null_input
@@ -234,6 +305,25 @@ impl GridView {
                         ),
                 ),
         )
+    }
+}
+
+fn encoding_label(encoding: bookie_core::import::CsvImportEncoding) -> &'static str {
+    use bookie_core::import::CsvImportEncoding::*;
+    match encoding {
+        Utf8 => "UTF-8",
+        Windows1252 => "Windows-1252",
+        Utf16Le => "UTF-16 LE",
+        Utf16Be => "UTF-16 BE",
+    }
+}
+
+fn quote_label(quote: bookie_core::import::CsvImportQuote) -> &'static str {
+    use bookie_core::import::CsvImportQuote::*;
+    match quote {
+        Double => "Double",
+        Single => "Single",
+        None => "None",
     }
 }
 
