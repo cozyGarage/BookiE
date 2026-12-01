@@ -10,6 +10,7 @@ fn daemon_binary() -> std::path::PathBuf {
 fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
     use std::os::unix::net::UnixListener;
     let root = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(root.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     let token_path = root.path().join("token");
     std::fs::write(&token_path, "relay-secret").unwrap();
     for from_file in [false, true] {
