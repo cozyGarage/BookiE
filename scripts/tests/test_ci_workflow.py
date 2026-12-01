@@ -146,7 +146,7 @@ class CiWorkflowTests(unittest.TestCase):
         forgejo_events = trigger_events(forgejo, "\nconcurrency:\n")
         self.assertEqual(github_events, forgejo_events, "GitHub and Forgejo trigger event names differ")
 
-        for event in ("push", "pull_request", "schedule"):
+        for event in ("push", "pull_request"):
             if event in github_events and event in forgejo_events:
                 with self.subTest(event=event):
                     self.assertTrue(
@@ -154,6 +154,9 @@ class CiWorkflowTests(unittest.TestCase):
                         == event_block(forgejo, event, "\nconcurrency:\n"),
                         f"{event} trigger settings differ",
                     )
+
+        self.assertIn('cron: "13 14 * * 1"', github)
+        self.assertIn('cron: "13 * * * *"', forgejo)
 
         github_triggers = github.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
         forgejo_triggers = forgejo.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)[0]
