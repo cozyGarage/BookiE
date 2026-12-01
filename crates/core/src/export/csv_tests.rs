@@ -60,6 +60,30 @@ fn sqlite_result_type_preserving_csv_tags_numeric_affinity_values() {
 }
 
 #[test]
+fn sqlite_typed_columns_escape_reserved_text_and_blob_values() {
+    let columns = [ColumnInfo {
+        data_type: "TEXT".into(),
+        ..column("value")
+    }];
+    let rows = vec![
+        vec![Value::Text("bookie:sqlite-any:v1:integer:42".into())],
+        vec![Value::Bytes(vec![0, 255])],
+    ];
+    let options = CsvOptions {
+        preserve_sqlite_result_types: true,
+        ..CsvOptions::default()
+    };
+    let expected = "value\nbookie:sqlite-any:v1:text:bookie:sqlite-any:v1:integer:42\nbookie:sqlite-any:v1:blob:00ff\n";
+    assert_eq!(render_csv(&columns, &rows, &options), expected);
+    let mut output = Vec::new();
+    write_csv_header(&mut output, &columns).unwrap();
+    for row in &rows {
+        write_csv_row_with_columns_and_options(&mut output, &columns, row, &options).unwrap();
+    }
+    assert_eq!(String::from_utf8(output).unwrap(), expected);
+}
+
+#[test]
 fn column_aware_csv_writer_tags_invalid_utf8_sqlite_text() {
     let columns = [column("value")];
     let options = CsvOptions::default();

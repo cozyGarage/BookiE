@@ -652,7 +652,7 @@ fn pinned_and_hidden_columns_keep_the_last_cell_inside_the_scroll_viewport(cx: &
     cx.update(|window, _| {
         let pinned = window.find(("col-header", 0usize)).bounds();
         let last_header = window.find(("col-header", 39usize)).bounds();
-        let last_cell = window.find("table-cell-0:39").bounds();
+        let last_cell = window.find(crate::ui_tests::table_cell_id(0, 39)).bounds();
         let visible_right = vertical_gutter.origin.x;
         assert!(
             pinned.origin.x >= viewport.origin.x
@@ -720,9 +720,11 @@ fn dragging_the_pinned_grid_scrollbar_reaches_the_last_column(cx: &mut TestAppCo
                 let handle = &view.table.read(cx).horizontal_scroll_handle;
                 (handle.viewport_bounds(), handle.offset(), handle.max_offset())
             });
-            let preceding_cell = window.try_find("table-cell-9:37").map(|cell| cell.bounds());
+            let preceding_cell = window
+                .try_find(crate::ui_tests::table_cell_id(9, 37))
+                .map(|cell| cell.bounds());
             let preceding_header = window.try_find(("col-header", 37usize)).map(|header| header.bounds());
-            let last_cell = window.find("table-cell-9:40");
+            let last_cell = window.find(crate::ui_tests::table_cell_id(9, 40));
             let last_header = window.find(("col-header", 40usize));
             (
                 viewport,
@@ -1009,7 +1011,7 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
         assert!(vertical_viewport.origin.y + vertical_viewport.size.height <= horizontal_gutter.origin.y);
     });
     cx.update(|window, _| {
-        let last_cell = window.find("table-cell-4999:59").bounds();
+        let last_cell = window.find(crate::ui_tests::table_cell_id(4999, 59)).bounds();
         assert!(last_cell.origin.x >= viewport.origin.x);
         assert!(last_cell.origin.y >= viewport.origin.y);
         assert!(last_cell.origin.x + last_cell.size.width <= vertical_gutter.origin.x);

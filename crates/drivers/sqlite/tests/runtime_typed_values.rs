@@ -670,3 +670,60 @@ async fn a_time_text_read_and_written_back_keeps_its_stored_spelling() {
         .collect();
     assert_eq!(written.rows, expected);
 }
+
+#[tokio::test]
+async fn bound_blob_in_text_column_is_preserved_and_strict_table_refuses_it() {
+    let connection = SqliteDriver.connect(memory_options()).await.unwrap();
+    connection.execute("CREATE TABLE flexible (value TEXT)").await.unwrap();
+    connection
+        .execute("CREATE TABLE strict_text (value TEXT) STRICT")
+        .await
+        .unwrap();
+    let value = Value::Bytes(vec![0, 255]);
+    connection
+        .execute_params("INSERT INTO flexible VALUES (?)", std::slice::from_ref(&value))
+        .await
+        .unwrap();
+    let result = connection
+        .query("SELECT value, typeof(value) FROM flexible")
+        .await
+        .unwrap();
+    assert_eq!(result.rows[0], vec![value.clone(), Value::Text("blob".into())]);
+    assert!(
+        connection
+            .execute_params("INSERT INTO strict_text VALUES (?)", &[value])
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn csv_round_trip_preserves_real_stored_in_integer_affinity() {
+    use bookie_core::export::{CsvOptions, render_csv};
+    use bookie_core::import::{CsvImportOptions, ImportTarget, build_insert_plan, read_csv};
+    let conn = SqliteDriver.connect(memory_options()).await.unwrap();
+    conn.execute("CREATE TABLE original (value INTEGER)").await.unwrap();
+    conn.execute("INSERT INTO original VALUES (3.5)").await.unwrap();
+    conn.execute("CREATE TABLE restored (value INTEGER)").await.unwrap();
+    let original = conn.query("SELECT value FROM original").await.unwrap();
+    let columns = conn.fetch_columns(None, "restored").await.unwrap();
+    let options = CsvOptions {
+        preserve_sqlite_result_types: true,
+        ..Default::default()
+    };
+    let csv = render_csv(&columns, &original.rows, &options);
+    let import = CsvImportOptions::default();
+    let sheet = read_csv(csv.as_bytes(), &import, None).unwrap();
+    let target = ImportTarget {
+        driver_id: "sqlite",
+        capabilities: Default::default(),
+        schema: None,
+        table: "restored",
+        columns: &columns,
+        mapping: &[Some(0)],
+    };
+    let plan = build_insert_plan(&target, &sheet, &import).unwrap();
+    conn.execute_params(&plan.statement, &plan.rows[0]).await.unwrap();
+    let check = conn.query("SELECT value, typeof(value) FROM restored").await.unwrap();
+    assert_eq!(check.rows[0], vec![Value::Float(3.5), Value::Text("real".into())]);
+}

@@ -104,13 +104,29 @@ async fn the_blocking_writer_gets_pages_and_errors_from_the_async_runtime() {
 }
 
 #[test]
+fn long_unicode_names_produce_usable_distinct_export_paths() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut used = HashSet::new();
+    let name = "𐐀".repeat(120);
+    for _ in 0..2 {
+        let stem = file_stem(&name, &mut used);
+        let path = directory.path().join(format!("{stem}.csv"));
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .unwrap();
+    }
+}
+
+#[test]
 fn file_names_are_safe_and_unique() {
     let mut used = HashSet::new();
     assert_eq!(file_stem("public.orders", &mut used), "public.orders");
     assert_eq!(file_stem("Public.Orders", &mut used), "Public.Orders-2");
     assert_eq!(file_stem("../etc/passwd", &mut used), "_.._etc_passwd");
     assert_eq!(file_stem("a b/c:d", &mut used), "a_b_c_d");
-    assert_eq!(file_stem(&"x".repeat(300), &mut used).len(), MAX_FILE_STEM_CHARS);
+    assert_eq!(file_stem(&"x".repeat(300), &mut used).len(), MAX_FILE_STEM_BYTES);
 }
 
 #[test]

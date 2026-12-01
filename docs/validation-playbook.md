@@ -81,8 +81,8 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | `harness` | Failure handling, workflow wiring, test runner and function-size regressions | Python 3; no Cargo build |
 | `workflow-lint` | Action schemas, expressions and embedded shell | actionlint v1.7.12 and ShellCheck |
 | `packaging-contracts` | Candidate archive and Debian package validator behavior | Git, tar, `dpkg-deb`; no actual install or upgrade |
-| `change-contracts` | Focused regressions or package tests selected from changed core, app, MCP and driver source paths | Rust 1.98; changed driver integration tests remain in the Docker `drivers` layer |
-| `quick` | Guards, formatting, shared-crate Clippy, units and sandbox | Rust 1.98 and shared-crate native libraries |
+| `change-contracts` | Focused regressions or package tests selected from changed core, app, MCP and driver source paths | Rust 1.100; changed driver integration tests remain in the Docker `drivers` layer |
+| `quick` | Guards, formatting, shared-crate Clippy, units and sandbox | Rust 1.100 and shared-crate native libraries |
 | `full` | Default workspace checks for GTK and GPUI | GTK and GPUI native development libraries; no display automation or DuckDB |
 | `gtk-app` | GTK app Clippy and library/binary unit tests | GTK 4.24 development stack |
 | `gpui` | GPUI model and simulated interaction tests (Linux gate job `gpui-tests`; macOS build/test in [gpui-macos.yml](../.github/workflows/gpui-macos.yml) when `apps/gpui` changes) | GPUI native build libraries; no display |
@@ -207,6 +207,18 @@ GTK and distro-floor scenarios are historical local checks, not hosted gates. Gi
 Changing this table also updates `scripts/check-ci-jobs.py` and `scripts/tests/test_ci_workflow.py` in the same change.
 
 `scripts/forgejo-gate.sh` ensures the requested commit exists on its gate ref, then dispatches `ci.yml` for that exact SHA. Before dispatching it cancels any earlier queued or running gate on the same ref for a different commit, so a branch that moves does not leave stale runs waiting on the serial runner (never on `main`). The workflow's push trigger is limited to `main`, so a standalone gate ref must use `workflow_dispatch`; for `main`, the helper reuses an exact-revision push run when one exists, avoiding a duplicate full gate. Hosted Forgejo gates require GPUI build and tests and retain shared driver, security and headless coverage; they do not run the GTK or distro-floor layers. The Forgejo driver matrix includes every workspace driver crate, with the fixture image list checked against each driver's tests.
+
+### Docker tests no hosted job runs
+
+`scripts/inventory-ignored-tests.py --check` proves every `#[ignore]` test is registered, not that a hosted job runs it. Checked against `scripts/run-driver-group.sh`, `.forgejo/workflows/nightly.yml` and the `--test it` filters in `ci.yml` and `build-linux.yml` on 2026-12-01, these Docker-backed test targets are not run by any hosted job:
+
+| Target | Why it is missed |
+|---|---|
+| `crates/drivers/postgres/tests/`: `catalog_exclusion_scale`, `catalog_shadowing`, `commit_resolution`, `json_source`, `round_trips`, `routine_definition` | The driver groups run only `--test integration` and `--test conformance`, and the nightly Docker coverage job runs `--lib --test integration` for PostgreSQL |
+| `crates/kafka-browser/tests/live.rs`, `crates/pg-sessions/tests/live.rs`, `crates/mcp/tests/restricted_role_mcp_metadata.rs`, `crates/policy/tests/bulk_import_postgres.rs` | The nightly crate job runs `--tests` without `--include-ignored`, and no script names them |
+| `crates/app-services/tests/it/`: `view_edit_postgres`, `data_compare_engines`, `value_path`, `schema_compare_postgres`, `browse_long_text_preview`, `bulk_import_mysql_baseline` | CI runs `--test it` only with module filters (`value_search_postgres::`, `snapshot_export_postgres::`, `data_dictionary_postgres::`, `database_backup_postgres::` and one long-text test) |
+
+Other drivers' standalone files (for example ClickHouse `commit_resolution`, Redis `pubsub_sample`, MySQL `round_trips`) run in the nightly Docker coverage job with `--tests -- --include-ignored`, but not on pull requests. A new Docker test must be named in a hosted job or added to a target one already runs; running it locally once is not coverage. Wiring the missing targets into the nightly job needs a Forgejo nightly run to confirm they pass and fit the time budget.
 
 ### Pull request hygiene checks
 

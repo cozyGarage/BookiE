@@ -108,10 +108,20 @@ fn filter_is_object(filter_src: &str) -> bool {
     if trimmed.is_empty() {
         return true;
     }
-    matches!(
-        serde_json::from_str::<serde_json::Value>(trimmed),
-        Ok(serde_json::Value::Object(_))
-    )
+    match serde_json::from_str::<serde_json::Value>(trimmed) {
+        Ok(value @ serde_json::Value::Object(_)) => !runs_server_side_javascript(&value),
+        _ => false,
+    }
+}
+
+fn runs_server_side_javascript(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(map) => map.iter().any(|(key, inner)| {
+            matches!(key.as_str(), "$where" | "$function" | "$accumulator") || runs_server_side_javascript(inner)
+        }),
+        serde_json::Value::Array(items) => items.iter().any(runs_server_side_javascript),
+        _ => false,
+    }
 }
 
 fn is_simple_ident(s: &str) -> bool {
@@ -144,5 +154,29 @@ mod tests {
         assert_eq!(shape.filter_src, r#"{"a":1}"#);
         assert_eq!(shape.skip, 2);
         assert_eq!(shape.limit, Some(10));
+    }
+
+    #[test]
+    fn a_filter_that_runs_server_side_javascript_is_not_a_plain_find() {
+        for filter in [
+            r#"{"$where":"sleep(60000)||true"}"#,
+            r#"{"a":{"$where":"this.b > 1"}}"#,
+            r#"{"$expr":{"$function":{"body":"function(){return true}","args":[],"lang":"js"}}}"#,
+            r#"{"$and":[{"x":1},{"$expr":{"$accumulator":{}}}]}"#,
+        ] {
+            assert!(!is_supported_find(&format!("db.c.find({filter})")), "{filter}");
+        }
+    }
+
+    #[test]
+    fn ordinary_operators_and_expr_without_javascript_stay_supported() {
+        for filter in [
+            r#"{"a":{"$gt":1}}"#,
+            r#"{"$or":[{"a":1},{"b":{"$in":[1,2]}}]}"#,
+            r#"{"$expr":{"$gt":["$a","$b"]}}"#,
+            r#"{"note":"$where is only text here"}"#,
+        ] {
+            assert!(is_supported_find(&format!("db.c.find({filter})")), "{filter}");
+        }
     }
 }

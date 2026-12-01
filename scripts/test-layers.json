@@ -32,7 +32,7 @@
     },
     "quick": {
       "purpose": "Shared-crate formatting, Clippy, unit and sandbox regressions",
-      "prerequisites": "Rust 1.98; native shared-crate development libraries",
+      "prerequisites": "Rust 1.100; native shared-crate development libraries",
       "hosted_gate": "Build Linux / guards, clippy, unit and sandbox; lab-ci / guards, clippy, unit and sandbox",
       "steps": [
         {
@@ -48,7 +48,7 @@
     },
     "full": {
       "purpose": "Default workspace formatting, Clippy, unit and sandbox regressions",
-      "prerequisites": "Rust 1.98; GTK and GPUI native development libraries",
+      "prerequisites": "Rust 1.100; GTK and GPUI native development libraries",
       "hosted_gate": "Build Linux / guards, clippy, unit and sandbox; lab-ci / guards, clippy, unit and sandbox",
       "steps": [
         {
@@ -64,7 +64,7 @@
     },
     "gpui": {
       "purpose": "GPUI model and simulated interaction regressions",
-      "prerequisites": "Rust 1.98; GPUI native build libraries; no display",
+      "prerequisites": "Rust 1.100; GPUI native build libraries; no display",
       "hosted_gate": "Build Linux / GPUI model and simulated interaction tests; lab-ci / gpui-tests",
       "steps": [
         {
@@ -87,7 +87,7 @@
     },
     "gtk-app": {
       "purpose": "GTK app Clippy and library/binary unit regressions for focused local validation",
-      "prerequisites": "Rust 1.98; GTK 4.24 development stack",
+      "prerequisites": "Rust 1.100; GTK 4.24 development stack",
       "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
@@ -103,7 +103,7 @@
     },
     "change-contracts": {
       "purpose": "Run focused, required regressions for changed value-path Rust files",
-      "prerequisites": "Python 3; Rust 1.98; mapped crates' native development libraries",
+      "prerequisites": "Python 3; Rust 1.100; mapped crates' native development libraries",
       "hosted_gate": "Build Linux / unit; lab-ci / unit",
       "steps": [
         {
@@ -118,7 +118,7 @@
     },
     "sandbox": {
       "purpose": "Tests without database containers or a display",
-      "prerequisites": "Rust 1.98; native non-GTK development libraries; local sockets permitted",
+      "prerequisites": "Rust 1.100; native non-GTK development libraries; local sockets permitted",
       "hosted_gate": "Build Linux / sandbox; lab-ci / sandbox",
       "steps": [
         {
@@ -133,7 +133,7 @@
     },
     "drivers": {
       "purpose": "Database drivers, MCP BSON, policy PostgreSQL sessions, sockets and SSH fixtures",
-      "prerequisites": "Rust 1.98; Docker; OpenSSH client tools",
+      "prerequisites": "Rust 1.100; Docker; OpenSSH client tools",
       "hosted_gate": "Build Linux / driver matrix; lab-ci / driver matrix",
       "steps": [
         {
@@ -149,7 +149,7 @@
     },
     "driver-core": {
       "purpose": "PostgreSQL, MySQL and SQL Server integration tests",
-      "prerequisites": "Rust 1.98; Docker; source-pinned test bundle",
+      "prerequisites": "Rust 1.100; Docker; source-pinned test bundle",
       "hosted_gate": "Build Linux / driver (driver-core); lab-ci / driver (driver-core)",
       "steps": [
         {
@@ -165,7 +165,7 @@
     },
     "driver-analytics": {
       "purpose": "ClickHouse, MongoDB and Redis integration tests",
-      "prerequisites": "Rust 1.98; Docker; source-pinned test bundle",
+      "prerequisites": "Rust 1.100; Docker; source-pinned test bundle",
       "hosted_gate": "Build Linux / driver (driver-analytics); lab-ci / driver (driver-analytics)",
       "steps": [
         {
@@ -181,7 +181,7 @@
     },
     "driver-extended": {
       "purpose": "Cassandra, DuckDB and Oracle integration tests, including guarded Oracle stored-function denial",
-      "prerequisites": "Rust 1.98; Docker; source-pinned test bundle",
+      "prerequisites": "Rust 1.100; Docker; source-pinned test bundle",
       "hosted_gate": "Build Linux / driver (driver-extended); lab-ci / driver (driver-extended)",
       "steps": [
         {
@@ -238,7 +238,7 @@
     },
     "tls": {
       "purpose": "Certificate authority, hostname and TLS-mode contracts",
-      "prerequisites": "Rust 1.98; Docker Compose; OpenSSL",
+      "prerequisites": "Rust 1.100; Docker Compose; OpenSSL",
       "hosted_gate": "Build Linux / driver-tls; lab-ci / driver-tls",
       "steps": [
         {
@@ -253,7 +253,7 @@
     },
     "mssql-kerberos": {
       "purpose": "SQL Server integrated authentication, SPN refusal and verified TLS against an isolated AD test domain",
-      "prerequisites": "Rust 1.98; Docker Compose with privileged-container support; ktutil; OpenSSL",
+      "prerequisites": "Rust 1.100; Docker Compose with privileged-container support; ktutil; OpenSSL",
       "hosted_gate": "Opt-in local fixture; privileged AD DC is not part of hosted CI",
       "steps": [
         {
@@ -274,7 +274,7 @@
     },
     "ssh": {
       "purpose": "Agent authentication and OpenSSH sessions",
-      "prerequisites": "Rust 1.98; Docker; ssh, ssh-agent, ssh-add, ssh-keygen",
+      "prerequisites": "Rust 1.100; Docker; ssh, ssh-agent, ssh-add, ssh-keygen",
       "hosted_gate": "Build Linux / driver (socket-ssh); lab-ci / driver (socket-ssh)",
       "steps": [
         {
@@ -289,7 +289,7 @@
     },
     "socket-ssh": {
       "purpose": "PostgreSQL Unix-socket and OpenSSH integration tests",
-      "prerequisites": "Rust 1.98; Docker; ssh, ssh-agent, ssh-add, ssh-keygen",
+      "prerequisites": "Rust 1.100; Docker; ssh, ssh-agent, ssh-add, ssh-keygen",
       "hosted_gate": "Build Linux / driver (socket-ssh); lab-ci / driver (socket-ssh)",
       "steps": [
         {
@@ -312,7 +312,7 @@
     },
     "postgres-release": {
       "purpose": "Authorization, TLS/SSH, cancellation, locks and reconnect fixture",
-      "prerequisites": "Rust 1.98; Docker Compose; OpenSSH; OpenSSL; private D-Bus/keyring tools",
+      "prerequisites": "Rust 1.100; Docker Compose; OpenSSH; OpenSSL; private D-Bus/keyring tools",
       "hosted_gate": "Build Linux / postgres-release; lab-ci / pg-release",
       "steps": [
         {
@@ -327,7 +327,7 @@
     },
     "pg-dump": {
       "purpose": "PostgreSQL dump and restore integration through the packaged client tools",
-      "prerequisites": "Rust 1.98; Docker with postgres:18-alpine; source-pinned test bundle",
+      "prerequisites": "Rust 1.100; Docker with postgres:18-alpine; source-pinned test bundle",
       "hosted_gate": "Build Linux / driver (driver-core); lab-ci / driver (driver-core)",
       "steps": [
         {
@@ -342,7 +342,7 @@
     },
     "app-server": {
       "purpose": "MCP preview and database metadata export contracts",
-      "prerequisites": "Rust 1.98; Docker; source-pinned consumers test bundle",
+      "prerequisites": "Rust 1.100; Docker; source-pinned consumers test bundle",
       "hosted_gate": "Build Linux / consumers; lab-ci / consumers",
       "steps": [
         {
@@ -416,7 +416,7 @@
     },
     "widgets": {
       "purpose": "Isolated GTK widget contracts",
-      "prerequisites": "Rust 1.98; GTK 4.24 development stack; Xvfb; private D-Bus",
+      "prerequisites": "Rust 1.100; GTK 4.24 development stack; Xvfb; private D-Bus",
       "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
@@ -431,7 +431,7 @@
     },
     "keyring": {
       "purpose": "Secret Service persistence and transport contracts",
-      "prerequisites": "Rust 1.98; gnome-keyring; libsecret tools; private D-Bus",
+      "prerequisites": "Rust 1.100; gnome-keyring; libsecret tools; private D-Bus",
       "hosted_gate": "Build Linux / keyring; lab-ci / keyring",
       "steps": [
         {
@@ -446,7 +446,7 @@
     },
     "ui": {
       "purpose": "Installed application safety flows through AT-SPI under X11",
-      "prerequisites": "GTK 4.24; Rust 1.98 or BOOKIE_GTK_BINARY; Xvfb; PyAT-SPI; private D-Bus",
+      "prerequisites": "GTK 4.24; Rust 1.100 or BOOKIE_GTK_BINARY; Xvfb; PyAT-SPI; private D-Bus",
       "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
@@ -521,7 +521,7 @@
     },
     "gtk-mongodb": {
       "purpose": "Installed GTK MongoDB cursor observation and native grid edit",
-      "prerequisites": "GTK 4.24; Docker with mongo:7; Rust 1.98; Xvfb; PyAT-SPI; private D-Bus",
+      "prerequisites": "GTK 4.24; Docker with mongo:7; Rust 1.100; Xvfb; PyAT-SPI; private D-Bus",
       "hosted_gate": "None; historical GTK local validation only",
       "steps": [
         {
@@ -536,7 +536,7 @@
     },
     "values": {
       "purpose": "Exact shared values across database drivers",
-      "prerequisites": "Rust 1.98; Docker; disk space for the bundled DuckDB build",
+      "prerequisites": "Rust 1.100; Docker; disk space for the bundled DuckDB build",
       "hosted_gate": "Build Linux unit and driver jobs; strict combined runner locally",
       "steps": [
         {
@@ -551,7 +551,7 @@
     },
     "security-policy": {
       "purpose": "Policy and MCP authorization, input limits and audit regressions",
-      "prerequisites": "Rust 1.98; native non-GTK libraries; local sockets permitted",
+      "prerequisites": "Rust 1.100; native non-GTK libraries; local sockets permitted",
       "hosted_gate": "Linux Security / security-policy; lab-ci / security-policy",
       "steps": [
         {
@@ -692,7 +692,7 @@
     },
     "no-default-features": {
       "purpose": "Shared crates compile without the default Kerberos feature",
-      "prerequisites": "Rust 1.98; native dependencies for shared workspace crates",
+      "prerequisites": "Rust 1.100; native dependencies for shared workspace crates",
       "hosted_gate": "Build Linux / test-build; lab-ci / test-build",
       "steps": [
         {
