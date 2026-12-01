@@ -133,6 +133,37 @@ pub struct ConnectionDraft {
     pub keep_stored_password: bool,
 }
 
+pub fn connectivity_fingerprint(draft: &ConnectionDraft) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    (
+        &draft.driver_id,
+        &draft.host,
+        draft.port,
+        &draft.database,
+        &draft.username,
+        draft.password.expose_secret(),
+        format!("{:?}{:?}", draft.auth_mode, draft.tls_mode),
+        (&draft.tls_root_cert, &draft.tls_client_cert, &draft.tls_client_key),
+        (&draft.socket_endpoint, draft.keep_stored_password),
+    )
+        .hash(&mut hasher);
+    if let Some(ssh) = &draft.ssh {
+        ssh.openssh.hash(&mut hasher);
+        for hop in std::iter::once(&ssh.head).chain(&ssh.jumps) {
+            (
+                &hop.host,
+                hop.port,
+                &hop.username,
+                format!("{:?}", hop.auth),
+                (&hop.key_path, &hop.agent_identity, hop.secret.expose_secret()),
+            )
+                .hash(&mut hasher);
+        }
+    }
+    hasher.finish()
+}
+
 fn path_text(path: Option<&std::path::PathBuf>) -> String {
     path.map(|path| path.display().to_string()).unwrap_or_default()
 }
@@ -1066,5 +1097,21 @@ mod tests {
         let url = draft_url(&copied).expect("postgres has a URL");
         assert!(url.starts_with("postgres://bob@db.example.com:5432/app"), "{url}");
         assert!(!url.contains("secret"), "{url}");
+    }
+
+    #[test]
+    fn the_connectivity_fingerprint_ignores_a_name_but_not_a_host_or_password() {
+        let base = draft();
+        let same = connectivity_fingerprint(&base);
+        let mut renamed = draft();
+        renamed.name = "another name".into();
+        renamed.read_only = !renamed.read_only;
+        assert_eq!(connectivity_fingerprint(&renamed), same);
+        let mut moved = draft();
+        moved.host.push('x');
+        assert_ne!(connectivity_fingerprint(&moved), same);
+        let mut password = draft();
+        password.password = secrecy::SecretString::from("different".to_string());
+        assert_ne!(connectivity_fingerprint(&password), same);
     }
 }

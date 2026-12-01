@@ -75,7 +75,12 @@ fn meta(row: &HistoryRow) -> String {
     let elapsed = SystemTime::now()
         .duration_since(row.executed_at)
         .map_or(0, |elapsed| elapsed.as_secs());
-    let took = row.duration_ms.map_or(String::new(), |ms| format!(" · {ms} ms"));
+    let took = row.duration_ms.map_or(String::new(), |ms| {
+        format!(
+            " · {}",
+            bookie_gpui::messages::format_elapsed(std::time::Duration::from_millis(ms.max(0).unsigned_abs()))
+        )
+    });
     format!("{}{} · {}", row.connection_name, took, ago(elapsed))
 }
 
@@ -332,6 +337,23 @@ mod tests {
             Some(ListState::Empty("No statements match"))
         );
         assert_eq!(history_state(&HistoryLoad::Ready, false), None);
+    }
+
+    #[test]
+    fn a_run_under_a_millisecond_or_over_a_second_reads_honestly() {
+        let mut fast = row(false);
+        fast.duration_ms = Some(0);
+        assert!(meta(&fast).contains("<1 ms"), "{}", meta(&fast));
+        let mut slow = row(false);
+        slow.duration_ms = Some(1_500);
+        assert!(meta(&slow).contains("1.50 s"), "{}", meta(&slow));
+        let mut unknown = row(false);
+        unknown.duration_ms = None;
+        assert!(
+            !meta(&unknown).contains(" ms") && !meta(&unknown).contains(" s ·"),
+            "{}",
+            meta(&unknown)
+        );
     }
 
     #[test]

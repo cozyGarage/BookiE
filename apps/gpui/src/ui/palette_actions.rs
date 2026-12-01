@@ -493,6 +493,11 @@ impl GridView {
             action("export-connections", "Export connections…", true),
             action("import-snippets", "Import snippets…", true),
             action("export-snippets", "Export snippets…", true),
+            action(
+                "insert-snippet",
+                "Insert a saved snippet…",
+                matches!(self.tabs.current(), Tab::Query),
+            ),
             action("history", "Open history", true),
             action("audit", "Open audit log", true),
             action("settings", "Open settings", true),
@@ -772,6 +777,7 @@ impl GridView {
             "export-connections" => self.pick_connection_export(cx),
             "import-snippets" => self.pick_snippet_import(cx),
             "export-snippets" => self.pick_snippet_export(cx),
+            "insert-snippet" => self.open_picker(PaletteMode::Snippets, window, cx),
             "new-connection" => {
                 self.reset_connection_form(cx);
                 self.open_connection_dialog(cx);

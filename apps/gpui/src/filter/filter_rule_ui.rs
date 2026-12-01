@@ -29,6 +29,12 @@ pub(crate) fn filter_set_clause(
     set: &FilterSet,
 ) -> Result<(String, Vec<Value>), String> {
     for rule in &set.rules {
+        if columns.iter().filter(|column| column.name == rule.column).count() > 1 {
+            return Err(format!(
+                "Column {} appears more than once; use unique column aliases before filtering",
+                rule.column
+            ));
+        }
         if let Some(column) = columns.iter().find(|column| column.name == rule.column)
             && !operator_allowed(filter_value_kind(column), rule.op)
         {
