@@ -44,4 +44,32 @@ async fn normalization_distinct_identifiers_remain_distinct_in_catalog_and_reads
             .unwrap();
         assert_eq!(result.rows[1][0], Value::Int(value + 10));
     }
+    for (schema, value) in [(composed, 11), (decomposed, 22)] {
+        let quoted = bookie_core::sql_dialect::quote_ident("postgres", schema);
+        connection.execute(&format!("CREATE SCHEMA {quoted}")).await.unwrap();
+        connection
+            .execute(&format!("CREATE TABLE {quoted}.items (id integer)"))
+            .await
+            .unwrap();
+        connection
+            .execute(&format!("INSERT INTO {quoted}.items VALUES ({value})"))
+            .await
+            .unwrap();
+    }
+    let tables = connection.list_tables().await.unwrap();
+    for (schema, value) in [(composed, 11), (decomposed, 22)] {
+        assert!(
+            tables
+                .iter()
+                .any(|table| table.schema.as_deref() == Some(schema) && table.name == "items")
+        );
+        let columns = connection.fetch_columns(Some(schema), "items").await.unwrap();
+        assert_eq!(columns[0].name, "id");
+        let quoted = bookie_core::sql_dialect::quote_ident("postgres", schema);
+        let result = connection
+            .query(&format!("SELECT id FROM {quoted}.items"))
+            .await
+            .unwrap();
+        assert_eq!(result.rows[0][0], Value::Int(value));
+    }
 }
