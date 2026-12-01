@@ -68,4 +68,12 @@ fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
         .unwrap();
     assert!(!output.status.success());
     assert!(!String::from_utf8_lossy(&output.stderr).contains("relay-secret"));
+    let output = Command::new(daemon_binary())
+        .arg("--connect-socket")
+        .env("BOOKIE_MCP_TOKEN", "")
+        .env("BOOKIE_MCP_TOKEN_FILE", &token_path)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Set only one MCP token input"));
 }

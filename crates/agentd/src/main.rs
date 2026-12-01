@@ -397,11 +397,15 @@ fn token_from_file(path: &std::path::Path) -> Result<SecretString, &'static str>
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = std::env::var_os("BOOKIE_MCP_TOKEN_FILE");
-    let direct = std::env::var("BOOKIE_MCP_TOKEN").ok().filter(|token| !token.is_empty());
+    let direct = std::env::var_os("BOOKIE_MCP_TOKEN");
     let token = match (file, direct) {
         (Some(_), Some(_)) => return Err("Set only one MCP token input".into()),
         (Some(path), None) => Some(token_from_file(std::path::Path::new(&path))?),
-        (None, token) => token.map(SecretString::from),
+        (None, Some(token)) => {
+            let token = token.into_string().map_err(|_| "MCP token is not UTF-8")?;
+            (!token.is_empty()).then(|| SecretString::from(token))
+        }
+        (None, None) => None,
     };
     // SAFETY: this runs before the Tokio runtime and any application threads start.
     unsafe { std::env::remove_var("BOOKIE_MCP_TOKEN_FILE") };
