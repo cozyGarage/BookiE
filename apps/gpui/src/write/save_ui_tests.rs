@@ -1482,6 +1482,17 @@ fn resolving_an_outcome_is_offered_for_a_writable_connection_and_not_while_the_p
     view.read_with(cx, |view, _| assert!(!view.resolve_enabled()));
 }
 
+#[gpui::test]
+fn resolving_an_outcome_is_available_without_an_open_connection(cx: &mut TestAppContext) {
+    let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new_home(Instant::now(), window, cx));
+    view.read_with(cx, |view, _| {
+        assert!(view.live.is_none());
+        assert!(view.resolve_enabled());
+    });
+    cx.update(|_, cx| view.update(cx, |view, _| view.resolve.busy = true));
+    view.read_with(cx, |view, _| assert!(!view.resolve_enabled()));
+}
+
 #[test]
 fn a_blocked_save_points_to_the_resolve_action_and_other_errors_are_left_alone() {
     let blocked =
