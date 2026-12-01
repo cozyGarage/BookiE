@@ -88,10 +88,13 @@ fn sqlite_csv_tagged_values_follow_any_unknown_and_blob_column_contracts() {
         value_for(tagged_bytes, &column("value", "BLOB"), &options, "sqlite"),
         Ok(Value::Bytes(vec![0, 255]))
     );
-    assert_eq!(
-        value_for(tagged_bytes, &column("value", "TEXT"), &options, "sqlite"),
-        Err(CellError::NotBytes)
-    );
+    for data_type in ["TEXT", "INTEGER", "REAL"] {
+        assert_eq!(
+            value_for(tagged_bytes, &column("value", data_type), &options, "sqlite"),
+            Ok(Value::Bytes(vec![0, 255])),
+            "SQLite can store BLOBs in {data_type} columns"
+        );
+    }
 }
 
 #[test]
