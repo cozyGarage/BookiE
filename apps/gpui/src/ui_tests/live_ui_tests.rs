@@ -3707,3 +3707,34 @@ fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut Tes
         assert!(view.status.is_empty(), "the previous tab's status does not follow");
     });
 }
+
+#[gpui::test]
+fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        view.status = "Query is running".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.update(cx, |view, cx| {
+        view.begin_background(
+            crate::Work::Query,
+            cx,
+            |_| (),
+            |view, ()| view.status = "Query finished".into(),
+        );
+        view.tabs.open_settings();
+        view.sync_grid_owner();
+        view.status = "Settings are ready".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Settings are ready");
+    });
+}

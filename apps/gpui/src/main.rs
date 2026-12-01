@@ -915,6 +915,7 @@ impl GridView {
         work: impl FnOnce(CancellationToken) -> T + Send + 'static,
         apply: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
+        let owner_tab = self.tabs.current().clone();
         match work_kind {
             Work::Load => self.invalidate_load(),
             Work::Tool(kind) => self.tool_jobs.entry(kind).or_default().invalidate(),
@@ -946,7 +947,14 @@ impl GridView {
                     Work::Chart => Some(this.charts.generation),
                 };
                 if current == Some(generation) {
+                    let still_on_owner_tab = this.tabs.current() == &owner_tab;
+                    let status = this.status.clone();
+                    let status_owner = this.status_owner.clone();
                     apply(this, result, cx);
+                    if !still_on_owner_tab && this.status != status {
+                        this.status = status;
+                        this.status_owner = status_owner;
+                    }
                     cx.notify();
                 }
             })
