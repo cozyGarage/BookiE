@@ -2767,6 +2767,32 @@ fn a_sql_file_opens_into_the_editor_and_the_editor_text_saves_to_a_new_file(cx: 
 }
 
 #[gpui::test]
+fn switching_connections_cancels_the_chart_find_and_count_work_of_the_old_one(cx: &mut TestAppContext) {
+    let path = orders();
+    let other = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let next = writable_table(&other);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let before = (view.charts.generation, view.scans.generation, view.counts.generation);
+            view.attach_live(next);
+            assert!(
+                view.charts.generation > before.0,
+                "a chart read of the old connection is cancelled"
+            );
+            assert!(
+                view.scans.generation > before.1,
+                "a find scan of the old connection is cancelled"
+            );
+            assert!(
+                view.counts.generation > before.2,
+                "a count of the old connection is cancelled"
+            );
+        })
+    });
+}
+
+#[gpui::test]
 fn switching_connections_forgets_the_plan_and_the_tab_history_of_the_old_one(cx: &mut TestAppContext) {
     use bookie_gpui::shell::{ResultView, Tab};
     let path = orders();
