@@ -75,6 +75,9 @@ impl crate::GridView {
         {
             self.status.clear();
         }
+        if matches!(current, crate::Tab::Query) && self.status.is_empty() && self.query_running() {
+            self.status = crate::editor::runs::RUNNING_STATUS.into();
+        }
         self.status_owner = Some((current, self.status.clone()));
     }
 }

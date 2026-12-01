@@ -8,7 +8,7 @@ type SubmittedQuery = (
 
 const MAX_RESULT_TABS: usize = 64;
 const MAX_RETAINED_RESULT_BYTES: usize = 256 * 1024 * 1024;
-const RUNNING_STATUS: &str = "Running…";
+pub(crate) const RUNNING_STATUS: &str = "Running…";
 const FINISHED_STATUS: &str = "Query finished";
 const LONG_RUNNING_STATUS_PREFIX: &str = "Query is still running after ";
 const RETENTION_FAILED: &str = "Result could not be kept. Close unused result tabs before running more queries.";
@@ -234,7 +234,7 @@ impl GridView {
                         if let Some(message) = error_status {
                             this.status = message;
                         }
-                    } else if !activate || query_status_is_running(&this.status) {
+                    } else if !activate || this.status.is_empty() || query_status_is_running(&this.status) {
                         this.status = error_status.unwrap_or_else(|| FINISHED_STATUS.into());
                     }
                     if retention_failed {
@@ -316,7 +316,7 @@ impl GridView {
         self.retain_result(slot)
     }
 
-    fn query_running(&self) -> bool {
+    pub(crate) fn query_running(&self) -> bool {
         self.panel
             .running
             .is_some_and(|(generation, _)| generation == self.queries.generation)
