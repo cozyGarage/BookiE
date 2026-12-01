@@ -422,7 +422,9 @@ pub fn inline_simple_params(driver_id: &str, sql: &str, params: &[Value]) -> Opt
     let mut positional = 0usize;
     let mut used = vec![false; literals.len()];
     while let Some(ch) = rest.chars().next() {
-        let skip = if matches!(ch, '\'' | '"' | '`') {
+        let skip = if ch == '$' && driver_id == "postgres" {
+            crate::sql_lex::skip_span_at(sql, sql.len() - rest.len(), driver_id).unwrap_or(0)
+        } else if matches!(ch, '\'' | '"' | '`') {
             quoted_len(rest, ch)
         } else if ch == '[' && driver_id == "mssql" {
             bracket_len(rest)

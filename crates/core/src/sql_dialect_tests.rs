@@ -765,6 +765,15 @@ fn brackets_and_comments_hide_placeholders_and_unbound_ones_refuse() {
 }
 
 #[test]
+fn postgres_dollar_quoted_text_is_not_changed_when_parameters_are_inlined() {
+    let sql = "SELECT $$literal $1$$, $tag$also $1$tag$, $1";
+    assert_eq!(
+        inline_simple_params("postgres", sql, &[Value::Int(7)]).as_deref(),
+        Some("SELECT $$literal $1$$, $tag$also $1$tag$, 7")
+    );
+}
+
+#[test]
 fn values_that_cannot_be_written_safely_are_not_inlined() {
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\\b".into())]).is_none());
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\nb".into())]).is_none());
