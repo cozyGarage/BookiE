@@ -70,16 +70,11 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_sort_direction_remains_visible_when_the_server_filter_row_is_compact(cx: &mut TestAppContext) {
+fn the_sort_chip_is_visible_while_the_server_filter_row_is_closed(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(800.0)));
-    cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            view.prepare_server_filter(cx);
-            view.focus_where(window, cx);
-        })
-    });
     cx.run_until_parked();
+    assert!(cx.debug_bounds("server-filter-row").is_none());
     assert!(
         cx.debug_bounds("sort-chip").is_none(),
         "unsorted tables have no sort chip"
@@ -94,22 +89,11 @@ fn the_sort_direction_remains_visible_when_the_server_filter_row_is_compact(cx: 
     });
     cx.run_until_parked();
 
-    let row = cx
-        .debug_bounds("server-filter-row")
-        .expect("server filter row is visible");
+    assert!(cx.debug_bounds("server-filter-row").is_none());
     let direction = cx
         .debug_bounds("sort-chip-direction")
         .expect("sort direction is rendered separately from the column name");
     assert!(direction.size.width > gpui::px(0.0), "direction text has visible width");
-    assert!(
-        direction.origin.x >= row.origin.x,
-        "direction starts inside the filter row"
-    );
-    assert!(direction.right() <= row.right(), "direction is not clipped by the row");
-    assert!(
-        direction.bottom() <= row.bottom(),
-        "wrapped direction stays inside the row"
-    );
 }
 
 #[gpui::test]
@@ -177,5 +161,24 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
         assert!(view.table_where(&view.catalog.grid_table).is_empty());
         let input = view.search.server.input.as_ref().expect("filter input");
         assert!(input.read(cx).content().is_empty());
+    });
+}
+
+#[gpui::test]
+fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.update(cx, |view, cx| {
+        view.search.filter_visible = true;
+        view.search
+            .filter
+            .update(cx, |filter, cx| filter.set_content("label contains 7", cx));
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(!view.search.filter_visible);
+        assert_eq!(view.search.filter.read(cx).content(), "");
     });
 }

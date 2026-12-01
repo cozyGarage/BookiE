@@ -20,8 +20,15 @@ impl GridView {
         self.detail_open = false;
     }
 
+    pub(crate) fn painted_cursor(&self) -> Option<bookie_results::grid_cursor::Cursor> {
+        self.cell_cursor.or_else(|| {
+            (self.dataset_count() > 0 && !self.source.columns().is_empty())
+                .then_some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
+        })
+    }
+
     pub(crate) fn detail_target(&self) -> Option<(String, Detail)> {
-        let cursor = self.cell_cursor?;
+        let cursor = self.painted_cursor()?;
         let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
         if dataset_index >= self.dataset_count() {
             return None;
@@ -42,7 +49,7 @@ impl GridView {
         if self.compare.is_some() {
             return None;
         }
-        let cursor = self.cell_cursor?;
+        let cursor = self.painted_cursor()?;
         let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
         if dataset_index >= self.dataset_count() || cursor.column >= self.source.columns().len() {
             return None;

@@ -322,6 +322,8 @@ impl GridView {
             self.params.rows.clear();
             self.params.remembered.clear();
             self.schema_context = None;
+            self.panel.messages = Default::default();
+            self.panel.error_location = None;
             self.reset_diagram();
             self.search.closed = Default::default();
             self.search.recent = Default::default();

@@ -3,7 +3,7 @@ use bookie_core::TableInfo;
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
 
-const PLACEHOLDER: &str = "e.g. created_at > now() - interval '1 day'";
+const PLACEHOLDER: &str = "e.g. status = 'open' AND total > 100";
 
 #[derive(Default)]
 pub(crate) struct ServerFilterState {
@@ -25,7 +25,15 @@ impl GridView {
     }
 
     fn shows_server_filter(&self) -> bool {
-        self.shows_live_table() && matches!(self.tabs.current(), Tab::Table(_))
+        self.shows_live_table() && matches!(self.tabs.current(), Tab::Table(_)) && self.driver_takes_where()
+    }
+
+    fn driver_takes_where(&self) -> bool {
+        self.live.as_ref().is_none_or(|live| {
+            drivers_registry::default_registry()
+                .get(&live.driver_id)
+                .is_none_or(|driver| driver.capabilities().data_model == bookie_core::DataModel::Relational)
+        })
     }
 
     pub(crate) fn server_filter_actions(&self) -> Vec<Action> {
@@ -186,7 +194,7 @@ impl GridView {
             compact_button(
                 ButtonKind::Ghost,
                 "toggle-where",
-                if applied { "WHERE active" } else { "WHERE" },
+                if applied { "Filter on" } else { "SQL filter" },
                 theme,
             )
             .tooltip("Filter this table on the server")
@@ -233,25 +241,28 @@ impl GridView {
                 .child(
                     compact_button(ButtonKind::Ghost, "clear-where", "Clear", theme)
                         .on_click(cx.listener(|this, _, _, cx| this.clear_where(cx))),
-                )
-                .children(self.sort_chip().map(|(column, direction)| {
-                    div()
-                        .id("sort-chip")
-                        .debug_selector(|| "sort-chip".into())
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(truncated("sort-chip-column", column).max_w(px(size::FIND_WIDTH)))
-                        .child(
-                            div()
-                                .id("sort-chip-direction")
-                                .debug_selector(|| "sort-chip-direction".into())
-                                .flex_none()
-                                .child(format!(" {direction}")),
-                        )
-                })),
+                ),
         )
+    }
+
+    pub(crate) fn sort_chip_view(&self, theme: Theme) -> Option<Stateful<Div>> {
+        self.sort_chip().map(|(column, direction)| {
+            div()
+                .id("sort-chip")
+                .debug_selector(|| "sort-chip".into())
+                .flex_none()
+                .flex()
+                .items_center()
+                .text_color(rgb(theme.muted_foreground))
+                .child(truncated("sort-chip-column", column).max_w(px(size::FIND_WIDTH)))
+                .child(
+                    div()
+                        .id("sort-chip-direction")
+                        .debug_selector(|| "sort-chip-direction".into())
+                        .flex_none()
+                        .child(format!(" {direction}")),
+                )
+        })
     }
 }
 

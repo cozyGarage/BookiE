@@ -780,21 +780,7 @@ impl GridView {
                         .flex()
                         .items_center()
                         .gap_3()
-                        .child(task_title(pending.title.clone()))
-                        .child(
-                            button(
-                                confirm_kind(pending.destructive),
-                                "confirm-save",
-                                pending.confirm,
-                                theme,
-                            )
-                            .tooltip("Run these statements in one transaction")
-                            .on_click(cx.listener(|this, _, _, cx| this.confirm_save(cx))),
-                        )
-                        .child(
-                            button(ButtonKind::Ghost, "cancel-save", "Cancel", theme)
-                                .on_click(cx.listener(|this, _, _, cx| this.cancel_save(cx))),
-                        ),
+                        .child(task_title(pending.title.clone())),
                 )
                 .children(pending.note.map(|note| {
                     div()
@@ -817,7 +803,27 @@ impl GridView {
                             "{} lines; scroll the preview for the rest",
                             pending.plan.preview.lines().count()
                         ))
-                })),
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            button(ButtonKind::Ghost, "cancel-save", "Cancel", theme)
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel_save(cx))),
+                        )
+                        .child(
+                            button(
+                                confirm_kind(pending.destructive),
+                                "confirm-save",
+                                pending.confirm,
+                                theme,
+                            )
+                            .tooltip("Run these statements in one transaction")
+                            .on_click(cx.listener(|this, _, _, cx| this.confirm_save(cx))),
+                        ),
+                ),
         )
     }
 }
