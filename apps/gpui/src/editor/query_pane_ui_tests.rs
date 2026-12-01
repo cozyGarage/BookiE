@@ -456,9 +456,11 @@ fn external_sql_preserves_the_open_query_until_it_is_closed(cx: &mut TestAppCont
             view.tabs.open_query();
             view.sync_grid_owner();
             view.set_sql_text("SELECT 'unsaved'", window, cx);
-            assert!(!view.open_external_sql("DROP SCHEMA important", window, cx));
+            view.load_favorite("SELECT 42", window, cx);
             assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
             assert!(view.status.contains("not empty"));
+            assert!(!view.open_external_sql("DROP SCHEMA important", window, cx));
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
             view.set_sql_text("", window, cx);
             assert!(view.open_external_sql("SELECT 42", window, cx));
             assert_eq!(view.sql_input.read(cx).value(), "SELECT 42");
