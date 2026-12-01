@@ -54,6 +54,8 @@ async fn the_round_trips_each_statement_costs_are_counted() {
             println!("SELECT 1, run {round}:");
             connection.query("SELECT 1").await.unwrap();
         }
+        println!("empty SELECT:");
+        connection.query("SELECT 1::bigint AS value WHERE false").await.unwrap();
         println!("table SELECT:");
         connection.query("SELECT id, name FROM trips").await.unwrap();
         proxy.trace(false);
