@@ -621,6 +621,59 @@ fn finish_a_test_for_the_current_form(view: &gpui::Entity<crate::GridView>, cx: 
 }
 
 #[gpui::test]
+fn timeouts_reach_the_draft_and_a_bad_one_opens_its_section_with_the_error(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_connection_dialog(cx);
+            set(&view.connection_form.host, "db.example.com", cx);
+            set(&view.connection_form.port, "5432", cx);
+            set(&view.connection_form.database, "app", cx);
+            set(&view.connection_form.connect_timeout, "5", cx);
+            set(&view.connection_form.query_timeout, " 45 ", cx);
+            let draft = view.connection_form.draft(cx);
+            assert_eq!(
+                (draft.connect_timeout_secs, draft.query_timeout_secs),
+                (Some(5), Some(45))
+            );
+            assert!(!view.connection_form.timeouts_open);
+
+            set(&view.connection_form.query_timeout, "ten", cx);
+            view.save_connection(cx);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.connection_form.timeouts_open, "the section with the problem opens");
+        assert!(view.connection_form.validation_error.is_some());
+        assert_eq!(
+            view.connection_form.status, "",
+            "the field shows the error, the footer does not repeat it"
+        );
+    });
+}
+
+#[gpui::test]
+fn editing_a_connection_with_timeouts_shows_them(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let mut draft = view.connection_form.draft(cx);
+            draft.host = "db.example.com".into();
+            draft.port = 5432;
+            draft.connect_timeout_secs = Some(7);
+            draft.query_timeout_secs = None;
+            view.fill_connection_form(draft, cx);
+        })
+    });
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.connection_form.connect_timeout.read(cx).content().to_string(), "7");
+        assert_eq!(view.connection_form.query_timeout.read(cx).content().to_string(), "");
+        assert!(view.connection_form.timeouts_open, "a set timeout opens the section");
+    });
+}
+
+#[gpui::test]
 fn pasting_a_url_keeps_a_name_the_user_already_typed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {

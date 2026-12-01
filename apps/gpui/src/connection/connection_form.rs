@@ -49,9 +49,12 @@ pub(crate) struct ConnectionForm {
     pub tls_cert: Entity<TextInput>,
     pub tls_key: Entity<TextInput>,
     pub socket: Entity<TextInput>,
+    pub connect_timeout: Entity<TextInput>,
+    pub query_timeout: Entity<TextInput>,
     pub ssh: crate::ssh_form::SshForm,
     pub security_open: bool,
     pub ssh_open: bool,
+    pub timeouts_open: bool,
     pub open: bool,
     pub focus_on_open: bool,
     pub focus_validation: Option<gpui::FocusHandle>,
@@ -124,6 +127,7 @@ impl ConnectionForm {
             tls: TlsMode::default().index(),
             security_open: false,
             ssh_open: false,
+            timeouts_open: false,
             open: false,
             focus_on_open: false,
             focus_validation: None,
@@ -133,6 +137,8 @@ impl ConnectionForm {
             tls_cert: input("Client certificate file (optional)", cx),
             tls_key: input("Client key file (optional)", cx),
             socket: input("Socket directory or file (optional)", cx),
+            connect_timeout: input("Seconds (default)", cx),
+            query_timeout: input("Seconds (default)", cx),
             ssh: crate::ssh_form::SshForm::new(cx),
         }
     }
@@ -198,6 +204,9 @@ impl ConnectionForm {
 
     pub fn draft(&self, cx: &gpui::App) -> ConnectionDraft {
         let text = |input: &Entity<TextInput>| input.read(cx).content().to_string();
+        let timeout = |input: &Entity<TextInput>| {
+            connection_save::parse_timeout_secs(input.read(cx).content()).unwrap_or(Some(0))
+        };
         let driver = self.selected();
         ConnectionDraft {
             id: self.editing,
@@ -224,6 +233,8 @@ impl ConnectionForm {
             read_only: self.read_only,
             environment: self.environment,
             keep_stored_password: self.editing.is_some(),
+            connect_timeout_secs: timeout(&self.connect_timeout),
+            query_timeout_secs: timeout(&self.query_timeout),
         }
     }
 }
@@ -324,6 +335,7 @@ impl GridView {
         form.tls = TlsMode::default().index();
         form.security_open = false;
         form.ssh_open = false;
+        form.timeouts_open = false;
         form.driver = form
             .drivers
             .iter()
@@ -346,6 +358,8 @@ impl GridView {
             (&form.tls_cert, ""),
             (&form.tls_key, ""),
             (&form.socket, ""),
+            (&form.connect_timeout, ""),
+            (&form.query_timeout, ""),
         ] {
             input.update(cx, |input, cx| input.set_content(text, cx));
         }
@@ -509,6 +523,7 @@ impl GridView {
         if !file_based {
             sections.push(self.security_section(theme, cx));
             sections.push(self.ssh_section(theme, cx));
+            sections.push(self.timeouts_section(theme, cx));
         }
         crate::surfaces::dialog_surface(size::CONNECTION_DIALOG_WIDTH, theme)
             .id("connection-dialog")
@@ -601,6 +616,35 @@ impl GridView {
             rows,
             cx.listener(|this, _, _, cx| {
                 this.connection_form.security_open = !this.connection_form.security_open;
+                cx.notify();
+            }),
+        )
+    }
+
+    fn timeouts_section(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let form = &self.connection_form;
+        let seconds = |input: &Entity<TextInput>| input.read(cx).content().trim().to_string();
+        let (connect, query) = (seconds(&form.connect_timeout), seconds(&form.query_timeout));
+        let summary = match (connect.is_empty(), query.is_empty()) {
+            (true, true) => "Default".to_string(),
+            (false, true) => format!("{connect} s connect"),
+            (true, false) => format!("{query} s query"),
+            (false, false) => format!("{connect} s connect · {query} s query"),
+        };
+        let rows = form.timeouts_open.then(|| {
+            vec![
+                form.validation_field(theme, "Connect timeout", &form.connect_timeout, cx),
+                form.validation_field(theme, "Query timeout", &form.query_timeout, cx),
+            ]
+        });
+        collapsible_section(
+            theme,
+            "connection-timeouts",
+            "Timeouts",
+            summary,
+            rows,
+            cx.listener(|this, _, _, cx| {
+                this.connection_form.timeouts_open = !this.connection_form.timeouts_open;
                 cx.notify();
             }),
         )
@@ -1104,6 +1148,7 @@ impl GridView {
         form.tls = draft.tls_mode.index();
         form.ssh.fill(draft.ssh.as_ref(), cx);
         form.ssh_open = draft.ssh.is_some();
+        form.timeouts_open = draft.connect_timeout_secs.is_some() || draft.query_timeout_secs.is_some();
         form.security_open = draft.auth_mode == AuthMode::Kerberos
             || !draft.tls_root_cert.trim().is_empty()
             || !draft.tls_client_cert.trim().is_empty()
@@ -1111,6 +1156,14 @@ impl GridView {
             || !draft.socket_endpoint.trim().is_empty()
             || matches!(draft.tls_mode, TlsMode::Prefer | TlsMode::Require | TlsMode::VerifyCa);
         let port = draft.port.to_string();
+        let connect_timeout = draft
+            .connect_timeout_secs
+            .map(|secs| secs.to_string())
+            .unwrap_or_default();
+        let query_timeout = draft
+            .query_timeout_secs
+            .map(|secs| secs.to_string())
+            .unwrap_or_default();
         for (input, text) in [
             (&form.name, draft.name.as_str()),
             (&form.host, draft.host.as_str()),
@@ -1122,6 +1175,8 @@ impl GridView {
             (&form.tls_cert, draft.tls_client_cert.as_str()),
             (&form.tls_key, draft.tls_client_key.as_str()),
             (&form.socket, draft.socket_endpoint.as_str()),
+            (&form.connect_timeout, connect_timeout.as_str()),
+            (&form.query_timeout, query_timeout.as_str()),
         ] {
             input.update(cx, |input, cx| input.set_content(text, cx));
         }
@@ -1182,6 +1237,13 @@ impl GridView {
             }
             if matches!(
                 &error,
+                connection_save::ConnectionValidationError::ConnectTimeoutInvalid
+                    | connection_save::ConnectionValidationError::QueryTimeoutInvalid
+            ) {
+                self.connection_form.timeouts_open = true;
+            }
+            if matches!(
+                &error,
                 connection_save::ConnectionValidationError::SshHeadFieldRequired { .. }
                     | connection_save::ConnectionValidationError::SshJumpFieldRequired { .. }
                     | connection_save::ConnectionValidationError::SshPortRequired { .. }
@@ -1229,6 +1291,12 @@ impl GridView {
                     } else {
                         self.connection_form.ssh.jumps.get(index - 1).map(|hop| &hop.key)
                     }
+                }
+                connection_save::ConnectionValidationError::ConnectTimeoutInvalid => {
+                    Some(&self.connection_form.connect_timeout)
+                }
+                connection_save::ConnectionValidationError::QueryTimeoutInvalid => {
+                    Some(&self.connection_form.query_timeout)
                 }
                 connection_save::ConnectionValidationError::DriverRequired => None,
             };

@@ -77,6 +77,10 @@ pub enum ConnectionValidationError {
     SshPortRequired { index: usize },
     #[error("Enter the private key file.")]
     SshPrivateKeyRequired { index: usize },
+    #[error("The connect timeout is a whole number of seconds from 1 to 3600, or empty for the default.")]
+    ConnectTimeoutInvalid,
+    #[error("The query timeout is a whole number of seconds from 1 to 3600, or empty for the default.")]
+    QueryTimeoutInvalid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +135,8 @@ pub struct ConnectionDraft {
     pub read_only: bool,
     pub environment: Environment,
     pub keep_stored_password: bool,
+    pub connect_timeout_secs: Option<u32>,
+    pub query_timeout_secs: Option<u32>,
 }
 
 pub fn connectivity_fingerprint(draft: &ConnectionDraft) -> u64 {
@@ -146,6 +152,7 @@ pub fn connectivity_fingerprint(draft: &ConnectionDraft) -> u64 {
         format!("{:?}{:?}", draft.auth_mode, draft.tls_mode),
         (&draft.tls_root_cert, &draft.tls_client_cert, &draft.tls_client_key),
         (&draft.socket_endpoint, draft.keep_stored_password),
+        (draft.connect_timeout_secs, draft.query_timeout_secs),
     )
         .hash(&mut hasher);
     if let Some(ssh) = &draft.ssh {
@@ -162,6 +169,21 @@ pub fn connectivity_fingerprint(draft: &ConnectionDraft) -> u64 {
         }
     }
     hasher.finish()
+}
+
+pub const MAX_TIMEOUT_SECS: u32 = 3600;
+
+pub fn parse_timeout_secs(text: &str) -> Result<Option<u32>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    match text.parse::<u32>() {
+        Ok(secs) if (1..=MAX_TIMEOUT_SECS).contains(&secs) => Ok(Some(secs)),
+        _ => Err(format!(
+            "A timeout is a whole number of seconds from 1 to {MAX_TIMEOUT_SECS}, or empty for the default."
+        )),
+    }
 }
 
 fn path_text(path: Option<&std::path::PathBuf>) -> String {
@@ -210,6 +232,8 @@ fn draft_from_saved(saved: &SavedConnection, registry: &DriverRegistry) -> Conne
         read_only: saved.read_only,
         environment: saved.environment,
         keep_stored_password: true,
+        connect_timeout_secs: saved.connect_timeout_secs,
+        query_timeout_secs: saved.query_timeout_secs,
     }
 }
 
@@ -286,7 +310,17 @@ pub fn validate(draft: &ConnectionDraft) -> Result<(), ConnectionValidationError
     if draft.tls_client_cert.trim().is_empty() != draft.tls_client_key.trim().is_empty() {
         return Err(ConnectionValidationError::ClientCertificatePair);
     }
+    if !timeout_in_range(draft.connect_timeout_secs) {
+        return Err(ConnectionValidationError::ConnectTimeoutInvalid);
+    }
+    if !timeout_in_range(draft.query_timeout_secs) {
+        return Err(ConnectionValidationError::QueryTimeoutInvalid);
+    }
     validate_ssh(draft.ssh.as_ref())
+}
+
+fn timeout_in_range(timeout: Option<u32>) -> bool {
+    timeout.is_none_or(|secs| (1..=MAX_TIMEOUT_SECS).contains(&secs))
 }
 
 fn validate_ssh(ssh: Option<&SshDraft>) -> Result<(), ConnectionValidationError> {
@@ -371,8 +405,8 @@ pub fn saved_from_draft(draft: &ConnectionDraft, id: Uuid) -> SavedConnection {
         environment: draft.environment,
         ssh: draft.ssh.as_ref().map(|ssh| head_config(ssh, None)),
         last_opened_at: None,
-        connect_timeout_secs: None,
-        query_timeout_secs: None,
+        connect_timeout_secs: draft.connect_timeout_secs,
+        query_timeout_secs: draft.query_timeout_secs,
         auth_source: None,
         attached_databases: Vec::new(),
     }
@@ -500,8 +534,6 @@ pub async fn save(draft: ConnectionDraft) -> Result<SavedConnection, ConnectionS
 
 fn carry_over(saved: &mut SavedConnection, previous: &SavedConnection) {
     saved.auth_source = previous.auth_source.clone();
-    saved.connect_timeout_secs = previous.connect_timeout_secs;
-    saved.query_timeout_secs = previous.query_timeout_secs;
     saved.attached_databases = previous.attached_databases.clone();
     saved.tls_strict_encryption = previous.tls_strict_encryption;
     saved.last_opened_at = previous.last_opened_at;
@@ -783,6 +815,8 @@ mod tests {
             read_only: true,
             environment: Environment::Local,
             keep_stored_password: false,
+            connect_timeout_secs: None,
+            query_timeout_secs: None,
         }
     }
 
@@ -795,6 +829,35 @@ mod tests {
         );
         assert!(saved.read_only && saved.use_tls);
         assert_eq!(saved.auth_mode, AuthMode::Password);
+    }
+
+    #[test]
+    fn a_timeout_outside_one_second_to_an_hour_fails_validation_by_name() {
+        let mut bad = draft();
+        bad.host = "db.example.com".into();
+        bad.port = 5432;
+        assert_eq!(validate(&bad), Ok(()));
+        bad.connect_timeout_secs = Some(0);
+        assert_eq!(validate(&bad), Err(ConnectionValidationError::ConnectTimeoutInvalid));
+        bad.connect_timeout_secs = Some(30);
+        bad.query_timeout_secs = Some(MAX_TIMEOUT_SECS + 1);
+        assert_eq!(validate(&bad), Err(ConnectionValidationError::QueryTimeoutInvalid));
+        bad.query_timeout_secs = Some(MAX_TIMEOUT_SECS);
+        assert_eq!(validate(&bad), Ok(()));
+    }
+
+    #[test]
+    fn timeouts_travel_from_the_draft_into_the_saved_connection() {
+        let mut timed = draft();
+        timed.connect_timeout_secs = Some(5);
+        timed.query_timeout_secs = Some(45);
+        let saved = saved_from_draft(&timed, Uuid::nil());
+        assert_eq!(
+            (saved.connect_timeout_secs, saved.query_timeout_secs),
+            (Some(5), Some(45))
+        );
+        let plain = saved_from_draft(&draft(), Uuid::nil());
+        assert_eq!((plain.connect_timeout_secs, plain.query_timeout_secs), (None, None));
     }
 
     #[test]
@@ -1097,6 +1160,17 @@ mod tests {
         let url = draft_url(&copied).expect("postgres has a URL");
         assert!(url.starts_with("postgres://bob@db.example.com:5432/app"), "{url}");
         assert!(!url.contains("secret"), "{url}");
+    }
+
+    #[test]
+    fn a_timeout_is_blank_or_a_whole_number_of_seconds_up_to_an_hour() {
+        assert_eq!(parse_timeout_secs(""), Ok(None));
+        assert_eq!(parse_timeout_secs("  "), Ok(None));
+        assert_eq!(parse_timeout_secs(" 30 "), Ok(Some(30)));
+        assert_eq!(parse_timeout_secs("3600"), Ok(Some(3600)));
+        for bad in ["0", "3601", "-5", "1.5", "ten"] {
+            assert!(parse_timeout_secs(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
