@@ -1,5 +1,4 @@
-//! Headless BookiE agent process. Serves MCP on demand over stdio with a
-//! required policy file and no GTK dependency.
+//! Headless BookiE agent process serving MCP over stdio.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
