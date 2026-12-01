@@ -112,9 +112,9 @@ impl GridView {
 
     pub(crate) fn show_sessions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.live.as_ref().is_some_and(|live| live.driver_id == "postgres") {
-            self.tabs.open_query();
-            self.sync_grid_owner();
-            self.set_sql_text(bookie_app_services::pg_sessions::SESSIONS_SQL, window, cx);
+            if !self.open_external_sql(bookie_app_services::pg_sessions::SESSIONS_SQL, window, cx) {
+                return;
+            }
             self.pending_cancel_process = true;
             self.run_query(cx);
             return;
@@ -130,9 +130,9 @@ impl GridView {
     ) {
         let Some(live) = &self.live else { return };
         if let Ok(sql) = bookie_core::activity_sql(&live.driver_id, kind, None) {
-            self.tabs.open_query();
-            self.sync_grid_owner();
-            self.set_sql_text(&sql, window, cx);
+            if !self.open_external_sql(&sql, window, cx) {
+                return;
+            }
             self.pending_cancel_process = matches!(
                 kind,
                 bookie_core::ActivityQuery::Sessions | bookie_core::ActivityQuery::LongRunning

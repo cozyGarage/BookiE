@@ -210,6 +210,24 @@ impl GridView {
         .detach();
     }
 
+    pub(crate) fn open_external_sql(
+        &mut self,
+        text: impl Into<InputContent>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.tabs.items.contains(&bookie_gpui::shell::Tab::Query) && !self.sql_input.read(cx).value().is_empty() {
+            self.status =
+                "The query editor is not empty; save it if needed, then close or clear it before opening another statement".into();
+            cx.notify();
+            return false;
+        }
+        self.tabs.open_query();
+        self.sync_grid_owner();
+        self.set_sql_text(text, window, cx);
+        true
+    }
+
     pub(crate) fn set_sql_text(&mut self, text: impl Into<InputContent>, window: &mut Window, cx: &mut Context<Self>) {
         self.recovered_query_context = None;
         self.sql_input

@@ -207,9 +207,7 @@ impl GridView {
     }
 
     fn reuse_statement(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.tabs.open_query();
-        self.sync_grid_owner();
-        self.set_sql_text(query, window, cx);
+        self.open_external_sql(query.to_owned(), window, cx);
         cx.notify();
     }
 
