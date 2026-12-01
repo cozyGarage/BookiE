@@ -170,7 +170,10 @@ impl GridView {
                     this.status = if where_sql.is_empty() {
                         "Showing the table without a WHERE filter".into()
                     } else {
-                        format!("Loaded {} rows WHERE {where_sql}", thousands(this.dataset_count()))
+                        format!(
+                            "Loaded {} WHERE {where_sql}",
+                            bookie_gpui::counts::count_noun(this.dataset_count() as u64, "row", "rows")
+                        )
                     };
                 } else if this.status == loading_status {
                     this.status.clear();

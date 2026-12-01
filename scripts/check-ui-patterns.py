@@ -39,7 +39,12 @@ PATTERNS = {
     "hand-built-toolbar": lambda line: "ToolbarView::new()" in line,
     "gpui-literal-px": lambda line: any(float(number) != 0 for number in GPUI_PX.findall(line)),
 }
+RAW_COUNT = re.compile(
+    r"\(s\)|\{[^}]*\} (?:rows|tables|messages|columns|statements|files|changes|items)\b"
+)
+COUNT_HELPERS = ("count_noun(", "plural(")
 GPUI_PATTERNS = {
+    "gpui-raw-count": lambda line, name: bool(RAW_COUNT.search(line)) and not any(h in line for h in COUNT_HELPERS),
     "gpui-button-new": lambda line, name: "Button::new(" in line,
     "gpui-raw-colour": lambda line, name: name not in RAW_COLOUR_ALLOWED and bool(RAW_COLOUR.search(line)),
     "gpui-text-size-class": lambda line, name: len(TEXT_SIZE_CLASS.findall(line)),

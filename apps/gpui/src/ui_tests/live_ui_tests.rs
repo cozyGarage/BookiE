@@ -2541,7 +2541,7 @@ fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut Te
         assert!(set.enabled && set.label.starts_with("Export limit 1"));
         assert!(actions.iter().all(|action| action.id != "reset-export-limit"));
         view.set_export_limit();
-        assert_eq!(view.status, "Export limit set to 1 rows");
+        assert_eq!(view.status, "Export limit set to 1 row");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
     view.read_with(cx, |view, cx| {

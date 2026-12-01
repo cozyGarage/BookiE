@@ -41,7 +41,7 @@ impl AuditPage {
 fn meta(row: &OperationRow) -> String {
     let mut parts = vec![row.started.clone(), audit_view::class_text(row.class).to_string()];
     if let Some(rows) = row.rows {
-        parts.push(format!("{rows} rows"));
+        parts.push(bookie_gpui::counts::count_noun(u64::from(rows), "row", "rows"));
     }
     if let Some(skipped) = row.rows_skipped {
         parts.push(format!("{skipped} skipped"));

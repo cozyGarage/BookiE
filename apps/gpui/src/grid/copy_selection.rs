@@ -154,7 +154,10 @@ impl GridView {
 
     pub(crate) fn set_export_limit_to(&mut self, limit: Option<usize>) {
         self.status = match limit {
-            Some(limit) => format!("Export limit set to {limit} rows"),
+            Some(limit) => format!(
+                "Export limit set to {}",
+                bookie_gpui::counts::count_noun(limit as u64, "row", "rows")
+            ),
             None => "Export limit removed".into(),
         };
         self.export.limit = limit;

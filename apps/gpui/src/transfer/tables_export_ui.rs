@@ -38,8 +38,9 @@ pub(crate) fn export_report(results: &[TableResult]) -> Vec<(MessageKind, String
             TableOutcome::Written { rows, capped } => (
                 MessageKind::Success,
                 format!(
-                    "{}: {rows} rows{}",
+                    "{}: {}{}",
                     result.table,
+                    bookie_gpui::counts::count_noun(*rows as u64, "row", "rows"),
                     if *capped { " (limited)" } else { "" }
                 ),
             ),

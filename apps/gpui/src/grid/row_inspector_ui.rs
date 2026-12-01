@@ -298,9 +298,9 @@ pub(crate) fn pretty_single_row(json: &str) -> String {
 
 pub(crate) fn count_label(count: &Result<(usize, bool), String>) -> String {
     match count {
-        Ok((rows, true)) => format!("{rows}+ rows"),
+        Ok((rows, true)) => format!("{}+ rows", bookie_gpui::counts::thousands(*rows as u64)),
         Ok((1, false)) => "1 row".into(),
-        Ok((rows, false)) => format!("{rows} rows"),
+        Ok((rows, false)) => bookie_gpui::counts::count_noun(*rows as u64, "row", "rows"),
         Err(message) => message.clone(),
     }
 }
