@@ -388,8 +388,17 @@ impl GridView {
             move |this, opened, cx| match opened {
                 Ok(table) => {
                     let diagram = this.save.diagram_after_reconnect.take();
+                    let retained_query = this.live.is_some()
+                        && this.search.origin.as_ref() != Some(&origin)
+                        && !this.sql_input.read(cx).value().trim().is_empty();
                     if this.connect_live(table, cx) {
                         this.search.origin = Some(origin);
+                        if retained_query {
+                            let warning = "The editor kept a query from the previous connection. Check it before running";
+                            this.status = warning.into();
+                            this.notices
+                                .push(warning.into(), crate::notifications::NoticeKind::Warning);
+                        }
                         this.request_connection_info(cx);
                         if let Some(scope) = diagram {
                             this.load_schema_diagram(scope, cx);
