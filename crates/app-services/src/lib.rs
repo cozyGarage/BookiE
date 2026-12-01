@@ -101,6 +101,7 @@ pub mod browse_query;
 
 pub mod cell_save_plan;
 pub mod change_tracker;
+pub mod change_tracker_workspace;
 pub mod clipboard_grid;
 pub mod edit_preview;
 pub mod result_copy;
