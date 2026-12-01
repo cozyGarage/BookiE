@@ -142,11 +142,6 @@ impl GridView {
             cx.notify();
             return;
         }
-        if result_column_index(self.source.columns(), column_index, column).is_none() {
-            self.report_failure("sort", &format!("the result has no column {column}"));
-            cx.notify();
-            return;
-        }
         if ascending.is_none() {
             self.local_order = None;
             self.local_sort = None;
@@ -156,6 +151,11 @@ impl GridView {
             self.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
             self.status = "Restored the result's original row order".into();
             self.table.update(cx, |table, cx| table.refresh(cx));
+            cx.notify();
+            return;
+        }
+        if result_column_index(self.source.columns(), column_index, column).is_none() {
+            self.report_failure("sort", &format!("the result has no column {column}"));
             cx.notify();
             return;
         }
@@ -217,7 +217,10 @@ impl GridView {
                         this.selection = None;
                         this.cell_cursor = None;
                         this.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
-                        this.status = format!("Sorted {} rows by {column_name}", crate::thousands(row_count));
+                        this.status = format!(
+                            "Sorted {} by {column_name}",
+                            bookie_gpui::counts::count_noun(row_count, "row", "rows")
+                        );
                     }
                     Err(message) => this.report_failure(&format!("sort {column_name}"), message),
                 }
@@ -260,9 +263,9 @@ impl GridView {
                 match result {
                     Ok(count) => {
                         this.status = format!(
-                            "Database table {} has {} rows{scope} at count time",
+                            "Database table {} has {}{scope} at count time",
                             current_table.name,
-                            crate::thousands(count)
+                            bookie_gpui::counts::count_noun(count, "row", "rows")
                         )
                     }
                     Err(message) => this.report_failure(&format!("count rows in {}", current_table.name), &message),

@@ -21,6 +21,7 @@ pub(crate) struct ExportFileState {
     pub csv_delimiter: bookie_core::export::CsvDelimiter,
     pub csv_null: Option<Entity<TextInput>>,
     pub csv_header: bool,
+    pub error: Option<String>,
     generation: u64,
     cancel: Option<CancellationToken>,
 }
@@ -45,6 +46,7 @@ impl Default for ExportFileState {
             csv_delimiter: bookie_core::export::CsvDelimiter::Comma,
             csv_null: None,
             csv_header: true,
+            error: None,
             generation: 0,
             cancel: None,
         }
@@ -74,6 +76,7 @@ impl GridView {
             self.status = "Canceling the export…".into();
         }
         self.export.file.open = false;
+        self.export.file.error = None;
         self.export.file.focus_input = false;
         self.restore_grid_focus = true;
     }
@@ -194,14 +197,16 @@ impl GridView {
         else {
             return;
         };
+        self.export.file.error = None;
         let typed = input.read(cx).content().trim().to_string();
         let format = self.export.file.format;
         let Some((path, target)) = self.export_destination(&typed, format) else {
+            self.show_export_file_error(self.status.clone(), cx);
             return;
         };
         let scope = self.export.file.scope;
         let Some(range) = self.export_range(scope) else {
-            self.status = "That row scope is no longer available".into();
+            self.show_export_file_error("That row scope is no longer available".into(), cx);
             return;
         };
         let full_count = range_count(&range);
@@ -209,16 +214,16 @@ impl GridView {
             full_count.min(u64::try_from(limit).unwrap_or(u64::MAX))
         });
         if count == 0 {
-            self.status = "No rows to export".into();
+            self.show_export_file_error("No rows to export".into(), cx);
             return;
         }
         let formats = self.formats_for(count, target.is_some());
         if !formats.contains(&format) {
-            self.status = "That format is not available for this result and row count".into();
+            self.show_export_file_error("That format is not available for this result and row count".into(), cx);
             return;
         }
         let Some(row_count) = usize::try_from(count).ok() else {
-            self.status = "The selected row count is too large to export".into();
+            self.show_export_file_error("The selected row count is too large to export".into(), cx);
             return;
         };
         let driver_id = self
@@ -292,13 +297,22 @@ impl GridView {
                         this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Success, cx);
                     }
                     Err(_) if cancel.is_cancelled() => this.status = "Canceled the export; no file was created".into(),
-                    Err(message) => this.report_failure("export", &message),
+                    Err(message) => {
+                        this.export.file.error = Some(message.clone());
+                        this.report_failure("export", &message);
+                    }
                 }
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    fn show_export_file_error(&mut self, message: String, cx: &mut Context<Self>) {
+        self.status = message.clone();
+        self.export.file.error = Some(message);
+        cx.notify();
     }
 
     fn export_range(&self, scope: ExportScope) -> Option<Range<u64>> {
@@ -432,6 +446,12 @@ impl GridView {
                 .flex_col()
                 .gap_3()
                 .p_4()
+                .children(self.export.file.error.clone().map(|message| {
+                    div()
+                        .debug_selector(|| "export-error".into())
+                        .text_color(rgb(theme.destructive))
+                        .child(message)
+                }))
                 .child(
                     div()
                         .flex()

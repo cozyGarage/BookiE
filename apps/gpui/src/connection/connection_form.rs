@@ -9,6 +9,7 @@ use crate::GridView;
 use crate::surfaces::{Button, ButtonKind, button, group, group_rows, segment, segmented, unavailable_button};
 use crate::text_input::TextInput;
 use bookie_gpui::theme::{Theme, size};
+use gpui_component::Disableable as _;
 
 const UNSUPPORTED_KERBEROS: &str = "Kerberos authentication is unavailable for this database type";
 
@@ -881,7 +882,11 @@ impl GridView {
             .enumerate()
             .map(|(index, driver)| {
                 let port = driver.port;
-                segment(("driver", index), driver.label, index == form.driver, theme).on_click(cx.listener(
+                let selected = index == form.driver;
+                if form.editing.is_some() {
+                    return segment(("driver", index), driver.label, selected, theme).disabled(!selected);
+                }
+                segment(("driver", index), driver.label, selected, theme).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.connection_form.driver = index;
                         this.clear_unsupported_kerberos_status();

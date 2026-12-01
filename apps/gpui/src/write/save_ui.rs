@@ -475,6 +475,9 @@ impl GridView {
                 });
             }
             Err(message) => {
+                if self.import.open {
+                    self.import.error = Some(message.clone());
+                }
                 self.status = format!("Cannot save: {message}");
                 self.notices
                     .push(self.status.clone(), crate::notifications::NoticeKind::Error);

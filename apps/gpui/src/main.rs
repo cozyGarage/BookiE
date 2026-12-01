@@ -262,6 +262,7 @@ struct GridView {
     transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
+    status_owner: Option<(Tab, String)>,
     selection: Option<Selection>,
     selection_stats_cache: selection_stats_ui::SelectionStatsCache,
     scroll: UniformListScrollHandle,
@@ -724,6 +725,7 @@ impl GridView {
             cancel_confirm: None,
             transaction_confirm: None,
             status: String::new(),
+            status_owner: None,
         };
         if !cfg!(test) {
             GridView::load_sql_snippets(cx);
@@ -913,6 +915,7 @@ impl GridView {
         work: impl FnOnce(CancellationToken) -> T + Send + 'static,
         apply: impl FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
     ) {
+        let owner_tab = self.tabs.current().clone();
         match work_kind {
             Work::Load => self.invalidate_load(),
             Work::Tool(kind) => self.tool_jobs.entry(kind).or_default().invalidate(),
@@ -944,7 +947,14 @@ impl GridView {
                     Work::Chart => Some(this.charts.generation),
                 };
                 if current == Some(generation) {
+                    let still_on_owner_tab = this.tabs.current() == &owner_tab;
+                    let status = this.status.clone();
+                    let status_owner = this.status_owner.clone();
                     apply(this, result, cx);
+                    if !still_on_owner_tab && this.status != status {
+                        this.status = status;
+                        this.status_owner = status_owner;
+                    }
                     cx.notify();
                 }
             })

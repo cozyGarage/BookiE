@@ -170,7 +170,10 @@ impl GridView {
                     this.status = if where_sql.is_empty() {
                         "Showing the table without a WHERE filter".into()
                     } else {
-                        format!("Loaded {} rows WHERE {where_sql}", thousands(this.dataset_count()))
+                        format!(
+                            "Loaded {} WHERE {where_sql}",
+                            bookie_gpui::counts::count_noun(this.dataset_count(), "row", "rows")
+                        )
                     };
                 } else if this.status == loading_status {
                     this.status.clear();
@@ -180,34 +183,115 @@ impl GridView {
     }
 
     fn sort_chip(&self) -> Option<(String, &'static str)> {
-        self.table_sort(&self.catalog.grid_table)
-            .or(self.local_sort.as_ref())
+        self.current_sort()
             .map(|sort| sort_chip_parts(&sort.column, sort.ascending))
     }
 
-    pub(crate) fn where_toggle(&self, theme: Theme, cx: &mut Context<Self>) -> Option<crate::surfaces::Button> {
-        if !self.shows_server_filter() {
+    pub(super) fn current_sort(&self) -> Option<&bookie_app_services::read_session::TableSort> {
+        if self.compare.is_some() {
             return None;
         }
-        let applied = !self.table_where(&self.catalog.grid_table).is_empty();
-        Some(
-            compact_button(
-                ButtonKind::Ghost,
-                "toggle-where",
-                if applied { "Filter on" } else { "SQL filter" },
-                theme,
-            )
-            .tooltip("Filter this table on the server")
-            .on_click(cx.listener(|this, _, window, cx| {
-                if this.search.server.visible {
-                    this.search.server.visible = false;
-                    window.focus(&this.focus, cx);
-                    cx.notify();
-                } else {
-                    this.focus_where(window, cx);
-                }
-            })),
+        if self.grid_is_query {
+            self.local_sort.as_ref()
+        } else {
+            self.table_sort(&self.catalog.grid_table).or(self.local_sort.as_ref())
+        }
+    }
+
+    pub(crate) fn active_filter_count(&self) -> usize {
+        let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table).is_empty();
+        let loaded = matches!(self.mode, crate::Mode::Filtered { .. });
+        usize::from(server) + usize::from(loaded)
+    }
+
+    pub(crate) fn sort_selected_column(&mut self, order: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
+        if order.is_none() {
+            if let Some(sort) = self.current_sort().cloned() {
+                self.sort_current_column(0, &sort.column, None, window, cx);
+            }
+            return;
+        }
+        let Some(cursor) = self.painted_cursor() else {
+            self.status = "Select a cell to sort by its column".into();
+            return;
+        };
+        let Some(name) = self
+            .source
+            .columns()
+            .get(cursor.column)
+            .map(|column| column.name.clone())
+        else {
+            return;
+        };
+        self.sort_current_column(cursor.column, &name, order, window, cx);
+    }
+
+    pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        use gpui_component::menu::DropdownMenu as _;
+        let active = self.active_filter_count();
+        let (by_rule, with_sql) = (self.shows_live_table(), self.shows_server_filter());
+        let can_sort = self.sort_state().0 && self.painted_cursor().is_some();
+        let sorted = self.sort_chip().is_some();
+        let label = (active > 0).then(|| active.to_string());
+        let owner = cx.entity().downgrade();
+        let funnel = crate::surfaces::menu_button(
+            "grid-filter-menu",
+            crate::surfaces::MenuTrigger::new(self.grid_command_tip("filter"), crate::surfaces::Bar::Compact)
+                .icon("funnel")
+                .label(label.as_deref()),
+            theme,
         )
+        .dropdown_menu(move |menu, _, _| {
+            type Run = fn(&mut GridView, &mut Window, &mut Context<GridView>);
+            let entries: [(&'static str, bool, Run); 7] = [
+                ("Filter by column rule…", by_rule, |this, _, cx| {
+                    this.open_filter_rule_bar(cx)
+                }),
+                ("Filter with SQL WHERE…", with_sql, |this, window, cx| {
+                    this.focus_where(window, cx)
+                }),
+                ("Filter loaded rows…", true, |this, window, cx| {
+                    this.run_palette_id("filter", window, cx)
+                }),
+                ("Clear all filters", active > 0, |this, _, cx| {
+                    this.clear_all_filters(cx)
+                }),
+                ("Sort ascending by the selected column", can_sort, |this, window, cx| {
+                    this.sort_selected_column(Some(true), window, cx)
+                }),
+                (
+                    "Sort descending by the selected column",
+                    can_sort,
+                    |this, window, cx| this.sort_selected_column(Some(false), window, cx),
+                ),
+                ("Clear sort", sorted, |this, window, cx| {
+                    this.sort_selected_column(None, window, cx)
+                }),
+            ];
+            entries.into_iter().fold(menu, |menu, (label, enabled, run)| {
+                let owner = owner.clone();
+                menu.item(
+                    crate::menus::item(label, None, None, false)
+                        .disabled(!enabled)
+                        .on_click(move |_, window, cx| {
+                            let _ = owner.update(cx, |this, cx| {
+                                run(this, window, cx);
+                                cx.notify();
+                            });
+                        }),
+                )
+            })
+        });
+        div().flex_none().child(funnel)
+    }
+
+    pub(crate) fn clear_all_filters(&mut self, cx: &mut Context<Self>) {
+        if !self.table_where(&self.catalog.grid_table).is_empty() {
+            self.clear_where(cx);
+        }
+        self.clear_filter(cx);
+        self.search.filter_visible = false;
+        self.search.server.visible = false;
     }
 
     pub(crate) fn server_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {

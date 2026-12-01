@@ -92,9 +92,11 @@ State and data
 - [ ] One request per kind is current per tab; a reply to a replaced request is dropped; closing the tab cancels.
 - [ ] A refresh never clears what it refreshes. Spinner only until the first load, then the stale content stays and the failure goes to the notification centre with Retry.
 - [ ] Saving goes through the one save route; Cancel on the review dialog shows nothing.
+- [ ] Status text and the Messages log belong to the connection and tab that produced them; both reset when the connection changes.
 
 Interaction
 - [ ] Every control has rest, hover, pressed, open, focus, selected, disabled, loading and error states.
+- [ ] A control that cannot act in the current state is disabled with a reason (`unavailable_button`), never left clickable. One icon has one meaning.
 - [ ] Every command is reachable by keyboard; focus returns after an overlay closes.
 - [ ] An icon-only control has an accessible name and a tooltip with the shortcut.
 - [ ] Status is never colour alone. Disabled and read-only look different.
@@ -107,6 +109,7 @@ Copy
 - [ ] The button names the result (`Delete`, `Discard changes`); `Cancel` leaves; no "Are you sure".
 - [ ] An error says what happened and what to do next.
 - [ ] Strings go through translation; no concatenated fragments.
+- [ ] A count agrees in number and groups thousands: use `counts::count_noun` or `plural`, never `(s)` or a bare `{} rows`. The `gpui-raw-count` rule in `scripts/check-ui-patterns.py` enforces it.
 
 ### Anti-patterns to flag
 

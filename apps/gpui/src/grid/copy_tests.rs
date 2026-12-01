@@ -19,6 +19,7 @@ const PROPER_NAMES: &[&str] = &[
     "Kafka",
     "MCP",
     "SSH",
+    "GTK",
     "TCP",
     "ID",
     "ER",

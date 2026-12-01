@@ -101,7 +101,11 @@ impl GridView {
                 let missed = state.dropped.load(Ordering::Relaxed);
                 let newly_dropped = missed - state.reported_dropped;
                 state.reported_dropped = missed;
-                self.status = format!("Following {} · {} messages", state.channel, state.received);
+                self.status = format!(
+                    "Following {} · {}",
+                    state.channel,
+                    bookie_gpui::counts::count_noun(state.received, "message", "messages")
+                );
                 if newly_dropped > 0 {
                     self.panel.messages.push(
                         MessageKind::Info,
@@ -119,7 +123,11 @@ impl GridView {
                 let (kind, text) = match result {
                     Ok(count) => (
                         MessageKind::Success,
-                        format!("Stopped following {} · {count} messages", state.channel),
+                        format!(
+                            "Stopped following {} · {}",
+                            state.channel,
+                            bookie_gpui::counts::count_noun(count, "message", "messages")
+                        ),
                     ),
                     Err(error) => (
                         MessageKind::Error,

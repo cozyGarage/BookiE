@@ -86,7 +86,10 @@ impl GridView {
         });
         let reset = self.export.limit.map(|limit| Action {
             id: "reset-export-limit",
-            label: format!("Remove the export limit of {limit} rows"),
+            label: format!(
+                "Remove the export limit of {}",
+                bookie_gpui::counts::count_noun(limit as u64, "row", "rows")
+            ),
             enabled: true,
         });
         typed.into_iter().chain(reset).collect()

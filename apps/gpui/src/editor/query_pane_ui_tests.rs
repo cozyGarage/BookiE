@@ -1,4 +1,5 @@
 use gpui::TestAppContext;
+use gpui_kit::test::TestWindowExt as _;
 use std::time::{Duration, Instant};
 
 use crate::ui_tests::test_kit::{NARROW, WIDE};
@@ -21,6 +22,8 @@ fn a_long_running_batch_is_announced_once_and_remains_stoppable(cx: &mut TestApp
     let (view, cx) = crate::ui_tests::open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
             view.status = "Running…".into();
             view.track_running_query_from(Instant::now() - Duration::from_secs(31), cx);
         })
@@ -62,6 +65,33 @@ fn a_long_running_notice_does_not_replace_a_newer_query_status(cx: &mut TestAppC
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Cancellation requested…");
         assert_eq!(view.notices.items.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn a_long_running_query_status_stays_with_its_tab(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.status = "Running…".into();
+            view.track_running_query_from(Instant::now() - Duration::from_secs(31), cx);
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.update(cx, |view, cx| {
+        view.tabs.open_settings();
+        view.sync_grid_owner();
+        cx.notify();
+    });
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.status.is_empty(), "the long-running query status stays on Query");
+        assert_eq!(view.notices.items.len(), 1, "the long-running notice remains visible");
     });
 }
 

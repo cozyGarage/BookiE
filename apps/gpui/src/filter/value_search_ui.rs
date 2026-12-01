@@ -35,7 +35,10 @@ pub(crate) fn summarize(report: &SearchReport, term: &str) -> Vec<(MessageKind, 
     if lines.is_empty() {
         lines.push((
             MessageKind::Info,
-            format!("No match for \"{term}\" in {} tables", report.tables.len()),
+            format!(
+                "No match for \"{term}\" in {}",
+                bookie_gpui::counts::count_noun(report.tables.len() as u64, "table", "tables")
+            ),
         ));
     }
     let notes = report.notes();
@@ -130,7 +133,10 @@ impl GridView {
                     }
                     this.panel.view = ResultView::Messages;
                     this.panel.open = true;
-                    this.status = format!("Searched {} tables for \"{searched}\"", report.tables.len());
+                    this.status = format!(
+                        "Searched {} for \"{searched}\"",
+                        bookie_gpui::counts::count_noun(report.tables.len() as u64, "table", "tables")
+                    );
                 }
                 Err(message) => this.report_failure("search", &message),
             },

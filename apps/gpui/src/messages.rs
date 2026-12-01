@@ -62,8 +62,9 @@ impl MessageLog {
         self.push(
             MessageKind::Success,
             format!(
-                "{} · {rows} rows{more} · {} ms",
+                "{} · {}{more} · {} ms",
                 one_line_sql(sql, MAX_STATEMENT_CHARS),
+                crate::counts::count_noun(rows, "row", "rows"),
                 elapsed.as_millis()
             ),
         );
@@ -178,7 +179,7 @@ mod tests {
         assert_eq!(entries[0].text, "SELECT a, b FROM t · 3 rows · 12 ms");
         assert_eq!(
             entries[1].text,
-            "SELECT 1 · 100000 rows (result may be incomplete) · 0 ms"
+            "SELECT 1 · 100,000 rows (result may be incomplete) · 0 ms"
         );
         assert_eq!(
             (entries[2].kind, entries[2].text.as_str()),

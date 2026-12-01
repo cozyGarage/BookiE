@@ -140,7 +140,7 @@ fn helpers_dedupe_key_columns_pretty_print_one_row_and_cap_counts() {
         pretty_single_row(r#"[{"id":1,"id":2,"n":1e+004}]"#),
         "{\n  \"id\": 1,\n  \"id\": 2,\n  \"n\": 1e+004\n}"
     );
-    assert_eq!(count_label(&Ok((1000, true))), "1000+ rows");
+    assert_eq!(count_label(&Ok((1000, true))), "1,000+ rows");
     assert_eq!(count_label(&Ok((1, false))), "1 row");
     assert_eq!(count_label(&Err("denied".into())), "denied");
 }

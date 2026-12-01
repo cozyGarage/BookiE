@@ -77,7 +77,13 @@ pub fn describe(pattern: &str, outcome: Result<SubscriptionSample, String>) -> V
     } else {
         format!("listened {SAMPLE_SECONDS} s")
     };
-    let mut lines = vec![(MessageKind::Success, format!("{pattern} · {count} messages · {ending}"))];
+    let mut lines = vec![(
+        MessageKind::Success,
+        format!(
+            "{pattern} · {} · {ending}",
+            crate::counts::count_noun(count as u64, "message", "messages")
+        ),
+    )];
     for message in sample.messages {
         lines.push((MessageKind::Info, message_line(&message)));
     }

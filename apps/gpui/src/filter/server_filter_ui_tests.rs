@@ -54,8 +54,15 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_none());
-    let toggle = cx.debug_bounds("toggle-where").expect("the table offers WHERE");
-    cx.simulate_click(toggle.center(), Default::default());
+    assert!(
+        cx.debug_bounds("grid-filter-menu").is_some(),
+        "one funnel offers every filter"
+    );
+    assert!(
+        cx.debug_bounds("toggle-where").is_none(),
+        "the separate WHERE button is gone"
+    );
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_some());
 
@@ -66,7 +73,6 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_none());
-    assert!(cx.debug_bounds("toggle-where").is_none());
 }
 
 #[gpui::test]
@@ -94,6 +100,35 @@ fn the_sort_chip_is_visible_while_the_server_filter_row_is_closed(cx: &mut TestA
         .debug_bounds("sort-chip-direction")
         .expect("sort direction is rendered separately from the column name");
     assert!(direction.size.width > gpui::px(0.0), "direction text has visible width");
+}
+
+#[gpui::test]
+fn a_query_sort_indicator_ignores_a_saved_table_sort(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.update(cx, |view, cx| {
+        view.grid_is_query = true;
+        view.table_sorts.push((
+            view.catalog.grid_table.clone(),
+            bookie_app_services::read_session::TableSort {
+                column: "previous_table_sort".into(),
+                ascending: true,
+            },
+        ));
+        view.local_sort = Some(bookie_app_services::read_session::TableSort {
+            column: "id".into(),
+            ascending: false,
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.current_sort()
+                .is_some_and(|sort| sort.column == "id" && !sort.ascending)
+        );
+    });
+    assert!(cx.debug_bounds("sort-chip").is_some());
 }
 
 #[gpui::test]
@@ -180,5 +215,68 @@ fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAp
     view.read_with(cx, |view, cx| {
         assert!(!view.search.filter_visible);
         assert_eq!(view.search.filter.read(cx).content(), "");
+    });
+}
+
+#[gpui::test]
+fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 0));
+    submit_where(&view, cx, "id = 6");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.active_filter_count(), 1, "{}", view.status)
+    });
+    view.update(cx, |view, cx| {
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+        });
+        cx.notify();
+    });
+    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 2));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("server-filter-row").is_some());
+    view.update(cx, |view, cx| {
+        view.clear_all_filters(cx);
+        cx.notify();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("server-filter-row").is_none(),
+        "clearing closes the WHERE row"
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.active_filter_count(), 0);
+        assert!(matches!(view.mode, crate::Mode::All));
+        assert_eq!(
+            view.source.total(),
+            6,
+            "the server WHERE filter is cleared and the whole table is back"
+        );
+    });
+}
+
+#[gpui::test]
+fn clearing_only_a_loaded_row_filter_does_not_reload_the_table(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.update(cx, |view, cx| {
+        view.set_mode(crate::Mode::Filtered {
+            kept: std::sync::Arc::new(vec![0]),
+        });
+        assert_eq!(view.active_filter_count(), 1);
+        view.clear_all_filters(cx);
+        cx.notify();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(matches!(view.mode, crate::Mode::All));
+        assert!(
+            view.status.is_empty(),
+            "a server reload would set a status message: {}",
+            view.status
+        );
+        assert_eq!(view.source.total(), 2);
     });
 }

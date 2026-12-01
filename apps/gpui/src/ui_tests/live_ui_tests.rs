@@ -825,7 +825,7 @@ fn copy_as_uses_the_live_tables_columns_driver_and_name(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn every_statement_is_logged_and_a_refused_one_opens_the_messages_view(cx: &mut TestAppContext) {
+fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &mut TestAppContext) {
     let orders_copy = orders();
     use bookie_gpui::live::{LiveTable, Origin};
     use bookie_gpui::messages::MessageKind;
@@ -879,12 +879,12 @@ fn every_statement_is_logged_and_a_refused_one_opens_the_messages_view(cx: &mut 
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.view, ResultView::Messages, "a refused statement shows why");
         let entries = view.panel.messages.entries();
-        assert_eq!(entries.len(), 2);
-        assert_eq!(entries[1].kind, MessageKind::Error);
+        assert_eq!(entries.len(), 1, "a new run starts a fresh log");
+        assert_eq!(entries[0].kind, MessageKind::Error);
         assert!(
-            entries[1].text.starts_with("DELETE FROM orders · "),
+            entries[0].text.starts_with("DELETE FROM orders · "),
             "{}",
-            entries[1].text
+            entries[0].text
         );
         assert_eq!(
             view.run_tabs.slots.len(),
@@ -2541,7 +2541,7 @@ fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut Te
         assert!(set.enabled && set.label.starts_with("Export limit 1"));
         assert!(actions.iter().all(|action| action.id != "reset-export-limit"));
         view.set_export_limit();
-        assert_eq!(view.status, "Export limit set to 1 rows");
+        assert_eq!(view.status, "Export limit set to 1 row");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
     view.read_with(cx, |view, cx| {
@@ -3629,5 +3629,112 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
             "SELECT * FROM \"orders\" WHERE \"id\" = 3",
             "values that cannot be written safely leave the editor alone"
         );
+    });
+}
+
+#[gpui::test]
+fn an_export_failure_is_shown_inside_the_open_export_dialog(cx: &mut TestAppContext) {
+    let (view, cx, orders) = open_live(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("export-error").is_none());
+    let input = view.read_with(cx, |view, _| view.export.file.input.clone().expect("path input"));
+    let invalid_path = orders.join("export.txt");
+    input.update(cx, |input, cx| {
+        input.set_content(&invalid_path.display().to_string(), cx)
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("export-error").is_some());
+    view.read_with(cx, |view, _| {
+        assert!(view.export.file.error.as_ref().is_some_and(|error| !error.is_empty()));
+    });
+
+    let path = orders.join("missing-directory").join("export");
+    input.update(cx, |input, cx| input.set_content(&path.display().to_string(), cx));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    until(&view, cx, "the failed export to be shown in its form", |view| {
+        view.export.file.error.is_some()
+    });
+    assert!(cx.debug_bounds("export-error").is_some());
+    view.read_with(cx, |view, _| {
+        assert!(view.export.file.open, "a failed export keeps the form open");
+        assert!(view.export.file.error.as_ref().is_some_and(|error| !error.is_empty()));
+    });
+    view.update(cx, |view, cx| {
+        view.close_export_file_bar();
+        view.open_export_file_bar(cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("export-error").is_none(),
+        "reopening starts without the old error"
+    );
+}
+
+#[gpui::test]
+fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        view.status = "Query is ready".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.update(cx, |view, cx| {
+        view.tabs.open_settings();
+        view.sync_grid_owner();
+        view.status = "Settings are ready".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Settings are ready");
+    });
+
+    view.update(cx, |view, cx| {
+        view.tabs.open_history();
+        view.sync_grid_owner();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert!(view.status.is_empty(), "the previous tab's status does not follow");
+    });
+}
+
+#[gpui::test]
+fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        view.status = "Query is running".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.update(cx, |view, cx| {
+        view.begin_background(
+            crate::Work::Query,
+            cx,
+            |_| (),
+            |view, ()| view.status = "Query finished".into(),
+        );
+        view.tabs.open_settings();
+        view.sync_grid_owner();
+        view.status = "Settings are ready".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Settings are ready");
     });
 }

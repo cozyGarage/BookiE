@@ -695,9 +695,13 @@ fn diagram_table_name(table: &DiagramTable) -> String {
 
 fn diagram_count(view: &DiagramView) -> String {
     if view.incomplete {
-        format!("{} of {} tables shown", view.diagram.tables.len(), view.total)
+        format!(
+            "{} of {} shown",
+            view.diagram.tables.len(),
+            bookie_gpui::counts::count_noun(view.total as u64, "table", "tables")
+        )
     } else {
-        format!("{} tables", view.total)
+        bookie_gpui::counts::count_noun(view.total as u64, "table", "tables")
     }
 }
 

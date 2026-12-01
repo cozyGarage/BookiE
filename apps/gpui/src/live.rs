@@ -2169,7 +2169,10 @@ impl ResultSource for LiveTable {
 
     fn origin(&self) -> String {
         let cap = if self.result.truncated {
-            format!(" · {} rows loaded; result may be incomplete", self.result.rows.len())
+            format!(
+                " · {} loaded; result may be incomplete",
+                crate::counts::count_noun(self.result.rows.len() as u64, "row", "rows")
+            )
         } else {
             String::new()
         };

@@ -69,6 +69,7 @@ impl GridView {
         if self.pager.total != self.dataset_count() {
             self.pager = self.pager.with_total(self.dataset_count());
         }
+        self.clear_status_on_tab_change();
         if std::mem::take(&mut self.search.reset) {
             self.search.find.update(cx, |find, cx| find.set_content_quiet("", cx));
             self.search
@@ -226,7 +227,7 @@ impl GridView {
         }))
     }
 
-    fn grid_command_tip(&self, id: &str) -> String {
+    pub(crate) fn grid_command_tip(&self, id: &str) -> String {
         let label = bookie_gpui::palette::menu_label(id).unwrap_or(id);
         bookie_gpui::keymap::Command::for_action(id)
             .map_or_else(|| label.to_string(), |command| self.labelled_tip(label, command))
@@ -318,32 +319,12 @@ impl GridView {
                 compact_icon_button("find-next", "chevron-down", "Next match", theme)
                     .on_click(cx.listener(|this, _, _, cx| this.run_find(true, cx))),
             )
-            .child(self.loaded_filter_toggle(theme, cx).ml_auto())
+            .child(self.filter_funnel(theme, cx).ml_auto())
             .children(self.pending_marker(theme, cx))
             .when(!compact, |actions| {
                 actions.child(self.grid_wide_actions(hidden, theme, cx))
             })
             .when(compact, |actions| actions.child(self.grid_more_menu(hidden, theme, cx)))
-    }
-
-    fn loaded_filter_toggle(&self, theme: Theme, cx: &mut Context<Self>) -> crate::surfaces::Button {
-        crate::surfaces::toggle_icon_button(
-            "toggle-loaded-filter",
-            "funnel",
-            self.grid_command_tip("filter"),
-            self.search.filter_visible,
-            Bar::Compact,
-            theme,
-        )
-        .on_click(cx.listener(|this, _, window, cx| {
-            if this.search.filter_visible {
-                this.search.filter_visible = false;
-                window.focus(&this.focus, cx);
-            } else {
-                this.run_palette_id("filter", window, cx);
-            }
-            cx.notify();
-        }))
     }
 
     fn grid_control_strip(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -358,7 +339,6 @@ impl GridView {
             .bg(rgb(theme.chrome))
             .border_b_1()
             .border_color(rgb(theme.border))
-            .children(self.where_toggle(theme, cx))
             .children(self.sort_chip_view(theme))
             .child(self.grid_action_buttons(theme, cx))
     }
