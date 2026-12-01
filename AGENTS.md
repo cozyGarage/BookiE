@@ -188,6 +188,8 @@ cargo deny check                           # from the repository root, when depe
 bash scripts/forgejo-gate.sh <branch>      # when the change requires Forgejo acceptance
 ```
 
+Run `bash scripts/check-guards.sh --keep-going` before opening or merging a PR. Tests and clippy do not run the comment-line, size, panic-site and changelog guards, and a PR that skipped them has reached `main` failing them.
+
 Driver integration tests need Docker. If a prerequisite is missing, say which check could not run and why.
 
 ## Changelog and commits
