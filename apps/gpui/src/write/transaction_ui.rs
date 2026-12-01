@@ -7,44 +7,6 @@ use bookie_gpui::live::WriteSession;
 use crate::surfaces::{ButtonKind, button};
 use crate::*;
 
-#[cfg(test)]
-mod ended_notice_tests {
-    use super::*;
-    use crate::save_ui_tests::{saving_view, write_session};
-    use crate::ui_tests::test_kit::orders;
-
-    #[gpui::test]
-    fn a_failed_statement_that_ends_its_session_reports_an_unknown_outcome(cx: &mut gpui::TestAppContext) {
-        let path = orders();
-        let (view, cx) = saving_view(cx, &path);
-        let write = write_session(&path, false);
-        let shared = SharedSession::new(None);
-        cx.update(|_, cx| {
-            view.update(cx, |view, cx| {
-                view.transaction = Some(TransactionState {
-                    write,
-                    shared: shared.clone(),
-                    started: Instant::now(),
-                    last_activity: Instant::now(),
-                    statements: 0,
-                    finishing: false,
-                    running: None,
-                });
-                view.finish_transaction_statement(&shared, "SELECT 1", Err("connection lost".into()), Some(None), cx);
-                assert!(view.transaction.is_none());
-                assert!(view.status.contains("check the database"), "{}", view.status);
-                assert!(!view.status.contains("was rolled back"), "{}", view.status);
-                assert!(
-                    view.notices
-                        .items
-                        .iter()
-                        .any(|notice| notice.kind == crate::notifications::NoticeKind::Error)
-                );
-            })
-        });
-    }
-}
-
 pub(crate) struct TransactionState {
     pub write: Arc<WriteSession>,
     pub shared: SharedSession,
@@ -597,4 +559,42 @@ fn transaction_actions_menu(theme: Theme, cx: &mut Context<GridView>) -> impl In
             }),
         )
     })
+}
+
+#[cfg(test)]
+mod ended_notice_tests {
+    use super::*;
+    use crate::save_ui_tests::{saving_view, write_session};
+    use crate::ui_tests::test_kit::orders;
+
+    #[gpui::test]
+    fn a_failed_statement_that_ends_its_session_reports_an_unknown_outcome(cx: &mut gpui::TestAppContext) {
+        let path = orders();
+        let (view, cx) = saving_view(cx, &path);
+        let write = write_session(&path, false);
+        let shared = SharedSession::new(None);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.transaction = Some(TransactionState {
+                    write,
+                    shared: shared.clone(),
+                    started: Instant::now(),
+                    last_activity: Instant::now(),
+                    statements: 0,
+                    finishing: false,
+                    running: None,
+                });
+                view.finish_transaction_statement(&shared, "SELECT 1", Err("connection lost".into()), Some(None), cx);
+                assert!(view.transaction.is_none());
+                assert!(view.status.contains("check the database"), "{}", view.status);
+                assert!(!view.status.contains("was rolled back"), "{}", view.status);
+                assert!(
+                    view.notices
+                        .items
+                        .iter()
+                        .any(|notice| notice.kind == crate::notifications::NoticeKind::Error)
+                );
+            })
+        });
+    }
 }
