@@ -606,7 +606,7 @@ impl GridView {
             .child(sidebar_toggle(
                 "sidebar-locate",
                 "crosshair",
-                "Locate the open table",
+                "Reveal the open table",
                 false,
                 theme,
                 cx,
@@ -767,14 +767,9 @@ impl GridView {
 
     pub(crate) fn locate_active_table(&mut self, cx: &mut Context<Self>) {
         self.show_sidebar();
-        self.sidebar.connection_open = true;
-        self.sidebar.database_open = true;
         self.sidebar.active_only = false;
         self.sidebar.regex = false;
-        let name = self.catalog.grid_table.name.clone();
-        let label = table_label(&self.catalog.grid_table);
-        self.sidebar.search.update(cx, |input, cx| input.set_content(&name, cx));
-        self.status = format!("Located {label}");
+        self.reveal_in_sidebar(cx);
     }
 
     fn home_button(&self, theme: Theme, cx: &mut Context<Self>) -> Button {
@@ -958,35 +953,11 @@ impl GridView {
                 });
             },
         );
-        let chosen = if self.fonts.settings.theme.is_empty() {
-            if Theme::current(cx).dark {
-                crate::picker::BUILT_IN_DARK
-            } else {
-                crate::picker::BUILT_IN_LIGHT
-            }
-            .to_string()
-        } else {
-            self.fonts.settings.theme.clone()
-        };
-        let picker_view = cx.entity();
-        let colour_theme = gpui_kit::component::setting::SettingField::render(move |_, _, _| {
-            let view = picker_view.clone();
-            button(ButtonKind::Ghost, "choose-theme", "Choose…", theme).on_click(move |_, window, cx| {
-                view.update(cx, |this, cx| {
-                    this.open_picker(crate::palette_state::PaletteMode::Themes, window, cx);
-                    cx.notify();
-                })
-            })
-        });
         let themes = self.theme_group(cx.entity(), theme, cx);
         gpui_kit::component::setting::SettingPage::new("Appearance")
             .default_open(true)
             .group(
                 gpui_kit::component::setting::SettingGroup::new()
-                    .item(
-                        gpui_kit::component::setting::SettingItem::new("Color theme", colour_theme)
-                            .description(format!("Current: {chosen}")),
-                    )
                     .item(gpui_kit::component::setting::SettingItem::new("Dark theme", dark_mode))
                     .item(gpui_kit::component::setting::SettingItem::new("Show foreign-key labels", fk_labels)
                         .description("Show a referenced name beside supported foreign-key values"))

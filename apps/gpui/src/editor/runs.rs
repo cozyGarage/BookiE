@@ -657,7 +657,7 @@ impl GridView {
             self.status = format!(
                 "{} · {}",
                 run.label(),
-                bookie_gpui::counts::count_noun(run.rows as u64, "row", "rows")
+                bookie_gpui::counts::count_noun(run.rows, "row", "rows")
             );
         }
     }

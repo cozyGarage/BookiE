@@ -1513,8 +1513,7 @@ fn the_sidebar_locate_regex_and_active_only_controls_filter_the_tree(cx: &mut Te
             view.sidebar.open = false;
             view.locate_active_table(cx);
             assert!(view.sidebar.open);
-            assert_eq!(view.sidebar.search.read(cx).content(), "synthetic_rows");
-            assert!(view.status.starts_with("Located "));
+            assert_eq!(view.sidebar.search.read(cx).content(), "");
             view.toggle_sidebar_regex(cx);
             assert!(view.sidebar.regex);
             view.sidebar

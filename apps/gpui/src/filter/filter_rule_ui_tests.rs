@@ -102,3 +102,21 @@ fn an_operator_that_does_not_fit_the_column_kind_is_refused_by_name() {
     );
     assert!(filter_statement("postgres", &table(), &columns, &fine).is_ok());
 }
+
+#[test]
+fn the_operator_choices_narrow_to_the_column_type() {
+    use bookie_app_services::filter_catalog::OPERATORS;
+    use bookie_core::FilterValueKind;
+
+    let ops = |kind| {
+        super::operator_indices(kind)
+            .into_iter()
+            .map(|index| OPERATORS[index].op)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ops(None).len(), OPERATORS.len());
+    assert!(ops(Some(FilterValueKind::Text)).contains(&FilterOp::StartsWith));
+    assert!(!ops(Some(FilterValueKind::Int)).contains(&FilterOp::StartsWith));
+    assert!(ops(Some(FilterValueKind::Int)).contains(&FilterOp::Between));
+    assert!(!ops(Some(FilterValueKind::Bool)).contains(&FilterOp::Between));
+}

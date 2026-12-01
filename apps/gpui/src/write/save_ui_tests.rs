@@ -3168,3 +3168,19 @@ fn edits_held_by_another_run_tab_also_ask_before_the_window_closes(cx: &mut Test
     assert!(!cx.simulate_close(), "edits in a run tab must not be dropped silently");
     view.read_with(cx, |view, _| assert!(view.close_confirm));
 }
+
+#[gpui::test]
+fn the_import_bar_offers_a_browse_button_for_the_file(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_import_bar(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("browse-import-file").is_some());
+}

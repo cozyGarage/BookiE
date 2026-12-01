@@ -677,7 +677,8 @@ impl GridView {
             .items_center()
             .gap_2()
             .child(self.test_button(theme, cx))
-            .child(self.url_buttons(theme, cx));
+            .child(self.url_buttons(theme, cx))
+            .children(form.editing.map(|_| self.delete_button(theme, cx)));
         let commit = div()
             .flex()
             .flex_wrap()
@@ -696,8 +697,7 @@ impl GridView {
             } else {
                 button(ButtonKind::Ghost, "cancel-connection", "Cancel", theme)
                     .on_click(cx.listener(|this, _, _, cx| this.close_connection_dialog(cx)))
-            })
-            .children(form.editing.map(|_| self.delete_button(theme, cx)));
+            });
         div()
             .debug_selector(|| "connection-actions".into())
             .flex_none()
