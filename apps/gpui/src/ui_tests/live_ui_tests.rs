@@ -3851,6 +3851,58 @@ fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&s
 }
 
 #[gpui::test]
+fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |input, cx| {
+                input.set_value("SELECT customer FROM orders;", window, cx)
+            })
+        })
+    });
+    cx.simulate_keystrokes("ctrl-enter");
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    let runs_before = view.read_with(cx, |view, _| view.run_tabs.slots.len());
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_filter_rule_bar(cx);
+            view.search
+                .rule
+                .column
+                .clone()
+                .expect("column field")
+                .update(cx, |input, cx| input.set_content("customer", cx));
+            view.search
+                .rule
+                .value
+                .clone()
+                .expect("value field")
+                .update(cx, |input, cx| input.set_content("Ada", cx));
+            assert!(view.can_open_rule_in_editor());
+            view.open_rule_in_editor(window, cx);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(!view.search.rule.open, "{}", view.status);
+        assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
+        let text = view.sql_input.read(cx).value().to_string();
+        assert!(
+            text.starts_with("SELECT * FROM (\nSELECT customer FROM orders\n) q\nWHERE "),
+            "{text}"
+        );
+        assert!(text.contains("'Ada'"), "{text}");
+        assert_eq!(view.run_tabs.slots.len(), runs_before, "nothing ran");
+    });
+}
+
+#[gpui::test]
 fn the_rule_dialog_filters_the_loaded_rows_of_a_query_result(cx: &mut TestAppContext) {
     assert_eq!(
         rows_after_rule_on_a_query_result(cx, None),
