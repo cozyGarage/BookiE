@@ -230,7 +230,10 @@ impl GridView {
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
-        let columns = column_infos_for(self.source.columns());
+        let mut columns = column_infos_for(self.source.columns());
+        for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
+            column.data_type.clone_from(&meta.data_type);
+        }
         let source = self.source.clone();
         let index_map = if scope == ExportScope::Full {
             None

@@ -1647,6 +1647,24 @@ fn set_export_format(
 }
 
 #[gpui::test]
+fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let directory = TestDirectory::new("sqlite-csv-types");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    set_export_format(&view, cx, bookie_core::export::ResultFormat::Csv);
+    let target = directory.file("orders");
+    set_export_path(&view, cx, &target);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    let csv = directory.file("orders.csv");
+    let written = read_when_written(&view, cx, &csv, |text| text.lines().count() >= 6);
+    assert!(
+        !written.contains("bookie:sqlite-any:v1:"),
+        "declared typed columns should be readable: {written}"
+    );
+}
+
+#[gpui::test]
 fn export_uses_the_selected_scope_and_format_and_never_overwrites_a_file(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
