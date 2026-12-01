@@ -262,7 +262,7 @@ struct GridView {
     transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
-    status_tab: Option<Tab>,
+    status_owner: Option<(Tab, String)>,
     selection: Option<Selection>,
     selection_stats_cache: selection_stats_ui::SelectionStatsCache,
     scroll: UniformListScrollHandle,
@@ -725,7 +725,7 @@ impl GridView {
             cancel_confirm: None,
             transaction_confirm: None,
             status: String::new(),
-            status_tab: None,
+            status_owner: None,
         };
         if !cfg!(test) {
             GridView::load_sql_snippets(cx);

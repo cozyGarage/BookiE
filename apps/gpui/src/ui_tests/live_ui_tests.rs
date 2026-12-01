@@ -3673,44 +3673,37 @@ fn an_export_failure_is_shown_inside_the_open_export_dialog(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn a_footer_status_clears_when_the_visible_tab_changes(cx: &mut TestAppContext) {
+fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
-        view.tabs.open_table(&bookie_core::TableInfo {
-            schema: None,
-            name: "orders".into(),
-        });
+        view.tabs.open_query();
         view.sync_grid_owner();
+        view.status = "Query is ready".into();
         cx.notify();
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
+
     view.update(cx, |view, cx| {
-        view.status = "Wrote 2 rows to a file".into();
+        view.tabs.open_settings();
+        view.sync_grid_owner();
+        view.status = "Settings are ready".into();
         cx.notify();
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert_eq!(view.status, "Wrote 2 rows to a file"));
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Settings are ready");
+    });
+
     view.update(cx, |view, cx| {
-        view.status = "A newer message on the table tab".into();
-        view.tabs.open_query();
+        view.tabs.open_history();
         view.sync_grid_owner();
         cx.notify();
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     view.read_with(cx, |view, _| {
-        assert!(
-            view.status.is_empty(),
-            "the previous tab's status does not follow: {}",
-            view.status
-        );
+        assert!(view.status.is_empty(), "the previous tab's status does not follow");
     });
-    view.update(cx, |view, cx| {
-        view.status = "Query tab is ready".into();
-        cx.notify();
-    });
-    cx.run_until_parked();
-    cx.update(|window, cx| window.render_frame(cx));
-    view.read_with(cx, |view, _| assert_eq!(view.status, "Query tab is ready"));
 }
