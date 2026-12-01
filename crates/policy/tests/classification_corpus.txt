@@ -11,7 +11,7 @@ postgres|INSERT INTO users SELECT * FROM staging|Insert|users|true|false|false|f
 postgres|UPDATE users SET name = 'x' WHERE id = 1|Update|users|true|false|false|false
 postgres|UPDATE users SET name = 'x'|Update|users|false|true|false|false
 postgres|UPDATE users u SET name = o.n FROM other o WHERE u.id = o.id|Update|users,other|true|false|false|false
-postgres|UPDATE ONLY public.users SET active = false WHERE id < 10 RETURNING id|Unparseable||false|false|false|true
+postgres|UPDATE ONLY public.users SET active = false WHERE id < 10 RETURNING id|Update|public.users|true|false|false|false
 postgres|DELETE FROM users WHERE id = 1|Delete|users|true|false|false|false
 postgres|DELETE FROM users|Delete|users|false|true|false|false
 postgres|DELETE FROM users USING banned WHERE users.id = banned.id|Delete|users,banned|true|false|false|false

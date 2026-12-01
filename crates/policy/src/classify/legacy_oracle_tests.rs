@@ -2,8 +2,8 @@ use std::ops::ControlFlow;
 
 use sqlparser::ast::{
     CopySource, CopyTarget, Cte, Delete, Expr, FromTable, Function, FunctionArg, FunctionArgExpr, FunctionArguments,
-    GrantObjects, Insert, JoinConstraint, JoinOperator, ObjectName, Query, Select, SelectItem, SetExpr, Statement,
-    TableFactor, TableObject, TableWithJoins, Update, UpdateTableFromKind, UtilityOption, Visit, Visitor,
+    GrantObjects, InTarget, Insert, JoinConstraint, JoinOperator, ObjectName, Query, Select, SelectItem, SetExpr,
+    Statement, TableFactor, TableObject, TableWithJoins, Update, UpdateTableFromKind, UtilityOption, Visit, Visitor,
 };
 
 use crate::admin_functions::is_administrative_function_name;
@@ -508,8 +508,15 @@ fn expr_writes(expr: &Expr) -> bool {
         Expr::UnaryOp { expr, .. } => expr_writes(expr),
         Expr::Nested(e) => expr_writes(e),
         Expr::Exists { subquery, .. } => classify_query(subquery).class.is_write(),
-        Expr::InSubquery { expr, subquery, .. } => expr_writes(expr) || classify_query(subquery).class.is_write(),
-        Expr::InList { expr, list, .. } => expr_writes(expr) || list.iter().any(expr_writes),
+        whole @ Expr::In { expr, target, .. } => {
+            expr_writes(expr)
+                || match target {
+                    InTarget::List(list) => list.iter().any(expr_writes),
+                    InTarget::Subquery(subquery) => classify_query(subquery).class.is_write(),
+                    InTarget::Unnest(array) => expr_writes(array),
+                    InTarget::Table { .. } => nested_query_writes(whole),
+                }
+        }
         Expr::Between { expr, low, high, .. } => expr_writes(expr) || expr_writes(low) || expr_writes(high),
         Expr::Cast { expr, .. }
         | Expr::IsNull(expr)

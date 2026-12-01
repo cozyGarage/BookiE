@@ -1625,8 +1625,8 @@ text is in arrow-array/LICENSE-MIT.
 Packages:
 
 - `ring 0.17.14`
-- `sqlparser 0.63.0`
-- `sqlparser_derive 0.6.0`
+- `sqlparser 0.64.0`
+- `sqlparser_derive 0.7.0`
 
 ```text
 Apache License

@@ -2,8 +2,8 @@ use bookie_core::sql_syntax::SqlGrammar;
 use bookie_core::sql_syntax::script::{LexicalSettings, ScriptPlan, ScriptTokenKind};
 use bookie_core::{ColumnInfo, TableInfo};
 use sqlparser::ast::{
-    Expr, GroupByExpr, Ident, ObjectName, ObjectNamePart, OrderByKind, Query, Select, SelectFlavor, SelectItem,
-    SelectItemQualifiedWildcardKind, SetExpr, Statement, TableFactor, WildcardAdditionalOptions,
+    Expr, GroupByExpr, Ident, InTarget, ObjectName, ObjectNamePart, OrderByKind, Query, Select, SelectFlavor,
+    SelectItem, SelectItemQualifiedWildcardKind, SetExpr, Statement, TableFactor, WildcardAdditionalOptions,
 };
 use sqlparser::dialect::{Dialect, GenericDialect, MsSqlDialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect};
 use sqlparser::parser::Parser;
@@ -303,7 +303,11 @@ fn row_expression(expr: &Expr) -> bool {
         | Expr::IsDistinctFrom(left, right)
         | Expr::IsNotDistinctFrom(left, right) => row_expression(left) && row_expression(right),
         Expr::Between { expr, low, high, .. } => row_expression(expr) && row_expression(low) && row_expression(high),
-        Expr::InList { expr, list, .. } => row_expression(expr) && list.iter().all(row_expression),
+        Expr::In {
+            expr,
+            target: InTarget::List(list),
+            ..
+        } => row_expression(expr) && list.iter().all(row_expression),
         Expr::Case {
             operand,
             conditions,

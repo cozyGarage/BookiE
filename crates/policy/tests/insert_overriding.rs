@@ -41,9 +41,8 @@ fn the_clause_is_only_accepted_where_postgres_accepts_it() {
 }
 
 #[test]
-fn other_engines_keep_refusing_the_clause() {
-    assert_eq!(
-        classify("INSERT INTO t (id) OVERRIDING SYSTEM VALUE VALUES (1)", "mysql").class,
-        StatementClass::Unparseable
-    );
+fn another_engine_that_parses_the_clause_still_sees_a_write() {
+    let facts = classify("INSERT INTO t (id) OVERRIDING SYSTEM VALUE VALUES (1)", "mysql");
+    assert_eq!(facts.class, StatementClass::Insert);
+    assert!(facts.writes());
 }

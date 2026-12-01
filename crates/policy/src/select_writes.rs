@@ -1,8 +1,8 @@
 use std::ops::ControlFlow;
 
 use sqlparser::ast::{
-    Expr, Function, FunctionArg, FunctionArgExpr, FunctionArguments, JoinConstraint, JoinOperator, ObjectName, Query,
-    Select, SelectItem, SetExpr, TableFactor, Visit, Visitor,
+    Expr, Function, FunctionArg, FunctionArgExpr, FunctionArguments, InTarget, JoinConstraint, JoinOperator,
+    ObjectName, Query, Select, SelectItem, SetExpr, TableFactor, Visit, Visitor,
 };
 
 use sqlparser::dialect::Dialect;
@@ -173,8 +173,15 @@ fn expr_writes(expr: &Expr) -> bool {
         | Expr::Function(_)
         | Expr::Case { .. } => expr_facts(expr, false).writes,
         Expr::Exists { subquery, .. } => classify_query(subquery).class.is_write(),
-        Expr::InSubquery { expr, subquery, .. } => expr_writes(expr) || classify_query(subquery).class.is_write(),
-        Expr::InList { expr, list, .. } => expr_writes(expr) || list.iter().any(expr_writes),
+        whole @ Expr::In { expr, target, .. } => {
+            expr_writes(expr)
+                || match target {
+                    InTarget::List(list) => list.iter().any(expr_writes),
+                    InTarget::Subquery(subquery) => classify_query(subquery).class.is_write(),
+                    InTarget::Unnest(array) => expr_writes(array),
+                    InTarget::Table { .. } => nested_query_writes(whole),
+                }
+        }
         Expr::Between { expr, low, high, .. } => expr_writes(expr) || expr_writes(low) || expr_writes(high),
         Expr::Cast { expr, .. }
         | Expr::IsNull(expr)
