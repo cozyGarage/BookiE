@@ -19,6 +19,7 @@ pub struct WorkspaceSaveToken(Arc<AtomicBool>);
 
 struct WorkspaceStoreInner {
     file_lock: Arc<Mutex<()>>,
+    save_lock: Mutex<()>,
     memory: Mutex<Memory>,
     writer: WorkspaceWriter,
     paths: WorkspacePaths,
@@ -413,6 +414,7 @@ impl WorkspaceStore {
         Self {
             inner: Arc::new(WorkspaceStoreInner {
                 file_lock,
+                save_lock: Mutex::new(()),
                 memory: Mutex::new(Memory::default()),
                 writer: WorkspaceWriter { wake, queue },
                 paths,
@@ -527,6 +529,11 @@ impl WorkspaceStore {
         token: &WorkspaceSaveToken,
         conn_state: ConnectionWorkspaceState,
     ) {
+        let _save_guard = self
+            .inner
+            .save_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !token.0.load(Ordering::Acquire) {
             return;
         }
