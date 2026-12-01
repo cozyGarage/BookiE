@@ -259,8 +259,8 @@ fn a_statement_that_starts_a_transaction_implicitly_is_refused_by_name() {
             "{driver}: {sql} was refused as if it were BEGIN, COMMIT or ROLLBACK: {message}"
         );
         assert!(
-            message.contains("Session"),
-            "{driver}: {sql} does not point to Session: {message}"
+            message.contains("Begin transaction"),
+            "{driver}: {sql} does not point to Begin transaction: {message}"
         );
     }
 }
