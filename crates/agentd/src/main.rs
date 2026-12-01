@@ -395,9 +395,18 @@ fn token_from_file(path: &std::path::Path) -> Result<SecretString, &'static str>
     Ok(SecretString::from(token))
 }
 
+fn clear_token_environment() {
+    // SAFETY: this runs before the Tokio runtime and any application threads start.
+    unsafe {
+        std::env::remove_var("BOOKIE_MCP_TOKEN");
+        std::env::remove_var("BOOKIE_MCP_TOKEN_FILE");
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     if args.issue_token.is_some() && args.connect_socket.is_none() {
+        clear_token_environment();
         return run(args, None);
     }
     let file = std::env::var_os("BOOKIE_MCP_TOKEN_FILE");
@@ -411,8 +420,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         (None, None) => None,
     };
-    // SAFETY: this runs before the Tokio runtime and any application threads start.
-    unsafe { std::env::remove_var("BOOKIE_MCP_TOKEN_FILE") };
+    clear_token_environment();
     run(args, token)
 }
 
