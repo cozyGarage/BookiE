@@ -566,6 +566,8 @@ mod tests {
                 read_only: true,
                 environment: bookie_core::Environment::Local,
                 color: None,
+                group: None,
+                tags: Vec::new(),
                 location: Default::default(),
             }]),
         };
