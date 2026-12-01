@@ -876,9 +876,6 @@ impl GridView {
         }
         self.table.update(cx, |table, cx| {
             let delegate = table.delegate_mut();
-            if delegate.map.compare.is_none() && !self.source.rows_are_stable() {
-                delegate.cached = None;
-            }
             for (name, width) in changes {
                 remember_width_scope(&mut delegate.manual_widths, scope.clone(), name.clone(), width);
                 if let Some(column) = delegate.columns.iter_mut().find(|(column, _)| *column == name) {
@@ -1176,6 +1173,9 @@ impl GridView {
                 }
             }
             let delegate = table.delegate_mut();
+            if delegate.map.compare.is_none() && !self.source.rows_are_stable() {
+                delegate.cached = None;
+            }
             delegate.sync_fk_label_source(&self.source);
             if let Some(scope) = &width_scope {
                 for (name, width) in saved_widths {
