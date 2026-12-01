@@ -4,6 +4,7 @@ pub struct WindowGeometry {
     pub height: f32,
     pub x: f32,
     pub y: f32,
+    pub maximized: bool,
 }
 
 pub fn initial_size(available_width: f32, available_height: f32) -> (f32, f32) {
@@ -49,7 +50,8 @@ impl WindowGeometry {
         let sequence = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let temporary = parent.join(format!(".window-{}-{sequence}.tmp", std::process::id()));
         let contents =
-            serde_json::json!({"width": self.width, "height": self.height, "x": self.x, "y": self.y}).to_string();
+            serde_json::json!({"width": self.width, "height": self.height, "x": self.x, "y": self.y, "maximized": self.maximized})
+                .to_string();
         let result = std::fs::write(&temporary, contents).and_then(|()| std::fs::rename(&temporary, path));
         if result.is_err() {
             let _ = std::fs::remove_file(&temporary);
@@ -64,6 +66,10 @@ impl WindowGeometry {
             height: value.get("height")?.as_f64()? as f32,
             x: value.get("x")?.as_f64()? as f32,
             y: value.get("y")?.as_f64()? as f32,
+            maximized: value
+                .get("maximized")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
         };
         ((400.0..=16384.0).contains(&geometry.width)
             && (300.0..=16384.0).contains(&geometry.height)
@@ -85,6 +91,19 @@ mod tests {
     }
 
     #[test]
+    fn the_maximised_flag_round_trips_and_an_old_file_without_it_is_not_maximised() {
+        assert_eq!(
+            WindowGeometry::parse(r#"{"width":1100,"height":800,"x":10,"y":20}"#).map(|geometry| geometry.maximized),
+            Some(false)
+        );
+        let text = r#"{"width":1100,"height":800,"x":10,"y":20,"maximized":true}"#;
+        assert_eq!(
+            WindowGeometry::parse(text).map(|geometry| geometry.maximized),
+            Some(true)
+        );
+    }
+
+    #[test]
     fn invalid_geometry_is_rejected() {
         assert!(WindowGeometry::parse("not json").is_none());
         assert!(WindowGeometry::parse(r#"{"width":0,"height":800,"x":0,"y":0}"#).is_none());
@@ -96,6 +115,7 @@ mod tests {
                 height: 800.0,
                 x: 10.0,
                 y: 20.0,
+                maximized: false,
             })
         );
     }
@@ -107,6 +127,7 @@ mod tests {
             height: 800.0,
             x: 1920.0,
             y: 0.0,
+            maximized: false,
         };
         assert!(!geometry.visible_on(0.0, 0.0, 1920.0, 1080.0));
         assert!(!geometry.visible_on(0.0, 0.0, 1930.0, 1080.0));
@@ -122,6 +143,7 @@ mod tests {
             height: 800.0,
             x: 10.0,
             y: 20.0,
+            maximized: false,
         };
         geometry.save_to(&path)?;
         geometry.width = 1400.0;

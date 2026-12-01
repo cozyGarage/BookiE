@@ -62,10 +62,10 @@ impl MessageLog {
         self.push(
             MessageKind::Success,
             format!(
-                "{} · {}{more} · {} ms",
+                "{} · {}{more} · {}",
                 one_line_sql(sql, MAX_STATEMENT_CHARS),
                 crate::counts::count_noun(rows, "row", "rows"),
-                elapsed.as_millis()
+                format_elapsed(elapsed)
             ),
         );
     }
@@ -74,9 +74,9 @@ impl MessageLog {
         self.push(
             MessageKind::Info,
             format!(
-                "{} · Cancelled · {} ms",
+                "{} · Cancelled · {}",
                 one_line_sql(sql, MAX_STATEMENT_CHARS),
-                elapsed.as_millis()
+                format_elapsed(elapsed)
             ),
         );
     }
@@ -85,16 +85,18 @@ impl MessageLog {
         self.push(
             MessageKind::Error,
             format!(
-                "{} · {reason} · {} ms",
+                "{} · {reason} · {}",
                 one_line_sql(sql, MAX_STATEMENT_CHARS),
-                elapsed.as_millis()
+                format_elapsed(elapsed)
             ),
         );
     }
 }
 
 pub fn format_elapsed(elapsed: Duration) -> String {
-    if elapsed < Duration::from_secs(1) {
+    if elapsed < Duration::from_millis(1) {
+        "<1 ms".to_string()
+    } else if elapsed < Duration::from_secs(1) {
         format!("{} ms", elapsed.as_millis())
     } else {
         format!("{:.2} s", elapsed.as_secs_f64())
@@ -162,7 +164,9 @@ mod tests {
 
     #[test]
     fn a_duration_reads_in_milliseconds_below_a_second_and_seconds_above() {
-        assert_eq!(format_elapsed(Duration::from_millis(0)), "0 ms");
+        assert_eq!(format_elapsed(Duration::from_millis(0)), "<1 ms");
+        assert_eq!(format_elapsed(Duration::from_micros(400)), "<1 ms");
+        assert_eq!(format_elapsed(Duration::from_millis(1)), "1 ms");
         assert_eq!(format_elapsed(Duration::from_millis(999)), "999 ms");
         assert_eq!(format_elapsed(Duration::from_millis(1240)), "1.24 s");
     }
@@ -179,7 +183,7 @@ mod tests {
         assert_eq!(entries[0].text, "SELECT a, b FROM t · 3 rows · 12 ms");
         assert_eq!(
             entries[1].text,
-            "SELECT 1 · 100,000 rows (result may be incomplete) · 0 ms"
+            "SELECT 1 · 100,000 rows (result may be incomplete) · <1 ms"
         );
         assert_eq!(
             (entries[2].kind, entries[2].text.as_str()),

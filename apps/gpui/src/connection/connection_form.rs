@@ -35,6 +35,8 @@ pub(crate) struct ConnectionForm {
     pub status: String,
     pub outcome: Option<(String, bool)>,
     pub(crate) validation_error: Option<(gpui::EntityId, String)>,
+    pub(crate) test_started_with: Option<u64>,
+    tested: Option<u64>,
     pub saving: bool,
     pub testing: bool,
     pub(crate) test_cancellation: Option<tokio_util::sync::CancellationToken>,
@@ -72,6 +74,7 @@ impl ConnectionForm {
             cx.subscribe(&input, |this, _, event: &crate::text_input::InputEvent, cx| {
                 if matches!(event, crate::text_input::InputEvent::Changed) {
                     this.clear_resolved_connection_error(cx);
+                    this.drop_stale_test_outcome(cx);
                     cx.notify();
                 }
             })
@@ -109,6 +112,8 @@ impl ConnectionForm {
             status: String::new(),
             outcome: None,
             validation_error: None,
+            test_started_with: None,
+            tested: None,
             saving: false,
             testing: false,
             test_cancellation: None,
@@ -308,6 +313,8 @@ impl GridView {
         form.color = None;
         form.status = String::new();
         form.validation_error = None;
+        form.test_started_with = None;
+        form.tested = None;
         form.focus_validation = None;
         form.saving = false;
         form.testing = false;
@@ -625,7 +632,13 @@ impl GridView {
         match connection_save::draft_from_url(&registry, text) {
             Ok((mut draft, password)) => {
                 draft.id = self.connection_form.editing;
+                let typed_name = self.connection_form.name.read(cx).content().to_string();
                 self.fill_connection_form(draft, cx);
+                if !typed_name.trim().is_empty() {
+                    self.connection_form
+                        .name
+                        .update(cx, |input, cx| input.set_content(&typed_name, cx));
+                }
                 if let Some(password) = password {
                     use secrecy::ExposeSecret;
                     self.connection_form
@@ -1114,6 +1127,20 @@ impl GridView {
         }
     }
 
+    pub(crate) fn drop_stale_test_outcome(&mut self, cx: &mut Context<Self>) {
+        let Some(tested) = self.connection_form.tested else {
+            return;
+        };
+        let current = connection_save::connectivity_fingerprint(&self.connection_form.draft(cx));
+        if current != tested {
+            self.connection_form.tested = None;
+            if self.connection_form.outcome_succeeded().is_some() {
+                self.connection_form.status.clear();
+                self.connection_form.outcome = None;
+            }
+        }
+    }
+
     pub(crate) fn clear_resolved_connection_error(&mut self, cx: &mut Context<Self>) {
         if let Some((_, message)) = &self.connection_form.validation_error
             && connection_save::validate(&self.connection_form.draft(cx))
@@ -1228,6 +1255,8 @@ impl GridView {
             return;
         }
         self.connection_form.testing = true;
+        self.connection_form.tested = None;
+        self.connection_form.test_started_with = Some(connection_save::connectivity_fingerprint(&draft));
         let cancellation = tokio_util::sync::CancellationToken::new();
         self.connection_form.test_cancellation = Some(cancellation.clone());
         self.connection_form.status = "Testing…".into();
@@ -1269,6 +1298,15 @@ impl GridView {
         }
         self.connection_form.testing = false;
         self.connection_form.test_cancellation = None;
+        let started_with = self.connection_form.test_started_with.take();
+        let current = connection_save::connectivity_fingerprint(&self.connection_form.draft(cx));
+        if started_with != Some(current) {
+            self.connection_form.status.clear();
+            self.connection_form.outcome = None;
+            cx.notify();
+            return;
+        }
+        self.connection_form.tested = started_with;
         match outcome {
             Ok(message) => self.connection_form.record_outcome(message, true),
             Err(error) => self.connection_form.record_outcome(error, false),

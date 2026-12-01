@@ -606,6 +606,92 @@ fn a_late_test_result_does_not_replace_the_new_connection_status(cx: &mut TestAp
     });
 }
 
+fn finish_a_test_for_the_current_form(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTestContext) {
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            set(&view.connection_form.host, "db.example.com", cx);
+            let generation = view.connection_form.request_generation;
+            view.connection_form.testing = true;
+            view.connection_form.test_started_with = Some(
+                bookie_app_services::connection_save::connectivity_fingerprint(&view.connection_form.draft(cx)),
+            );
+            view.finish_connection_test_request(generation, Ok("Connected".into()), cx);
+        })
+    });
+}
+
+#[gpui::test]
+fn pasting_a_url_keeps_a_name_the_user_already_typed(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            set(&view.connection_form.name, "My production replica", cx);
+            view.fill_from_connection_url("postgres://alice@db.example.com:5432/app", cx);
+        })
+    });
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.connection_form.draft(cx).name, "My production replica");
+        assert_eq!(view.connection_form.draft(cx).host, "db.example.com");
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            set(&view.connection_form.name, "", cx);
+            view.fill_from_connection_url("postgres://alice@other.example.com:5432/app", cx);
+        })
+    });
+    view.read_with(cx, |view, cx| {
+        assert_ne!(
+            view.connection_form.draft(cx).name,
+            "",
+            "an empty name still takes the URL's"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_test_result_goes_away_when_the_host_changes_but_not_when_the_name_does(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    finish_a_test_for_the_current_form(&view, cx);
+    view.read_with(cx, |view, _| assert_eq!(view.connection_form.status, "Connected"));
+
+    cx.update(|_, cx| view.update(cx, |view, cx| set(&view.connection_form.name, "renamed", cx)));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.connection_form.status, "Connected",
+            "a name does not change what was tested"
+        );
+    });
+
+    cx.update(|_, cx| view.update(cx, |view, cx| set(&view.connection_form.host, "other.example.com", cx)));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.connection_form.status, "", "a new host is a new connection");
+        assert_eq!(view.connection_form.outcome_succeeded(), None);
+    });
+}
+
+#[gpui::test]
+fn a_test_result_for_an_earlier_form_is_not_shown(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            set(&view.connection_form.host, "db.example.com", cx);
+            let generation = view.connection_form.request_generation;
+            view.connection_form.testing = true;
+            view.connection_form.test_started_with = Some(
+                bookie_app_services::connection_save::connectivity_fingerprint(&view.connection_form.draft(cx)),
+            );
+            set(&view.connection_form.host, "changed.example.com", cx);
+            view.finish_connection_test_request(generation, Ok("Connected".into()), cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.connection_form.status, "");
+        assert!(!view.connection_form.testing);
+    });
+}
+
 #[gpui::test]
 fn closing_or_resetting_a_connection_form_cancels_its_test(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
@@ -920,8 +1006,12 @@ fn a_test_result_is_marked_as_success_or_failure_until_another_message_replaces_
     let generation = view.read_with(cx, |view, _| view.connection_form.request_generation);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            let started =
+                bookie_app_services::connection_save::connectivity_fingerprint(&view.connection_form.draft(cx));
+            view.connection_form.test_started_with = Some(started);
             view.finish_connection_test_request(generation, Ok("Connected in 12 ms".into()), cx);
             assert_eq!(view.connection_form.outcome_succeeded(), Some(true));
+            view.connection_form.test_started_with = Some(started);
             view.finish_connection_test_request(generation, Err("password authentication failed".into()), cx);
             assert_eq!(view.connection_form.outcome_succeeded(), Some(false));
             view.connection_form.status = "Testing…".into();
