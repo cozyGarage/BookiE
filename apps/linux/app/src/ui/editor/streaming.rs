@@ -312,6 +312,11 @@ impl SqlEditor {
                             "The result memory budget is full and temporary storage is unavailable."
                         )
                     }
+                    stream_pages::PageAppendError::StorageIncomplete => {
+                        bookie_app_services::tr!(
+                            "Temporary result storage is incomplete; no more pages can be accepted."
+                        )
+                    }
                 };
                 stream.error = Some(message);
                 let _ = accepted.send(false);

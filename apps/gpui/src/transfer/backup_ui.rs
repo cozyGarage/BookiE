@@ -249,7 +249,26 @@ impl GridView {
             },
             theme,
         )
-        .child(div().flex_1().min_w_0().child(path));
+        .child(div().flex_1().min_w_0().child(path.clone()))
+        .child(
+            crate::surfaces::button(
+                crate::surfaces::ButtonKind::Ghost,
+                "browse-backup-file",
+                "Browse…",
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let pick = if this.search.backup.restore {
+                    crate::transfer::path_picker::PathPick::OpenFile {
+                        label: "Backups",
+                        extensions: &["dump", "backup", "sql"],
+                    }
+                } else {
+                    crate::transfer::path_picker::PathPick::SaveFile { name: "backup.dump" }
+                };
+                crate::transfer::path_picker::browse_into(path.clone(), pick, cx);
+            })),
+        );
         if restore {
             bar = bar.child(div().w(px(size::CONFIRM_INPUT_WIDTH)).child(confirm));
         }

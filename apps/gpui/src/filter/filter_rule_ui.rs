@@ -1,4 +1,6 @@
-use bookie_app_services::filter_catalog::{OPERATORS, ValueShape, operator, operator_allowed, rule_from_text};
+use bookie_app_services::filter_catalog::{
+    OPERATORS, ValueShape, operator, operator_allowed, operators_for_kind, rule_from_text,
+};
 use bookie_core::{
     ColumnInfo, FilterRule, FilterSet, TableInfo, Value, build_filter_where, filter_value_kind,
     sql_dialect::qualified_table,
@@ -43,7 +45,31 @@ pub(crate) struct FilterRuleState {
     pub value: Option<Entity<TextInput>>,
 }
 
-const OPERATOR_GROUPS: [std::ops::Range<usize>; 3] = [0..6, 6..13, 13..OPERATORS.len()];
+pub(crate) fn column_kind(column: &bookie_gpui::model::ColumnMeta) -> bookie_core::FilterValueKind {
+    filter_value_kind(&ColumnInfo {
+        name: column.name.clone(),
+        data_type: column.data_type.clone(),
+        nullable: true,
+        primary_key: column.primary_key,
+        is_auto_increment: false,
+        default_value: None,
+        is_generated: false,
+        comment: None,
+        collation: None,
+        enum_type: None,
+        domain_type: None,
+    })
+}
+
+fn operator_indices(kind: Option<bookie_core::FilterValueKind>) -> Vec<usize> {
+    match kind {
+        Some(kind) => operators_for_kind(kind)
+            .iter()
+            .filter_map(|entry| OPERATORS.iter().position(|all| all.op == entry.op))
+            .collect(),
+        None => (0..OPERATORS.len()).collect(),
+    }
+}
 
 impl GridView {
     pub(crate) fn filter_rule_actions(&self) -> Vec<Action> {
@@ -90,10 +116,10 @@ impl GridView {
             .and_then(|cursor| self.source.columns().get(cursor.column))
             .map(|column| column.name.clone())
             .unwrap_or_default();
-        if let (Some(column), Some(value)) = (self.search.rule.column.clone(), self.search.rule.value.clone()) {
-            column.update(cx, |input, cx| input.set_content(&active, cx));
+        if let Some(value) = self.search.rule.value.clone() {
             value.update(cx, |input, cx| input.set_content("", cx));
         }
+        self.set_filter_column(&active, cx);
         self.search.rule.open = true;
         self.search.rule.focus = true;
         self.status = "Choose the operator, type a value and press Enter".into();
@@ -157,6 +183,7 @@ impl GridView {
     fn operator_menu(&self, label: &str, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_component::menu::DropdownMenu as _;
         let selected = self.search.rule.operator % OPERATORS.len();
+        let allowed = operator_indices(self.rule_column_kind(cx));
         let owner = cx.entity().downgrade();
         crate::surfaces::select_button(
             "filter-rule-operator",
@@ -166,32 +193,92 @@ impl GridView {
             theme,
         )
         .dropdown_menu(move |menu, _, _| {
-            OPERATOR_GROUPS.iter().enumerate().fold(menu, |menu, (group, range)| {
-                let options: Vec<(gpui::SharedString, usize)> = range
-                    .clone()
-                    .map(|index| (OPERATORS[index].label.into(), index))
-                    .collect();
-                let owner = owner.clone();
-                let menu = if group > 0 { menu.separator() } else { menu };
-                crate::menus::select(menu, &options, Some(&selected), move |index, _, cx| {
-                    let _ = owner.update(cx, |this, cx| {
-                        this.set_filter_operator(index);
-                        cx.notify();
-                    });
-                })
+            let options: Vec<(gpui::SharedString, usize)> = allowed
+                .iter()
+                .map(|index| (OPERATORS[*index].label.into(), *index))
+                .collect();
+            let owner = owner.clone();
+            crate::menus::select(menu, &options, Some(&selected), move |index, _, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    this.set_filter_operator(index);
+                    cx.notify();
+                });
+            })
+        })
+    }
+
+    fn rule_column_name(&self, cx: &gpui::App) -> String {
+        self.search
+            .rule
+            .column
+            .as_ref()
+            .map(|input| input.read(cx).content().trim().to_string())
+            .unwrap_or_default()
+    }
+
+    fn rule_column_kind(&self, cx: &gpui::App) -> Option<bookie_core::FilterValueKind> {
+        let name = self.rule_column_name(cx);
+        self.source
+            .columns()
+            .iter()
+            .find(|column| column.name == name)
+            .map(column_kind)
+    }
+
+    pub(crate) fn set_filter_column(&mut self, name: &str, cx: &mut Context<Self>) {
+        if let Some(input) = self.search.rule.column.clone() {
+            input.update(cx, |input, cx| input.set_content(name, cx));
+        }
+        let allowed = operator_indices(self.rule_column_kind(cx));
+        if !allowed.contains(&(self.search.rule.operator % OPERATORS.len())) {
+            self.search.rule.operator = allowed.first().copied().unwrap_or(0);
+        }
+    }
+
+    fn column_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_component::menu::DropdownMenu as _;
+        let current = self.rule_column_name(cx);
+        let names: Vec<gpui::SharedString> = self
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone().into())
+            .collect();
+        let owner = cx.entity().downgrade();
+        let label = if current.is_empty() {
+            "Column".to_string()
+        } else {
+            current.clone()
+        };
+        crate::surfaces::select_button(
+            "filter-rule-column",
+            Some(&label),
+            "Column to filter on",
+            crate::surfaces::Bar::Small,
+            theme,
+        )
+        .dropdown_menu(move |menu, _, _| {
+            let options: Vec<(gpui::SharedString, gpui::SharedString)> =
+                names.iter().map(|name| (name.clone(), name.clone())).collect();
+            let owner = owner.clone();
+            crate::menus::select(menu, &options, Some(&current.clone().into()), move |name, _, cx| {
+                let _ = owner.update(cx, |this, cx| {
+                    this.set_filter_column(&name, cx);
+                    cx.notify();
+                });
             })
         })
     }
 
     pub(crate) fn filter_rule_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let (column, value) = (self.search.rule.column.clone()?, self.search.rule.value.clone()?);
+        let (_, value) = (self.search.rule.column.clone()?, self.search.rule.value.clone()?);
         if !self.search.rule.open {
             return None;
         }
         let entry = operator(OPERATORS[self.search.rule.operator % OPERATORS.len()].op);
         let needs_value = entry.shape != ValueShape::None;
         let mut bar = task_bar("Filter by rule", theme)
-            .child(div().w(px(size::FORM_CONTROL * 3.0)).child(column))
+            .child(self.column_menu(theme, cx))
             .child(self.operator_menu(entry.label, theme, cx));
         if needs_value {
             bar = bar.child(div().flex_1().min_w_0().child(value));

@@ -3566,3 +3566,29 @@ fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAp
         });
     });
 }
+
+#[gpui::test]
+fn the_messages_log_starts_empty_for_a_different_connection(cx: &mut TestAppContext) {
+    use bookie_gpui::live::{LiveTable, Origin};
+    let (view, cx, orders_copy) = open_live(cx);
+    view.update(cx, |view, _| {
+        view.panel.messages.push(
+            bookie_gpui::messages::MessageKind::Info,
+            "select 1 on the first connection",
+        );
+        assert_eq!(view.panel.messages.entries().len(), 1);
+    });
+    let other = std::sync::Arc::new(
+        LiveTable::load(
+            &Origin::File(orders_copy.to_path_buf()),
+            &TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            100,
+        )
+        .expect("load a second session"),
+    );
+    view.update(cx, |view, _| view.attach_live(other));
+    view.read_with(cx, |view, _| assert!(view.panel.messages.entries().is_empty()));
+}

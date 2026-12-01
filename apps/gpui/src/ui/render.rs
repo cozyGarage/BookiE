@@ -71,6 +71,10 @@ impl GridView {
         }
         if std::mem::take(&mut self.search.reset) {
             self.search.find.update(cx, |find, cx| find.set_content_quiet("", cx));
+            self.search
+                .filter
+                .update(cx, |filter, cx| filter.set_content_quiet("", cx));
+            self.search.filter_visible = false;
         }
         let placeholder = crate::editor_placeholder(&self.keymap);
         if self.editor_hint != placeholder {
@@ -355,6 +359,7 @@ impl GridView {
             .border_b_1()
             .border_color(rgb(theme.border))
             .children(self.where_toggle(theme, cx))
+            .children(self.sort_chip_view(theme))
             .child(self.grid_action_buttons(theme, cx))
     }
 

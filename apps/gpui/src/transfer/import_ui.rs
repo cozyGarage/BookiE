@@ -171,7 +171,30 @@ impl GridView {
                                 .child("CSV or Excel (.xlsx). Fields are matched to columns by name; you review the rows before anything is written."),
                         ),
                 )
-                .child(field(theme, "File", &input))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(div().flex_1().min_w_0().child(field(theme, "File", &input)))
+                        .child(
+                            crate::surfaces::button(crate::surfaces::ButtonKind::Ghost, "browse-import-file", "Browse…", theme).on_click(
+                                cx.listener({
+                                    let input = input.clone();
+                                    move |_, _, _, cx| {
+                                        crate::transfer::path_picker::browse_into(
+                                            input.clone(),
+                                            crate::transfer::path_picker::PathPick::OpenFile {
+                                                label: "Data files",
+                                                extensions: &["csv", "tsv", "txt", "xlsx"],
+                                            },
+                                            cx,
+                                        )
+                                    }
+                                }),
+                            ),
+                        ),
+                )
                 .when(!spreadsheet_path(input.read(cx).content()), |form| {
                     form.child(
                         labelled_row(theme, "Separator", segmented(separators, theme).flex_wrap().h_auto())

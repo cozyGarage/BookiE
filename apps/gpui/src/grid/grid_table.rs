@@ -26,6 +26,7 @@ pub struct RowMap {
     count: usize,
     kept: Option<Arc<Vec<u32>>>,
     compare: Option<Arc<Diff>>,
+    selected: Option<(u64, u64)>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -136,6 +137,7 @@ impl PartialEq for RowMap {
             && self.count == other.count
             && same_arc(&self.kept, &other.kept)
             && same_arc(&self.compare, &other.compare)
+            && self.selected == other.selected
     }
 }
 
@@ -541,6 +543,12 @@ impl TableDelegate for GridDelegate {
         let edited_tint = self
             .is_edited(row_ix, source_col)
             .then(|| gpui::rgb(Theme::current(cx).edited));
+        let dataset_row = self.map.base + row_ix as u64;
+        let range_tint = self
+            .map
+            .selected
+            .filter(|(first, last)| (*first..=*last).contains(&dataset_row))
+            .map(|_| gpui::rgb(Theme::current(cx).active_row));
         match &self.editor {
             Some((row, column, view)) if *row == row_ix && *column == source_col => {
                 div().w_full().flex().when(is_numeric, |el| el.justify_end()).child(
@@ -638,6 +646,7 @@ impl TableDelegate for GridDelegate {
                         };
                         el.items_center().gap_1().child(crate::assets::icon(name, color))
                     })
+                    .when_some(range_tint, |el, tint| el.bg(tint))
                     .when_some(edited_tint, |el, tint| {
                         el.debug_selector(|| "edited-cell".into()).bg(tint)
                     })
@@ -981,6 +990,7 @@ impl GridView {
                 count: diff.rows.len(),
                 kept: None,
                 compare: Some(diff.clone()),
+                selected: None,
             };
         }
         RowMap {
@@ -991,6 +1001,10 @@ impl GridView {
                 crate::Mode::Filtered { kept, .. } => self.local_order.clone().or_else(|| Some(kept.clone())),
             },
             compare: None,
+            selected: self
+                .selection
+                .filter(|selection| selection.count() > 1)
+                .map(|selection| (selection.first(), selection.last())),
         }
     }
 
@@ -1842,6 +1856,7 @@ mod tests {
                 count: 2,
                 kept: Some(Arc::new(vec![3, 7])),
                 compare: None,
+                selected: None,
             },
             ..Default::default()
         };
@@ -2059,12 +2074,30 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_range_selection_makes_the_row_map_unequal() {
+        let plain = RowMap::default();
+        let ranged = RowMap {
+            selected: Some((2, 4)),
+            ..RowMap::default()
+        };
+        assert!(plain != ranged);
+        assert!(
+            ranged
+                == RowMap {
+                    selected: Some((2, 4)),
+                    ..RowMap::default()
+                }
+        );
+    }
+
+    #[test]
     fn a_map_covers_only_its_own_page() {
         let plain = RowMap {
             base: 5_000,
             count: 2,
             kept: None,
             compare: None,
+            selected: None,
         };
         assert_eq!(plain.source_row(1), Some(5_001));
         let filtered = RowMap {
@@ -2072,6 +2105,7 @@ mod tests {
             count: 2,
             kept: Some(Arc::new(vec![9, 4])),
             compare: None,
+            selected: None,
         };
         assert_eq!(filtered.source_row(1), Some(4));
         assert_eq!(filtered.source_row(2), None);
@@ -2114,6 +2148,7 @@ mod tests {
                 count: 1,
                 kept: None,
                 compare: Some(Arc::new(diff)),
+                selected: None,
             },
             binary_modes: vec![
                 crate::binary_mode::BinaryMode::Hex,
