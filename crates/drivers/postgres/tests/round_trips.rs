@@ -91,6 +91,23 @@ async fn the_round_trips_each_statement_costs_are_counted() {
 
     proxy.reset();
     for _ in 0..RUNS {
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
+        let result = connection
+            .query_controlled("SELECT 1::bigint AS value WHERE false", &control)
+            .await
+            .unwrap();
+        assert!(result.rows.is_empty());
+        assert_eq!(result.columns[0].name, "value");
+        assert_eq!(result.columns[0].data_type, "int8");
+    }
+    let empty_controlled = per_statement("empty SELECT (query_controlled)", proxy.bursts());
+    assert!(
+        empty_controlled < controlled + 0.75,
+        "controlled empty SELECT used an extra round trip: {empty_controlled} versus {controlled}"
+    );
+
+    proxy.reset();
+    for _ in 0..RUNS {
         connection.query("SELECT id, name FROM trips").await.unwrap();
     }
     let table = per_statement("table SELECT (query)", proxy.bursts());
