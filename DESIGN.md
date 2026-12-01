@@ -9,7 +9,7 @@ Near-monochrome neutrals, thin borders, compact density. Quiet chrome: icons bef
 | Part | Rule |
 | --- | --- |
 | Toolbar | Icons with tooltips. A text label only for the one primary action (Run) or where an icon would be ambiguous. Secondary actions go in one overflow (⋮) menu. |
-| Buttons | One filled button per surface (the primary action). Everything else is flat. Destructive actions are red text and sit last in a menu. |
+| Buttons | One filled button per surface (the primary action). Other text buttons (Cancel, Test, Commit, Browse…) are unfilled with a thin border so they read as buttons; icon buttons and menu items stay borderless. Destructive actions are red text and sit last in a menu. |
 | Mode switches | A segmented control (Data / Structure, Tree / Text), never two separate buttons. |
 | Dropdowns | A popover menu: icon, short label, shortcut on the right, a check for the current choice, separators between groups, at most seven items per group. |
 | Colour | Semantic tokens only: background, surface, border, text, muted text, info, success, warning, destructive. The filled button is neutral; the system accent is for focus and selection only. No other blue, no raw hex in widget code. |
@@ -71,7 +71,7 @@ Status tints are the colour mixed into the background at 12% (light) or 16% (dar
 
 | State | Treatment |
 | --- | --- |
-| Hover | muted fill; flat controls get no border |
+| Hover | muted fill; icon buttons and menu items get no border (text buttons keep their thin border) |
 | Pressed or menu open | accent-neutral fill; a menu button stays pressed while its menu is open |
 | Focus | 1 px ring colour plus a 3 px ring at 50%; never removed |
 | Selected | the item's own fill and stronger text; no side bar |
