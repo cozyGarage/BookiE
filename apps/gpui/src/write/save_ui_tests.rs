@@ -1027,6 +1027,10 @@ fn replacement_does_not_overwrite_a_newer_edit(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert_eq!(view.cell_edit.edits.len(), 1);
         assert_eq!(
+            view.status,
+            "Replacement cancelled because the result or inputs changed"
+        );
+        assert_eq!(
             view.cell_edit.edits.get(&(0, 1)),
             Some(&bookie_core::Value::Text("newer".into()))
         );
