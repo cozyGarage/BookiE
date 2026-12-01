@@ -13,12 +13,12 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
             view.sync_grid_owner();
             view.sql_snippets = Some(vec![
                 bookie_app_services::snippets::Snippet {
-                    name: "Find customer".into(),
-                    body: "SELECT $0 FROM customers".into(),
-                },
-                bookie_app_services::snippets::Snippet {
                     name: "Count orders".into(),
                     body: "SELECT COUNT(*) FROM orders".into(),
+                },
+                bookie_app_services::snippets::Snippet {
+                    name: "Find customer".into(),
+                    body: "SELECT $0 FROM customers".into(),
                 },
             ]);
             assert!(

@@ -17,7 +17,7 @@ pub(crate) enum Pick {
     Column(usize),
     ChartValue(usize),
     Command(Command),
-    Snippet(String),
+    Snippet(usize),
     Favorite(String),
     DeleteFavorite(uuid::Uuid, String),
     SavedFilter(String),
@@ -174,7 +174,7 @@ impl GridView {
                         PickerItem {
                             title: snippet.name.clone(),
                             subtitle: "Saved snippet".into(),
-                            pick: Pick::Snippet(snippet.body.clone()),
+                            pick: Pick::Snippet(index),
                         },
                     )
                 })
@@ -301,7 +301,16 @@ impl GridView {
         match item.pick {
             Pick::Table(table) => self.open_table_named(&table, window, cx),
             Pick::Command(command) => self.run_command(command, window, cx),
-            Pick::Snippet(body) => self.insert_sql_snippet(&body, window, cx),
+            Pick::Snippet(index) => {
+                if let Some(body) = self
+                    .sql_snippets
+                    .as_ref()
+                    .and_then(|items| items.get(index))
+                    .map(|item| item.body.clone())
+                {
+                    self.insert_sql_snippet(&body, window, cx);
+                }
+            }
             Pick::Favorite(sql) => self.load_favorite(&sql, window, cx),
             Pick::DeleteFavorite(id, name) => self.delete_favorite(id, name, cx),
             Pick::SavedFilter(name) => self.apply_saved_filter(&name, cx),
