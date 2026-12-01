@@ -910,7 +910,7 @@ impl GridView {
             PaletteMode::SequenceValue => "Type a whole number for the next value",
             PaletteMode::ProcessId => "Type a process id (a positive whole number)",
             PaletteMode::Tables => "No matching table",
-            PaletteMode::Columns => "No matching column",
+            PaletteMode::Columns | PaletteMode::ToggleColumn => "No matching column",
             PaletteMode::ChartValues => "No matching numeric column",
             PaletteMode::Favorites | PaletteMode::DeleteFavorite => "No saved favorites",
             PaletteMode::SavedFilters | PaletteMode::DeleteSavedFilter => "No saved filters for this table",
