@@ -9,19 +9,9 @@ use relm4::adw;
 use super::config_io::{atomic_write_bytes, atomic_write_json, xdg_config_path};
 use super::state_file::StateFile;
 
-pub use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
-
-pub const DEFAULT_PAGE_SIZE: u64 = 1_000;
-pub const MIN_PAGE_SIZE: u64 = 1;
-pub const MAX_PAGE_SIZE: u64 = bookie_core::MAX_QUERY_CURSOR_PAGE_ROWS as u64;
-
-pub fn bounded_page_size(page_size: u64) -> u64 {
-    if page_size == 0 {
-        DEFAULT_PAGE_SIZE
-    } else {
-        page_size.min(MAX_PAGE_SIZE)
-    }
-}
+pub use bookie_app_services::preferences::{
+    DEFAULT_PAGE_SIZE, DateFormatPref, MAX_PAGE_SIZE, MIN_PAGE_SIZE, NullDisplayPref, bounded_page_size,
+};
 
 mod model;
 pub use model::*;
