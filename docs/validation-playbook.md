@@ -193,7 +193,7 @@ CI is split into fast feedback and slower integration or acceptance checks. Read
 
 ### Build Linux
 
-[`build-linux.yml`](../.github/workflows/build-linux.yml) and Forgejo's [`ci.yml`](../.forgejo/workflows/ci.yml) pin the tested revision and run the same gate graph on pull requests and pushes to `main` (docs-only path filters still skip the whole workflow). Pull requests, schedules and manual dispatches run the full T1 gate; pushes to `main` run the lighter T0 profile. Provider setup differs, but job names, dependencies, timeouts, matrices, event profiles and selected test layers are checked for parity by `scripts/tests/test_ci_workflow.py`. `current-stable-clippy` is a scheduled/manual GitHub-only check outside the required regression gate.
+[`build-linux.yml`](../.github/workflows/build-linux.yml) and Forgejo's [`ci.yml`](../.forgejo/workflows/ci.yml) pin the tested revision and run the same gate graph on pull requests and pushes to `main` (docs-only path filters still skip the whole workflow). Pull requests, schedules and manual dispatches run the full T1 gate; pushes to `main` run the lighter T0 profile. Forgejo runs its scheduled full gate hourly; GitHub keeps a weekly backup run. Provider setup differs, but job names, dependencies, timeouts, matrices, supported event names and selected test layers are checked by `scripts/tests/test_ci_workflow.py`. `current-stable-clippy` is a scheduled/manual GitHub-only check outside the required regression gate.
 
 | Job | Runs on |
 |---|---|
