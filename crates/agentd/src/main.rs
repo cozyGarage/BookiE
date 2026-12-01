@@ -12,6 +12,7 @@ use bookie_mcp::{McpBridge, TokenPermissions, TokenStore, serve_stdio};
 use bookie_policy::{ApprovalOutcome, ApprovalRequest, ApprovalSink, AuditState, DenyApprovalSink, load_from_path};
 use bookie_storage::{AuditJournal, SavedConnection, load_connections};
 use clap::{Parser, ValueEnum};
+use secrecy::{ExposeSecret, SecretString};
 use uuid::Uuid;
 
 mod tty_answer;
@@ -371,8 +372,39 @@ async fn issue_token_command(name: String, args: Args, tokens: &TokenStore) -> R
     Ok(())
 }
 
+fn token_from_file(path: &std::path::Path) -> Result<SecretString, &'static str> {
+    use std::io::Read;
+    const LIMIT: u64 = 4096;
+    let file = std::fs::File::open(path).map_err(|_| "Cannot open MCP token file")?;
+    if !file.metadata().map_err(|_| "Cannot inspect MCP token file")?.is_file() {
+        return Err("MCP token file must be a regular file");
+    }
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "Cannot read MCP token file")?;
+    if bytes.is_empty() || bytes.len() > LIMIT as usize {
+        return Err("MCP token file is empty or too large");
+    }
+    let token = String::from_utf8(bytes).map_err(|_| "MCP token file is not UTF-8")?;
+    Ok(SecretString::from(token))
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let file = std::env::var_os("BOOKIE_MCP_TOKEN_FILE");
+    let direct = std::env::var("BOOKIE_MCP_TOKEN").ok().filter(|token| !token.is_empty());
+    let token = match (file, direct) {
+        (Some(_), Some(_)) => return Err("Set only one MCP token input".into()),
+        (Some(path), None) => Some(token_from_file(std::path::Path::new(&path))?),
+        (None, token) => token.map(SecretString::from),
+    };
+    // SAFETY: this runs before the Tokio runtime and any application threads start.
+    unsafe { std::env::remove_var("BOOKIE_MCP_TOKEN_FILE") };
+    run(token)
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn run(token: Option<SecretString>) -> Result<(), Box<dyn std::error::Error>> {
     bookie_transport::install_crypto_provider();
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
@@ -389,7 +421,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let path = socket
             .or_else(bookie_mcp::default_socket_path)
             .ok_or("The default runtime directory is unavailable; pass the socket path to --connect-socket")?;
-        let token = std::env::var("BOOKIE_MCP_TOKEN").ok().filter(|token| !token.is_empty());
+        let token = token.map(|secret| secret.expose_secret().to_owned());
         bookie_mcp::relay_to_socket(&path, tokio::io::stdin(), tokio::io::stdout(), token).await?;
         return Ok(());
     }
@@ -424,7 +456,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let audit: Arc<dyn bookie_policy::AuditSink> = Arc::new(journal);
 
     let provider = Arc::new(daemon_provider(policy, audit, approval).await);
-    let default_token = std::env::var("BOOKIE_MCP_TOKEN").ok().filter(|token| !token.is_empty());
+    let default_token = token.map(|secret| secret.expose_secret().to_owned());
     let bridge = Arc::new(McpBridge::new(provider, tokens).with_default_token(default_token));
 
     serve_stdio(bridge).await?;
