@@ -22,9 +22,25 @@ fn reopening_a_recovered_workspace_query_shows_its_original_database(cx: &mut Te
             assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
             assert!(view.status.contains("archive"));
             assert!(view.status.contains("before running"));
+            assert!(
+                view.notices
+                    .items
+                    .iter()
+                    .any(|notice| notice.text.contains("archive") && !notice.read)
+            );
             let query_tab = view.tabs.active;
             view.close_tab(query_tab, cx);
+            view.status.clear();
             view.reopen_closed_tab(window, cx);
+            assert!(view.status.contains("archive"));
+            assert_eq!(
+                view.notices
+                    .items
+                    .iter()
+                    .filter(|notice| notice.text.contains("archive"))
+                    .count(),
+                1
+            );
             assert_eq!(view.closed_drafts.as_ref().unwrap().len(), 0);
             assert_eq!(
                 view.recovered_query_context.as_ref().unwrap().1.as_deref(),
