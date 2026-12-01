@@ -197,14 +197,16 @@ impl GridView {
         else {
             return;
         };
+        self.export.file.error = None;
         let typed = input.read(cx).content().trim().to_string();
         let format = self.export.file.format;
         let Some((path, target)) = self.export_destination(&typed, format) else {
+            self.show_export_file_error(self.status.clone(), cx);
             return;
         };
         let scope = self.export.file.scope;
         let Some(range) = self.export_range(scope) else {
-            self.status = "That row scope is no longer available".into();
+            self.show_export_file_error("That row scope is no longer available".into(), cx);
             return;
         };
         let full_count = range_count(&range);
@@ -212,16 +214,16 @@ impl GridView {
             full_count.min(u64::try_from(limit).unwrap_or(u64::MAX))
         });
         if count == 0 {
-            self.status = "No rows to export".into();
+            self.show_export_file_error("No rows to export".into(), cx);
             return;
         }
         let formats = self.formats_for(count, target.is_some());
         if !formats.contains(&format) {
-            self.status = "That format is not available for this result and row count".into();
+            self.show_export_file_error("That format is not available for this result and row count".into(), cx);
             return;
         }
         let Some(row_count) = usize::try_from(count).ok() else {
-            self.status = "The selected row count is too large to export".into();
+            self.show_export_file_error("The selected row count is too large to export".into(), cx);
             return;
         };
         let driver_id = self
@@ -243,7 +245,6 @@ impl GridView {
         self.export.file.generation = self.export.file.generation.wrapping_add(1);
         let generation = self.export.file.generation;
         self.export.file.cancel = Some(cancel.clone());
-        self.export.file.error = None;
         let csv = self.export_csv_options(cx);
         let cut = count < full_count;
         let end = range.start.saturating_add(count).min(range.end);
@@ -306,6 +307,12 @@ impl GridView {
             .ok();
         })
         .detach();
+    }
+
+    fn show_export_file_error(&mut self, message: String, cx: &mut Context<Self>) {
+        self.status = message.clone();
+        self.export.file.error = Some(message);
+        cx.notify();
     }
 
     fn export_range(&self, scope: ExportScope) -> Option<Range<u64>> {

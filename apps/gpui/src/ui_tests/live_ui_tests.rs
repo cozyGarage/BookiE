@@ -3634,16 +3634,33 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
 
 #[gpui::test]
 fn an_export_failure_is_shown_inside_the_open_export_dialog(cx: &mut TestAppContext) {
-    let (view, cx, _orders) = open_live(cx);
+    let (view, cx, orders) = open_live(cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("export-error").is_none());
-    view.update(cx, |view, cx| {
-        view.export.file.error = Some("No space left on device".into());
-        cx.notify();
+    let input = view.read_with(cx, |view, _| view.export.file.input.clone().expect("path input"));
+    let invalid_path = orders.join("export.txt");
+    input.update(cx, |input, cx| {
+        input.set_content(&invalid_path.display().to_string(), cx)
     });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("export-error").is_some());
+    view.read_with(cx, |view, _| {
+        assert!(view.export.file.error.as_ref().is_some_and(|error| !error.is_empty()));
+    });
+
+    let path = orders.join("missing-directory").join("export");
+    input.update(cx, |input, cx| input.set_content(&path.display().to_string(), cx));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    until(&view, cx, "the failed export to be shown in its form", |view| {
+        view.export.file.error.is_some()
+    });
+    assert!(cx.debug_bounds("export-error").is_some());
+    view.read_with(cx, |view, _| {
+        assert!(view.export.file.open, "a failed export keeps the form open");
+        assert!(view.export.file.error.as_ref().is_some_and(|error| !error.is_empty()));
+    });
     view.update(cx, |view, cx| {
         view.close_export_file_bar();
         view.open_export_file_bar(cx);
