@@ -122,6 +122,9 @@ impl GridView {
             Tab::Home => return,
         }
         self.sync_grid_owner();
+        if matches!(self.tabs.current(), Tab::Query) {
+            self.announce_recovered_query();
+        }
         cx.notify();
     }
 }

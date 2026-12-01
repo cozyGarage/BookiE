@@ -12,6 +12,7 @@ const KEEP: usize = 50;
 pub(crate) enum NoticeKind {
     Success,
     Error,
+    Warning,
     UnknownOutcome,
     IdleTransaction,
     LongRunning,
@@ -269,6 +270,7 @@ impl GridView {
 pub(crate) fn notice_colour(notice: &Notice, theme: Theme) -> u32 {
     match (notice.kind, notice.read) {
         (NoticeKind::Success, _) => theme.muted_foreground,
+        (NoticeKind::Warning, false) => theme.warning,
         (NoticeKind::IdleTransaction, false) => theme.warning,
         (NoticeKind::LongRunning, false) => theme.warning,
         (_, false) => theme.destructive,
