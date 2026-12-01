@@ -574,6 +574,9 @@ pub async fn open_query_cursor_on_target(
     let Some(session) = guard.as_mut() else {
         return audited_error(retired_session_error());
     };
+    if !owned_session && session.transaction_open() {
+        return audited_ok(None);
+    }
     let begin = session
         .query_result_sets_with_audit("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", &[], control)
         .await;

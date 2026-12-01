@@ -467,7 +467,7 @@ mod tests {
             true
         }
         fn transaction_open(&self) -> bool {
-            false
+            self.events.lock().unwrap().contains(&"external_begin")
         }
         async fn close(self: Box<Self>) -> Result<(), DriverError> {
             if let Some(count) = &self.close_count {
@@ -475,6 +475,35 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[tokio::test]
+    async fn cursor_setup_does_not_replace_a_transaction_opened_after_the_initial_check() {
+        let events = Arc::new(std::sync::Mutex::new(vec!["external_begin"]));
+        let shared = crate::interactive_session::SharedSession::new(Some(super::super::SessionHandle::plain(
+            Box::new(CursorSession {
+                events: events.clone(),
+                reject_cursor: false,
+                reject_rollback: false,
+                begin_sync: None,
+                close_count: None,
+            }),
+        )));
+        let target = StatementTarget::Session {
+            id: uuid::Uuid::new_v4(),
+            shared: shared.clone(),
+        };
+        let result = super::super::open_query_cursor_on_target(
+            target,
+            false,
+            "SELECT 1",
+            &[],
+            &OperationControl::with_timeout(std::time::Duration::from_secs(1)),
+        )
+        .await;
+        assert!(matches!(result.result, Ok(None)));
+        assert_eq!(*events.lock().unwrap(), ["external_begin"]);
+        assert!(shared.lock().await.is_some());
     }
 
     #[tokio::test]
