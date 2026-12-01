@@ -322,6 +322,7 @@ impl GridView {
         if !self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, &session)) {
             self.invalidate_query();
             self.invalidate_tools();
+            self.invalidate_grid_work();
             self.params.rows.clear();
             self.params.remembered.clear();
             self.schema_context = None;

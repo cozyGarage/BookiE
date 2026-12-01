@@ -51,6 +51,7 @@ impl GridView {
         self.insert.loading = true;
         let table = self.catalog.grid_table.clone();
         let asked = (self.save.generation, table.clone(), live.writable);
+        let asked_session = live.clone();
         self.status = "Reading the table's columns…".into();
         cx.spawn(async move |this, cx| {
             let columns = cx
@@ -64,7 +65,7 @@ impl GridView {
                     this.catalog.grid_table.clone(),
                     this.live.as_ref().and_then(|live| live.writable),
                 );
-                if now != asked || this.import.open || this.structure.open {
+                if now != asked || !this.is_current_session(&asked_session) || this.import.open || this.structure.open {
                     this.status.clear();
                     cx.notify();
                     return;
