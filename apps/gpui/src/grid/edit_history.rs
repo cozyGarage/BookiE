@@ -23,12 +23,28 @@ fn cell_weight(cell: &Cell) -> usize {
 
 impl GridView {
     pub(crate) fn record_edit(&mut self, key: (u64, usize), after: Cell) {
-        let before = self.cell_edit.edits.insert(key, after.clone());
-        let weight = before.as_ref().map_or(0, cell_weight) + cell_weight(&after);
+        let unchanged = self.source.row_ref(key.0).map_or_else(
+            || {
+                self.source
+                    .row(key.0)
+                    .get(key.1)
+                    .is_some_and(|cell| bookie_results::value_exact::exact_equal(cell, &after))
+            },
+            |row| {
+                row.get(key.1)
+                    .is_some_and(|cell| bookie_results::value_exact::exact_equal(cell, &after))
+            },
+        );
+        let after = (!unchanged).then_some(after);
+        let before = self.cell_edit.edits.remove(&key);
+        if let Some(cell) = &after {
+            self.cell_edit.edits.insert(key, cell.clone());
+        }
+        let weight = before.as_ref().map_or(0, cell_weight) + after.as_ref().map_or(0, cell_weight);
         self.cell_edit.undo.push(EditOp {
             key,
             before,
-            after: Some(after),
+            after,
             weight,
         });
         self.cell_edit.redo.clear();
