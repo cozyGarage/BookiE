@@ -38,7 +38,9 @@ impl GridView {
         let settings = bookie_core::sql_syntax::script::LexicalSettings::default_for(grammar);
         let formatted = bookie_core::sql_format::format_script(&text, grammar, settings);
         if formatted != text {
+            let recovered_context = self.recovered_query_context.take();
             self.set_sql_text(formatted, window, cx);
+            self.recovered_query_context = recovered_context;
             self.status = "Formatted the SQL".into();
         }
     }
