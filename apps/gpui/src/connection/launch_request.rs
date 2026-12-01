@@ -44,9 +44,9 @@ pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, 
     })
 }
 
-pub(crate) fn apply_launch_options(view: &mut GridView, has_table: bool, cx: &mut Context<GridView>) {
+pub(crate) fn apply_launch_options(view: &mut GridView, prototype_table_loaded: bool, cx: &mut Context<GridView>) {
     view.search.origin = crate::launch_origin();
-    if has_table {
+    if prototype_table_loaded {
         return;
     }
     if let Some(request) = launch_request(&std::env::args_os().skip(1).collect::<Vec<_>>()) {
@@ -57,7 +57,7 @@ pub(crate) fn apply_launch_options(view: &mut GridView, has_table: bool, cx: &mu
 impl GridView {
     pub(crate) fn handle_launch_request(&mut self, request: Result<LaunchRequest, String>, cx: &mut Context<Self>) {
         match request {
-            Ok(LaunchRequest::Database(path)) => self.connect(bookie_gpui::live::Origin::File(path), cx),
+            Ok(LaunchRequest::Database(path)) => self.open_launch_database(&path, cx),
             Ok(LaunchRequest::SqlScript(path)) => self.open_launch_script(path, cx),
             Ok(LaunchRequest::ConnectionUrl(url)) => {
                 self.open_connection_dialog(cx);
@@ -68,6 +68,27 @@ impl GridView {
                 cx.notify();
             }
         }
+    }
+
+    fn open_launch_database(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let Ok(file) = bookie_app_services::open_request::classify_file(path) else {
+            self.status = format!("{} is not a SQLite or DuckDB database", path.display());
+            cx.notify();
+            return;
+        };
+        let known = self
+            .connections
+            .iter()
+            .find(|saved| saved.driver_id == file.driver_id() && saved.location.database == file.database_path())
+            .map(|saved| saved.id);
+        if let Some(id) = known {
+            self.connect(bookie_gpui::live::Origin::Saved(id.to_string()), cx);
+            return;
+        }
+        let draft =
+            bookie_app_services::connection_save::draft_for_database_file(&drivers_registry::default_registry(), &file);
+        self.fill_connection_form(draft, cx);
+        self.save_connection_with_open(true, cx);
     }
 
     fn open_launch_script(&mut self, path: PathBuf, cx: &mut Context<Self>) {

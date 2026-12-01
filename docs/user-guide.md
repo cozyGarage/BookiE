@@ -35,6 +35,7 @@ You can also pass a SQLite or DuckDB file, a `.sql` script or a connection URL a
 - **SSH tunneling**: Configure an SSH bastion host. BookiE verifies host keys against `$XDG_CONFIG_HOME/bookie/known_hosts` and prompts before trusting unknown keys. To go through more than one host, choose **Add jump host** in the SSH section; reorder or remove jump hosts with the buttons on each row. Jump hosts need the built-in SSH client. See [connections](connections.md#ssh-jump-hosts).
 - **TLS verification**: Select verification strictness, up to **Verify full** (validates certificate authority and host identity).
 - **Imported URLs**: **Import from URL…** saves the connection straight away. A URL that points at `localhost`, a loopback address or a socket is saved as **Local** without TLS. Any other host is saved as **Production**, with **Verify full** TLS for PostgreSQL, MySQL and MongoDB (the drivers whose URL can choose a TLS mode; the others keep TLS off until you edit the connection), because a pasted URL names no environment or certificate settings. If the server has no TLS or a self-signed certificate, add the driver's own option to the URL (`?sslmode=require` or `?sslmode=disable` for PostgreSQL, `?ssl-mode=REQUIRED` or `?ssl-mode=DISABLED` for MySQL and MariaDB, `?tls=true` or `?tls=false` for MongoDB), or edit the saved connection. An explicit TLS option in the URL is always kept.
+- **Timeouts**: The **Timeouts** section of the connection form sets a connect timeout and a query timeout in whole seconds (1 to 3600). Empty uses the default.
 - **Environment markers**: Tag connections as **Local**, **Dev**, **Staging**, or **Production**. Production connections display a red badge, a tinted header, and `[Production]` in the window title.
 - **Keyring security**: Passwords stay in the desktop keyring (Linux Secret Service or macOS Keychain). Plaintext connection files never store credentials.
 - **Attached SQLite databases**: The SQLite driver can use configured attachments, but the connection form does not currently provide controls to add or edit them. Existing attachment lists are preserved when editing the same connection.
@@ -58,6 +59,8 @@ Navigation uses **Previous** and **Next** (and First/Last where the pager offers
 ### Grid operations
 
 - **Edit cells**: Double-click or press F2/Enter. Changes remain pending (marked with a dot on the tab) until saved with `Ctrl+S`. Preview the exact SQL changes before saving. Undo and redo with `Ctrl+Z` / `Ctrl+Y`.
+- **Duplicate a row**: Choose **Duplicate row…** in the cell menu to open the New row form filled with the active row's values; nothing is inserted until you review and confirm.
+- **Auto-refresh**: **Auto-refresh** (grid menu or command palette) reloads the table every 15 seconds while no edit, form or save is pending. Choose it again to stop.
 - **Insert and delete**: Press `Ctrl+N` to insert a row, `Delete` to remove selected rows, and `Ctrl+Shift+N` to set a cell to NULL.
 - **Filter and sort**: The funnel above the grid opens one menu: **Filter by column rule…**, **Filter with SQL WHERE…** (tables only), **Filter loaded rows…**, **Clear all filters**, and sort ascending, descending or clear for the selected column. The funnel shows how many filters are active. The rule dialog takes one or more conditions, each a column, an operator that fits the column's type and a value; **+ Add condition** adds a row and **All conditions** or **Any condition** decides how they combine. On a table the conditions run on the server as a WHERE filter; on a query result they filter the loaded rows only. **Write SQL instead** switches the dialog to the WHERE row. Save named filter presets per table. Right-click a cell to **Filter by value** or **Exclude value**. You can also sort from a column's header menu; the strip above the grid shows "Sorted by …" and **Clear sort** removes it. Query-result sort stays local and does not re-run SQL.
 - **Foreign key jumps**: Right-click a foreign key cell and choose **Go to Referenced Row** to open the target table filtered to that specific record.
@@ -89,6 +92,7 @@ In a focused result grid, find and jump actions are available from the toolbar o
 
 ### Editor controls
 
+- **Tab menu**: Right-click a tab for **Close tab**, **Close other tabs** and **Close tabs to the right**. The Home tab stays.
 - **Open editor**: In GPUI, `Ctrl+T` opens or focuses the single Query tab. `Ctrl+E` opens a new SQL tab on the published Latest package.
 - **Snippets**: **Insert a saved snippet…** (command palette) inserts one. **Save the editor text as a snippet…** asks for a name and saves the editor text; saving under an existing name replaces that snippet. **Delete a saved snippet…** removes one.
 - **Autocompletion**: Context-aware suggestions for keywords, schemas, tables, and columns (`Ctrl+Space` in GPUI).
@@ -114,6 +118,7 @@ Find, the loaded-row filter and compare run on loaded rows in GPUI (Find has a 1
 
 - **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Dedicated **Session** mode, temporary-table sidebar entries, and Commit/Roll back & close session chrome are on the published Latest package ([gap inventory](archive/design/gpui-feature-gaps.md)).
 - **Explain plans**: Use **Explain** where the chrome offers it. PostgreSQL can show a visual tree alongside raw text on the Latest package; GPUI surfaces plan output in the result views when available.
+- **Clear history**: **Clear history…** on the History tab asks first, then deletes every statement that is not pinned.
 - **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded.
 - **Saved queries**: GPUI can save, load and delete favorites; folders, rename and Open Quickly across tabs/connections are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
 

@@ -15,7 +15,6 @@ What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). M
 | Find and replace in result cells | `grid_replace` | Yes | |
 | Conditional cell highlighting | `apps/linux` only (`services/highlight_settings.rs`) | Yes | |
 | Table filters remembered across restarts | `apps/linux` only (`services/filter_settings.rs`) | Yes | |
-| Auto-refresh a table every 15 seconds | `apps/linux` only (`ui/browse_tab/auto_refresh.rs`) | Yes | |
 | Searchable foreign-key value picker | `browse_query::foreign_key_candidates_query` | Yes | [#4070](https://github.com/cozyGarage/BookiE/issues/4070) |
 | Other value views: Unix time, UUID styles, JSON in text (GPUI has binary hex, UTF-8 and Base64) | `apps/linux` only (`services/display_as.rs`) | Yes | |
 | Image preview in the value viewer | `apps/linux` only (`services/image_preview.rs`) | Yes | |
@@ -30,14 +29,13 @@ What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). M
 | List and revoke remembered approvals | `bookie-policy` `ApprovalGrants` | Yes | |
 | What's new after an upgrade | `release_updates::should_show_whats_new` | Yes | |
 | Preferences: NULL display, date format, default page size, confirm before delete, history retention, query timeout, reuse one tab | `preferences::NullDisplayPref`, `DateFormatPref` | Yes | |
-| Per-connection connect and query timeouts in the connection form | `dial_identity` (`connect_timeout_secs`) | Yes | |
 | Edit existing columns in Structure (type, nullability, default, auto-increment, collation, comment, primary key) | `bookie-core` `sql_ddl` `AlterColumn` | Yes | |
 | Create or drop a schema or database, table from CSV, hide a schema | `sidebar_row` actions in `apps/linux` | Yes | |
 | Connection groups and tags, filter the list by group or tag | `organization` | Yes | |
 | Import options: column mapping, encoding, update on duplicate key, new table, multi-file queue | `csv_import_mappings`, `import_queue` | Yes | |
-| Duplicate a row, Set to default, Set to expression in the cell menu | `apps/linux` only (`grid/context_menu`) | Yes | |
+| Set to default and Set to expression in the cell menu (GPUI has Duplicate row) | `apps/linux` only (`grid/context_menu`) | Yes | |
 | More Copy as formats (UPDATE, DELETE, WHERE, values list, text table, JSON Lines) | `apps/linux` only (`grid/context_menu`) | Yes | [#3668](https://github.com/cozyGarage/BookiE/issues/3668) |
-| Query history: Clear all, export, multi-select delete | `history_dialog` in `apps/linux` | Yes | |
+| Query history: export and multi-select delete (GPUI has Clear history, which keeps pinned statements) | `history_dialog` in `apps/linux` | Yes | |
 | Column chooser checklist, multi-key sort | `apps/linux` only (`grid/column_visibility.rs`) | Yes | |
 | Pin results above the next run | `apps/linux` only (`editor/pinned.rs`) | Yes | |
 | Desktop entry and MIME types so the OS can open `.sqlite`, `.duckdb`, `.sql` and database URLs with GPUI | `flatpak/com.bookie.linux.desktop` | Yes | |
@@ -56,7 +54,7 @@ Chrome described here was trimmed from the live [user guide](../../user-guide.md
 - **Several connections in one window:** open another saved connection while one is open; tabs join the same tab bar labelled with the connection name; the selected tab decides which connection the header and sidebar show; closing the window asks once about unsaved changes in every connection; **Disconnect** closes only the connection in front ([#3715](https://github.com/cozyGarage/BookiE/issues/3715)).
 - **CLI launch:** `bookie books.db` or `bookie postgres://user@host:5432/db` opens through the Latest `bookie` binary. GPUI also takes a SQLite or DuckDB file, a `.sql` script or a connection URL as its first argument; the OS file association (desktop entry and MIME types) is not packaged for GPUI yet.
 - **Pager defaults:** browse page size 1 to 5,000 rows; Preferences sets the default for a new browse tab.
-- **Auto-refresh:** pager toggle refreshes the current page every 15 seconds.
+- **Auto-refresh:** pager toggle refreshes the current page every 15 seconds. GPUI has it as the **Auto-refresh** command (grid menu and palette); it refreshes only while no edit, form or save is pending.
 - **Editor chrome:** tab rename/tags and Open Quickly (`Ctrl+P`); **Split** editor; `Ctrl+Shift+[` / `]` code folding; `Ctrl+F2` line bookmarks and jump chords; `Ctrl+E` new SQL tab.
 - **Progressive streaming UI:** after a streamed PostgreSQL `SELECT` completes, **Continuous scrolling** loads spool pages into a single scrollable grid (two visible pages within the 64 MiB window and shared page budget); **Retry loading pages** returns to the page view on failure; **Find in all rows**, **Show matching rows**, **Show All Rows Equal/Not Equal to This Value** and **Export all rows** read the encrypted spool; **Compare…** in the editor toolbar compares two complete saved results from the connection (keyed or whole-row).
 - **Session mode:** **Session** binds the tab to a dedicated connection; temporary tables appear under **Temporary tables** for PostgreSQL, SQLite and MariaDB when metadata is exposed; **Commit & close session** / **Roll back & close session**; Results/Errors bottom switcher; docked history drawer (`Ctrl+H`); Ctrl+? shortcut window; Jump to Column / Find in Loaded Rows / Results focus chords (`Ctrl+Shift+J`, `Ctrl+Alt+F`, `Ctrl+Alt+G`, `Ctrl+Alt+E`); maximize-results chrome.

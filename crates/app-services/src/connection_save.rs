@@ -203,6 +203,12 @@ pub async fn load_draft(registry: &DriverRegistry, id: Uuid) -> Result<Option<Co
     Ok(saved.map(|saved| draft_from_saved(&saved, registry)))
 }
 
+pub fn draft_for_database_file(registry: &DriverRegistry, file: &crate::open_request::DatabaseFile) -> ConnectionDraft {
+    let mut draft = draft_from_saved(&crate::open_request::file_connection(file), registry);
+    draft.keep_stored_password = false;
+    draft
+}
+
 fn draft_from_saved(saved: &SavedConnection, registry: &DriverRegistry) -> ConnectionDraft {
     let (socket_kind, socket_endpoint) = match (&saved.socket_dir, &saved.socket_path) {
         (Some(directory), _) => (Some(LocalSocketPathKind::Directory), path_text(Some(directory))),
@@ -1160,6 +1166,23 @@ mod tests {
         let url = draft_url(&copied).expect("postgres has a URL");
         assert!(url.starts_with("postgres://bob@db.example.com:5432/app"), "{url}");
         assert!(!url.contains("secret"), "{url}");
+    }
+
+    #[test]
+    fn a_database_file_becomes_a_local_writable_draft_named_after_the_file() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("shop.sqlite");
+        let mut header = b"SQLite format 3\0".to_vec();
+        header.resize(100, 0);
+        std::fs::write(&path, header).expect("write");
+        let file = crate::open_request::classify_file(&path).expect("a sqlite file");
+        let draft = draft_for_database_file(&DriverRegistry::new(), &file);
+        assert_eq!(draft.driver_id, "sqlite");
+        assert_eq!(draft.name, "shop.sqlite");
+        assert_eq!(draft.database, path.to_str().unwrap());
+        assert!(!draft.read_only);
+        assert_eq!(draft.environment, Environment::Local);
+        assert!(!draft.keep_stored_password);
     }
 
     #[test]

@@ -1459,7 +1459,7 @@ impl GridView {
         self.save_connection_with_open(false, cx);
     }
 
-    fn save_connection_with_open(&mut self, open: bool, cx: &mut Context<Self>) {
+    pub(crate) fn save_connection_with_open(&mut self, open: bool, cx: &mut Context<Self>) {
         if self.connection_form.saving || (open && self.connection_form.testing) {
             return;
         }

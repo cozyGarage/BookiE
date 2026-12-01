@@ -1330,7 +1330,7 @@ fn main() {
                         view.refresh_favorites(cx);
                         view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
                         view.connections = connections.clone();
-                        launch_request::apply_launch_options(view, live.is_none(), cx);
+                        launch_request::apply_launch_options(view, live.is_some(), cx);
                     });
                     if let Ok(start_tab) = std::env::var("BOOKIE_PROTOTYPE_START") {
                         open_requested_start_tab(&view, &start_tab, cx);
