@@ -11,7 +11,7 @@ name = "bookie_avro_container"
 path = "src/lib.rs"
 
 [dependencies]
-apache-avro = "0.22"
+apache-avro = "0.23"
 serde_json.workspace = true
 
 [lints]
