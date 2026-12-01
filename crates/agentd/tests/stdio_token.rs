@@ -136,3 +136,48 @@ async fn a_client_without_a_token_reads_a_real_database_through_the_daemons_envi
     assert_eq!(queried["result"]["isError"], false, "{queried}");
     assert!(text.contains("Ada Lovelace") && text.contains("Grace Hopper"), "{text}");
 }
+
+#[test]
+fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
+    use std::os::unix::net::UnixListener;
+    let root = tempfile::tempdir().unwrap();
+    let token_path = root.path().join("token");
+    std::fs::write(&token_path, "relay-secret").unwrap();
+    for from_file in [false, true] {
+        let socket = root.path().join("relay.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let mut command = Command::new(daemon_binary());
+        command
+            .arg("--connect-socket")
+            .arg(&socket)
+            .env_remove("BOOKIE_MCP_TOKEN")
+            .env_remove("BOOKIE_MCP_TOKEN_FILE")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if from_file {
+            command.env("BOOKIE_MCP_TOKEN_FILE", &token_path);
+        } else {
+            command.env("BOOKIE_MCP_TOKEN", "relay-secret");
+        }
+        let mut child = command.spawn().unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        writeln!(child.stdin.take().unwrap(), "{{\"method\":\"tools/list\"}}").unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let request: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(request["params"]["_meta"]["authorization"], "relay-secret");
+        drop(stream);
+        assert!(child.wait().unwrap().success());
+        drop(listener);
+        std::fs::remove_file(socket).unwrap();
+    }
+    let output = Command::new(daemon_binary())
+        .arg("--connect-socket")
+        .env("BOOKIE_MCP_TOKEN", "relay-secret")
+        .env("BOOKIE_MCP_TOKEN_FILE", &token_path)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("relay-secret"));
+}
