@@ -115,6 +115,7 @@ impl GridView {
             if !self.open_external_sql(bookie_app_services::pg_sessions::SESSIONS_SQL, window, cx) {
                 return;
             }
+            self.search.sql_file.activity_sql = Some(bookie_app_services::pg_sessions::SESSIONS_SQL.to_owned());
             self.pending_cancel_process = true;
             self.run_query(cx);
             return;
@@ -133,6 +134,7 @@ impl GridView {
             if !self.open_external_sql(&sql, window, cx) {
                 return;
             }
+            self.search.sql_file.activity_sql = Some(sql);
             self.pending_cancel_process = matches!(
                 kind,
                 bookie_core::ActivityQuery::Sessions | bookie_core::ActivityQuery::LongRunning

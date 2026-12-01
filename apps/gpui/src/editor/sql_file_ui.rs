@@ -45,6 +45,7 @@ pub(crate) struct SqlFileState {
     pub input: Option<Entity<TextInput>>,
     pub opened: Option<String>,
     pub shown: Option<String>,
+    pub activity_sql: Option<String>,
 }
 
 impl GridView {

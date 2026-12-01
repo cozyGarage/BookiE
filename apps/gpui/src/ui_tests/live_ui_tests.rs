@@ -2322,6 +2322,15 @@ fn activity_query_execution_sets_sql_and_switches_tab(cx: &mut TestAppContext) {
             assert!(matches!(view.tabs.current(), crate::Tab::Query));
         });
     }
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 'unsaved'", window, cx));
+            view.show_activity(bookie_core::ActivityQuery::LongRunning, window, cx);
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert!(view.status.contains("not empty"));
+        });
+    });
 }
 
 #[gpui::test]
