@@ -1173,8 +1173,7 @@ impl GridView {
                 }
             }
             let delegate = table.delegate_mut();
-            delegate.invalidate_mutable_rows(&self.source);
-            delegate.sync_fk_label_source(&self.source);
+            delegate.sync_source_caches(&self.source);
             if let Some(scope) = &width_scope {
                 for (name, width) in saved_widths {
                     remember_width_scope(&mut delegate.manual_widths, scope.clone(), name, width);
@@ -1416,10 +1415,11 @@ impl GridView {
 }
 
 impl GridDelegate {
-    fn invalidate_mutable_rows(&mut self, source: &Source) {
+    fn sync_source_caches(&mut self, source: &Source) {
         if self.map.compare.is_none() && !source.rows_are_stable() {
             self.cached = None;
         }
+        self.sync_fk_label_source(source);
     }
 }
 
