@@ -80,6 +80,10 @@ impl GridView {
         let Some(text) = self.search.sql_file.opened.take() else {
             return;
         };
+        if !self.sql_input.read(cx).value().is_empty() {
+            self.status = "The query editor is not empty; close or clear the query before opening the file".into();
+            return;
+        }
         self.set_sql_text(text, window, cx);
         self.focus_editor = true;
     }
