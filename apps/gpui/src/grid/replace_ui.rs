@@ -272,6 +272,9 @@ impl GridView {
                     || find.read(cx).content() != expected_find
                     || with.read(cx).content() != expected_replacement
                 {
+                    if this.replace.open && this.tabs.current() == &owner && this.status == "Planning replacements…" {
+                        this.status = "Replacement cancelled because the result or inputs changed".into();
+                    }
                     return;
                 }
                 this.finish_replace(result, cx);
