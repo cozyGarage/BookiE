@@ -478,4 +478,14 @@ fn token_file_is_bounded_and_fails_closed() {
     std::fs::write(file.path(), []).unwrap();
     assert!(super::token_from_file(file.path()).is_err());
     assert!(super::token_from_file(&file.path().with_extension("missing")).is_err());
+    let directory = tempfile::tempdir().unwrap();
+    let fifo = directory.path().join("fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(super::token_from_file(&fifo).is_err());
 }
