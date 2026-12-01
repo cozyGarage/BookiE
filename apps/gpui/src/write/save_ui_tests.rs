@@ -1648,14 +1648,17 @@ fn set_export_format(
 
 #[gpui::test]
 fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
-    use bookie_core::{ConnectOptions, DatabaseDriver};
+    use bookie_core::ConnectOptions;
     let path = orders();
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     runtime.block_on(async {
-        let conn = drivers_sqlite::SqliteDriver
+        let registry = drivers_registry::default_registry();
+        let conn = registry
+            .get("sqlite")
+            .unwrap()
             .connect(ConnectOptions {
                 database: path.to_string_lossy().to_string(),
                 ..Default::default()
