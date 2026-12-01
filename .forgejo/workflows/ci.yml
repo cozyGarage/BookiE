@@ -396,6 +396,11 @@ jobs:
             libfontconfig-dev libfreetype-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libssl-dev libsqlite3-dev \
             libkrb5-dev libclang-dev pkg-config
+      - name: Clippy GPUI all targets
+        run: |
+          exec 9>>/target/.bookie-build-cache.lock
+          flock --exclusive 9
+          cd src && cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings
       - name: Build the GPUI test bundle
         run: |
           exec 9>>/target/.bookie-build-cache.lock

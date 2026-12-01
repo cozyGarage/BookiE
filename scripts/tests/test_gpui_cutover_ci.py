@@ -138,6 +138,13 @@ class GpuiCutoverCiTests(unittest.TestCase):
             gpui_tests = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow).group(1)
             self.assertIn('test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"', gpui_tests)
 
+        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
+        gpui_build = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", forgejo)
+        self.assertIsNotNone(gpui_build)
+        self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", gpui_build.group(1))
+        github_gpui_clippy = (ROOT / ".github/workflows/gpui-clippy.yml").read_text()
+        self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", github_gpui_clippy)
+
         image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
         for package in ("libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev",
                         "xvfb", "at-spi2-core", "python3-pyatspi"):
