@@ -1,5 +1,6 @@
 use bookie_core::export::{
-    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_tsv,
+    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_text_table,
+    render_tsv,
 };
 use bookie_core::sql_literal::{
     build_delete_literal, build_insert_literal, build_update_literal, primary_key_predicate, render_sql_literal,
@@ -58,7 +59,7 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
         CopyFormat::Update | CopyFormat::Delete => keyed_statements(format, context, rows),
         CopyFormat::Values => values_list(context, rows),
         CopyFormat::WhereClause => where_clause(context, rows),
-        CopyFormat::TextTable => Ok(plain(text_table(infos, rows))),
+        CopyFormat::TextTable => Ok(plain(render_text_table(infos, rows))),
         CopyFormat::InList => {
             let list = render_in_clause(context.driver_id, rows, context.column);
             if list.sql.is_empty() {
@@ -138,49 +139,6 @@ fn where_clause<R: QueryRowSet + ?Sized>(context: &CopyContext<'_>, rows: &R) ->
         text: terms.join(" OR "),
         note: None,
     })
-}
-
-fn text_table<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R) -> String {
-    let cells: Vec<Vec<String>> = render_tsv(columns, rows, true)
-        .lines()
-        .map(|line| line.split('\t').map(str::to_string).collect())
-        .collect();
-    let widths: Vec<usize> = (0..columns.len())
-        .map(|column| {
-            cells
-                .iter()
-                .map(|row| row.get(column).map_or(0, |cell| cell.chars().count()))
-                .max()
-                .unwrap_or(0)
-        })
-        .collect();
-    let line = |row: &Vec<String>| {
-        widths
-            .iter()
-            .enumerate()
-            .map(|(column, width)| {
-                let cell = row.get(column).map_or("", String::as_str);
-                format!("{cell:<width$}")
-            })
-            .collect::<Vec<_>>()
-            .join("  ")
-            .trim_end()
-            .to_string()
-    };
-    let mut lines = Vec::with_capacity(cells.len() + 1);
-    for (index, row) in cells.iter().enumerate() {
-        lines.push(line(row));
-        if index == 0 {
-            lines.push(
-                widths
-                    .iter()
-                    .map(|width| "-".repeat(*width))
-                    .collect::<Vec<_>>()
-                    .join("  "),
-            );
-        }
-    }
-    lines.join("\n")
 }
 
 fn values_list<R: QueryRowSet + ?Sized>(context: &CopyContext<'_>, rows: &R) -> Result<Copied, String> {
@@ -279,10 +237,9 @@ mod tests {
             .text;
         assert_eq!(clause, "(\"id\" = 1) OR (\"id\" = 2)");
         let table = render(CopyFormat::TextTable, &context(&columns), &rows()).unwrap().text;
-        let lines: Vec<&str> = table.lines().collect();
-        assert_eq!(lines[0], "id  name");
-        assert!(lines[1].starts_with("--  ----"), "{table}");
-        assert!(lines[2].starts_with("1   O'Brien, Pat"), "{table}");
+        assert!(table.starts_with('+'), "{table}");
+        assert!(table.contains("| O'Brien, Pat |"), "{table}");
+        assert!(table.contains("NULL") && !table.contains("\\N"), "{table}");
     }
 
     #[test]
