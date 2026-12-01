@@ -671,6 +671,10 @@ impl GridDelegate {
         self.projection.clone()
     }
 
+    pub(crate) fn is_column_hidden(&self, source_col: usize) -> bool {
+        self.hidden_columns.contains(&source_col)
+    }
+
     pub(crate) fn hidden_column_count(&self) -> usize {
         self.hidden_columns.len()
     }
@@ -1415,6 +1419,45 @@ impl GridView {
             }
         }
         self.status = format!("Hidden column {name}");
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_column(&mut self, source_col: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(name) = self.source.columns().get(source_col).map(|column| column.name.clone()) else {
+            return;
+        };
+        let (hidden, columns, scope_key) = {
+            let delegate = self.table.read(cx).delegate();
+            (
+                delegate.hidden_columns.clone(),
+                delegate.columns.clone(),
+                delegate.pin_scope.as_ref().map(PinScope::width_key),
+            )
+        };
+        if !hidden.contains(&source_col) {
+            self.hide_column(source_col, &name, window, cx);
+            return;
+        }
+        if !self.grid_is_query
+            && self.compare.is_none()
+            && let Some((id, _)) = self.saved_connection()
+            && let Some(scope_key) = &scope_key
+            && let Some(store) = &self.column_widths
+            && columns.iter().filter(|(column, _)| *column == name).count() == 1
+            && let Err(error) = store.set_hidden(*id, scope_key, &name, false)
+        {
+            tracing::warn!(%error, "could not restore a hidden GPUI grid column preference");
+        }
+        let mut shown = hidden;
+        shown.remove(&source_col);
+        let projection = ColumnProjection::new(columns.len(), &shown);
+        self.table.update(cx, |table, cx| {
+            let delegate = table.delegate_mut();
+            delegate.hidden_columns = shown;
+            delegate.projection = projection;
+            table.refresh(cx);
+        });
+        self.status = format!("Showing column {name}");
         cx.notify();
     }
 

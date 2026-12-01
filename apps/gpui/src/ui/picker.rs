@@ -30,6 +30,7 @@ pub(crate) enum Pick {
     SchemaContext(Option<String>),
     Theme(String),
     CompareTarget(TableInfo),
+    ToggleColumn(usize),
 }
 
 impl GridView {
@@ -39,6 +40,7 @@ impl GridView {
             PaletteMode::Commands => Vec::new(),
             PaletteMode::Tables => self.favorite_and_table_items(needle),
             PaletteMode::Columns => self.column_items(needle),
+            PaletteMode::ToggleColumn => self.toggle_column_items(cx, needle),
             PaletteMode::ChartValues => self
                 .column_items(needle)
                 .into_iter()
@@ -118,6 +120,24 @@ impl GridView {
                     subtitle: item.subtitle,
                     pick: Pick::CompareTarget(table.clone()),
                 })
+            })
+            .collect()
+    }
+
+    fn toggle_column_items(&self, cx: &App, needle: &str) -> Vec<PickerItem> {
+        let table = self.table.read(cx);
+        self.column_items(needle)
+            .into_iter()
+            .filter_map(|mut item| {
+                let Pick::Column(position) = item.pick else { return None };
+                item.subtitle = if table.delegate().is_column_hidden(position) {
+                    "Hidden"
+                } else {
+                    "Shown"
+                }
+                .into();
+                item.pick = Pick::ToggleColumn(position);
+                Some(item)
             })
             .collect()
     }
@@ -393,6 +413,7 @@ impl GridView {
                 );
             }
             Pick::Theme(name) => self.choose_theme(&name, window, cx),
+            Pick::ToggleColumn(position) => self.toggle_column(position, window, cx),
             Pick::CompareTarget(table) => self.start_data_compare(table, cx),
             Pick::ChartValue(column) => self.edit_chart(
                 |settings| {
