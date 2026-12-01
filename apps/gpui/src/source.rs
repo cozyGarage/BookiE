@@ -41,6 +41,9 @@ impl ViewAccess {
 }
 
 pub trait ResultSource: Send + Sync + 'static {
+    fn rows_are_stable(&self) -> bool {
+        false
+    }
     fn columns(&self) -> &[ColumnMeta];
     fn editable(&self) -> bool {
         false
@@ -220,6 +223,9 @@ fn contains(column: Option<usize>, needle: &str) -> ResultPredicate {
 }
 
 impl ResultSource for Synthetic {
+    fn rows_are_stable(&self) -> bool {
+        true
+    }
     fn columns(&self) -> &[ColumnMeta] {
         &self.columns
     }

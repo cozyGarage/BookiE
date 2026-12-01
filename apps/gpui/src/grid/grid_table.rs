@@ -1173,8 +1173,7 @@ impl GridView {
                 }
             }
             let delegate = table.delegate_mut();
-            delegate.cached = None;
-            delegate.sync_fk_label_source(&self.source);
+            delegate.sync_source_caches(&self.source);
             if let Some(scope) = &width_scope {
                 for (name, width) in saved_widths {
                     remember_width_scope(&mut delegate.manual_widths, scope.clone(), name, width);
@@ -1206,6 +1205,7 @@ impl GridView {
             {
                 return;
             }
+            delegate.cached = None;
             delegate.cell_style = cell_style;
             delegate.columns = columns;
             delegate.hidden_columns = hidden_columns;
@@ -1411,6 +1411,15 @@ impl GridView {
             table.refresh(cx);
         });
         cx.notify();
+    }
+}
+
+impl GridDelegate {
+    fn sync_source_caches(&mut self, source: &Source) {
+        if self.map.compare.is_none() && !source.rows_are_stable() {
+            self.cached = None;
+        }
+        self.sync_fk_label_source(source);
     }
 }
 
