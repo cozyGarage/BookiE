@@ -9,6 +9,7 @@ use crate::GridView;
 use crate::surfaces::{Button, ButtonKind, button, group, group_rows, segment, segmented, unavailable_button};
 use crate::text_input::TextInput;
 use bookie_gpui::theme::{Theme, size};
+use gpui_component::Disableable as _;
 
 const UNSUPPORTED_KERBEROS: &str = "Kerberos authentication is unavailable for this database type";
 
@@ -881,18 +882,20 @@ impl GridView {
             .enumerate()
             .map(|(index, driver)| {
                 let port = driver.port;
-                segment(("driver", index), driver.label, index == form.driver, theme).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.connection_form.driver = index;
-                        this.clear_unsupported_kerberos_status();
-                        this.clear_resolved_connection_error(cx);
-                        let port_text = if port == 0 { String::new() } else { port.to_string() };
-                        this.connection_form
-                            .port
-                            .update(cx, |input, cx| input.set_content(&port_text, cx));
-                        cx.notify();
-                    },
-                ))
+                let chip = segment(("driver", index), driver.label, index == form.driver, theme);
+                if form.editing.is_some() {
+                    return chip.disabled(index != form.driver);
+                }
+                chip.on_click(cx.listener(move |this, _, _, cx| {
+                    this.connection_form.driver = index;
+                    this.clear_unsupported_kerberos_status();
+                    this.clear_resolved_connection_error(cx);
+                    let port_text = if port == 0 { String::new() } else { port.to_string() };
+                    this.connection_form
+                        .port
+                        .update(cx, |input, cx| input.set_content(&port_text, cx));
+                    cx.notify();
+                }))
             })
             .collect()
     }

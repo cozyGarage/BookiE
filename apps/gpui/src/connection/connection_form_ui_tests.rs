@@ -866,3 +866,41 @@ fn deleting_a_connection_asks_in_a_dialog_that_names_it_and_has_no_default(cx: &
     });
     assert!(cx.debug_bounds("delete-connection-dialog").is_none());
 }
+
+#[gpui::test]
+fn an_existing_connection_keeps_its_driver_when_another_driver_tab_is_clicked(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_connection_dialog(cx)));
+    cx.run_until_parked();
+    let (before, other_label) = view.read_with(cx, |view, _| {
+        let form = &view.connection_form;
+        let other = form
+            .drivers
+            .iter()
+            .position(|driver| form.selected().is_some_and(|now| now.id != driver.id));
+        (form.driver, form.drivers[other.expect("a second driver")].label)
+    });
+    let tab = cx
+        .debug_bounds(other_label)
+        .unwrap_or_else(|| panic!("the {other_label} tab is not drawn"));
+    cx.simulate_click(tab.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_ne!(
+            view.connection_form.driver, before,
+            "a new connection can pick any driver"
+        );
+    });
+    view.update(cx, |view, cx| {
+        view.connection_form.driver = before;
+        view.connection_form.editing = Some(uuid::Uuid::from_u128(4230));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let bounds = cx
+        .debug_bounds(other_label)
+        .unwrap_or_else(|| panic!("the {other_label} tab is not drawn"));
+    cx.simulate_click(bounds.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.connection_form.driver, before));
+}
