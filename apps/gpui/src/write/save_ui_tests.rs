@@ -2594,6 +2594,24 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn opening_a_sql_file_does_not_replace_text_typed_while_it_was_reading(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.search.sql_file.opened = Some("SELECT 'from file'".into());
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 'draft'", window, cx));
+            view.apply_opened_sql(window, cx);
+        });
+    });
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.sql_input.read(cx).value(), "SELECT 'draft'");
+        assert!(view.status.contains("query"), "{}", view.status);
+    });
+}
+
+#[gpui::test]
 fn a_sql_file_opens_into_the_editor_and_the_editor_text_saves_to_a_new_file(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

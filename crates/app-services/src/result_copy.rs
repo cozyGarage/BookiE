@@ -1,5 +1,7 @@
-use bookie_core::export::{CsvOptions, render_csv, render_in_clause, render_json, render_markdown, render_tsv};
-use bookie_core::sql_literal::build_insert_literal;
+use bookie_core::export::{
+    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_tsv,
+};
+use bookie_core::sql_literal::{build_delete_literal, build_insert_literal, build_update_literal, render_sql_literal};
 use bookie_core::{ColumnInfo, QueryRowSet, TableInfo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,6 +11,10 @@ pub enum CopyFormat {
     Markdown,
     InList,
     Insert,
+    JsonLines,
+    Update,
+    Delete,
+    Values,
 }
 
 pub struct CopyContext<'a> {
@@ -18,6 +24,7 @@ pub struct CopyContext<'a> {
     pub column: usize,
 }
 
+#[derive(Debug)]
 pub struct Copied {
     pub text: String,
     pub note: Option<String>,
@@ -43,6 +50,9 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
         CopyFormat::Csv => Ok(plain(render_csv(infos, rows, csv))),
         CopyFormat::Json => Ok(plain(render_json(infos, rows))),
         CopyFormat::Markdown => Ok(plain(render_markdown(infos, rows))),
+        CopyFormat::JsonLines => Ok(plain(render_json_lines(infos, rows).trim_end().to_string())),
+        CopyFormat::Update | CopyFormat::Delete => keyed_statements(format, context, rows),
+        CopyFormat::Values => values_list(context, rows),
         CopyFormat::InList => {
             let list = render_in_clause(context.driver_id, rows, context.column);
             if list.sql.is_empty() {
@@ -64,6 +74,59 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
             Ok(plain(statements.join("\n")))
         }
     }
+}
+
+fn keyed_statements<R: QueryRowSet + ?Sized>(
+    format: CopyFormat,
+    context: &CopyContext<'_>,
+    rows: &R,
+) -> Result<Copied, String> {
+    let target = context.target.as_ref().ok_or("no table target is available")?;
+    if !context.columns.iter().any(|column| column.primary_key) {
+        return Err("this table has no primary key to identify the rows".into());
+    }
+    let mut statements = Vec::with_capacity(rows.row_count());
+    for index in 0..rows.row_count() {
+        let row = rows.row(index).ok_or("a selected row is no longer available")?;
+        let built = if format == CopyFormat::Update {
+            build_update_literal(
+                context.driver_id,
+                target.schema.as_deref(),
+                &target.name,
+                context.columns,
+                row,
+            )
+        } else {
+            build_delete_literal(
+                context.driver_id,
+                target.schema.as_deref(),
+                &target.name,
+                context.columns,
+                row,
+            )
+        };
+        statements.push(built.map_err(|error| format!("{error:?}"))?);
+    }
+    Ok(Copied {
+        text: statements.join("\n"),
+        note: None,
+    })
+}
+
+fn values_list<R: QueryRowSet + ?Sized>(context: &CopyContext<'_>, rows: &R) -> Result<Copied, String> {
+    let mut tuples = Vec::with_capacity(rows.row_count());
+    for index in 0..rows.row_count() {
+        let row = rows.row(index).ok_or("a selected row is no longer available")?;
+        let literals: Result<Vec<String>, String> = row
+            .iter()
+            .map(|value| render_sql_literal(context.driver_id, value).map_err(|error| format!("{error:?}")))
+            .collect();
+        tuples.push(format!("({})", literals?.join(", ")));
+    }
+    Ok(Copied {
+        text: tuples.join(",\n"),
+        note: None,
+    })
 }
 
 pub fn tsv<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R, with_headers: bool) -> String {
@@ -123,6 +186,34 @@ mod tests {
         assert!(
             json.contains("\"name\": null") || json.contains("\"name\":null"),
             "{json}"
+        );
+    }
+
+    #[test]
+    fn json_lines_and_values_write_one_row_per_line() {
+        let columns = columns();
+        let lines = render(CopyFormat::JsonLines, &context(&columns), &rows()).unwrap().text;
+        assert_eq!(lines.lines().count(), 2, "{lines}");
+        assert!(lines.lines().next().unwrap().starts_with('{'), "{lines}");
+        let values = render(CopyFormat::Values, &context(&columns), &rows()).unwrap().text;
+        assert_eq!(values, "(1, 'O''Brien, Pat'),\n(2, NULL)");
+    }
+
+    #[test]
+    fn update_and_delete_need_a_primary_key_and_use_it_in_the_where_clause() {
+        let mut columns = columns();
+        let refused = render(CopyFormat::Delete, &context(&columns), &rows()).unwrap_err();
+        assert!(refused.contains("primary key"), "{refused}");
+        columns[0].primary_key = true;
+        let delete = render(CopyFormat::Delete, &context(&columns), &rows()).unwrap().text;
+        assert_eq!(
+            delete.lines().next().unwrap(),
+            "DELETE FROM \"public\".\"people\" WHERE \"id\" = 1;"
+        );
+        let update = render(CopyFormat::Update, &context(&columns), &rows()).unwrap().text;
+        assert_eq!(
+            update.lines().next().unwrap(),
+            "UPDATE \"public\".\"people\" SET \"name\" = 'O''Brien, Pat' WHERE \"id\" = 1;"
         );
     }
 
