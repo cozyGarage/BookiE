@@ -1,7 +1,7 @@
 use bookie_core::Environment;
 use bookie_gpui::font_settings;
 use bookie_gpui::keymap::Command;
-use bookie_gpui::shell::{SidebarFilter, Tab, TreeRow, table_label, tree_rows_grouped, tree_rows_in};
+use bookie_gpui::shell::{SidebarFilter, Tab, TreeRow, table_label, tree_rows_grouped_hiding, tree_rows_in};
 const FONT_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
 pub(crate) const SQL: [&str; 3] = [
     "SELECT value, label, state, typed",
@@ -348,6 +348,18 @@ impl GridView {
         } else {
             line.hover(move |style| style.bg(rgb(theme.accent)))
         };
+        let menu_schema = match &row {
+            TreeRow::Schema { name, .. } if !name.is_empty() => Some(name.clone()),
+            _ => None,
+        };
+        let line = line.when_some(menu_schema, |line, schema| {
+            line.on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |this, _: &gpui::MouseDownEvent, window, cx| {
+                    this.open_schema_menu(&schema, window, cx);
+                }),
+            )
+        });
         let menu_table = match &row {
             TreeRow::Table(table) => Some(table.clone()),
             _ => None,
@@ -384,13 +396,14 @@ impl GridView {
             regex: self.sidebar.regex,
             active_only: self.sidebar.active_only,
         };
-        let rows = tree_rows_grouped(
+        let rows = tree_rows_grouped_hiding(
             &self.catalog,
             search,
             self.sidebar.connection_open,
             self.sidebar.database_open,
             filter,
             &self.sidebar.collapsed_schemas,
+            &self.sidebar.hidden_schemas,
         );
         let mut lines = Vec::with_capacity(rows.len());
         for (index, (depth, row)) in rows.into_iter().enumerate() {
@@ -1092,7 +1105,7 @@ impl GridView {
             ))
     }
 
-    fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
         let display = self.fonts.settings.display;
         self.table.update(cx, |table, cx| {
             if table.delegate().display != display {

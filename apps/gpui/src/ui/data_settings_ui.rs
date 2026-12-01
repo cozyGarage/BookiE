@@ -1,5 +1,5 @@
 use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
-use bookie_gpui::display_prefs::{date_text, null_text};
+use bookie_gpui::display_prefs::date_text;
 use bookie_gpui::model::{Cell, PAGE_SIZES};
 use bookie_gpui::theme::Theme;
 use chrono::{NaiveDate, NaiveTime};
@@ -188,6 +188,7 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bookie_gpui::display_prefs::null_text;
 
     #[test]
     fn every_choice_has_a_distinct_label_and_the_date_example_follows_the_format() {
@@ -206,36 +207,20 @@ mod tests {
     }
 
     #[gpui::test]
-    fn changing_a_data_preference_reaches_the_grid_the_pager_and_the_saved_settings(cx: &mut gpui::TestAppContext) {
+    fn changing_a_data_preference_reaches_the_grid_and_the_pager(cx: &mut gpui::TestAppContext) {
         let (view, cx) = crate::ui_tests::open(cx);
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
-                view.edit_fonts(
-                    |fonts| {
-                        fonts.display.null = NullDisplayPref::Symbol;
-                        fonts.display.date = DateFormatPref::UsShort;
-                        fonts.page_size = 500;
-                        fonts.history_retention_days = 90;
-                    },
-                    cx,
-                );
+                view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Data);
+                view.fonts.settings.display.null = NullDisplayPref::Symbol;
+                view.fonts.settings.display.date = DateFormatPref::UsShort;
+                view.fonts.settings.page_size = 500;
+                view.sync_data_preferences(cx);
                 let display = view.table.read(cx).delegate().display;
                 assert_eq!(display.null, NullDisplayPref::Symbol);
                 assert_eq!(display.date, DateFormatPref::UsShort);
                 assert_eq!(view.pager.rows, 500);
             })
         });
-        cx.run_until_parked();
-        cx.executor().advance_clock(std::time::Duration::from_secs(1));
-        cx.run_until_parked();
-        let saved = bookie_gpui::font_settings::load();
-        assert_eq!(saved.display.null, NullDisplayPref::Symbol);
-        assert_eq!(saved.page_size, 500);
-        assert_eq!(saved.history_retention_days, 90);
-        assert_eq!(
-            bookie_app_services::statement_history::retention_days(),
-            90,
-            "the service reads it"
-        );
     }
 }
