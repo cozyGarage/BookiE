@@ -3197,8 +3197,10 @@ fn the_import_bar_offers_a_browse_button_for_the_file(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn an_import_that_cannot_be_read_says_why_inside_the_import_dialog(cx: &mut TestAppContext) {
+fn a_missing_import_file_says_why_inside_the_import_dialog(cx: &mut TestAppContext) {
     let path = orders();
+    let directory = TestDirectory::new("missing-import");
+    let missing = directory.file("missing.csv");
     let (view, cx) = saving_view(cx, &path);
     let write = write_session(&path, false);
     cx.update(|_, cx| {
@@ -3210,10 +3212,20 @@ fn an_import_that_cannot_be_read_says_why_inside_the_import_dialog(cx: &mut Test
     cx.update(|_, cx| view.update(cx, |view, cx| view.open_import_bar(cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("import-error").is_none());
+    let input = view.read_with(cx, |view, _| view.import.input.clone().expect("import path input"));
+    let missing_path = missing.to_string_lossy().into_owned();
+    input.update(cx, |input, cx| input.set_content(&missing_path, cx));
     cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
     cx.run_until_parked();
     assert!(
         cx.debug_bounds("import-error").is_some(),
-        "an empty path is explained in the dialog"
+        "a non-empty path that cannot be read is explained in the dialog"
     );
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.import.error.as_deref().is_some_and(|error| !error.is_empty()),
+            "the import error is retained while the form stays open"
+        );
+        assert!(view.import.open, "a failed review keeps the import form open");
+    });
 }
