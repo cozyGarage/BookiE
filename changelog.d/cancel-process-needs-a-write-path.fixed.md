@@ -1,0 +1,1 @@
+A cancel from a sessions result or by process id now puts its statement in the editor when no transaction is open, with guidance that is true for the engine (PostgreSQL: begin a transaction, run, commit; MySQL: cannot be run from here yet).

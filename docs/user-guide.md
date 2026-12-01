@@ -59,6 +59,7 @@ Navigation uses **Previous** and **Next** (and First/Last where the pager offers
 ### Grid operations
 
 - **Edit cells**: Double-click or press F2/Enter. Changes remain pending (marked with a dot on the tab) until saved with `Ctrl+S`. Preview the exact SQL changes before saving. Undo and redo with `Ctrl+Z` / `Ctrl+Y`.
+- **Replace text**: **Replace text…** (cell menu or command palette) on an editable table finds text in the loaded rows and replaces it, with Match case, Whole word and Regex options and a choice of all columns or the active column. Only text cells change, and primary key columns are never touched. The replacements are pending edits (marked in the grid): review and save them, or Discard.
 - **Duplicate a row**: Choose **Duplicate row…** in the cell menu to open the New row form filled with the active row's values; nothing is inserted until you review and confirm.
 - **Auto-refresh**: **Auto-refresh** (grid menu or command palette) reloads the table every 15 seconds while no edit, form or save is pending. Choose it again to stop.
 - **Insert and delete**: Press `Ctrl+N` to insert a row, `Delete` to remove selected rows, and `Ctrl+Shift+N` to set a cell to NULL.
@@ -94,6 +95,7 @@ In a focused result grid, find and jump actions are available from the toolbar o
 
 - **Tab menu**: Right-click a tab for **Close tab**, **Close other tabs** and **Close tabs to the right**. The Home tab stays.
 - **Open editor**: In GPUI, `Ctrl+T` opens or focuses the single Query tab. `Ctrl+E` opens a new SQL tab on the published Latest package.
+- **Sequences and processes**: Right-click a sequence in the sidebar catalog (PostgreSQL) and choose **Set next value…** to write an `ALTER SEQUENCE … RESTART WITH` statement into the editor for you to review and run. **Cancel a server query by process id…** (command palette; PostgreSQL and MySQL) asks for the id and then asks you to confirm.
 - **Snippets**: **Insert a saved snippet…** (command palette) inserts one. **Save the editor text as a snippet…** asks for a name and saves the editor text; saving under an existing name replaces that snippet. **Delete a saved snippet…** removes one.
 - **Autocompletion**: Context-aware suggestions for keywords, schemas, tables, and columns (`Ctrl+Space` in GPUI).
 - **Bound parameters**: Write `:name` in your query; BookiE prompts for typed values before execution without string concatenation.

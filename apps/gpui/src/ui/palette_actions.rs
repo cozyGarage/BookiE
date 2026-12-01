@@ -371,6 +371,11 @@ impl GridView {
             ),
             action("insert-row", "Add row…", self.row_change_enabled()),
             action(
+                "replace-in-rows",
+                "Replace text in loaded rows…",
+                self.replace_enabled(),
+            ),
+            action(
                 "duplicate-row",
                 "Duplicate the active row…",
                 self.duplicate_active_row_enabled(),
@@ -521,6 +526,13 @@ impl GridView {
                 matches!(self.tabs.current(), Tab::Query),
             ),
             action("delete-snippet", "Delete a saved snippet…", true),
+            action(
+                "cancel-process-by-id",
+                "Cancel a server query by process id…",
+                self.live.as_ref().is_some_and(|live| {
+                    bookie_app_services::server_process::cancel_statement(&live.driver_id, 1).is_some()
+                }),
+            ),
             action("import-snippets", "Import snippets…", true),
             action("export-snippets", "Export snippets…", true),
             action(
@@ -773,6 +785,7 @@ impl GridView {
             "drop-foreign-key" => self.open_structure_bar(StructureChangeKind::DropForeignKey, cx),
             "insert-row" => self.open_insert_form(cx),
             "duplicate-row" => self.duplicate_active_row(cx),
+            "replace-in-rows" => self.open_replace_bar(cx),
             "auto-refresh" => self.toggle_auto_refresh(cx),
             _ => return false,
         }
@@ -811,6 +824,7 @@ impl GridView {
             "export-connections" => self.pick_connection_export(cx),
             "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),
             "delete-snippet" => self.open_picker(PaletteMode::DeleteSnippet, window, cx),
+            "cancel-process-by-id" => self.open_picker(PaletteMode::ProcessId, window, cx),
             "import-snippets" => self.pick_snippet_import(cx),
             "export-snippets" => self.pick_snippet_export(cx),
             "insert-snippet" => self.open_picker(PaletteMode::Snippets, window, cx),
