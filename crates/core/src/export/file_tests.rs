@@ -386,6 +386,27 @@ fn streamed_sqlite_csv_escapes_tag_like_text_in_declared_columns() {
 }
 
 #[test]
+fn sqlite_workbook_escapes_tag_like_text_in_declared_columns() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("text.xlsx");
+    let data = QueryResult {
+        columns: vec![ColumnInfo {
+            data_type: "TEXT".into(),
+            ..column("value")
+        }],
+        rows: vec![vec![Value::Text("bookie:sqlite-any:v1:integer:42".into())]].into(),
+        truncated: false,
+    };
+    let options = CsvOptions {
+        preserve_sqlite_result_types: true,
+        ..CsvOptions::default()
+    };
+    write_result_file(&path, &data, &plain(ResultFormat::Xlsx, &options), || false, |_| {}).unwrap();
+    let (_, strings) = workbook_parts(std::fs::read(path).unwrap());
+    assert!(strings.contains("bookie:sqlite-any:v1:text:bookie:sqlite-any:v1:integer:42"));
+}
+
+#[test]
 fn a_streamed_markdown_file_matches_the_clipboard_renderer() {
     let data = result();
     let expected = format!("{}\n", crate::export::render_markdown(&data.columns, &data.rows));

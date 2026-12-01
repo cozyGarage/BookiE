@@ -142,3 +142,14 @@ fn sqlite_csv_import_refuses_invalid_utf8_text_before_binding() {
 fn tagged_text_bytes() -> String {
     crate::sqlite_any_csv::encode(&Value::TextBytes(vec![0xff])).unwrap()
 }
+
+#[test]
+fn escaped_sqlite_tag_like_text_is_restored_exactly() {
+    let options = CsvImportOptions::default();
+    let literal = "bookie:sqlite-any:v1:integer:42";
+    let escaped = crate::sqlite_any_csv::encode(&Value::Text(literal.into())).unwrap();
+    assert_eq!(
+        value_for(&escaped, &column("value", "TEXT"), &options, "sqlite"),
+        Ok(Value::Text(literal.into()))
+    );
+}
