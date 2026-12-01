@@ -70,6 +70,12 @@ async fn listing_saved_connections_emits_only_the_current_summary_fields() {
             read_only: connection.read_only,
             environment: connection.environment,
             color: None,
+            location: bookie_app_services::read_session::ConnectionLocation {
+                host: connection.host,
+                port: connection.port,
+                database: connection.database,
+                socket: None,
+            },
         }]
     );
 }

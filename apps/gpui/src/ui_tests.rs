@@ -2948,6 +2948,7 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
                 read_only: false,
                 environment: bookie_core::Environment::Local,
                 color: None,
+                location: Default::default(),
             })
             .collect();
         cx.notify();
@@ -2994,6 +2995,7 @@ fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestApp
                 read_only: false,
                 environment: bookie_core::Environment::Local,
                 color: None,
+                location: Default::default(),
             })
             .collect();
         cx.notify();

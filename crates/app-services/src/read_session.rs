@@ -25,6 +25,15 @@ pub struct ConnectionSummary {
     pub read_only: bool,
     pub environment: bookie_core::Environment,
     pub color: Option<String>,
+    pub location: ConnectionLocation,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConnectionLocation {
+    pub host: String,
+    pub port: u16,
+    pub database: String,
+    pub socket: Option<std::path::PathBuf>,
 }
 
 pub async fn list_saved_connections() -> Result<Vec<ConnectionSummary>, String> {
@@ -44,6 +53,12 @@ pub async fn list_saved_connections() -> Result<Vec<ConnectionSummary>, String> 
                 .as_deref()
                 .and_then(bookie_storage::connection_color)
                 .map(str::to_owned),
+            location: ConnectionLocation {
+                host: saved.host,
+                port: saved.port,
+                database: saved.database,
+                socket: saved.socket_path.or(saved.socket_dir),
+            },
             id: saved.id,
             name: saved.name,
             driver_id: saved.driver_id,
