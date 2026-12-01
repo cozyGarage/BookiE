@@ -109,5 +109,6 @@ fn issuing_a_token_does_not_read_the_input_token_file() {
         .env("BOOKIE_MCP_TOKEN_FILE", root.path().join("missing"))
         .output()
         .unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not found"));
 }
