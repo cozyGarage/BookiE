@@ -2,7 +2,8 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use bookie_app_services::approval_prompt::{
-    ApprovalInbox, ApprovalOutcome, ApprovalRequest, PendingApproval, approval_detail, lapse_notice, prompt_channel,
+    ApprovalInbox, ApprovalOutcome, ApprovalRequest, PendingApproval, approval_detail, deny_is_primary, lapse_notice,
+    prompt_channel,
 };
 
 use crate::notifications::NoticeKind;
@@ -170,7 +171,11 @@ impl GridView {
             body: approval_detail(request, self.approval.position, self.approval.total).into(),
             sql: Some(request.sql.clone().into()),
         };
-        Some(confirm_dialog(dialog, approval_actions(theme, cx), theme))
+        Some(confirm_dialog(
+            dialog,
+            approval_actions(deny_is_primary(request), theme, cx),
+            theme,
+        ))
     }
 }
 
@@ -178,13 +183,18 @@ pub(crate) fn should_request_attention(setting_enabled: bool, window_active: boo
     setting_enabled && !window_active
 }
 
-fn approval_actions(theme: Theme, cx: &mut Context<GridView>) -> Vec<crate::surfaces::Button> {
+fn approval_actions(deny_leads: bool, theme: Theme, cx: &mut Context<GridView>) -> Vec<crate::surfaces::Button> {
+    let (approve_kind, deny_kind) = if deny_leads {
+        (ButtonKind::Ghost, ButtonKind::Primary)
+    } else {
+        (ButtonKind::Primary, ButtonKind::Ghost)
+    };
     vec![
-        button(ButtonKind::Primary, "approve-write", "Approve once", theme)
+        button(approve_kind, "approve-write", "Approve once", theme)
             .debug_selector(|| "approve-write".into())
             .tooltip("Run this statement once")
             .on_click(cx.listener(|this, _, _, cx| this.answer_approval(ApprovalOutcome::AllowOnce, cx))),
-        button(ButtonKind::Ghost, "deny-write", "Deny", theme)
+        button(deny_kind, "deny-write", "Deny", theme)
             .debug_selector(|| "deny-write".into())
             .on_click(cx.listener(|this, _, _, cx| this.answer_approval(ApprovalOutcome::Deny, cx))),
     ]

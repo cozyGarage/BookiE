@@ -47,6 +47,13 @@ pub fn approval_detail(request: &ApprovalRequest, position: usize, total: usize)
     detail.join("\n")
 }
 
+pub fn deny_is_primary(request: &ApprovalRequest) -> bool {
+    request.environment == bookie_core::Environment::Prod
+        && (request.facts.contains_unscoped_dml
+            || request.facts.is_multi_statement
+            || request.facts.parse_error.is_some())
+}
+
 pub fn lapse_notice(request: &ApprovalRequest) -> String {
     let sql: String = request.sql.chars().take(SQL_NOTICE_CHARS).collect();
     let ellipsis = if request.sql.chars().count() > SQL_NOTICE_CHARS {
@@ -150,6 +157,24 @@ mod tests {
 
     fn request(sql: &str) -> ApprovalRequest {
         sample_request(sql)
+    }
+
+    #[test]
+    fn deny_leads_only_for_a_risky_write_on_prod() {
+        let mut risky = request("DELETE FROM t");
+        assert!(deny_is_primary(&risky), "an unparseable Prod statement leads with Deny");
+        risky.facts.parse_error = None;
+        assert!(
+            !deny_is_primary(&risky),
+            "a scoped, single Prod statement keeps Approve first"
+        );
+        risky.facts.contains_unscoped_dml = true;
+        assert!(deny_is_primary(&risky));
+        risky.facts.contains_unscoped_dml = false;
+        risky.facts.is_multi_statement = true;
+        assert!(deny_is_primary(&risky));
+        risky.environment = bookie_core::Environment::Dev;
+        assert!(!deny_is_primary(&risky), "outside Prod the default stays");
     }
 
     #[tokio::test]
