@@ -784,3 +784,45 @@ fn a_numeric_workbook_cell_is_not_null_when_it_needs_destination_type_conversion
     let result = build_insert_plan(&target(&columns, &[Some(0)]), &sheet, &options).unwrap();
     assert_eq!(result.rows, [[Value::Int(2)]]);
 }
+
+#[test]
+fn sqlite_csv_and_workbook_restore_tag_like_text_and_blob_in_text_column() {
+    let columns = [column("value", "TEXT")];
+    let values = vec![
+        vec![Value::Text("bookie:sqlite-any:v1:integer:42".into())],
+        vec![Value::Bytes(vec![0, 255])],
+    ];
+    let csv_options = crate::export::CsvOptions {
+        preserve_sqlite_result_types: true,
+        ..Default::default()
+    };
+    let import_options = CsvImportOptions::default();
+    let csv = crate::export::render_csv(&columns, &values, &csv_options);
+    let csv_sheet = crate::import::read_csv(csv.as_bytes(), &import_options, None).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("values.xlsx");
+    let result = crate::QueryResult {
+        columns: columns.to_vec(),
+        rows: values.clone().into(),
+        truncated: false,
+    };
+    let export = crate::export::ResultExport {
+        format: crate::export::ResultFormat::Xlsx,
+        csv: &csv_options,
+        sql: None,
+    };
+    crate::export::write_result_file(&path, &result, &export, || false, |_| {}).unwrap();
+    let workbook = crate::import::read_xlsx(&std::fs::read(path).unwrap(), 10).unwrap();
+    let target = ImportTarget {
+        driver_id: "sqlite",
+        capabilities: DriverCapabilities::default(),
+        schema: None,
+        table: "items",
+        columns: &columns,
+        mapping: &[Some(0)],
+    };
+    for sheet in [&csv_sheet, &workbook] {
+        let plan = build_insert_plan(&target, sheet, &import_options).unwrap();
+        assert_eq!(plan.rows, values);
+    }
+}

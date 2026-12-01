@@ -20,6 +20,7 @@ use crate::openssh::Prompter;
 mod algorithm;
 mod handshake;
 mod known_hosts;
+mod peer_uid;
 use handshake::{HandshakeWaitError, HostKeyPromptEvent, wait_for_handshake};
 use known_hosts::HostKeyOutcome;
 pub mod openssh;
@@ -600,10 +601,13 @@ enum LocalStream {
 impl LocalListener {
     async fn accept(&self) -> std::io::Result<(LocalStream, String, u32)> {
         match self {
-            Self::Tcp(listener) => {
+            Self::Tcp(listener) => loop {
                 let (stream, peer) = listener.accept().await?;
-                Ok((LocalStream::Tcp(stream), peer.ip().to_string(), u32::from(peer.port())))
-            }
+                if peer_uid::is_same_user(peer, listener.local_addr()?).await {
+                    return Ok((LocalStream::Tcp(stream), peer.ip().to_string(), u32::from(peer.port())));
+                }
+                tracing::warn!(%peer, "refused a local connection to an SSH tunnel from another user");
+            },
             Self::Socket(listener) => {
                 let (stream, _) = listener.accept().await?;
                 Ok((LocalStream::Socket(stream), LOCAL_BIND_HOST.to_string(), 0))

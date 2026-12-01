@@ -217,6 +217,10 @@ fn a_valid_edit_is_applied_to_the_typed_cell_and_marked(cx: &mut TestAppContext)
     });
 }
 
+pub(crate) fn table_cell_id(row: usize, col: usize) -> gpui::ElementId {
+    gpui::ElementId::from(("table-cell", ((row as u64) << 32) | col as u64))
+}
+
 #[gpui::test]
 fn a_staged_edit_tints_its_cell_and_shows_the_pending_marker_until_discarded(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt as _;
@@ -224,7 +228,7 @@ fn a_staged_edit_tints_its_cell_and_shows_the_pending_marker_until_discarded(cx:
     assert!(cx.debug_bounds("pending-edits-marker").is_none());
     assert!(cx.debug_bounds("edited-cell").is_none());
     let strip = cx.debug_bounds("grid-actions").expect("the grid strip is drawn");
-    let first_cell = cx.update(|window, _| window.find("table-cell-0:0").bounds());
+    let first_cell = cx.update(|window, _| window.find(table_cell_id(0, 0)).bounds());
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(2, 3, window, cx)));
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("2026-02-03");
@@ -237,7 +241,7 @@ fn a_staged_edit_tints_its_cell_and_shows_the_pending_marker_until_discarded(cx:
         "the marker sits in the grid strip"
     );
     assert_eq!(
-        cx.update(|window, _| window.find("table-cell-0:0").bounds()).top(),
+        cx.update(|window, _| window.find(table_cell_id(0, 0)).bounds()).top(),
         first_cell.top(),
         "the grid does not move down"
     );

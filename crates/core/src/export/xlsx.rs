@@ -86,7 +86,9 @@ impl ResultWriter for XlsxWriter {
                     column: column + 1,
                 });
             }
-            if (self.tagged_columns.get(column) == Some(&true) || matches!(value, Value::TextBytes(_)))
+            if (self.tagged_columns.get(column) == Some(&true)
+                || matches!(value, Value::TextBytes(_))
+                || (self.preserve_sqlite_result_types && crate::sqlite_any_csv::needs_escape(value)))
                 && let Some(encoded) = crate::sqlite_any_csv::encode(value)
             {
                 self.sheet.write_string(target, cell_column, encoded)?;

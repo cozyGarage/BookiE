@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=BookiE
+GenericName=Database Client
+Comment=Native database client
+Exec=bookie-gpui %U
+MimeType=application/vnd.sqlite3;application/x-sqlite3;application/sql;text/x-sql;application/x-sql;x-scheme-handler/postgres;x-scheme-handler/postgresql;x-scheme-handler/mysql;x-scheme-handler/sqlite;x-scheme-handler/sqlserver;
+Icon=com.bookie.linux
+Terminal=false
+Type=Application
+Categories=Development;Database;
+Keywords=sql;postgres;postgresql;mysql;sqlite;mssql;clickhouse;database;db;
+StartupNotify=true
+StartupWMClass=com.bookie.linux

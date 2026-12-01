@@ -224,7 +224,9 @@ fn csv_row_line_with_any_columns(row: &[Value], any_columns: &[bool], options: &
     row.iter()
         .enumerate()
         .map(|(index, value)| {
-            if (any_columns.get(index) == Some(&true) || matches!(value, Value::TextBytes(_)))
+            if (any_columns.get(index) == Some(&true)
+                || matches!(value, Value::TextBytes(_))
+                || (options.preserve_sqlite_result_types && crate::sqlite_any_csv::needs_escape(value)))
                 && let Some(encoded) = crate::sqlite_any_csv::encode(value)
             {
                 return format_csv_cell(&Value::Text(encoded), options);
@@ -309,7 +311,9 @@ pub fn write_csv_row_with_columns_and_options(
     options: &CsvOptions,
 ) -> io::Result<()> {
     write_csv_row_inner(writer, row, options, |index, value| {
-        if matches!(value, Value::TextBytes(_)) {
+        if matches!(value, Value::TextBytes(_))
+            || (options.preserve_sqlite_result_types && crate::sqlite_any_csv::needs_escape(value))
+        {
             return crate::sqlite_any_csv::encode(value);
         }
         let column = columns.get(index)?;
@@ -580,7 +584,10 @@ impl ResultWriter for CsvWriter {
 
     fn write_row(&mut self, output: &mut dyn Write, _index: usize, row: &[Value]) -> Result<(), ExportError> {
         write_csv_row_inner(output, row, &self.rows, |index, value| {
-            if self.any_columns.get(index) == Some(&true) || matches!(value, Value::TextBytes(_)) {
+            if self.any_columns.get(index) == Some(&true)
+                || matches!(value, Value::TextBytes(_))
+                || (self.rows.preserve_sqlite_result_types && crate::sqlite_any_csv::needs_escape(value))
+            {
                 crate::sqlite_any_csv::encode(value)
             } else {
                 None
