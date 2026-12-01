@@ -230,8 +230,9 @@ impl GridView {
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
+        let csv = self.export_csv_options(cx);
         let mut columns = column_infos_for(self.source.columns());
-        if driver_id == "sqlite" && !self.grid_is_query {
+        if csv.preserve_sqlite_result_types && !self.grid_is_query {
             for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
                 column.data_type.clone_from(&meta.data_type);
             }
@@ -250,7 +251,6 @@ impl GridView {
         self.export.file.generation = self.export.file.generation.wrapping_add(1);
         let generation = self.export.file.generation;
         self.export.file.cancel = Some(cancel.clone());
-        let csv = self.export_csv_options(cx);
         let cut = count < full_count;
         let end = range.start.saturating_add(count).min(range.end);
         self.status = if cut {
