@@ -81,8 +81,8 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | `harness` | Failure handling, workflow wiring, test runner and function-size regressions | Python 3; no Cargo build |
 | `workflow-lint` | Action schemas, expressions and embedded shell | actionlint v1.7.12 and ShellCheck |
 | `packaging-contracts` | Candidate archive and Debian package validator behavior | Git, tar, `dpkg-deb`; no actual install or upgrade |
-| `change-contracts` | Focused regressions or package tests selected from changed core, app, MCP and driver source paths | Rust 1.98; changed driver integration tests remain in the Docker `drivers` layer |
-| `quick` | Guards, formatting, shared-crate Clippy, units and sandbox | Rust 1.98 and shared-crate native libraries |
+| `change-contracts` | Focused regressions or package tests selected from changed core, app, MCP and driver source paths | Rust 1.100; changed driver integration tests remain in the Docker `drivers` layer |
+| `quick` | Guards, formatting, shared-crate Clippy, units and sandbox | Rust 1.100 and shared-crate native libraries |
 | `full` | Default workspace checks for GTK and GPUI | GTK and GPUI native development libraries; no display automation or DuckDB |
 | `gtk-app` | GTK app Clippy and library/binary unit tests | GTK 4.24 development stack |
 | `gpui` | GPUI model and simulated interaction tests (Linux gate job `gpui-tests`; macOS build/test in [gpui-macos.yml](../.github/workflows/gpui-macos.yml) when `apps/gpui` changes) | GPUI native build libraries; no display |
