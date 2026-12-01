@@ -248,6 +248,26 @@ impl GridView {
                 "Copy selected rows as INSERT statements",
                 self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
+            action(
+                "copy-json-lines",
+                "Copy selected rows as JSON Lines",
+                self.selection.is_some(),
+            ),
+            action(
+                "copy-values",
+                "Copy selected rows as a VALUES list",
+                self.selection.is_some(),
+            ),
+            action(
+                "copy-update",
+                "Copy selected rows as UPDATE statements",
+                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+            ),
+            action(
+                "copy-delete",
+                "Copy selected rows as DELETE statements",
+                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+            ),
             action("clear-selection", "Clear row selection", self.selection.is_some()),
             action("edit", "Edit the active cell", self.cell_cursor.is_some()),
             action(
@@ -715,6 +735,10 @@ impl GridView {
             "copy-markdown" => self.copy_selection_as(CopyFormat::Markdown, cx),
             "copy-in-list" => self.copy_selection_as(CopyFormat::InList, cx),
             "copy-insert" => self.copy_selection_as(CopyFormat::Insert, cx),
+            "copy-json-lines" => self.copy_selection_as(CopyFormat::JsonLines, cx),
+            "copy-values" => self.copy_selection_as(CopyFormat::Values, cx),
+            "copy-update" => self.copy_selection_as(CopyFormat::Update, cx),
+            "copy-delete" => self.copy_selection_as(CopyFormat::Delete, cx),
             "discard-view-edits" => self.discard_view_edits(),
             "clear-selection" => self.selection = None,
             "edit" => self.grid_key("enter", false, false, window, cx),
