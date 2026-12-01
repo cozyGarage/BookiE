@@ -44,6 +44,7 @@ pub(crate) struct SqlFileState {
     pub focus: bool,
     pub input: Option<Entity<TextInput>>,
     pub opened: Option<String>,
+    pub shown: Option<String>,
 }
 
 impl GridView {
@@ -60,6 +61,19 @@ impl GridView {
                 enabled: true,
             },
         ]
+    }
+
+    pub(crate) fn show_run_sql(&mut self, sql: &str, params: &[bookie_core::Value]) {
+        let Some(driver_id) = self.live.as_ref().map(|live| live.driver_id.clone()) else {
+            return;
+        };
+        self.search.sql_file.shown = bookie_core::sql_dialect::inline_simple_params(&driver_id, sql, params);
+    }
+
+    pub(crate) fn apply_shown_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.search.sql_file.shown.take() {
+            self.set_sql_text(text, window, cx);
+        }
     }
 
     pub(crate) fn apply_opened_sql(&mut self, window: &mut Window, cx: &mut Context<Self>) {
