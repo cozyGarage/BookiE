@@ -23,9 +23,8 @@ pub(crate) fn filter_statement(
     filter_set_statement(driver_id, table, columns, &set)
 }
 
-pub(crate) fn filter_set_statement(
+pub(crate) fn filter_set_clause(
     driver_id: &str,
-    table: &TableInfo,
     columns: &[ColumnInfo],
     set: &FilterSet,
 ) -> Result<(String, Vec<Value>), String> {
@@ -41,9 +40,18 @@ pub(crate) fn filter_set_statement(
             ));
         }
     }
-    let (clause, params) = build_filter_where(driver_id, columns, set)
+    build_filter_where(driver_id, columns, set)
         .map_err(|error| error.to_string())?
-        .ok_or("The rule is empty")?;
+        .ok_or_else(|| "The rule is empty".to_string())
+}
+
+pub(crate) fn filter_set_statement(
+    driver_id: &str,
+    table: &TableInfo,
+    columns: &[ColumnInfo],
+    set: &FilterSet,
+) -> Result<(String, Vec<Value>), String> {
+    let (clause, params) = filter_set_clause(driver_id, columns, set)?;
     let target = qualified_table(driver_id, table.schema.as_deref(), &table.name);
     Ok((format!("SELECT * FROM {target} WHERE {clause}"), params))
 }
@@ -186,6 +194,55 @@ impl GridView {
             rules,
             extra_sql: None,
         };
+        if self.shows_server_filter() {
+            self.apply_rule_in_place(session, set, cx);
+        } else {
+            self.run_rule_as_query(session, set, cx);
+        }
+    }
+
+    fn apply_rule_in_place(
+        &mut self,
+        session: std::sync::Arc<bookie_gpui::live::LiveSession>,
+        set: FilterSet,
+        cx: &mut Context<Self>,
+    ) {
+        let table = self.catalog.grid_table.clone();
+        self.search.rule.open = false;
+        self.status = "Filtering…".into();
+        let fallback = set.clone();
+        let fallback_session = session.clone();
+        self.begin_background_with_context(
+            Work::Tool(crate::ToolKind::Filter),
+            cx,
+            move |_cancel| {
+                let columns = session.table_columns(&table)?;
+                let (clause, params) = filter_set_clause(&session.driver_id, &columns, &set)?;
+                Ok::<_, String>(bookie_core::sql_dialect::inline_simple_params(
+                    &session.driver_id,
+                    &clause,
+                    &params,
+                ))
+            },
+            move |this, result, cx| match result {
+                Ok(Some(where_sql)) => {
+                    if let Some(input) = this.search.server.input.clone() {
+                        input.update(cx, |input, cx| input.set_content_quiet(&where_sql, cx));
+                    }
+                    this.load_where(where_sql, cx);
+                }
+                Ok(None) => this.run_rule_as_query(fallback_session, fallback, cx),
+                Err(message) => this.report_failure("filter", &message),
+            },
+        );
+    }
+
+    fn run_rule_as_query(
+        &mut self,
+        session: std::sync::Arc<bookie_gpui::live::LiveSession>,
+        set: FilterSet,
+        cx: &mut Context<Self>,
+    ) {
         let table = self.catalog.grid_table.clone();
         self.tabs.open_query();
         self.sync_grid_owner();

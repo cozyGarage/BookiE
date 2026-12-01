@@ -24,7 +24,7 @@ impl GridView {
             .unwrap_or_default()
     }
 
-    fn shows_server_filter(&self) -> bool {
+    pub(crate) fn shows_server_filter(&self) -> bool {
         self.shows_live_table() && matches!(self.tabs.current(), Tab::Table(_)) && self.driver_takes_where()
     }
 
@@ -100,7 +100,7 @@ impl GridView {
         self.load_where(String::new(), cx);
     }
 
-    fn load_where(&mut self, where_sql: String, cx: &mut Context<Self>) {
+    pub(crate) fn load_where(&mut self, where_sql: String, cx: &mut Context<Self>) {
         let Some(session) = self.live.clone().filter(|_| self.shows_server_filter()) else {
             self.status = "Open a table to filter it on the server".into();
             return;
