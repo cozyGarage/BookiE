@@ -3631,3 +3631,26 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
         );
     });
 }
+
+#[gpui::test]
+fn an_export_failure_is_shown_inside_the_open_export_dialog(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("export-error").is_none());
+    view.update(cx, |view, cx| {
+        view.export.file.error = Some("No space left on device".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("export-error").is_some());
+    view.update(cx, |view, cx| {
+        view.close_export_file_bar();
+        view.open_export_file_bar(cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("export-error").is_none(),
+        "reopening starts without the old error"
+    );
+}

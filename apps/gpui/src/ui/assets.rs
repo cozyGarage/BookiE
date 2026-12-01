@@ -66,6 +66,7 @@ icons!(
     "wrench",
     "regex",
     "terminal",
+    "list-filter",
     "activity",
 );
 

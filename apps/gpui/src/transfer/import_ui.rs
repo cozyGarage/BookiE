@@ -14,6 +14,7 @@ pub(crate) struct ImportState {
     pub input: Option<Entity<TextInput>>,
     pub delimiter: Option<bookie_core::export::CsvDelimiter>,
     pub null_input: Option<Entity<TextInput>>,
+    pub error: Option<String>,
 }
 
 impl GridView {
@@ -68,6 +69,7 @@ impl GridView {
 
     pub(crate) fn close_import_bar(&mut self) {
         self.import.open = false;
+        self.import.error = None;
         self.import.focus_input = false;
         self.restore_grid_focus = true;
     }
@@ -83,8 +85,11 @@ impl GridView {
             return;
         };
         let text = input.read(cx).content().trim().to_string();
+        self.import.error = None;
         if text.is_empty() {
             self.status = "Type the path of the file to import".into();
+            self.import.error = Some(self.status.clone());
+            cx.notify();
             return;
         }
         let Some(live) = self.save_session() else {
@@ -156,6 +161,12 @@ impl GridView {
                 .flex_col()
                 .gap_3()
                 .p_4()
+                .children(self.import.error.clone().map(|message| {
+                    div()
+                        .debug_selector(|| "import-error".into())
+                        .text_color(rgb(theme.destructive))
+                        .child(message)
+                }))
                 .child(
                     div()
                         .flex()

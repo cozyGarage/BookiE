@@ -3195,3 +3195,25 @@ fn the_import_bar_offers_a_browse_button_for_the_file(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(cx.debug_bounds("browse-import-file").is_some());
 }
+
+#[gpui::test]
+fn an_import_that_cannot_be_read_says_why_inside_the_import_dialog(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_import_bar(cx)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("import-error").is_none());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("import-error").is_some(),
+        "an empty path is explained in the dialog"
+    );
+}

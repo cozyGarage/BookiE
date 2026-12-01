@@ -623,7 +623,7 @@ impl GridView {
             ))
             .child(sidebar_toggle(
                 "sidebar-active-only",
-                "circle",
+                "list-filter",
                 "Show only the active table",
                 self.sidebar.active_only,
                 theme,

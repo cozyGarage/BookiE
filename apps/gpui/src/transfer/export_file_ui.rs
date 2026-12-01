@@ -21,6 +21,7 @@ pub(crate) struct ExportFileState {
     pub csv_delimiter: bookie_core::export::CsvDelimiter,
     pub csv_null: Option<Entity<TextInput>>,
     pub csv_header: bool,
+    pub error: Option<String>,
     generation: u64,
     cancel: Option<CancellationToken>,
 }
@@ -45,6 +46,7 @@ impl Default for ExportFileState {
             csv_delimiter: bookie_core::export::CsvDelimiter::Comma,
             csv_null: None,
             csv_header: true,
+            error: None,
             generation: 0,
             cancel: None,
         }
@@ -74,6 +76,7 @@ impl GridView {
             self.status = "Canceling the export…".into();
         }
         self.export.file.open = false;
+        self.export.file.error = None;
         self.export.file.focus_input = false;
         self.restore_grid_focus = true;
     }
@@ -240,6 +243,7 @@ impl GridView {
         self.export.file.generation = self.export.file.generation.wrapping_add(1);
         let generation = self.export.file.generation;
         self.export.file.cancel = Some(cancel.clone());
+        self.export.file.error = None;
         let csv = self.export_csv_options(cx);
         let cut = count < full_count;
         let end = range.start.saturating_add(count).min(range.end);
@@ -292,7 +296,10 @@ impl GridView {
                         this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Success, cx);
                     }
                     Err(_) if cancel.is_cancelled() => this.status = "Canceled the export; no file was created".into(),
-                    Err(message) => this.report_failure("export", &message),
+                    Err(message) => {
+                        this.export.file.error = Some(message.clone());
+                        this.report_failure("export", &message);
+                    }
                 }
                 cx.notify();
             })
@@ -432,6 +439,12 @@ impl GridView {
                 .flex_col()
                 .gap_3()
                 .p_4()
+                .children(self.export.file.error.clone().map(|message| {
+                    div()
+                        .debug_selector(|| "export-error".into())
+                        .text_color(rgb(theme.destructive))
+                        .child(message)
+                }))
                 .child(
                     div()
                         .flex()
