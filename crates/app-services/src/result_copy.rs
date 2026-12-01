@@ -68,7 +68,7 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
                 let row = rows.row(index).ok_or("a selected row is no longer available")?;
                 statements.push(
                     build_insert_literal(context.driver_id, target.schema.as_deref(), &target.name, infos, row)
-                        .map_err(|error| format!("{error:?}"))?,
+                        .map_err(|error| error.to_string())?,
                 );
             }
             Ok(plain(statements.join("\n")))
@@ -105,7 +105,7 @@ fn keyed_statements<R: QueryRowSet + ?Sized>(
                 row,
             )
         };
-        statements.push(built.map_err(|error| format!("{error:?}"))?);
+        statements.push(built.map_err(|error| error.to_string())?);
     }
     Ok(Copied {
         text: statements.join("\n"),
@@ -119,7 +119,7 @@ fn values_list<R: QueryRowSet + ?Sized>(context: &CopyContext<'_>, rows: &R) -> 
         let row = rows.row(index).ok_or("a selected row is no longer available")?;
         let literals: Result<Vec<String>, String> = row
             .iter()
-            .map(|value| render_sql_literal(context.driver_id, value).map_err(|error| format!("{error:?}")))
+            .map(|value| render_sql_literal(context.driver_id, value).map_err(|error| error.to_string()))
             .collect();
         tuples.push(format!("({})", literals?.join(", ")));
     }
@@ -197,6 +197,15 @@ mod tests {
         assert!(lines.lines().next().unwrap().starts_with('{'), "{lines}");
         let values = render(CopyFormat::Values, &context(&columns), &rows()).unwrap().text;
         assert_eq!(values, "(1, 'O''Brien, Pat'),\n(2, NULL)");
+    }
+
+    #[test]
+    fn a_row_that_cannot_be_written_as_sql_says_why_in_words() {
+        let columns = columns();
+        let mut context = context(&columns);
+        context.driver_id = "mongodb";
+        let refused = render(CopyFormat::Values, &context, &rows()).unwrap_err();
+        assert_eq!(refused, "this engine does not support this SQL literal");
     }
 
     #[test]
