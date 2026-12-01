@@ -35,11 +35,11 @@ impl RunningStatement {
 
 fn ended_status(failure: Option<&str>, cleanup: Option<String>) -> String {
     match (failure, cleanup) {
-        (Some(message), None) => {
-            format!("The statement failed and the transaction session ended, so it was rolled back: {message}")
-        }
+        (Some(message), None) => format!(
+            "The statement failed and the transaction session ended: {message}; check the database before retrying"
+        ),
         (Some(message), Some(cleanup)) => format!(
-            "The statement failed and the transaction session ended: {message}; closing it also failed: {cleanup}"
+            "The statement failed and the transaction session ended: {message}; closing it also failed: {cleanup}; check the database before retrying"
         ),
         (None, None) => "The transaction ended".into(),
         (None, Some(cleanup)) => format!("The transaction ended; closing its session failed: {cleanup}"),
@@ -202,7 +202,11 @@ impl GridView {
         if let Some(cleanup) = ended {
             self.transaction = None;
             self.sync_idle_notice(cx);
+            let failed = ran.is_err() || cleanup.is_some();
             self.status = ended_status(ran.as_ref().err().map(String::as_str), cleanup);
+            if failed {
+                self.push_notice(self.status.clone(), crate::notifications::NoticeKind::Error, cx);
+            }
             return;
         }
         if ran.is_ok()
@@ -364,11 +368,12 @@ impl GridView {
                             }
                             None => "Transaction rolled back",
                         };
+                        let close_failed = close.is_some();
                         this.status = match close {
                             Some(error) => format!("{message}; closing the session failed: {error}"),
                             None => message.into(),
                         };
-                        if matches!(outcome, Some(bookie_core::SessionCommitOutcome::RolledBack)) {
+                        if close_failed || matches!(outcome, Some(bookie_core::SessionCommitOutcome::RolledBack)) {
                             this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
                         }
                     }
@@ -554,4 +559,42 @@ fn transaction_actions_menu(theme: Theme, cx: &mut Context<GridView>) -> impl In
             }),
         )
     })
+}
+
+#[cfg(test)]
+mod ended_notice_tests {
+    use super::*;
+    use crate::save_ui_tests::{saving_view, write_session};
+    use crate::ui_tests::test_kit::orders;
+
+    #[gpui::test]
+    fn a_failed_statement_that_ends_its_session_reports_an_unknown_outcome(cx: &mut gpui::TestAppContext) {
+        let path = orders();
+        let (view, cx) = saving_view(cx, &path);
+        let write = write_session(&path, false);
+        let shared = SharedSession::new(None);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.transaction = Some(TransactionState {
+                    write,
+                    shared: shared.clone(),
+                    started: Instant::now(),
+                    last_activity: Instant::now(),
+                    statements: 0,
+                    finishing: false,
+                    running: None,
+                });
+                view.finish_transaction_statement(&shared, "SELECT 1", Err("connection lost".into()), Some(None), cx);
+                assert!(view.transaction.is_none());
+                assert!(view.status.contains("check the database"), "{}", view.status);
+                assert!(!view.status.contains("was rolled back"), "{}", view.status);
+                assert!(
+                    view.notices
+                        .items
+                        .iter()
+                        .any(|notice| notice.kind == crate::notifications::NoticeKind::Error)
+                );
+            })
+        });
+    }
 }
