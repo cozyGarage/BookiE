@@ -2,6 +2,19 @@ use bookie_core::{ColumnInfo, FilterOp, FilterRule, FilterSet, FilterValue, Tabl
 
 use super::filter_statement;
 
+#[test]
+fn sql_filter_refuses_duplicate_column_names() {
+    let columns = [column("value", "integer"), column("value", "integer")];
+    let error = filter_statement(
+        "postgres",
+        &table(),
+        &columns,
+        &rule("value", FilterOp::Eq, Some(FilterValue::Single("1".into()))),
+    )
+    .unwrap_err();
+    assert!(error.contains("more than once"), "{error}");
+}
+
 #[gpui::test]
 fn rule_filter_refuses_duplicate_result_columns(cx: &mut gpui::TestAppContext) {
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
