@@ -3671,3 +3671,27 @@ fn an_export_failure_is_shown_inside_the_open_export_dialog(cx: &mut TestAppCont
         "reopening starts without the old error"
     );
 }
+
+#[gpui::test]
+fn a_footer_status_belongs_to_the_tab_that_produced_it(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.status = "Wrote 2 rows to a file".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.status, "Wrote 2 rows to a file"));
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status.is_empty(),
+            "the old tab's status does not follow: {}",
+            view.status
+        );
+    });
+}

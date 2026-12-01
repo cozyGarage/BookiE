@@ -66,6 +66,21 @@ impl FontState {
     }
 }
 
+impl crate::GridView {
+    pub(crate) fn scope_status_to_tab(&mut self) {
+        let current = self.tabs.current().clone();
+        match &self.status_owner {
+            Some((tab, text)) if *text == self.status => {
+                if *tab != current {
+                    self.status.clear();
+                    self.status_owner = None;
+                }
+            }
+            _ => self.status_owner = Some((current, self.status.clone())),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ExportState {
     pub csv_delimiter: Option<bookie_core::export::CustomDelimiter>,

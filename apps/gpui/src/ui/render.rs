@@ -69,6 +69,7 @@ impl GridView {
         if self.pager.total != self.dataset_count() {
             self.pager = self.pager.with_total(self.dataset_count());
         }
+        self.scope_status_to_tab();
         if std::mem::take(&mut self.search.reset) {
             self.search.find.update(cx, |find, cx| find.set_content_quiet("", cx));
             self.search
