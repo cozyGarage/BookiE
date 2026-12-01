@@ -82,6 +82,7 @@ pub fn opens_dialog(id: &str) -> bool {
             | "export-connections"
             | "import-snippets"
             | "export-snippets"
+            | "insert-snippet"
             | "quick-switcher"
             | "jump-column"
             | "shortcuts"
@@ -156,6 +157,7 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "save-sql-file"
         | "import-snippets"
         | "export-snippets"
+        | "insert-snippet"
         | "recover-workspace-drafts" => "Query",
         "new-connection"
         | "import-connections"

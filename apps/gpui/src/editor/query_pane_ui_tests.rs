@@ -4,6 +4,42 @@ use std::time::{Duration, Instant};
 
 use crate::ui_tests::test_kit::{NARROW, WIDE};
 
+#[gpui::test]
+fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.sql_snippets = Some(vec![
+                bookie_app_services::snippets::Snippet {
+                    name: "Count orders".into(),
+                    body: "SELECT COUNT(*) FROM orders".into(),
+                },
+                bookie_app_services::snippets::Snippet {
+                    name: "Find customer".into(),
+                    body: "SELECT $0 FROM customers".into(),
+                },
+            ]);
+            assert!(
+                view.palette_actions()
+                    .iter()
+                    .any(|action| action.id == "insert-snippet" && action.enabled)
+            );
+            view.run_palette_id("insert-snippet", window, cx);
+            view.palette
+                .input
+                .update(cx, |input, cx| input.set_content("customer", cx));
+            let items = view.picker_items(cx);
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].title, "Find customer");
+            view.run_picker(window, cx);
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT  FROM customers");
+            assert_eq!(view.sql_input.read(cx).selected_range(), 7..7);
+        });
+    });
+}
+
 fn assert_results_panel_state(
     view: &gpui::Entity<crate::GridView>,
     cx: &mut gpui::VisualTestContext,

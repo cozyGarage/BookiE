@@ -17,6 +17,7 @@ pub(crate) enum Pick {
     Column(usize),
     ChartValue(usize),
     Command(Command),
+    Snippet(usize),
     Favorite(String),
     DeleteFavorite(uuid::Uuid, String),
     SavedFilter(String),
@@ -54,6 +55,7 @@ impl GridView {
                 })
                 .collect(),
             PaletteMode::Shortcuts => self.shortcut_items(needle),
+            PaletteMode::Snippets => self.snippet_items(needle),
             PaletteMode::Favorites | PaletteMode::DeleteFavorite => self.favorite_items(needle),
             PaletteMode::SavedFilters | PaletteMode::DeleteSavedFilter => self.saved_filter_items(needle),
             PaletteMode::NameFilter => self.name_filter_items(needle, cx),
@@ -154,6 +156,32 @@ impl GridView {
             .collect();
         scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         scored.into_iter().map(|(_, _, item)| item).collect()
+    }
+
+    fn snippet_items(&self, needle: &str) -> Vec<PickerItem> {
+        let mut items: Vec<_> = self
+            .sql_snippets
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, snippet)| {
+                let score = bookie_gpui::palette::fuzzy_score(needle, &snippet.name);
+                (score > 0).then(|| {
+                    (
+                        score,
+                        index,
+                        PickerItem {
+                            title: snippet.name.clone(),
+                            subtitle: "Saved snippet".into(),
+                            pick: Pick::Snippet(index),
+                        },
+                    )
+                })
+            })
+            .collect();
+        items.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        items.into_iter().map(|(_, _, item)| item).collect()
     }
 
     fn saved_filter_items(&self, needle: &str) -> Vec<PickerItem> {
@@ -273,6 +301,16 @@ impl GridView {
         match item.pick {
             Pick::Table(table) => self.open_table_named(&table, window, cx),
             Pick::Command(command) => self.run_command(command, window, cx),
+            Pick::Snippet(index) => {
+                if let Some(body) = self
+                    .sql_snippets
+                    .as_ref()
+                    .and_then(|items| items.get(index))
+                    .map(|item| item.body.clone())
+                {
+                    self.insert_sql_snippet(&body, window, cx);
+                }
+            }
             Pick::Favorite(sql) => self.load_favorite(&sql, window, cx),
             Pick::DeleteFavorite(id, name) => self.delete_favorite(id, name, cx),
             Pick::SavedFilter(name) => self.apply_saved_filter(&name, cx),
