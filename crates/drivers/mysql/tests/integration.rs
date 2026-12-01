@@ -53,6 +53,8 @@ mod row_decoder_plan;
 mod schema_introspection;
 #[path = "support/table_default_collation.rs"]
 mod table_default_collation;
+#[path = "support/unicode_identifiers.rs"]
+mod unicode_identifiers;
 #[path = "support/views.rs"]
 mod views;
 
