@@ -80,8 +80,14 @@ impl GridView {
     }
 
     pub(crate) fn copy_selection_as(&mut self, format: CopyFormat, cx: &mut Context<Self>) {
-        if format == CopyFormat::Insert && (self.grid_is_query || self.catalog.tables.is_empty()) {
-            self.status = "Copy as INSERT is available for table rows only".into();
+        let table_only = matches!(format, CopyFormat::Insert | CopyFormat::Update | CopyFormat::Delete);
+        if table_only && (self.grid_is_query || self.catalog.tables.is_empty()) {
+            let name = match format {
+                CopyFormat::Update => "UPDATE",
+                CopyFormat::Delete => "DELETE",
+                _ => "INSERT",
+            };
+            self.status = format!("Copy as {name} is available for table rows only");
             return;
         }
         let Some(selection) = self.selection else { return };

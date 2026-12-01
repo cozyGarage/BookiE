@@ -50,6 +50,10 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "copy-markdown" => "Copy as Markdown",
         "copy-insert" => "Copy as INSERT",
         "copy-in-list" => "Copy IN list",
+        "copy-json-lines" => "Copy as JSON Lines",
+        "copy-values" => "Copy as VALUES",
+        "copy-update" => "Copy as UPDATE",
+        "copy-delete" => "Copy as DELETE",
         "filter-by-value" => "Filter by value",
         "exclude-value" => "Exclude value",
         "show-row-vertically" => "Row details",
@@ -274,6 +278,10 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "copy-json"
             | "copy-markdown"
             | "copy-in-list"
+            | "copy-json-lines"
+            | "copy-values"
+            | "copy-update"
+            | "copy-delete"
             | "filter-by-value"
             | "exclude-value"
             | "copy-insert"
