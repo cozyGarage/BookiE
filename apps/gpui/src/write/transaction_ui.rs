@@ -364,11 +364,12 @@ impl GridView {
                             }
                             None => "Transaction rolled back",
                         };
+                        let close_failed = close.is_some();
                         this.status = match close {
                             Some(error) => format!("{message}; closing the session failed: {error}"),
                             None => message.into(),
                         };
-                        if matches!(outcome, Some(bookie_core::SessionCommitOutcome::RolledBack)) {
+                        if close_failed || matches!(outcome, Some(bookie_core::SessionCommitOutcome::RolledBack)) {
                             this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
                         }
                     }
