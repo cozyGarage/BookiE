@@ -4,7 +4,34 @@ fn draft(sql: &str) -> ClosedDraft {
     ClosedDraft {
         sql: sql.into(),
         connection: None,
+        database: None,
+        from_workspace: false,
     }
+}
+
+#[test]
+fn import_preserves_repeated_queries_and_refuses_a_batch_that_would_not_fit() {
+    let store = ClosedDraftStore::memory();
+    store.import(vec![draft("SELECT 1"), draft("SELECT 1")]).unwrap();
+    assert_eq!(store.len(), 2);
+    assert!(store.import(vec![draft("SELECT extra"); MAX_DRAFTS]).is_err());
+    assert_eq!(store.take_latest().unwrap(), Some(draft("SELECT 1")));
+    assert_eq!(store.take_latest().unwrap(), Some(draft("SELECT 1")));
+    assert_eq!(store.take_latest().unwrap(), None);
+}
+
+#[test]
+fn older_drafts_load_and_recovered_drafts_keep_their_database() {
+    let old: ClosedDraft = serde_json::from_str(r#"{"sql":"SELECT 1","connection":null}"#).unwrap();
+    assert_eq!(old.database, None);
+    assert!(!old.from_workspace);
+    let mut recovered = old.clone();
+    recovered.database = Some("archive".into());
+    recovered.from_workspace = true;
+    let store = ClosedDraftStore::memory();
+    store.import(vec![recovered.clone()]).unwrap();
+    store.forget_latest_if("SELECT 1", None);
+    assert_eq!(store.take_latest().unwrap(), Some(recovered));
 }
 
 #[test]
@@ -70,6 +97,8 @@ fn drafts_survive_a_reload_from_the_same_file() {
         .remember(ClosedDraft {
             sql: "UPDATE t SET a = 1".into(),
             connection: Some(uuid::Uuid::nil()),
+            database: None,
+            from_workspace: false,
         })
         .unwrap();
     store.flush().unwrap();
@@ -80,6 +109,8 @@ fn drafts_survive_a_reload_from_the_same_file() {
         Some(ClosedDraft {
             sql: "UPDATE t SET a = 1".into(),
             connection: Some(uuid::Uuid::nil()),
+            database: None,
+            from_workspace: false,
         })
     );
 }

@@ -9,13 +9,21 @@ use crate::state_file::StateFile;
 
 pub const MAX_DRAFTS: usize = 20;
 pub const MAX_DRAFT_BYTES: usize = crate::sql_text::EDITOR_MAX_SQL_BYTES as usize;
-const MAX_RETAINED_BYTES: usize = 2 * MAX_DRAFT_BYTES;
+pub const MAX_RETAINED_BYTES: usize = 2 * MAX_DRAFT_BYTES;
 const FILE: &str = "closed-drafts.json";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClosedDraft {
     pub sql: String,
     pub connection: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub from_workspace: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Clone)]
@@ -73,11 +81,34 @@ impl ClosedDraftStore {
         Ok(taken)
     }
 
+    pub fn import(&self, drafts: Vec<ClosedDraft>) -> Result<(), String> {
+        if drafts.iter().any(|draft| draft.sql.len() > MAX_DRAFT_BYTES) {
+            return Err("A query is too large to keep as a draft".into());
+        }
+        let mut full = false;
+        self.file.update(|existing| {
+            let count = existing.len().saturating_add(drafts.len());
+            let bytes = existing
+                .iter()
+                .chain(&drafts)
+                .fold(0usize, |total, draft| total.saturating_add(draft.sql.len()));
+            if count > MAX_DRAFTS || bytes > MAX_RETAINED_BYTES {
+                full = true;
+            } else {
+                existing.extend(drafts);
+            }
+        })?;
+        if full {
+            return Err("Draft storage is full; reopen or save existing drafts first".into());
+        }
+        Ok(())
+    }
+
     pub fn forget_latest_if(&self, sql: &str, connection: Option<Uuid>) {
         let _ = self.file.update(|drafts| {
             if drafts
                 .last()
-                .is_some_and(|last| last.sql == sql && last.connection == connection)
+                .is_some_and(|last| last.sql == sql && last.connection == connection && !last.from_workspace)
             {
                 drafts.pop();
             }

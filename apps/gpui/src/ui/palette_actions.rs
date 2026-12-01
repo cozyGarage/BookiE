@@ -338,6 +338,11 @@ impl GridView {
                 matches!(self.tabs.current(), Tab::Query),
             ),
             action("favorites", "Open favorite…", true),
+            action(
+                "recover-gtk-drafts",
+                "Import saved GTK workspace queries",
+                self.saved_connection_id().is_some(),
+            ),
             action("undo-edit", "Undo edit", self.can_undo_edit()),
             action("redo-edit", "Redo edit", self.can_redo_edit()),
             action(
@@ -746,6 +751,7 @@ impl GridView {
             "shortcuts" => self.open_picker(PaletteMode::Shortcuts, window, cx),
             "save-favorite" => self.save_favorite(cx),
             "favorites" => self.open_picker(PaletteMode::Favorites, window, cx),
+            "recover-gtk-drafts" => self.recover_gtk_drafts(cx),
             "save-filter" => self.open_picker(PaletteMode::NameFilter, window, cx),
             "select-theme" => self.open_picker(PaletteMode::Themes, window, cx),
             "schema-context" => self.open_picker(PaletteMode::SchemaContext, window, cx),
