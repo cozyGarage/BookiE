@@ -467,3 +467,25 @@ fn connect_socket_needs_no_policy_but_every_other_mode_still_does() {
         "a daemon without a policy is refused"
     );
 }
+#[test]
+fn token_file_is_bounded_and_fails_closed() {
+    use secrecy::ExposeSecret;
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), "token").unwrap();
+    assert_eq!(super::token_from_file(file.path()).unwrap().expose_secret(), "token");
+    std::fs::write(file.path(), vec![b'x'; 4097]).unwrap();
+    assert!(super::token_from_file(file.path()).is_err());
+    std::fs::write(file.path(), []).unwrap();
+    assert!(super::token_from_file(file.path()).is_err());
+    assert!(super::token_from_file(&file.path().with_extension("missing")).is_err());
+    let directory = tempfile::tempdir().unwrap();
+    let fifo = directory.path().join("fifo");
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(super::token_from_file(&fifo).is_err());
+}
