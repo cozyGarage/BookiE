@@ -182,7 +182,6 @@ fn a_write_the_guard_denies_leaves_the_database_unchanged_and_keeps_the_edit(cx:
 fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let grid_focus = view.read(cx).focus.clone();
     let write = write_session(&path, false);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -218,6 +217,7 @@ fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut Tes
 fn save_in_the_pending_marker_opens_the_review_and_saves_nothing_yet(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
+    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
     let write = write_session(&path, false);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {

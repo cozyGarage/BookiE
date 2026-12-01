@@ -56,7 +56,7 @@ fn escape_closes_every_one_shot_dialog_and_changes_nothing(cx: &mut TestAppConte
     let fixture = orders();
     let path = fixture.to_path_buf();
     let (view, cx) = saving_view(cx, &path);
-    let grid_focus = view.read(cx).focus.clone();
+    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
     for (surface, opener) in openers() {
         open_surface(&view, cx, opener);
         view.read_with(cx, |view, _| {
@@ -207,7 +207,7 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
     let fixture = orders();
     let path = fixture.to_path_buf();
     let (view, cx) = saving_view(cx, &path);
-    let grid_focus = view.read(cx).focus.clone();
+    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
     let (respond, mut answer) = tokio::sync::oneshot::channel();
     let pending = bookie_app_services::ssh_prompt::PendingHostKey {
         host: "db.example".into(),
@@ -300,7 +300,7 @@ fn approval_actions_can_be_approved_and_denied_with_the_keyboard(cx: &mut TestAp
         ("tab enter", ApprovalOutcome::AllowOnce),
         ("tab tab space", ApprovalOutcome::Deny),
     ] {
-        let grid_focus = view.read(cx).focus.clone();
+        let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
         let (respond, mut answer) = tokio::sync::oneshot::channel();
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
