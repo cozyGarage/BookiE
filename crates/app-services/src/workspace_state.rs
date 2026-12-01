@@ -676,7 +676,15 @@ fn save_connection_coordinated(
 ) -> bool {
     let mut memory = memory.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut queue = queue.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if queue.forgotten.contains(&id) || token.is_some_and(|token| !token.0.load(Ordering::Acquire)) {
+    if queue.forgotten.contains(&id)
+        || token.is_some_and(|token| {
+            !token.0.load(Ordering::Acquire)
+                || !queue
+                    .save_tokens
+                    .get(&id)
+                    .is_some_and(|registered| registered.ptr_eq(&Arc::downgrade(&token.0)))
+        })
+    {
         return false;
     }
     memory.clock += 1;
