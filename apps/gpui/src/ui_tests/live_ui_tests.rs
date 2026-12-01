@@ -542,6 +542,12 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
 #[gpui::test]
 fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContext) {
     let orders_copy = orders();
+    assert!(std::process::Command::new("python3")
+        .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('ALTER TABLE orders ADD COLUMN generated_total REAL GENERATED ALWAYS AS (total * 2) VIRTUAL'); c.commit()"])
+        .arg(orders_copy.as_ref())
+        .status()
+        .expect("add a generated column to the private fixture")
+        .success());
     use bookie_app_services::result_copy::CopyFormat;
     use bookie_gpui::live::{LiveTable, Origin};
     let table = std::sync::Arc::new(
@@ -577,7 +583,56 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     let json: serde_json::Value = serde_json::from_str(&copied(cx).expect("JSON clipboard")).expect("valid JSON");
     assert_eq!(json[0]["customer"], "Ada");
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Insert, cx)));
-    assert!(copied(cx).is_some_and(|text| text.starts_with("INSERT INTO \"orders\"")));
+    assert!(
+        copied(cx).is_some_and(|text| text.starts_with("INSERT INTO \"orders\"") && !text.contains("generated_total"))
+    );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Update, cx)));
+    assert!(copied(cx).is_some_and(|text| text.starts_with("UPDATE \"orders\"") && text.contains("WHERE \"id\" = 1")));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Delete, cx)));
+    assert!(
+        copied(cx).is_some_and(|text| text.starts_with("DELETE FROM \"orders\"") && text.contains("WHERE \"id\" = 1"))
+    );
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.edits_changed();
+            view.copy_selection_as(CopyFormat::Delete, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.clear();
+            view.edits_changed();
+            view.live.as_ref().unwrap().forget_columns();
+            view.copy_selection_as(CopyFormat::Update, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Table column metadata is unavailable; reload the table")
+    });
+}
+
+#[gpui::test]
+fn csv_clipboard_keeps_two_rows_and_a_multiline_cell(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    let value = "line one\nline \"two\"";
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.insert((1, 1), Cell::Text(value.into()));
+            view.click_row(0, false);
+            view.click_row(1, true);
+            view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::Csv, cx);
+        });
+    });
+    let text = cx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        .expect("CSV clipboard");
+    let sheet = bookie_core::import::read_csv(text.as_bytes(), &Default::default(), None).expect("read clipboard CSV");
+    assert_eq!(sheet.rows.len(), 2);
+    assert_eq!(sheet.rows.get(1).and_then(|row| row.get(1)), Some(value));
 }
 
 #[gpui::test]

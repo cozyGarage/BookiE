@@ -688,6 +688,18 @@ fn an_edit_statement_yields_a_probe_on_its_own_condition() {
 }
 
 #[test]
+fn a_column_name_with_where_or_a_question_mark_does_not_move_the_probe() {
+    let delete = row_probe::single_row_probe("DELETE FROM `t` WHERE `a WHERE b` = ?").unwrap();
+    assert_eq!(delete.sql, "SELECT 1 FROM `t` WHERE `a WHERE b` = ? LIMIT 2");
+    assert_eq!(delete.placeholders, 1);
+    let update = row_probe::single_row_probe("ALTER TABLE `t` UPDATE `x?` = ? WHERE `a?b` = ? AND `c` = ?").unwrap();
+    assert_eq!(update.sql, "SELECT 1 FROM `t` WHERE `a?b` = ? AND `c` = ? LIMIT 2");
+    assert_eq!(update.placeholders, 2);
+    let literal = row_probe::single_row_probe("DELETE FROM `t` WHERE `k` = 'is it? WHERE' AND `id` = ?").unwrap();
+    assert_eq!(literal.placeholders, 1);
+}
+
+#[test]
 fn other_statements_are_not_probed() {
     for sql in [
         "INSERT INTO `t` (`a`) VALUES (?)",

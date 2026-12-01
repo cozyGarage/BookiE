@@ -257,6 +257,14 @@ impl GridView {
         .on_click(cx.listener(move |this, _, _, cx| {
             this.change_history(statement_history::set_pinned(id, !pinned), cx);
         }));
+        let copy_text = row.query.clone();
+        let copy = icon_button(("history-copy", index), "copy", "Copy SQL", theme).on_click(cx.listener(
+            move |this, _, _, cx| {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_text.clone()));
+                this.status = "Copied the statement".into();
+                cx.notify();
+            },
+        ));
         let delete = icon_button(("history-delete", index), "trash-2", "Delete", theme)
             .on_click(cx.listener(move |this, _, _, cx| this.change_history(statement_history::delete(id), cx)));
         list_row(
@@ -288,6 +296,7 @@ impl GridView {
                         .text_color(rgb(theme.muted_foreground)),
                 ),
         )
+        .child(copy)
         .child(pin)
         .child(delete)
     }

@@ -52,7 +52,9 @@ class ReleasePublicationTests(unittest.TestCase):
             self.run_git(root, "-c", "user.name=Release Test", "-c", "user.email=release@example.test",
                          "commit", "--quiet", "--allow-empty", "-m", "candidate")
             for path in ("scripts/stage-gpui-linux.sh", "LICENSE.md", "apps/gpui/assets/icons/LICENSE",
-                         "docs/adopted-code-attribution.md", "apps/gpui/themes/One-LICENSE.txt"):
+                         "docs/adopted-code-attribution.md", "apps/gpui/themes/One-LICENSE.txt",
+                         "apps/gpui/packaging/com.bookie.linux.desktop",
+                         "apps/linux/flatpak/icons/scalable/com.bookie.linux.svg"):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / path, root / path)
             output = root / "target/release"
@@ -74,7 +76,8 @@ class ReleasePublicationTests(unittest.TestCase):
                     self.assertEqual(bundle.getmember(f"{directory_name}/{name}").mode, 0o755)
                 for path in ("SOURCE_COMMIT", "RUNTIME_DEPENDENCIES.txt", "LICENSE.md", "THIRD_PARTY_NOTICES.md",
                              "licenses/icons/LICENSE", "licenses/adopted-code-attribution.md",
-                             "licenses/themes/One-LICENSE.txt"):
+                             "licenses/themes/One-LICENSE.txt", "share/applications/com.bookie.linux.desktop",
+                             "share/icons/hicolor/scalable/apps/com.bookie.linux.svg"):
                     bundle.getmember(f"{directory_name}/{path}")
             subprocess.run(["sha256sum", "--check", f"{archive.name}.sha256"],
                            cwd=archive.parent, check=True, capture_output=True)

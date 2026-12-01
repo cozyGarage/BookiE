@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use crate::export_pages::{PageFuture, PagePlan, PageRunner};
 use crate::snapshot_export::SnapshotPages;
 
-const MAX_FILE_STEM_CHARS: usize = 120;
+const MAX_FILE_STEM_BYTES: usize = 120;
 pub const MAX_TABLES_PER_EXPORT: usize = 256;
 
 #[derive(Clone)]
@@ -65,17 +65,18 @@ fn label(target: &TableTarget) -> String {
 }
 
 fn file_stem(label: &str, used: &mut HashSet<String>) -> String {
-    let mut stem: String = label
-        .chars()
-        .map(|character| {
-            if character.is_alphanumeric() || matches!(character, '_' | '-' | '.') {
-                character
-            } else {
-                '_'
-            }
-        })
-        .take(MAX_FILE_STEM_CHARS)
-        .collect();
+    let mut stem = String::new();
+    for character in label.chars() {
+        let safe = if character.is_alphanumeric() || matches!(character, '_' | '-' | '.') {
+            character
+        } else {
+            '_'
+        };
+        if stem.len() + safe.len_utf8() > MAX_FILE_STEM_BYTES {
+            break;
+        }
+        stem.push(safe);
+    }
     if stem.starts_with('.') || stem.is_empty() {
         stem.insert(0, '_');
     }

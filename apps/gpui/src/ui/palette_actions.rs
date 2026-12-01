@@ -153,6 +153,11 @@ impl GridView {
             action("clear-filter", "Clear filter", filtering),
             action("compare", "Compare results", true),
             action(
+                "toggle-column",
+                "Show or hide a column…",
+                !self.source.columns().is_empty() && self.compare.is_none(),
+            ),
+            action(
                 "show-hidden-columns",
                 "Show hidden columns",
                 !self.source.columns().is_empty(),
@@ -865,6 +870,7 @@ impl GridView {
                 self.open_connection_dialog(cx);
                 self.sync_grid_owner();
             }
+            "toggle-column" => self.open_picker(PaletteMode::ToggleColumn, window, cx),
             "show-hidden-columns" => self.show_all_hidden_columns(window, cx),
             "audit" => {
                 self.tabs.open_audit_log();
