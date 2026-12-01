@@ -213,7 +213,7 @@ fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert_eq!(view.active_filter_count(), 0);
         assert!(matches!(view.mode, crate::Mode::All));
-        assert_eq!(view.source.total(), 2, "the server WHERE filter is cleared");
+        assert_eq!(view.source.total(), 6, "the server WHERE filter is cleared");
     });
 }
 
