@@ -81,6 +81,16 @@ impl ClosedDraftStore {
         Ok(taken)
     }
 
+    pub fn take_latest_non_workspace(&self) -> Result<Option<ClosedDraft>, String> {
+        let mut taken = None;
+        self.file.update(|drafts| {
+            if let Some(index) = drafts.iter().rposition(|draft| !draft.from_workspace) {
+                taken = Some(drafts.remove(index));
+            }
+        })?;
+        Ok(taken)
+    }
+
     pub fn import(&self, drafts: Vec<ClosedDraft>) -> Result<(), String> {
         if drafts.iter().any(|draft| draft.sql.len() > MAX_DRAFT_BYTES) {
             return Err("A query is too large to keep as a draft".into());

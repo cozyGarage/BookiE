@@ -29,8 +29,9 @@ fn older_drafts_load_and_recovered_drafts_keep_their_database() {
     recovered.database = Some("archive".into());
     recovered.from_workspace = true;
     let store = ClosedDraftStore::memory();
-    store.import(vec![recovered.clone()]).unwrap();
+    store.import(vec![old.clone(), recovered.clone()]).unwrap();
     store.forget_latest_if("SELECT 1", None);
+    assert_eq!(store.take_latest_non_workspace().unwrap(), Some(old));
     assert_eq!(store.take_latest().unwrap(), Some(recovered));
 }
 

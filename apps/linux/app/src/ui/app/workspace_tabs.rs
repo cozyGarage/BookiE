@@ -956,13 +956,15 @@ fn remember_closed_editor(
     let draft = bookie_app_services::closed_drafts::ClosedDraft {
         sql: query.clone(),
         connection: Some(owner),
+        database: None,
+        from_workspace: false,
     };
     drafts.remember(draft).and_then(|()| drafts.flush())
 }
 
 fn stored_draft(drafts: Option<&bookie_app_services::closed_drafts::ClosedDraftStore>) -> Option<String> {
     drafts
-        .and_then(|drafts| drafts.take_latest().ok().flatten())
+        .and_then(|drafts| drafts.take_latest_non_workspace().ok().flatten())
         .map(|draft| draft.sql)
 }
 
