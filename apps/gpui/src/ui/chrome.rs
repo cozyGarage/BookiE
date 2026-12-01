@@ -1113,15 +1113,15 @@ impl GridView {
                 table.refresh(cx);
             }
         });
-        let rows = self.fonts.settings.page_size;
-        if self.pager.rows != rows {
-            self.pager = self.pager.resized(rows);
-        }
     }
 
     pub fn edit_fonts(&mut self, edit: impl FnOnce(&mut font_settings::FontSettings), cx: &mut Context<Self>) {
+        let previous_page_size = self.fonts.settings.page_size;
         edit(&mut self.fonts.settings);
         self.sync_data_preferences(cx);
+        if previous_page_size != self.fonts.settings.page_size {
+            self.pager = self.pager.resized(self.fonts.settings.page_size);
+        }
         for (input, value) in self
             .font_inputs
             .iter()
