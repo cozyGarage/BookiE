@@ -1,9 +1,5 @@
 use std::net::SocketAddr;
 
-/// Whether the process on the other end of a loopback TCP connection runs as the same user as this
-/// process. Linux only: it reads the owner of the connecting socket from `/proc/net/tcp`. Any other
-/// platform, an address that is not IPv4 loopback, or a table that cannot be read or has no matching
-/// row answers `false` where a check is possible (fail closed) and `true` where it is not.
 pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -27,8 +23,6 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
     }
 }
 
-/// The user id of the socket whose local address is `client` and whose peer is `listener`, read from
-/// the text of `/proc/net/tcp`.
 #[cfg(any(target_os = "linux", test))]
 fn owner_of_connection(table: &str, client: std::net::SocketAddrV4, listener: std::net::SocketAddrV4) -> Option<u32> {
     let local = proc_address_for(client);
