@@ -342,7 +342,7 @@ impl GridView {
             ),
             action("favorites", "Open favorite…", true),
             action(
-                "recover-gtk-drafts",
+                "recover-workspace-drafts",
                 "Import saved workspace queries",
                 self.saved_connection_id().is_some(),
             ),
@@ -754,7 +754,7 @@ impl GridView {
             "shortcuts" => self.open_picker(PaletteMode::Shortcuts, window, cx),
             "save-favorite" => self.save_favorite(cx),
             "favorites" => self.open_picker(PaletteMode::Favorites, window, cx),
-            "recover-gtk-drafts" => self.recover_gtk_drafts(cx),
+            "recover-workspace-drafts" => self.recover_workspace_drafts(cx),
             "save-filter" => self.open_picker(PaletteMode::NameFilter, window, cx),
             "select-theme" => self.open_picker(PaletteMode::Themes, window, cx),
             "schema-context" => self.open_picker(PaletteMode::SchemaContext, window, cx),

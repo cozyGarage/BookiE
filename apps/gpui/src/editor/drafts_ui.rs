@@ -5,7 +5,7 @@ use gpui::{App, Context, Window};
 use crate::GridView;
 
 impl GridView {
-    pub(crate) fn recover_gtk_drafts(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn recover_workspace_drafts(&mut self, cx: &mut Context<Self>) {
         let (Some(connection), Some(store)) = (self.saved_connection_id(), self.closed_drafts.clone()) else {
             self.status = "Open a saved connection and enable draft storage first".into();
             return;
