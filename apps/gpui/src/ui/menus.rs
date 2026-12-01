@@ -57,6 +57,7 @@ pub(crate) const ROW_GROUPS: &[&[&str]] = &[
         "copy-insert",
         "copy-in-list",
     ],
+    &["filter-by-value", "exclude-value"],
     &["show-row-vertically", "selection-stats", "count-table-rows"],
     &["edit", "set-cells", "clear-selection"],
     &["delete-rows"],

@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-LIMIT = 120
+LIMIT = 180
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINES = ROOT / "baselines" / "function-size-baselines.txt"

@@ -27,6 +27,8 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 2. Pick the database engine, then enter host, port, database, and user (or select the database file for SQLite / DuckDB).
 3. Click **Test** to verify connectivity, then **Connect**.
 
+You can also pass a SQLite or DuckDB file, a `.sql` script or a connection URL as the first argument when you start BookiE: a database file opens as a connection, a script opens in the SQL editor, and a URL opens the New connection form filled in for you to review. A script opened before you connect appears in the editor once you connect.
+
 ### Connection options
 
 - **Socket connections**: For MySQL, MariaDB, or PostgreSQL, specify a local Unix socket file (e.g. `mysql://user@/db?socket=/run/mysqld/mysqld.sock`).
@@ -57,7 +59,7 @@ Navigation uses **Previous** and **Next** (and First/Last where the pager offers
 
 - **Edit cells**: Double-click or press F2/Enter. Changes remain pending (marked with a dot on the tab) until saved with `Ctrl+S`. Preview the exact SQL changes before saving. Undo and redo with `Ctrl+Z` / `Ctrl+Y`.
 - **Insert and delete**: Press `Ctrl+N` to insert a row, `Delete` to remove selected rows, and `Ctrl+Shift+N` to set a cell to NULL.
-- **Filter and sort**: The funnel above the grid opens one menu: **Filter by column rule…**, **Filter with SQL WHERE…** (tables only), **Filter loaded rows…**, **Clear all filters**, and sort ascending, descending or clear for the selected column. The funnel shows how many filters are active. The rule dialog takes one or more conditions, each a column, an operator that fits the column's type and a value; **+ Add condition** adds a row and **All conditions** or **Any condition** decides how they combine. On a table the conditions run on the server as a WHERE filter; on a query result they filter the loaded rows only. **Write SQL instead** switches the dialog to the WHERE row. Save named filter presets per table. Right-click any cell to **Filter by This Value**. You can also sort from a column's header menu; the strip above the grid shows "Sorted by …" and **Clear sort** removes it. Query-result sort stays local and does not re-run SQL.
+- **Filter and sort**: The funnel above the grid opens one menu: **Filter by column rule…**, **Filter with SQL WHERE…** (tables only), **Filter loaded rows…**, **Clear all filters**, and sort ascending, descending or clear for the selected column. The funnel shows how many filters are active. The rule dialog takes one or more conditions, each a column, an operator that fits the column's type and a value; **+ Add condition** adds a row and **All conditions** or **Any condition** decides how they combine. On a table the conditions run on the server as a WHERE filter; on a query result they filter the loaded rows only. **Write SQL instead** switches the dialog to the WHERE row. Save named filter presets per table. Right-click a cell to **Filter by value** or **Exclude value**. You can also sort from a column's header menu; the strip above the grid shows "Sorted by …" and **Clear sort** removes it. Query-result sort stays local and does not re-run SQL.
 - **Foreign key jumps**: Right-click a foreign key cell and choose **Go to Referenced Row** to open the target table filtered to that specific record.
 - **Referencing rows**: Right-click a saved row in a table with detected incoming foreign keys and choose **Show Referencing Rows** to open matching child records with pre-populated filters. The action is unavailable for new draft rows; referenced values must be present and non-NULL.
 - **Value choices**: Single-column foreign keys offer up to 100 candidate values in the cell editor. Scalar PostgreSQL enum and MySQL/MariaDB enum/set columns have choice popovers. Composite foreign keys do not have a candidate picker. Changes remain pending until Save.
@@ -88,6 +90,7 @@ In a focused result grid, find and jump actions are available from the toolbar o
 ### Editor controls
 
 - **Open editor**: In GPUI, `Ctrl+T` opens or focuses the single Query tab. `Ctrl+E` opens a new SQL tab on the published Latest package.
+- **Snippets**: **Insert a saved snippet…** (command palette) inserts one. **Save the editor text as a snippet…** asks for a name and saves the editor text; saving under an existing name replaces that snippet. **Delete a saved snippet…** removes one.
 - **Autocompletion**: Context-aware suggestions for keywords, schemas, tables, and columns (`Ctrl+Space` in GPUI).
 - **Bound parameters**: Write `:name` in your query; BookiE prompts for typed values before execution without string concatenation.
 - Tab rename/tags, split panes, code folding, line bookmarks and Open Quickly folders are Latest-package editor chrome ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).

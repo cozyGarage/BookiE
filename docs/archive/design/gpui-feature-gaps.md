@@ -23,12 +23,24 @@ What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). M
 | Set a sequence's next value | `sequence_value::set_sequence_value` | Yes | |
 | Session temporary tables in the sidebar | `interactive_session` (`list_temporary_tables_controlled`) | Yes | [#3783](https://github.com/cozyGarage/BookiE/issues/3783) |
 | Function and procedure definitions | `bookie-core` `Connection::routine_definition` (used by MCP) | No | [#4072](https://github.com/cozyGarage/BookiE/issues/4072) |
-| Save, rename and delete SQL snippets (GPUI inserts saved ones) | `snippets::SnippetStore::save`, `delete` | Yes | [#3915](https://github.com/cozyGarage/BookiE/issues/3915) |
+| Rename SQL snippets (GPUI inserts, saves from the editor, replaces by name and deletes saved ones; there is no rename or in-place body editor) | `snippets::SnippetStore::save`, `delete` | Yes | [#3915](https://github.com/cozyGarage/BookiE/issues/3915) |
 | Saved-query folders and rename (GPUI favorites save, load and delete) | `bookie-storage` `SavedQueryLibrary` | Yes | |
 | Editor bookmarks | `apps/linux` only (`services/editor_bookmarks.rs`) | Yes | |
 | Remembered CSV import column mappings | `apps/linux` only (`services/csv_import_mappings.rs`) | Yes | |
 | List and revoke remembered approvals | `bookie-policy` `ApprovalGrants` | Yes | |
 | What's new after an upgrade | `release_updates::should_show_whats_new` | Yes | |
+| Preferences: NULL display, date format, default page size, confirm before delete, history retention, query timeout, reuse one tab | `preferences::NullDisplayPref`, `DateFormatPref` | Yes | |
+| Per-connection connect and query timeouts in the connection form | `dial_identity` (`connect_timeout_secs`) | Yes | |
+| Edit existing columns in Structure (type, nullability, default, auto-increment, collation, comment, primary key) | `bookie-core` `sql_ddl` `AlterColumn` | Yes | |
+| Create or drop a schema or database, table from CSV, hide a schema | `sidebar_row` actions in `apps/linux` | Yes | |
+| Connection groups and tags, filter the list by group or tag | `organization` | Yes | |
+| Import options: column mapping, encoding, update on duplicate key, new table, multi-file queue | `csv_import_mappings`, `import_queue` | Yes | |
+| Duplicate a row, Set to default, Set to expression in the cell menu | `apps/linux` only (`grid/context_menu`) | Yes | |
+| More Copy as formats (UPDATE, DELETE, WHERE, values list, text table, JSON Lines) | `apps/linux` only (`grid/context_menu`) | Yes | [#3668](https://github.com/cozyGarage/BookiE/issues/3668) |
+| Query history: Clear all, export, multi-select delete | `history_dialog` in `apps/linux` | Yes | |
+| Column chooser checklist, multi-key sort | `apps/linux` only (`grid/column_visibility.rs`) | Yes | |
+| Pin results above the next run | `apps/linux` only (`editor/pinned.rs`) | Yes | |
+| Desktop entry and MIME types so the OS can open `.sqlite`, `.duckdb`, `.sql` and database URLs with GPUI | `flatpak/com.bookie.linux.desktop` | Yes | |
 
 ## linux-v0.2.12-only interface notes
 
@@ -42,7 +54,7 @@ What GPUI has is described in the [GPUI README](../../../apps/gpui/README.md). M
 Chrome described here was trimmed from the live [user guide](../../user-guide.md) so that page stays GPUI-first ([ADR 0060](../../decisions/0060-erase-gtk-from-live-docs.md)).
 
 - **Several connections in one window:** open another saved connection while one is open; tabs join the same tab bar labelled with the connection name; the selected tab decides which connection the header and sidebar show; closing the window asks once about unsaved changes in every connection; **Disconnect** closes only the connection in front ([#3715](https://github.com/cozyGarage/BookiE/issues/3715)).
-- **CLI launch:** `bookie books.db` or `bookie postgres://user@host:5432/db` opens through the Latest `bookie` binary.
+- **CLI launch:** `bookie books.db` or `bookie postgres://user@host:5432/db` opens through the Latest `bookie` binary. GPUI also takes a SQLite or DuckDB file, a `.sql` script or a connection URL as its first argument; the OS file association (desktop entry and MIME types) is not packaged for GPUI yet.
 - **Pager defaults:** browse page size 1 to 5,000 rows; Preferences sets the default for a new browse tab.
 - **Auto-refresh:** pager toggle refreshes the current page every 15 seconds.
 - **Editor chrome:** tab rename/tags and Open Quickly (`Ctrl+P`); **Split** editor; `Ctrl+Shift+[` / `]` code folding; `Ctrl+F2` line bookmarks and jump chords; `Ctrl+E` new SQL tab.

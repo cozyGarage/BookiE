@@ -14,7 +14,9 @@ mod ui;
 mod write;
 
 use chart::chart_plot;
-use connection::{catalog_nav, connection_bundle_ui, connection_form, follow_ui, host_key_ui, mcp_ui, ssh_form};
+use connection::{
+    catalog_nav, connection_bundle_ui, connection_form, follow_ui, host_key_ui, launch_request, mcp_ui, ssh_form,
+};
 use diagram::{diagram_ddl, diagram_relationship, diagram_scene, diagram_ui, schema_diagram_ui};
 use editor::{
     closed_tabs_ui, history_view, params_ui, plan_view, query_execution, run_cursor_ui, runs, sql_editor, sql_file_ui,
@@ -1324,7 +1326,7 @@ fn main() {
                         view.refresh_favorites(cx);
                         view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
                         view.connections = connections.clone();
-                        view.search.origin = launch_origin();
+                        launch_request::apply_launch_options(view, live.is_none(), cx);
                     });
                     if let Ok(start_tab) = std::env::var("BOOKIE_PROTOTYPE_START") {
                         open_requested_start_tab(&view, &start_tab, cx);

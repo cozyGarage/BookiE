@@ -1,0 +1,238 @@
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use bookie_app_services::open_request::{OpenRejection, OpenablePath, classify_openable};
+use bookie_app_services::sql_file::read_sql_file;
+
+use crate::*;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LaunchRequest {
+    Database(PathBuf),
+    SqlScript(PathBuf),
+    ConnectionUrl(String),
+}
+
+fn is_connection_url(text: &str) -> bool {
+    text.split_once("://").is_some_and(|(scheme, _)| {
+        !scheme.is_empty()
+            && scheme
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '.' | '-'))
+    })
+}
+
+fn refusal(rejection: OpenRejection) -> String {
+    match rejection {
+        OpenRejection::Missing(path) => format!("{} does not exist", path.display()),
+        OpenRejection::NotADatabase(path) => {
+            format!("{} is not a SQLite or DuckDB database or a .sql script", path.display())
+        }
+        OpenRejection::NonUtf8Path(path) => format!("The path {} is not valid text", path.display()),
+    }
+}
+
+pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, String>> {
+    let arg = args.iter().find(|arg| !arg.to_string_lossy().starts_with('-'))?;
+    if let Some(text) = arg.to_str().filter(|text| is_connection_url(text)) {
+        return Some(Ok(LaunchRequest::ConnectionUrl(text.to_string())));
+    }
+    Some(match classify_openable(Path::new(arg)) {
+        Ok(OpenablePath::Database(file)) => Ok(LaunchRequest::Database(file.path().to_path_buf())),
+        Ok(OpenablePath::SqlScript(path)) => Ok(LaunchRequest::SqlScript(path)),
+        Err(rejection) => Err(refusal(rejection)),
+    })
+}
+
+pub(crate) fn apply_launch_options(view: &mut GridView, has_table: bool, cx: &mut Context<GridView>) {
+    view.search.origin = crate::launch_origin();
+    if has_table {
+        return;
+    }
+    if let Some(request) = launch_request(&std::env::args_os().skip(1).collect::<Vec<_>>()) {
+        view.handle_launch_request(request, cx);
+    }
+}
+
+impl GridView {
+    pub(crate) fn handle_launch_request(&mut self, request: Result<LaunchRequest, String>, cx: &mut Context<Self>) {
+        match request {
+            Ok(LaunchRequest::Database(path)) => self.connect(bookie_gpui::live::Origin::File(path), cx),
+            Ok(LaunchRequest::SqlScript(path)) => self.open_launch_script(path, cx),
+            Ok(LaunchRequest::ConnectionUrl(url)) => {
+                self.open_connection_dialog(cx);
+                self.fill_from_connection_url(&url, cx);
+            }
+            Err(message) => {
+                self.status = message;
+                cx.notify();
+            }
+        }
+    }
+
+    fn open_launch_script(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.status = "Reading…".into();
+        let shown = path.display().to_string();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { read_sql_file(&path).map(|file| file.text) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.status = match result {
+                    Ok(text) => {
+                        this.search.sql_file.opened = Some(text);
+                        this.tabs.open_query();
+                        this.sync_grid_owner();
+                        if this.live.is_none() {
+                            format!("Opened {shown}. Connect to a database to run it")
+                        } else {
+                            format!("Opened {shown}")
+                        }
+                    }
+                    Err(message) => message,
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> Vec<OsString> {
+        items.iter().map(OsString::from).collect()
+    }
+
+    #[test]
+    fn no_argument_or_only_flags_open_nothing() {
+        assert!(launch_request(&args(&[])).is_none());
+        assert!(launch_request(&args(&["--verbose"])).is_none());
+    }
+
+    #[test]
+    fn a_connection_url_is_recognised_and_a_path_is_not_one() {
+        assert_eq!(
+            launch_request(&args(&["postgres://alice@db.example.com/app"])),
+            Some(Ok(LaunchRequest::ConnectionUrl(
+                "postgres://alice@db.example.com/app".into()
+            )))
+        );
+        assert!(!is_connection_url("/home/me/notes://odd.sql"));
+        assert!(!is_connection_url("plain.sqlite"));
+        assert!(!is_connection_url("://nothing"));
+    }
+
+    #[test]
+    fn a_script_a_database_and_a_bad_path_are_told_apart() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("report.sql");
+        std::fs::write(&script, "SELECT 1;").expect("write");
+        assert_eq!(
+            launch_request(&[script.clone().into_os_string()]),
+            Some(Ok(LaunchRequest::SqlScript(script)))
+        );
+
+        let database = directory.path().join("shop.sqlite");
+        let mut header = b"SQLite format 3\0".to_vec();
+        header.resize(100, 0);
+        std::fs::write(&database, header).expect("write");
+        assert_eq!(
+            launch_request(&[database.clone().into_os_string()]),
+            Some(Ok(LaunchRequest::Database(database)))
+        );
+
+        let text = directory.path().join("notes.txt");
+        std::fs::write(&text, "hello").expect("write");
+        let refused = launch_request(&[text.into_os_string()]);
+        assert!(
+            matches!(&refused, Some(Err(message)) if message.contains("not a SQLite")),
+            "{refused:?}"
+        );
+        let missing = launch_request(&args(&["/definitely/not/here.sqlite"]));
+        assert!(
+            matches!(&missing, Some(Err(message)) if message.contains("does not exist")),
+            "{missing:?}"
+        );
+    }
+
+    #[test]
+    fn a_flag_before_the_path_is_skipped() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("a.sql");
+        std::fs::write(&script, "SELECT 1;").expect("write");
+        let items = vec![OsString::from("--flag"), script.clone().into_os_string()];
+        assert_eq!(launch_request(&items), Some(Ok(LaunchRequest::SqlScript(script))));
+    }
+
+    #[gpui::test]
+    fn a_launch_url_opens_the_connection_form_filled_and_a_bad_path_says_so(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.handle_launch_request(
+                    Ok(LaunchRequest::ConnectionUrl(
+                        "postgres://alice@db.example.com:5432/app".into(),
+                    )),
+                    cx,
+                )
+            })
+        });
+        view.read_with(cx, |view, cx| {
+            assert!(view.connection_form.open);
+            assert_eq!(view.connection_form.draft(cx).host, "db.example.com");
+        });
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.handle_launch_request(Err("/nowhere.sqlite does not exist".into()), cx)
+            })
+        });
+        view.read_with(cx, |view, _| assert!(view.status.contains("does not exist")));
+    }
+
+    #[gpui::test]
+    fn a_launch_script_is_read_into_the_editor(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("report.sql");
+        std::fs::write(&script, "SELECT 42;").expect("write");
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.handle_launch_request(Ok(LaunchRequest::SqlScript(script)), cx)
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.apply_opened_sql(window, cx));
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 42;");
+            assert!(view.status.starts_with("Opened "), "{}", view.status);
+        });
+    }
+
+    #[gpui::test]
+    fn a_launch_script_shows_in_the_editor_of_a_connected_session(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::test::TestWindowExt as _;
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("report.sql");
+        std::fs::write(&script, "SELECT 7;").expect("write");
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.handle_launch_request(Ok(LaunchRequest::SqlScript(script)), cx)
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 7;");
+            assert!(!view.status.contains("Connect to a database"), "{}", view.status);
+        });
+    }
+}
