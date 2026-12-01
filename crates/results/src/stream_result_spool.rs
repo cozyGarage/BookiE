@@ -473,6 +473,7 @@ fn append_page_blocking(inner: &SpoolInner, index: u64, page: &QueryResult) -> R
             crate::stream_page_validation::PageAppendError::SchemaChanged => StreamResultSpoolError::SchemaChanged,
             crate::stream_page_validation::PageAppendError::InvalidRowWidth => StreamResultSpoolError::InvalidRowWidth,
             crate::stream_page_validation::PageAppendError::RetentionLimit => StreamResultSpoolError::QuotaExceeded,
+            crate::stream_page_validation::PageAppendError::StorageIncomplete => StreamResultSpoolError::QuotaExceeded,
         })?;
     append_serialized_page(
         inner,

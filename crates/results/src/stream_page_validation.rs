@@ -6,6 +6,7 @@ pub enum PageAppendError {
     SchemaChanged,
     InvalidRowWidth,
     RetentionLimit,
+    StorageIncomplete,
 }
 
 pub fn validate_page(
