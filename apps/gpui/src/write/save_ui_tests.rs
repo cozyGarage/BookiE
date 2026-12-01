@@ -1038,6 +1038,38 @@ fn replacement_does_not_overwrite_a_newer_edit(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn replacing_in_active_column_requires_an_active_cell(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_replace_bar(cx);
+            view.cell_cursor = None;
+            view.replace.active_column_only = true;
+            view.replace
+                .find
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("a", cx));
+            view.replace
+                .with
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("changed", cx));
+            view.apply_replace(cx);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.cell_edit.edits.is_empty(),
+            "no selected column must not replace across all columns"
+        );
+        assert_eq!(view.status, "Select a cell to replace in its column");
+    });
+}
+
+#[gpui::test]
 fn replacing_with_no_search_text_changes_nothing_and_says_so(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

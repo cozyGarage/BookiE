@@ -158,6 +158,20 @@ impl GridView {
             cx.notify();
             return;
         }
+        let column = if self.replace.active_column_only {
+            let Some(column) = self
+                .cell_cursor
+                .map(|cursor| cursor.column)
+                .filter(|column| *column < self.source.columns().len())
+            else {
+                self.status = "Select a cell to replace in its column".into();
+                cx.notify();
+                return;
+            };
+            Some(column)
+        } else {
+            None
+        };
         let count = self.dataset_count();
         if count > bookie_app_services::grid_replace::MAX_REPLACE_SNAPSHOT_ROWS as u64 {
             self.status = "Too many loaded rows to replace in at once".into();
@@ -177,11 +191,6 @@ impl GridView {
                 return;
             }
         }
-        let column = self
-            .replace
-            .active_column_only
-            .then(|| self.cell_cursor.map(|cursor| cursor.column))
-            .flatten();
         let editable: Vec<bool> = self.source.columns().iter().map(|meta| !meta.primary_key).collect();
         let query = ReplaceQuery {
             needle: find.read(cx).content().to_string(),
