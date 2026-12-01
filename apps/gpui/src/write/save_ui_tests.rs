@@ -1648,7 +1648,25 @@ fn set_export_format(
 
 #[gpui::test]
 fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
+    use bookie_core::{ConnectOptions, DatabaseDriver};
     let path = orders();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let conn = drivers_sqlite::SqliteDriver
+            .connect(ConnectOptions {
+                database: path.to_string_lossy().to_string(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        conn.execute("ALTER TABLE orders ADD COLUMN flexible").await.unwrap();
+        conn.execute("UPDATE orders SET flexible = CASE id WHEN 1 THEN 7 ELSE '007' END")
+            .await
+            .unwrap();
+    });
     let (view, cx) = saving_view(cx, &path);
     let directory = TestDirectory::new("sqlite-csv-types");
     cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
@@ -1658,9 +1676,18 @@ fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
     cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
     let csv = directory.file("orders.csv");
     let written = read_when_written(&view, cx, &csv, |text| text.lines().count() >= 6);
+    let lines: Vec<_> = written.lines().collect();
     assert!(
-        !written.contains("bookie:sqlite-any:v1:"),
-        "declared typed columns should be readable: {written}"
+        lines[1].starts_with("1,Ada,10.5,1,first,"),
+        "declared columns should be readable: {written}"
+    );
+    assert!(
+        lines[1].ends_with("bookie:sqlite-any:v1:integer:7"),
+        "unknown columns retain integer types: {written}"
+    );
+    assert!(
+        lines[2].ends_with("bookie:sqlite-any:v1:text:007"),
+        "unknown columns retain text types: {written}"
     );
 }
 
