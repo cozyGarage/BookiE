@@ -198,6 +198,10 @@ impl GridView {
         }
     }
 
+    pub(crate) fn can_clear_filters(&self) -> bool {
+        self.active_filter_count() > 0 || self.search.filter_visible || self.search.server.visible
+    }
+
     pub(crate) fn active_filter_count(&self) -> usize {
         let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table).is_empty();
         let loaded = matches!(self.mode, crate::Mode::Filtered { .. });
@@ -229,6 +233,7 @@ impl GridView {
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_component::menu::DropdownMenu as _;
         let active = self.active_filter_count();
+        let clearable = self.can_clear_filters();
         let (by_rule, with_sql) = (self.can_filter_by_rule(), self.shows_server_filter());
         let can_sort = self.sort_state().0 && self.painted_cursor().is_some();
         let sorted = self.sort_chip().is_some();
@@ -253,9 +258,7 @@ impl GridView {
                 ("Filter loaded rows…", true, |this, window, cx| {
                     this.run_palette_id("filter", window, cx)
                 }),
-                ("Clear all filters", active > 0, |this, _, cx| {
-                    this.clear_all_filters(cx)
-                }),
+                ("Clear all filters", clearable, |this, _, cx| this.clear_all_filters(cx)),
                 ("Sort ascending by the selected column", can_sort, |this, window, cx| {
                     this.sort_selected_column(Some(true), window, cx)
                 }),

@@ -181,6 +181,7 @@ From the repository root, narrow test first, then:
 
 ```bash
 bash scripts/preflight.sh            # size, panic, bounded-operation and crate-boundary guards, fmt, clippy, unit, sandbox
+bash scripts/check-guards.sh         # every guard of the CI `guards` job, in order, stopping at the first failure (`--keep-going` runs all)
 cargo test --locked -p bookie-gpui  # when GPUI code changed
 python3 scripts/check-doc-links.py             # when docs changed
 cargo deny check                           # from the repository root, when dependencies changed
