@@ -178,21 +178,35 @@ impl GridView {
                             .flex()
                             .items_center()
                             .child(
-                                div().flex_1().flex().justify_start().child(
-                                    button(
-                                        ButtonKind::Ghost,
-                                        ("saved-connection", index),
-                                        connection_label(saved),
-                                        theme,
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        button(
+                                            ButtonKind::Ghost,
+                                            ("saved-connection", index),
+                                            connection_label(saved),
+                                            theme,
+                                        )
+                                        .track_focus(&focus.connect)
+                                        .on_click(cx.listener(
+                                            move |this, _, _, cx| {
+                                                this.connect(bookie_gpui::live::Origin::Saved(name.clone()), cx);
+                                                cx.notify();
+                                            },
+                                        )),
                                     )
-                                    .track_focus(&focus.connect)
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            this.connect(bookie_gpui::live::Origin::Saved(name.clone()), cx);
-                                            cx.notify();
-                                        },
-                                    )),
-                                ),
+                                    .child(
+                                        crate::surfaces::truncated(
+                                            ("saved-connection-place", index),
+                                            connection_place(saved),
+                                        )
+                                        .text_size(px(size::TEXT_SMALL))
+                                        .text_color(rgb(theme.muted_foreground)),
+                                    ),
                             )
                             .child(
                                 icon_button(("edit-connection", index), "pencil", "Edit connection", theme)
@@ -434,15 +448,10 @@ fn footer_status(banner: Option<&(String, bool)>, status: &str) -> String {
 }
 
 pub(crate) fn connection_label(saved: &bookie_app_services::read_session::ConnectionSummary) -> String {
-    let place = connection_place(saved);
-    if place.is_empty() {
-        format!("{} · {}", saved.name, saved.driver_id)
-    } else {
-        format!("{} · {} · {place}", saved.name, saved.driver_id)
-    }
+    format!("{} · {}", saved.name, saved.driver_id)
 }
 
-fn connection_place(saved: &bookie_app_services::read_session::ConnectionSummary) -> String {
+pub(crate) fn connection_place(saved: &bookie_app_services::read_session::ConnectionSummary) -> String {
     let location = &saved.location;
     let file_based = drivers_registry::default_registry()
         .get(&saved.driver_id)
@@ -517,7 +526,7 @@ mod footer_tests {
 mod connection_label_tests {
     use bookie_app_services::read_session::{ConnectionLocation, ConnectionSummary};
 
-    use super::connection_label;
+    use super::{connection_label, connection_place};
 
     fn summary(driver_id: &str, location: ConnectionLocation) -> ConnectionSummary {
         ConnectionSummary {
@@ -531,47 +540,49 @@ mod connection_label_tests {
         }
     }
 
-    #[test]
-    fn identical_names_are_told_apart_by_their_host_port_or_file() {
-        let network = |host: &str, port: u16| ConnectionLocation {
+    fn network(host: &str, port: u16) -> ConnectionLocation {
+        ConnectionLocation {
             host: host.into(),
             port,
             ..Default::default()
-        };
+        }
+    }
+
+    #[test]
+    fn identical_names_are_told_apart_by_their_host_port_or_file() {
         assert_eq!(
-            connection_label(&summary("postgres", network("db1.example.com", 5432))),
-            "orders · postgres · db1.example.com:5432"
+            connection_place(&summary("postgres", network("db1.example.com", 5432))),
+            "db1.example.com:5432"
         );
         assert_eq!(
-            connection_label(&summary("postgres", network("db2.example.com", 5432))),
-            "orders · postgres · db2.example.com:5432"
+            connection_place(&summary("postgres", network("db2.example.com", 5432))),
+            "db2.example.com:5432"
         );
-        assert_eq!(
-            connection_label(&summary("redis", network("cache", 0))),
-            "orders · redis · cache"
-        );
+        assert_eq!(connection_place(&summary("redis", network("cache", 0))), "cache");
         let file = ConnectionLocation {
             database: "/home/user/data/shop.sqlite".into(),
             ..Default::default()
         };
-        assert_eq!(
-            connection_label(&summary("sqlite", file)),
-            "orders · sqlite · shop.sqlite"
-        );
+        assert_eq!(connection_place(&summary("sqlite", file)), "shop.sqlite");
     }
 
     #[test]
-    fn a_socket_shows_its_file_and_nothing_known_shows_only_name_and_driver() {
+    fn a_socket_shows_its_file_and_an_unknown_location_shows_nothing() {
         let socket = ConnectionLocation {
             socket: Some("/var/run/postgresql/.s.PGSQL.5432".into()),
             ..Default::default()
         };
+        assert_eq!(connection_place(&summary("postgres", socket)), ".s.PGSQL.5432");
         assert_eq!(
-            connection_label(&summary("postgres", socket)),
-            "orders · postgres · .s.PGSQL.5432"
+            connection_place(&summary("postgres", ConnectionLocation::default())),
+            ""
         );
+    }
+
+    #[test]
+    fn the_button_label_stays_short_so_it_is_not_cut_off() {
         assert_eq!(
-            connection_label(&summary("postgres", ConnectionLocation::default())),
+            connection_label(&summary("postgres", network("db1.example.com", 5432))),
             "orders · postgres"
         );
     }
