@@ -949,6 +949,7 @@ fn replacing_text_stages_pending_edits_and_changes_the_database_only_when_saved(
             view.apply_replace(cx);
         })
     });
+    cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(!view.replace.open, "{}", view.status);
         assert!(view.status.starts_with("Replaced "), "{}", view.status);
@@ -965,6 +966,107 @@ fn replacing_text_stages_pending_edits_and_changes_the_database_only_when_saved(
         before,
         "nothing is written before the review is confirmed"
     );
+}
+
+#[gpui::test]
+fn closing_replace_cancels_pending_changes(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_replace_bar(cx);
+            view.replace
+                .find
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("a", cx));
+            view.replace
+                .with
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("changed", cx));
+            view.apply_replace(cx);
+            view.close_replace_bar();
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.replace.open);
+        assert!(
+            view.cell_edit.edits.is_empty(),
+            "closing must not stage a late replacement"
+        );
+    });
+}
+
+#[gpui::test]
+fn replacement_does_not_overwrite_a_newer_edit(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_replace_bar(cx);
+            view.replace
+                .find
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("a", cx));
+            view.replace
+                .with
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("changed", cx));
+            view.apply_replace(cx);
+            view.cell_edit
+                .edits
+                .insert((0, 1), bookie_core::Value::Text("newer".into()));
+            view.edits_changed();
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.cell_edit.edits.len(), 1);
+        assert_eq!(
+            view.status,
+            "Replacement cancelled because the result or inputs changed"
+        );
+        assert_eq!(
+            view.cell_edit.edits.get(&(0, 1)),
+            Some(&bookie_core::Value::Text("newer".into()))
+        );
+    });
+}
+
+#[gpui::test]
+fn replacing_in_active_column_requires_an_active_cell(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_replace_bar(cx);
+            view.cell_cursor = None;
+            view.replace.active_column_only = true;
+            view.replace
+                .find
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("a", cx));
+            view.replace
+                .with
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("changed", cx));
+            view.apply_replace(cx);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.cell_edit.edits.is_empty(),
+            "no selected column must not replace across all columns"
+        );
+        assert_eq!(view.status, "Select a cell to replace in its column");
+    });
 }
 
 #[gpui::test]
