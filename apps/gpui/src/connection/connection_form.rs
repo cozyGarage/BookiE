@@ -882,20 +882,22 @@ impl GridView {
             .enumerate()
             .map(|(index, driver)| {
                 let port = driver.port;
-                let chip = segment(("driver", index), driver.label, index == form.driver, theme);
+                let selected = index == form.driver;
                 if form.editing.is_some() {
-                    return chip.disabled(index != form.driver);
+                    return segment(("driver", index), driver.label, selected, theme).disabled(!selected);
                 }
-                chip.on_click(cx.listener(move |this, _, _, cx| {
-                    this.connection_form.driver = index;
-                    this.clear_unsupported_kerberos_status();
-                    this.clear_resolved_connection_error(cx);
-                    let port_text = if port == 0 { String::new() } else { port.to_string() };
-                    this.connection_form
-                        .port
-                        .update(cx, |input, cx| input.set_content(&port_text, cx));
-                    cx.notify();
-                }))
+                segment(("driver", index), driver.label, selected, theme).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.connection_form.driver = index;
+                        this.clear_unsupported_kerberos_status();
+                        this.clear_resolved_connection_error(cx);
+                        let port_text = if port == 0 { String::new() } else { port.to_string() };
+                        this.connection_form
+                            .port
+                            .update(cx, |input, cx| input.set_content(&port_text, cx));
+                        cx.notify();
+                    },
+                ))
             })
             .collect()
     }
