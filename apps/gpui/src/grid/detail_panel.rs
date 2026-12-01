@@ -1,6 +1,6 @@
 use bookie_gpui::detail::{Detail, detail_of};
 use bookie_gpui::theme::{Theme, size};
-use gpui::{Div, Stateful, div, prelude::*, px, relative, rgb};
+use gpui::{Div, Stateful, StyledImage as _, div, prelude::*, px, relative, rgb};
 use gpui_component::checkbox::Checkbox;
 
 use crate::GridView;
@@ -8,6 +8,18 @@ use crate::surfaces::{ListState, list_state, section_header, segment, segmented}
 use bookie_gpui::model::{Cell, ColumnMeta};
 
 const MONO: &str = "monospace";
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct ImageKey {
+    row: u64,
+    column: usize,
+    len: usize,
+}
+
+pub(crate) struct ImageCacheEntry {
+    key: ImageKey,
+    image: std::sync::Arc<gpui::Image>,
+    label: String,
+}
 
 impl GridView {
     pub(crate) fn toggle_detail(&mut self) {
@@ -43,6 +55,48 @@ impl GridView {
             detail_for_cell(&cell, mode)
         };
         Some((name, detail))
+    }
+
+    pub(crate) fn detail_image(&self) -> Option<(std::sync::Arc<gpui::Image>, String)> {
+        if self.compare.is_some() {
+            return None;
+        }
+        let cursor = self.painted_cursor()?;
+        let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
+        if dataset_index >= self.dataset_count() {
+            return None;
+        }
+        let source = self.source_row(dataset_index);
+        let cell = self.cell_ref_at(source, cursor.column)?;
+        let (Cell::Bytes(bytes) | Cell::TextBytes(bytes)) = cell else {
+            return None;
+        };
+        let kind = bookie_gpui::image_preview::previewable(bytes)?;
+        let key = ImageKey {
+            row: source,
+            column: cursor.column,
+            len: bytes.len(),
+        };
+        if let Some(entry) = self
+            .image_cache
+            .borrow()
+            .as_ref()
+            .filter(|entry| entry.key == key && entry.image.bytes == *bytes)
+        {
+            return Some((entry.image.clone(), entry.label.clone()));
+        }
+        let label = format!(
+            "{} image · {}",
+            kind.label(),
+            bookie_app_services::table_sizes::size_label(bytes.len() as u64)
+        );
+        let image = std::sync::Arc::new(gpui::Image::from_bytes(kind.format(), bytes.clone()));
+        *self.image_cache.borrow_mut() = Some(ImageCacheEntry {
+            key,
+            image: image.clone(),
+            label: label.clone(),
+        });
+        Some((image, label))
     }
 
     pub(crate) fn row_detail_target(&self, filter: &str, hide_null: bool) -> Option<Vec<(usize, String, String)>> {
@@ -113,6 +167,34 @@ impl GridView {
             ),
         };
         let truncated = matches!(&detail, Some(Detail::TruncatedText(_)));
+        let muted = theme.muted_foreground;
+        let picture = self.detail_image().map(|(image, label)| {
+            div()
+                .id("cell-detail-image")
+                .debug_selector(|| "cell-detail-image".into())
+                .mb_2()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    gpui::img(image)
+                        .max_w_full()
+                        .max_h(px(size::IMAGE_PREVIEW_MAX_HEIGHT))
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .with_fallback(move || {
+                            div()
+                                .text_color(rgb(muted))
+                                .child("This picture could not be drawn")
+                                .into_any_element()
+                        }),
+                )
+                .child(
+                    div()
+                        .text_size(px(size::TEXT_SMALL))
+                        .text_color(rgb(theme.muted_foreground))
+                        .child(label),
+                )
+        });
         let body = detail.map_or_else(
             || {
                 list_state(
@@ -148,6 +230,7 @@ impl GridView {
                 .p_2()
                 .overflow_y_scroll()
                 .children(header)
+                .children(picture)
                 .child(body)
                 .children(preview_note),
         )

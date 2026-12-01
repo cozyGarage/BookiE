@@ -8,6 +8,7 @@ pub mod display_prefs;
 pub mod edit;
 pub mod export_limit;
 pub mod font_settings;
+pub mod image_preview;
 pub mod keymap;
 pub mod live;
 pub mod messages;
