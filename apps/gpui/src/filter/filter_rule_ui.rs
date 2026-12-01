@@ -114,8 +114,8 @@ impl GridView {
     pub(crate) fn filter_rule_actions(&self) -> Vec<Action> {
         vec![Action {
             id: "filter-rule",
-            label: "Filter this table by a column, operator and value…".to_string(),
-            enabled: self.shows_live_table(),
+            label: "Filter this table or result by column conditions…".to_string(),
+            enabled: self.can_filter_by_rule(),
         }]
     }
 
@@ -139,9 +139,13 @@ impl GridView {
         input
     }
 
+    pub(crate) fn can_filter_by_rule(&self) -> bool {
+        self.shows_live_table() || (self.grid_is_query && !self.source.columns().is_empty())
+    }
+
     pub(crate) fn open_filter_rule_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.shows_live_table() {
-            self.status = "Open a table to filter it by a rule".into();
+        if !self.can_filter_by_rule() {
+            self.status = "Open a table or a result to filter it by a rule".into();
             return;
         }
         if self.search.rule.column.is_none() {
@@ -175,11 +179,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let (Some(session), Some(column), Some(value)) = (
-            self.live.clone(),
-            self.search.rule.column.clone(),
-            self.search.rule.value.clone(),
-        ) else {
+        let (Some(column), Some(value)) = (self.search.rule.column.clone(), self.search.rule.value.clone()) else {
             return;
         };
         let op = OPERATORS[self.search.rule.operator % OPERATORS.len()].op;
@@ -212,11 +212,46 @@ impl GridView {
             rules,
             extra_sql: None,
         };
+        if self.grid_is_query {
+            self.apply_rule_to_loaded_rows(&set, cx);
+            return;
+        }
+        let Some(session) = self.live.clone() else {
+            return;
+        };
         if self.shows_server_filter() {
             self.apply_rule_in_place(session, set, cx);
         } else {
             self.run_rule_as_query(session, set, cx);
         }
+    }
+
+    fn apply_rule_to_loaded_rows(&mut self, set: &FilterSet, cx: &mut Context<Self>) {
+        let columns: Vec<String> = self.source.columns().iter().map(|column| column.name.clone()).collect();
+        let mut rules = Vec::with_capacity(set.rules.len());
+        for rule in &set.rules {
+            let Some(column) = columns.iter().position(|name| *name == rule.column) else {
+                self.status = format!("This result has no column {}", rule.column);
+                cx.notify();
+                return;
+            };
+            rules.push(bookie_results::rule_match::ColumnRule {
+                column,
+                op: rule.op,
+                value: rule.value.clone(),
+            });
+        }
+        self.search.rule.open = false;
+        let predicate = bookie_gpui::model::Predicate {
+            column: 0,
+            op: bookie_gpui::model::Op::Contains,
+            text: String::new(),
+            rules: Some(bookie_gpui::model::RuleFilter {
+                rules,
+                any: set.combinator == Combinator::Or,
+            }),
+        };
+        self.apply_predicate(predicate, cx);
     }
 
     fn apply_rule_in_place(

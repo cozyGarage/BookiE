@@ -8,6 +8,7 @@ pub mod result_predicate;
 pub mod result_scan;
 #[cfg(test)]
 mod result_test_support;
+pub mod rule_match;
 pub mod sidebar_tree;
 pub mod stream_export;
 pub mod stream_page_budget;

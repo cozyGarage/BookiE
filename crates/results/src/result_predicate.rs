@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use bookie_core::Value;
 use thiserror::Error;
 
+use crate::rule_match::{ColumnRule, PreparedRule};
 use crate::text_match::{TextMatchError, TextMatchOptions, TextMatcher};
 use crate::value_exact::exact_equal;
 
@@ -27,6 +28,10 @@ pub enum ResultPredicate {
         column: usize,
         value: Value,
     },
+    Rules {
+        rules: Vec<ColumnRule>,
+        any: bool,
+    },
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -39,6 +44,8 @@ pub enum PredicateError {
     UncomparableValue,
     #[error("the regular expression is invalid")]
     InvalidPattern,
+    #[error("a condition needs a value to compare with")]
+    MissingOperand,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +63,7 @@ enum PreparedKind {
     Contains { scope: ColumnScope, matcher: TextMatcher },
     Equals { column: usize, value: Value },
     NotEquals { column: usize, value: Value },
+    Rules { rules: Vec<PreparedRule>, any: bool },
 }
 
 impl ResultPredicate {
@@ -70,6 +78,17 @@ impl ResultPredicate {
                 column: checked_column(column, column_count)?,
                 value: comparable_value(value)?,
             },
+            Self::Rules { rules, any } => {
+                if rules.is_empty() {
+                    return Err(PredicateError::MissingOperand);
+                }
+                let mut prepared = Vec::with_capacity(rules.len());
+                for rule in rules {
+                    checked_column(rule.column, column_count)?;
+                    prepared.push(rule.prepare()?);
+                }
+                PreparedKind::Rules { rules: prepared, any }
+            }
         };
         Ok(PreparedPredicate { kind })
     }
@@ -122,6 +141,14 @@ impl PreparedPredicate {
                 Some(cell) => exact_equal(cell, value),
                 None => false,
             },
+            PreparedKind::Rules { rules, any } => {
+                let test = |rule: &PreparedRule, tally: &mut CellTally| rule.matches(row.get(rule.column), tally);
+                if *any {
+                    rules.iter().any(|rule| test(rule, tally))
+                } else {
+                    rules.iter().all(|rule| test(rule, tally))
+                }
+            }
             PreparedKind::NotEquals { column, value } => match row.get(*column) {
                 Some(cell) if is_unreadable(cell) => {
                     tally.unsearchable_cells = tally.unsearchable_cells.saturating_add(1);
@@ -157,14 +184,14 @@ fn cell_contains(cell: &Value, matcher: &TextMatcher, tally: &mut CellTally) -> 
     }
 }
 
-enum SearchText<'a> {
+pub(crate) enum SearchText<'a> {
     Text(Cow<'a, str>),
     TextOrHex(&'a str, &'a [u8]),
     Never,
     Unsearchable,
 }
 
-fn search_text(value: &Value) -> SearchText<'_> {
+pub(crate) fn search_text(value: &Value) -> SearchText<'_> {
     match value {
         Value::Null => SearchText::Never,
         Value::Undecodable(_) if value.is_missing_field() => SearchText::Never,

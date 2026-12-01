@@ -229,7 +229,7 @@ impl GridView {
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_component::menu::DropdownMenu as _;
         let active = self.active_filter_count();
-        let (by_rule, with_sql) = (self.shows_live_table(), self.shows_server_filter());
+        let (by_rule, with_sql) = (self.can_filter_by_rule(), self.shows_server_filter());
         let can_sort = self.sort_state().0 && self.painted_cursor().is_some();
         let sorted = self.sort_chip().is_some();
         let label = (active > 0).then(|| active.to_string());

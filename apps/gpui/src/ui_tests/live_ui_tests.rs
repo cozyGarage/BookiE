@@ -3764,3 +3764,81 @@ fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut Tes
         assert_eq!(view.status, "Settings are ready");
     });
 }
+
+fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&str, bool)>) -> u64 {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |input, cx| {
+                input.set_value("SELECT customer FROM orders", window, cx)
+            })
+        })
+    });
+    cx.simulate_keystrokes("ctrl-enter");
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.grid_is_query, "a result is showing");
+            view.open_filter_rule_bar(cx);
+            assert!(view.search.rule.open, "the dialog opens on a result: {}", view.status);
+            view.search
+                .rule
+                .column
+                .clone()
+                .expect("column field")
+                .update(cx, |input, cx| input.set_content("customer", cx));
+            view.search
+                .rule
+                .value
+                .clone()
+                .expect("value field")
+                .update(cx, |input, cx| input.set_content("Ada", cx));
+            if let Some((value, any)) = second {
+                view.add_filter_condition(cx);
+                view.set_condition_column(0, "customer");
+                view.search.rule.extra[0]
+                    .value
+                    .update(cx, |input, cx| input.set_content(value, cx));
+                view.search.rule.any = any;
+            }
+            view.run_filter_rule(cx);
+        })
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.search.rule.open, "{}", view.status);
+        view.dataset_count()
+    })
+}
+
+#[gpui::test]
+fn the_rule_dialog_filters_the_loaded_rows_of_a_query_result(cx: &mut TestAppContext) {
+    assert_eq!(
+        rows_after_rule_on_a_query_result(cx, None),
+        2,
+        "two orders belong to Ada"
+    );
+}
+
+#[gpui::test]
+fn two_conditions_on_a_result_narrow_with_all(cx: &mut TestAppContext) {
+    assert_eq!(
+        rows_after_rule_on_a_query_result(cx, Some(("nobody-has-this-name", false))),
+        0
+    );
+}
+
+#[gpui::test]
+fn any_condition_on_a_result_keeps_rows_matching_either(cx: &mut TestAppContext) {
+    assert_eq!(
+        rows_after_rule_on_a_query_result(cx, Some(("nobody-has-this-name", true))),
+        2
+    );
+}

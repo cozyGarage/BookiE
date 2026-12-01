@@ -152,6 +152,7 @@ impl GridView {
             column: index,
             op: model_op(op),
             text,
+            rules: None,
         };
         self.apply_predicate(predicate, cx);
     }

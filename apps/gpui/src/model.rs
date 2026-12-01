@@ -200,10 +200,17 @@ impl Op {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleFilter {
+    pub rules: Vec<bookie_results::rule_match::ColumnRule>,
+    pub any: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Predicate {
     pub column: usize,
     pub op: Op,
     pub text: String,
+    pub rules: Option<RuleFilter>,
 }
 
 pub fn parse_predicate(input: &str, columns: &[ColumnMeta]) -> Result<Predicate, String> {
@@ -243,6 +250,7 @@ pub fn parse_predicate(input: &str, columns: &[ColumnMeta]) -> Result<Predicate,
         column,
         op,
         text: text.to_string(),
+        rules: None,
     })
 }
 
