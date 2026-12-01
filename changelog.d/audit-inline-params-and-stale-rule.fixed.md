@@ -1,0 +1,1 @@
+The SQL literal writer used by foreign key runs and the in-place rule filter no longer rewrites values that look like placeholders, skips quoted text, parenthesises negative numbers and keeps float and SQL Server Unicode types; a rule filter keeps its dialog on error and is not applied to a different table.

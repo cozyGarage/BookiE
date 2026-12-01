@@ -756,5 +756,68 @@ fn values_that_cannot_be_written_safely_are_not_inlined() {
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\\b".into())]).is_none());
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\nb".into())]).is_none());
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Bytes(vec![1])]).is_none());
-    assert!(inline_simple_params("mysql", "SELECT '?', ?", &[Value::Int(1)]).is_none());
+    assert_eq!(
+        inline_simple_params("mysql", "SELECT '?', ?", &[Value::Int(1)]).as_deref(),
+        Some("SELECT '?', 1"),
+        "a question mark inside a string is text, not a placeholder"
+    );
+}
+
+#[test]
+fn a_value_that_looks_like_a_placeholder_is_never_rewritten() {
+    let params = [Value::Text("a'b".into()), Value::Text("$1".into())];
+    assert_eq!(
+        inline_simple_params("postgres", "SELECT $1, $2", &params).as_deref(),
+        Some("SELECT 'a''b', '$1'")
+    );
+    assert_eq!(
+        inline_simple_params("mysql", "SELECT ?, ?", &[Value::Text("?".into()), Value::Int(2)]).as_deref(),
+        Some("SELECT '?', 2")
+    );
+}
+
+#[test]
+fn placeholders_inside_quotes_and_identifiers_are_left_alone() {
+    assert_eq!(
+        inline_simple_params("postgres", "SELECT '$1', \"col$1\", $1", &[Value::Int(7)]).as_deref(),
+        Some("SELECT '$1', \"col$1\", 7")
+    );
+    assert_eq!(
+        inline_simple_params("mysql", "SELECT '?' AS q, `a?` = ?", &[Value::Int(7)]).as_deref(),
+        Some("SELECT '?' AS q, `a?` = 7")
+    );
+    assert!(
+        inline_simple_params("mysql", "SELECT ?, ?", &[Value::Int(7)]).is_none(),
+        "too few values"
+    );
+    assert!(
+        inline_simple_params("mysql", "SELECT ?", &[Value::Int(7), Value::Int(8)]).is_none(),
+        "too many values"
+    );
+    assert!(
+        inline_simple_params("postgres", "SELECT $3", &[Value::Int(7)]).is_none(),
+        "no such value"
+    );
+}
+
+#[test]
+fn negative_numbers_floats_and_unicode_keep_their_meaning() {
+    assert_eq!(
+        inline_simple_params("postgres", "SELECT x-$1", &[Value::Int(-5)]).as_deref(),
+        Some("SELECT x-(-5)"),
+        "a minus sign must not become a comment"
+    );
+    assert_eq!(
+        inline_simple_params("postgres", "SELECT $1", &[Value::Float(1.0)]).as_deref(),
+        Some("SELECT 1.0"),
+        "a whole float stays a float"
+    );
+    assert_eq!(
+        inline_simple_params("mssql", "SELECT @P1", &[Value::Text("Zoë".into())]).as_deref(),
+        Some("SELECT N'Zoë'")
+    );
+    assert_eq!(
+        inline_simple_params("mssql", "SELECT @P1", &[Value::Text("plain".into())]).as_deref(),
+        Some("SELECT 'plain'")
+    );
 }
