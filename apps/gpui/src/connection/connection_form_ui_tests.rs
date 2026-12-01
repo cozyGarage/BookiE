@@ -141,7 +141,11 @@ fn connection_validation_focuses_the_missing_jump_host_user(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.connection_form.status, "Enter the host and user of jump host 1.");
+        assert_eq!(
+            view.connection_form.status, "",
+            "the field shows the error, the footer does not repeat it"
+        );
+        assert!(view.connection_form.validation_error.is_some());
         assert!(view.connection_form.ssh_open);
     });
     assert!(cx.debug_bounds("connection-ssh-fields").is_some());
@@ -752,7 +756,10 @@ fn connect_in_the_new_connection_form_validates_before_saving(cx: &mut TestAppCo
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(view.connection_form.open);
-        assert!(!view.connection_form.status.is_empty());
+        assert!(
+            view.connection_form.validation_error.is_some() || !view.connection_form.status.is_empty(),
+            "the user is told what is missing"
+        );
         assert!(view.live.is_none());
     });
 }

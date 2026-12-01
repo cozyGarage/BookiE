@@ -34,7 +34,7 @@ pub(crate) struct ConnectionForm {
     pub color: Option<String>,
     pub status: String,
     pub outcome: Option<(String, bool)>,
-    validation_error: Option<(gpui::EntityId, String)>,
+    pub(crate) validation_error: Option<(gpui::EntityId, String)>,
     pub saving: bool,
     pub testing: bool,
     pub(crate) test_cancellation: Option<tokio_util::sync::CancellationToken>,
@@ -1206,10 +1206,13 @@ impl GridView {
                 connection_save::ConnectionValidationError::DriverRequired => None,
             };
             if let Some(input) = input {
-                self.connection_form.validation_error = Some((input.entity_id(), message.clone()));
+                self.connection_form.validation_error = Some((input.entity_id(), message));
                 self.connection_form.focus_validation = Some(input.read(cx).focus_handle(cx));
+                self.connection_form.status.clear();
+                self.connection_form.outcome = None;
+            } else {
+                self.connection_form.record_outcome(message, false);
             }
-            self.connection_form.record_outcome(message, false);
             cx.notify();
             return false;
         }
