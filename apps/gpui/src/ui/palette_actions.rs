@@ -273,6 +273,16 @@ impl GridView {
                 "Copy selected rows as DELETE statements",
                 self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
+            action(
+                "copy-where",
+                "Copy selected rows as a WHERE clause",
+                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+            ),
+            action(
+                "copy-text-table",
+                "Copy selected rows as a text table",
+                self.selection.is_some(),
+            ),
             action("clear-selection", "Clear row selection", self.selection.is_some()),
             action("edit", "Edit the active cell", self.cell_cursor.is_some()),
             action(
@@ -744,6 +754,8 @@ impl GridView {
             "copy-values" => self.copy_selection_as(CopyFormat::Values, cx),
             "copy-update" => self.copy_selection_as(CopyFormat::Update, cx),
             "copy-delete" => self.copy_selection_as(CopyFormat::Delete, cx),
+            "copy-where" => self.copy_selection_as(CopyFormat::WhereClause, cx),
+            "copy-text-table" => self.copy_selection_as(CopyFormat::TextTable, cx),
             "discard-view-edits" => self.discard_view_edits(),
             "clear-selection" => self.selection = None,
             "edit" => self.grid_key("enter", false, false, window, cx),

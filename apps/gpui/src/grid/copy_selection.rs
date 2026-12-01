@@ -80,11 +80,15 @@ impl GridView {
     }
 
     pub(crate) fn copy_selection_as(&mut self, format: CopyFormat, cx: &mut Context<Self>) {
-        let table_only = matches!(format, CopyFormat::Insert | CopyFormat::Update | CopyFormat::Delete);
+        let table_only = matches!(
+            format,
+            CopyFormat::Insert | CopyFormat::Update | CopyFormat::Delete | CopyFormat::WhereClause
+        );
         if table_only && (self.grid_is_query || self.catalog.tables.is_empty()) {
             let name = match format {
                 CopyFormat::Update => "UPDATE",
                 CopyFormat::Delete => "DELETE",
+                CopyFormat::WhereClause => "WHERE",
                 _ => "INSERT",
             };
             self.status = format!("Copy as {name} is available for table rows only");
@@ -124,15 +128,16 @@ impl GridView {
                 }
                 *column = info.clone();
             }
-            if matches!(format, CopyFormat::Update | CopyFormat::Delete)
-                && (selection.first()..=selection.last()).any(|index| {
-                    let row = self.source_row(index);
-                    columns
-                        .iter()
-                        .enumerate()
-                        .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
-                })
-            {
+            if matches!(
+                format,
+                CopyFormat::Update | CopyFormat::Delete | CopyFormat::WhereClause
+            ) && (selection.first()..=selection.last()).any(|index| {
+                let row = self.source_row(index);
+                columns
+                    .iter()
+                    .enumerate()
+                    .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
+            }) {
                 self.status = "Save or discard primary-key edits before copying SQL".into();
                 return;
             }

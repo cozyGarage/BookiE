@@ -592,6 +592,25 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     assert!(
         copied(cx).is_some_and(|text| text.starts_with("DELETE FROM \"orders\"") && text.contains("WHERE \"id\" = 1"))
     );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::WhereClause, cx)));
+    assert_eq!(
+        copied(cx).as_deref(),
+        Some("\"id\" = 1"),
+        "the key comes from the catalog, not the grid"
+    );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::TextTable, cx)));
+    assert!(copied(cx).is_some_and(|text| text.contains("| Ada") && text.starts_with('+')));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.edits_changed();
+            view.copy_selection_as(CopyFormat::WhereClause, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
+    });
+    cx.update(|_, cx| view.update(cx, |view, _| view.cell_edit.edits.clear()));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.cell_edit.edits.insert((0, 0), Cell::Int(99));
