@@ -798,6 +798,7 @@ impl GridView {
                 y: bounds.origin.y.into(),
                 width: bounds.size.width.into(),
                 height: bounds.size.height.into(),
+                maximized: matches!(window.window_bounds(), WindowBounds::Maximized(_)),
             };
             if let Ok(mut latest) = observer_latest.lock() {
                 *latest = Some(geometry);
@@ -1297,7 +1298,11 @@ fn main() {
             );
             let opened = cx.open_window(
                 WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    window_bounds: Some(if saved.is_some_and(|saved| saved.maximized) {
+                        WindowBounds::Maximized(bounds)
+                    } else {
+                        WindowBounds::Windowed(bounds)
+                    }),
                     app_id: Some("com.bookie.linux".into()),
                     ..Default::default()
                 },
