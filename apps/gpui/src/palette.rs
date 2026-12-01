@@ -170,6 +170,7 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "previous-run"
         | "next-run"
         | "close-run"
+        | "pin-run"
         | "compare"
         | "open-sql-file"
         | "save-sql-file"

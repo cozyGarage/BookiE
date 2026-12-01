@@ -1907,6 +1907,31 @@ fn the_palette_stop_command_cancels_the_run_and_marks_it_cancelled_not_failed(cx
 }
 
 #[gpui::test]
+fn a_failed_statement_with_a_curly_quote_names_the_character(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    let sql = "SELECT * FROM orders WHERE label = \u{2018}x\u{2019}";
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.run_query(cx);
+        })
+    });
+    until(&view, cx, "the failing query ends", |view| view.panel.running.is_none());
+    view.read_with(cx, |view, _| {
+        let failure = view
+            .run_tabs
+            .slots
+            .last()
+            .and_then(|slot| slot.failure.clone())
+            .unwrap_or_default();
+        assert!(failure.contains("curly single quote"), "{failure}");
+        assert!(failure.contains("line 1, column 36"), "{failure}");
+    });
+}
+
+#[gpui::test]
 fn diagram_palette_prefers_opening_the_diagram_to_exporting_it(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_keystrokes("ctrl-shift-p");

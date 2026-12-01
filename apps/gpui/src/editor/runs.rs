@@ -21,6 +21,7 @@ pub(crate) struct RunSlot {
     pub cancelled: bool,
     pub estimated_bytes: usize,
     pub cancel_process: bool,
+    pub pinned: bool,
 }
 
 impl RunSlot {
@@ -33,6 +34,7 @@ impl RunSlot {
             failure: None,
             cancelled: false,
             cancel_process: false,
+            pinned: false,
         }
     }
 }
@@ -49,6 +51,7 @@ fn result_evictions(tabs: &panel_state::RunTabs, incoming_bytes: usize) -> Optio
             break;
         }
         if index == tabs.active
+            || slot.pinned
             || !slot.edits.is_empty()
             || slot
                 .source
@@ -275,7 +278,10 @@ impl GridView {
                 }
                 retained
             }
-            Err(error) => {
+            Err(mut error) => {
+                if let Some(hint) = bookie_app_services::sql_lookalikes::lookalike_hint(&sql) {
+                    error.message = format!("{}. {hint}", error.message.trim_end_matches('.'));
+                }
                 let detail = match error.hint.as_deref() {
                     Some(hint) if !hint.is_empty() => format!("{} · Hint: {hint}", error.message),
                     _ => error.message.clone(),
@@ -664,6 +670,18 @@ impl GridView {
         }
     }
 
+    pub(crate) fn toggle_run_pin(&mut self) {
+        let Some(slot) = self.run_tabs.slots.get_mut(self.run_tabs.active) else {
+            return;
+        };
+        slot.pinned = !slot.pinned;
+        self.status = if slot.pinned {
+            format!("Keeping {}; newer results will not close it", slot.run.label())
+        } else {
+            format!("{} can be closed to make room again", slot.run.label())
+        };
+    }
+
     pub(crate) fn close_run(&mut self, index: usize) {
         if index >= self.run_tabs.slots.len() {
             return;
@@ -737,5 +755,28 @@ mod retention_tests {
         }
         tabs.active = 1;
         assert_eq!(result_evictions(&tabs, 0), Some(vec![0]));
+    }
+
+    #[test]
+    fn a_kept_result_is_never_chosen_for_eviction() {
+        let mut tabs = panel_state::RunTabs::new(RunSlot::new(next_run(1), None));
+        for number in 2..=MAX_RESULT_TABS {
+            tabs.slots.push(RunSlot::new(next_run(number), None));
+        }
+        tabs.active = 1;
+        tabs.slots[0].pinned = true;
+        assert_eq!(
+            result_evictions(&tabs, 0),
+            Some(vec![2]),
+            "the next oldest goes instead"
+        );
+        for slot in tabs.slots.iter_mut() {
+            slot.pinned = true;
+        }
+        assert_eq!(
+            result_evictions(&tabs, 0),
+            None,
+            "with everything kept there is no room"
+        );
     }
 }

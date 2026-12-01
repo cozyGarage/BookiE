@@ -539,6 +539,11 @@ impl GridView {
                 matches!(self.tabs.current(), Tab::Query) && self.run_tabs.active + 1 < self.run_tabs.slots.len(),
             ),
             action(
+                "pin-run",
+                "Keep or release this result",
+                matches!(self.tabs.current(), Tab::Query) && !self.run_tabs.slots.is_empty(),
+            ),
+            action(
                 "close-run",
                 "Close current result",
                 matches!(self.tabs.current(), Tab::Query) && !self.run_tabs.slots.is_empty(),
@@ -911,6 +916,7 @@ impl GridView {
             _ if self.execute_tool_palette_action(id, window, cx) => {}
             "previous-run" => self.activate_run(self.run_tabs.active - 1),
             "next-run" => self.activate_run(self.run_tabs.active + 1),
+            "pin-run" => self.toggle_run_pin(),
             "close-run" => self.close_run(self.run_tabs.active),
             "results" => self.run_command(bookie_gpui::keymap::Command::ToggleResults, window, cx),
             "table" => {

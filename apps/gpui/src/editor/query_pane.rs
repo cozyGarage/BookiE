@@ -504,7 +504,13 @@ impl GridView {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> crate::surfaces::Button {
-        let tab = segment(("run", index), run.label(), active, theme).flex_none().child(
+        let pinned = self.run_tabs.slots.get(index).is_some_and(|slot| slot.pinned);
+        let label = if pinned {
+            format!("{} (kept)", run.label())
+        } else {
+            run.label()
+        };
+        let tab = segment(("run", index), label, active, theme).flex_none().child(
             compact_icon_button(("close-run", index), "x", "Close result", theme)
                 .size(px(size::LG))
                 .on_mouse_down(
