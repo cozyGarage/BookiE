@@ -752,6 +752,19 @@ fn ten_or_more_postgres_parameters_do_not_collide() {
 }
 
 #[test]
+fn brackets_and_comments_hide_placeholders_and_unbound_ones_refuse() {
+    assert_eq!(
+        inline_simple_params("mssql", "SELECT [it's @P1] WHERE a = @P1", &[Value::Int(3)]).as_deref(),
+        Some("SELECT [it's @P1] WHERE a = 3")
+    );
+    assert_eq!(
+        inline_simple_params("postgres", "SELECT 1 -- $2\n WHERE a = $1 /* $2 */", &[Value::Int(3)]).as_deref(),
+        Some("SELECT 1 -- $2\n WHERE a = 3 /* $2 */")
+    );
+    assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Int(1), Value::Int(2)]).is_none());
+}
+
+#[test]
 fn values_that_cannot_be_written_safely_are_not_inlined() {
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\\b".into())]).is_none());
     assert!(inline_simple_params("postgres", "SELECT $1", &[Value::Text("a\nb".into())]).is_none());
