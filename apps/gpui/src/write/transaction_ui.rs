@@ -14,7 +14,7 @@ mod ended_notice_tests {
     use crate::ui_tests::test_kit::orders;
 
     #[gpui::test]
-    fn a_failed_statement_that_ends_its_session_keeps_an_error_notice(cx: &mut gpui::TestAppContext) {
+    fn a_failed_statement_that_ends_its_session_reports_an_unknown_outcome(cx: &mut gpui::TestAppContext) {
         let path = orders();
         let (view, cx) = saving_view(cx, &path);
         let write = write_session(&path, false);
@@ -32,6 +32,8 @@ mod ended_notice_tests {
                 });
                 view.finish_transaction_statement(&shared, "SELECT 1", Err("connection lost".into()), Some(None), cx);
                 assert!(view.transaction.is_none());
+                assert!(view.status.contains("check the database"), "{}", view.status);
+                assert!(!view.status.contains("was rolled back"), "{}", view.status);
                 assert!(
                     view.notices
                         .items
@@ -71,11 +73,11 @@ impl RunningStatement {
 
 fn ended_status(failure: Option<&str>, cleanup: Option<String>) -> String {
     match (failure, cleanup) {
-        (Some(message), None) => {
-            format!("The statement failed and the transaction session ended, so it was rolled back: {message}")
-        }
+        (Some(message), None) => format!(
+            "The statement failed and the transaction session ended: {message}; check the database before retrying"
+        ),
         (Some(message), Some(cleanup)) => format!(
-            "The statement failed and the transaction session ended: {message}; closing it also failed: {cleanup}"
+            "The statement failed and the transaction session ended: {message}; closing it also failed: {cleanup}; check the database before retrying"
         ),
         (None, None) => "The transaction ended".into(),
         (None, Some(cleanup)) => format!("The transaction ended; closing its session failed: {cleanup}"),
