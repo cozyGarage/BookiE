@@ -99,6 +99,8 @@ fn issuing_a_token_does_not_read_the_input_token_file() {
         .arg(&policy)
         .arg("--issue-token")
         .arg("test")
+        .arg("--connection")
+        .arg("00000000-0000-0000-0000-000000000001")
         .arg("--token-file")
         .arg(root.path().join("issued"))
         .env("XDG_CONFIG_HOME", root.path().join("config"))
