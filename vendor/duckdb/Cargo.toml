@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.88"
 name = "duckdb"
-version = "1.20000.2"
+version = "1.20001.0"
 authors = [
     "DuckDB Labs and contributors",
     "wangfenjin <wangfenj@gmail.com>",
@@ -66,11 +66,16 @@ bundled-cmake = [
     "libduckdb-sys/bundled-cmake",
     "parquet",
 ]
+bundled-icu = [
+    "libduckdb-sys/bundled-icu",
+    "bundled",
+]
 default = ["libduckdb-sys/default"]
 download-lib = ["libduckdb-sys/download-lib"]
 extensions-full = [
     "json",
     "parquet",
+    "bundled-icu",
     "vtab-full",
 ]
 httpfs = [
@@ -198,7 +203,7 @@ optional = true
 default-features = false
 
 [dependencies.duckdb-loadable-macros]
-version = "=1.20000.2"
+version = "=1.20001.0"
 optional = true
 
 [dependencies.fallible-iterator]
@@ -211,7 +216,7 @@ version = "0.1"
 version = "0.10"
 
 [dependencies.libduckdb-sys]
-version = "=1.20000.2"
+version = "=1.20001.0"
 features = ["capi-v1"]
 default-features = false
 
