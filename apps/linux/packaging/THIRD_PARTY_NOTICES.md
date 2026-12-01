@@ -1926,7 +1926,7 @@ limitations under the License.
 
 Packages:
 
-- `oracledb 26.0.0-beta.5`
+- `oracledb 26.0.0-beta.6`
 
 ```text
 Copyright (c) 2026, Oracle and/or its affiliates.
