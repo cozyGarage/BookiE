@@ -215,8 +215,8 @@ impl GridView {
         self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Filter),
             cx,
-            move |_cancel| {
-                let columns = session.table_columns(&table)?;
+            move |cancel| {
+                let columns = session.table_columns_controlled(&table, &cancel)?;
                 let (clause, params) = filter_set_clause(&session.driver_id, &columns, &set)?;
                 Ok::<_, String>(bookie_core::sql_dialect::inline_simple_params(
                     &session.driver_id,

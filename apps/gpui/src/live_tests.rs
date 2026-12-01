@@ -1135,6 +1135,21 @@ fn completion_reuses_columns_it_has_read_until_they_are_forgotten() {
 }
 
 #[test]
+fn cancelled_column_metadata_read_does_not_dispatch() {
+    let live = LiveSession::open(&fixture()).unwrap();
+    let table = live.tables[0].clone();
+    let reads = live.column_read_count();
+    let cancellation = tokio_util::sync::CancellationToken::new();
+    cancellation.cancel();
+
+    assert!(matches!(
+        live.table_columns_controlled(&table, &cancellation),
+        Err(message) if message == "Canceled the operation"
+    ));
+    assert_eq!(live.column_read_count(), reads);
+}
+
+#[test]
 fn columns_read_before_a_forget_are_not_cached() {
     let key = (None, "orders".to_owned());
     let mut cache = super::ColumnCache::default();

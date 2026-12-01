@@ -635,7 +635,15 @@ impl LiveSession {
     }
 
     pub fn table_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, String> {
-        self.read_columns(table, false, Duration::from_secs(10), &CancellationToken::new())
+        self.table_columns_controlled(table, &CancellationToken::new())
+    }
+
+    pub fn table_columns_controlled(
+        &self,
+        table: &TableInfo,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ColumnInfo>, String> {
+        self.read_columns(table, false, Duration::from_secs(10), cancellation)
     }
 
     pub fn edit_columns(&self, table: &TableInfo) -> Result<(Vec<ColumnInfo>, ViewAccess), String> {
