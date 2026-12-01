@@ -140,9 +140,23 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         return Some("Connection");
     }
     let group = match id {
-        "query" | "run" | "stop-query" | "run-at-cursor" | "explain" | "favorites" | "save-favorite"
-        | "delete-favorite" | "previous-run" | "next-run" | "close-run" | "compare" | "open-sql-file"
-        | "save-sql-file" | "import-snippets" | "export-snippets" | "recover-gtk-drafts" => "Query",
+        "query"
+        | "run"
+        | "stop-query"
+        | "run-at-cursor"
+        | "explain"
+        | "favorites"
+        | "save-favorite"
+        | "delete-favorite"
+        | "previous-run"
+        | "next-run"
+        | "close-run"
+        | "compare"
+        | "open-sql-file"
+        | "save-sql-file"
+        | "import-snippets"
+        | "export-snippets"
+        | "recover-workspace-drafts" => "Query",
         "new-connection"
         | "import-connections"
         | "export-connections"
