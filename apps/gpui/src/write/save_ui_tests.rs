@@ -1665,6 +1665,9 @@ fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
             })
             .await
             .unwrap();
+        conn.execute("UPDATE orders SET note = 'bookie:sqlite-any:v1:text:original' WHERE id = 2")
+            .await
+            .unwrap();
         conn.execute("ALTER TABLE orders ADD COLUMN flexible").await.unwrap();
         conn.execute("UPDATE orders SET flexible = CASE id WHEN 1 THEN 7 ELSE '007' END")
             .await
@@ -1687,6 +1690,10 @@ fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
     assert!(
         lines[1].ends_with("bookie:sqlite-any:v1:integer:7"),
         "unknown columns retain integer types: {written}"
+    );
+    assert!(
+        lines[2].contains("bookie:sqlite-any:v1:text:bookie:sqlite-any:v1:text:original"),
+        "tag-like literal text must survive reimport: {written}"
     );
     assert!(
         lines[2].ends_with("bookie:sqlite-any:v1:text:007"),
