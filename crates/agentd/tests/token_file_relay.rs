@@ -3,7 +3,9 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 fn daemon_binary() -> std::path::PathBuf {
-    env!("CARGO_BIN_EXE_bookie-agentd").into()
+    std::env::var_os("CARGO_BIN_EXE_bookie-agentd")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_bookie-agentd").into())
+        .into()
 }
 
 #[test]
