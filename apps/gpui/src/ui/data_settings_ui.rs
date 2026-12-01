@@ -4,9 +4,10 @@ use bookie_gpui::model::{Cell, PAGE_SIZES};
 use bookie_gpui::theme::Theme;
 use chrono::{NaiveDate, NaiveTime};
 use gpui::{Entity, SharedString, div, prelude::*};
+use gpui_component::menu::DropdownMenu as _;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 
-use crate::surfaces::{segment, segmented};
+use crate::surfaces::{Bar, segment, segmented, select_button};
 use crate::*;
 
 const RETENTION_CHOICES: [(&str, u32); 5] = [
@@ -70,6 +71,33 @@ fn choice_field<T: Copy + PartialEq + 'static>(
     })
 }
 
+fn dropdown_field<T: Copy + PartialEq + 'static>(
+    view: Entity<GridView>,
+    theme: Theme,
+    id: &'static str,
+    options: Vec<(SharedString, T)>,
+    current: impl Fn(&GridView) -> T + 'static,
+    apply: impl Fn(&mut GridView, T, &mut Context<GridView>) + Copy + 'static,
+) -> SettingField<SharedString> {
+    SettingField::render(move |_, _, cx| {
+        let selected = current(view.read(cx));
+        let label = options
+            .iter()
+            .find(|(_, value)| *value == selected)
+            .map_or_else(|| SharedString::from("Custom"), |(label, _)| label.clone());
+        let (owner, choices) = (view.clone(), options.clone());
+        select_button(id, Some(&label), "Choose a value", Bar::Compact, theme).dropdown_menu_with_anchor(
+            gpui::Anchor::BottomRight,
+            move |menu, _, _| {
+                let owner = owner.clone();
+                crate::menus::select(menu, &choices, Some(&selected), move |value, _, cx| {
+                    owner.update(cx, |this, cx| apply(this, value, cx));
+                })
+            },
+        )
+    })
+}
+
 impl GridView {
     pub(crate) fn data_settings_page(&self, theme: Theme, cx: &mut Context<Self>) -> SettingPage {
         let view = cx.entity();
@@ -110,7 +138,7 @@ impl GridView {
                 .item(
                     SettingItem::new(
                         "Date and time format",
-                        choice_field(
+                        dropdown_field(
                             view.clone(),
                             theme,
                             "pref-date",
@@ -142,7 +170,7 @@ impl GridView {
                 .item(
                     SettingItem::new(
                         "Keep query history",
-                        choice_field(
+                        dropdown_field(
                             view,
                             theme,
                             "pref-retention",
