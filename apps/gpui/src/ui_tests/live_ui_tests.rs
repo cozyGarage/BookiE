@@ -578,6 +578,22 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     assert_eq!(json[0]["customer"], "Ada");
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Insert, cx)));
     assert!(copied(cx).is_some_and(|text| text.starts_with("INSERT INTO \"orders\"")));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Update, cx)));
+    assert!(copied(cx).is_some_and(|text| text.starts_with("UPDATE \"orders\"") && text.contains("WHERE \"id\" = 1")));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Delete, cx)));
+    assert!(
+        copied(cx).is_some_and(|text| text.starts_with("DELETE FROM \"orders\"") && text.contains("WHERE \"id\" = 1"))
+    );
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.edits_changed();
+            view.copy_selection_as(CopyFormat::Delete, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
+    });
 }
 
 #[gpui::test]

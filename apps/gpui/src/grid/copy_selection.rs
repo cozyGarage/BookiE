@@ -95,12 +95,51 @@ impl GridView {
             self.status = selection.label();
             return;
         }
+        let mut columns = column_infos_for(self.source.columns());
+        if matches!(format, CopyFormat::Update | CopyFormat::Delete) {
+            let Some(metadata) = self
+                .live
+                .as_ref()
+                .and_then(|live| live.cached_columns(&self.catalog.grid_table))
+            else {
+                self.status = "Table column metadata is unavailable; reload the table".into();
+                return;
+            };
+            if metadata.len() != columns.len()
+                || metadata.iter().filter(|column| column.primary_key).count()
+                    != self.source.columns().iter().filter(|column| column.primary_key).count()
+            {
+                self.status = "Table columns changed; reload before copying SQL".into();
+                return;
+            }
+            for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
+                let mut matches = metadata.iter().filter(|candidate| candidate.name == meta.name);
+                let Some(info) = matches.next() else {
+                    self.status = "Table columns changed; reload before copying SQL".into();
+                    return;
+                };
+                if matches.next().is_some() || info.primary_key != meta.primary_key {
+                    self.status = "Table columns changed; reload before copying SQL".into();
+                    return;
+                }
+                *column = info.clone();
+            }
+            if (selection.first()..=selection.last()).any(|index| {
+                let row = self.source_row(index);
+                columns
+                    .iter()
+                    .enumerate()
+                    .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
+            }) {
+                self.status = "Save or discard primary-key edits before copying SQL".into();
+                return;
+            }
+        }
         let rows = self.selected_row_set(selection);
         let driver_id = self
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
-        let columns = column_infos_for(self.source.columns());
         let context = CopyContext {
             columns: &columns,
             driver_id: &driver_id,
