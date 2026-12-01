@@ -201,6 +201,28 @@ fn forgetting_a_connection_only_removes_its_own_workspace_and_drafts() {
 }
 
 #[tokio::test]
+async fn save_tokens_cannot_write_another_connection_or_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::new_v4();
+    let other_id = Uuid::new_v4();
+    let first = WorkspaceStore::new(Some(dir.path().join("first.json")), dir.path().join("first-drafts"));
+    let second = WorkspaceStore::new(Some(dir.path().join("second.json")), dir.path().join("second-drafts"));
+    let token = first.connection_save_token(id);
+    let _other_connection_token = first.connection_save_token(other_id);
+    let _other_store_token = second.connection_save_token(id);
+    first.save_database_for_session(other_id, "main", &token, ConnectionWorkspaceState::default());
+    second.save_database_for_session(id, "main", &token, ConnectionWorkspaceState::default());
+    assert_eq!(flush(&first), Ok(()));
+    assert_eq!(flush(&second), Ok(()));
+    assert!(first.load_connection(other_id).is_none());
+    assert!(second.load_connection(id).is_none());
+
+    first.save_database_for_session(id, "main", &token, ConnectionWorkspaceState::default());
+    assert_eq!(flush(&first), Ok(()));
+    assert!(first.load_database(id, "main").is_some());
+}
+
+#[tokio::test]
 async fn reimporting_a_deleted_connection_rejects_its_old_session_and_allows_a_new_one() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("workspace.json");
