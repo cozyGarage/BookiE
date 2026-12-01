@@ -219,7 +219,7 @@ impl GridView {
                         this.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
                         this.status = format!(
                             "Sorted {} by {column_name}",
-                            bookie_gpui::counts::count_noun(row_count as u64, "row", "rows")
+                            bookie_gpui::counts::count_noun(row_count, "row", "rows")
                         );
                     }
                     Err(message) => this.report_failure(&format!("sort {column_name}"), message),
@@ -265,7 +265,7 @@ impl GridView {
                         this.status = format!(
                             "Database table {} has {}{scope} at count time",
                             current_table.name,
-                            bookie_gpui::counts::count_noun(count as u64, "row", "rows")
+                            bookie_gpui::counts::count_noun(count, "row", "rows")
                         )
                     }
                     Err(message) => this.report_failure(&format!("count rows in {}", current_table.name), &message),

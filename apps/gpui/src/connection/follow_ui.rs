@@ -104,7 +104,7 @@ impl GridView {
                 self.status = format!(
                     "Following {} · {}",
                     state.channel,
-                    bookie_gpui::counts::count_noun(state.received as u64, "message", "messages")
+                    bookie_gpui::counts::count_noun(state.received, "message", "messages")
                 );
                 if newly_dropped > 0 {
                     self.panel.messages.push(
@@ -126,7 +126,7 @@ impl GridView {
                         format!(
                             "Stopped following {} · {}",
                             state.channel,
-                            bookie_gpui::counts::count_noun(count as u64, "message", "messages")
+                            bookie_gpui::counts::count_noun(count, "message", "messages")
                         ),
                     ),
                     Err(error) => (
