@@ -187,7 +187,7 @@ impl GridView {
             .map(|sort| sort_chip_parts(&sort.column, sort.ascending))
     }
 
-    fn current_sort(&self) -> Option<&bookie_app_services::read_session::TableSort> {
+    pub(super) fn current_sort(&self) -> Option<&bookie_app_services::read_session::TableSort> {
         if self.compare.is_some() {
             return None;
         }

@@ -103,6 +103,35 @@ fn the_sort_chip_is_visible_while_the_server_filter_row_is_closed(cx: &mut TestA
 }
 
 #[gpui::test]
+fn a_query_sort_indicator_ignores_a_saved_table_sort(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.update(cx, |view, cx| {
+        view.grid_is_query = true;
+        view.table_sorts.push((
+            view.catalog.grid_table.clone(),
+            bookie_app_services::read_session::TableSort {
+                column: "previous_table_sort".into(),
+                ascending: true,
+            },
+        ));
+        view.local_sort = Some(bookie_app_services::read_session::TableSort {
+            column: "id".into(),
+            ascending: false,
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.current_sort()
+                .is_some_and(|sort| sort.column == "id" && !sort.ascending)
+        );
+    });
+    assert!(cx.debug_bounds("sort-chip").is_some());
+}
+
+#[gpui::test]
 fn a_where_filter_runs_on_the_server_not_on_the_loaded_rows(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.read_with(cx, |view, _| assert_eq!(view.source.total(), 2));
