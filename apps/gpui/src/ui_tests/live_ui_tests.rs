@@ -3637,6 +3637,40 @@ fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn switching_connections_warns_when_the_editor_keeps_its_query(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let first = sqlite_fixture(&["CREATE TABLE first_table (id INTEGER)"]);
+    let second = sqlite_fixture(&["CREATE TABLE second_table (id INTEGER)"]);
+    connect_and_settle(&view, cx, first.0.clone());
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT * FROM first_table", window, cx));
+        });
+    });
+    connect_and_settle(&view, cx, first.0.clone());
+    view.read_with(cx, |view, _| {
+        assert!(
+            !view
+                .notices
+                .items
+                .iter()
+                .any(|notice| notice.text.contains("previous connection"))
+        );
+    });
+    connect_and_settle(&view, cx, second.0.clone());
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.sql_input.read(cx).value(), "SELECT * FROM first_table");
+        assert!(
+            view.notices
+                .items
+                .iter()
+                .any(|notice| notice.text.contains("previous connection"))
+        );
+    });
+}
+
+#[gpui::test]
 fn the_messages_log_and_status_start_empty_for_a_different_connection(cx: &mut TestAppContext) {
     use bookie_gpui::live::{LiveTable, Origin};
     let (view, cx, orders_copy) = open_live(cx);
