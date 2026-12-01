@@ -789,6 +789,38 @@ fn set_aside_databases_are_clamped_and_capped_without_dropping_editor_text() {
 }
 
 #[test]
+fn simultaneous_database_saves_preserve_both_workspaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = dir.path().join("workspace.json");
+    let drafts = dir.path().join("drafts");
+    let id = Uuid::new_v4();
+    let store = WorkspaceStore::new(Some(state.clone()), drafts.clone());
+    let token = store.connection_save_token(id);
+    let barrier = Arc::new(std::sync::Barrier::new(3));
+    let workers: Vec<_> = [("sales", "sales_orders"), ("hr", "hr_people")]
+        .into_iter()
+        .map(|(database, table)| {
+            let store = store.clone();
+            let token = token.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                store.save_database_for_session(id, database, &token, tabs_for(table));
+            })
+        })
+        .collect();
+    barrier.wait();
+    for worker in workers {
+        worker.join().unwrap();
+    }
+    assert_eq!(store.flush().recv().unwrap(), Ok(()));
+    let restored = WorkspaceStore::new(Some(state), drafts);
+    restored.prefetch_connections(&[id]).unwrap();
+    assert_eq!(table_of(&restored.load_database(id, "sales").unwrap()), "sales_orders");
+    assert_eq!(table_of(&restored.load_database(id, "hr").unwrap()), "hr_people");
+}
+
+#[test]
 fn saving_with_a_cold_cache_keeps_the_other_databases_on_disk() {
     let dir = tempfile::tempdir().unwrap();
     let state = dir.path().join("workspace.json");
