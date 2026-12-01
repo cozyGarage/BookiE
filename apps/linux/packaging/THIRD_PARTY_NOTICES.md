@@ -4897,6 +4897,40 @@ DEALINGS IN THE SOFTWARE.
 
 Packages:
 
+- `fnv 1.0.7`
+
+```text
+Copyright (c) 2017 Contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+## MIT
+
+Packages:
+
 - `memoffset 0.9.1`
 
 ```text
@@ -8132,6 +8166,36 @@ SOFTWARE.
 
 Packages:
 
+- `cfb 0.16.0`
+
+```text
+MIT License
+
+Copyright (c) 2017 Matthew D. Steele
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## MIT
+
+Packages:
+
 - `darling 0.24.1`
 - `darling_core 0.24.1`
 - `darling_macro 0.24.1`
@@ -8624,7 +8688,7 @@ DEALINGS IN THE SOFTWARE.
 
 Packages:
 
-- `ashpd 0.14.0`
+- `ashpd 0.14.3`
 
 ```text
 MIT License
@@ -8804,7 +8868,7 @@ SOFTWARE.
 
 Packages:
 
-- `oo7 0.7.1`
+- `oo7 0.7.3`
 
 ```text
 MIT License
@@ -8894,6 +8958,36 @@ SOFTWARE.
 
 Packages:
 
+- `web-time 1.1.0`
+
+```text
+MIT License
+
+Copyright (c) 2023 dAxpeDDa
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## MIT
+
+Packages:
+
 - `chrono 0.4.45`
 - `clickhouse-macros 0.3.0`
 - `clickhouse-types 0.1.4`
@@ -8903,7 +8997,7 @@ Packages:
 - `libgssapi-sys 0.3.4`
 - `libm 0.2.16`
 - `md5 0.8.1`
-- `rust_xlsxwriter 0.102.0`
+- `rust_xlsxwriter 0.105.0`
 - `scylla 1.10.0`
 - `scylla-cql 3.0.0`
 - `scylla-cql-core 1.10.0`
@@ -9782,7 +9876,7 @@ IN THE SOFTWARE.
 
 Packages:
 
-- `calamine 0.38.0`
+- `calamine 0.39.0`
 - `quick-xml 0.42.0`
 
 ```text
