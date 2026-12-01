@@ -60,6 +60,26 @@ pub fn tree_rows_grouped(
     filter: SidebarFilter,
     collapsed: &CollapseState,
 ) -> Vec<(usize, TreeRow)> {
+    tree_rows_grouped_hiding(
+        catalog,
+        search,
+        connection_open,
+        database_open,
+        filter,
+        collapsed,
+        &HashSet::new(),
+    )
+}
+
+pub fn tree_rows_grouped_hiding(
+    catalog: &Catalog,
+    search: &str,
+    connection_open: bool,
+    database_open: bool,
+    filter: SidebarFilter,
+    collapsed: &CollapseState,
+    hidden: &HashSet<String>,
+) -> Vec<(usize, TreeRow)> {
     let flat = tree_rows_in(catalog, search, connection_open, database_open, filter);
     let searching = filter.active_only || !search.trim().is_empty();
     let Some(first) = flat.iter().position(|(_, row)| matches!(row, TreeRow::Table(_))) else {
@@ -80,7 +100,7 @@ pub fn tree_rows_grouped(
         collapsed.clone()
     };
     let mut rows = flat[..first].to_vec();
-    for index in visible_nodes_with_hidden_schemas(&nodes, &open_state, "", &HashSet::new()) {
+    for index in visible_nodes_with_hidden_schemas(&nodes, &open_state, "", hidden) {
         let node = &nodes[index];
         match &node.kind {
             NodeKind::Schema => rows.push((

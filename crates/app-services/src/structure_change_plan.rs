@@ -9,6 +9,7 @@ use crate::read_session::TableStructure;
 pub enum StructureChangeKind {
     AddColumn,
     RenameColumn,
+    AlterColumn,
     DropColumn,
     AddIndex,
     DropIndex,
@@ -38,6 +39,7 @@ impl StructureChangeKind {
         match self {
             Self::AddColumn => "Add column",
             Self::RenameColumn => "Rename column",
+            Self::AlterColumn => "Change column",
             Self::DropColumn => "Drop column",
             Self::AddIndex => "Create index",
             Self::DropIndex => "Drop index",
@@ -57,6 +59,7 @@ impl StructureChangeKind {
         match self {
             Self::AddColumn => "name type, for example: note TEXT",
             Self::RenameColumn => "old_name new_name",
+            Self::AlterColumn => "column type [not null] [default value], for example: qty INTEGER not null default 0",
             Self::DropColumn => "name of the column to drop",
             Self::DropIndex => "name of the index to drop",
             Self::AddForeignKey => "name column[, column…] -> other_table column[, column…]",
@@ -261,6 +264,7 @@ fn build_op(
     match kind {
         StructureChangeKind::AddColumn => add_column(target.columns, schema, table, text),
         StructureChangeKind::RenameColumn => rename_column(target.columns, schema, table, text),
+        StructureChangeKind::AlterColumn => alter_column(target.columns, schema, table, text),
         StructureChangeKind::AddIndex => add_index(target.columns, schema, table, text),
         StructureChangeKind::RenameTable => rename_table(schema, table, text),
         StructureChangeKind::TruncateTable | StructureChangeKind::DropTable => Err(StructureChangeError::Input(
@@ -334,6 +338,51 @@ fn rename_column(
         table,
         old_name,
         new_name: new_name.to_string(),
+    })
+}
+
+fn alter_column(
+    columns: &[ColumnInfo],
+    schema: Option<String>,
+    table: String,
+    text: &str,
+) -> Result<StructureOp, StructureChangeError> {
+    let usage = || StructureChangeError::Input("Type the column, its new type, then optional null and default".into());
+    let text = text.trim();
+    let (name, rest) = text.split_once(char::is_whitespace).ok_or_else(usage)?;
+    let original = existing(columns, name)?.clone();
+    let lower = rest.to_ascii_lowercase();
+    let (head, default) = match lower.find(" default ") {
+        Some(at) => (rest[..at].trim(), Some(rest[at + " default ".len()..].trim())),
+        None => (rest.trim(), None),
+    };
+    let head_lower = head.to_ascii_lowercase();
+    let (data_type, nullable) = if let Some(base) = head_lower.strip_suffix(" not null") {
+        (head[..base.len()].trim(), Some(false))
+    } else if let Some(base) = head_lower.strip_suffix(" null") {
+        (head[..base.len()].trim(), Some(true))
+    } else {
+        (head, None)
+    };
+    if data_type.is_empty() || default == Some("") {
+        return Err(usage());
+    }
+    refuse_unplain_type(data_type)?;
+    let mut draft = DraftColumn::from_info(original);
+    draft.data_type = data_type.to_string();
+    if let Some(nullable) = nullable {
+        draft.nullable = nullable;
+    }
+    if let Some(default) = default {
+        draft.default_value = Some(default.to_string());
+    }
+    if !draft.differs_beyond_name() {
+        return Err(StructureChangeError::Input("That leaves the column as it is".into()));
+    }
+    Ok(StructureOp::AlterColumn {
+        schema,
+        table,
+        column: draft,
     })
 }
 
@@ -607,6 +656,44 @@ mod tests {
             enum_type: None,
             domain_type: None,
         }
+    }
+
+    fn alter_plan(driver: &str, text: &str) -> Result<StructureChangePlan, StructureChangeError> {
+        let columns = [column("qty")];
+        let target = SaveTarget {
+            driver_id: driver,
+            schema: Some("public"),
+            table: "orders",
+            columns: &columns,
+        };
+        plan_structure_change(
+            target,
+            StructureChangeKind::AlterColumn,
+            text,
+            &TableStructure::default(),
+        )
+    }
+
+    #[test]
+    fn changing_a_column_writes_one_alter_per_changed_attribute() {
+        let plan = alter_plan("postgres", "qty INTEGER not null default 0").unwrap();
+        assert!(
+            plan.preview.contains(r#"ALTER TABLE "public"."orders""#),
+            "{}",
+            plan.preview
+        );
+        assert!(plan.preview.contains("TYPE INTEGER"), "{}", plan.preview);
+        assert!(plan.preview.contains("SET NOT NULL"), "{}", plan.preview);
+        assert!(plan.preview.contains("SET DEFAULT"), "{}", plan.preview);
+    }
+
+    #[test]
+    fn changing_a_column_refuses_unknown_columns_no_change_and_smuggled_clauses() {
+        assert!(alter_plan("postgres", "nope INTEGER").is_err());
+        assert!(alter_plan("postgres", "qty TEXT").is_err(), "same type changes nothing");
+        assert!(alter_plan("postgres", "qty").is_err());
+        assert!(alter_plan("postgres", "qty INTEGER; DROP TABLE orders").is_err());
+        assert!(alter_plan("postgres", "qty INTEGER default").is_err());
     }
 
     #[test]
