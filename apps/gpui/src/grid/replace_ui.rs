@@ -259,6 +259,8 @@ impl GridView {
                     _ => false,
                 };
                 if !this.replace.open
+                    || this.save.pending.is_some()
+                    || this.save.busy
                     || this.tabs.current() != &owner
                     || this.save.generation != generation
                     || !std::sync::Arc::ptr_eq(&this.source, &source)
