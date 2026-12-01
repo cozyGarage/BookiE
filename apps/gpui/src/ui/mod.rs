@@ -16,6 +16,7 @@ pub(crate) mod panel_state;
 pub(crate) mod picker;
 pub(crate) mod render;
 pub(crate) mod surfaces;
+pub(crate) mod tab_menu_ui;
 pub(crate) mod text_input;
 pub(crate) mod theme_settings_ui;
 pub(crate) mod ui_theme;

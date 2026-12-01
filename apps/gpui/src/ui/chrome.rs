@@ -885,10 +885,11 @@ impl GridView {
         if index > 0 {
             item = item.child(tab_close_button(index, theme, cx));
         }
-        item.on_click(cx.listener(move |this, _, window, cx| {
-            this.select_tab(index, window, cx);
-            cx.notify();
-        }))
+        self.with_tab_menu(item, index, cx)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.select_tab(index, window, cx);
+                cx.notify();
+            }))
     }
 
     pub(crate) fn select_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
