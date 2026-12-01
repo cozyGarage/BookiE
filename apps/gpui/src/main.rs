@@ -14,7 +14,9 @@ mod ui;
 mod write;
 
 use chart::chart_plot;
-use connection::{catalog_nav, connection_bundle_ui, connection_form, follow_ui, host_key_ui, mcp_ui, ssh_form};
+use connection::{
+    catalog_nav, connection_bundle_ui, connection_form, follow_ui, host_key_ui, launch_request, mcp_ui, ssh_form,
+};
 use diagram::{diagram_ddl, diagram_relationship, diagram_scene, diagram_ui, schema_diagram_ui};
 use editor::{
     closed_tabs_ui, history_view, params_ui, plan_view, query_execution, run_cursor_ui, runs, sql_editor, sql_file_ui,
@@ -197,6 +199,8 @@ struct GridView {
     row_inspector: row_inspector_ui::RowInspector,
     wrap_text: bool,
     recording_shortcut: Option<bookie_gpui::keymap::Command>,
+    auto_refresh: bool,
+    auto_refresh_generation: u64,
     pending_shortcut: Option<(bookie_gpui::keymap::Command, bookie_gpui::keymap::Chord)>,
     settings_page: (keyboard_settings_ui::SettingsPage, u64),
     row_detail_filter: Entity<TextInput>,
@@ -692,6 +696,8 @@ impl GridView {
             row_inspector: Default::default(),
             wrap_text: false,
             recording_shortcut: None,
+            auto_refresh: false,
+            auto_refresh_generation: 0,
             pending_shortcut: None,
             settings_page: (keyboard_settings_ui::SettingsPage::Appearance, 0),
             row_detail_filter,
@@ -1324,7 +1330,7 @@ fn main() {
                         view.refresh_favorites(cx);
                         view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
                         view.connections = connections.clone();
-                        view.search.origin = launch_origin();
+                        launch_request::apply_launch_options(view, live.is_some(), cx);
                     });
                     if let Ok(start_tab) = std::env::var("BOOKIE_PROTOTYPE_START") {
                         open_requested_start_tab(&view, &start_tab, cx);

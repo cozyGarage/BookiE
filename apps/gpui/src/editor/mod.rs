@@ -11,6 +11,7 @@ pub(crate) mod query_pane;
 pub(crate) mod query_pane_ui_tests;
 pub(crate) mod run_cursor_ui;
 pub(crate) mod runs;
+pub(crate) mod snippet_edit_ui;
 pub(crate) mod snippet_transfer_ui;
 pub(crate) mod sql_editor;
 pub(crate) mod sql_editor_marks;

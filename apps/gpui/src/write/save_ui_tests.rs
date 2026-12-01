@@ -927,6 +927,37 @@ fn a_new_row_is_filled_in_reviewed_then_inserted_and_the_table_shows_it(cx: &mut
 }
 
 #[gpui::test]
+fn duplicating_a_row_opens_the_new_row_form_filled_with_that_rows_values(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
+            assert!(view.duplicate_active_row_enabled());
+            view.duplicate_active_row(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, cx| {
+        assert!(view.insert.open, "{}", view.status);
+        let source_row = view.source_row(view.base() + 1);
+        let expected = view.source.row(source_row);
+        let names = view.column_names();
+        for field in &view.insert.fields {
+            let position = names.iter().position(|name| *name == field.name).expect("column");
+            let want = match &expected[position] {
+                bookie_core::Value::Null => String::new(),
+                other => bookie_gpui::model::CellText::display(other),
+            };
+            assert_eq!(field.input.read(cx).content().to_string(), want, "{}", field.name);
+        }
+        assert!(view.insert.prefill.is_none(), "the prefill is used up");
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.cancel_insert_form(cx)));
+    assert_eq!(order_count(&path), "6", "duplicating inserts nothing until confirmed");
+}
+
+#[gpui::test]
 fn a_value_that_does_not_fit_stops_the_review_keeps_the_form_and_cells_stay_locked(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

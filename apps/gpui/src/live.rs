@@ -32,7 +32,7 @@ pub fn saved_connections() -> Result<Vec<ConnectionSummary>, String> {
     runtime.block_on(bridge_saved_connections(&control, epoch, &current_epoch))
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     Saved(String),
     File(std::path::PathBuf),

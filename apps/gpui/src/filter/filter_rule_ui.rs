@@ -216,6 +216,10 @@ impl GridView {
                 return;
             }
         };
+        self.apply_filter_set(set, cx);
+    }
+
+    pub(crate) fn apply_filter_set(&mut self, set: FilterSet, cx: &mut Context<Self>) {
         if self.grid_is_query {
             self.apply_rule_to_loaded_rows(&set, cx);
             return;

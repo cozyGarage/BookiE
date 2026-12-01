@@ -50,6 +50,8 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "copy-markdown" => "Copy as Markdown",
         "copy-insert" => "Copy as INSERT",
         "copy-in-list" => "Copy IN list",
+        "filter-by-value" => "Filter by value",
+        "exclude-value" => "Exclude value",
         "show-row-vertically" => "Row details",
         "selection-stats" => "Statistics",
         "count-table-rows" => "Count rows",
@@ -58,6 +60,8 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "clear-selection" => "Clear selection",
         "delete-rows" => "Delete rows…",
         "insert-row" => "Add row…",
+        "duplicate-row" => "Duplicate row…",
+        "auto-refresh" => "Auto-refresh",
         "filter" => "Filter rows",
         "first" => "First page",
         "last" => "Last page",
@@ -83,6 +87,8 @@ pub fn opens_dialog(id: &str) -> bool {
             | "import-snippets"
             | "export-snippets"
             | "insert-snippet"
+            | "save-snippet"
+            | "delete-snippet"
             | "quick-switcher"
             | "jump-column"
             | "shortcuts"
@@ -100,6 +106,7 @@ pub fn opens_dialog(id: &str) -> bool {
             | "import-csv"
             | "set-cells"
             | "insert-row"
+            | "duplicate-row"
             | "delete-rows"
             | "save-changes"
             | "resolve-outcome"
@@ -158,6 +165,8 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "import-snippets"
         | "export-snippets"
         | "insert-snippet"
+        | "save-snippet"
+        | "delete-snippet"
         | "recover-workspace-drafts" => "Query",
         "new-connection"
         | "import-connections"
@@ -222,6 +231,7 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "show-hidden-columns"
             | "reveal-sidebar"
             | "refresh-table"
+            | "auto-refresh"
             | "first"
             | "append-pages"
             | "previous"
@@ -248,6 +258,7 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "redo-edit"
             | "delete-rows"
             | "insert-row"
+            | "duplicate-row"
             | "import-csv"
             | "resolve-outcome"
             | "discard-view-edits"
@@ -256,6 +267,8 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "copy-json"
             | "copy-markdown"
             | "copy-in-list"
+            | "filter-by-value"
+            | "exclude-value"
             | "copy-insert"
             | "clear-selection"
             | "selection-stats"

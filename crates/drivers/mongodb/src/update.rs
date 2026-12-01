@@ -1,8 +1,8 @@
 use mongodb::bson::{Bson, Document, doc};
 use sqlparser::ast::{
     AssignmentTarget, BinaryOperator, Expr, FromTable, FunctionArg, FunctionArgExpr, FunctionArguments, GroupByExpr,
-    LimitClause, ObjectNamePart, OrderByKind, OrderBySort, Query, Select, SelectItem, SetExpr, Statement, TableFactor,
-    Update, Value as SqlValue,
+    InTarget, LimitClause, ObjectNamePart, OrderByKind, OrderBySort, Query, Select, SelectItem, SetExpr, Statement,
+    TableFactor, Update, Value as SqlValue,
 };
 use sqlparser::dialect::GenericDialect;
 use sqlparser::parser::Parser;
@@ -175,7 +175,12 @@ fn browse_leaf_selector(expr: &Expr, params: &[Value], index: &mut usize) -> Res
             low,
             high,
         } => between_selector(expr, low, high, params, index),
-        Expr::InList { expr, list, negated } => in_list_selector(expr, list, *negated, params, index),
+        Expr::In {
+            expr,
+            target: InTarget::List(list),
+            negated,
+            global: false,
+        } => in_list_selector(expr, list, *negated, params, index),
         Expr::IsNull(inner) => {
             let Some(field) = identifier_from_expr(inner) else {
                 return Err(browse_filter_error());

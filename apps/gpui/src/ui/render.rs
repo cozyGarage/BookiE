@@ -905,7 +905,8 @@ impl GridView {
         let empty_text = match self.palette.mode {
             PaletteMode::Commands | PaletteMode::Shortcuts => "No matching command",
             PaletteMode::Snippets if self.sql_snippets.is_none() => "Loading saved snippets…",
-            PaletteMode::Snippets => "No matching saved snippet",
+            PaletteMode::Snippets | PaletteMode::DeleteSnippet => "No matching saved snippet",
+            PaletteMode::NameSnippet => "Type a name for the snippet",
             PaletteMode::Tables => "No matching table",
             PaletteMode::Columns => "No matching column",
             PaletteMode::ChartValues => "No matching numeric column",

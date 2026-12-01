@@ -1,3 +1,4 @@
+pub(crate) mod auto_refresh_ui;
 pub(crate) mod binary_mode;
 pub(crate) mod choice_edit;
 #[cfg(test)]

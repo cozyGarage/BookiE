@@ -3637,6 +3637,40 @@ fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn switching_connections_warns_when_the_editor_keeps_its_query(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let first = sqlite_fixture(&["CREATE TABLE first_table (id INTEGER)"]);
+    let second = sqlite_fixture(&["CREATE TABLE second_table (id INTEGER)"]);
+    connect_and_settle(&view, cx, first.0.clone());
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT * FROM first_table", window, cx));
+        });
+    });
+    connect_and_settle(&view, cx, first.0.clone());
+    view.read_with(cx, |view, _| {
+        assert!(
+            !view
+                .notices
+                .items
+                .iter()
+                .any(|notice| notice.text.contains("previous connection"))
+        );
+    });
+    connect_and_settle(&view, cx, second.0.clone());
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.sql_input.read(cx).value(), "SELECT * FROM first_table");
+        assert!(
+            view.notices
+                .items
+                .iter()
+                .any(|notice| notice.text.contains("previous connection"))
+        );
+    });
+}
+
+#[gpui::test]
 fn the_messages_log_and_status_start_empty_for_a_different_connection(cx: &mut TestAppContext) {
     use bookie_gpui::live::{LiveTable, Origin};
     let (view, cx, orders_copy) = open_live(cx);
@@ -3958,6 +3992,50 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
         assert!(text.contains("'Ada'"), "{text}");
         assert_eq!(view.run_tabs.slots.len(), runs_before, "nothing ran");
     });
+}
+
+fn rows_before_and_after_a_cell_filter(cx: &mut TestAppContext, exclude: bool) -> (u64, u64, String) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |input, cx| {
+                input.set_value("SELECT customer FROM orders", window, cx)
+            })
+        })
+    });
+    cx.simulate_keystrokes("ctrl-enter");
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    let before = view.read_with(cx, |view, _| view.dataset_count());
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.grid_is_query, "a result is showing");
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            assert!(view.cell_filter_enabled());
+            view.filter_by_active_cell(exclude, cx);
+        })
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| (before, view.dataset_count(), view.status.clone()))
+}
+
+#[gpui::test]
+fn filter_by_this_value_keeps_only_the_rows_equal_to_the_active_cell(cx: &mut TestAppContext) {
+    let (before, after, status) = rows_before_and_after_a_cell_filter(cx, false);
+    assert!(after >= 1 && after < before, "{before} rows became {after}: {status}");
+}
+
+#[gpui::test]
+fn exclude_this_value_is_the_complement_of_filter_by_this_value(cx: &mut TestAppContext) {
+    let (before, kept, _) = rows_before_and_after_a_cell_filter(cx, false);
+    let (_, dropped, status) = rows_before_and_after_a_cell_filter(cx, true);
+    assert_eq!(kept + dropped, before, "keeping and excluding split the rows: {status}");
 }
 
 #[gpui::test]
