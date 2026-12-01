@@ -261,35 +261,35 @@ mod tests {
     #[async_trait::async_trait]
     impl bookie_core::Connection for StalledSessionOpen {
         async fn list_tables(&self) -> Result<Vec<bookie_core::TableInfo>, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn fetch_columns(&self, _: Option<&str>, _: &str) -> Result<Vec<bookie_core::ColumnInfo>, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn fetch_rows(&self, _: Option<&str>, _: &str, _: u64, _: u64) -> Result<QueryResult, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn query(&self, _: &str) -> Result<QueryResult, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn execute(&self, _: &str) -> Result<bookie_core::ExecResult, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn execute_params(
             &self,
             _: &str,
             _: &[bookie_core::Value],
         ) -> Result<bookie_core::ExecResult, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn execute_in_transaction(
             &self,
             _: &[(String, Vec<bookie_core::Value>)],
         ) -> Result<Vec<u64>, DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn ping(&self) -> Result<(), DriverError> {
-            unreachable!()
+            Err(DriverError::Internal("unexpected connection call".into()))
         }
         async fn close(self: Box<Self>) -> Result<(), DriverError> {
             Ok(())

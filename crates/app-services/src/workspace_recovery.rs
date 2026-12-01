@@ -12,7 +12,6 @@ pub fn read_default_saved_sql(connection: Uuid) -> Result<Vec<ClosedDraft>, Stri
     read_saved_sql(&metadata, &drafts, connection).map_err(|error| error.to_string())
 }
 
-/// Reads saved SQL without modifying the workspace or silently skipping missing drafts.
 pub fn read_saved_sql(metadata: &Path, drafts: &Path, connection: Uuid) -> std::io::Result<Vec<ClosedDraft>> {
     let mut state = crate::workspace_disk::load_metadata(metadata)?;
     let Some(mut workspace) = state.connections.remove(&connection.to_string()) else {
