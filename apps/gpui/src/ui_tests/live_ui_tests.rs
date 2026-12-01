@@ -3699,6 +3699,21 @@ fn an_export_failure_is_shown_inside_the_open_export_dialog(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn the_editor_keeps_a_carriage_return_in_text_it_is_given(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 'a\r\nb'", window, cx))
+        })
+    });
+    view.read_with(cx, |view, cx| {
+        let text = view.sql_input.read(cx).value().to_string();
+        assert!(text.contains('\r'), "the editor dropped the carriage return: {text:?}");
+    });
+}
+
+#[gpui::test]
 fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
