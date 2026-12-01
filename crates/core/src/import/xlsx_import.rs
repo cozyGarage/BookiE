@@ -383,6 +383,20 @@ mod tests {
     }
 
     #[test]
+    fn escaped_control_characters_and_literal_escape_text_round_trip() {
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.write_string(0, 0, "v").unwrap();
+        sheet.write_string(1, 0, "a\r\nb").unwrap();
+        sheet.write_string(2, 0, "_x000D_").unwrap();
+        sheet.write_string(3, 0, "tab\there").unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+        let sheet_read = read_xlsx(&bytes, 10).unwrap();
+        let rows = sheet_read.rows.as_test_rows();
+        assert_eq!(rows, [["a\r\nb"], ["_x000D_"], ["tab\there"]]);
+    }
+
+    #[test]
     fn time_only_cells_do_not_gain_the_excel_epoch_date() {
         let mut workbook = rust_xlsxwriter::Workbook::new();
         let sheet = workbook.add_worksheet();
