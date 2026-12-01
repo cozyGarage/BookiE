@@ -96,7 +96,7 @@ impl GridView {
             return;
         }
         let mut columns = column_infos_for(self.source.columns());
-        if matches!(format, CopyFormat::Update | CopyFormat::Delete) {
+        if table_only {
             let Some(metadata) = self
                 .live
                 .as_ref()
@@ -124,13 +124,15 @@ impl GridView {
                 }
                 *column = info.clone();
             }
-            if (selection.first()..=selection.last()).any(|index| {
-                let row = self.source_row(index);
-                columns
-                    .iter()
-                    .enumerate()
-                    .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
-            }) {
+            if matches!(format, CopyFormat::Update | CopyFormat::Delete)
+                && (selection.first()..=selection.last()).any(|index| {
+                    let row = self.source_row(index);
+                    columns
+                        .iter()
+                        .enumerate()
+                        .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
+                })
+            {
                 self.status = "Save or discard primary-key edits before copying SQL".into();
                 return;
             }
