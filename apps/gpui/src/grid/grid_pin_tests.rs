@@ -1019,3 +1019,22 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
         assert!(last_header.origin.x >= viewport.origin.x);
     });
 }
+
+#[gpui::test]
+fn the_column_chooser_lists_every_column_with_its_state_and_toggles_one(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_palette_id("toggle-column", window, cx);
+            let items = view.picker_items(cx);
+            assert_eq!(items.len(), view.source.columns().len());
+            assert!(items.iter().all(|item| item.subtitle == "Shown"));
+            view.toggle_column(1, window, cx);
+            let items = view.picker_items(cx);
+            assert_eq!(items[1].subtitle, "Hidden");
+            assert_eq!(view.table.read(cx).delegate().hidden_column_count(), 1);
+            view.toggle_column(1, window, cx);
+            assert_eq!(view.table.read(cx).delegate().hidden_column_count(), 0);
+        })
+    });
+}
