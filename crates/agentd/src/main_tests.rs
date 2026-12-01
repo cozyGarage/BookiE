@@ -489,3 +489,28 @@ fn token_file_is_bounded_and_fails_closed() {
     );
     assert!(super::token_from_file(&fifo).is_err());
 }
+
+#[test]
+fn token_inputs_are_not_inherited_by_child_processes() {
+    const CHILD: &str = "BOOKIE_TEST_TOKEN_ENV_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        super::clear_token_environment();
+        let output = std::process::Command::new("env").output().unwrap();
+        let environment = String::from_utf8(output.stdout).unwrap();
+        assert!(!environment.lines().any(|line| line.starts_with("BOOKIE_MCP_TOKEN=")));
+        assert!(
+            !environment
+                .lines()
+                .any(|line| line.starts_with("BOOKIE_MCP_TOKEN_FILE="))
+        );
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tests::token_inputs_are_not_inherited_by_child_processes"])
+        .env(CHILD, "1")
+        .env("BOOKIE_MCP_TOKEN", "test-token")
+        .env("BOOKIE_MCP_TOKEN_FILE", "test-path")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+}
