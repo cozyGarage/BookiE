@@ -217,6 +217,7 @@ fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut Tes
 fn save_in_the_pending_marker_opens_the_review_and_saves_nothing_yet(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
+    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
     let write = write_session(&path, false);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
@@ -241,9 +242,14 @@ fn save_in_the_pending_marker_opens_the_review_and_saves_nothing_yet(cx: &mut Te
     cx.simulate_keystrokes("tab");
     press_key(cx, "enter");
     settle_saving(cx);
+    cx.update(|window, cx| window.render_frame(cx));
     view.read_with(cx, |view, _| {
         assert!(view.save.pending.is_none(), "keyboard confirmation closes the review")
     });
+    assert!(
+        cx.update(|window, _| grid_focus.is_focused(window)),
+        "confirmation returns focus to the grid"
+    );
     assert_eq!(
         saved_customer(&path, 1),
         "Marker",

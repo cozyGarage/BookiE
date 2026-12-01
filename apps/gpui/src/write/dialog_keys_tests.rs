@@ -56,6 +56,7 @@ fn escape_closes_every_one_shot_dialog_and_changes_nothing(cx: &mut TestAppConte
     let fixture = orders();
     let path = fixture.to_path_buf();
     let (view, cx) = saving_view(cx, &path);
+    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
     for (surface, opener) in openers() {
         open_surface(&view, cx, opener);
         view.read_with(cx, |view, _| {
@@ -70,6 +71,10 @@ fn escape_closes_every_one_shot_dialog_and_changes_nothing(cx: &mut TestAppConte
             assert!(view.save.pending.is_none(), "{surface:?} started a write");
         });
         assert!(cx.debug_bounds("bar-dialog").is_none(), "{surface:?} is still drawn");
+        assert!(
+            cx.update(|window, _| grid_focus.is_focused(window)),
+            "{surface:?} returns focus to the grid"
+        );
     }
     std::fs::remove_file(&path).ok();
 }
@@ -202,6 +207,7 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
     let fixture = orders();
     let path = fixture.to_path_buf();
     let (view, cx) = saving_view(cx, &path);
+    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
     let (respond, mut answer) = tokio::sync::oneshot::channel();
     let pending = bookie_app_services::ssh_prompt::PendingHostKey {
         host: "db.example".into(),
@@ -217,6 +223,11 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |view, _| assert_eq!(view.top_surface(), None));
     assert_eq!(answer.try_recv().ok(), Some(false), "escape refuses the key");
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.update(|window, _| grid_focus.is_focused(window)),
+        "Escape returns focus to the grid"
+    );
 
     let (respond, mut trust_answer) = tokio::sync::oneshot::channel();
     cx.update(|_, cx| {
@@ -238,6 +249,11 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
     );
     press_key(cx, "enter");
     assert_eq!(trust_answer.try_recv().ok(), Some(true), "Tab and Enter trust the key");
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.update(|window, _| grid_focus.is_focused(window)),
+        "Trust returns focus to the grid"
+    );
     std::fs::remove_file(&path).ok();
 }
 
@@ -284,6 +300,7 @@ fn approval_actions_can_be_approved_and_denied_with_the_keyboard(cx: &mut TestAp
         ("tab enter", ApprovalOutcome::AllowOnce),
         ("tab tab space", ApprovalOutcome::Deny),
     ] {
+        let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
         let (respond, mut answer) = tokio::sync::oneshot::channel();
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
@@ -309,6 +326,11 @@ fn approval_actions_can_be_approved_and_denied_with_the_keyboard(cx: &mut TestAp
         );
         cx.run_until_parked();
         assert_eq!(answer.try_recv().ok(), Some(expected), "{keys} answers the prompt");
+        cx.update(|window, cx| window.render_frame(cx));
+        assert!(
+            cx.update(|window, _| grid_focus.is_focused(window)),
+            "{keys} returns focus to the grid"
+        );
     }
     std::fs::remove_file(&path).ok();
 }
