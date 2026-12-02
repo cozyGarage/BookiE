@@ -2782,6 +2782,24 @@ fn a_running_restore_exposes_cancel_until_the_tool_is_stopping(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn escape_stops_a_running_restore_without_dismissing_its_progress(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let cancel = tokio_util::sync::CancellationToken::new();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.search.backup.running = Some(cancel.clone());
+            cx.notify();
+        })
+    });
+    settle_saving(cx);
+    cx.simulate_keystrokes("escape");
+    settle_saving(cx);
+    assert!(cancel.is_cancelled());
+    assert!(cx.debug_bounds("bar-dialog").is_some());
+}
+
+#[gpui::test]
 fn refreshing_reloads_the_table_but_never_throws_pending_edits_away(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

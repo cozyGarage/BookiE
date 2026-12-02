@@ -142,6 +142,9 @@ impl GridView {
 
     pub(crate) fn open_backup_bar(&mut self, restore: bool, cx: &mut Context<Self>) {
         let writable = self.is_writable();
+        if self.search.backup.running.is_some() {
+            return;
+        }
         if !self.backup_supported() || (restore && !writable) {
             self.status =
                 "Backups are available for PostgreSQL connections; a restore also needs a writable one".into();
@@ -236,8 +239,15 @@ impl GridView {
         }
     }
 
+    pub(crate) fn cancel_backup(&mut self) {
+        if let Some(cancel) = &self.search.backup.running {
+            cancel.cancel();
+        }
+        self.search.backup.open = false;
+    }
+
     pub(crate) fn running_backup_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let cancel = self.search.backup.running.clone()?;
+        let cancel = self.search.backup.running.as_ref()?;
         let label = if cancel.is_cancelled() {
             "Stopping database tool…"
         } else {
@@ -247,8 +257,8 @@ impl GridView {
         if !cancel.is_cancelled() {
             bar = bar.child(
                 button(ButtonKind::Ghost, "stop-backup-job", "Cancel", theme).on_click(cx.listener(
-                    move |_, _, _, cx| {
-                        cancel.cancel();
+                    |this, _, _, cx| {
+                        this.cancel_backup();
                         cx.notify();
                     },
                 )),
@@ -307,7 +317,7 @@ impl GridView {
             .child(
                 button(ButtonKind::Ghost, "cancel-backup-job", "Cancel", theme).on_click(cx.listener(
                     |this, _, _, cx| {
-                        this.search.backup.open = false;
+                        this.cancel_backup();
                         cx.notify();
                     },
                 )),
