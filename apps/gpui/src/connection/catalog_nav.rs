@@ -415,6 +415,8 @@ impl GridView {
                 }
                 Err(message) => {
                     this.save.diagram_after_reconnect = None;
+                    this.notices
+                        .push(message.clone(), crate::notifications::NoticeKind::Error);
                     this.status = message;
                 }
             },

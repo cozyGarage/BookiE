@@ -1062,6 +1062,10 @@ fn failed_connection_switch_preserves_the_current_reconnect_target(cx: &mut Test
     view.read_with(cx, |view, _| {
         assert!(matches!(&view.search.origin, Some(Origin::File(current)) if *current == path));
         assert_eq!(view.catalog.grid_table, table_info("customers"));
+        let notice = view.notices.items.first().expect("failed connection is retained");
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
+        assert!(!notice.read, "connection failures need attention");
+        assert_eq!(notice.text, view.status);
     });
 }
 
