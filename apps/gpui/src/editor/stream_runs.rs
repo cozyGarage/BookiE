@@ -48,10 +48,10 @@ impl GridView {
                         if this.queries.generation != generation || this.queries.cancel.is_cancelled() {
                             return false;
                         }
-                        if let Some(number) = run.get() {
-                            if !this.run_tabs.slots.iter().any(|slot| slot.run.number == number) {
-                                return false;
-                            }
+                        if let Some(number) = run.get()
+                            && !this.run_tabs.slots.iter().any(|slot| slot.run.number == number)
+                        {
+                            return false;
                         }
                         let messages = page.page.messages.clone();
                         if source.append(index, page).is_err() {
@@ -189,13 +189,21 @@ impl GridView {
             return;
         };
         let Some(source) = slot.streamed() else { return };
+        let cancelled = terminal == StreamTerminal::Cancelled;
         source.finish(terminal);
+        let status = source.origin();
         if active {
-            self.status = source.origin();
+            self.status.clone_from(&status);
         }
         let rows = source.total();
         let partial = source.is_partial();
         slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
-        self.panel.messages.statement_ok(&submitted.0, rows, partial, elapsed);
+        if cancelled {
+            self.panel.messages.statement_cancelled(&submitted.0, elapsed);
+        } else if partial {
+            self.panel.messages.statement_failed(&submitted.0, &status, elapsed);
+        } else {
+            self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
+        }
     }
 }
