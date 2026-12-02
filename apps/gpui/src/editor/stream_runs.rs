@@ -196,7 +196,6 @@ impl GridView {
             self.status = if partial { source.origin() } else { slot.run.label() };
         }
         let rows = source.total();
-        slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
         if cancelled {
             self.panel.messages.statement_cancelled(&submitted.0, elapsed);
         } else if partial {
@@ -204,5 +203,6 @@ impl GridView {
         } else {
             self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
         }
+        slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
     }
 }
