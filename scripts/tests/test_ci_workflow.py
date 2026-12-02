@@ -188,8 +188,9 @@ class CiWorkflowTests(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 for first, followup in (("driver", "driver-followup"),):
                     self.assertIn(first, graph[followup]["needs"])
-                    self.assertLessEqual(len(next(iter(graph[first]["matrix"].values()))), 2)
-                    self.assertLessEqual(len(next(iter(graph[followup]["matrix"].values()))), 2)
+                    self.assertEqual(graph[first]["matrix"]["max-parallel"], 2)
+                    self.assertEqual(len(graph[first]["matrix"]["group"]), 4)
+                    self.assertLessEqual(len(graph[followup]["matrix"]["group"]), 2)
                 source = path.read_text()
                 for job, prerequisites in (
                     ("driver-followup", ("needs.pin-revision.result == 'success'", "needs.guards.result == 'success'", "needs.clippy.result == 'success'", "needs.test-build.result == 'success'")),
@@ -549,7 +550,8 @@ class CiWorkflowTests(unittest.TestCase):
                 self.assertEqual(bundle_helper.verify(root / group, "revision", group)["build_group"], group)
 
     def test_only_gtk_test_bundle_groups_require_schemas(self):
-        for group in ("gpui", "workspace", "sandbox", "direct", "consumers", "pg-release", "driver-core", "driver-analytics", "driver-extended", "drivers", "socket-ssh", "driver-tls", "keyring"):
+        for group in ("gpui", "workspace", "sandbox", "direct", "consumers", "pg-release", "driver-core",
+                      "driver-analytics", "driver-extended", "drivers", "socket-ssh", "driver-tls", "keyring"):
             with self.subTest(group=group):
                 self.assertFalse(bundle_helper.needs_gtk_schemas(group))
         for group in ("default", "unit"):
@@ -799,7 +801,8 @@ class CiWorkflowTests(unittest.TestCase):
         group_script = (ROOT / "scripts/run-driver-group.sh").read_text()
 
         self.assertIn('bash scripts/run-driver-group.sh "$group"', integration)
-        for group in ("driver-core", "driver-analytics", "driver-extended", "socket-ssh"):
+        for group in ("driver-core-mssql", "driver-core-mysql", "driver-core-postgres", "driver-analytics",
+                      "driver-extended", "socket-ssh"):
             self.assertRegex(driver, rf"(?m)^        group: \[.*\b{re.escape(group)}\b")
         self.assertIn('python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"', driver)
         for group, drivers in groups.items():
@@ -851,7 +854,7 @@ class CiWorkflowTests(unittest.TestCase):
         driver = "".join(
             re.findall(r"(?ms)^  driver(?:-followup)?:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow)
         )
-        self.assertIn('prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" "${{ matrix.group }}"', driver)
+        self.assertIn('bash src/scripts/prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" "$bundle_group"', driver)
         self.assertIn("BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}", driver)
         self.assertNotIn("actions/download-artifact", driver)
 
@@ -1155,7 +1158,10 @@ class CiWorkflowTests(unittest.TestCase):
         group_drivers = set(re.findall(r"\w+\) drivers=\(([^)]*)\)", group_script)[0].split())
         for match in re.findall(r"\w+\) drivers=\(([^)]*)\)", group_script)[1:]:
             group_drivers.update(match.split())
-        self.assertEqual(forgejo_groups, {f"driver-{group}" for group in github_groups} | {"socket-ssh"})
+        self.assertEqual(forgejo_groups, {
+            "driver-core-mssql", "driver-core-mysql", "driver-core-postgres", "driver-analytics",
+            "driver-extended", "socket-ssh",
+        })
         self.assertEqual(group_drivers, workspace_driver_names - {"sqlite"})
         self.assertIn("--test integration --test read_only --test missing_file", group_script)
 
@@ -1175,10 +1181,11 @@ class CiWorkflowTests(unittest.TestCase):
         integration = "".join(
             re.findall(r"(?ms)^  driver(?:-followup)?:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow)
         )
-        for group in ("driver-core", "driver-analytics", "driver-extended", "socket-ssh"):
+        for group in ("driver-core-mssql", "driver-core-mysql", "driver-core-postgres", "driver-analytics",
+                      "driver-extended", "socket-ssh"):
             self.assertRegex(integration, rf"(?m)^        group: \[.*\b{re.escape(group)}\b")
-        self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-${{ matrix.group }}", integration)
-        self.assertIn('--expected-group "${{ matrix.group }}"', integration)
+        self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-driver-core", integration)
+        self.assertIn('--expected-group "$bundle_group"', integration)
         self.assertIn('python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"', integration)
         self.assertIn("regression-integration-${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}", integration)
         sandbox = re.search(r"(?ms)^  sandbox:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
@@ -1386,7 +1393,8 @@ class CiWorkflowTests(unittest.TestCase):
         job = "".join(re.findall(r"(?ms)^  driver(?:-followup)?:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow))
         script = (ROOT / "scripts/test-postgres-socket.sh").read_text()
         self.assertIn("BOOKIE_TEST_RUN_ID: forgejo-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.group }}", job)
-        for group in ("driver-core", "driver-analytics", "driver-extended", "socket-ssh"):
+        for group in ("driver-core-mssql", "driver-core-mysql", "driver-core-postgres", "driver-analytics",
+                      "driver-extended", "socket-ssh"):
             self.assertRegex(job, rf"(?m)^        group: \[.*\b{re.escape(group)}\b")
         self.assertIn("if: matrix.group == 'socket-ssh'", job)
         self.assertIn("cleanup-testcontainers.py", job)
@@ -1878,7 +1886,8 @@ class CiWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         hosted = "".join(re.findall(r"(?ms)^  driver(?:-followup)?:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow))
         local = (ROOT / "scripts/ci-local.sh").read_text().split("run_integration() {", 1)[1].split("run_release()", 1)[0]
-        for group in ("driver-core", "driver-analytics", "driver-extended", "socket-ssh"):
+        for group in ("driver-core-mssql", "driver-core-mysql", "driver-core-postgres", "driver-analytics",
+                      "driver-extended", "socket-ssh"):
             self.assertRegex(hosted, rf"(?m)^        group: \[.*\b{re.escape(group)}\b")
         self.assertIn("socket-ssh", hosted)
         self.assertIn("scripts/test-ssh.sh", local)

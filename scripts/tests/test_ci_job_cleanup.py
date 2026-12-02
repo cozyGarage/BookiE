@@ -512,7 +512,8 @@ class CiJobCleanupTests(unittest.TestCase):
                 encoding="utf-8",
             )
             rm.chmod(0o755)
-            for group in ("core", "driver-core", "driver-analytics", "driver-extended", "socket-ssh"):
+            for group in ("core", "driver-core", "driver-core-mssql", "driver-core-mysql", "driver-core-postgres",
+                          "driver-analytics", "driver-extended", "socket-ssh"):
                 with self.subTest(group=group):
                     scratch = f"/var/cache/ci/tmp/b-123-2-{group}"
                     result = subprocess.run(
