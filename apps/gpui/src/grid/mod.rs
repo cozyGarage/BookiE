@@ -9,6 +9,9 @@ pub(crate) mod copy_selection;
 #[cfg(test)]
 pub(crate) mod copy_tests;
 pub(crate) mod detail_panel;
+pub(crate) mod draft_review;
+#[cfg(test)]
+pub(crate) mod draft_review_tests;
 pub(crate) mod edit_history;
 pub(crate) mod fk_labels;
 pub(crate) mod fk_nav_ui;

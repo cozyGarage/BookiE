@@ -171,7 +171,8 @@ impl GridView {
                     .children(environment_chip(self.live_environment(), theme))
                     .child(self.toolbar_command_button("new-connection", "database", theme, cx))
                     .child(self.toolbar_command_button("query", "file-plus", theme, cx))
-                    .child(self.toolbar_import_export_menu(theme, cx)),
+                    .child(self.toolbar_import_export_menu(theme, cx))
+                    .children(self.draft_queue_button(theme, cx)),
             )
             .child(self.toolbar_right(theme, window, cx))
     }
