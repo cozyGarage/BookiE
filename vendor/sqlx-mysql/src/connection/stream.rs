@@ -27,6 +27,7 @@ pub struct MySqlStream<S = Box<dyn Socket>> {
     pub(crate) waiting: VecDeque<Waiting>,
     pub(crate) is_tls: bool,
     pub(crate) is_local: bool,
+    pub(crate) connection_id: u32,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -68,6 +69,7 @@ impl<S: Socket> MySqlStream<S> {
             socket: BufferedSocket::new(socket),
             is_tls: false,
             is_local: options.socket.is_some(),
+            connection_id: 0,
         }
     }
 
@@ -234,6 +236,7 @@ impl<S: Socket> MySqlStream<S> {
             waiting: self.waiting,
             is_tls: self.is_tls,
             is_local: self.is_local,
+            connection_id: self.connection_id,
         }
     }
 }

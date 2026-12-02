@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 const APP_USER: &str = "bookie_budget";
 const APP_PASSWORD: &str = "bookie_budget";
-const SIMPLE_SELECT_COMMAND_BUDGET: usize = 10;
+const SIMPLE_SELECT_COMMAND_BUDGET: usize = 6;
 
 #[tokio::test]
 #[ignore = "requires docker"]
