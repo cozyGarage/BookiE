@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{Focusable, TestAppContext};
 use gpui_kit::test::TestWindowExt as _;
 use std::time::{Duration, Instant};
 
@@ -43,12 +43,31 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
 #[gpui::test]
 fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
-    cx.update(|window, cx| {
+    cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner();
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
             view.insert_sql_snippet("SELECT ${1:id} FROM ${2:table} WHERE ${1} = $0", window, cx);
         });
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.update(|window, cx| {
+        let editor = view.read(cx).sql_input.clone();
+        editor.update(cx, |editor, cx| editor.focus(window, cx));
+        view.read_with(cx, |view, cx| {
+            assert!(view.sql_input.read(cx).focus_handle(cx).is_focused(window));
+        });
+    });
+    view.read_with(cx, |view, cx| {
+        let editor = view.sql_input.read(cx);
+        let value = editor.value().to_string();
+        assert_eq!(&value[editor.selected_range()], "id");
     });
     cx.update(|_, cx| {
         view.read_with(cx, |view, _| {
@@ -59,7 +78,7 @@ fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
         });
     });
 
-    cx.update(|window, cx| window.input("customer_id", cx));
+    cx.simulate_input("customer_id");
     view.read_with(cx, |view, cx| {
         assert_eq!(
             view.sql_input.read(cx).value().to_string(),
@@ -67,7 +86,7 @@ fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
         );
     });
     cx.simulate_keystrokes("tab");
-    cx.update(|window, cx| window.input("customers", cx));
+    cx.simulate_input("customers");
     view.read_with(cx, |view, cx| {
         assert_eq!(
             view.sql_input.read(cx).value().to_string(),
