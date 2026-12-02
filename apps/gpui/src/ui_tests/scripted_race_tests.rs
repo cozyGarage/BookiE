@@ -114,6 +114,24 @@ fn stopping_a_query_the_driver_never_confirms_ends_promptly_and_says_the_outcome
 }
 
 #[gpui::test]
+fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut TestAppContext) {
+    let script = Script::new();
+    script.on("BROKEN", Reply::Fail("query rejected".into()));
+    let session = scripted_session(&script);
+    let (view, cx) = crate::ui_tests::open(cx);
+    start_query(&view, cx, &session, "SELECT BROKEN");
+    tick_until_idle(&view, cx);
+
+    view.read_with(cx, |view, _| {
+        let notice = view.notices.items.first().expect("query failure has a notice");
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
+        assert!(!notice.read, "query failures stay unread");
+        assert_eq!(view.status, notice.text);
+        assert!(view.run_tabs.slots.last().is_some_and(|slot| slot.failure.is_some()));
+    });
+}
+
+#[gpui::test]
 fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_works(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let first = Script::new();

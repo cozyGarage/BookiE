@@ -223,7 +223,7 @@ impl GridView {
                         .last()
                         .and_then(|outcome| outcome.result.as_ref().err())
                         .filter(|error| !error.cancelled)
-                        .map(|error| error.message.clone());
+                        .map(|error| format!("Could not complete the query: {}", error.message));
                     let first_new_number = this.run_tabs.next_number;
                     let mut retention_failed = false;
                     for outcome in outcomes {
@@ -287,6 +287,7 @@ impl GridView {
                 };
                 self.panel.messages.statement_failed(&sql, &detail, elapsed);
                 let retained = self.append_failed_run(detail, elapsed);
+                self.report_failure("complete the query", &error.message);
                 if activate {
                     let matches = &sql == submitted;
                     let (original, position) =
@@ -303,7 +304,6 @@ impl GridView {
                                 )
                             });
                     self.show_sql_diagnostic(error.message.clone(), cx);
-                    self.status = error.message;
                 }
                 retained
             }

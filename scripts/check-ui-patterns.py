@@ -104,17 +104,27 @@ def unnamed_clicks(lines: list[str]) -> int:
     )
 
 
-STATUS_FAILURE = re.compile(r'\b(?:self|this)\.status = (?:format!\()?"(?:Could not|Failed|Couldn)')
+STATUS_FAILURE = re.compile(
+    r'\b(?:self|this)\.status = (?:(?:format!\()?"(?:Could not|Failed|Couldn)|error\.message\b)'
+)
 NOTICE = re.compile(r"notices\.push|push_notice|show_banner|report_failure")
 NOTICE_WINDOW = 3
 
 
 def status_only_failures(lines: list[str]) -> int:
-    return sum(
-        1
-        for index, line in enumerate(lines)
-        if STATUS_FAILURE.search(line) and not any(NOTICE.search(part) for part in lines[index : index + NOTICE_WINDOW + 1])
-    )
+    failures = 0
+    for index, line in enumerate(lines):
+        if not STATUS_FAILURE.search(line):
+            continue
+        for part in lines[index + 1 : index + NOTICE_WINDOW + 1]:
+            if STATUS_FAILURE.search(part):
+                failures += 1
+                break
+            if NOTICE.search(part):
+                break
+        else:
+            failures += 1
+    return failures
 
 
 def count(path: Path) -> dict[str, int]:
