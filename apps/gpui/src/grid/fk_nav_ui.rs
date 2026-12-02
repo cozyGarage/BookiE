@@ -1,6 +1,7 @@
 use bookie_app_services::foreign_key_nav::{ReferencedRowTarget, reference_targets, referencing_targets};
 use bookie_core::{TableInfo, Value};
 
+use crate::replace_query_confirm_ui::FollowUp;
 use crate::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -170,13 +171,12 @@ impl GridView {
                 }
                 match found {
                     Ok(((sql, params), count, table)) => {
-                        if !this.show_run_sql(&sql, &params, cx) {
-                            return;
-                        }
-                        this.run_sql_with(sql, params, cx);
-                        if count > 1 {
-                            this.status = format!("{count} foreign keys match; showing {table}, the first");
-                        }
+                        let then = if count > 1 {
+                            FollowUp::Status(format!("{count} foreign keys match; showing {table}, the first"))
+                        } else {
+                            FollowUp::Nothing
+                        };
+                        this.run_or_ask(sql, params, then, cx);
                     }
                     Err(message) => this.status = message,
                 }

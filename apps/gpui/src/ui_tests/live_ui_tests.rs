@@ -3867,13 +3867,22 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
             view.tabs.open_query();
             view.sql_input
                 .update(cx, |editor, cx| editor.set_value("select 1", window, cx));
-            assert!(!view.show_run_sql("SELECT 2", &[], cx));
+            view.run_or_ask(
+                "SELECT 2".into(),
+                Vec::new(),
+                crate::replace_query_confirm_ui::FollowUp::Nothing,
+                cx,
+            );
+            assert!(matches!(
+                view.replace_query_confirm,
+                Some(crate::replace_query_confirm_ui::PendingReplace::Run { .. })
+            ));
+            view.replace_query_confirm = None;
             assert_eq!(view.sql_input.read(cx).value(), "select 1");
             view.sql_input.update(cx, |editor, cx| editor.set_value("", window, cx));
             view.show_run_sql(
                 "SELECT * FROM \"orders\" WHERE \"id\" = ?",
                 &[bookie_core::Value::Int(3)],
-                cx,
             );
             view.apply_shown_sql(window, cx);
         })
@@ -3886,7 +3895,7 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])], cx);
+            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])]);
             view.apply_shown_sql(window, cx);
         })
     });

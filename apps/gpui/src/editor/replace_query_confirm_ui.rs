@@ -1,18 +1,29 @@
 use crate::surfaces::{ButtonKind, ConfirmDialog, button, confirm_dialog};
 use crate::*;
 
+pub(crate) enum FollowUp {
+    Nothing,
+    ClosePeek,
+    Status(String),
+}
+
 pub(crate) enum PendingReplace {
-    Place(String),
+    Place {
+        sql: String,
+        then: FollowUp,
+    },
     Run {
         sql: String,
         params: Vec<bookie_core::Value>,
+        session: std::sync::Arc<bookie_gpui::live::LiveSession>,
+        then: FollowUp,
     },
 }
 
 impl PendingReplace {
     fn sql(&self) -> &str {
         match self {
-            PendingReplace::Place(sql) | PendingReplace::Run { sql, .. } => sql,
+            PendingReplace::Place { sql, .. } | PendingReplace::Run { sql, .. } => sql,
         }
     }
 }
@@ -30,11 +41,67 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.open_or_ask_external_sql_then(sql, FollowUp::Nothing, window, cx)
+    }
+
+    pub(crate) fn open_or_ask_external_sql_then(
+        &mut self,
+        sql: String,
+        then: FollowUp,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.query_editor_blocks_external_sql(cx) {
-            self.ask_to_replace_query(PendingReplace::Place(sql), cx);
+            self.ask_to_replace_query(PendingReplace::Place { sql, then }, cx);
             return false;
         }
-        self.open_external_sql(sql, window, cx)
+        let opened = self.open_external_sql(sql, window, cx);
+        if opened {
+            self.apply_follow_up(then);
+        }
+        opened
+    }
+
+    pub(crate) fn run_or_ask(
+        &mut self,
+        sql: String,
+        params: Vec<bookie_core::Value>,
+        then: FollowUp,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = self.live.clone() else {
+            self.status = "Open a connection first".into();
+            cx.notify();
+            return;
+        };
+        if self.query_editor_blocks_external_sql(cx) {
+            self.ask_to_replace_query(
+                PendingReplace::Run {
+                    sql,
+                    params,
+                    session,
+                    then,
+                },
+                cx,
+            );
+            return;
+        }
+        self.run_now(sql, params, then, cx);
+    }
+
+    fn run_now(&mut self, sql: String, params: Vec<bookie_core::Value>, then: FollowUp, cx: &mut Context<Self>) {
+        if self.show_run_sql(&sql, &params) {
+            self.run_sql_with(sql, params, cx);
+            self.apply_follow_up(then);
+        }
+    }
+
+    fn apply_follow_up(&mut self, then: FollowUp) {
+        match then {
+            FollowUp::Nothing => {}
+            FollowUp::ClosePeek => self.clear_fk_peek(),
+            FollowUp::Status(status) => self.status = status,
+        }
     }
 
     pub(crate) fn ask_to_replace_query(&mut self, pending: PendingReplace, cx: &mut Context<Self>) {
@@ -47,14 +114,28 @@ impl GridView {
         let Some(pending) = self.replace_query_confirm.take() else {
             return;
         };
-        self.set_sql_text("", window, cx);
         match pending {
-            PendingReplace::Place(sql) => {
-                self.open_external_sql(sql, window, cx);
+            PendingReplace::Place { sql, then } => {
+                self.set_sql_text("", window, cx);
+                if self.open_external_sql(sql, window, cx) {
+                    self.apply_follow_up(then);
+                }
             }
-            PendingReplace::Run { sql, params } => {
-                if self.show_run_sql(&sql, &params, cx) {
-                    self.run_sql_with(sql, params, cx);
+            PendingReplace::Run {
+                sql,
+                params,
+                session,
+                then,
+            } => {
+                let unchanged = self
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| std::sync::Arc::ptr_eq(live, &session));
+                if !unchanged {
+                    self.status = "The connection changed, so the query was not run and your text was kept".into();
+                } else {
+                    self.set_sql_text("", window, cx);
+                    self.run_now(sql, params, then, cx);
                 }
             }
         }
@@ -133,13 +214,108 @@ mod tests {
 
     #[gpui::test]
     fn a_foreign_key_run_asks_first_and_keeps_params_when_confirmed(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        occupied(&view, cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.run_or_ask(
+                    "SELECT ?".into(),
+                    vec![bookie_core::Value::Int(3)],
+                    FollowUp::Status("2 foreign keys match".into()),
+                    cx,
+                );
+                assert!(matches!(view.replace_query_confirm, Some(PendingReplace::Run { .. })));
+            })
+        });
+        cx.update(|window, cx| view.update(cx, |view, cx| view.confirm_replace_query(window, cx)));
+        view.read_with(cx, |view, cx| {
+            assert!(view.replace_query_confirm.is_none());
+            assert_eq!(
+                view.sql_input.read(cx).value(),
+                "SELECT 3",
+                "the editor shows the run with its params"
+            );
+            assert_eq!(
+                view.status, "2 foreign keys match",
+                "the follow-up status survives the confirm path"
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn with_no_connection_nothing_is_asked_and_nothing_is_lost(cx: &mut gpui::TestAppContext) {
         let (view, cx) = crate::ui_tests::open(cx);
         occupied(&view, cx);
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
-                assert!(!view.show_run_sql("SELECT ?", &[bookie_core::Value::Int(3)], cx));
-                assert!(matches!(view.replace_query_confirm, Some(PendingReplace::Run { .. })));
+                assert!(view.live.is_none());
+                view.run_or_ask("SELECT 1".into(), Vec::new(), FollowUp::Nothing, cx);
             })
+        });
+        view.read_with(cx, |view, cx| {
+            assert!(
+                view.replace_query_confirm.is_none(),
+                "no dialog for a run that cannot happen"
+            );
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.status, "Open a connection first");
+        });
+    }
+
+    #[gpui::test]
+    fn a_connection_change_before_replace_keeps_the_text_and_runs_nothing(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        occupied(&view, cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.run_or_ask("SELECT 1".into(), Vec::new(), FollowUp::Nothing, cx);
+                assert!(view.replace_query_confirm.is_some());
+                view.live = None;
+            })
+        });
+        cx.update(|window, cx| view.update(cx, |view, cx| view.confirm_replace_query(window, cx)));
+        view.read_with(cx, |view, cx| {
+            assert!(view.replace_query_confirm.is_none());
+            assert_eq!(
+                view.sql_input.read(cx).value(),
+                "SELECT 'unsaved'",
+                "the user's text is not wiped"
+            );
+            assert!(view.status.contains("connection changed"), "{}", view.status);
+        });
+    }
+
+    #[gpui::test]
+    fn a_confirmed_run_from_the_peek_closes_the_peek(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        occupied(&view, cx);
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.fk_peek = Some(crate::fk_peek_ui::FkPeekState {
+                    table: "customers".into(),
+                    fields: Vec::new(),
+                    sql: "SELECT 1".into(),
+                    params: Vec::new(),
+                });
+                view.run_or_ask("SELECT 1".into(), Vec::new(), FollowUp::ClosePeek, cx);
+                assert!(view.fk_peek.is_some(), "the peek stays while the dialog is open");
+                view.confirm_replace_query(window, cx);
+            })
+        });
+        view.read_with(cx, |view, _| {
+            assert!(view.fk_peek.is_none(), "the confirmed run closed the peek")
+        });
+    }
+
+    #[gpui::test]
+    fn a_confirmed_favorite_load_keeps_its_status(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        occupied(&view, cx);
+        cx.update(|window, cx| view.update(cx, |view, cx| view.load_favorite("SELECT 2", window, cx)));
+        cx.update(|window, cx| view.update(cx, |view, cx| view.confirm_replace_query(window, cx)));
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 2");
+            assert_eq!(view.status, "Loaded the favorite into the editor");
         });
     }
 

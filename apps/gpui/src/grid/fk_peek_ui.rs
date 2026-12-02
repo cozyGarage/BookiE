@@ -2,6 +2,7 @@ use bookie_core::Value;
 use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
 
 use crate::GridView;
+use crate::replace_query_confirm_ui::FollowUp;
 use crate::surfaces::{ButtonKind, compact_button, compact_icon_button};
 use bookie_gpui::theme::{Theme, size};
 
@@ -64,11 +65,7 @@ impl GridView {
                                 .child(
                                     compact_button(ButtonKind::Ghost, "open-fk-tab", "Run in query results", theme)
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            if !this.show_run_sql(&sql, &params, cx) {
-                                                return;
-                                            }
-                                            this.clear_fk_peek();
-                                            this.run_sql_with(sql.clone(), params.clone(), cx);
+                                            this.run_or_ask(sql.clone(), params.clone(), FollowUp::ClosePeek, cx);
                                             cx.notify();
                                         })),
                                 )
