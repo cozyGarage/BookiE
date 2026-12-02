@@ -159,6 +159,22 @@ fn copy_column_values_copies_one_value_per_line(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_stale_column_copy_action_leaves_the_clipboard_alone_in_compare_mode(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("unchanged".into()));
+        view.compare = Some(std::sync::Arc::new(bookie_gpui::model::Diff {
+            summary: Default::default(),
+            rows: Vec::new(),
+            capped: false,
+        }));
+        view.copy_column_values(0, cx);
+    });
+    let text = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(text.as_deref(), Some("unchanged"));
+}
+
+#[gpui::test]
 fn a_rebound_shortcut_replaces_the_default_one(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let keymap = bookie_gpui::keymap::Keymap::from_overrides(r#"{"toggle-sidebar":"alt-b"}"#).expect("keymap");

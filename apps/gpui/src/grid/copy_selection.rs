@@ -88,6 +88,9 @@ impl GridView {
     }
 
     pub(crate) fn copy_column_values(&mut self, source_col: usize, cx: &mut Context<Self>) {
+        if self.compare.is_some() {
+            return;
+        }
         let page = self.page_window();
         let Some(column) = column_infos_for(self.source.columns()).into_iter().nth(source_col) else {
             return;
@@ -103,11 +106,13 @@ impl GridView {
                 .map(|row| Cow::Owned(row.get(source_col).cloned().into_iter().collect()))
                 .collect(),
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(result_copy::tsv(
-            &[column.clone()],
-            &values,
-            false,
-        )));
+        let columns = std::slice::from_ref(&column);
+        let text = result_copy::tsv(columns, &values, false);
+        let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(columns, &values, false) {
+            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
+            None => ClipboardItem::new_string(text),
+        };
+        cx.write_to_clipboard(item);
         self.status = format!(
             "Copied {} {} from {}",
             values.rows.len(),
