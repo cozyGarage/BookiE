@@ -15,7 +15,10 @@ pub struct WorkspaceStore {
 }
 
 #[derive(Clone)]
-pub struct WorkspaceSaveToken(Arc<AtomicBool>);
+pub struct WorkspaceSaveToken {
+    enabled: Arc<AtomicBool>,
+    generation: Uuid,
+}
 
 struct WorkspaceStoreInner {
     file_lock: Arc<Mutex<()>>,
@@ -34,6 +37,7 @@ struct WorkspacePaths {
 #[derive(Default)]
 struct Memory {
     cache: HashMap<Uuid, Option<Arc<ConnectionWorkspaceState>>>,
+    generations: HashMap<Uuid, Uuid>,
     saved_at: HashMap<Uuid, u64>,
     clock: u64,
 }
@@ -46,7 +50,7 @@ struct WorkspaceWriter {
 #[derive(Default)]
 struct WorkspaceQueue {
     forgotten: HashSet<Uuid>,
-    save_tokens: HashMap<Uuid, Weak<AtomicBool>>,
+    save_tokens: HashMap<Uuid, (Weak<AtomicBool>, Uuid)>,
     wake_pending: bool,
     active_sequence: Option<u64>,
     next_sequence: u64,
@@ -58,6 +62,7 @@ struct WorkspaceQueue {
 struct PendingWorkspace {
     sequence: u64,
     state: Arc<ConnectionWorkspaceState>,
+    generation: Uuid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -69,13 +74,19 @@ pub enum WorkspaceFlushError {
 }
 
 impl WorkspaceQueue {
+    #[cfg(test)]
     fn save(&mut self, id: Uuid, state: Arc<ConnectionWorkspaceState>) {
+        self.save_with_generation(id, state, Uuid::nil());
+    }
+
+    fn save_with_generation(&mut self, id: Uuid, state: Arc<ConnectionWorkspaceState>, generation: Uuid) {
         self.next_sequence = self.next_sequence.wrapping_add(1);
         self.pending.insert(
             id,
             PendingWorkspace {
                 sequence: self.next_sequence,
                 state,
+                generation,
             },
         );
     }
@@ -149,6 +160,8 @@ const MAX_HIDDEN_SCHEMAS: usize = 256;
 pub struct WorkspaceState {
     #[serde(default)]
     pub connections: HashMap<String, ConnectionWorkspaceState>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub connection_generations: HashMap<String, Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -354,16 +367,6 @@ pub fn restored_workspace_tab(record: &WorkspaceTabRecord) -> Option<RestoredWor
 
 mod preview_tabs;
 
-fn load_locked(paths: &WorkspacePaths) -> Result<WorkspaceState, WorkspaceFlushError> {
-    let path = paths.state.as_deref().ok_or(WorkspaceFlushError::WriteFailed)?;
-    let mut state = workspace_disk::load(path, &paths.drafts).map_err(|error| {
-        tracing::warn!(%error, "workspace could not be read; existing files will be preserved");
-        WorkspaceFlushError::WriteFailed
-    })?;
-    clamp(&mut state);
-    Ok(state)
-}
-
 #[derive(Default)]
 struct WorkspacePrefetch {
     state: WorkspaceState,
@@ -392,15 +395,6 @@ fn prefetch_locked(paths: &WorkspacePaths, ids: &[Uuid]) -> Result<WorkspacePref
     }
     clamp(&mut state);
     Ok(WorkspacePrefetch { state, unreadable })
-}
-
-fn save_locked(paths: &WorkspacePaths, mut state: WorkspaceState) -> Result<(), WorkspaceFlushError> {
-    let path = paths.state.as_deref().ok_or(WorkspaceFlushError::WriteFailed)?;
-    clamp(&mut state);
-    workspace_disk::save(path, &paths.drafts, state).map_err(|error| {
-        tracing::warn!(%error, "workspace could not be saved");
-        WorkspaceFlushError::WriteFailed
-    })
 }
 
 impl WorkspaceStore {
@@ -500,12 +494,30 @@ impl WorkspaceStore {
     #[cfg(any(test, feature = "test-support"))]
     pub fn save_connection(&self, id: Uuid, mut conn_state: ConnectionWorkspaceState) {
         clamp_connection(&mut conn_state);
+        self.connection_generation(id);
         if save_connection_coordinated(&self.inner.memory, &self.inner.writer.queue, id, conn_state, None) {
             wake_writer(&self.inner.writer);
         }
     }
 
+    fn connection_generation(&self, id: Uuid) -> Uuid {
+        let mut memory = self
+            .inner
+            .memory
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *memory.generations.entry(id).or_insert_with(|| {
+            self.inner
+                .paths
+                .state
+                .as_deref()
+                .and_then(|path| workspace_disk::connection_generation(path, id).ok())
+                .unwrap_or_default()
+        })
+    }
+
     pub fn connection_save_token(&self, id: Uuid) -> WorkspaceSaveToken {
+        let generation = self.connection_generation(id);
         let mut queue = self
             .inner
             .writer
@@ -513,15 +525,25 @@ impl WorkspaceStore {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if queue.forgotten.contains(&id) {
-            return WorkspaceSaveToken(Arc::new(AtomicBool::new(false)));
+            return WorkspaceSaveToken {
+                enabled: Arc::new(AtomicBool::new(false)),
+                generation,
+            };
         }
-        queue.save_tokens.retain(|_, token| token.strong_count() > 0);
-        if let Some(token) = queue.save_tokens.get(&id).and_then(Weak::upgrade) {
-            return WorkspaceSaveToken(token);
+        queue.save_tokens.retain(|_, (token, _)| token.strong_count() > 0);
+        if let Some((token, generation)) = queue
+            .save_tokens
+            .get(&id)
+            .and_then(|(token, generation)| Weak::upgrade(token).map(|token| (token, *generation)))
+        {
+            return WorkspaceSaveToken {
+                enabled: token,
+                generation,
+            };
         }
-        let token = Arc::new(AtomicBool::new(true));
-        queue.save_tokens.insert(id, Arc::downgrade(&token));
-        WorkspaceSaveToken(token)
+        let enabled = Arc::new(AtomicBool::new(true));
+        queue.save_tokens.insert(id, (Arc::downgrade(&enabled), generation));
+        WorkspaceSaveToken { enabled, generation }
     }
 
     pub fn save_database_for_session(
@@ -536,7 +558,7 @@ impl WorkspaceStore {
             .save_lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !token.0.load(Ordering::Acquire) {
+        if !token.enabled.load(Ordering::Acquire) {
             return;
         }
         let existing = match self.saved_record(id) {
@@ -575,22 +597,32 @@ impl WorkspaceStore {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             queue.forgotten.insert(id);
-            if let Some(token) = queue.save_tokens.remove(&id).and_then(|token| token.upgrade()) {
+            if let Some(token) = queue.save_tokens.remove(&id).and_then(|(token, _)| token.upgrade()) {
                 token.store(false, Ordering::Release);
             }
         }
-        {
-            if let Some(path) = self.inner.paths.state.as_deref()
-                && let Err(error) = workspace_disk::forget_connection(path, id)
-            {
-                tracing::warn!(%id, %error, "could not remove deleted connection from workspace state");
+        let result = if let Some(path) = self.inner.paths.state.as_deref() {
+            workspace_disk::forget_connection(path, &self.inner.paths.drafts, id)
+        } else {
+            match std::fs::remove_dir_all(self.inner.paths.drafts.join(id.to_string())) {
+                Ok(()) => Ok(Uuid::new_v4()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Uuid::new_v4()),
+                Err(error) => Err(error),
             }
-        }
-        let path = self.inner.paths.drafts.join(id.to_string());
-        if let Err(error) = std::fs::remove_dir_all(&path)
-            && error.kind() != std::io::ErrorKind::NotFound
-        {
-            tracing::warn!(%id, %error, "could not remove drafts for a deleted connection");
+        };
+        let mut memory = self
+            .inner
+            .memory
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match result {
+            Ok(generation) => {
+                memory.generations.insert(id, generation);
+            }
+            Err(error) => {
+                memory.generations.remove(&id);
+                tracing::warn!(%id, %error, "could not forget connection workspace");
+            }
         }
     }
 
@@ -665,6 +697,15 @@ fn prefetch_connections_coordinated(
         if loaded.unreadable.contains(id) || memory.saved_at.get(id).is_some_and(|saved| *saved > started) {
             continue;
         }
+        memory.generations.insert(
+            *id,
+            loaded
+                .state
+                .connection_generations
+                .get(&id.to_string())
+                .copied()
+                .unwrap_or_default(),
+        );
         memory.cache.insert(
             *id,
             loaded.state.connections.get(&id.to_string()).cloned().map(Arc::new),
@@ -684,14 +725,18 @@ fn save_connection_coordinated(
     token: Option<&WorkspaceSaveToken>,
 ) -> bool {
     let mut memory = memory.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let generation = token.map_or_else(
+        || memory.generations.get(&id).copied().unwrap_or_default(),
+        |token| token.generation,
+    );
     let mut queue = queue.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if queue.forgotten.contains(&id)
         || token.is_some_and(|token| {
-            !token.0.load(Ordering::Acquire)
+            !token.enabled.load(Ordering::Acquire)
                 || !queue
                     .save_tokens
                     .get(&id)
-                    .is_some_and(|registered| registered.ptr_eq(&Arc::downgrade(&token.0)))
+                    .is_some_and(|(registered, _)| registered.ptr_eq(&Arc::downgrade(&token.enabled)))
         })
     {
         return false;
@@ -701,7 +746,7 @@ fn save_connection_coordinated(
     memory.saved_at.insert(id, clock);
     let state = Arc::new(state);
     memory.cache.insert(id, Some(Arc::clone(&state)));
-    queue.save(id, state);
+    queue.save_with_generation(id, state, generation);
     true
 }
 
@@ -749,7 +794,7 @@ fn run_writer(
                         pending
                             .iter()
                             .filter(|(id, _)| !queue.forgotten.contains(id))
-                            .map(|(id, entry)| (*id, entry.state.as_ref().clone()))
+                            .map(|(id, entry)| (*id, entry.generation, entry.state.as_ref().clone()))
                             .collect()
                     };
                     workspace_disk::save_connections(path, &paths.drafts, updates).map_err(|error| {

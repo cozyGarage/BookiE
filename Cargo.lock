@@ -1592,6 +1592,7 @@ dependencies = [
  "bookie-storage",
  "bookie-transport",
  "chrono",
+ "libc",
  "rust_decimal",
  "secrecy",
  "serde",
