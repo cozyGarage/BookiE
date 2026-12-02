@@ -664,6 +664,12 @@ impl GridView {
                 labelled_row(theme, "Restore types on import", segmented(restore_types, theme))
                     .debug_selector(|| "csv-restore-types".into())
             }))
+            .when(is_sqlite && !file.csv_restore_types, |options| {
+                options.child(crate::surfaces::note(
+                    "Plain values may import with different types or text. Keep type tags for a BookiE round trip.",
+                    theme,
+                ))
+            })
     }
 
     fn export_count(&self, scope: ExportScope) -> u64 {

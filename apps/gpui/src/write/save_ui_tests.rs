@@ -1918,6 +1918,22 @@ fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
         lines[2].ends_with("bookie:sqlite-any:v1:text:007"),
         "unknown columns retain text types: {written}"
     );
+
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.open_export_file_bar(cx);
+            view.export.file.csv_restore_types = false;
+        })
+    });
+    let target = directory.file("plain.csv");
+    set_export_path(&view, cx, &target);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    let plain = read_when_written(&view, cx, &target, |text| text.lines().count() >= 6);
+    let lines: Vec<_> = plain.lines().collect();
+    assert!(lines[1].ends_with(",7"), "{plain}");
+    assert!(lines[2].ends_with(",007"), "{plain}");
+    assert!(lines[2].contains("bookie:sqlite-any:v1:text:original"), "{plain}");
+    assert!(!plain.contains("bookie:sqlite-any:v1:text:bookie:"), "{plain}");
 }
 
 #[gpui::test]
