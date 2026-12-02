@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{CellCheck, SaveCheck, cell_checks, verify};
+use super::{CellCheck, SaveCheck, cell_checks, verify, warning};
 use crate::model::{Cell, ColumnMeta};
 use crate::source::{ResultSource, Source};
 
@@ -83,8 +83,7 @@ fn a_reread_row_that_matches_is_verified_and_a_changed_one_is_reported() {
         }
     );
     assert!(
-        result
-            .warning()
+        warning(&result)
             .unwrap()
             .starts_with("1 saved cell read back with a different value")
     );
@@ -102,14 +101,13 @@ fn a_row_missing_from_the_reload_is_counted_as_unchecked_not_as_verified() {
             unseen: 1
         }
     );
-    assert!(result.warning().unwrap().contains("not checked"));
+    assert!(warning(&result).unwrap().contains("not checked"));
     assert_eq!(
-        SaveCheck {
+        warning(&SaveCheck {
             matched: 2,
             differ: 0,
             unseen: 0
-        }
-        .warning(),
+        }),
         None
     );
 }
