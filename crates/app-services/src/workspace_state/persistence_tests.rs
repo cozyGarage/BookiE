@@ -90,6 +90,72 @@ fn an_explicit_workspace_path_survives_flush_and_a_fresh_store() {
     assert!(json["connections"][id.to_string()]["tabs"][0].get("query").is_none());
 }
 
+#[test]
+fn independent_stores_keep_both_connections_when_they_save_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.json");
+    let drafts = dir.path().join("drafts");
+    let first_id = Uuid::new_v4();
+    let second_id = Uuid::new_v4();
+    let first = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    let second = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    let barrier = std::sync::Barrier::new(3);
+
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            barrier.wait();
+            first.save_connection(first_id, ConnectionWorkspaceState::default());
+            assert_eq!(flush(&first), Ok(()));
+        });
+        let second = scope.spawn(|| {
+            barrier.wait();
+            second.save_connection(second_id, ConnectionWorkspaceState::default());
+            assert_eq!(flush(&second), Ok(()));
+        });
+        barrier.wait();
+        first.join().unwrap();
+        second.join().unwrap();
+    });
+
+    let restored = WorkspaceStore::new(Some(path), drafts);
+    restored.prefetch_connections(&[first_id, second_id]).unwrap();
+    assert!(restored.load_connection(first_id).is_some());
+    assert!(restored.load_connection(second_id).is_some());
+}
+
+#[test]
+fn independent_workspace_updates_do_not_overwrite_each_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.json");
+    let drafts = dir.path().join("drafts");
+    let first_id = Uuid::new_v4();
+    let second_id = Uuid::new_v4();
+    let barrier = std::sync::Barrier::new(3);
+
+    std::thread::scope(|scope| {
+        for id in [first_id, second_id] {
+            let barrier = &barrier;
+            let path = &path;
+            let drafts = &drafts;
+            scope.spawn(move || {
+                barrier.wait();
+                super::super::workspace_disk::update(path, drafts, |state| {
+                    state
+                        .connections
+                        .insert(id.to_string(), ConnectionWorkspaceState::default());
+                    true
+                })
+                .unwrap();
+            });
+        }
+        barrier.wait();
+    });
+
+    let saved = super::super::workspace_disk::load_metadata(&path).unwrap();
+    assert!(saved.connections.contains_key(&first_id.to_string()));
+    assert!(saved.connections.contains_key(&second_id.to_string()));
+}
+
 fn flush(store: &WorkspaceStore) -> Result<(), super::WorkspaceFlushError> {
     store.flush().recv_timeout(std::time::Duration::from_secs(30)).unwrap()
 }
@@ -283,6 +349,68 @@ async fn reimporting_a_deleted_connection_rejects_its_old_session_and_allows_a_n
     restored.prefetch_connections(&[id]).unwrap();
     let state = restored.load_database(id, "main").unwrap();
     assert!(matches!(&state.tabs[0], WorkspaceTabRecord::Editor { query, .. } if query == "SELECT after_reimport"));
+}
+
+#[tokio::test]
+async fn a_stale_save_from_another_store_cannot_restore_forgotten_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.json");
+    let drafts = dir.path().join("drafts");
+    let id = Uuid::new_v4();
+    let owner = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    owner.save_connection(id, ConnectionWorkspaceState::default());
+    assert_eq!(flush(&owner), Ok(()));
+
+    let stale_store = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    stale_store.prefetch_connections(&[id]).unwrap();
+    let stale_session = stale_store.connection_save_token(id);
+    owner.forget_connection(id);
+    stale_store.save_database_for_session(
+        id,
+        "main",
+        &stale_session,
+        ConnectionWorkspaceState {
+            tabs: vec![WorkspaceTabRecord::Editor {
+                mark: Default::default(),
+                query: "SELECT stale".into(),
+                draft_id: None,
+                file: None,
+            }],
+            ..Default::default()
+        },
+    );
+    assert_eq!(flush(&stale_store), Ok(()));
+
+    let restored = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    restored.prefetch_connections(&[id]).unwrap();
+    assert!(restored.load_connection(id).is_none());
+    assert!(!drafts.join(id.to_string()).exists());
+
+    let reimported = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    reimported.prefetch_connections(&[id]).unwrap();
+    let new_session = reimported.connection_save_token(id);
+    reimported.save_database_for_session(
+        id,
+        "main",
+        &new_session,
+        ConnectionWorkspaceState {
+            tabs: vec![WorkspaceTabRecord::Editor {
+                mark: Default::default(),
+                query: "SELECT reimported".into(),
+                draft_id: None,
+                file: None,
+            }],
+            ..Default::default()
+        },
+    );
+    assert_eq!(flush(&reimported), Ok(()));
+
+    let restored = WorkspaceStore::new(Some(path), drafts);
+    restored.prefetch_connections(&[id]).unwrap();
+    assert!(matches!(
+        &restored.load_connection(id).unwrap().tabs[0],
+        WorkspaceTabRecord::Editor { query, .. } if query == "SELECT reimported"
+    ));
 }
 
 #[test]

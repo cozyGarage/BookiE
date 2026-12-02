@@ -1099,7 +1099,7 @@ fn a_late_prefetch_cannot_restore_a_deleted_connection_but_keeps_unrelated_works
     );
     let surviving = store.load_connection(retained).unwrap();
     assert!(matches!(&surviving.tabs[0], WorkspaceTabRecord::Editor { query, .. } if query == "SELECT retained"));
-    let disk = load_locked(&store.inner.paths).unwrap();
+    let disk = workspace_disk::load(store.inner.paths.state.as_deref().unwrap(), &store.inner.paths.drafts).unwrap();
     assert!(!disk.connections.contains_key(&deleted.to_string()));
 }
 
