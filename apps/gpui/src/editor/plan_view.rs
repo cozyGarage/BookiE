@@ -14,7 +14,7 @@ impl GridView {
         self.panel.plan = if explaining { plan_nodes(table) } else { Vec::new() };
         if !self.panel.plan.is_empty() {
             self.panel.view = ResultView::Plan;
-        } else if self.panel.view == ResultView::Plan {
+        } else if explaining || self.panel.view == ResultView::Plan {
             self.panel.view = ResultView::Table;
         }
     }
