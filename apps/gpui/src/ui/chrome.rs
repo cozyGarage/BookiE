@@ -926,6 +926,7 @@ impl GridView {
             self.reload_history(cx);
         }
         self.sync_grid_owner();
+        self.start_fk_labels(cx);
         if self.tabs.shows_grid_for(&self.catalog.grid_table) {
             window.focus(&self.focus, cx);
         }

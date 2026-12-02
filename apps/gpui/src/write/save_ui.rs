@@ -7,7 +7,7 @@ use bookie_app_services::csv_import_plan::plan_csv_import;
 use bookie_app_services::structure_change_plan::{plan_add_columns, plan_create_table};
 use bookie_gpui::live::{LiveSession, SaveFailure, WriteSession};
 use bookie_gpui::messages::plural;
-use bookie_gpui::save_check::{CellCheck, cell_checks, key_columns, verify};
+use bookie_gpui::save_check::{CellCheck, cell_checks, verify};
 use bookie_gpui::source::ViewAccess;
 
 use crate::surfaces::tip;
@@ -242,7 +242,7 @@ impl GridView {
         let grid_columns = self.column_names();
         let checks = match &request {
             SaveRequest::Edits(changes) => cell_checks(
-                &key_columns(self.source.columns()),
+                self.source.columns(),
                 changes
                     .iter()
                     .map(|change| (&change.original_row[..], change.column, &change.new_value)),
@@ -511,21 +511,34 @@ impl GridView {
         .detach();
     }
 
-    pub(crate) fn report_save_check(&mut self, checks: &[CellCheck]) {
+    pub(crate) fn report_save_check(
+        &mut self,
+        source: &dyn bookie_gpui::source::ResultSource,
+        checks: &[CellCheck],
+        done: String,
+        foreground: bool,
+    ) {
         if checks.is_empty() {
+            if foreground {
+                self.status = done;
+            }
             return;
         }
-        let keys = key_columns(self.source.columns());
-        match verify(self.source.as_ref(), &keys, checks).warning() {
-            Some(warning) => {
-                self.status = format!("{}. {warning}", self.status);
-                self.save.banner_serial += 1;
-                self.save.banner = Some((self.status.clone(), true));
-                self.notices
-                    .push(self.status.clone(), crate::notifications::NoticeKind::Error);
+        if let Some(warning) = verify(source, checks).warning() {
+            let text = format!("{done}. {warning}");
+            if foreground {
+                self.status = text.clone();
             }
-            None => self.status = format!("{}, verified by re-reading the rows", self.status),
+            self.warn_save_check(text);
+        } else if foreground {
+            self.status = format!("{done}, verified by re-reading the rows");
         }
+    }
+
+    pub(crate) fn warn_save_check(&mut self, text: String) {
+        self.save.banner_serial += 1;
+        self.save.banner = Some((text.clone(), true));
+        self.notices.push(text, crate::notifications::NoticeKind::Error);
     }
 
     pub(crate) fn cancel_save(&mut self, cx: &mut Context<Self>) {
