@@ -1930,7 +1930,11 @@ fn an_unparsed_explain_switches_from_summary_to_its_raw_rows(cx: &mut TestAppCon
             view.sync_grid_owner();
             view.panel.view = ResultView::Summary;
             view.sql_input.update(cx, |input, cx| {
-                input.set_value("EXPLAIN SELECT customer FROM orders", window, cx)
+                input.set_value(
+                    "-- inspect the query\n/* SQLite bytecode */ EXPLAIN SELECT customer FROM orders",
+                    window,
+                    cx,
+                )
             });
             view.run_query(cx);
         })
