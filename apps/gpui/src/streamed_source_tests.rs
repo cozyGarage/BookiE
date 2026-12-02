@@ -136,3 +136,25 @@ async fn a_page_with_changed_schema_never_replaces_received_rows() {
     assert_eq!(source.row(0), row);
     assert!(source.saved_export_pages(CancellationToken::new()).is_none());
 }
+
+#[tokio::test]
+async fn retry_reloads_a_failed_visible_page_from_the_original_spool() {
+    let source = source();
+    let row = crate::model::row_at(0);
+    append(&source, 0, vec![row.clone()], false).await;
+    source.finish(StreamTerminal::Complete);
+    source.state().cache.release_spooled_pages();
+
+    source.show_rows(&[0]);
+    assert_eq!(source.next_request(), Some(0));
+    source.fail_page_load(0);
+    assert!(source.visible_pages_unavailable());
+    assert_eq!(source.unavailable_row_label(0), "Page unavailable");
+    assert_eq!(source.next_request(), None);
+
+    source.retry_visible_pages();
+    assert_eq!(source.next_request(), Some(0));
+    source.load_requested_page(0).await;
+    assert!(!source.visible_pages_unavailable());
+    assert_eq!(source.row(0), row);
+}
