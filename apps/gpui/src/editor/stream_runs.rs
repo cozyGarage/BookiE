@@ -199,10 +199,66 @@ impl GridView {
         if cancelled {
             self.panel.messages.statement_cancelled(&submitted.0, elapsed);
         } else if partial {
-            self.panel.messages.statement_failed(&submitted.0, &source.origin(), elapsed);
+            self.panel
+                .messages
+                .statement_failed(&submitted.0, &source.origin(), elapsed);
         } else {
             self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
         }
         slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn stream_footer_preserves_terminal_status_without_repeating_success_counts(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            for terminal in [CursorStreamTerminal::Complete, CursorStreamTerminal::Cancelled] {
+                let cancelled = matches!(terminal, CursorStreamTerminal::Cancelled);
+                let sql = "SELECT * FROM orders".to_string();
+                let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+                    .create()
+                    .unwrap();
+                let columns = bookie_gpui::core_bridge::column_infos();
+                let result = Arc::new(bookie_core::QueryResult {
+                    columns: columns.clone(),
+                    rows: vec![bookie_gpui::model::row_at(0)].into(),
+                    truncated: false,
+                });
+                let lease = spool.page_budget().retain(&result).unwrap();
+                let page = bookie_app_services::interactive_session::RetainedCursorPage {
+                    result,
+                    lease,
+                    messages: Default::default(),
+                    has_next_page: false,
+                };
+                let source = Arc::new(bookie_gpui::streamed_source::StreamedSource::new(
+                    sql.clone(),
+                    columns,
+                    spool.clone(),
+                ));
+                bookie_app_services::service_runtime::block_on(async {
+                    let page = bookie_app_services::interactive_session::spool_retained_page(&spool, 0, page).await;
+                    source.append(0, page).unwrap();
+                    Ok::<_, String>(())
+                })
+                .unwrap();
+                let slot = view.append_run(Some(source), false, true).unwrap();
+                let run = slot.run;
+                view.finish_stream_run(Some(run.number), (sql, None, None), Duration::ZERO, Ok(terminal), cx);
+                if cancelled {
+                    assert!(view.status.starts_with("Canceled"));
+                    assert!(view.status.contains("received"));
+                } else {
+                    assert_eq!(view.status, run.label());
+                }
+            }
+        });
     }
 }
