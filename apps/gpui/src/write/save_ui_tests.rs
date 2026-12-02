@@ -1749,6 +1749,84 @@ fn set_export_format(
 }
 
 #[gpui::test]
+fn sqlite_sql_file_export_replays_with_a_generated_column(cx: &mut TestAppContext) {
+    use bookie_core::{ConnectOptions, Value};
+
+    let directory = TestDirectory::new("sqlite-sql-generated");
+    let source = directory.file("source.sqlite");
+    let target = directory.file("target.sqlite");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let registry = drivers_registry::default_registry();
+    let sqlite = registry.get("sqlite").expect("SQLite driver");
+    let schema = "CREATE TABLE orders (id INTEGER PRIMARY KEY, amount INTEGER NOT NULL, doubled INTEGER GENERATED ALWAYS AS (amount * 2) STORED)";
+    for path in [&source, &target] {
+        std::fs::File::create(path).unwrap();
+        runtime.block_on(async {
+            let conn = sqlite
+                .connect(ConnectOptions {
+                    database: path.to_string_lossy().into_owned(),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            conn.execute(schema).await.unwrap();
+            if path == &source {
+                conn.execute("INSERT INTO orders (id, amount) VALUES (10, 21)")
+                    .await
+                    .unwrap();
+            }
+            conn.close().await.unwrap();
+        });
+    }
+
+    let (view, cx) = saving_view(cx, &source);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    set_export_format(&view, cx, bookie_core::export::ResultFormat::Sql);
+    let output = directory.file("orders.sql");
+    set_export_path(&view, cx, &output);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    let sql = read_when_written(&view, cx, &output, |text| text.contains("INSERT"));
+
+    runtime.block_on(async {
+        let conn = sqlite
+            .connect(ConnectOptions {
+                database: target.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        conn.execute(&sql).await.expect("exported INSERT must replay");
+        let result = conn.query("SELECT id, amount, doubled FROM orders").await.unwrap();
+        assert_eq!(result.rows, vec![vec![Value::Int(10), Value::Int(21), Value::Int(42)]]);
+        conn.close().await.unwrap();
+    });
+}
+
+#[gpui::test]
+fn sql_file_export_refuses_an_unverified_table_layout(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let directory = TestDirectory::new("sql-export-without-metadata");
+    let output = directory.file("orders.sql");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.live.as_ref().unwrap().forget_columns();
+            view.open_export_file_bar(cx);
+        })
+    });
+    set_export_format(&view, cx, bookie_core::export::ResultFormat::Sql);
+    set_export_path(&view, cx, &output);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.write_export_file(cx)));
+    view.read_with(cx, |view, _| {
+        assert!(view.export.file.error.is_some());
+    });
+    assert!(!output.exists());
+}
+
+#[gpui::test]
 fn sqlite_csv_export_keeps_declared_columns_readable(cx: &mut TestAppContext) {
     use bookie_core::ConnectOptions;
     let path = orders();
