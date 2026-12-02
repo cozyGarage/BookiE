@@ -34,7 +34,7 @@ pub(super) fn resolved_order_by(
         ));
     }
     if row_id_order && is_postgres && !columns.iter().any(|column| column.primary_key) {
-        terms.push("ctid ASC".to_owned());
+        terms.extend(["tableoid ASC".to_owned(), "ctid ASC".to_owned()]);
     }
     (!terms.is_empty()).then(|| terms.join(", "))
 }

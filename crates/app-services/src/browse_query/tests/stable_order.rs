@@ -1,18 +1,18 @@
 use super::*;
 
 #[test]
-fn postgres_table_without_pk_uses_ctid_for_default_order() {
+fn postgres_table_without_pk_orders_by_physical_table_and_tuple() {
     assert_eq!(
         resolved_order_by("postgres", &[column("name", false)], &[], true).as_deref(),
-        Some("ctid ASC")
+        Some("tableoid ASC, ctid ASC")
     );
 }
 
 #[test]
-fn postgres_table_without_pk_uses_ctid_as_sort_tie_breaker() {
+fn postgres_table_without_pk_uses_physical_identity_as_sort_tie_breaker() {
     assert_eq!(
         resolved_order_by("postgres", &[column("name", false)], &[(0, false)], true).as_deref(),
-        Some("\"name\" DESC NULLS LAST, ctid ASC")
+        Some("\"name\" DESC NULLS LAST, tableoid ASC, ctid ASC")
     );
 }
 
@@ -74,7 +74,7 @@ fn postgres_unkeyed_browse_pages_have_a_stable_generated_order() {
     let PageQuery::Sql(page) = target.page_by_row_id(50, 50, None, None).unwrap() else {
         panic!("PostgreSQL unkeyed browse pages require ordered SQL")
     };
-    assert!(page.sql.ends_with("ORDER BY ctid ASC LIMIT 50 OFFSET 50"));
+    assert!(page.sql.ends_with("ORDER BY tableoid ASC, ctid ASC LIMIT 50 OFFSET 50"));
 }
 
 #[test]
@@ -94,7 +94,10 @@ fn custom_browse_page_size_is_used_as_the_exact_limit() {
     let PageQuery::Sql(page) = target.page_by_row_id(0, 2_347, None, None).unwrap() else {
         panic!("PostgreSQL unkeyed browse pages require ordered SQL")
     };
-    assert!(page.sql.ends_with("ORDER BY ctid ASC LIMIT 2347 OFFSET 0"));
+    assert!(
+        page.sql
+            .ends_with("ORDER BY tableoid ASC, ctid ASC LIMIT 2347 OFFSET 0")
+    );
 }
 
 #[test]
