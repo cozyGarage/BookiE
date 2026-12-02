@@ -4,6 +4,7 @@ use bookie_app_services::favorites::{self, Favorite};
 use bookie_app_services::service_runtime::block_on;
 use uuid::Uuid;
 
+use crate::replace_query_confirm_ui::FollowUp;
 use crate::*;
 
 #[derive(Default)]
@@ -79,9 +80,12 @@ impl GridView {
     }
 
     pub(crate) fn load_favorite(&mut self, sql: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open_or_ask_external_sql(sql.to_owned(), window, cx) {
-            self.status = "Loaded the favorite into the editor".into();
-        }
+        self.open_or_ask_external_sql_then(
+            sql.to_owned(),
+            FollowUp::Status("Loaded the favorite into the editor".into()),
+            window,
+            cx,
+        );
     }
 
     pub(crate) fn delete_favorite(&mut self, id: Uuid, name: String, cx: &mut Context<Self>) {
