@@ -209,7 +209,8 @@ impl GridView {
                 .slots
                 .get(self.run_tabs.active)
                 .map(|slot| slot.run.number);
-            if !explaining && execution.can_stream(&session.driver_id) {
+            let activity = self.search.sql_file.activity_sql.as_deref() == Some(sql.as_str());
+            if !explaining && !activity && !cancel_process && execution.can_stream(&session.driver_id) {
                 self.start_stream_run(execution, session, (sql, source, mapping), selected, cx);
                 return;
             }
