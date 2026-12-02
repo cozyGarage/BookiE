@@ -10,11 +10,17 @@ pub fn block_on<T, E: Display>(work: impl Future<Output = Result<T, E>>) -> Resu
     if Handle::try_current().is_ok() {
         return Err("Application services must be awaited from a Tokio runtime".to_owned());
     }
+    runtime()?.block_on(work).map_err(|error| error.to_string())
+}
+
+pub async fn run<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Result<T, String> {
+    runtime()?.spawn(work).await.map_err(|error| error.to_string())
+}
+
+fn runtime() -> Result<&'static Runtime, String> {
     RUNTIME
         .get_or_init(|| Builder::new_multi_thread().worker_threads(2).enable_all().build())
         .as_ref()
-        .map_err(|error| error.to_string())?
-        .block_on(work)
         .map_err(|error| error.to_string())
 }
 

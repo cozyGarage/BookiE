@@ -22,6 +22,10 @@ use crate::model::{Cell, ColumnMeta, Diff, FindResult, PAGE_ROWS, Predicate};
 use crate::shell::table_label;
 use crate::source::{ResultSource, ViewAccess, filter_buffered_rows, find_buffered_rows};
 
+#[path = "live_query_stream.rs"]
+mod live_query_stream;
+pub use live_query_stream::editor_stream_candidate;
+
 pub fn saved_connections() -> Result<Vec<ConnectionSummary>, String> {
     bookie_app_services::service_runtime::block_on(list_saved_connections())
 }
@@ -404,11 +408,15 @@ impl LiveSession {
         })
     }
 
+    fn run_session_work<T>(&self, work: impl Future<Output = T>) -> T {
+        self.runtime.block_on(work)
+    }
+
     pub fn open_editor_session(
         &self,
         control: &OperationControl,
     ) -> Result<bookie_app_services::interactive_session::SharedSession, QueryFailure> {
-        self.runtime.block_on(async {
+        self.run_session_work(async {
             let ceiling = tokio::time::Instant::now() + PAGE_TIMEOUT;
             let deadline = control.deadline().map_or(ceiling, |deadline| deadline.min(ceiling));
             tokio::select! {
@@ -1511,6 +1519,15 @@ impl WriteSession {
         run_backup_on(&self.runtime, &self.sessions, self.session_id, job, cancellation)
     }
 
+    pub fn verify_saved_cells(
+        &self,
+        table: &TableInfo,
+        checks: &[crate::save_check::CellCheck],
+    ) -> crate::save_check::SaveCheck {
+        self.sessions
+            .verify_saved_cells_in_background(self.session_id, table, checks, PAGE_TIMEOUT)
+    }
+
     pub fn apply(
         &self,
         statements: &[(String, Vec<bookie_core::Value>)],
@@ -2036,7 +2053,7 @@ const MIN_COLUMN_WIDTH: f32 = 80.0;
 const MAX_COLUMN_WIDTH: f32 = 360.0;
 const TEXT_COLUMN_WIDTH: f32 = 160.0;
 
-fn column_meta(info: &ColumnInfo) -> ColumnMeta {
+pub(crate) fn column_meta(info: &ColumnInfo) -> ColumnMeta {
     ColumnMeta {
         name: info.name.clone(),
         width: column_width(&info.name, &info.data_type),

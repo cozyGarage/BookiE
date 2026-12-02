@@ -1,23 +1,10 @@
 use std::collections::HashMap;
 
-use bookie_results::value_exact::exact_equal;
+use bookie_app_services::save_readback::read_back_equal;
+pub use bookie_app_services::save_readback::{CellCheck, SaveCheck};
 
 use crate::model::{Cell, ColumnMeta};
 use crate::source::ResultSource;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct CellCheck {
-    pub key: Vec<(String, Cell)>,
-    pub column: String,
-    pub value: Cell,
-}
-
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct SaveCheck {
-    pub matched: usize,
-    pub differ: usize,
-    pub unseen: usize,
-}
 
 fn key_columns(columns: &[ColumnMeta]) -> Vec<(usize, &str)> {
     let mut keys = columns
@@ -55,11 +42,6 @@ pub fn cell_checks<'a>(
 
 fn fingerprint<'a>(cells: impl Iterator<Item = &'a Cell>) -> String {
     format!("{:?}", cells.collect::<Vec<_>>())
-}
-
-fn read_back_equal(read: &Cell, written: &Cell) -> bool {
-    exact_equal(read, written)
-        || matches!((read, written), (Cell::Decimal(r), Cell::Decimal(w)) if r == w && r.scale() >= w.scale())
 }
 
 pub fn verify(source: &dyn ResultSource, checks: &[CellCheck]) -> SaveCheck {
@@ -122,22 +104,24 @@ pub fn verify(source: &dyn ResultSource, checks: &[CellCheck]) -> SaveCheck {
     result
 }
 
-impl SaveCheck {
-    pub fn warning(&self) -> Option<String> {
-        if self.differ > 0 {
-            return Some(format!(
-                "{} read back with a different value; the database changed {} (a trigger, default or rounding). Check those rows before editing again.",
-                crate::counts::count_noun(self.differ as u64, "saved cell", "saved cells"),
-                if self.differ == 1 { "it" } else { "them" }
-            ));
-        }
-        (self.unseen > 0).then(|| {
-            format!(
-                "{} could not be matched in the reloaded data, so {} not checked",
-                crate::counts::count_noun(self.unseen as u64, "saved cell", "saved cells"),
-                if self.unseen == 1 { "it was" } else { "they were" }
-            )
-        })
+pub fn warning(check: &SaveCheck) -> Option<String> {
+    let mismatch = (check.differ > 0).then(|| {
+        format!(
+            "{} read back with a different value. Check the affected rows before editing again",
+            crate::counts::count_noun(check.differ as u64, "saved cell", "saved cells"),
+        )
+    });
+    let unseen = (check.unseen > 0).then(|| {
+        format!(
+            "{} could not be matched in the read-back, so {} not checked",
+            crate::counts::count_noun(check.unseen as u64, "saved cell", "saved cells"),
+            if check.unseen == 1 { "it was" } else { "they were" },
+        )
+    });
+    match (mismatch, unseen) {
+        (Some(mismatch), Some(unseen)) => Some(format!("{mismatch}. {unseen}")),
+        (Some(message), None) | (None, Some(message)) => Some(message),
+        (None, None) => None,
     }
 }
 

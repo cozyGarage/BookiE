@@ -111,6 +111,8 @@ impl GridView {
         }
         self.export.file.scope = if self.export_range(ExportScope::Selected).is_some() {
             ExportScope::Selected
+        } else if self.source.streamed().is_some() && self.export_range(ExportScope::Full).is_some() {
+            ExportScope::Full
         } else if self.export_range(ExportScope::CurrentPage).is_some() {
             ExportScope::CurrentPage
         } else {
@@ -177,13 +179,15 @@ impl GridView {
         if should_offer_loaded_scope(page.as_ref(), &loaded_range, same_as_full) {
             options.push((ExportScope::Loaded, loaded_label));
         }
-        if should_offer_full_scope(
-            page.as_ref(),
-            self.source.total(),
-            full_available,
-            matches!(self.mode, crate::Mode::All),
-            self.local_order.is_some(),
-        ) {
+        if (self.source.streamed().is_some() && full_available)
+            || should_offer_full_scope(
+                page.as_ref(),
+                self.source.total(),
+                full_available,
+                matches!(self.mode, crate::Mode::All),
+                self.local_order.is_some(),
+            )
+        {
             options.push((
                 ExportScope::Full,
                 row_scope_label("Full result", self.source.total(), false, self.export.limit),
@@ -236,11 +240,18 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let csv = self.export_csv_options(cx);
-        let columns = match self.export_columns(format, target.as_ref(), csv.preserve_sqlite_result_types) {
-            Ok(columns) => columns,
-            Err(message) => {
-                self.show_export_file_error(message.into(), cx);
-                return;
+        let saved_schema = (scope == ExportScope::Full)
+            .then(|| self.source.streamed()?.complete_spool().map(|(_, schema, _)| schema))
+            .flatten();
+        let columns = if let Some(schema) = saved_schema {
+            schema.to_vec()
+        } else {
+            match self.export_columns(format, target.as_ref(), csv.preserve_sqlite_result_types) {
+                Ok(columns) => columns,
+                Err(message) => {
+                    self.show_export_file_error(message.into(), cx);
+                    return;
+                }
             }
         };
         let source = self.source.clone();
@@ -277,12 +288,23 @@ impl GridView {
                     });
                     let export = ResultExport { format, csv: &csv, sql };
                     let mut next = range.start;
+                    let mut saved_pages = match (scope, source.streamed()) {
+                        (ExportScope::Full, Some(stream)) => {
+                            Some(stream.saved_export_pages(worker_cancel.clone()).ok_or_else(|| {
+                                "The saved result is incomplete and cannot be exported in full".to_owned()
+                            })?)
+                        }
+                        _ => None,
+                    };
                     write_paged_file_no_replace(
                         &path,
                         &columns,
                         row_count,
                         &export,
-                        || next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
+                        || match saved_pages.as_mut() {
+                            Some(fetch) => next_saved_export_page(fetch, &mut next, end),
+                            None => next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
+                        },
                         || worker_cancel.is_cancelled(),
                         |_| {},
                     )
@@ -720,6 +742,30 @@ fn mapped_source_row(index: u64, map: &Option<Arc<Vec<u32>>>) -> Option<u64> {
     }
 }
 
+fn next_saved_export_page(
+    fetch: &mut impl FnMut() -> Result<Option<bookie_core::export::RowPage>, ExportError>,
+    next: &mut u64,
+    end: u64,
+) -> Result<Option<bookie_core::export::RowPage>, ExportError> {
+    if *next >= end {
+        return Ok(None);
+    }
+    loop {
+        let Some(mut rows) = fetch()? else {
+            return Err(ExportError::Source(
+                "The saved result ended before the requested row count".into(),
+            ));
+        };
+        if rows.is_empty() {
+            continue;
+        }
+        let count = rows.len().min(usize::try_from(end - *next).unwrap_or(usize::MAX));
+        rows.truncate(count);
+        *next += count as u64;
+        return Ok(Some(rows));
+    }
+}
+
 fn next_export_page(
     source: &bookie_gpui::source::Source,
     map: &Option<Arc<Vec<u32>>>,
@@ -744,7 +790,12 @@ fn next_export_page(
                     "a selected row is no longer available for export".into(),
                 ));
             }
-            let mut row = source.row(source_row);
+            let mut row = source
+                .available_row(source_row)
+                .ok_or_else(|| {
+                    ExportError::Source("A selected result page is unavailable; load it before exporting".into())
+                })?
+                .into_owned();
             for (column, value) in row.iter_mut().enumerate() {
                 if let Some(edited) = edits.get(&(source_row, column)) {
                     *value = edited.clone();
@@ -760,6 +811,20 @@ fn next_export_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_export_preserves_exact_values_and_stops_at_the_requested_limit() {
+        let row = vec![Cell::Text("0007".into())];
+        let mut pages = [vec![], vec![row.clone(), vec![Cell::Null]]].into_iter();
+        let mut fetch = || Ok(pages.next());
+        let mut next = 0;
+        assert_eq!(
+            next_saved_export_page(&mut fetch, &mut next, 1).unwrap(),
+            Some(vec![row])
+        );
+        assert_eq!(next_saved_export_page(&mut fetch, &mut next, 1).unwrap(), None);
+        assert!(next_saved_export_page(&mut fetch, &mut next, 2).is_err());
+    }
 
     #[test]
     fn current_page_and_selection_have_distinct_ranges() {

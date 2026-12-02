@@ -1,5 +1,8 @@
 use crate::*;
 
+#[path = "stream_runs.rs"]
+mod stream_runs;
+
 type SubmittedQuery = (
     String,
     Option<(String, std::ops::Range<usize>)>,
@@ -27,6 +30,10 @@ pub(crate) struct RunSlot {
 }
 
 impl RunSlot {
+    pub fn streamed(&self) -> Option<&bookie_gpui::streamed_source::StreamedSource> {
+        self.source.as_ref()?.streamed()
+    }
+
     pub fn new(run: Run, source: Option<Source>) -> Self {
         Self {
             run,
@@ -202,6 +209,11 @@ impl GridView {
                 .slots
                 .get(self.run_tabs.active)
                 .map(|slot| slot.run.number);
+            let activity = self.search.sql_file.activity_sql.as_deref() == Some(sql.as_str());
+            if !explaining && !activity && !cancel_process && execution.can_stream(&session.driver_id) {
+                self.start_stream_run(execution, session, (sql, source, mapping), selected, cx);
+                return;
+            }
             self.begin_background_with_context(
                 Work::Query,
                 cx,
@@ -701,6 +713,12 @@ impl GridView {
         if drops_edits && self.reject_view_edits() {
             return;
         }
+        if self.run_tabs.slots[index]
+            .streamed()
+            .is_some_and(|stream| stream.is_receiving())
+        {
+            self.invalidate_query();
+        }
         self.run_tabs.slots.remove(index);
         if index < self.run_tabs.active {
             self.run_tabs.active -= 1;
@@ -755,6 +773,24 @@ mod retention_tests {
         assert_eq!(result_evictions(&tabs, MAX_RETAINED_RESULT_BYTES / 2), None);
         drop(held);
         assert_eq!(result_evictions(&tabs, MAX_RETAINED_RESULT_BYTES / 2), Some(vec![1, 2]));
+    }
+
+    #[test]
+    fn an_inactive_stream_can_be_evicted_once_its_last_worker_releases_it() {
+        use bookie_gpui::streamed_source::StreamedSource;
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let source = std::sync::Arc::new(StreamedSource::new("SELECT 1".into(), vec![], spool));
+        let mut tabs = panel_state::RunTabs::new(RunSlot::new(next_run(1), None));
+        let mut stream = RunSlot::new(next_run(2), Some(source.clone()));
+        stream.estimated_bytes = MAX_RETAINED_RESULT_BYTES;
+        tabs.slots.push(stream);
+
+        assert_eq!(result_evictions(&tabs, 1), None);
+        drop(source);
+        assert!(tabs.slots[1].streamed().is_some());
+        assert_eq!(result_evictions(&tabs, 1), Some(vec![1]));
     }
 
     #[test]

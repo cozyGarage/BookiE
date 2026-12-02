@@ -158,7 +158,12 @@ for path in sorted(
         elif smoke_env:
             package = package_owning(path, packages)
             tier = "Smoke"
-            enable = f"set {smoke_env}; cargo test -p {package} {test_selector(path, name)} -- --include-ignored"
+            selector = (
+                f"--bin bookie-gpui {name}"
+                if relative.startswith("apps/gpui/src/")
+                else test_selector(path, name)
+            )
+            enable = f"set {smoke_env}; cargo test -p {package} {selector} -- --include-ignored"
         elif "Secret Service" in reason or "secret" in relative:
             if name not in mapped:
                 raise RuntimeError(f"unmapped keyring test: {name}")
