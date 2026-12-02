@@ -66,7 +66,7 @@ impl GridView {
                         if this.favorites.requests.is_current(ticket) {
                             this.favorites.list = list;
                         }
-                        this.status = format!("Saved favorite \u{201c}{name}\u{201d}");
+                        this.report_success(format!("Saved favorite \u{201c}{name}\u{201d}"));
                         this.notices
                             .push(this.status.clone(), crate::notifications::NoticeKind::Success);
                     }
@@ -102,7 +102,7 @@ impl GridView {
                         if this.favorites.requests.is_current(ticket) {
                             this.favorites.list = list;
                         }
-                        this.status = format!("Deleted favorite \u{201c}{name}\u{201d}");
+                        this.report_success(format!("Deleted favorite \u{201c}{name}\u{201d}"));
                         this.notices
                             .push(this.status.clone(), crate::notifications::NoticeKind::Success);
                     }

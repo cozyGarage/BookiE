@@ -1380,6 +1380,9 @@ fn favorites_are_saved_from_the_editor_listed_loaded_and_deleted(cx: &mut TestAp
     settle(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Saved favorite \u{201c}SELECT 1\u{201d}");
+        let notice = view.notices.items.first().expect("favorite action has a notice");
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Success);
+        assert_eq!(notice.text, view.status);
         assert_eq!(view.favorites.list.len(), 1);
         assert!(
             view.notices
@@ -1416,6 +1419,9 @@ fn favorites_are_saved_from_the_editor_listed_loaded_and_deleted(cx: &mut TestAp
     view.read_with(cx, |view, _| {
         assert!(view.favorites.list.is_empty(), "the favorite is gone");
         assert!(view.status.starts_with("Deleted favorite"), "{}", view.status);
+        let notice = view.notices.items.first().expect("favorite action has a notice");
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Success);
+        assert_eq!(notice.text, view.status);
         assert!(
             view.notices
                 .items
