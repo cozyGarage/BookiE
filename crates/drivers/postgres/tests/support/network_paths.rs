@@ -128,6 +128,23 @@ async fn pgbouncer_in_transaction_mode_works_when_it_supports_prepared_statement
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn transaction_pool_preserves_empty_parameterized_result_metadata() {
+    let (_server, upstream) = start_pg().await;
+    let (_bouncer, options) = start_pgbouncer(&upstream, "transaction", 200).await;
+    let connection = connect_when_ready(&options).await;
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let result = connection
+        .query_params_controlled("SELECT $1::bigint AS value WHERE false", &[Value::Int(42)], &control)
+        .await
+        .unwrap();
+    assert!(result.rows.is_empty());
+    assert_eq!(result.columns.len(), 1);
+    assert_eq!(result.columns[0].name, "value");
+    assert_eq!(result.columns[0].data_type, "int8");
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn transaction_pool_without_tracking_keeps_parameterized_writes_correct_under_load() {
     let (_server, upstream) = start_pg().await;
     let (_bouncer, options) = start_pgbouncer(&upstream, "transaction", 0).await;
