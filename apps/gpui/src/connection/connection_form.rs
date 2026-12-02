@@ -510,7 +510,7 @@ impl GridView {
             body: "Turn off privacy mode to review connection details.".into(),
             sql: None,
         };
-        let actions = [
+        let actions = vec![
             button(
                 ButtonKind::Ghost,
                 "connection-form-disable-privacy",
