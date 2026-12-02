@@ -30,8 +30,8 @@ fn naive_text(value: NaiveDateTime, pref: DateFormatPref) -> String {
     match pref {
         DateFormatPref::IsoDate | DateFormatPref::UsShort | DateFormatPref::EuShort => date,
         DateFormatPref::Iso => value.to_string(),
-        DateFormatPref::UsLong => format!("{date} {}", value.format("%I:%M:%S %p")),
-        DateFormatPref::EuLong => format!("{date} {}", value.format("%H:%M:%S")),
+        DateFormatPref::UsLong => format!("{date} {}", value.format("%I:%M:%S%.f %p")),
+        DateFormatPref::EuLong => format!("{date} {}", value.format("%H:%M:%S%.f")),
     }
 }
 
@@ -65,7 +65,7 @@ pub fn display_text(cell: &Cell, prefs: DisplayPrefs) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{NaiveTime, TimeZone};
+    use chrono::{NaiveTime, TimeZone, Timelike};
 
     fn moment() -> NaiveDateTime {
         NaiveDate::from_ymd_opt(2026, 12, 1)
@@ -98,6 +98,33 @@ mod tests {
         assert_eq!(text(DateFormatPref::UsShort).as_deref(), Some("12/01/2026"));
         assert_eq!(text(DateFormatPref::EuLong).as_deref(), Some("01/12/2026 16:05:09"));
         assert_eq!(text(DateFormatPref::EuShort).as_deref(), Some("01/12/2026"));
+    }
+
+    #[test]
+    fn long_formats_distinguish_fractional_seconds_for_naive_and_zoned_values() {
+        let with_nanos = moment().with_nanosecond(1).unwrap();
+        let naive = Cell::DateTime(with_nanos);
+        let zoned = Cell::TimestampTz(Utc.from_utc_datetime(&with_nanos));
+        assert_eq!(
+            date_text(&naive, DateFormatPref::UsLong).as_deref(),
+            Some("12/01/2026 04:05:09.000000001 PM")
+        );
+        assert_eq!(
+            date_text(&naive, DateFormatPref::EuLong).as_deref(),
+            Some("01/12/2026 16:05:09.000000001")
+        );
+        assert_eq!(
+            date_text(&zoned, DateFormatPref::UsLong).as_deref(),
+            Some("12/01/2026 04:05:09.000000001 PM UTC")
+        );
+        assert_eq!(
+            date_text(&zoned, DateFormatPref::EuLong).as_deref(),
+            Some("01/12/2026 16:05:09.000000001 UTC")
+        );
+        assert_ne!(
+            date_text(&naive, DateFormatPref::EuLong),
+            date_text(&Cell::DateTime(moment()), DateFormatPref::EuLong)
+        );
     }
 
     #[test]
