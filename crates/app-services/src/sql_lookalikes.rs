@@ -113,6 +113,9 @@ mod tests {
         assert_eq!(lookalike_hint("select 1 -- it\u{2019}s fine\nfrom t"), None);
         assert_eq!(lookalike_hint("select /* \u{201C}x\u{201D} */ 1"), None);
         assert_eq!(lookalike_hint("select 'it''s \u{2018}' from t"), None);
-        assert!(lookalike_hint("select 'a' \u{2013} 1").is_some(), "after the string it is code again");
+        assert!(
+            lookalike_hint("select 'a' \u{2013} 1").is_some(),
+            "after the string it is code again"
+        );
     }
 }

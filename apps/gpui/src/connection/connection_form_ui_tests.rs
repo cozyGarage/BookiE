@@ -283,6 +283,8 @@ fn editing_a_coloured_connection_shows_its_colour_and_clearing_drops_it(cx: &mut
                     read_only: false,
                     environment: bookie_core::Environment::Local,
                     color: Some("teal".into()),
+                    group: Some("work / prod".into()),
+                    tags: vec!["billing".into(), "eu".into()],
                     location: Default::default(),
                 });
             let mut draft = view.connection_form.draft(cx);
@@ -290,9 +292,11 @@ fn editing_a_coloured_connection_shows_its_colour_and_clearing_drops_it(cx: &mut
             view.fill_connection_form(draft, cx);
         })
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.connection_form.color.as_deref(), Some("teal"));
         assert_eq!(view.live_color(), None, "no live connection, no colour cue");
+        assert_eq!(view.connection_form.group.read(cx).content(), "work / prod");
+        assert_eq!(view.connection_form.tags.read(cx).content(), "billing, eu");
     });
     cx.update(|_, cx| view.update(cx, |view, _| view.connection_form.color = None));
     view.read_with(cx, |view, _| assert_eq!(view.connection_form.color, None));
@@ -519,6 +523,8 @@ fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppCont
             set(&view.connection_form.tls_cert, "/tmp/client.pem", cx);
             set(&view.connection_form.tls_key, "/tmp/client.key", cx);
             set(&view.connection_form.socket, "/var/run/mysqld", cx);
+            set(&view.connection_form.group, "work/prod", cx);
+            set(&view.connection_form.tags, "billing", cx);
             set(&view.connection_form.ssh.head.host, "bastion.example.com", cx);
             set(&view.connection_form.ssh.head.user, "jump", cx);
             set(&view.connection_form.ssh.head.secret, "hop-secret", cx);
@@ -552,6 +558,8 @@ fn new_connection_clears_fields_left_from_the_previous_edit(cx: &mut TestAppCont
         assert_eq!(draft.tls_client_cert, "");
         assert_eq!(draft.tls_client_key, "");
         assert_eq!(draft.socket_endpoint, "");
+        assert_eq!(view.connection_form.group.read(cx).content(), "");
+        assert_eq!(view.connection_form.tags.read(cx).content(), "");
         assert!(draft.ssh.is_none());
         assert_eq!(view.connection_form.ssh.head.host.read(cx).content(), "");
         assert_eq!(view.connection_form.ssh.head.user.read(cx).content(), "");

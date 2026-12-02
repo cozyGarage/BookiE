@@ -1,5 +1,6 @@
 use bookie_core::export::{
-    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_text_table, render_tsv,
+    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_text_table,
+    render_tsv,
 };
 use bookie_core::sql_literal::{
     build_delete_literal, build_insert_literal, build_update_literal, primary_key_predicate, render_sql_literal,
@@ -248,7 +249,10 @@ mod tests {
         let lines: Vec<&str> = table.lines().collect();
         assert!(lines[1].starts_with("| id") && lines[1].contains("name"), "{table}");
         assert!(table.contains("O'Brien, Pat"), "{table}");
-        assert!(table.contains("NULL"), "a NULL reads as NULL, not a TSV marker: {table}");
+        assert!(
+            table.contains("NULL"),
+            "a NULL reads as NULL, not a TSV marker: {table}"
+        );
         assert!(!table.contains("\\N"), "{table}");
     }
 
