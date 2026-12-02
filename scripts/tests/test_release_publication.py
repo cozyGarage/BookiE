@@ -26,9 +26,15 @@ class ReleasePublicationTests(unittest.TestCase):
             scripts = root / "scripts"
             scripts.mkdir()
             shutil.copyfile(ROOT / "scripts/release-notes.py", scripts / "release-notes.py")
-            (root / "CHANGELOG.md").write_text("## [0.3.0] - 2026-11-29\n\nTest release notes.\n")
-            (scripts / "check-release-version.py").write_text("print('0.3.0')\n")
-            for tag, accepted in (("v0.3.0", True), ("linux-v0.3.0", False), ("v0.3.1", False)):
+            cases = (
+                ("0.3.0", "v0.3.0", True),
+                ("0.3.0", "linux-v0.3.0", False),
+                ("0.3.0", "v0.3.1", False),
+                ("0.2.12", "linux-v0.2.12", True),
+            )
+            for version, tag, accepted in cases:
+                (root / "CHANGELOG.md").write_text(f"## [{version}] - 2026-11-29\n\nTest release notes.\n")
+                (scripts / "check-release-version.py").write_text(f"print({version!r})\n")
                 with self.subTest(tag=tag):
                     env = os.environ | {
                         "REF": f"refs/tags/{tag}", "EVENT": "push", "ARTIFACT_RUN": "",
@@ -39,12 +45,13 @@ class ReleasePublicationTests(unittest.TestCase):
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode == 0, accepted, result.stderr)
                     if accepted:
-                        self.assertIn("legacy=false", (root / "job-output").read_text())
+                        legacy = tag.startswith("linux-v")
+                        self.assertIn(f"legacy={str(legacy).lower()}", (root / "job-output").read_text())
                         notes = (root / "release-notes.md").read_text()
                         self.assertTrue(notes.startswith("Test release notes.\n"))
                         self.assertIn("Linux x86_64 preview tarball", notes)
                         self.assertIn("glibc 2.39 or newer", notes)
-                        self.assertNotIn("GTK frontend", notes)
+                        self.assertEqual("GTK frontend" in notes, legacy)
 
     def test_gpui_candidate_contains_adjacent_helpers_and_licenses(self):
         workflow = (ROOT / ".github/workflows/gpui-binary.yml").read_text()
