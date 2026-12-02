@@ -776,6 +776,45 @@ fn the_window_blocks_a_running_save_and_confirms_before_discarding_edits(cx: &mu
 }
 
 #[gpui::test]
+fn closing_the_table_keeps_active_and_parked_table_edits_accessible(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    queue_edit(&view, cx, "Changed");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let table = crate::Tab::Table(view.catalog.grid_table.clone());
+            let index = view.tabs.items.iter().position(|tab| tab == &table).expect("table tab");
+
+            view.close_tab(index, cx);
+            assert_eq!(view.tabs.items.get(index), Some(&table));
+            assert!(view.table_tab_has_view_edits(&table));
+            assert!(!view.table_tab_has_view_edits(&crate::Tab::Query));
+            assert!(!view.table_tab_has_view_edits(&crate::Tab::Table(bookie_gpui::shell::table_info("other"))));
+            assert_eq!(view.cell_edit.edits.len(), 1);
+
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            assert!(view.grid_is_query);
+            assert!(view.cell_edit.edits.is_empty());
+            assert_eq!(view.cell_edit.table.len(), 1);
+            assert!(view.table_tab_has_view_edits(&table));
+            view.close_tab(index, cx);
+            assert_eq!(view.tabs.items.get(index), Some(&table));
+            assert_eq!(view.tabs.current(), &crate::Tab::Query);
+
+            view.discard_view_edits();
+            view.cell_edit
+                .edits
+                .insert((0, 1), bookie_gpui::model::Cell::Text("Query only".into()));
+            assert!(!view.table_tab_has_view_edits(&table));
+            view.close_tab(index, cx);
+            assert!(!view.tabs.items.contains(&table));
+            assert_eq!(view.cell_edit.edits.len(), 1);
+        })
+    });
+}
+
+#[gpui::test]
 fn deleting_is_refused_in_compare_mode_where_rows_are_not_dataset_rows(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
