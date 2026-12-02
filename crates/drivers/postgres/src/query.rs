@@ -137,19 +137,25 @@ async fn query_attempt(
     let inferred_text_types = description
         .as_ref()
         .map_or(&[][..], |description| description.inferred_text_types.as_slice());
-    let needs_text_results = match description.as_ref() {
-        Some(description) => description.column_type_infos.iter().any(requires_server_text_result),
-        None => {
-            let parameter_types = pg_parameter_type_infos(params);
-            let statement = connection
+    let statement = if description.is_none() {
+        let parameter_types = pg_parameter_type_infos(params);
+        Some(
+            connection
                 .prepare_with(sqlx::AssertSqlSafe(sql).into_sql_str(), &parameter_types)
-                .await?;
+                .await?,
+        )
+    } else {
+        None
+    };
+    let needs_text_results = description
+        .as_ref()
+        .is_some_and(|description| description.column_type_infos.iter().any(requires_server_text_result))
+        || statement.as_ref().is_some_and(|statement| {
             statement
                 .columns()
                 .iter()
                 .any(|column| requires_server_text_result(column.type_info()))
-        }
-    };
+        });
     if needs_text_results {
         connection.set_next_query_result_format(sql, sqlx::postgres::PgValueFormat::Text);
     }
@@ -160,12 +166,7 @@ async fn query_attempt(
             result.columns = description.columns;
             type_infos = description.column_type_infos;
             column_origins = description.column_origins;
-        } else {
-            let parameter_types = pg_parameter_type_infos(params);
-            let statement = connection
-                .prepare_with(sqlx::AssertSqlSafe(sql).into_sql_str(), &parameter_types)
-                .await
-                .map_err(map_sqlx_error)?;
+        } else if let Some(statement) = statement {
             result.columns = statement_columns(statement.columns());
             type_infos = statement_type_infos(statement.columns());
             column_origins = statement_column_origins(statement.columns());
