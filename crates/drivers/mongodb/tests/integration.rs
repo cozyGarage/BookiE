@@ -1044,3 +1044,6 @@ mod stale_grid_edit_contract;
 
 #[path = "support/stale_grid_delete_contract.rs"]
 mod stale_grid_delete_contract;
+
+#[path = "support/scalar_grid_keys.rs"]
+mod scalar_grid_keys;
