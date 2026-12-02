@@ -282,7 +282,14 @@ impl GridView {
     }
 
     pub(crate) fn insert_sql_snippet(&mut self, body: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let expansion = bookie_app_services::snippets::expand(body);
+        let expansion = match bookie_app_services::snippets::expand(body) {
+            Ok(expansion) => expansion,
+            Err(error) => {
+                self.status = format!("Cannot insert snippet: {error}");
+                cx.notify();
+                return;
+            }
+        };
         self.sql_input.update(cx, |editor, cx| {
             let start = editor.selected_range().start;
             editor.replace(SharedString::from(expansion.text), window, cx);

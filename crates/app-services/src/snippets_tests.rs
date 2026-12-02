@@ -105,22 +105,29 @@ fn hand_edited_entries_that_break_the_rules_are_not_offered() {
 
 #[test]
 fn expansion_puts_the_cursor_at_the_marker_and_removes_it() {
-    let expansion = expand("SELECT * FROM $0 LIMIT 10;");
+    let expansion = expand("SELECT * FROM $0 LIMIT 10;").unwrap();
     assert_eq!(expansion.text, "SELECT * FROM  LIMIT 10;");
     assert_eq!(expansion.cursor, "SELECT * FROM ".len());
 }
 
 #[test]
 fn expansion_without_a_marker_leaves_the_cursor_at_the_end() {
-    let expansion = expand("SELECT 1;");
+    let expansion = expand("SELECT 1;").unwrap();
     assert_eq!((expansion.text.as_str(), expansion.cursor), ("SELECT 1;", 9));
 }
 
 #[test]
 fn expansion_resolves_tab_stop_defaults_and_mirrored_repeats() {
-    let expansion = expand("SELECT ${1:id} FROM ${2:table} WHERE ${1} = $0");
+    let expansion = expand("SELECT ${1:id} FROM ${2:table} WHERE ${1} = $0").unwrap();
     assert_eq!(expansion.text, "SELECT id FROM table WHERE id = ");
     assert_eq!(expansion.cursor, expansion.text.len());
+    assert_eq!(
+        expansion.tab_stops.iter().map(|stop| stop.index).collect::<Vec<_>>(),
+        [1, 2, 0]
+    );
+    let mirrors = &expansion.tab_stops[0].ranges;
+    assert_eq!(mirrors.len(), 2);
+    assert!(mirrors.iter().all(|range| &expansion.text[range.clone()] == "id"));
 }
 
 #[test]
@@ -130,7 +137,8 @@ fn saving_rejects_unclosed_and_nested_tab_stops_without_changing_the_store() {
     snippets.save("keep", "SELECT 1").unwrap();
 
     for body in ["SELECT ${1:column", "SELECT ${1:${2:column}}"] {
-        assert!(snippets.save("bad", body).is_err(), "{body}");
+        let error = snippets.save("bad", body).expect_err(body);
+        assert!(error.contains("byte"), "{error}");
     }
 
     assert!(snippets.get("bad").is_none());
@@ -139,22 +147,27 @@ fn saving_rejects_unclosed_and_nested_tab_stops_without_changing_the_store() {
 
 #[test]
 fn a_doubled_dollar_is_a_literal_dollar_and_only_the_first_marker_counts() {
-    let expansion = expand("SELECT '$$5' $0 $0 $x");
+    let expansion = expand("SELECT '$$5' $0 $0 $x").unwrap();
     assert_eq!(expansion.text, "SELECT '$5'   $x");
     assert_eq!(expansion.cursor, "SELECT '$5' ".len());
 }
 
 #[test]
 fn the_cursor_offset_is_a_byte_offset_on_a_character_boundary() {
-    let expansion = expand("-- ünï\n$0");
+    let expansion = expand("-- ünï\n$0").unwrap();
     assert!(expansion.text.is_char_boundary(expansion.cursor));
     assert_eq!(expansion.cursor, "-- ünï\n".len());
 }
 
 #[test]
 fn expansion_never_runs_anything_or_reads_the_environment() {
-    let expansion = expand("$HOME ${USER} $(whoami) `id`");
+    let expansion = expand("$HOME ${USER} $(whoami) `id`").unwrap();
     assert_eq!(expansion.text, "$HOME ${USER} $(whoami) `id`");
+}
+
+#[test]
+fn a_doubled_dollar_keeps_a_database_parameter_literal() {
+    assert_eq!(expand("SELECT $$1").unwrap().text, "SELECT $1");
 }
 
 #[test]
