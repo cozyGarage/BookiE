@@ -590,6 +590,7 @@ impl GridView {
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
         let wanted = self.catalog.grid_table.clone();
+        let table_name = table_label(&wanted);
         let sort = self.table_sort(&wanted).cloned();
         let where_sql = self.table_where(&wanted);
         self.invalidate_load();
@@ -604,22 +605,47 @@ impl GridView {
                 .await;
             this.update(cx, |this, cx| {
                 this.save.busy = false;
-                if this.loads.generation == generation {
-                    if this.tabs.current() == &active_tab {
-                        this.show_reload_after_save(done, &checks, loaded);
-                        this.start_fk_labels(cx);
-                    } else if let Ok((identity, table)) = loaded
-                        && identity == this.catalog.grid_table
-                        && !matches!(this.tabs.current(), Tab::Table(current) if current != &identity)
-                    {
-                        this.cache_loaded_table(identity, table);
-                    }
+                let current_load = this.loads.generation == generation;
+                if current_load && this.tabs.current() == &active_tab {
+                    this.show_reload_after_save(done, &checks, loaded);
+                    this.start_fk_labels(cx);
+                } else {
+                    this.finish_background_save_reload(
+                        format!("{done} in {table_name}"),
+                        &checks,
+                        loaded,
+                        current_load,
+                    );
                 }
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    fn finish_background_save_reload(
+        &mut self,
+        done: String,
+        checks: &[bookie_gpui::save_check::CellCheck],
+        loaded: Result<(TableInfo, Source), String>,
+        current_load: bool,
+    ) {
+        match loaded {
+            Ok((identity, table)) => {
+                self.report_save_check(table.as_ref(), checks, done, false);
+                if current_load
+                    && identity == self.catalog.grid_table
+                    && !matches!(self.tabs.current(), Tab::Table(current) if current != &identity)
+                {
+                    self.cache_loaded_table(identity, table);
+                }
+            }
+            Err(message) if !checks.is_empty() => {
+                self.warn_save_check(format!("{done}, but the saved values could not be verified: {message}"));
+            }
+            Err(_) => {}
+        }
     }
 
     fn show_reload_after_save(
@@ -630,13 +656,12 @@ impl GridView {
     ) {
         match loaded {
             Ok((name, table)) => {
-                if !self.show_loaded_table(name, table) {
+                if !self.show_loaded_table(name, table.clone()) {
                     self.status =
                         format!("{done}. The table was not reloaded; discard the view-only edits, then refresh it");
                     return;
                 }
-                self.status = done;
-                self.report_save_check(checks);
+                self.report_save_check(table.as_ref(), checks, done, true);
             }
             Err(message) => self.status = format!("{done}, but the table could not be reloaded: {message}"),
         }
