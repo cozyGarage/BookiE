@@ -641,6 +641,14 @@ impl GridView {
                 )
                 .into_any_element()
         });
+        let replace_query = self.replace_query_overlay(theme, cx).map(|dialog| {
+            dialog
+                .focus_trap(
+                    "replace-query-focus-trap",
+                    &self.surface_focus.handles[&Surface::ReplaceQuery],
+                )
+                .into_any_element()
+        });
         vec![
             full_value,
             bar,
@@ -652,6 +660,7 @@ impl GridView {
             close_confirm,
             cancel_process,
             transaction_confirm,
+            replace_query,
         ]
         .into_iter()
         .flatten()
