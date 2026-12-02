@@ -522,6 +522,15 @@ impl GridView {
 
     pub(crate) fn close_tab(&mut self, index: usize, cx: &gpui::App) {
         let closing_query = matches!(self.tabs.items.get(index), Some(Tab::Query));
+        if self
+            .tabs
+            .items
+            .get(index)
+            .is_some_and(|tab| self.table_tab_has_view_edits(tab))
+        {
+            self.status = "Finish, save or discard the table edits before closing the tab".into();
+            return;
+        }
         if closing_query && self.transaction_open() {
             self.status = "Commit or roll back the open transaction before closing the query tab".into();
             return;
@@ -558,6 +567,15 @@ impl GridView {
         self.run_tabs.slots.clear();
         self.run_tabs.active = 0;
         self.run_tabs.next_number = 1;
+    }
+
+    pub(crate) fn table_tab_has_view_edits(&self, tab: &Tab) -> bool {
+        matches!(tab, Tab::Table(table) if *table == self.catalog.grid_table)
+            && if self.grid_is_query {
+                !self.cell_edit.table.is_empty()
+            } else {
+                self.cell_edit.active.is_some() || !self.cell_edit.edits.is_empty()
+            }
     }
 
     pub(crate) fn query_has_view_edits(&self) -> bool {

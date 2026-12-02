@@ -57,7 +57,14 @@ impl GridView {
     pub(crate) fn close_tabs(&mut self, index: usize, mode: TabClose, window: &mut Window, cx: &mut Context<Self>) {
         self.row_menu = None;
         let anchor = self.tabs.items.get(index).cloned();
-        for target in tab_close_targets(self.tabs.items.len(), index, mode) {
+        let targets = tab_close_targets(self.tabs.items.len(), index, mode);
+        if (targets.contains(&self.tabs.active) || (mode != TabClose::This && index != self.tabs.active))
+            && self.review_before_leaving_table_row(None, window, cx)
+        {
+            cx.notify();
+            return;
+        }
+        for target in targets {
             self.close_tab(target, cx);
         }
         if let Some(position) = anchor.and_then(|tab| self.tabs.items.iter().position(|item| *item == tab))

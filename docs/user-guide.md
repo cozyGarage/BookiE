@@ -59,6 +59,7 @@ Navigation uses **Previous** and **Next** (and First/Last where the pager offers
 ### Grid operations
 
 - **Edit cells**: Double-click or press F2/Enter. Changes remain pending (marked with a dot on the tab) until saved with `Ctrl+S`. Preview the exact SQL changes before saving. Undo and redo with `Ctrl+Z` / `Ctrl+Y`.
+- **Row edit mode**: On a writable table, click **Edit: Classic** to switch to **Edit: Row**. Moving to a different row opens SQL review for the edited row. **Save** applies the changes. **Cancel** leaves them staged. Use Classic for edits that span multiple rows. Resolve pending edits before switching modes.
 - **Replace text**: **Replace text…** (cell menu or command palette) on an editable table finds text in the loaded rows and replaces it, with Match case, Whole word and Regex options and a choice of all columns or the active column. Only text cells change, and primary key columns are never touched. The replacements are pending edits (marked in the grid): review and save them, or Discard.
 - **Duplicate a row**: Choose **Duplicate row…** in the cell menu to open the New row form filled with the active row's values; nothing is inserted until you review and confirm.
 - **Auto-refresh**: **Auto-refresh** (grid menu or command palette) reloads the table every 15 seconds while no edit, form or save is pending. Choose it again to stop.

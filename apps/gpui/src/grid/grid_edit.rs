@@ -165,6 +165,9 @@ impl GridView {
                 return;
             }
         }
+        if self.review_staged_row(Some(row), cx) {
+            return;
+        }
         self.cell_edit.choice_request = self.cell_edit.choice_request.wrapping_add(1);
         if self.form_open() {
             self.status = "Finish or cancel the open form before editing cells".into();
@@ -290,7 +293,7 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.compare.is_some() || row >= self.visible_count() {
+        if self.compare.is_some() || row >= self.visible_count() || self.review_before_selecting(row, window, cx) {
             return;
         }
         let column = clicked_column.unwrap_or_else(|| self.cell_cursor.map_or(0, |cursor| cursor.column));

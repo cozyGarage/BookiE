@@ -28,6 +28,9 @@ impl GridView {
 
     pub(crate) fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
         if let Some(row) = self.search.cursor.step(forward) {
+            if self.review_staged_row(Some(row), cx) {
+                return;
+            }
             let Some(at) = self.dataset_index_of(row) else {
                 self.status = "Match is outside the filtered rows".into();
                 return;
@@ -69,6 +72,9 @@ impl GridView {
         if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
             return;
         }
+        if self.review_staged_row(None, cx) {
+            return;
+        }
         let source = self.source.clone();
         self.status = "Filtering…".into();
         self.begin_background(
@@ -95,6 +101,9 @@ impl GridView {
     }
 
     pub(crate) fn clear_filter(&mut self, cx: &mut Context<Self>) {
+        if self.review_staged_row(None, cx) {
+            return;
+        }
         self.invalidate_scans();
         self.search.cursor = MatchCursor::default();
         self.search
