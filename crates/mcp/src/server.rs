@@ -426,9 +426,6 @@ fn handle_tools_list(bridge: &McpBridge, params: &JsonValue) -> Result<JsonValue
     Ok(json!({"tools": tools, "_meta": {"bookie/token_limits": token_limits(&token, tools.len())}}))
 }
 
-/// The limits of this one token, for operators and agents to read before the first call.
-/// They are not the effective database policy: each connection's policy and launch
-/// restrictions can narrow them further, and are not shown here.
 fn token_limits(token: &crate::tokens::McpToken, tool_count: usize) -> JsonValue {
     json!({
         "token": token.name,
