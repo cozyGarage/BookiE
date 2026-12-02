@@ -13,6 +13,7 @@ struct MapStream {
     sequence_id: u8,
     waiting: VecDeque<Waiting>,
     is_local: bool,
+    connection_id: u32,
 }
 
 pub(super) async fn maybe_upgrade<S: Socket>(
@@ -98,6 +99,7 @@ pub(super) async fn maybe_upgrade<S: Socket>(
             sequence_id: stream.sequence_id,
             waiting: stream.waiting,
             is_local: stream.is_local,
+            connection_id: stream.connection_id,
         },
     )
     .await
@@ -115,6 +117,7 @@ impl WithSocket for MapStream {
             waiting: self.waiting,
             is_tls: true,
             is_local: self.is_local,
+            connection_id: self.connection_id,
         }
     }
 }

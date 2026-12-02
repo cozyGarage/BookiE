@@ -375,6 +375,7 @@ pub fn draft_from_url(
     let parsed = bookie_storage::parse_connection_url(text)?;
     let mut draft = draft_from_saved(&parsed.connection, registry);
     draft.id = None;
+    draft.read_only = true;
     Ok((draft, parsed.password))
 }
 
@@ -1153,6 +1154,13 @@ mod tests {
             Some("s3cret".into())
         );
         assert!(draft_from_url(&registry, "not a url").is_err());
+    }
+
+    #[test]
+    fn a_pasted_url_starts_read_only_like_a_new_connection() {
+        let registry = DriverRegistry::new();
+        let (pasted, _) = draft_from_url(&registry, "postgres://alice@db.example.com/sales").unwrap();
+        assert!(pasted.read_only);
     }
 
     #[test]

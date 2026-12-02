@@ -22,7 +22,7 @@ pub enum DumpError {
     PathNotAbsolute,
     #[error("the operation was cancelled")]
     Cancelled,
-    #[error("{tool} failed{}: {stderr}", status.map(|code| format!(" with exit code {code}")).unwrap_or_default())]
+    #[error("{}", failed_text(.tool, .status, .stderr))]
     Failed {
         tool: String,
         status: Option<i32>,
@@ -30,4 +30,47 @@ pub enum DumpError {
     },
     #[error("backup file error: {0}")]
     Io(#[from] std::io::Error),
+}
+
+fn failed_text(tool: &str, status: &Option<i32>, stderr: &str) -> String {
+    let head = match status {
+        Some(code) => format!("{tool} failed with exit code {code}"),
+        None => format!("{tool} was stopped before it finished"),
+    };
+    match stderr.trim() {
+        "" => head,
+        detail => format!("{head}: {detail}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed(status: Option<i32>, stderr: &str) -> String {
+        DumpError::Failed {
+            tool: "pg_restore".into(),
+            status,
+            stderr: stderr.into(),
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn a_failure_with_an_exit_code_and_output_keeps_its_wording() {
+        assert_eq!(
+            failed(Some(1), "pg_restore: error: boom\n"),
+            "pg_restore failed with exit code 1: pg_restore: error: boom"
+        );
+    }
+
+    #[test]
+    fn a_tool_stopped_by_a_signal_says_so_instead_of_ending_in_a_bare_colon() {
+        assert_eq!(failed(None, ""), "pg_restore was stopped before it finished");
+    }
+
+    #[test]
+    fn an_exit_code_without_output_has_no_trailing_colon() {
+        assert_eq!(failed(Some(2), "  \n"), "pg_restore failed with exit code 2");
+    }
 }
