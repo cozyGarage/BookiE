@@ -1,11 +1,14 @@
+use std::num::NonZeroU64;
+use std::ops::Range;
+
 pub const DEFAULT_PAGE_ROWS: u64 = 5_000;
 pub const PAGE_SIZES: [u64; 4] = [500, 1_000, 5_000, 20_000];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pager {
-    pub total: u64,
-    pub page: u64,
-    pub rows: u64,
+    total: u64,
+    page: u64,
+    rows: NonZeroU64,
     pub append: bool,
 }
 
@@ -14,13 +17,33 @@ impl Pager {
         Pager {
             total,
             page: 0,
-            rows: DEFAULT_PAGE_ROWS,
+            rows: NonZeroU64::new(DEFAULT_PAGE_ROWS).unwrap_or(NonZeroU64::MIN),
             append: false,
         }
     }
 
     pub fn pages(&self) -> u64 {
-        self.total.div_ceil(self.rows).max(1)
+        self.total.div_ceil(self.rows()).max(1)
+    }
+
+    pub fn total(&self) -> u64 {
+        self.total
+    }
+
+    pub fn page(&self) -> u64 {
+        self.page
+    }
+
+    pub fn rows(&self) -> u64 {
+        self.rows.get()
+    }
+
+    pub fn can_next(&self) -> bool {
+        self.page < self.pages() - 1
+    }
+
+    pub fn can_previous(&self) -> bool {
+        !self.append && self.page > 0
     }
 
     pub fn first(&mut self) {
@@ -34,34 +57,38 @@ impl Pager {
     }
 
     pub fn next(&mut self) {
-        self.page = (self.page + 1).min(self.pages() - 1);
+        if self.can_next() {
+            self.page += 1;
+        }
     }
 
     pub fn previous(&mut self) {
-        if !self.append {
-            self.page = self.page.saturating_sub(1);
+        if self.can_previous() {
+            self.page -= 1;
         }
     }
 
-    pub fn window(&self) -> (u64, u64) {
-        if self.total == 0 {
-            return (0, 0);
-        }
-        let end = ((self.page + 1) * self.rows).min(self.total);
-        if self.append {
-            (0, end)
-        } else {
-            (self.page * self.rows, end)
-        }
+    fn page_start(&self) -> u64 {
+        self.page * self.rows()
+    }
+
+    pub fn window(&self) -> Range<u64> {
+        let start = self.page_start();
+        let end = start + (self.total - start).min(self.rows());
+        (if self.append { 0 } else { start })..end
     }
 
     pub fn range(&self) -> (u64, u64) {
-        let (start, end) = self.window();
-        if self.total == 0 { (0, 0) } else { (start + 1, end) }
+        let window = self.window();
+        if window.is_empty() {
+            (0, 0)
+        } else {
+            (window.start + 1, window.end)
+        }
     }
 
     pub fn contains_row(&mut self, row: u64) {
-        self.page = (row / self.rows).min(self.pages() - 1);
+        self.page = (row / self.rows()).min(self.pages() - 1);
     }
 
     pub fn with_total(self, total: u64) -> Self {
@@ -69,10 +96,12 @@ impl Pager {
     }
 
     pub fn resized(self, rows: u64) -> Self {
-        let first_row = self.page * self.rows;
-        let mut next = Pager { rows, page: 0, ..self };
-        next.page = (first_row / rows).min(next.pages() - 1);
-        next
+        let Some(rows) = NonZeroU64::new(rows) else {
+            return self;
+        };
+        let mut resized = Pager { rows, ..self };
+        resized.contains_row(self.page_start());
+        resized
     }
 }
 
@@ -111,5 +140,55 @@ impl MatchCursor {
         let shown = self.current.map_or(0, |index| index + 1);
         let more = if capped { "+" } else { "" };
         format!("Match {shown} of {count}{more}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_page_at_the_integer_limit_ends_at_the_result_total() {
+        let mut pager = Pager::new(u64::MAX).resized(2);
+        pager.last();
+        assert_eq!(pager.window(), u64::MAX - 1..u64::MAX);
+        assert_eq!(pager.range(), (u64::MAX, u64::MAX));
+        pager.next();
+        assert_eq!(pager.resized(1).window(), u64::MAX - 1..u64::MAX);
+        pager.append = true;
+        assert_eq!(pager.window(), 0..u64::MAX);
+    }
+
+    #[test]
+    fn pages_partition_small_results_and_resize_keeps_the_anchor() {
+        for total in 0..=64 {
+            for size in 1..=16 {
+                let mut pager = Pager::new(total).resized(size);
+                let mut covered = 0;
+                for page in 0..pager.pages() {
+                    let window = pager.window();
+                    assert_eq!(pager.page(), page);
+                    assert_eq!(window, covered..(covered + size).min(total));
+                    for row in window.clone() {
+                        let mut located = pager;
+                        located.contains_row(row);
+                        assert_eq!(located.page(), page);
+                    }
+                    for next_size in 1..=16 {
+                        let resized = pager.resized(next_size).window();
+                        assert!(total == 0 || resized.contains(&window.start));
+                    }
+                    let mut appended = pager;
+                    appended.append = true;
+                    appended.previous();
+                    assert_eq!(appended.window(), 0..window.end);
+                    assert_eq!(pager.resized(0), pager);
+                    covered = window.end;
+                    pager.next();
+                }
+                assert_eq!(covered, total);
+                assert_eq!(pager.page(), pager.pages() - 1);
+            }
+        }
     }
 }

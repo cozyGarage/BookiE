@@ -843,24 +843,30 @@ impl GridView {
         }
     }
 
-    fn window(&self) -> (u64, u64) {
+    fn window(&self) -> std::ops::Range<u64> {
         if self.continuous {
-            (0, self.dataset_count())
+            0..self.dataset_count()
         } else {
-            self.pager.window()
+            self.page_window()
         }
     }
 
+    fn page_window(&self) -> std::ops::Range<u64> {
+        let window = self.pager.window();
+        let total = self.dataset_count();
+        window.start.min(total)..window.end.min(total)
+    }
+
     fn base(&self) -> u64 {
-        self.window().0
+        self.window().start
     }
 
     fn visible_count(&self) -> usize {
         if let Some(diff) = &self.compare {
             return diff.rows.len();
         }
-        let (start, end) = self.window();
-        (end - start) as usize
+        let window = self.window();
+        (window.end - window.start) as usize
     }
 
     fn source_row(&self, dataset_index: u64) -> u64 {
@@ -1024,7 +1030,7 @@ impl GridView {
     }
 
     fn next_page(&mut self) -> bool {
-        let moved = !self.continuous && self.pager.page + 1 < self.pager.pages();
+        let moved = !self.continuous && self.pager.can_next();
         if moved {
             self.pager.next();
         }
@@ -1032,7 +1038,7 @@ impl GridView {
     }
 
     fn previous_page(&mut self) -> bool {
-        let moved = !self.continuous && self.pager.page > 0 && !self.pager.append;
+        let moved = !self.continuous && self.pager.can_previous();
         if moved {
             self.pager.previous();
         }

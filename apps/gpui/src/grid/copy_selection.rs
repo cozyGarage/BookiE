@@ -223,12 +223,12 @@ impl GridView {
             }
             (self.selected_rows(selection), selection.count())
         } else {
-            let (first, last) = self.pager.range();
-            if self.dataset_count() == 0 || first > last {
+            let rows = self.page_window();
+            if rows.is_empty() {
                 self.status = "No rows to export".into();
                 return None;
             }
-            let rows: Vec<Vec<Cell>> = (first.saturating_sub(1)..last)
+            let rows: Vec<Vec<Cell>> = rows
                 .map(|idx| {
                     let source = self.source_row(idx);
                     let mut row = self.source.row(source);
