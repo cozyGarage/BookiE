@@ -35,6 +35,7 @@ pub fn load_connection(
     })
 }
 
+#[cfg(test)]
 pub fn load_metadata(path: &Path) -> std::io::Result<WorkspaceState> {
     with_process_lock(path, || load_metadata_unlocked(path))
 }
