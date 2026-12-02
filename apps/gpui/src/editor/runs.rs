@@ -775,6 +775,24 @@ mod retention_tests {
     }
 
     #[test]
+    fn an_inactive_stream_can_be_evicted_once_its_last_worker_releases_it() {
+        use bookie_gpui::streamed_source::StreamedSource;
+        let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+            .create()
+            .unwrap();
+        let source = std::sync::Arc::new(StreamedSource::new("SELECT 1".into(), vec![], spool));
+        let mut tabs = panel_state::RunTabs::new(RunSlot::new(next_run(1), None));
+        let mut stream = RunSlot::new(next_run(2), Some(source.clone()));
+        stream.estimated_bytes = MAX_RETAINED_RESULT_BYTES;
+        tabs.slots.push(stream);
+
+        assert_eq!(result_evictions(&tabs, 1), None);
+        drop(source);
+        assert!(tabs.slots[1].streamed().is_some());
+        assert_eq!(result_evictions(&tabs, 1), Some(vec![1]));
+    }
+
+    #[test]
     fn result_retention_bounds_even_empty_results() {
         let mut tabs = panel_state::RunTabs::new(RunSlot::new(next_run(1), None));
         for number in 2..=MAX_RESULT_TABS {
