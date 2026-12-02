@@ -171,6 +171,14 @@ fn a_doubled_dollar_keeps_a_database_parameter_literal() {
 }
 
 #[test]
+fn escaped_dollars_preserve_postgres_dollar_quotes_and_parameters() {
+    assert_eq!(
+        expand("SELECT $$$$body$$$$, $$1;").unwrap().text,
+        "SELECT $$body$$, $1;"
+    );
+}
+
+#[test]
 fn an_export_imports_back_into_another_store_unchanged() {
     let directory = tempfile::tempdir().unwrap();
     let source = store(&directory);

@@ -59,7 +59,7 @@ pub struct TabStop {
 
 #[derive(Clone)]
 pub struct SnippetStore {
-    file: Arc<StateFile<HashMap<String, Snippet>>>,
+    file: Arc<SnippetStateFile>,
 }
 
 impl SnippetStore {
@@ -109,18 +109,21 @@ impl SnippetStore {
         }
         expand(body).map_err(|error| format!("The snippet has an invalid placeholder: {error}"))?;
         let key = name.to_lowercase();
-        let exists = self.file.read(|map| map.contains_key(&key)).unwrap_or(false);
-        let count = self.file.read(HashMap::len).unwrap_or(0);
-        if !exists && count >= MAX_SNIPPETS {
-            return Err("There is already the maximum number of snippets.".into());
-        }
         let snippet = Snippet {
             name,
             body: body.to_string(),
         };
-        self.file.update(|map| {
-            map.insert(key, snippet);
-        })
+        self.file.update_checked(
+            |map| {
+                if !map.contains_key(&key) && map.len() >= MAX_SNIPPETS {
+                    return Err("There is already the maximum number of snippets.".into());
+                }
+                Ok(())
+            },
+            |map, ()| {
+                map.insert(key, snippet);
+            },
+        )
     }
 
     pub fn delete(&self, name: &str) -> Result<bool, String> {
@@ -159,30 +162,30 @@ impl SnippetStore {
             }
             keys.push(key);
         }
-        let existing = self
-            .file
-            .read(|map| map.keys().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
-        let total = existing.len() + keys.iter().filter(|key| !existing.contains(key)).count();
-        if total > MAX_SNIPPETS {
-            return Err(format!(
-                "the import would make {total} snippets; the limit is {MAX_SNIPPETS}"
-            ));
-        }
         let count = incoming.len();
-        self.file.update(|map| {
-            for (key, snippet) in keys.into_iter().zip(incoming) {
-                let name = snippet.name.trim().to_string();
-                map.insert(
-                    key,
-                    Snippet {
-                        name,
-                        body: snippet.body,
-                    },
-                );
-            }
-        })?;
-        Ok(count)
+        self.file.update_checked(
+            |map| {
+                let total = map.len() + keys.iter().filter(|key| !map.contains_key(*key)).count();
+                if total > MAX_SNIPPETS {
+                    return Err(format!(
+                        "the import would make {total} snippets; the limit is {MAX_SNIPPETS}"
+                    ));
+                }
+                Ok(count)
+            },
+            |map, _| {
+                for (key, snippet) in keys.into_iter().zip(incoming) {
+                    let name = snippet.name.trim().to_string();
+                    map.insert(
+                        key,
+                        Snippet {
+                            name,
+                            body: snippet.body,
+                        },
+                    );
+                }
+            },
+        )
     }
 }
 
