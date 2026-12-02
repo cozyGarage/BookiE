@@ -236,7 +236,7 @@ fn statement_marker_is_centred_on_its_editor_line(cx: &mut TestAppContext) {
     });
     let line_centre = text.origin.y + line_height / 2.0;
     assert!(
-        (marker.center().y - line_centre).abs() < px(1.5),
+        (marker.center().y - line_centre).abs() < gpui::px(1.5),
         "marker centre {:?} vs first line centre {:?}",
         marker.center().y,
         line_centre
