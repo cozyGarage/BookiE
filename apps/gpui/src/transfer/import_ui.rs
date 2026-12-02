@@ -34,7 +34,20 @@ impl GridView {
         self.insert.open || self.import.open || self.structure.open
     }
 
+    pub(crate) fn driver_imports_rows(&self) -> bool {
+        self.live.as_ref().is_none_or(|live| {
+            drivers_registry::default_registry()
+                .get(&live.driver_id)
+                .is_none_or(|driver| driver.capabilities().data_model == bookie_core::DataModel::Relational)
+        })
+    }
+
     pub(crate) fn open_import_bar(&mut self, cx: &mut Context<Self>) {
+        if !self.driver_imports_rows() {
+            self.status = "Import is not available for this database type".into();
+            cx.notify();
+            return;
+        }
         if self.compare.is_some() {
             self.status = "Leave compare mode before importing".into();
             return;
