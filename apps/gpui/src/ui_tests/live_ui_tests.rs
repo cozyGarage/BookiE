@@ -592,6 +592,14 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     assert!(
         copied(cx).is_some_and(|text| text.starts_with("DELETE FROM \"orders\"") && text.contains("WHERE \"id\" = 1"))
     );
+    cx.update(|window, cx| view.update(cx, |view, cx| view.run_palette_id("copy-select", window, cx)));
+    let sql = copied(cx).expect("SELECT copied to clipboard");
+    assert_eq!(sql, "SELECT * FROM \"orders\" WHERE \"id\" = 1;");
+    let live = view.read_with(cx, |view, _| view.live.clone().expect("SQLite session"));
+    let selected = live.run_query(&sql, 10).expect("run generated SELECT on fixture");
+    assert_eq!(selected.total(), 1);
+    assert_eq!(selected.row(0)[1], Cell::Text("Ada".into()));
+
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::WhereClause, cx)));
     assert_eq!(
         copied(cx).as_deref(),
@@ -676,7 +684,7 @@ fn table_row_palette_lists_the_copy_formats(cx: &mut TestAppContext) {
         view
     });
     view.read_with(cx, |view, _| {
-        for id in ["copy", "copy-csv", "copy-json", "copy-insert"] {
+        for id in ["copy", "copy-csv", "copy-json", "copy-insert", "copy-select"] {
             assert!(view.palette_actions().iter().any(|action| action.id == id));
         }
     });
