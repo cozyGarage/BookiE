@@ -282,6 +282,22 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_table_count_cannot_replace_status_after_the_filter_changes(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.count_table_rows(cx);
+        view.search
+            .server
+            .applied
+            .push((view.catalog.grid_table.clone(), "id = 1".into()));
+        view.status = "Filtered table".into();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.status, "Filtered table"));
+}
+
+#[gpui::test]
 fn hidden_query_results_do_not_shrink_the_connection_sidebar(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(800.0)));
