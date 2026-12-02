@@ -6,10 +6,19 @@ use gpui::TestAppContext;
 use tokio::sync::Notify;
 
 fn scripted_session(script: &Arc<Script>) -> Arc<bookie_gpui::live::LiveSession> {
-    script.set_tables(vec![TableInfo {
-        schema: None,
-        name: "orders".into(),
-    }]);
+    scripted_session_with_tables(script, &["orders"])
+}
+
+fn scripted_session_with_tables(script: &Arc<Script>, names: &[&str]) -> Arc<bookie_gpui::live::LiveSession> {
+    script.set_tables(
+        names
+            .iter()
+            .map(|name| TableInfo {
+                schema: None,
+                name: (*name).into(),
+            })
+            .collect(),
+    );
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
@@ -138,5 +147,50 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
             "the current connection's rows arrive: {}",
             view.status
         );
+    });
+}
+
+#[gpui::test]
+fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(cx: &mut TestAppContext) {
+    let gate = Arc::new(Notify::new());
+    let script = Script::new();
+    script.on("ROWS orders", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
+    script.on("ROWS items", numbers(222));
+    let session = scripted_session_with_tables(&script, &["orders", "items"]);
+    let orders = TableInfo {
+        schema: None,
+        name: "orders".into(),
+    };
+    let items = TableInfo {
+        schema: None,
+        name: "items".into(),
+    };
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.live = Some(session.clone());
+            view.catalog.tables = vec![orders.clone(), items.clone()];
+            view.open_table_named(&orders, window, cx);
+            view.open_table_named(&items, window, cx);
+        })
+    });
+    gate.notify_one();
+    let started = std::time::Instant::now();
+    while view.read_with(cx, |view, _| view.catalog.grid_table != items) {
+        let (status, grid) = view.read_with(cx, |v, _| (v.status.clone(), v.catalog.grid_table.clone()));
+        assert!(
+            started.elapsed().as_secs() < 10,
+            "the newer table must load; status {status:?} grid {grid:?}"
+        );
+        cx.executor().tick();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    for _ in 0..20 {
+        cx.executor().tick();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.catalog.grid_table, items, "{}", view.status);
+        assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
     });
 }
