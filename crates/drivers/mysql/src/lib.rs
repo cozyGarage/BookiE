@@ -1073,8 +1073,6 @@ async fn connection_id_controlled(
     run_controlled_setup(connection_id(connection), control).await?
 }
 
-/// The id the server gave this connection in its handshake, so a cancel needs no extra
-/// round trip. The `SELECT CONNECTION_ID()` fallback covers a server that reported zero.
 async fn connection_id(connection: &mut PoolConnection<MySql>) -> Result<u64, DriverError> {
     let handshake_id = connection.server_connection_id();
     if handshake_id != 0 {
