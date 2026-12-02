@@ -67,6 +67,21 @@ async fn the_round_trips_each_statement_costs_are_counted() {
 
     proxy.reset();
     for _ in 0..RUNS {
+        let result = connection.query("SELECT 1::bigint AS value WHERE false").await.unwrap();
+        assert!(result.rows.is_empty());
+        assert_eq!(result.columns.len(), 1);
+        assert_eq!(result.columns[0].name, "value");
+        assert_eq!(result.columns[0].data_type, "int8");
+    }
+    let empty = per_statement("empty SELECT (query)", proxy.bursts());
+    println!("empty-result overhead: {:.2} round trips", empty - plain);
+    assert!(
+        empty < plain + 0.75,
+        "empty SELECT used an extra round trip: {empty} versus {plain}"
+    );
+
+    proxy.reset();
+    for _ in 0..RUNS {
         let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
         connection.query_controlled("SELECT 1", &control).await.unwrap();
     }
