@@ -76,6 +76,11 @@ impl GridView {
             self.status = "Save or cancel the review before undoing".into();
             return;
         }
+        if let Some(row) = self.cell_edit.undo.last().map(|op| op.key.0)
+            && !self.can_stage_rows([row], cx)
+        {
+            return;
+        }
         let Some(op) = self.cell_edit.undo.pop() else {
             self.status = "Nothing to undo".into();
             return;
@@ -90,6 +95,11 @@ impl GridView {
     pub(crate) fn redo_edit(&mut self, cx: &mut Context<Self>) {
         if self.save.busy || self.save.pending.is_some() {
             self.status = "Save or cancel the review before redoing".into();
+            return;
+        }
+        if let Some(row) = self.cell_edit.redo.last().map(|op| op.key.0)
+            && !self.can_stage_rows([row], cx)
+        {
             return;
         }
         let Some(op) = self.cell_edit.redo.pop() else {

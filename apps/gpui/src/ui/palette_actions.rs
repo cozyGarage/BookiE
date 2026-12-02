@@ -697,7 +697,10 @@ impl GridView {
             || self.execute_workspace_palette_action(id, window, cx)
     }
 
-    fn open_query_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_query_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review_before_leaving_table_row(None, window, cx) {
+            return;
+        }
         self.tabs.open_query();
         self.sync_grid_owner();
         if self.live.is_some() {
@@ -713,6 +716,11 @@ impl GridView {
     }
 
     fn execute_grid_palette_action(&mut self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if matches!(id, "first" | "previous" | "next" | "last" | "continuous")
+            && self.review_before_leaving_table_row(None, window, cx)
+        {
+            return true;
+        }
         match id {
             "first" => self.pager.first(),
             "previous" => self.pager.previous(),
@@ -901,11 +909,7 @@ impl GridView {
                 self.tabs.open_settings();
                 self.sync_grid_owner();
             }
-            "home" => {
-                self.tabs.open_home();
-                self.reload_history(cx);
-                self.sync_grid_owner();
-            }
+            "home" => self.select_tab(0, window, cx),
             "query" => self.open_query_tab(window, cx),
             "run" => self.run_query(cx),
             "stop-query" => self.stop_query(),

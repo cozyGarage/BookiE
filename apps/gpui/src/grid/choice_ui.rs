@@ -162,7 +162,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if exact_equal(&self.cell_at(row, column), &cell) {
+        if !self.can_stage_rows([row], cx) || exact_equal(&self.cell_at(row, column), &cell) {
             return;
         }
         self.record_edit((row, column), cell);

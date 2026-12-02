@@ -74,7 +74,7 @@ impl GridView {
             return;
         }
         let plain = !(modifiers.shift || control || modifiers.alt);
-        if plain && self.cross_page_edge(key) {
+        if plain && self.cross_page_edge(key, cx) {
             cx.stop_propagation();
             cx.notify();
         }
@@ -240,12 +240,15 @@ impl GridView {
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
     }
 
-    fn extend_selection_with_arrow(&mut self, key: &str, cx: &App) {
+    fn extend_selection_with_arrow(&mut self, key: &str, cx: &mut Context<Self>) {
         if let (None, Some(cursor)) = (self.selection, self.cell_cursor) {
             self.click_row(self.base() + cursor.row as u64, false);
         }
-        if self.cross_page_edge(key) {
-            if let Some(cursor) = self.cell_cursor {
+        let page = self.pager.page();
+        if self.cross_page_edge(key, cx) {
+            if self.pager.page() != page
+                && let Some(cursor) = self.cell_cursor
+            {
                 self.click_row(self.base() + cursor.row as u64, true);
             }
             return;
@@ -266,13 +269,26 @@ impl GridView {
             return;
         };
         next.column = projection.source_index(next.column).unwrap_or(0);
+        if self.review_staged_row(Some(self.source_row(self.base() + next.row as u64)), cx) {
+            return;
+        }
         self.place_cursor(Some(next));
         self.click_row(self.base() + next.row as u64, true);
     }
 
-    pub(crate) fn cross_page_edge(&mut self, key: &str) -> bool {
-        let Some(cursor) = self.cell_cursor else { return false };
+    pub(crate) fn cross_page_edge(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
+        let Some(cursor) = self.cell_cursor.filter(|_| !self.continuous) else {
+            return false;
+        };
         let rows = self.visible_count();
+        let crossing = match key {
+            "down" => cursor.row + 1 == rows && self.pager.can_next(),
+            "up" => cursor.row == 0 && self.pager.can_previous(),
+            _ => false,
+        };
+        if crossing && self.review_staged_row(None, cx) {
+            return true;
+        }
         match key {
             "down" if cursor.row + 1 == rows && self.next_page() => {
                 let row = if self.pager.append { rows } else { 0 };
@@ -450,15 +466,7 @@ impl GridView {
             }
             Command::PasteCells => {}
             Command::ToggleSidebar => self.toggle_sidebar(),
-            Command::NewQuery => {
-                self.tabs.open_query();
-                self.sync_grid_owner();
-                if self.live.is_some() {
-                    self.focus_editor = true;
-                } else {
-                    window.focus(&self.focus, cx);
-                }
-            }
+            Command::NewQuery => self.open_query_tab(window, cx),
             Command::RunAtCursor if matches!(self.tabs.current(), Tab::Query) => self.run_at_cursor(cx),
             Command::RunAtCursor => {}
             Command::RunQuery if matches!(self.tabs.current(), Tab::Query) => self.run_query(cx),
@@ -467,7 +475,7 @@ impl GridView {
             Command::ToggleDetail => self.toggle_detail(),
             Command::CloseTab => {
                 let index = self.tabs.active;
-                self.close_tab(index, cx);
+                self.request_close_tab(index, window, cx);
                 self.show_current_table(window, cx);
             }
             Command::ReopenTab => self.reopen_closed_tab(window, cx),
@@ -480,6 +488,10 @@ impl GridView {
 
     pub(crate) fn grid_key(&mut self, key: &str, shift: bool, ctrl: bool, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.visible_count();
+        if self.cross_page_edge(key, cx) {
+            cx.notify();
+            return;
+        }
         match key {
             "space" => {
                 if let Some(cursor) = self.cell_cursor {
@@ -495,19 +507,6 @@ impl GridView {
                     self.start_edit(source, cursor.column, window, cx);
                 }
             }
-            "down" if self.cell_cursor.is_some_and(|c| c.row + 1 == rows) && self.next_page() => {
-                self.place_cursor(Some(Cursor {
-                    row: 0,
-                    column: self.cell_cursor.map_or(0, |c| c.column),
-                }));
-            }
-            "up" if self.cell_cursor.is_some_and(|c| c.row == 0) && self.previous_page() => {
-                let last = self.visible_count().saturating_sub(1);
-                self.place_cursor(Some(Cursor {
-                    row: last,
-                    column: self.cell_cursor.map_or(0, |c| c.column),
-                }));
-            }
             _ => {
                 let projection = self.table.read(cx).delegate().clone_projection();
                 let current = self.cell_cursor.map(|cursor| Cursor {
@@ -518,6 +517,9 @@ impl GridView {
                     return;
                 };
                 next.column = projection.source_index(next.column).unwrap_or(0);
+                if self.review_staged_row(Some(self.source_row(self.base() + next.row as u64)), cx) {
+                    return;
+                }
                 self.place_cursor(Some(next));
                 if shift && matches!(key, "up" | "down") {
                     self.click_row(self.base() + next.row as u64, true);
