@@ -141,10 +141,13 @@ impl GridView {
             spare_plain_numbers: file.csv_plain_numbers,
             null_to_empty: null_text.is_empty(),
             null_marker: (!null_text.is_empty()).then_some(null_text),
-            preserve_sqlite_result_types: file.csv_restore_types
-                && self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite"),
+            preserve_sqlite_result_types: file.csv_restore_types && self.exporting_sqlite(),
             ..self.csv_options()
         }
+    }
+
+    fn exporting_sqlite(&self) -> bool {
+        self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite")
     }
 
     fn export_scope_options(&self) -> Vec<(ExportScope, String)> {
@@ -631,7 +634,7 @@ impl GridView {
                 cx.notify();
             }))
         });
-        let is_sqlite = self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite");
+        let is_sqlite = self.exporting_sqlite();
         div()
             .flex()
             .flex_col()
