@@ -57,6 +57,7 @@ pub mod size {
     pub const MENU_WIDTH: f32 = 220.0;
     pub const SIDE_PANEL_WIDTH: f32 = 300.0;
     pub const FIND_WIDTH: f32 = 160.0;
+    pub const IMAGE_PREVIEW_MAX_HEIGHT: f32 = 240.0;
     pub const FILTER_WIDTH: f32 = 420.0;
     pub const PALETTE_WIDTH: f32 = 520.0;
     pub const PALETTE_TOP: f32 = 90.0;

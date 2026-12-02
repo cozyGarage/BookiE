@@ -793,6 +793,57 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_detail_panel_draws_a_picture_for_image_bytes_and_nothing_for_other_bytes(cx: &mut TestAppContext) {
+    use bookie_gpui::live::{LiveSession, Origin};
+    let orders_copy = orders();
+    let session = LiveSession::open(&Origin::File(orders_copy.to_path_buf())).expect("open SQLite fixture");
+    let result = std::sync::Arc::new(
+        session
+            .run_query(
+                "SELECT X'89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A730000001049444154789C63F8CFC000440C100A001FEE03FD8B5F14D40000000049454E44AE426082' AS pic, X'00FF' AS raw, 'text' AS note, X'89504E470D0A1A0A0000000D49484452000075300000753008020000' AS huge",
+                100,
+            )
+            .expect("read the values"),
+    );
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(result, Instant::now(), window, cx));
+    let show = |column: usize, cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                view.detail_open = true;
+                view.place_cursor(Some(bookie_results::grid_cursor::Cursor { row: 0, column }));
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+    };
+    show(0, cx);
+    assert!(
+        cx.debug_bounds("cell-detail-image").is_some(),
+        "a decodable picture is drawn"
+    );
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let (first, label) = view.detail_image().expect("a PNG is an image");
+            assert!(label.starts_with("PNG image"), "{label}");
+            let (again, _) = view.detail_image().expect("the same cell again");
+            assert!(
+                std::sync::Arc::ptr_eq(&first, &again),
+                "a repeat paint reuses the decoded picture"
+            );
+        })
+    });
+    for (column, what) in [
+        (1, "other bytes"),
+        (2, "text"),
+        (3, "a header that declares gigabytes of pixels"),
+    ] {
+        show(column, cx);
+        assert!(cx.debug_bounds("cell-detail-image").is_none(), "{what} is not drawn");
+    }
+}
+
+#[gpui::test]
 fn query_results_do_not_copy_inserts_to_the_previously_browsed_table(cx: &mut TestAppContext) {
     let orders_copy = orders();
     let origin = bookie_gpui::live::Origin::File(orders_copy.to_path_buf());
