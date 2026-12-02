@@ -117,6 +117,27 @@ fn expansion_without_a_marker_leaves_the_cursor_at_the_end() {
 }
 
 #[test]
+fn expansion_resolves_tab_stop_defaults_and_mirrored_repeats() {
+    let expansion = expand("SELECT ${1:id} FROM ${2:table} WHERE ${1} = $0");
+    assert_eq!(expansion.text, "SELECT id FROM table WHERE id = ");
+    assert_eq!(expansion.cursor, expansion.text.len());
+}
+
+#[test]
+fn saving_rejects_unclosed_and_nested_tab_stops_without_changing_the_store() {
+    let directory = tempfile::tempdir().unwrap();
+    let snippets = store(&directory);
+    snippets.save("keep", "SELECT 1").unwrap();
+
+    for body in ["SELECT ${1:column", "SELECT ${1:${2:column}}"] {
+        assert!(snippets.save("bad", body).is_err(), "{body}");
+    }
+
+    assert!(snippets.get("bad").is_none());
+    assert_eq!(snippets.list().len(), 1);
+}
+
+#[test]
 fn a_doubled_dollar_is_a_literal_dollar_and_only_the_first_marker_counts() {
     let expansion = expand("SELECT '$$5' $0 $0 $x");
     assert_eq!(expansion.text, "SELECT '$5'   $x");
