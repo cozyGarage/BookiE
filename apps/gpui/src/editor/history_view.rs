@@ -206,8 +206,8 @@ impl GridView {
         )
     }
 
-    fn reuse_statement(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_external_sql(query.to_owned(), window, cx);
+    pub(crate) fn reuse_statement(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_or_ask_external_sql(query.to_owned(), window, cx);
         cx.notify();
     }
 
