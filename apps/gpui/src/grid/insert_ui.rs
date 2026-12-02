@@ -199,23 +199,44 @@ impl GridView {
                 .child(div().w(px(size::FORM_CONTROL * 4.0)).child(field.input.clone()))
         });
         Some(
-            task_bar("Add row", theme)
-                .flex_wrap()
-                .child(div().flex_1().min_w_0().flex().flex_wrap().gap_3().children(fields))
+            div()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .child(task_bar("Add row", theme))
                 .child(
-                    button(ButtonKind::Primary, "review-insert", "Review", theme)
-                        .on_click(cx.listener(|this, _, _, cx| this.review_insert(cx))),
-                )
-                .child(
-                    button(ButtonKind::Ghost, "cancel-insert", "Cancel", theme)
-                        .on_click(cx.listener(|this, _, _, cx| this.cancel_insert_form(cx))),
+                    div()
+                        .id("insert-fields")
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .p_2()
+                        .child(div().flex().flex_wrap().gap_3().children(fields)),
                 )
                 .child(
                     div()
-                        .w_full()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child("Leave a field empty to let the database fill it in. Press Enter in a field to review."),
+                        .debug_selector(|| "insert-footer".into())
+                        .flex()
+                        .flex_wrap()
+                        .flex_none()
+                        .items_center()
+                        .gap_2()
+                        .p_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_size(px(size::TEXT_SMALL))
+                                .text_color(rgb(theme.muted_foreground))
+                                .child("Leave a field empty to let the database fill it in. Press Enter in a field to review."),
+                        )
+                        .child(
+                            button(ButtonKind::Primary, "review-insert", "Review", theme)
+                                .on_click(cx.listener(|this, _, _, cx| this.review_insert(cx))),
+                        )
+                        .child(
+                            button(ButtonKind::Ghost, "cancel-insert", "Cancel", theme)
+                                .debug_selector(|| "cancel-insert".into())
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel_insert_form(cx))),
+                        ),
                 ),
         )
     }

@@ -598,7 +598,7 @@ impl GridView {
             .or_else(|| self.late_bars(theme, cx))
             .or_else(|| self.diagram_draft_bar(theme, cx))
             .map(|bar| {
-                let dialog = bar_dialog(theme, bar);
+                let dialog = bar_dialog(theme, bar, self.top_surface() != Some(Surface::Insert));
                 if let Some(surface) = self.top_surface() {
                     dialog
                         .focus_trap("bar-dialog-focus-trap", &self.surface_focus.handles[&surface])
@@ -801,13 +801,14 @@ impl Render for GridView {
     }
 }
 
-fn bar_dialog(theme: Theme, bar: Div) -> Stateful<Div> {
+fn bar_dialog(theme: Theme, bar: Div, scroll: bool) -> Stateful<Div> {
     crate::surfaces::scrim(theme).id("bar-dialog-scrim").occlude().child(
         crate::surfaces::dialog_surface(size::FULL_VALUE_EDITOR_WIDTH, theme)
             .id("bar-dialog")
             .debug_selector(|| "bar-dialog".into())
             .max_h(gpui::relative(0.9))
-            .overflow_y_scroll()
+            .when(scroll, |dialog| dialog.overflow_y_scroll())
+            .when(!scroll, |dialog| dialog.flex().flex_col().overflow_hidden())
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(bar),
     )
