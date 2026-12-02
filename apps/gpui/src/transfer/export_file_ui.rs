@@ -769,12 +769,12 @@ fn next_export_page(
                     "a selected row is no longer available for export".into(),
                 ));
             }
-            let mut row = source.row(source_row);
-            if source.streamed().is_some() && row.len() != source.columns().len() {
-                return Err(ExportError::Source(
-                    "A selected result page is unavailable; load it before exporting".into(),
-                ));
-            }
+            let mut row = source
+                .available_row(source_row)
+                .ok_or_else(|| {
+                    ExportError::Source("A selected result page is unavailable; load it before exporting".into())
+                })?
+                .into_owned();
             for (column, value) in row.iter_mut().enumerate() {
                 if let Some(edited) = edits.get(&(source_row, column)) {
                     *value = edited.clone();

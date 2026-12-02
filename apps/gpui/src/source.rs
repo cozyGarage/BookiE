@@ -86,6 +86,13 @@ pub trait ResultSource: Send + Sync + 'static {
             false
         }
     }
+    fn available_row(&self, index: u64) -> Option<std::borrow::Cow<'_, [Cell]>> {
+        (index < self.total()).then(|| {
+            self.row_ref(index)
+                .map_or_else(|| std::borrow::Cow::Owned(self.row(index)), std::borrow::Cow::Borrowed)
+        })
+    }
+
     fn find(&self, query: &str, cap: usize, cancel: &CancellationToken) -> Result<FindResult, &'static str>;
     fn filter(&self, predicate: &Predicate, cancel: &CancellationToken) -> Result<Vec<u32>, &'static str>;
     fn compare(&self, keyed: bool, cancel: &CancellationToken) -> Result<Diff, &'static str>;

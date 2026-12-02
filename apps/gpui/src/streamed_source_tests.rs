@@ -158,3 +158,13 @@ async fn retry_reloads_a_failed_visible_page_from_the_original_spool() {
     assert!(!source.visible_pages_unavailable());
     assert_eq!(source.row(0), row);
 }
+
+#[tokio::test]
+async fn an_evicted_zero_column_row_is_distinct_from_a_loaded_empty_row() {
+    let spool = StreamResultSpoolManager::default().create().unwrap();
+    let source = StreamedSource::new("SELECT FROM example".into(), vec![], spool);
+    append(&source, 0, vec![vec![]], false).await;
+    assert_eq!(source.available_row(0).as_deref(), Some(&[][..]));
+    source.state().cache.release_spooled_pages();
+    assert!(source.available_row(0).is_none());
+}

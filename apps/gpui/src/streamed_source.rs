@@ -222,9 +222,15 @@ impl ResultSource for StreamedSource {
     }
 
     fn row(&self, index: u64) -> Vec<Cell> {
+        self.available_row(index)
+            .map(std::borrow::Cow::into_owned)
+            .unwrap_or_default()
+    }
+
+    fn available_row(&self, index: u64) -> Option<std::borrow::Cow<'_, [Cell]>> {
         let mut row = Vec::new();
-        self.visit_row_bounded(index, &mut |cells| row.extend_from_slice(cells));
-        row
+        self.visit_row_bounded(index, &mut |cells| row.extend_from_slice(cells))
+            .then_some(std::borrow::Cow::Owned(row))
     }
 
     fn visit_row_bounded(&self, index: u64, visit: &mut dyn FnMut(&[Cell])) -> bool {
