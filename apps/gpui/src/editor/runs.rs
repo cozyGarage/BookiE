@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::*;
 
 #[path = "stream_runs.rs"]
@@ -25,7 +23,6 @@ pub(crate) struct RunSlot {
     pub edits: grid_edit::Edits,
     pub source: Option<Source>,
     pub failure: Option<String>,
-    pub stream: Option<Arc<bookie_gpui::streamed_source::StreamedSource>>,
     pub cancelled: bool,
     pub estimated_bytes: usize,
     pub cancel_process: bool,
@@ -33,6 +30,10 @@ pub(crate) struct RunSlot {
 }
 
 impl RunSlot {
+    pub fn streamed(&self) -> Option<&bookie_gpui::streamed_source::StreamedSource> {
+        self.source.as_ref()?.streamed()
+    }
+
     pub fn new(run: Run, source: Option<Source>) -> Self {
         Self {
             run,
@@ -40,7 +41,6 @@ impl RunSlot {
             edits: grid_edit::Edits::new(),
             source,
             failure: None,
-            stream: None,
             cancelled: false,
             cancel_process: false,
             pinned: false,
@@ -710,8 +710,7 @@ impl GridView {
             return;
         }
         if self.run_tabs.slots[index]
-            .stream
-            .as_ref()
+            .streamed()
             .is_some_and(|stream| stream.is_receiving())
         {
             self.invalidate_query();

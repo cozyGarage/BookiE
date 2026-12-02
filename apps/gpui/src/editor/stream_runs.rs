@@ -1,5 +1,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use bookie_app_services::interactive_session::CursorStreamTerminal;
 use bookie_gpui::live::LiveSession;
@@ -64,7 +65,6 @@ impl GridView {
                             let Some(slot) = this.append_run(Some(source.clone()), false, activate) else {
                                 return false;
                             };
-                            slot.stream = Some(source.clone());
                             run.set(Some(slot.run.number));
                         }
                         let rows = source.total();
@@ -131,7 +131,7 @@ impl GridView {
             return None;
         }
         let slot = self.run_tabs.slots.get(self.run_tabs.active)?;
-        slot.stream.as_ref().map(|_| slot.run.number)
+        slot.streamed().map(|_| slot.run.number)
     }
 
     fn finish_stream_run(
@@ -188,14 +188,14 @@ impl GridView {
             }
             return;
         };
-        let Some(source) = &slot.stream else { return };
+        let Some(source) = slot.streamed() else { return };
         source.finish(terminal);
         if active {
             self.status = source.origin();
         }
+        let rows = source.total();
+        let partial = source.is_partial();
         slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
-        self.panel
-            .messages
-            .statement_ok(&submitted.0, source.total(), source.is_partial(), elapsed);
+        self.panel.messages.statement_ok(&submitted.0, rows, partial, elapsed);
     }
 }

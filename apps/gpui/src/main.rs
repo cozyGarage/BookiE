@@ -1031,7 +1031,7 @@ impl GridView {
 
     fn invalidate_query(&mut self) {
         self.queries.invalidate();
-        for stream in self.run_tabs.slots.iter().filter_map(|slot| slot.stream.as_ref()) {
+        for stream in self.run_tabs.slots.iter().filter_map(runs::RunSlot::streamed) {
             stream.finish(bookie_results::stream_page_cache::StreamTerminal::Cancelled);
         }
         self.panel.running = None;
