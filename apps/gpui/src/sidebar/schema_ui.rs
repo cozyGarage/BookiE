@@ -154,13 +154,23 @@ impl GridView {
     fn write_new_database(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.row_menu = None;
         let Some(live) = &self.live else { return };
-        match create_database_text(&live.driver_id) {
+        let text = create_database_text(&live.driver_id);
+        self.show_template(text, "It changes the server", window, cx);
+    }
+
+    pub(crate) fn show_template(
+        &mut self,
+        text: Result<String, String>,
+        effect: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match text {
             Ok(sql) => {
-                self.tabs.open_query();
-                self.sync_grid_owner();
-                self.set_sql_text(sql, window, cx);
-                self.focus_editor = true;
-                self.status = "Review the statement, then run it. It changes the server".into();
+                if self.open_external_sql(sql, window, cx) {
+                    self.focus_editor = true;
+                    self.status = format!("Review the statement, then run it. {effect}");
+                }
             }
             Err(message) => self.status = message,
         }
@@ -202,15 +212,7 @@ impl GridView {
                     SchemaMenuItem::NewTable => new_table_text(&live.driver_id, schema),
                     _ => drop_schema_text(&live.driver_id, schema),
                 };
-                match text {
-                    Ok(sql) => {
-                        if self.open_external_sql(sql, window, cx) {
-                            self.focus_editor = true;
-                            self.status = "Review the statement, then run it. It changes the database".into();
-                        }
-                    }
-                    Err(message) => self.status = message,
-                }
+                self.show_template(text, "It changes the database", window, cx);
             }
         }
         cx.notify();
@@ -281,5 +283,33 @@ mod tests {
         ] {
             assert!(item.label().split_whitespace().count() <= 3, "{}", item.label());
         }
+    }
+
+    #[gpui::test]
+    fn a_template_does_not_replace_an_open_query(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.tabs.open_query();
+                view.sync_grid_owner();
+                view.set_sql_text("SELECT 'unsaved'", window, cx);
+                view.show_template(
+                    Ok("CREATE DATABASE \"new_database\";".into()),
+                    "It changes the server",
+                    window,
+                    cx,
+                );
+                assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+                assert!(view.status.contains("not empty"), "{}", view.status);
+                view.set_sql_text("", window, cx);
+                view.show_template(
+                    Ok("CREATE DATABASE \"new_database\";".into()),
+                    "It changes the server",
+                    window,
+                    cx,
+                );
+                assert_eq!(view.sql_input.read(cx).value(), "CREATE DATABASE \"new_database\";");
+            });
+        });
     }
 }
