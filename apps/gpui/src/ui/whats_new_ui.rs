@@ -19,7 +19,6 @@ fn notes_or_fallback(version: &str) -> String {
     notes_for(CHANGELOG, version).map_or_else(|| format!("BookiE {version}"), |notes| plain_headings(&notes))
 }
 
-/// The dialog shows plain text, so `### Added` becomes `Added`.
 fn plain_headings(notes: &str) -> String {
     notes
         .lines()
