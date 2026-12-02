@@ -189,17 +189,25 @@ fn mark_ranges(snapshot: &MarkSnapshot, key: &MarkKey) -> (Vec<Range<usize>>, Ve
 }
 
 fn trimmed_rope_range(rope: &Rope, range: Range<usize>) -> Option<Range<usize>> {
-    let mut offset = range.start;
-    let mut trimmed_start = None;
-    let mut trimmed_end = range.start;
-    for character in rope.slice(range).chars() {
+    let slice = rope.slice(range.clone());
+    let mut start = range.start;
+    for character in slice.chars() {
         if !character.is_whitespace() {
-            trimmed_start.get_or_insert(offset);
-            trimmed_end = offset + character.len_utf8();
+            break;
         }
-        offset += character.len_utf8();
+        start += character.len_utf8();
     }
-    trimmed_start.map(|start| start..trimmed_end)
+    if start == range.end {
+        return None;
+    }
+    let mut end = range.end;
+    for character in slice.chars_at(slice.len()).reversed() {
+        if !character.is_whitespace() {
+            break;
+        }
+        end -= character.len_utf8();
+    }
+    Some(start..end)
 }
 
 impl GridView {
@@ -544,6 +552,16 @@ mod tests {
         assert!(!snapshot.matches(&key(5, 8, "postgres")));
         assert!(!snapshot.matches(&key(4, 8, "mysql")));
         assert!(!snapshot.matches(&key(4, 9, "postgres")));
+    }
+
+    #[test]
+    fn trimming_statement_ranges_preserves_utf8_byte_boundaries() {
+        let text = "prefix  \u{2003}SELECT '💾';\n\t suffix";
+        let rope = Rope::from(text);
+        let range = 6..text.len() - 7;
+        let trimmed = trimmed_rope_range(&rope, range).unwrap();
+        assert_eq!(&text[trimmed], "SELECT '💾';");
+        assert_eq!(trimmed_rope_range(&Rope::from(" \u{2003}\n"), 0..5), None);
     }
 
     #[test]
