@@ -176,7 +176,7 @@ impl StreamPageCache {
             pages: self.pages.iter().map(|(_, page, _, _)| Arc::downgrade(page)).collect(),
             page_indices: self.pages.iter().map(|(index, _, _, _)| *index).collect(),
             page_row_counts: self.index.row_counts().to_vec(),
-            page_row_starts: self.index.row_starts().to_vec(),
+            page_row_starts: self.index.row_starts().collect(),
             retained_rows: self.retained_rows,
             columns: self.columns.clone().unwrap_or_default(),
             total_pages: self.index.total_pages(),

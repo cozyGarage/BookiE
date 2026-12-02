@@ -197,3 +197,6 @@ mod tests {
         assert_eq!(plan.statements, ["SELECT * FROM invoices"]);
     }
 }
+
+mod stream;
+pub(crate) use stream::{PageEvent, stream_failure};

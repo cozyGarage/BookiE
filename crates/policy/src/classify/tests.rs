@@ -266,11 +266,30 @@ fn broader_schema_and_privilege_changes_are_ddl() {
 #[test]
 fn restarting_a_sequence_is_a_governed_write() {
     let facts = classify("ALTER SEQUENCE \"public\".\"job_ids\" RESTART WITH 42", "postgres");
-    assert!(facts.writes(), "{facts:?}");
-    assert!(
-        facts.contains_ddl() || facts.class == StatementClass::Unparseable,
-        "{facts:?}"
-    );
+    assert_eq!(facts.class, StatementClass::Ddl, "{facts:?}");
+    assert_eq!(facts.tables, ["public.job_ids"]);
+    assert!(facts.contains_ddl(), "{facts:?}");
+}
+
+#[test]
+fn sequence_restart_fallback_requires_one_complete_statement() {
+    for sql in [
+        "ALTER SEQUENCE job_ids RESTART WITH 42; DROP TABLE users",
+        "ALTER SEQUENCE job_ids RESTART WITH 42 extra",
+        "ALTER SEQUENCE job_ids RESTART WITH",
+    ] {
+        let facts = classify(sql, "postgres");
+        assert_eq!(facts.class, StatementClass::Unparseable, "{facts:?}");
+        assert!(facts.writes(), "{facts:?}");
+    }
+    let facts = classify("ALTER SEQUENCE job_ids RESTART WITH 42", "mysql");
+    assert_eq!(facts.class, StatementClass::Unparseable, "{facts:?}");
+    for sql in [
+        "ALTER SEQUENCE job_ids RESTART",
+        "ALTER SEQUENCE job_ids RESTART WITH -42;",
+    ] {
+        assert_eq!(classify(sql, "postgres").class, StatementClass::Ddl, "{sql}");
+    }
 }
 
 #[test]

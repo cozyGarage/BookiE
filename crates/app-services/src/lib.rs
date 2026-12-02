@@ -62,6 +62,7 @@ pub mod read_session;
 pub mod read_session_store;
 pub mod release_updates;
 pub mod result_chart;
+pub mod save_readback;
 pub mod schema_compare;
 pub mod schema_context;
 #[cfg(any(test, feature = "test-support"))]

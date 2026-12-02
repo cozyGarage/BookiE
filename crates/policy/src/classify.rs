@@ -6,6 +6,7 @@ use sqlparser::ast::{
 use sqlparser::dialect::{
     ClickHouseDialect, Dialect, GenericDialect, MsSqlDialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect,
 };
+use sqlparser::tokenizer::{Token, Tokenizer};
 
 use crate::constant_predicate::is_constant_true;
 use crate::effects::Effects;
@@ -157,7 +158,12 @@ pub(crate) fn analyze_parsed(
 
     let statements = match parsed.statements() {
         Ok(s) => s,
-        Err(e) => return failed_analysis(e.to_string()),
+        Err(e) => {
+            return (driver_id == "postgres")
+                .then(|| postgres_alter_sequence_analysis(trimmed, dialect))
+                .flatten()
+                .unwrap_or_else(|| failed_analysis(e.to_string()));
+        }
     };
 
     if statements.is_empty() {
@@ -198,6 +204,79 @@ pub(crate) fn analyze_parsed(
         blast_radius,
         sensitive_positions,
         known_statement_rows,
+    }
+}
+
+fn postgres_alter_sequence_analysis(sql: &str, dialect: &dyn Dialect) -> Option<StatementAnalysis> {
+    let mut tokens = Tokenizer::new(dialect, sql)
+        .tokenize()
+        .ok()?
+        .into_iter()
+        .filter(|token| !matches!(token, Token::Whitespace(_) | Token::EOF))
+        .collect::<Vec<_>>();
+    if matches!(tokens.last(), Some(Token::SemiColon)) {
+        tokens.pop();
+    }
+    if !matches!(tokens.first(), Some(Token::Word(word)) if word.quote_style.is_none() && word.value.eq_ignore_ascii_case("ALTER"))
+        || !matches!(tokens.get(1), Some(Token::Word(word)) if word.quote_style.is_none() && word.value.eq_ignore_ascii_case("SEQUENCE"))
+    {
+        return None;
+    }
+    let mut name = Vec::new();
+    let mut index = 2;
+    while let Some(Token::Word(word)) = tokens.get(index) {
+        if word.quote_style.is_none() && word.value.eq_ignore_ascii_case("RESTART") {
+            break;
+        }
+        name.push(word.value.as_str());
+        index += 1;
+        if matches!(tokens.get(index), Some(Token::Period)) {
+            index += 1;
+            continue;
+        }
+        break;
+    }
+    if name.is_empty()
+        || !matches!(tokens.get(index), Some(Token::Word(word)) if word.quote_style.is_none() && word.value.eq_ignore_ascii_case("RESTART"))
+    {
+        return None;
+    }
+    index += 1;
+    let has_with = matches!(tokens.get(index), Some(Token::Word(word)) if word.quote_style.is_none() && word.value.eq_ignore_ascii_case("WITH"));
+    if has_with {
+        index += 1;
+    }
+    if index == tokens.len() {
+        return (!has_with).then(|| sequence_ddl_facts(name));
+    }
+    let number_index = match tokens.get(index) {
+        Some(Token::Plus | Token::Minus) => index + 1,
+        _ => index,
+    };
+    if !matches!(tokens.get(number_index), Some(Token::Number(value, false)) if value.bytes().all(|byte| byte.is_ascii_digit()))
+        || number_index + 1 != tokens.len()
+    {
+        return None;
+    }
+    Some(sequence_ddl_facts(name))
+}
+
+fn sequence_ddl_facts(name: Vec<&str>) -> StatementAnalysis {
+    StatementAnalysis {
+        facts: StatementFacts {
+            class: StatementClass::Ddl,
+            effects: Effects::WRITES_SCHEMA,
+            tables: vec![name.join(".")],
+            has_where: false,
+            contains_unscoped_dml: false,
+            is_multi_statement: false,
+            parse_error: None,
+        },
+        lexical_mode_ambiguous: false,
+        rolls_back_to_savepoint: false,
+        blast_radius: None,
+        sensitive_positions: None,
+        known_statement_rows: Vec::new(),
     }
 }
 

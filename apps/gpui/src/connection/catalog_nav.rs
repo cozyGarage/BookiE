@@ -591,30 +591,46 @@ impl GridView {
         self.cell_edit.edits.clear();
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
+        let write = self.save.write.as_ref().map(|(_, session)| session.clone());
         let wanted = self.catalog.grid_table.clone();
         let table_name = table_label(&wanted);
         let sort = self.table_sort(&wanted).cloned();
         let where_sql = self.table_where(&wanted);
         self.invalidate_load();
         let generation = self.loads.generation;
-        let active_tab = self.tabs.current().clone();
+        let active_tab = Tab::Table(wanted.clone());
         let cancel = CancellationToken::new();
         self.loads.cancel = cancel.clone();
         cx.spawn(async move |this, cx| {
-            let loaded = cx
+            let (loaded, checked) = cx
                 .background_executor()
-                .spawn(async move { load(&session, &wanted, sort.as_ref(), &where_sql, &cancel) })
+                .spawn(async move {
+                    let direct = write
+                        .filter(|_| !checks.is_empty())
+                        .map(|session| session.verify_saved_cells(&wanted, &checks));
+                    let loaded = load(&session, &wanted, sort.as_ref(), &where_sql, &cancel);
+                    let checked = direct.or_else(|| {
+                        (!checks.is_empty()).then(|| match &loaded {
+                            Ok((_, source)) => bookie_gpui::save_check::verify(source.as_ref(), &checks),
+                            Err(_) => bookie_gpui::save_check::SaveCheck {
+                                unseen: checks.len(),
+                                ..Default::default()
+                            },
+                        })
+                    });
+                    (loaded, checked)
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.save.busy = false;
                 let current_load = this.loads.generation == generation;
                 if current_load && this.tabs.current() == &active_tab {
-                    this.show_reload_after_save(done, &checks, loaded);
+                    this.show_reload_after_save(done, checked, loaded);
                     this.start_fk_labels(cx);
                 } else {
                     this.finish_background_save_reload(
                         format!("{done} in {table_name}"),
-                        &checks,
+                        checked,
                         loaded,
                         current_load,
                     );
@@ -629,43 +645,40 @@ impl GridView {
     fn finish_background_save_reload(
         &mut self,
         done: String,
-        checks: &[bookie_gpui::save_check::CellCheck],
+        checked: Option<bookie_gpui::save_check::SaveCheck>,
         loaded: Result<(TableInfo, Source), String>,
         current_load: bool,
     ) {
-        match loaded {
-            Ok((identity, table)) => {
-                self.report_save_check(table.as_ref(), checks, done, false);
-                if current_load
-                    && identity == self.catalog.grid_table
-                    && !matches!(self.tabs.current(), Tab::Table(current) if current != &identity)
-                {
-                    self.cache_loaded_table(identity, table);
-                }
-            }
-            Err(message) if !checks.is_empty() => {
-                self.warn_save_check(format!("{done}, but the saved values could not be verified: {message}"));
-            }
-            Err(_) => {}
+        self.report_save_check(checked, done, false);
+        if current_load
+            && let Ok((identity, table)) = loaded
+            && identity == self.catalog.grid_table
+            && !matches!(self.tabs.current(), Tab::Table(current) if current != &identity)
+        {
+            self.cache_loaded_table(identity, table);
         }
     }
 
     fn show_reload_after_save(
         &mut self,
         done: String,
-        checks: &[bookie_gpui::save_check::CellCheck],
+        checked: Option<bookie_gpui::save_check::SaveCheck>,
         loaded: Result<(TableInfo, Source), String>,
     ) {
         match loaded {
             Ok((name, table)) => {
-                if !self.show_loaded_table(name, table.clone()) {
+                if !self.show_loaded_table(name, table) {
                     self.status =
                         format!("{done}. The table was not reloaded; discard the view-only edits, then refresh it");
+                    self.report_save_check(checked, done, false);
                     return;
                 }
-                self.report_save_check(table.as_ref(), checks, done, true);
+                self.report_save_check(checked, done, true);
             }
-            Err(message) => self.status = format!("{done}, but the table could not be reloaded: {message}"),
+            Err(message) => {
+                let done = format!("{done}, but the table could not be reloaded: {message}");
+                self.report_save_check(checked, done, true);
+            }
         }
     }
 

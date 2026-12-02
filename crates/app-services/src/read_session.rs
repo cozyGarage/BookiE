@@ -630,6 +630,36 @@ impl ReadSession {
             .map_err(|error| classify(&error))
     }
 
+    pub async fn cancel_server_process(
+        &self,
+        process_id: i64,
+        control: &OperationControl,
+    ) -> Result<bookie_core::QueryResult, DriverFailurePresentation> {
+        if !self.writable {
+            return Err(DriverFailurePresentation::Unsupported(
+                "cancelling a server process requires a writable connection".into(),
+            ));
+        }
+        let sql = crate::server_process::cancel_statement(&self.driver_id, process_id).ok_or_else(|| {
+            DriverFailurePresentation::Unsupported("cancelling processes is not supported for this connection".into())
+        })?;
+        let statements = bookie_core::sql_lex::split_statements(&sql, &self.driver_id);
+        let facts = bookie_policy::classify(&sql, &self.driver_id);
+        if statements.len() != 1
+            || facts.parse_error.is_some()
+            || facts.class != bookie_policy::StatementClass::Administrative
+            || !facts.writes()
+        {
+            return Err(DriverFailurePresentation::Unsupported(
+                "the server process cancellation command was not recognized as one administrative statement".into(),
+            ));
+        }
+        self.guard()?
+            .query_controlled(&sql, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
     pub async fn run_query_params(
         &self,
         sql: &str,

@@ -95,6 +95,12 @@ impl Pager {
         Pager { total, page: 0, ..self }
     }
 
+    pub fn with_received_total(self, total: u64) -> Self {
+        let mut updated = Self { total, ..self };
+        updated.page = updated.page.min(updated.pages() - 1);
+        updated
+    }
+
     pub fn resized(self, rows: u64) -> Self {
         let Some(rows) = NonZeroU64::new(rows) else {
             return self;
@@ -189,6 +195,24 @@ mod tests {
                 assert_eq!(covered, total);
                 assert_eq!(pager.page(), pager.pages() - 1);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod receiving_tests {
+    use super::*;
+
+    #[test]
+    fn receiving_more_rows_preserves_the_current_page_in_both_pager_modes() {
+        for append in [false, true] {
+            let mut pager = Pager::new(12_000);
+            pager.append = append;
+            pager.next();
+            let pager = pager.with_received_total(25_000);
+            assert_eq!(pager.page(), 1);
+            assert_eq!(pager.window(), if append { 0..10_000 } else { 5_000..10_000 });
+            assert_eq!(pager.with_received_total(0).window(), 0..0);
         }
     }
 }

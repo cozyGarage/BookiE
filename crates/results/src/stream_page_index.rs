@@ -17,15 +17,24 @@ pub fn page_row_starts_from_counts(counts: &[usize]) -> Vec<usize> {
 
 impl PageIndex {
     pub fn new(counts: &[usize]) -> Self {
-        let mut total = 0_usize;
-        let ends = counts
-            .iter()
-            .map(|count| {
-                total = total.saturating_add(*count);
-                total
-            })
-            .collect();
-        Self { ends }
+        let mut index = Self {
+            ends: Vec::with_capacity(counts.len()),
+        };
+        for &count in counts {
+            index.push_page(count);
+        }
+        index
+    }
+
+    pub(crate) fn push_page(&mut self, count: usize) {
+        self.ends.push(self.len().saturating_add(count));
+    }
+
+    pub(crate) fn row_starts(&self) -> impl Iterator<Item = usize> + '_ {
+        std::iter::once(0)
+            .chain(self.ends.iter().copied())
+            .take(self.ends.len())
+            .map(|start| start.saturating_add(1))
     }
 
     pub fn row(&self, row: usize) -> Option<(u64, usize)> {

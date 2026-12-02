@@ -776,6 +776,45 @@ fn the_window_blocks_a_running_save_and_confirms_before_discarding_edits(cx: &mu
 }
 
 #[gpui::test]
+fn closing_the_table_keeps_active_and_parked_table_edits_accessible(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    queue_edit(&view, cx, "Changed");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let table = crate::Tab::Table(view.catalog.grid_table.clone());
+            let index = view.tabs.items.iter().position(|tab| tab == &table).expect("table tab");
+
+            view.close_tab(index, cx);
+            assert_eq!(view.tabs.items.get(index), Some(&table));
+            assert!(view.table_tab_has_view_edits(&table));
+            assert!(!view.table_tab_has_view_edits(&crate::Tab::Query));
+            assert!(!view.table_tab_has_view_edits(&crate::Tab::Table(bookie_gpui::shell::table_info("other"))));
+            assert_eq!(view.cell_edit.edits.len(), 1);
+
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            assert!(view.grid_is_query);
+            assert!(view.cell_edit.edits.is_empty());
+            assert_eq!(view.cell_edit.table.len(), 1);
+            assert!(view.table_tab_has_view_edits(&table));
+            view.close_tab(index, cx);
+            assert_eq!(view.tabs.items.get(index), Some(&table));
+            assert_eq!(view.tabs.current(), &crate::Tab::Query);
+
+            view.discard_view_edits();
+            view.cell_edit
+                .edits
+                .insert((0, 1), bookie_gpui::model::Cell::Text("Query only".into()));
+            assert!(!view.table_tab_has_view_edits(&table));
+            view.close_tab(index, cx);
+            assert!(!view.tabs.items.contains(&table));
+            assert_eq!(view.cell_edit.edits.len(), 1);
+        })
+    });
+}
+
+#[gpui::test]
 fn deleting_is_refused_in_compare_mode_where_rows_are_not_dataset_rows(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
@@ -2388,7 +2427,7 @@ fn an_unavailable_post_save_reload_is_reported_after_switching_tabs(cx: &mut Tes
         assert!(view.notices.items.iter().any(|notice| {
             notice.kind == crate::notifications::NoticeKind::Error
                 && notice.text.contains("missing_table")
-                && notice.text.contains("could not be verified")
+                && notice.text.contains("not checked")
         }));
     });
 }
@@ -3369,6 +3408,42 @@ fn a_saved_edit_is_verified_by_re_reading_the_row(cx: &mut TestAppContext) {
         assert!(view.save.checks.is_empty(), "the checks are used once");
     });
     assert_eq!(saved_customer(&path, 1), "Verified");
+}
+
+#[gpui::test]
+fn a_saved_edit_is_verified_even_when_it_leaves_the_filter(cx: &mut TestAppContext) {
+    use bookie_gpui::model::Cell;
+
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.open_filter_rule_bar(cx);
+            let value = view.search.rule.value.clone().expect("filter value");
+            value.update(cx, |input, cx| input.set_content("Ada", cx));
+            view.run_filter_rule(cx);
+        })
+    });
+    until(&view, cx, "the table filter is applied", |view| {
+        view.source.total() == 2
+    });
+    view.read_with(cx, |view, _| assert_eq!(view.source.row(0)[0], Cell::Int(1)));
+
+    queue_edit(&view, cx, "Verified");
+    cx.simulate_keystrokes("secondary-s");
+    until(&view, cx, "the save review opens", |view| view.save.pending.is_some());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "the save and grid refresh complete", |view| !view.save.busy);
+
+    assert_eq!(saved_customer(&path, 1), "Verified");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.source.total(), 1);
+        assert!(view.status.contains("verified by re-reading"), "{}", view.status);
+    });
 }
 
 #[gpui::test]

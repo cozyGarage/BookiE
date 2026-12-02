@@ -65,7 +65,7 @@ default-members = [
     "crates/drivers/sqlite",
 ]
 [workspace.package]
-version = "0.2.12"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "AGPL-3.0-or-later"

@@ -322,6 +322,18 @@ impl ReadSessionStore {
         crate::database_backup::run_saved_backup_job(context, job, control).await
     }
 
+    pub async fn cancel_server_process(
+        &self,
+        id: SessionId,
+        process_id: i64,
+        control: &OperationControl,
+    ) -> Result<bookie_core::QueryResult, DriverFailurePresentation> {
+        self.get(id)
+            .ok_or(DriverFailurePresentation::Disconnected)?
+            .cancel_server_process(process_id, control)
+            .await
+    }
+
     pub async fn open_interactive(
         &self,
         id: SessionId,
@@ -846,6 +858,40 @@ mod tests {
             );
         }
         assert_eq!(name_of(&path, 1).await, "a");
+    }
+
+    #[tokio::test]
+    async fn a_read_session_cannot_cancel_server_processes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("read-only.db");
+        std::fs::File::create(&path).unwrap();
+        let writer = drivers_sqlite::SqliteDriver
+            .connect(ConnectOptions {
+                database: path.to_string_lossy().into_owned(),
+                ..ConnectOptions::default()
+            })
+            .await
+            .unwrap();
+        writer
+            .execute("CREATE TABLE items (id INTEGER PRIMARY KEY)")
+            .await
+            .unwrap();
+        let saved = crate::open_request::file_connection(&crate::open_request::classify_file(&path).unwrap());
+        let mut registry = DriverRegistry::new();
+        registry.register(Arc::new(drivers_sqlite::SqliteDriver));
+        let store = ReadSessionStore::new(Arc::new(registry), Arc::new(DatabaseService::new_isolated()));
+        let control = OperationControl::with_timeout(Duration::from_secs(5));
+        let opened = store
+            .open(saved, "read-only".into(), &control, SessionAccess::ReadOnly)
+            .await
+            .unwrap();
+
+        let result = store.cancel_server_process(opened.session_id, 42, &control).await;
+
+        assert!(
+            matches!(&result, Err(DriverFailurePresentation::Unsupported(message)) if message.contains("writable connection")),
+            "expected a read-only session refusal, got {result:?}"
+        );
     }
 
     #[tokio::test]

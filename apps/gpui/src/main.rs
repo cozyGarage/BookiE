@@ -106,6 +106,7 @@ enum ToolKind {
     Dictionary,
     Health,
     Replace,
+    ServerProcess,
 }
 
 struct Ticket {
@@ -1038,6 +1039,9 @@ impl GridView {
 
     fn invalidate_query(&mut self) {
         self.queries.invalidate();
+        for stream in self.run_tabs.slots.iter().filter_map(runs::RunSlot::streamed) {
+            stream.finish(bookie_results::stream_page_cache::StreamTerminal::Cancelled);
+        }
         self.panel.running = None;
         self.panel.long_running_notice_sent = false;
         self.panel.explaining = false;

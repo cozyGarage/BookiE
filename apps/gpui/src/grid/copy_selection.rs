@@ -20,15 +20,16 @@ impl QueryRowSet for SelectedRows<'_> {
 }
 
 impl GridView {
-    pub(crate) fn selected_row_set(&self, selection: Selection) -> SelectedRows<'_> {
+    pub(crate) fn selected_row_set(&self, selection: Selection) -> Option<SelectedRows<'_>> {
+        self.row_set(selection.first()..=selection.last())
+    }
+
+    fn row_set(&self, indices: impl Iterator<Item = u64>) -> Option<SelectedRows<'_>> {
         let edited_rows: HashSet<_> = self.cell_edit.edits.keys().map(|(row, _)| *row).collect();
-        let rows = (selection.first()..=selection.last())
+        let rows = indices
             .map(|index| {
                 let source_row = self.source_row(index);
-                let mut row = self
-                    .source
-                    .row_ref(source_row)
-                    .map_or_else(|| Cow::Owned(self.source.row(source_row)), Cow::Borrowed);
+                let mut row = self.source.available_row(source_row)?;
                 if edited_rows.contains(&source_row) {
                     for (column, cell) in row.to_mut().iter_mut().enumerate() {
                         if let Some(edited) = self.cell_edit.edits.get(&(source_row, column)) {
@@ -36,10 +37,10 @@ impl GridView {
                         }
                     }
                 }
-                row
+                Some(row)
             })
-            .collect();
-        SelectedRows { rows }
+            .collect::<Option<_>>()?;
+        Some(SelectedRows { rows })
     }
 
     pub(crate) fn selected_rows(&self, selection: Selection) -> Vec<Vec<Cell>> {
@@ -68,7 +69,10 @@ impl GridView {
             return;
         }
         let columns = column_infos_for(self.source.columns());
-        let rows = self.selected_row_set(selection);
+        let Some(rows) = self.selected_row_set(selection) else {
+            self.status = "Some selected rows are unavailable. Load their pages before copying".into();
+            return;
+        };
         let text = result_copy::tsv(&columns, &rows, with_headers);
         let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(&columns, &rows, with_headers) {
             Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
@@ -155,7 +159,10 @@ impl GridView {
             self.status = "Save or discard primary-key edits before copying SQL".into();
             return;
         }
-        let rows = self.selected_row_set(selection);
+        let Some(rows) = self.selected_row_set(selection) else {
+            self.status = "Some selected rows are unavailable. Load their pages before copying".into();
+            return;
+        };
         let driver_id = self
             .live
             .as_ref()
@@ -229,7 +236,7 @@ impl GridView {
     }
 
     pub(crate) fn rows_for_export(&mut self) -> Option<(Vec<Vec<Cell>>, u64, bool)> {
-        let (first, available) = if let Some(selection) = self.selection {
+        let (start, count) = if let Some(selection) = self.selection {
             if !selection.copyable() {
                 self.status = selection.label();
                 return None;
@@ -243,11 +250,16 @@ impl GridView {
             }
             (page.start, page.end - page.start)
         };
-        let count = self.export.limit.map_or(available, |limit| {
-            available.min(u64::try_from(limit).unwrap_or(u64::MAX))
-        });
-        let rows = self.collect_rows((0..count).map(|offset| first + offset));
-        Some((rows, count, count < available))
+        let limit = self.export.limit.map_or(count, |limit| count.min(limit as u64));
+        let Some(rows) = self.row_set((0..limit).map(|offset| start + offset)) else {
+            self.status = "Some rows are unavailable. Load their pages before exporting".into();
+            return None;
+        };
+        Some((
+            rows.rows.into_iter().map(Cow::into_owned).collect(),
+            limit,
+            limit < count,
+        ))
     }
 
     pub(crate) fn export_selection_or_page(&mut self, cx: &mut Context<Self>) {

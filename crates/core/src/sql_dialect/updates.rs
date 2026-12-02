@@ -17,18 +17,48 @@ pub fn build_keyed_value_select(
     value_column: usize,
     pk_values: &[Value],
 ) -> Result<(String, Vec<Value>), BuildSqlError> {
+    keyed_value_select(driver_id, schema, table, columns, value_column, pk_values, false)
+}
+
+pub fn build_keyed_value_readback(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    columns: &[ColumnInfo],
+    value_column: usize,
+    pk_values: &[Value],
+) -> Result<(String, Vec<Value>), BuildSqlError> {
+    keyed_value_select(driver_id, schema, table, columns, value_column, pk_values, true)
+}
+
+fn keyed_value_select(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    columns: &[ColumnInfo],
+    value_column: usize,
+    pk_values: &[Value],
+    include_key: bool,
+) -> Result<(String, Vec<Value>), BuildSqlError> {
     let pk_indexes = checked_pk_indexes(columns, pk_values)?;
     let value_column = columns.get(value_column).ok_or(BuildSqlError::StaleColumns)?;
     let mut params = Vec::with_capacity(pk_values.len());
     let where_clause = keyed_value_where_clause(driver_id, columns, &pk_indexes, pk_values, &mut params);
-    let order = pk_indexes
+    let key_projection: Vec<_> = pk_indexes
         .iter()
-        .map(|&index| format!("{} ASC", quote_ident(driver_id, &columns[index].name)))
+        .map(|&index| quote_ident(driver_id, &columns[index].name))
+        .collect();
+    let order = key_projection
+        .iter()
+        .map(|name| format!("{name} ASC"))
         .collect::<Vec<_>>()
         .join(", ");
+    let mut projection = quote_ident(driver_id, &value_column.name);
+    if include_key {
+        projection = format!("{projection}, {}", key_projection.join(", "));
+    }
     let sql = format!(
-        "SELECT {} FROM {} WHERE {where_clause}{}",
-        quote_ident(driver_id, &value_column.name),
+        "SELECT {projection} FROM {} WHERE {where_clause}{}",
         qualified_table(driver_id, schema, table),
         super::build_order_and_pagination(driver_id, Some(&order), 2, 0),
     );

@@ -17,6 +17,10 @@ pub const EXPORT_PAGE_ROWS: u64 = 5_000;
 pub type PageFuture = Pin<Box<dyn Future<Output = Result<RowPage, ExportError>> + Send>>;
 pub type PageRunner = Arc<dyn Fn(PageFuture) -> Result<RowPage, ExportError> + Send + Sync>;
 
+pub fn run_export_page(page: PageFuture) -> Result<RowPage, ExportError> {
+    crate::service_runtime::block_on(page).map_err(ExportError::Source)
+}
+
 #[derive(Clone)]
 pub struct PagePlan {
     pub driver_id: String,

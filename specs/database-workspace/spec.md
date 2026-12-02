@@ -44,7 +44,9 @@ The grid uses the `DataTable` component from `gpui-kit` (`apps/gpui/src/grid/gri
 
 Table tabs send a WHERE clause and sort through the shared browse query (server-side). A separate filter row (Ctrl+F) applies only to loaded rows. Find (10,000-match cap), Show matching rows and compare run on the background executor; stale replies are dropped by generation. Copy is limited to 5,000 rows as tab-separated text through `bookie-app-services::result_copy`.
 
-Live table loads and query results are held in memory and capped at 100,000 rows (`ROW_CAP` in `apps/gpui/src/live.rs`), within shared decoded-byte and cell budgets. Live paths do not stream or spool result pages; `StreamResultSpoolManager` in `apps/gpui/src/source.rs` serves synthetic scan/find/compare only. The status marks a result that may be incomplete. PostgreSQL table loads use a read-only repeatable-read cursor for the duration of each load; other drivers use separate page reads. Browse row counts use exact `COUNT(*)` (or the active filter), not engine estimates.
+Live table loads and buffered query results are capped at 100,000 rows within decoded byte and cell budgets. Eligible single PostgreSQL reads stream through a guarded read-only snapshot into encrypted temporary storage. The grid shows received rows while the query runs. Scrolling and pagination load saved pages as needed. Find, filter, and full export use the saved pages after successful completion. The status distinguishes a complete result from a receiving, cancelled, timed-out, or failed result. The application does not re-execute the query to navigate or export the saved result.
+
+PostgreSQL table browsing uses a read-only repeatable-read cursor for each load. Other drivers use separate page reads. Browse row counts use exact counts with the active filter when present.
 
 By default the window shows a synthetic `ResultSource` (`Synthetic` in `apps/gpui/src/source.rs`) with no database. `BOOKIE_PROTOTYPE_CONNECTION` / `BOOKIE_PROTOTYPE_FILE` / `BOOKIE_PROTOTYPE_TABLE` select a live or file-backed table through app-services. Production builds still print `PROTOTYPE_FIRST_FRAME` on first paint.
 
