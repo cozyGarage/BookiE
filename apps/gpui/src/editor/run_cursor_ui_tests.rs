@@ -212,6 +212,29 @@ fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx:
     });
 }
 
+#[gpui::test]
+fn statement_marker_controls_stay_near_the_viewport(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("SELECT 1;\n".repeat(500), window, cx);
+                editor.set_selected_range(0..0, cx);
+            });
+        });
+        window.render_frame(cx);
+    });
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.sql_mark_revision.statement_ranges().len(), 500);
+    });
+    assert!(cx.debug_bounds("run-statement-marker-0").is_some());
+    assert!(cx.debug_bounds("run-statement-marker-499").is_none());
+}
+
 #[test]
 fn mapped_error_stays_inside_submitted_statement_and_unchanged_snapshot() {
     let editor = "SELECT 1;\nSELECT missing;\nSELECT later";

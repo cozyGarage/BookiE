@@ -225,15 +225,14 @@ impl GridView {
         cx.notify();
     }
 
-    pub(crate) fn sync_workspace_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn load_restored_workspace_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(table) = self.workspace.pending_load.take() {
             self.open_table_named(&table, window, cx);
         }
-        self.queue_workspace_save(cx);
     }
 
-    fn queue_workspace_save(&mut self, cx: &mut Context<Self>) {
-        if self.workspace.restoring {
+    pub(crate) fn queue_workspace_save(&mut self, cx: &mut Context<Self>) {
+        if self.workspace.restoring || self.workspace.pending_load.is_some() {
             return;
         }
         let (Some(store), Some(token), Some(id)) = (
