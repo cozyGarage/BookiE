@@ -260,8 +260,8 @@ fn display_column<'a>(columns: &'a [bookie_core::ColumnInfo], keys: &[String]) -
 
 impl GridView {
     pub(crate) fn start_fk_labels(&mut self, cx: &mut Context<Self>) {
-        let (start, end) = self.pager.window();
-        self.start_fk_labels_for(batch_range(start, end).collect(), cx);
+        let window = self.pager.window();
+        self.start_fk_labels_for(batch_range(window.start, window.end).collect(), cx);
     }
 
     pub(crate) fn start_fk_labels_for(&mut self, indices: Vec<u64>, cx: &mut Context<Self>) {

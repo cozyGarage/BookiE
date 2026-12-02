@@ -151,7 +151,6 @@ impl GridView {
             ));
         }
         let page = self.export_range(ExportScope::CurrentPage);
-        let page = page.filter(|range| range.start < range.end);
         if let Some(range) = &page {
             options.push((
                 ExportScope::CurrentPage,
@@ -337,13 +336,9 @@ impl GridView {
             scope,
             self.dataset_count(),
             self.source.total(),
-            self.pager.page,
-            self.pager.rows,
+            (!self.continuous).then(|| self.page_window()),
             selected,
-            ScopeAllowed {
-                page_available: !self.continuous,
-                full_allowed,
-            },
+            full_allowed,
         )
     }
 
@@ -677,36 +672,22 @@ fn export_formats(driver_id: &str, rows: u64, has_table: bool) -> Vec<ResultForm
     .collect()
 }
 
-#[derive(Clone, Copy)]
-struct ScopeAllowed {
-    page_available: bool,
-    full_allowed: bool,
-}
-
 fn scope_range(
     scope: ExportScope,
     dataset_count: u64,
     source_count: u64,
-    page: u64,
-    page_rows: u64,
+    page: Option<Range<u64>>,
     selection: Option<crate::Selection>,
-    allowed: ScopeAllowed,
+    full_allowed: bool,
 ) -> Option<Range<u64>> {
-    let ScopeAllowed {
-        page_available,
-        full_allowed,
-    } = allowed;
     match scope {
         ExportScope::Selected => selection.and_then(|selection| {
             (selection.last() < dataset_count).then(|| selection.first()..selection.last().saturating_add(1))
         }),
-        ExportScope::CurrentPage if page_available && page_rows > 0 => {
-            let start = page.saturating_mul(page_rows).min(dataset_count);
-            (start < dataset_count).then(|| start..start.saturating_add(page_rows).min(dataset_count))
-        }
+        ExportScope::CurrentPage => page.filter(|range| !range.is_empty()),
         ExportScope::Loaded => Some(0..dataset_count),
         ExportScope::Full if full_allowed => Some(0..source_count),
-        ExportScope::CurrentPage | ExportScope::Full => None,
+        ExportScope::Full => None,
     }
 }
 
@@ -763,83 +744,40 @@ mod tests {
 
     #[test]
     fn current_page_and_selection_have_distinct_ranges() {
-        let selection = crate::Selection { anchor: 3, focus: 5 };
+        let selection = Some(crate::Selection { anchor: 3, focus: 5 });
         assert_eq!(
-            scope_range(
-                ExportScope::CurrentPage,
-                30,
-                30,
-                2,
-                10,
-                Some(selection),
-                ScopeAllowed {
-                    page_available: true,
-                    full_allowed: true
-                }
-            ),
+            scope_range(ExportScope::CurrentPage, 30, 30, Some(20..30), selection, true),
             Some(20..30)
         );
         assert_eq!(
-            scope_range(
-                ExportScope::Selected,
-                30,
-                30,
-                2,
-                10,
-                Some(selection),
-                ScopeAllowed {
-                    page_available: true,
-                    full_allowed: true
-                }
-            ),
+            scope_range(ExportScope::Selected, 30, 30, Some(20..30), selection, true),
             Some(3..6)
         );
+        assert_eq!(scope_range(ExportScope::Selected, 5, 30, None, selection, true), None);
         assert_eq!(
-            scope_range(
-                ExportScope::Selected,
-                5,
-                30,
-                2,
-                10,
-                Some(crate::Selection { anchor: 4, focus: 6 }),
-                ScopeAllowed {
-                    page_available: true,
-                    full_allowed: true,
-                },
-            ),
-            None,
-            "stale selections are not offered as export scopes"
-        );
-        assert_eq!(
-            scope_range(
-                ExportScope::CurrentPage,
-                0,
-                0,
-                0,
-                10,
-                None,
-                ScopeAllowed {
-                    page_available: true,
-                    full_allowed: true
-                }
-            ),
+            scope_range(ExportScope::CurrentPage, 0, 0, Some(0..0), None, true),
             None
         );
-        assert_eq!(
-            scope_range(
-                ExportScope::CurrentPage,
-                30,
-                30,
-                2,
-                10,
-                None,
-                ScopeAllowed {
-                    page_available: false,
-                    full_allowed: true
-                }
-            ),
-            None
-        );
+        assert_eq!(scope_range(ExportScope::CurrentPage, 30, 30, None, None, true), None);
+    }
+
+    #[gpui::test]
+    fn current_page_export_and_copy_use_the_visible_append_window(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                view.continuous = false;
+                view.selection = None;
+                view.pager = Pager::new(view.dataset_count()).resized(2);
+                view.pager.append = true;
+                view.pager.next();
+
+                assert_eq!(view.window(), 0..4);
+                assert_eq!(view.export_range(ExportScope::CurrentPage), Some(view.window()));
+                let (copied, count, _) = view.rows_for_export().expect("visible rows are copyable");
+                assert_eq!((copied.len(), count), (4, 4));
+            });
+        });
     }
 
     #[test]
@@ -850,21 +788,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(rows, vec![Some(4), Some(8), Some(12)]);
         assert_eq!(mapped_source_row(3, &mapping), None);
-        assert_eq!(
-            scope_range(
-                ExportScope::Loaded,
-                3,
-                20,
-                0,
-                10,
-                None,
-                ScopeAllowed {
-                    page_available: true,
-                    full_allowed: false
-                }
-            ),
-            Some(0..3)
-        );
+        assert_eq!(scope_range(ExportScope::Loaded, 3, 20, None, None, false), Some(0..3));
         assert_eq!(
             row_scope_label("Filtered / loaded rows", 3, true, Some(2)),
             "Filtered / loaded rows (first 2 of 3 rows; more may exist)"

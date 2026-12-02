@@ -243,14 +243,14 @@ fn the_pager_clamps_and_reports_the_visible_range() {
     pager.last();
     assert_eq!(pager.range(), (10_001, 12_000));
     pager.next();
-    assert_eq!(pager.page, 2);
+    assert_eq!(pager.page(), 2);
     pager.first();
     pager.previous();
-    assert_eq!(pager.page, 0);
+    assert_eq!(pager.page(), 0);
     pager.contains_row(11_999);
-    assert_eq!(pager.page, 2);
+    assert_eq!(pager.page(), 2);
     pager.contains_row(u64::MAX);
-    assert_eq!(pager.page, 2);
+    assert_eq!(pager.page(), 2);
 }
 
 #[test]
@@ -370,9 +370,9 @@ fn only_the_typed_json_value_contains_the_word_null_and_a_null_cell_never_matche
 fn load_more_grows_the_window_from_the_first_row() {
     let mut pager = Pager::new(12_000);
     pager.append = true;
-    assert_eq!(pager.window(), (0, 5_000));
+    assert_eq!(pager.window(), 0..5_000);
     pager.next();
-    assert_eq!(pager.window(), (0, 10_000));
+    assert_eq!(pager.window(), 0..10_000);
     pager.next();
     assert_eq!(pager.range(), (1, 12_000));
 }
@@ -382,9 +382,9 @@ fn resizing_keeps_the_first_row_in_view() {
     let mut pager = Pager::new(12_000);
     pager.next();
     let resized = pager.resized(1_000);
-    assert_eq!(resized.page, 5);
-    assert_eq!(resized.window(), (5_000, 6_000));
-    assert_eq!(resized.with_total(3_000).page, 0);
+    assert_eq!(resized.page(), 5);
+    assert_eq!(resized.window(), 5_000..6_000);
+    assert_eq!(resized.with_total(3_000).page(), 0);
 }
 
 #[test]

@@ -133,12 +133,8 @@ impl GridView {
         };
         vec![
             action("first", "Go to first page", paged),
-            action("previous", "Go to previous page", paged && self.pager.page > 0),
-            action(
-                "next",
-                "Go to next page",
-                paged && self.pager.page + 1 < self.pager.pages(),
-            ),
+            action("previous", "Go to previous page", paged && self.pager.can_previous()),
+            action("next", "Go to next page", paged && self.pager.can_next()),
             action("last", "Go to last page", paged),
             action(
                 "fit-visible-columns",

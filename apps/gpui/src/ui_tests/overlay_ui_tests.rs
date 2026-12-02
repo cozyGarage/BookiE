@@ -23,7 +23,7 @@ fn clicking_a_palette_action_executes_it_and_closes_the_palette(cx: &mut TestApp
 
     view.read_with(cx, |view, _| {
         assert!(!view.palette.open);
-        assert!(view.pager.page > 0);
+        assert!(view.pager.page() > 0);
     });
 }
 

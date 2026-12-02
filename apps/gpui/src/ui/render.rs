@@ -66,7 +66,7 @@ impl GridView {
                 view.update(cx, |this, cx| this.intercept_key(event, window, cx));
             }));
         }
-        if self.pager.total != self.dataset_count() {
+        if self.pager.total() != self.dataset_count() {
             self.pager = self.pager.with_total(self.dataset_count());
         }
         self.clear_status_on_tab_change();
@@ -137,7 +137,7 @@ impl GridView {
         use gpui_component::menu::DropdownMenu as _;
 
         let owner = cx.entity().downgrade();
-        let rows = self.pager.rows;
+        let rows = self.pager.rows();
         let continuous = self.continuous;
         let groups = crate::menus::command_groups(self, crate::menus::PAGE_GROUPS);
         let modes = crate::menus::command_groups(self, &[&["continuous", "append-pages"]]);
@@ -184,13 +184,13 @@ impl GridView {
         };
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
-            .disabled(self.pager.page == 0)
+            .disabled(!self.pager.can_previous())
             .on_click(cx.listener(|this, _, _, cx| {
                 this.pager.previous();
                 cx.notify();
             }));
         let next = compact_icon_button("next", "chevron-right", "Next page", theme)
-            .disabled(self.pager.page + 1 >= self.pager.pages())
+            .disabled(!self.pager.can_next())
             .on_click(cx.listener(|this, _, _, cx| {
                 this.pager.next();
                 cx.notify();

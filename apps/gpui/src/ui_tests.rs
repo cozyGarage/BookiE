@@ -149,7 +149,7 @@ fn paging_options_change_the_page_size_and_keep_the_visible_row(cx: &mut TestApp
     cx.simulate_click(choice.center(), Default::default());
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pager.rows, 1_000);
+        assert_eq!(view.pager.rows(), 1_000);
         assert_eq!(view.pager.range().0, 5_001);
     });
 }
@@ -1013,10 +1013,10 @@ fn an_arrow_past_the_page_edge_takes_the_neighbouring_page(cx: &mut TestAppConte
             assert!(!view.cross_page_edge("down"), "not the last row yet");
             view.place_cursor(Some(Cursor { row: 4_999, column: 3 }));
             assert!(view.cross_page_edge("down"));
-            assert_eq!(view.pager.page, 1);
+            assert_eq!(view.pager.page(), 1);
             assert_eq!(view.cell_cursor, Some(Cursor { row: 0, column: 3 }));
             assert!(view.cross_page_edge("up"));
-            assert_eq!(view.pager.page, 0);
+            assert_eq!(view.pager.page(), 0);
             assert_eq!(view.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
             assert!(!view.cross_page_edge("left"));
         })
@@ -1029,16 +1029,16 @@ fn the_cursor_crosses_to_the_next_page_and_back(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-end");
     view.read_with(cx, |view, _| {
         assert_eq!(view.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
-        assert_eq!(view.pager.page, 0);
+        assert_eq!(view.pager.page(), 0);
     });
     cx.simulate_keystrokes("down");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pager.page, 1);
+        assert_eq!(view.pager.page(), 1);
         assert_eq!(view.cell_cursor, Some(Cursor { row: 0, column: 3 }));
     });
     cx.simulate_keystrokes("up");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pager.page, 0);
+        assert_eq!(view.pager.page(), 0);
         assert_eq!(view.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
     });
 }
@@ -1076,7 +1076,7 @@ fn the_palette_filters_runs_and_closes_on_escape(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
         assert!(!view.palette.open);
-        assert_eq!(view.pager.page, 29);
+        assert_eq!(view.pager.page(), 29);
     });
     cx.simulate_keystrokes("ctrl-shift-p escape");
     view.read_with(cx, |view, _| assert!(!view.palette.open));
@@ -2527,17 +2527,17 @@ fn a_match_in_filtered_rows_uses_its_filtered_position_for_paging(cx: &mut TestA
             });
             view.search.cursor.set(vec![20_000]);
             view.step_match(true, cx);
-            assert_eq!(view.pager.page, 0);
+            assert_eq!(view.pager.page(), 0);
             assert_eq!(view.selection.map(|selection| selection.focus), Some(1_000));
             assert_eq!(view.cell_cursor, Some(Cursor { row: 1_000, column: 0 }));
             view.search.cursor.set(vec![110_000]);
             view.step_match(true, cx);
-            assert_eq!(view.pager.page, 1);
+            assert_eq!(view.pager.page(), 1);
             assert_eq!(view.selection.map(|selection| selection.focus), Some(5_500));
             assert_eq!(view.cell_cursor, Some(Cursor { row: 500, column: 0 }));
             view.search.cursor.set(vec![1]);
             view.step_match(true, cx);
-            assert_eq!(view.pager.page, 1);
+            assert_eq!(view.pager.page(), 1);
             assert_eq!(view.status, "Match is outside the filtered rows");
         });
     });
@@ -2560,7 +2560,7 @@ fn searching_after_filter_selects_the_matching_filtered_row(cx: &mut TestAppCont
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.pager.page, 0);
+        assert_eq!(view.pager.page(), 0);
         assert_eq!(view.selection.map(|selection| selection.focus), Some(1_000));
     });
 }
