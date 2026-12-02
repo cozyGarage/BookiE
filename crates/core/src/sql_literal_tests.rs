@@ -597,6 +597,58 @@ fn binary_literals_preserve_empty_and_arbitrary_bytes() {
 }
 
 #[test]
+fn copied_upsert_preserves_an_identity_and_targets_the_whole_primary_key() {
+    let mut id = column("id");
+    id.primary_key = true;
+    id.is_auto_increment = true;
+    let mut tenant = column("tenant");
+    tenant.primary_key = true;
+    let mut generated = column("generated");
+    generated.is_generated = true;
+    let columns = [id, tenant, column("name"), generated];
+    let row = [
+        Value::Int(7),
+        Value::Int(2),
+        Value::Text("O'Brien".into()),
+        Value::Int(42),
+    ];
+    let sql = build_upsert_literal("postgres", Some("public"), "excluded", &columns, &row).unwrap();
+    assert_eq!(
+        sql,
+        concat!(
+            r#"INSERT INTO "public"."excluded" AS "bookie_target" ("id", "tenant", "name")"#,
+            " OVERRIDING SYSTEM VALUE VALUES (7, 2, 'O''Brien')",
+            r#" ON CONFLICT ("id", "tenant") DO UPDATE SET "name" = excluded."name";"#,
+        )
+    );
+}
+
+#[test]
+fn copied_upsert_refuses_unusable_keys_and_updating_other_identity_columns() {
+    let mut id = column("id");
+    id.primary_key = true;
+    let row = [Value::Int(1)];
+    assert!(matches!(
+        build_upsert_literal("mysql", None, "t", std::slice::from_ref(&id), &row),
+        Err(UpsertLiteralError::UnsupportedDriver)
+    ));
+    assert!(matches!(
+        build_upsert_literal("sqlite", None, "t", std::slice::from_ref(&id), &[Value::Null]),
+        Err(UpsertLiteralError::Build(BuildSqlError::UnrepresentableValue { .. }))
+    ));
+    assert_eq!(
+        build_upsert_literal("sqlite", None, "t", std::slice::from_ref(&id), &row).unwrap(),
+        r#"INSERT INTO "t" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;"#
+    );
+    let mut other = column("other_id");
+    other.is_auto_increment = true;
+    assert!(matches!(
+        build_upsert_literal("postgres", None, "t", &[id, other], &[Value::Int(1), Value::Int(2)]),
+        Err(UpsertLiteralError::UnsupportedColumn(_))
+    ));
+}
+
+#[test]
 fn copied_update_and_delete_find_the_row_by_primary_key() {
     let mut id = column("id");
     id.primary_key = true;

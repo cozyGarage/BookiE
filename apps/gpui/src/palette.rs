@@ -54,6 +54,8 @@ fn grid_menu_label(id: &str) -> Option<&'static str> {
         "copy-values" => "Copy as VALUES",
         "copy-update" => "Copy as UPDATE",
         "copy-delete" => "Copy as DELETE",
+        "copy-select" => "Copy as SELECT",
+        "copy-upsert" => "Copy as upsert",
         "copy-where" => "Copy as WHERE",
         "copy-text-table" => "Copy as text table",
         "filter-by-value" => "Filter by value",
@@ -294,6 +296,8 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "copy-values"
             | "copy-update"
             | "copy-delete"
+            | "copy-select"
+            | "copy-upsert"
             | "copy-where"
             | "copy-text-table"
             | "filter-by-value"
