@@ -1,0 +1,209 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use bookie_app_services::interactive_session::SpooledCursorPage;
+use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
+use bookie_results::stream_page_budget::StreamPageLease;
+use bookie_results::stream_page_cache::{StreamPageCache, StreamTerminal};
+use bookie_results::stream_page_validation::PageAppendError;
+use bookie_results::stream_page_window::PageWindow;
+use bookie_results::stream_result_spool::StreamResultSpool;
+use tokio_util::sync::CancellationToken;
+
+use crate::model::{Cell, ColumnMeta, Diff, FindResult, Predicate};
+use crate::source::ResultSource;
+
+type RetainedPage = (Arc<QueryResult>, StreamPageLease);
+
+struct State {
+    cache: StreamPageCache,
+    window: PageWindow<RetainedPage>,
+    terminal: StreamTerminal<String>,
+    truncated: bool,
+}
+
+pub struct StreamedSource {
+    sql: String,
+    columns: Vec<ColumnMeta>,
+    schema: Vec<ColumnInfo>,
+    spool: StreamResultSpool,
+    state: Mutex<State>,
+}
+
+impl StreamedSource {
+    pub fn new(sql: String, schema: Vec<ColumnInfo>, spool: StreamResultSpool) -> Self {
+        Self {
+            sql,
+            columns: schema.iter().map(crate::live::column_meta).collect(),
+            schema,
+            state: Mutex::new(State {
+                cache: StreamPageCache::with_budget(spool.page_budget()),
+                window: PageWindow::new(MAX_QUERY_RESULT_BYTES, 2),
+                terminal: StreamTerminal::Loading,
+                truncated: false,
+            }),
+            spool,
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn append(&self, index: u64, page: SpooledCursorPage) -> Result<(), PageAppendError> {
+        let mut state = self.state();
+        if state.terminal != StreamTerminal::Loading {
+            return Err(PageAppendError::StorageIncomplete);
+        }
+        if page.page.result.columns != self.schema {
+            return Err(PageAppendError::SchemaChanged);
+        }
+        let truncated = page.page.result.truncated;
+        state
+            .cache
+            .append_with_lease(index, page.page.result, page.spool_result.is_ok(), page.page.lease)?;
+        state.truncated |= truncated;
+        Ok(())
+    }
+
+    pub fn finish(&self, terminal: StreamTerminal<String>) {
+        let mut state = self.state();
+        if state.terminal != StreamTerminal::Loading {
+            return;
+        }
+        state.terminal = if terminal == StreamTerminal::Complete
+            && (state.truncated || !state.cache.complete_spool_available(&terminal, true))
+        {
+            StreamTerminal::Failed("The saved query result is incomplete".into())
+        } else {
+            terminal
+        };
+    }
+
+    pub fn show_rows(&self, start: usize, count: usize) {
+        let mut state = self.state();
+        let wanted = state.cache.index().pages_in(start, count);
+        let resident = state.cache.resident_pages();
+        let wanted: Vec<_> = wanted
+            .into_iter()
+            .filter(|page| resident.get_with_lease(*page).is_none())
+            .collect();
+        state.window.show(&wanted);
+    }
+
+    pub fn next_request(&self) -> Option<u64> {
+        self.state().window.next_request()
+    }
+
+    pub fn retry_visible_pages(&self) {
+        self.state().window.retry_visible();
+    }
+
+    pub fn visible_pages_unavailable(&self) -> bool {
+        let state = self.state();
+        state.window.has_failed() || state.window.has_deferred()
+    }
+
+    pub async fn load_requested_page(&self, index: u64) {
+        let Some(mut lease) = self.spool.page_budget().reserve(MAX_QUERY_RESULT_BYTES) else {
+            self.state().window.defer(index);
+            return;
+        };
+        let page = self
+            .spool
+            .load_page_retained(index, self.schema.clone(), lease.clone())
+            .await;
+        match page {
+            Ok(page) if lease.resize_page(&page) => {
+                let bytes = page.estimated_row_bytes();
+                self.state().window.loaded(index, (page, lease), bytes);
+            }
+            _ => self.state().window.failed(index),
+        }
+    }
+
+    pub fn complete_spool(&self) -> Option<(&StreamResultSpool, &[ColumnInfo], usize)> {
+        let state = self.state();
+        state.cache.complete_spool_available(&state.terminal, true).then_some((
+            &self.spool,
+            &self.schema,
+            state.cache.total_rows(),
+        ))
+    }
+}
+
+impl ResultSource for StreamedSource {
+    fn columns(&self) -> &[ColumnMeta] {
+        &self.columns
+    }
+
+    fn origin(&self) -> String {
+        let state = self.state();
+        let rows = crate::counts::count_noun(state.cache.total_rows() as u64, "row", "rows");
+        match &state.terminal {
+            StreamTerminal::Loading => format!("Receiving · {rows} so far"),
+            StreamTerminal::Complete => format!("Complete · {rows}"),
+            StreamTerminal::Cancelled => format!("Canceled · {rows} received"),
+            StreamTerminal::TimedOut => format!("Timed out · {rows} received"),
+            StreamTerminal::Failed(reason) => format!("Incomplete · {rows} received · {reason}"),
+        }
+    }
+
+    fn total(&self) -> u64 {
+        self.state().cache.total_rows() as u64
+    }
+
+    fn executed_sql(&self) -> Option<&str> {
+        Some(&self.sql)
+    }
+
+    fn is_partial(&self) -> bool {
+        self.state().terminal != StreamTerminal::Complete
+    }
+
+    fn row(&self, index: u64) -> Vec<Cell> {
+        let mut row = Vec::new();
+        self.visit_row_bounded(index, &mut |cells| row.extend_from_slice(cells));
+        row
+    }
+
+    fn visit_row_bounded(&self, index: u64, visit: &mut dyn FnMut(&[Cell])) -> bool {
+        let Ok(index) = usize::try_from(index) else {
+            return false;
+        };
+        let (page, offset) = {
+            let state = self.state();
+            let Some((page, offset)) = state.cache.index().row(index) else {
+                return false;
+            };
+            let page = state
+                .cache
+                .resident_pages()
+                .get_with_lease(page)
+                .or_else(|| state.window.get(page).cloned());
+            (page, offset)
+        };
+        if let Some((page, _lease)) = page
+            && let Some(row) = page.rows.get(offset)
+        {
+            visit(row);
+            return true;
+        }
+        false
+    }
+
+    fn find(&self, _: &str, _: usize, _: &CancellationToken) -> Result<FindResult, &'static str> {
+        Err("Find is not available for a streamed result")
+    }
+
+    fn filter(&self, _: &Predicate, _: &CancellationToken) -> Result<Vec<u32>, &'static str> {
+        Err("Filter is not available for a streamed result")
+    }
+
+    fn compare(&self, _: bool, _: &CancellationToken) -> Result<Diff, &'static str> {
+        Err("Compare is not available for a streamed result")
+    }
+}
+
+#[cfg(test)]
+#[path = "streamed_source_tests.rs"]
+mod tests;

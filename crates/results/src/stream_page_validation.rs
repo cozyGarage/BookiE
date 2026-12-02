@@ -68,6 +68,9 @@ impl StreamPageIndex {
     pub fn row(&self, index: usize) -> Option<(u64, usize)> {
         self.rows.row(index)
     }
+    pub fn pages_in(&self, start: usize, count: usize) -> Vec<u64> {
+        self.rows.pages_in(start, count)
+    }
     pub fn row_counts(&self) -> &[usize] {
         &self.row_counts
     }

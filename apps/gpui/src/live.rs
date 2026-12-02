@@ -2025,7 +2025,7 @@ const MIN_COLUMN_WIDTH: f32 = 80.0;
 const MAX_COLUMN_WIDTH: f32 = 360.0;
 const TEXT_COLUMN_WIDTH: f32 = 160.0;
 
-fn column_meta(info: &ColumnInfo) -> ColumnMeta {
+pub(crate) fn column_meta(info: &ColumnInfo) -> ColumnMeta {
     ColumnMeta {
         name: info.name.clone(),
         width: column_width(&info.name, &info.data_type),

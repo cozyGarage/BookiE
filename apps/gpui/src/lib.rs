@@ -22,6 +22,7 @@ pub mod selection;
 pub mod shell;
 pub mod source;
 pub mod status_view;
+pub mod streamed_source;
 pub mod theme;
 pub mod type_colors;
 
