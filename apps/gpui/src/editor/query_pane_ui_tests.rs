@@ -40,6 +40,56 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
     });
 }
 
+#[gpui::test]
+fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.insert_sql_snippet("SELECT ${1:id} FROM ${2:table} WHERE ${1} = $0", window, cx);
+        });
+    });
+    cx.update(|_, cx| {
+        view.read_with(cx, |view, _| {
+            assert_eq!(
+                view.sql_input.read(cx).value().to_string(),
+                "SELECT id FROM table WHERE id = "
+            );
+        });
+    });
+
+    cx.update(|window, cx| window.input("customer_id", cx));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.sql_input.read(cx).value().to_string(),
+            "SELECT customer_id FROM table WHERE customer_id = "
+        );
+    });
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.input("customers", cx));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.sql_input.read(cx).value().to_string(),
+            "SELECT customer_id FROM customers WHERE customer_id = "
+        );
+    });
+
+    cx.simulate_keystrokes("tab");
+    view.read_with(cx, |view, cx| {
+        let editor = view.sql_input.read(cx);
+        let selection = editor.selected_range();
+        assert_eq!(selection.start, selection.end);
+        assert_eq!(selection.start, editor.value().to_string().len());
+    });
+    cx.simulate_keystrokes("shift-tab");
+    view.read_with(cx, |view, cx| {
+        let editor = view.sql_input.read(cx);
+        let value = editor.value().to_string();
+        assert_eq!(&value[editor.selected_range()], "customers");
+    });
+}
+
 fn assert_results_panel_state(
     view: &gpui::Entity<crate::GridView>,
     cx: &mut gpui::VisualTestContext,
