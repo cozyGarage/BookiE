@@ -1,4 +1,9 @@
+use std::sync::Arc;
+
 use crate::*;
+
+#[path = "stream_runs.rs"]
+mod stream_runs;
 
 type SubmittedQuery = (
     String,
@@ -20,6 +25,7 @@ pub(crate) struct RunSlot {
     pub edits: grid_edit::Edits,
     pub source: Option<Source>,
     pub failure: Option<String>,
+    pub stream: Option<Arc<bookie_gpui::streamed_source::StreamedSource>>,
     pub cancelled: bool,
     pub estimated_bytes: usize,
     pub cancel_process: bool,
@@ -34,6 +40,7 @@ impl RunSlot {
             edits: grid_edit::Edits::new(),
             source,
             failure: None,
+            stream: None,
             cancelled: false,
             cancel_process: false,
             pinned: false,
@@ -202,6 +209,10 @@ impl GridView {
                 .slots
                 .get(self.run_tabs.active)
                 .map(|slot| slot.run.number);
+            if !explaining && execution.can_stream(&session.driver_id) {
+                self.start_stream_run(execution, session, (sql, source, mapping), selected, cx);
+                return;
+            }
             self.begin_background_with_context(
                 Work::Query,
                 cx,
@@ -697,6 +708,13 @@ impl GridView {
             || (index == self.run_tabs.active && (self.cell_edit.active.is_some() || !self.cell_edit.edits.is_empty()));
         if drops_edits && self.reject_view_edits() {
             return;
+        }
+        if self.run_tabs.slots[index]
+            .stream
+            .as_ref()
+            .is_some_and(|stream| stream.is_receiving())
+        {
+            self.invalidate_query();
         }
         self.run_tabs.slots.remove(index);
         if index < self.run_tabs.active {

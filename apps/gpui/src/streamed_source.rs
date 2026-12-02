@@ -30,6 +30,10 @@ pub struct StreamedSource {
 }
 
 impl StreamedSource {
+    pub fn create_spool() -> Result<StreamResultSpool, bookie_results::stream_result_spool::StreamResultSpoolError> {
+        crate::source::spool_manager().create()
+    }
+
     pub fn new(sql: String, schema: Vec<ColumnInfo>, spool: StreamResultSpool) -> Self {
         Self {
             sql,
@@ -63,6 +67,10 @@ impl StreamedSource {
             .append_with_lease(index, page.page.result, page.spool_result.is_ok(), page.page.lease)?;
         state.truncated |= truncated;
         Ok(())
+    }
+
+    pub fn is_receiving(&self) -> bool {
+        self.state().terminal == StreamTerminal::Loading
     }
 
     pub fn finish(&self, terminal: StreamTerminal<String>) {
