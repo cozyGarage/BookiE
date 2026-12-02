@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::catalog_nav::TableOpenAction;
 use crate::grid::row_review::EditSendMode;
 use crate::save_ui::{ReviewLabels, SaveRequest};
-use crate::surfaces::{Bar, select_button};
+use crate::surfaces::{Bar, ButtonKind, ConfirmDialog, button, confirm_dialog, select_button};
 use crate::{GridView, Tab, Theme};
 
 const MAX_DRAFTS: usize = 16;
@@ -180,6 +180,60 @@ impl GridView {
         true
     }
 
+    pub(crate) fn ask_to_discard_draft(&mut self, id: Uuid, cx: &mut Context<Self>) {
+        if self.save.busy || self.save.pending.is_some() || self.grid_draft(id).is_none() {
+            return;
+        }
+        self.discard_draft_confirm = Some(id);
+        self.status = "Discard the queued draft or keep it".into();
+        cx.notify();
+    }
+
+    pub(crate) fn confirm_discard_draft(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.discard_draft_confirm.take()
+            && !self.save.busy
+            && self.save.pending.is_none()
+        {
+            self.remove_grid_draft(Some(id));
+            self.status = "Discarded the queued draft".into();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn keep_draft(&mut self, cx: &mut Context<Self>) {
+        if self.discard_draft_confirm.take().is_some() {
+            self.status = "Kept the queued draft".into();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn discard_draft_overlay(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Stateful<gpui::Div>> {
+        let draft = self.grid_draft(self.discard_draft_confirm?)?;
+        let dialog = ConfirmDialog {
+            id: "discard-draft",
+            title: format!("Discard the draft for {}?", table_label(&draft.table)).into(),
+            body: format!(
+                "{} queued cell changes are dropped and nothing is written to the database.",
+                draft.changes.len()
+            )
+            .into(),
+            sql: None,
+        };
+        let actions = vec![
+            button(ButtonKind::Destructive, "confirm-discard-draft", "Discard draft", theme)
+                .debug_selector(|| "confirm-discard-draft".into())
+                .on_click(cx.listener(|this, _, _, cx| this.confirm_discard_draft(cx))),
+            button(ButtonKind::Ghost, "keep-draft", "Keep draft", theme)
+                .debug_selector(|| "keep-draft".into())
+                .on_click(cx.listener(|this, _, _, cx| this.keep_draft(cx))),
+        ];
+        Some(confirm_dialog(dialog, actions, theme))
+    }
+
     pub(crate) fn remove_grid_draft(&mut self, id: Option<Uuid>) {
         if let Some(id) = id {
             self.cell_edit.drafts.retain(|draft| draft.id != id);
@@ -284,12 +338,7 @@ impl GridView {
                     .item(
                         crate::menus::destructive_item(format!("Discard {table} draft"), None, None).on_click(
                             move |_, _, cx| {
-                                let _ = discard.update(cx, |this, cx| {
-                                    if !this.save.busy && this.save.pending.is_none() {
-                                        this.remove_grid_draft(Some(id));
-                                        cx.notify();
-                                    }
-                                });
+                                let _ = discard.update(cx, |this, cx| this.ask_to_discard_draft(id, cx));
                             },
                         ),
                     )

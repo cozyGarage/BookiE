@@ -196,3 +196,56 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
         assert!(view.grid_draft(id).is_some(), "the draft stays queued");
     });
 }
+
+fn draft_view(cx: &mut TestAppContext) -> (gpui::Entity<crate::GridView>, &mut gpui::VisualTestContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|window, cx| window.render_frame(cx));
+    let mode = cx.debug_bounds("Draft").expect("draft mode");
+    cx.simulate_click(mode.center(), Default::default());
+    cx.run_until_parked();
+    (view, cx)
+}
+
+fn edit_first_cell(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTestContext, value: &str) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
+            view.cell_edit
+                .editor
+                .update(cx, |editor, cx| editor.set_content(value, cx));
+            view.apply_active_cell_edit(window, cx);
+            view.request_save(cx);
+        });
+    });
+    settle_saving(cx);
+}
+
+#[gpui::test]
+fn discarding_a_draft_asks_first_and_keep_leaves_it_queued(cx: &mut TestAppContext) {
+    let (view, cx) = draft_view(cx);
+    edit_first_cell(&view, cx, "Queued customer");
+    let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.ask_to_discard_draft(id, cx)));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.discard_draft_confirm, Some(id));
+        assert_eq!(view.top_surface(), Some(crate::ui::keys::Surface::DiscardDraft));
+        assert!(view.grid_draft(id).is_some(), "asking does not discard");
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.close_top_surface(cx)));
+    view.read_with(cx, |view, _| {
+        assert!(view.discard_draft_confirm.is_none());
+        assert!(view.grid_draft(id).is_some(), "Escape keeps the draft");
+        assert_eq!(view.status, "Kept the queued draft");
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.ask_to_discard_draft(id, cx);
+            view.confirm_discard_draft(cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.grid_draft(id).is_none(), "confirming discards the draft");
+        assert!(view.discard_draft_confirm.is_none());
+    });
+}

@@ -673,6 +673,14 @@ impl GridView {
                 )
                 .into_any_element()
         });
+        let discard_draft = self.discard_draft_overlay(theme, cx).map(|dialog| {
+            dialog
+                .focus_trap(
+                    "discard-draft-focus-trap",
+                    &self.surface_focus.handles[&Surface::DiscardDraft],
+                )
+                .into_any_element()
+        });
         let whats_new = self.whats_new_overlay(theme, cx).map(|dialog| {
             dialog
                 .focus_trap("whats-new-focus-trap", &self.surface_focus.handles[&Surface::WhatsNew])
@@ -690,6 +698,7 @@ impl GridView {
             cancel_process,
             transaction_confirm,
             replace_query,
+            discard_draft,
             whats_new,
         ]
         .into_iter()
