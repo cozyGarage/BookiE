@@ -11,6 +11,7 @@ use bookie_core::{ColumnInfo, Connection, DatabaseDriver, DriverError, FilterSet
 use bookie_policy::PolicyGuard;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::export_pages::{PageFuture, PagePlan, PageRunner};
 use crate::snapshot_export::SnapshotPages;
@@ -82,7 +83,7 @@ fn file_stem(label: &str, used: &mut HashSet<String>) -> String {
     }
     let mut candidate = stem.clone();
     let mut number = 2;
-    while !used.insert(candidate.to_lowercase()) {
+    while !used.insert(candidate.to_lowercase().nfd().collect()) {
         candidate = format!("{stem}-{number}");
         number += 1;
     }

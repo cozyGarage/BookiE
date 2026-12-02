@@ -1121,3 +1121,16 @@ fn failed_prefetch_flush_preserves_the_newer_cached_draft() {
     assert!(matches!(&cached.tabs[0], WorkspaceTabRecord::Editor { query, .. } if query == "SELECT new"));
     assert_eq!(result, Err(WorkspaceFlushError::WriteFailed));
 }
+
+#[test]
+fn a_flush_error_reads_as_words_for_a_log_or_a_status_line() {
+    let messages =
+        [WorkspaceFlushError::WriteFailed, WorkspaceFlushError::WriterUnavailable].map(|error| error.to_string());
+    assert!(
+        messages
+            .iter()
+            .all(|message| !message.is_empty() && !message.contains("::")),
+        "{messages:?}"
+    );
+    assert_ne!(messages[0], messages[1]);
+}

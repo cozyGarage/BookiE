@@ -252,6 +252,53 @@ fn repeated_table_and_view_entries_are_deduplicated_by_schema_and_name() {
 }
 
 #[test]
+fn canonically_equivalent_schema_and_table_names_keep_distinct_identities() {
+    let composed = "가";
+    let decomposed = "가";
+    let nodes = build_nodes(
+        &[
+            info(Some(composed), "records"),
+            info(Some(decomposed), "records"),
+            info(Some("public"), composed),
+            info(Some("public"), decomposed),
+        ],
+        &[],
+    );
+
+    let schema_names: HashSet<_> = nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            NodeKind::Schema => node.schema.as_deref(),
+            _ => None,
+        })
+        .collect();
+    let table_names: HashSet<_> = nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            NodeKind::Table { schema, name } => Some((schema.as_deref(), name.as_str())),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(schema_names, HashSet::from(["public", composed, decomposed]));
+    assert_eq!(
+        table_names,
+        HashSet::from([
+            (Some(composed), "records"),
+            (Some(decomposed), "records"),
+            (Some("public"), composed),
+            (Some("public"), decomposed),
+        ])
+    );
+    assert!(matches!(
+        reveal_target(&nodes, &CollapseState::default(), "", &HashSet::new(), Some("public"), decomposed),
+        Reveal::Show { index, .. }
+            if matches!(&nodes[index].kind, NodeKind::Table { schema: Some(schema), name }
+                if schema == "public" && name == decomposed)
+    ));
+}
+
+#[test]
 fn filtering_after_a_progressive_duplicate_load_does_not_add_rows() {
     let initial = build_nodes(&[info(Some("public"), "users")], &[]);
     let progressively_loaded = build_nodes(
