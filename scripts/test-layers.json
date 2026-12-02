@@ -150,13 +150,61 @@
     "driver-core": {
       "purpose": "PostgreSQL, MySQL and SQL Server integration tests",
       "prerequisites": "Rust 1.100; Docker; source-pinned test bundle",
-      "hosted_gate": "Build Linux / driver (driver-core); lab-ci / driver (driver-core)",
+      "hosted_gate": "Local grouped integration; hosted gates use driver-core-* shards",
       "steps": [
         {
           "argv": [
             "bash",
             "scripts/run-driver-group.sh",
             "core"
+          ],
+          "timeout_seconds": 2400,
+          "evidence": "rust-tests"
+        }
+      ]
+    },
+    "driver-core-mssql": {
+      "purpose": "SQL Server integration and data-integrity tests",
+      "prerequisites": "Rust 1.100; Docker; source-pinned driver-core test bundle",
+      "hosted_gate": "Build Linux / driver (driver-core-mssql); lab-ci / driver (driver-core-mssql)",
+      "steps": [
+        {
+          "argv": [
+            "bash",
+            "scripts/run-driver-group.sh",
+            "mssql"
+          ],
+          "timeout_seconds": 2400,
+          "evidence": "rust-tests"
+        }
+      ]
+    },
+    "driver-core-mysql": {
+      "purpose": "MySQL integration and data-integrity tests",
+      "prerequisites": "Rust 1.100; Docker; source-pinned driver-core test bundle",
+      "hosted_gate": "Build Linux / driver (driver-core-mysql); lab-ci / driver (driver-core-mysql)",
+      "steps": [
+        {
+          "argv": [
+            "bash",
+            "scripts/run-driver-group.sh",
+            "mysql"
+          ],
+          "timeout_seconds": 2400,
+          "evidence": "rust-tests"
+        }
+      ]
+    },
+    "driver-core-postgres": {
+      "purpose": "PostgreSQL integration and data-integrity tests",
+      "prerequisites": "Rust 1.100; Docker; source-pinned driver-core test bundle",
+      "hosted_gate": "Build Linux / driver (driver-core-postgres); lab-ci / driver (driver-core-postgres)",
+      "steps": [
+        {
+          "argv": [
+            "bash",
+            "scripts/run-driver-group.sh",
+            "postgres"
           ],
           "timeout_seconds": 2400,
           "evidence": "rust-tests"
@@ -328,7 +376,7 @@
     "pg-dump": {
       "purpose": "PostgreSQL dump and restore integration through the packaged client tools",
       "prerequisites": "Rust 1.100; Docker with postgres:18-alpine; source-pinned test bundle",
-      "hosted_gate": "Build Linux / driver (driver-core); lab-ci / driver (driver-core)",
+      "hosted_gate": "Build Linux / driver (driver-core-postgres); lab-ci / driver (driver-core-postgres)",
       "steps": [
         {
           "argv": [
@@ -801,9 +849,12 @@
       "condition": "github.event_name != 'push'",
       "matrix": {
         "group": [
-          "driver-core",
+          "driver-core-mssql",
+          "driver-core-mysql",
+          "driver-core-postgres",
           "driver-analytics"
-        ]
+        ],
+        "max-parallel": 2
       }
     },
     "driver-followup": {

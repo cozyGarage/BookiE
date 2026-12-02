@@ -550,8 +550,9 @@ jobs:
       BOOKIE_TEST_RUN_ID: forgejo-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.group }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        group: [driver-core, driver-analytics]
+        group: [driver-core-mssql, driver-core-mysql, driver-core-postgres, driver-analytics]
     steps:
       - name: Prepare runner workspace
         run: |
@@ -572,9 +573,13 @@ jobs:
         run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
       - name: Prepare source-pinned ${{ matrix.group }} test bundle
         env:
+          DRIVER_LAYER: ${{ matrix.group }}
           BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}
           BOOKIE_REGISTRY_URL: ${{ github.server_url }}/api/packages/trung/generic/bookie-test-bundles
-        run: bash src/scripts/prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" "${{ matrix.group }}"
+        run: |
+          bundle_group="$DRIVER_LAYER"
+          if [[ "$bundle_group" == driver-core-* ]]; then bundle_group=driver-core; fi
+          bash src/scripts/prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" "$bundle_group"
       - name: Docker Hub login
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -598,10 +603,10 @@ jobs:
           fi
           python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"
       - name: Pre-pull pg_dump image
-        if: matrix.group == 'driver-core'
+        if: matrix.group == 'driver-core-postgres'
         run: bash src/scripts/prepull-test-images.sh pg-dump
       - name: PostgreSQL dump and restore
-        if: matrix.group == 'driver-core'
+        if: matrix.group == 'driver-core-postgres'
         run: cd src && python3 scripts/run-test-layer.py pg-dump
 
       - name: Finalize runner job
@@ -671,13 +676,6 @@ jobs:
             trap 'cleanup_testcontainers; exit 130' INT
           fi
           python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"
-      - name: Pre-pull pg_dump image
-        if: matrix.group == 'driver-core'
-        run: bash src/scripts/prepull-test-images.sh pg-dump
-      - name: PostgreSQL dump and restore
-        if: matrix.group == 'driver-core'
-        run: cd src && python3 scripts/run-test-layer.py pg-dump
-
       - name: Finalize runner job
         if: always()
         shell: bash
