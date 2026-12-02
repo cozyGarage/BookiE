@@ -2,8 +2,10 @@ use bookie_core::export::{
     CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_text_table,
     render_tsv,
 };
+use bookie_core::sql_dialect::qualified_table;
 use bookie_core::sql_literal::{
-    build_delete_literal, build_insert_literal, build_update_literal, primary_key_predicate, render_sql_literal,
+    build_delete_literal, build_insert_literal, build_update_literal, build_upsert_literal, primary_key_predicate,
+    render_sql_literal,
 };
 use bookie_core::{ColumnInfo, QueryRowSet, TableInfo};
 
@@ -17,6 +19,8 @@ pub enum CopyFormat {
     JsonLines,
     Update,
     Delete,
+    Select,
+    Upsert,
     Values,
     WhereClause,
     TextTable,
@@ -56,7 +60,7 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
         CopyFormat::Json => Ok(plain(render_json(infos, rows))),
         CopyFormat::Markdown => Ok(plain(render_markdown(infos, rows))),
         CopyFormat::JsonLines => Ok(plain(render_json_lines(infos, rows).trim_end().to_string())),
-        CopyFormat::Update | CopyFormat::Delete => keyed_statements(format, context, rows),
+        CopyFormat::Update | CopyFormat::Delete | CopyFormat::Select => keyed_statements(format, context, rows),
         CopyFormat::Values => values_list(context, rows),
         CopyFormat::WhereClause => where_clause(context, rows),
         CopyFormat::TextTable => Ok(plain(render_text_table(infos, rows))),
@@ -68,15 +72,20 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
             let note = (list.skipped > 0).then(|| format!("{} values left out", list.skipped));
             Ok(Copied { text: list.sql, note })
         }
-        CopyFormat::Insert => {
+        CopyFormat::Insert | CopyFormat::Upsert => {
             let target = context.target.as_ref().ok_or("no table target is available")?;
             let mut statements = Vec::with_capacity(rows.row_count());
             for index in 0..rows.row_count() {
                 let row = rows.row(index).ok_or("a selected row is no longer available")?;
-                statements.push(
-                    build_insert_literal(context.driver_id, target.schema.as_deref(), &target.name, infos, row)
-                        .map_err(|error| error.to_string())?,
-                );
+                let schema = target.schema.as_deref();
+                let statement = if format == CopyFormat::Upsert {
+                    build_upsert_literal(context.driver_id, schema, &target.name, infos, row)
+                        .map_err(|error| error.to_string())?
+                } else {
+                    build_insert_literal(context.driver_id, schema, &target.name, infos, row)
+                        .map_err(|error| error.to_string())?
+                };
+                statements.push(statement);
             }
             Ok(plain(statements.join("\n")))
         }
@@ -95,22 +104,26 @@ fn keyed_statements<R: QueryRowSet + ?Sized>(
     let mut statements = Vec::with_capacity(rows.row_count());
     for index in 0..rows.row_count() {
         let row = rows.row(index).ok_or("a selected row is no longer available")?;
-        let built = if format == CopyFormat::Update {
-            build_update_literal(
+        let built = match format {
+            CopyFormat::Update => build_update_literal(
                 context.driver_id,
                 target.schema.as_deref(),
                 &target.name,
                 context.columns,
                 row,
-            )
-        } else {
-            build_delete_literal(
+            ),
+            CopyFormat::Delete => build_delete_literal(
                 context.driver_id,
                 target.schema.as_deref(),
                 &target.name,
                 context.columns,
                 row,
-            )
+            ),
+            CopyFormat::Select => primary_key_predicate(context.driver_id, context.columns, row).map(|predicate| {
+                let table = qualified_table(context.driver_id, target.schema.as_deref(), &target.name);
+                format!("SELECT * FROM {table} WHERE {predicate};")
+            }),
+            _ => return Err("this copy format does not produce keyed statements".into()),
         };
         statements.push(built.map_err(|error| error.to_string())?);
     }
@@ -254,6 +267,22 @@ mod tests {
             "a NULL reads as NULL, not a TSV marker: {table}"
         );
         assert!(!table.contains("\\N"), "{table}");
+    }
+
+    #[test]
+    fn select_uses_all_key_components_and_refuses_a_missing_key() {
+        let mut columns = columns();
+        let data = rows();
+        assert!(render(CopyFormat::Select, &context(&columns), &data).is_err());
+        for column in &mut columns {
+            column.primary_key = true;
+        }
+        let sql = render(CopyFormat::Select, &context(&columns), &data[..1]).unwrap().text;
+        assert_eq!(
+            sql,
+            "SELECT * FROM \"public\".\"people\" WHERE \"id\" = 1 AND \"name\" = 'O''Brien, Pat';"
+        );
+        assert!(render(CopyFormat::Select, &context(&columns), &data).is_err());
     }
 
     #[test]

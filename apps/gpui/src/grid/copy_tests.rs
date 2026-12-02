@@ -28,6 +28,7 @@ const PROPER_NAMES: &[&str] = &[
     "INSERT",
     "UPDATE",
     "DELETE",
+    "SELECT",
     "WHERE",
     "VALUES",
     "Lines",

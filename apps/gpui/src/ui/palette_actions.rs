@@ -272,6 +272,21 @@ impl GridView {
                 self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
+                "copy-select",
+                "Copy selected rows as SELECT statements",
+                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+            ),
+            action(
+                "copy-upsert",
+                "Copy selected rows as upsert statements",
+                self.selection.is_some()
+                    && !self.grid_is_query
+                    && self
+                        .live
+                        .as_ref()
+                        .is_some_and(|live| bookie_core::sql_literal::supports_keyed_upsert(&live.driver_id)),
+            ),
+            action(
                 "copy-where",
                 "Copy selected rows as a WHERE clause",
                 self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
@@ -770,6 +785,8 @@ impl GridView {
             "copy-values" => self.copy_selection_as(CopyFormat::Values, cx),
             "copy-update" => self.copy_selection_as(CopyFormat::Update, cx),
             "copy-delete" => self.copy_selection_as(CopyFormat::Delete, cx),
+            "copy-select" => self.copy_selection_as(CopyFormat::Select, cx),
+            "copy-upsert" => self.copy_selection_as(CopyFormat::Upsert, cx),
             "copy-where" => self.copy_selection_as(CopyFormat::WhereClause, cx),
             "copy-text-table" => self.copy_selection_as(CopyFormat::TextTable, cx),
             "discard-view-edits" => self.discard_view_edits(),

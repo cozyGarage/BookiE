@@ -1,12 +1,19 @@
-use gpui::{Context, InteractiveElement, Window};
+use gpui::{Context, Div, Window};
 use gpui_component::Disableable as _;
-use gpui_kit::component::button::Button;
 
-use crate::surfaces::{ButtonKind, compact_button};
+use crate::surfaces::{segment, segmented};
 use crate::{GridView, Tab, Theme};
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum EditSendMode {
+    #[default]
+    Classic,
+    Draft,
+    Row,
+}
+
 impl GridView {
-    fn row_review_available(&self) -> bool {
+    pub(crate) fn edit_send_mode_available(&self) -> bool {
         matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table)
             && !self.grid_is_query
             && self.compare.is_none()
@@ -14,10 +21,10 @@ impl GridView {
     }
 
     fn row_review_active(&self) -> bool {
-        self.cell_edit.row_review && self.row_review_available()
+        self.cell_edit.send_mode == EditSendMode::Row && self.edit_send_mode_available()
     }
 
-    fn can_change_row_review(&self) -> bool {
+    fn can_change_edit_send_mode(&self) -> bool {
         self.cell_edit.active.is_none()
             && self.cell_edit.edits.is_empty()
             && self.save.pending.is_none()
@@ -25,37 +32,44 @@ impl GridView {
             && !self.form_open()
     }
 
-    pub(crate) fn row_review_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Button> {
-        if !self.row_review_available() {
+    pub(crate) fn edit_send_mode_control(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
+        if !self.edit_send_mode_available() {
             return None;
         }
-        let (label, tooltip) = if self.cell_edit.row_review {
-            (
-                "Edit: Row",
-                "Review changes when leaving an edited row. Switch to Classic.",
-            )
-        } else {
-            ("Edit: Classic", "Review changes when you choose Save. Switch to Row.")
-        };
-        let enabled = self.can_change_row_review();
-        Some(
-            compact_button(ButtonKind::Ghost, "row-edit-mode", label, theme)
-                .debug_selector(|| "row-edit-mode".into())
+        let options = [
+            (EditSendMode::Classic, "Classic", "Review changes when you choose Save"),
+            (EditSendMode::Draft, "Draft", "Queue changes for review across tabs"),
+            (EditSendMode::Row, "Row", "Review changes when leaving an edited row"),
+        ];
+        let enabled = self.can_change_edit_send_mode();
+        Some(segmented(
+            options.into_iter().map(|(mode, label, tooltip)| {
+                segment(
+                    ("grid-edit-mode", mode as usize),
+                    label,
+                    self.cell_edit.send_mode == mode,
+                    theme,
+                )
                 .tooltip(if enabled {
                     tooltip
                 } else {
                     "Resolve pending edits before changing modes"
                 })
                 .disabled(!enabled)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if this.row_review_available() && this.can_change_row_review() {
-                        this.cell_edit.row_review = !this.cell_edit.row_review;
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.edit_send_mode_available()
+                        && this.can_change_edit_send_mode()
+                        && this.cell_edit.send_mode != mode
+                    {
+                        this.cell_edit.send_mode = mode;
                         this.reset_edit_history();
                         this.cell_edit.choice_request = this.cell_edit.choice_request.wrapping_add(1);
                         cx.notify();
                     }
-                })),
-        )
+                }))
+            }),
+            theme,
+        ))
     }
 
     pub(crate) fn request_close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -117,6 +131,9 @@ impl GridView {
     }
 
     pub(crate) fn can_stage_rows(&mut self, rows: impl IntoIterator<Item = u64>, cx: &mut Context<Self>) -> bool {
+        if !self.can_edit_draft_table(cx) {
+            return false;
+        }
         if !self.row_review_active() {
             return true;
         }

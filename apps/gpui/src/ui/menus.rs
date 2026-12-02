@@ -48,15 +48,17 @@ pub(crate) const FILE_GROUPS: &[&[&str]] = &[
 
 pub(crate) const EXPORT_GROUPS: &[&[&str]] = &[&["export-file", "export-csv"]];
 
+pub(crate) const ROW_SQL_GROUPS: &[&[&str]] = &[&[
+    "copy-insert",
+    "copy-update",
+    "copy-delete",
+    "copy-select",
+    "copy-upsert",
+    "copy-where",
+]];
+
 pub(crate) const ROW_GROUPS: &[&[&str]] = &[
-    &[
-        "copy",
-        "copy-csv",
-        "copy-json",
-        "copy-markdown",
-        "copy-insert",
-        "copy-in-list",
-    ],
+    &["copy", "copy-csv", "copy-json", "copy-markdown", "copy-in-list"],
     &["filter-by-value", "exclude-value"],
     &["show-row-vertically", "selection-stats", "count-table-rows"],
     &[
@@ -103,6 +105,7 @@ pub(crate) const MENUS: &[&[&[&str]]] = &[
     FILE_GROUPS,
     EXPORT_GROUPS,
     ROW_GROUPS,
+    ROW_SQL_GROUPS,
     PAGE_GROUPS,
     COLUMN_GROUPS,
     GRID_MORE_GROUPS,
@@ -311,8 +314,16 @@ impl RowMenu {
 impl GridView {
     pub(crate) fn open_cell_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let groups = command_groups(self, ROW_GROUPS);
+        let sql_groups = command_groups(self, ROW_SQL_GROUPS);
         let owner = cx.entity().downgrade();
-        let menu = PopupMenu::build(window, cx, move |menu, _, _| fill(menu, &owner, &groups));
+        let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
+            let menu = fill(menu, &owner, &groups);
+            if !sql_groups.iter().flatten().any(|entry| entry.enabled) {
+                return menu;
+            }
+            menu.separator()
+                .submenu("Copy as SQL", window, cx, command_menu(owner, sql_groups))
+        });
         self.show_row_menu(menu, window, cx);
     }
 
