@@ -65,6 +65,10 @@ impl GridView {
         }
         let columns = column_infos_for(self.source.columns());
         let rows = self.selected_row_set(selection);
+        if self.source.streamed().is_some() && rows.rows.iter().any(|row| row.len() != columns.len()) {
+            self.status = "Some selected rows are unavailable. Load their pages before copying".into();
+            return;
+        }
         let text = result_copy::tsv(&columns, &rows, with_headers);
         let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(&columns, &rows, with_headers) {
             Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
@@ -143,6 +147,10 @@ impl GridView {
             }
         }
         let rows = self.selected_row_set(selection);
+        if self.source.streamed().is_some() && rows.rows.iter().any(|row| row.len() != columns.len()) {
+            self.status = "Some selected rows are unavailable. Load their pages before copying".into();
+            return;
+        }
         let driver_id = self
             .live
             .as_ref()
@@ -243,6 +251,10 @@ impl GridView {
             let count = rows.len() as u64;
             (rows, count)
         };
+        if self.source.streamed().is_some() && rows.iter().any(|row| row.len() != self.source.columns().len()) {
+            self.status = "Some rows are unavailable. Load their pages before exporting".into();
+            return None;
+        }
         let cut = self.export.limit.is_some_and(|limit| rows.len() > limit);
         if let Some(limit) = self.export.limit {
             rows.truncate(limit);

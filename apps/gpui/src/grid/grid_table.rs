@@ -17,7 +17,7 @@ use crate::grid_edit::Edits;
 use crate::ui_theme::ThemeExt;
 use bookie_gpui::model::{Cell, Diff};
 use bookie_gpui::preview::cell_preview;
-use bookie_gpui::source::Source;
+use bookie_gpui::source::{ResultSource, Source};
 use bookie_gpui::theme::{Theme, size};
 
 #[derive(Default)]
@@ -357,8 +357,17 @@ impl TableDelegate for GridDelegate {
         self.visible_rows = visible.clone();
         if let Some(owner) = self.owner.clone() {
             let indices: Vec<_> = visible.clone().filter_map(|row| self.map.source_row(row)).collect();
+            let rendered_source = self.source.clone();
             window.on_next_frame(move |_, cx| {
-                let _ = owner.update(cx, |view, cx| view.start_fk_labels_for(indices, cx));
+                let _ = owner.update(cx, |view, cx| {
+                    if rendered_source
+                        .as_ref()
+                        .is_some_and(|source| Arc::ptr_eq(source, &view.source))
+                    {
+                        view.request_stream_rows(&indices, cx);
+                    }
+                    view.start_fk_labels_for(indices, cx);
+                });
             });
         }
         let Some(source) = &self.source else { return };
@@ -765,6 +774,9 @@ impl GridDelegate {
         }
         let index = self.map.source_row(row_ix)?;
         let source = self.source.as_ref()?;
+        if let Some(stream) = source.streamed() {
+            return Some(self.stream_cell(stream, index, col_ix).0);
+        }
         let owned;
         let cells = match source.row_ref(index) {
             Some(cells) => cells,
@@ -809,7 +821,43 @@ impl GridDelegate {
         }
     }
 
+    fn stream_cell(
+        &self,
+        source: &bookie_gpui::streamed_source::StreamedSource,
+        row: u64,
+        column: usize,
+    ) -> (String, bool) {
+        let mut label = (String::new(), false);
+        let available = source.visit_row_bounded(row, &mut |cells| {
+            if let Some(cell) = cells.get(column) {
+                label.0 = crate::binary_mode::preview(
+                    cell,
+                    self.binary_modes.get(column).copied().unwrap_or_default(),
+                    self.display,
+                );
+                label.1 = crate::right_aligned(self.numeric.get(column).copied().unwrap_or(false), cell);
+            }
+        });
+        if !available && self.projection.source_index(0) == Some(column) {
+            label.0 = source.unavailable_row_label(row).into();
+        }
+        label
+    }
+
+    pub(crate) fn stream_visible_indices(&self) -> Vec<u64> {
+        self.visible_rows
+            .clone()
+            .filter_map(|row| self.map.source_row(row))
+            .collect()
+    }
+
     pub(crate) fn label_of(&mut self, row_ix: usize, col_ix: usize) -> (String, bool) {
+        if let Some(stream) = self.source.as_ref().and_then(|source| source.streamed())
+            && let Some(index) = self.map.source_row(row_ix)
+        {
+            return self.stream_cell(stream, index, col_ix);
+        }
+
         if self.map.compare.is_none()
             && let Some(index) = self.map.source_row(row_ix)
             && let Some(cells) = self.source.as_ref().and_then(|source| source.row_ref(index))

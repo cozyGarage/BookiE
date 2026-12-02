@@ -41,6 +41,10 @@ impl ViewAccess {
 }
 
 pub trait ResultSource: Send + Sync + 'static {
+    fn streamed(&self) -> Option<&crate::streamed_source::StreamedSource> {
+        None
+    }
+
     fn rows_are_stable(&self) -> bool {
         false
     }

@@ -242,6 +242,17 @@ impl GridView {
                 column.data_type.clone_from(&meta.data_type);
             }
         }
+        let saved_stream = if scope == ExportScope::Full {
+            self.source
+                .streamed()
+                .and_then(|stream| stream.complete_spool())
+                .map(|(spool, schema, rows)| {
+                    columns = schema.to_vec();
+                    (spool.clone(), schema.to_vec(), rows)
+                })
+        } else {
+            None
+        };
         let source = self.source.clone();
         let index_map = if scope == ExportScope::Full {
             None
@@ -276,12 +287,26 @@ impl GridView {
                     });
                     let export = ResultExport { format, csv: &csv, sql };
                     let mut next = range.start;
+                    let mut saved_pages = saved_stream.map(|(spool, schema, rows)| {
+                        bookie_app_services::export_pages::spool_page_fetcher(
+                            spool,
+                            schema,
+                            rows,
+                            Arc::new(|page| {
+                                bookie_app_services::service_runtime::block_on(page).map_err(ExportError::Source)
+                            }),
+                            worker_cancel.clone(),
+                        )
+                    });
                     write_paged_file_no_replace(
                         &path,
                         &columns,
                         row_count,
                         &export,
-                        || next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
+                        || match saved_pages.as_mut() {
+                            Some(fetch) => next_saved_export_page(fetch, &mut next, end),
+                            None => next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
+                        },
                         || worker_cancel.is_cancelled(),
                         |_| {},
                     )
@@ -701,6 +726,30 @@ fn mapped_source_row(index: u64, map: &Option<Arc<Vec<u32>>>) -> Option<u64> {
     }
 }
 
+fn next_saved_export_page(
+    fetch: &mut impl FnMut() -> Result<Option<bookie_core::export::RowPage>, ExportError>,
+    next: &mut u64,
+    end: u64,
+) -> Result<Option<bookie_core::export::RowPage>, ExportError> {
+    if *next >= end {
+        return Ok(None);
+    }
+    loop {
+        let Some(mut rows) = fetch()? else {
+            return Err(ExportError::Source(
+                "The saved result ended before the requested row count".into(),
+            ));
+        };
+        if rows.is_empty() {
+            continue;
+        }
+        let count = rows.len().min(usize::try_from(end - *next).unwrap_or(usize::MAX));
+        rows.truncate(count);
+        *next += count as u64;
+        return Ok(Some(rows));
+    }
+}
+
 fn next_export_page(
     source: &bookie_gpui::source::Source,
     map: &Option<Arc<Vec<u32>>>,
@@ -726,6 +775,11 @@ fn next_export_page(
                 ));
             }
             let mut row = source.row(source_row);
+            if source.streamed().is_some() && row.len() != source.columns().len() {
+                return Err(ExportError::Source(
+                    "A selected result page is unavailable; load it before exporting".into(),
+                ));
+            }
             for (column, value) in row.iter_mut().enumerate() {
                 if let Some(edited) = edits.get(&(source_row, column)) {
                     *value = edited.clone();
@@ -741,6 +795,20 @@ fn next_export_page(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_export_preserves_exact_values_and_stops_at_the_requested_limit() {
+        let row = vec![Cell::Text("0007".into())];
+        let mut pages = [vec![], vec![row.clone(), vec![Cell::Null]]].into_iter();
+        let mut fetch = || Ok(pages.next());
+        let mut next = 0;
+        assert_eq!(
+            next_saved_export_page(&mut fetch, &mut next, 1).unwrap(),
+            Some(vec![row])
+        );
+        assert_eq!(next_saved_export_page(&mut fetch, &mut next, 1).unwrap(), None);
+        assert!(next_saved_export_page(&mut fetch, &mut next, 2).is_err());
+    }
 
     #[test]
     fn current_page_and_selection_have_distinct_ranges() {

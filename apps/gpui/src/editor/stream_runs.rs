@@ -79,6 +79,8 @@ impl GridView {
                         this.panel.messages.server_messages(&messages);
                         if this.active_stream_run() == run.get() {
                             this.pager = this.pager.with_total(rows);
+                            let visible = this.table.read(cx).delegate().stream_visible_indices();
+                            this.request_stream_rows(&visible, cx);
                         }
                         cx.notify();
                         true
@@ -92,6 +94,38 @@ impl GridView {
         })
         .detach();
         self.track_running_query_from(started, cx);
+    }
+
+    pub(crate) fn request_stream_rows(&self, indices: &[u64], cx: &mut Context<Self>) {
+        let Some(stream) = self.source.streamed() else { return };
+        let Some(start) = indices.first().and_then(|index| usize::try_from(*index).ok()) else {
+            return;
+        };
+        stream.show_rows(start, indices.len());
+        while let Some(index) = stream.next_request() {
+            let source = self.source.clone();
+            cx.spawn(async move |entity, cx| {
+                let worker_source = source.clone();
+                cx.background_executor()
+                    .spawn(async move {
+                        if let Some(stream) = worker_source.streamed() {
+                            let _ = bookie_app_services::service_runtime::block_on(async {
+                                stream.load_requested_page(index).await;
+                                Ok::<_, String>(())
+                            });
+                        }
+                    })
+                    .await;
+                let _ = entity.update(cx, |view, cx| {
+                    if Arc::ptr_eq(&view.source, &source) {
+                        let visible = view.table.read(cx).delegate().stream_visible_indices();
+                        view.request_stream_rows(&visible, cx);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
     }
 
     fn active_stream_run(&self) -> Option<usize> {

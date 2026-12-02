@@ -111,6 +111,18 @@ impl StreamedSource {
         state.window.has_failed() || state.window.has_deferred()
     }
 
+    pub fn unavailable_row_label(&self, row: u64) -> &'static str {
+        let state = self.state();
+        let page = usize::try_from(row).ok().and_then(|row| state.cache.index().row(row));
+        if page.is_some_and(|(index, _)| state.window.is_failed(index)) {
+            "Page unavailable"
+        } else if state.window.has_deferred() {
+            "Waiting for result memory"
+        } else {
+            "Loading page…"
+        }
+    }
+
     pub async fn load_requested_page(&self, index: u64) {
         let Some(mut lease) = self.spool.page_budget().reserve(MAX_QUERY_RESULT_BYTES) else {
             self.state().window.defer(index);
@@ -140,6 +152,10 @@ impl StreamedSource {
 }
 
 impl ResultSource for StreamedSource {
+    fn streamed(&self) -> Option<&Self> {
+        Some(self)
+    }
+
     fn columns(&self) -> &[ColumnMeta] {
         &self.columns
     }
