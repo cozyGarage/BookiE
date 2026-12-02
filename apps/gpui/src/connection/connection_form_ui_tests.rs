@@ -1090,8 +1090,11 @@ fn enter_in_a_connection_field_connects_like_the_connect_button(cx: &mut TestApp
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| view.open_connection_dialog(cx));
     cx.run_until_parked();
-    let host = view.read_with(cx, |view, _| view.connection_form.host.clone());
-    host.update(cx, |_, cx| cx.emit(crate::text_input::InputEvent::Submit));
+    cx.update(|window, cx| {
+        let host = view.read(cx).connection_form.host.read(cx).focus_handle_for_tests();
+        window.focus(&host, cx);
+    });
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(
