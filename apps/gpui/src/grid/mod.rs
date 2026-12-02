@@ -25,6 +25,9 @@ pub(crate) mod replace_ui;
 #[cfg(test)]
 pub(crate) mod row_inspector_tests;
 pub(crate) mod row_inspector_ui;
+pub(crate) mod row_review;
+#[cfg(test)]
+pub(crate) mod row_review_tests;
 pub(crate) mod scroll_pace;
 pub(crate) mod selection_stats_ui;
 pub(crate) mod set_cells_ui;

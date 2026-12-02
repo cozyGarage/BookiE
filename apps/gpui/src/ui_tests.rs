@@ -1009,17 +1009,17 @@ fn shift_arrow_seeds_a_range_from_the_active_cell(cx: &mut TestAppContext) {
 fn an_arrow_past_the_page_edge_takes_the_neighbouring_page(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.place_cursor(Some(Cursor { row: 4_998, column: 3 }));
-            assert!(!view.cross_page_edge("down"), "not the last row yet");
+            assert!(!view.cross_page_edge("down", cx), "not the last row yet");
             view.place_cursor(Some(Cursor { row: 4_999, column: 3 }));
-            assert!(view.cross_page_edge("down"));
+            assert!(view.cross_page_edge("down", cx));
             assert_eq!(view.pager.page(), 1);
             assert_eq!(view.cell_cursor, Some(Cursor { row: 0, column: 3 }));
-            assert!(view.cross_page_edge("up"));
+            assert!(view.cross_page_edge("up", cx));
             assert_eq!(view.pager.page(), 0);
             assert_eq!(view.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
-            assert!(!view.cross_page_edge("left"));
+            assert!(!view.cross_page_edge("left", cx));
         })
     });
 }

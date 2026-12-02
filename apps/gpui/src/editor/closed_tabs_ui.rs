@@ -62,9 +62,7 @@ impl GridView {
             self.status = "There is no previous tab to switch to".into();
             return;
         };
-        self.tabs.active = index;
-        self.sync_grid_owner();
-        self.show_current_table(window, cx);
+        self.select_tab(index, window, cx);
         cx.notify();
     }
 

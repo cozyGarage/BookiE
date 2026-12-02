@@ -159,8 +159,11 @@ impl GridView {
         )
         .dropdown_menu_with_anchor(gpui::Anchor::BottomRight, move |menu, _, _| {
             let pick = owner.clone();
-            let menu = crate::menus::select(menu, &sizes, (!continuous).then_some(&rows), move |size, _, cx| {
+            let menu = crate::menus::select(menu, &sizes, (!continuous).then_some(&rows), move |size, window, cx| {
                 let _ = pick.update(cx, |this, cx| {
+                    if this.review_before_leaving_table_row(None, window, cx) {
+                        return;
+                    }
                     this.pager = this.pager.resized(size);
                     this.continuous = false;
                     cx.notify();
@@ -200,15 +203,19 @@ impl GridView {
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
             .disabled(!self.pager.can_previous())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.pager.previous();
-                cx.notify();
+            .on_click(cx.listener(|this, _, window, cx| {
+                if !this.review_before_leaving_table_row(None, window, cx) {
+                    this.pager.previous();
+                    cx.notify();
+                }
             }));
         let next = compact_icon_button("next", "chevron-right", "Next page", theme)
             .disabled(!self.pager.can_next())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.pager.next();
-                cx.notify();
+            .on_click(cx.listener(|this, _, window, cx| {
+                if !this.review_before_leaving_table_row(None, window, cx) {
+                    this.pager.next();
+                    cx.notify();
+                }
             }));
         div()
             .debug_selector(|| "grid-pager".into())
@@ -336,6 +343,7 @@ impl GridView {
                     .on_click(cx.listener(|this, _, _, cx| this.run_find(true, cx))),
             )
             .child(self.filter_funnel(theme, cx).ml_auto())
+            .children(self.row_review_button(theme, cx))
             .children(self.pending_marker(theme, cx))
             .when(!compact, |actions| {
                 actions.child(self.grid_wide_actions(hidden, theme, cx))

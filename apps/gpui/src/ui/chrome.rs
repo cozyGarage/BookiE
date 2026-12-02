@@ -795,10 +795,8 @@ impl GridView {
         let on_home = self.tabs.current() == &Tab::Home;
         toggle_icon_button("home-button", "house", "Open home", on_home, Bar::Small, theme)
             .debug_selector(|| "home-button".into())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.tabs.open_home();
-                this.reload_history(cx);
-                this.sync_grid_owner();
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.select_tab(0, window, cx);
                 cx.notify();
             }))
     }
@@ -848,7 +846,7 @@ fn tab_icon_name(tab: &Tab) -> &'static str {
 
 fn tab_close_button(index: usize, theme: Theme, cx: &mut Context<GridView>) -> Button {
     compact_icon_button(("close", index), "x", "Close tab", theme).on_click(cx.listener(move |this, _, window, cx| {
-        this.close_tab(index, cx);
+        this.request_close_tab(index, window, cx);
         this.show_current_table(window, cx);
         cx.stop_propagation();
         cx.notify();
@@ -914,6 +912,9 @@ impl GridView {
     }
 
     pub(crate) fn select_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index != self.tabs.active && self.review_before_leaving_table_row(None, window, cx) {
+            return;
+        }
         if let Some(Tab::Table(name)) = self.tabs.items.get(index).cloned()
             && self.live.is_some()
             && name != self.catalog.grid_table
