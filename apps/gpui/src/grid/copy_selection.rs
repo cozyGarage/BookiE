@@ -1,7 +1,7 @@
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use bookie_core::QueryRowSet;
+use bookie_core::{ColumnInfo, QueryRowSet, TableInfo};
 
 use crate::*;
 
@@ -79,6 +79,34 @@ impl GridView {
         );
     }
 
+    pub(crate) fn table_sql_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, &'static str> {
+        let metadata = self
+            .live
+            .as_ref()
+            .and_then(|live| live.cached_columns(table))
+            .ok_or("Table column metadata is unavailable; reload the table")?;
+        let columns = self.source.columns();
+        let changed = "Table columns changed; reload the table before producing SQL";
+        if metadata.len() != columns.len() {
+            return Err(changed);
+        }
+        let mut by_name = HashMap::with_capacity(metadata.len());
+        for column in metadata {
+            if by_name.insert(column.name.clone(), column).is_some() {
+                return Err(changed);
+            }
+        }
+        columns
+            .iter()
+            .map(|column| {
+                by_name
+                    .remove(&column.name)
+                    .filter(|info| info.primary_key == column.primary_key)
+                    .ok_or(changed)
+            })
+            .collect()
+    }
+
     pub(crate) fn copy_selection_as(&mut self, format: CopyFormat, cx: &mut Context<Self>) {
         let table_only = matches!(
             format,
@@ -99,48 +127,29 @@ impl GridView {
             self.status = selection.label();
             return;
         }
-        let mut columns = column_infos_for(self.source.columns());
-        if table_only {
-            let Some(metadata) = self
-                .live
-                .as_ref()
-                .and_then(|live| live.cached_columns(&self.catalog.grid_table))
-            else {
-                self.status = "Table column metadata is unavailable; reload the table".into();
-                return;
-            };
-            if metadata.len() != columns.len()
-                || metadata.iter().filter(|column| column.primary_key).count()
-                    != self.source.columns().iter().filter(|column| column.primary_key).count()
-            {
-                self.status = "Table columns changed; reload before copying SQL".into();
-                return;
-            }
-            for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
-                let mut matches = metadata.iter().filter(|candidate| candidate.name == meta.name);
-                let Some(info) = matches.next() else {
-                    self.status = "Table columns changed; reload before copying SQL".into();
-                    return;
-                };
-                if matches.next().is_some() || info.primary_key != meta.primary_key {
-                    self.status = "Table columns changed; reload before copying SQL".into();
+        let columns = if table_only {
+            match self.table_sql_columns(&self.catalog.grid_table) {
+                Ok(columns) => columns,
+                Err(message) => {
+                    self.status = message.into();
                     return;
                 }
-                *column = info.clone();
             }
-            if matches!(
-                format,
-                CopyFormat::Update | CopyFormat::Delete | CopyFormat::WhereClause
-            ) && (selection.first()..=selection.last()).any(|index| {
-                let row = self.source_row(index);
-                columns
-                    .iter()
-                    .enumerate()
-                    .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
-            }) {
-                self.status = "Save or discard primary-key edits before copying SQL".into();
-                return;
-            }
+        } else {
+            column_infos_for(self.source.columns())
+        };
+        if matches!(
+            format,
+            CopyFormat::Update | CopyFormat::Delete | CopyFormat::WhereClause
+        ) && (selection.first()..=selection.last()).any(|index| {
+            let row = self.source_row(index);
+            columns
+                .iter()
+                .enumerate()
+                .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
+        }) {
+            self.status = "Save or discard primary-key edits before copying SQL".into();
+            return;
         }
         let rows = self.selected_row_set(selection);
         let driver_id = self
