@@ -220,7 +220,14 @@ impl GridView {
             .and_then(|store| store.load_database(id, &database));
         if let Some(state) = saved.filter(|_| read && self.tabs == connected) {
             let plan = restore_plan(&state, &self.catalog.tables);
+            let restore_query = matches!(
+                plan.active.and_then(|index| plan.tabs.get(index)),
+                Some(Remembered::Query)
+            );
             self.workspace.pending_load = apply(&mut self.tabs, &plan);
+            if restore_query {
+                self.sync_grid_owner();
+            }
         }
         cx.notify();
     }
@@ -421,6 +428,7 @@ mod tests {
             tabs: vec![Remembered::Table(tables[0].clone()), Remembered::Query],
             active: Some(1),
         };
+        assert!(view.read_with(cx, |view, _| view.table_source.total()) > 0);
         let writer = store(directory.path());
         writer.save_database_for_session(id, &database, &writer.connection_save_token(id), to_state(&remembered));
         writer.flush().recv().unwrap().unwrap();
@@ -446,6 +454,11 @@ mod tests {
             assert!(!view.workspace.restoring);
             assert!(view.tabs.items.contains(&Tab::Query), "the editor tab came back");
             assert_eq!(view.tabs.current(), &Tab::Query, "the saved active tab is selected");
+            assert_eq!(
+                view.source.total(),
+                0,
+                "the restored query tab must not show table rows"
+            );
         });
 
         cx.update(|_, cx| {
