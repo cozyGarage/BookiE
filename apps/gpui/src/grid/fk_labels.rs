@@ -918,3 +918,7 @@ mod tests {
         assert!(exported.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));
     }
 }
+
+#[cfg(test)]
+#[path = "fk_labels_postgres_tests.rs"]
+mod postgres_tests;
