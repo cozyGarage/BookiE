@@ -60,9 +60,11 @@ struct PendingWorkspace {
     state: Arc<ConnectionWorkspaceState>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum WorkspaceFlushError {
+    #[error("the workspace file could not be written")]
     WriteFailed,
+    #[error("the workspace writer is not running")]
     WriterUnavailable,
 }
 
