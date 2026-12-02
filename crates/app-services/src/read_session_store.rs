@@ -190,6 +190,7 @@ impl ReadSessionStore {
             .await
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn open_scripted_writable_for_tests(
         &self,
         control: &OperationControl,
