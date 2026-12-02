@@ -668,6 +668,7 @@ impl GridView {
     }
 
     fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) {
+        self.cancel_fk_labels();
         self.row_inspector.reset();
         self.catalog.grid_table = identity.clone();
         self.table_source = table.clone();
@@ -687,6 +688,7 @@ impl GridView {
         if self.reject_view_edits() {
             return false;
         }
+        self.cancel_fk_labels();
         self.clear_fk_peek();
         self.row_inspector.reset();
         self.edits_changed();

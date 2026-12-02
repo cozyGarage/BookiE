@@ -742,12 +742,23 @@ impl LiveSession {
         &self,
         table: &TableInfo,
     ) -> Result<bookie_app_services::read_session::TableStructure, String> {
+        self.table_structure_controlled(table, &CancellationToken::new())
+    }
+
+    pub fn table_structure_controlled(
+        &self,
+        table: &TableInfo,
+        cancellation: &CancellationToken,
+    ) -> Result<bookie_app_services::read_session::TableStructure, String> {
         let capabilities = drivers_registry::default_registry()
             .get(&self.driver_id)
             .map(|driver| driver.capabilities())
             .unwrap_or_default();
         let epoch = Epoch(self.epoch.load(Ordering::Relaxed));
-        let control = OperationControl::with_timeout(Duration::from_secs(10));
+        let control = OperationControl::new(
+            cancellation.clone(),
+            Some(tokio::time::Instant::now() + Duration::from_secs(10)),
+        );
         let event = self.runtime.block_on(dispatch_once(
             DispatchContext::Sessions(&self.sessions),
             Command::ReadStructure {

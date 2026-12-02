@@ -140,7 +140,7 @@ pub(crate) fn load_labels(
     cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<ForeignKeyLabels, String> {
     let mut labels = ForeignKeyLabels::for_source(source.clone());
-    let structure = session.table_structure(table)?;
+    let structure = session.table_structure_controlled(table, cancel)?;
     for fk in &structure.foreign_keys {
         if cancel.is_cancelled() {
             return Err("Canceled foreign key labels".into());
@@ -162,7 +162,7 @@ pub(crate) fn load_labels(
             schema: fk.ref_schema.clone().or_else(|| table.schema.clone()),
             name: fk.ref_table.clone(),
         };
-        let Ok(columns) = session.table_columns(&target) else {
+        let Ok(columns) = session.table_columns_controlled(&target, cancel) else {
             continue;
         };
         let Some(label) = display_column(&columns, &fk.ref_columns) else {
@@ -200,6 +200,9 @@ pub(crate) fn load_labels(
                 }
             }
         }
+    }
+    if cancel.is_cancelled() {
+        return Err("Canceled foreign key labels".into());
     }
     Ok(labels)
 }
@@ -259,12 +262,28 @@ fn display_column<'a>(columns: &'a [bookie_core::ColumnInfo], keys: &[String]) -
 }
 
 impl GridView {
+    pub(crate) fn cancel_fk_labels(&mut self) {
+        if self.fk_label_requests.request.take().is_some() {
+            self.fk_label_work.invalidate();
+        }
+    }
+
+    fn can_load_fk_labels(&self) -> bool {
+        self.fonts.settings.foreign_key_labels
+            && !self.grid_is_query
+            && matches!(self.tabs.current(), bookie_gpui::shell::Tab::Table(table) if *table == self.catalog.grid_table)
+    }
+
     pub(crate) fn start_fk_labels(&mut self, cx: &mut Context<Self>) {
         let window = self.pager.window();
         self.start_fk_labels_for(batch_range(window.start, window.end).collect(), cx);
     }
 
     pub(crate) fn start_fk_labels_for(&mut self, indices: Vec<u64>, cx: &mut Context<Self>) {
+        if !self.can_load_fk_labels() {
+            self.cancel_fk_labels();
+            return;
+        }
         let indices = requested_indices(indices, self.source.total());
         if indices.is_empty()
             || self
@@ -275,18 +294,11 @@ impl GridView {
         {
             return;
         }
-        if self.fk_label_requests.covers(&self.source, &indices)
-            && self.fonts.settings.foreign_key_labels
-            && !self.grid_is_query
-        {
-            return;
-        }
-        self.fk_label_work.invalidate();
-        if !self.fonts.settings.foreign_key_labels || self.grid_is_query {
-            self.fk_label_requests.request = None;
+        if self.fk_label_requests.covers(&self.source, &indices) {
             return;
         }
         let Some(session) = self.live.clone() else { return };
+        self.fk_label_work.invalidate();
         self.fk_label_work.cancel = tokio_util::sync::CancellationToken::new();
         self.fk_label_requests.request = Some((self.source.clone(), indices.clone()));
         let generation = self.fk_label_work.generation;
@@ -305,10 +317,9 @@ impl GridView {
             this.update(cx, |this, cx| {
                 if !this.fk_label_work.is_current(generation)
                     || !this.is_current_session(&session)
-                    || this.grid_is_query
+                    || !this.can_load_fk_labels()
                     || this.catalog.grid_table != table
                     || !std::sync::Arc::ptr_eq(&this.source, &source)
-                    || !this.fonts.settings.foreign_key_labels
                 {
                     return;
                 }
@@ -724,6 +735,34 @@ mod tests {
             Some("Ada")
         );
         assert_eq!(row.get(parent_id), Some(&Value::Int(12)));
+    }
+
+    #[gpui::test]
+    fn leaving_the_table_cancels_label_work_and_blocks_hidden_lookups(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.fonts.settings.foreign_key_labels = true;
+                view.start_fk_labels(cx);
+                let cancel = view.fk_label_work.cancel.clone();
+                assert!(!cancel.is_cancelled());
+                assert!(view.fk_label_requests.request.is_some());
+
+                view.tabs.open_home();
+                view.sync_grid_owner();
+                assert!(
+                    cancel.is_cancelled(),
+                    "the hidden table no longer owns the label request"
+                );
+
+                view.start_fk_labels_for(vec![0], cx);
+                assert!(view.fk_label_requests.request.is_none());
+
+                view.select_tab(1, window, cx);
+                assert!(!view.fk_label_work.cancel.is_cancelled());
+                assert!(view.fk_label_requests.request.is_some());
+            })
+        });
     }
 
     #[gpui::test]
