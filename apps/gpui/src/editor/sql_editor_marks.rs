@@ -192,10 +192,10 @@ fn statement_ranges(rope: &Rope, plan: Option<&ScriptPlan>) -> Arc<[Range<usize>
 }
 
 fn statement_ranges_after_reparse(
-    rope: &Rope,
     plan: &ScriptPlan,
     restart: usize,
     previous: &[Range<usize>],
+    mut trim: impl FnMut(Range<usize>) -> Option<Range<usize>>,
 ) -> Arc<[Range<usize>]> {
     let prefix_count = previous.partition_point(|range| range.end <= restart);
     let statements = plan.statements();
@@ -205,7 +205,7 @@ fn statement_ranges_after_reparse(
     ranges.extend(
         statements[suffix_start..]
             .iter()
-            .filter_map(|statement| trimmed_rope_range(rope, statement.range.clone())),
+            .filter_map(|statement| trim(statement.range.clone())),
     );
     Arc::from(ranges)
 }
@@ -455,10 +455,10 @@ async fn build_marks(
                             snapshot.driver = target.driver.clone();
                             snapshot.rope = rope;
                             snapshot.statement_ranges = statement_ranges_after_reparse(
-                                &snapshot.rope,
                                 snapshot.plan.as_ref()?,
                                 start,
                                 &previous_ranges,
+                                |range| trimmed_rope_range(&snapshot.rope, range),
                             );
                             snapshot
                         } else {
@@ -656,6 +656,7 @@ mod tests {
             ),
         ];
 
+        let mut reused_prefix = false;
         for (grammar, mut source, before, after) in scenarios {
             let settings = LexicalSettings::default_for(grammar);
             let mut plan = ScriptPlan::build_incremental(&source, grammar, settings);
@@ -668,11 +669,20 @@ mod tests {
             source.replace_range(edit_at..edit_at + before.len(), after);
             assert!(plan.reparse_suffix(restart, &source[restart..]));
             let rope = Rope::from(source.as_str());
-            let actual = statement_ranges_after_reparse(&rope, &plan, restart, &previous);
+            let mut trimmed_count = 0;
+            let actual = statement_ranges_after_reparse(&plan, restart, &previous, |range| {
+                trimmed_count += 1;
+                trimmed_rope_range(&rope, range)
+            });
             let full = ScriptPlan::build_incremental(&source, grammar, settings);
 
             assert_eq!(actual, statement_ranges(&rope, Some(&full)));
+            if restart > 0 {
+                assert!(trimmed_count < plan.statements().len());
+                reused_prefix = true;
+            }
         }
+        assert!(reused_prefix);
     }
 
     #[test]
