@@ -102,6 +102,7 @@ impl<'a> DoHandshake<'a> {
             server_version_patch,
         );
 
+        stream.connection_id = handshake.connection_id;
         stream.capabilities &= handshake.server_capabilities;
         stream.capabilities |= Capabilities::PROTOCOL_41;
 
