@@ -224,7 +224,7 @@ class PrepullTestImagesTests(unittest.TestCase):
         ci = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         driver = ci.split("  driver:\n", 1)[1].split("  b4-rollback:\n", 1)[0]
         group = (ROOT / "scripts/run-driver-group.sh").read_text()
-        self.assertIn("group: [driver-core, driver-analytics]", driver)
+        self.assertIn("group: [driver-core-mssql, driver-core-mysql, driver-core-postgres, driver-analytics]", driver)
         self.assertIn("group: [driver-extended, socket-ssh]", driver)
         self.assertIn('mkdir -p "$TMPDIR" "$CARGO_TARGET_DIR"', driver)
         self.assertIn("if: matrix.group == 'socket-ssh'", driver)

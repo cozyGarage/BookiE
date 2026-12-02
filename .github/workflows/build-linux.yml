@@ -626,8 +626,9 @@ jobs:
     needs: [pin-revision, ensure-ci-build-image, guards, clippy, test-build]
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        group: [driver-core, driver-analytics]
+        group: [driver-core-mssql, driver-core-mysql, driver-core-postgres, driver-analytics]
     defaults:
       run:
         working-directory: .
@@ -651,6 +652,12 @@ jobs:
         run: |
           echo "tree under test: $(git rev-parse HEAD)"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: startsWith(matrix.group, 'driver-core-')
+        with:
+          name: bookie-tests-${{ needs.pin-revision.outputs.revision }}-driver-core
+          path: ${{ runner.temp }}/bookie-test-bundle
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: matrix.group == 'driver-analytics'
         with:
           name: bookie-tests-${{ needs.pin-revision.outputs.revision }}-${{ matrix.group }}
           path: ${{ runner.temp }}/bookie-test-bundle
@@ -659,7 +666,9 @@ jobs:
           BOOKIE_SOURCE_COMMIT: ${{ needs.pin-revision.outputs.revision }}
         run: |
           test "$(git rev-parse HEAD)" = "$BOOKIE_SOURCE_COMMIT"
-          python3 scripts/ci-test-bundle.py verify "$RUNNER_TEMP/bookie-test-bundle" "$BOOKIE_SOURCE_COMMIT" --expected-group "${{ matrix.group }}"
+          bundle_group="${{ matrix.group }}"
+          if [[ "$bundle_group" == driver-core-* ]]; then bundle_group=driver-core; fi
+          python3 scripts/ci-test-bundle.py verify "$RUNNER_TEMP/bookie-test-bundle" "$BOOKIE_SOURCE_COMMIT" --expected-group "$bundle_group"
           find "$RUNNER_TEMP/bookie-test-bundle" -type f \( -path "$RUNNER_TEMP/bookie-test-bundle/tests/*" -o -path "$RUNNER_TEMP/bookie-test-bundle/bin/*" \) -exec chmod u+x {} +
       - name: Run integration layer in the shared image
         env:
@@ -690,7 +699,7 @@ jobs:
             --env BOOKIE_TEST_LAYER="$BOOKIE_TEST_LAYER" \
             --env BOOKIE_TEST_RUN_ID="$BOOKIE_TEST_RUN_ID" \
             --env BOOKIE_REQUIRE_PREBUILT=1 --env BOOKIE_SOURCE_COMMIT="$BOOKIE_SOURCE_COMMIT" \
-            "$BOOKIE_BUILD_IMAGE" bash -euo pipefail -c 'python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"; if [[ "$BOOKIE_TEST_LAYER" == driver-core ]]; then python3 scripts/run-test-layer.py pg-dump; fi'
+            "$BOOKIE_BUILD_IMAGE" bash -euo pipefail -c 'python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"; if [[ "$BOOKIE_TEST_LAYER" == driver-core-postgres ]]; then python3 scripts/run-test-layer.py pg-dump; fi'
 
       - name: Upload validation evidence
         if: always()
@@ -772,7 +781,7 @@ jobs:
             --env BOOKIE_TEST_LAYER="$BOOKIE_TEST_LAYER" \
             --env BOOKIE_TEST_RUN_ID="$BOOKIE_TEST_RUN_ID" \
             --env BOOKIE_REQUIRE_PREBUILT=1 --env BOOKIE_SOURCE_COMMIT="$BOOKIE_SOURCE_COMMIT" \
-            "$BOOKIE_BUILD_IMAGE" bash -euo pipefail -c 'python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER"; if [[ "$BOOKIE_TEST_LAYER" == driver-core ]]; then python3 scripts/run-test-layer.py pg-dump; fi'
+            "$BOOKIE_BUILD_IMAGE" bash -euo pipefail -c 'python3 scripts/run-test-layer.py "$BOOKIE_TEST_LAYER";'
 
       - name: Upload validation evidence
         if: always()

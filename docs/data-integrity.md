@@ -220,7 +220,7 @@ Each target prints a summary per server on stdout: pass, known-failing, refused,
 
 ## CI tier
 
-The corpus check and the SQLite and DuckDB targets run in the sandbox tier. The Docker targets belong to the driver tier: `scripts/run-driver-group.sh <driver>` runs `tests/data-integrity/tests/<driver>.rs` after that driver's own targets, so they run in the `driver-core` job (PostgreSQL and MySQL) and the `driver-analytics` job (ClickHouse and Redis) of the Forgejo and GitHub gates.
+The corpus check and the SQLite and DuckDB targets run in the sandbox tier. The Docker targets belong to the driver tier: `scripts/run-driver-group.sh <driver>` runs `tests/data-integrity/tests/<driver>.rs` after that driver's own targets, so SQL Server, MySQL and PostgreSQL run as separate shards in the `driver-core-*` jobs, while ClickHouse and Redis run in `driver-analytics` in the Forgejo and GitHub gates.
 
 ## Coverage
 
