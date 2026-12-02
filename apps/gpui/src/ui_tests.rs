@@ -1816,6 +1816,44 @@ fn grid_sync_refreshes_a_mutable_source_without_replacing_its_handle(cx: &mut Te
 }
 
 #[gpui::test]
+fn clipboard_csv_reads_only_the_limited_prefix_of_the_visible_rows(cx: &mut TestAppContext) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let requests = std::sync::Arc::new(AtomicUsize::new(0));
+    let source = std::sync::Arc::new(CountingSource(requests.clone()));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.set_mode(crate::Mode::Filtered {
+                kept: std::sync::Arc::new(vec![0, 2]),
+            });
+            view.local_order = Some(std::sync::Arc::new(vec![2, 0]));
+            view.cell_edit.edits.insert((2, 1), Cell::Text("edited".into()));
+            view.set_export_limit_to(Some(1));
+
+            for selection in [None, Some(crate::Selection { anchor: 1, focus: 0 })] {
+                view.selection = selection;
+                requests.store(0, Ordering::Relaxed);
+                let (rows, count, cut) = view.rows_for_export().expect("copy rows as CSV");
+                assert_eq!(requests.load(Ordering::Relaxed), 1);
+                assert_eq!((count, cut), (1, true));
+                assert_eq!(
+                    rows,
+                    [vec![
+                        Cell::Int(2),
+                        Cell::Text("edited".into()),
+                        Cell::Bool(true),
+                        Cell::Null
+                    ]]
+                );
+            }
+        })
+    });
+}
+
+#[gpui::test]
 fn unchanged_grid_sync_reuses_cached_row_and_edit_invalidates_it(cx: &mut TestAppContext) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let requests = std::sync::Arc::new(AtomicUsize::new(0));

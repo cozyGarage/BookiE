@@ -240,17 +240,20 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let csv = self.export_csv_options(cx);
-        let mut columns = column_infos_for(self.source.columns());
-        if csv.preserve_sqlite_result_types && !self.grid_is_query {
-            for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
-                column.data_type.clone_from(&meta.data_type);
+        let saved_schema = (scope == ExportScope::Full)
+            .then(|| self.source.streamed()?.complete_spool().map(|(_, schema, _)| schema))
+            .flatten();
+        let columns = if let Some(schema) = saved_schema {
+            schema.to_vec()
+        } else {
+            match self.export_columns(format, target.as_ref(), csv.preserve_sqlite_result_types) {
+                Ok(columns) => columns,
+                Err(message) => {
+                    self.show_export_file_error(message.into(), cx);
+                    return;
+                }
             }
-        }
-        if scope == ExportScope::Full
-            && let Some((_, schema, _)) = self.source.streamed().and_then(|stream| stream.complete_spool())
-        {
-            columns = schema.to_vec();
-        }
+        };
         let source = self.source.clone();
         let index_map = if scope == ExportScope::Full {
             None
@@ -360,6 +363,24 @@ impl GridView {
             selected,
             full_allowed,
         )
+    }
+
+    fn export_columns(
+        &self,
+        format: ResultFormat,
+        target: Option<&TableInfo>,
+        preserve_sqlite_types: bool,
+    ) -> Result<Vec<bookie_core::ColumnInfo>, &'static str> {
+        if format == ResultFormat::Sql {
+            return self.table_sql_columns(target.ok_or("SQL export requires a table")?);
+        }
+        let mut columns = column_infos_for(self.source.columns());
+        if preserve_sqlite_types && !self.grid_is_query {
+            for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
+                column.data_type.clone_from(&meta.data_type);
+            }
+        }
+        Ok(columns)
     }
 
     fn export_destination(&mut self, typed: &str, format: ResultFormat) -> Option<(PathBuf, Option<TableInfo>)> {
