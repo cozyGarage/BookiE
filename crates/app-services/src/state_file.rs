@@ -119,11 +119,11 @@ impl<T: Default + Clone + Serialize + DeserializeOwned + Send + 'static> StateFi
         self.update_checked(|_| Ok(()), |value, ()| update(value))
     }
 
-    pub(crate) fn update_checked<R>(
+    pub(crate) fn update_checked<R, O>(
         &self,
         check: impl FnOnce(&T) -> Result<R, String>,
-        update: impl FnOnce(&mut T, &R),
-    ) -> Result<R, String> {
+        update: impl FnOnce(&mut T, R) -> O,
+    ) -> Result<O, String> {
         let (lock, wake) = &*self.shared;
         let mut state = lock.lock().map_err(|_| "settings lock unavailable")?;
         if let Some(error) = &state.read_error {
@@ -131,8 +131,8 @@ impl<T: Default + Clone + Serialize + DeserializeOwned + Send + 'static> StateFi
                 "Settings were not saved because the existing file could not be read: {error}"
             ));
         }
-        let result = check(&state.value)?;
-        update(&mut state.value, &result);
+        let checked = check(&state.value)?;
+        let result = update(&mut state.value, checked);
         state.revision += 1;
         wake.notify_all();
         Ok(result)

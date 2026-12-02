@@ -118,9 +118,9 @@ impl SnippetStore {
                 if !map.contains_key(&key) && map.len() >= MAX_SNIPPETS {
                     return Err("There is already the maximum number of snippets.".into());
                 }
-                Ok(())
+                Ok((key, snippet))
             },
-            |map, ()| {
+            |map, (key, snippet)| {
                 map.insert(key, snippet);
             },
         )
@@ -171,9 +171,9 @@ impl SnippetStore {
                         "the import would make {total} snippets; the limit is {MAX_SNIPPETS}"
                     ));
                 }
-                Ok(count)
+                Ok((count, keys, incoming))
             },
-            |map, _| {
+            |map, (count, keys, incoming)| {
                 for (key, snippet) in keys.into_iter().zip(incoming) {
                     let name = snippet.name.trim().to_string();
                     map.insert(
@@ -184,6 +184,7 @@ impl SnippetStore {
                         },
                     );
                 }
+                count
             },
         )
     }
