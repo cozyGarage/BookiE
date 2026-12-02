@@ -48,26 +48,28 @@ pub async fn list_saved_connections() -> Result<Vec<ConnectionSummary>, String> 
     });
     Ok(saved
         .into_iter()
-        .map(|saved| ConnectionSummary {
-            group: organization.get(saved.id).group,
-            tags: organization.get(saved.id).tags,
-            color: organization
-                .get(saved.id)
-                .color
-                .as_deref()
-                .and_then(bookie_storage::connection_color)
-                .map(str::to_owned),
-            location: ConnectionLocation {
-                host: saved.host,
-                port: saved.port,
-                database: saved.database,
-                socket: saved.socket_path.or(saved.socket_dir),
-            },
-            id: saved.id,
-            name: saved.name,
-            driver_id: saved.driver_id,
-            read_only: saved.read_only,
-            environment: saved.environment,
+        .map(|saved| {
+            let organization = organization.get(saved.id);
+            ConnectionSummary {
+                group: organization.group,
+                tags: organization.tags,
+                color: organization
+                    .color
+                    .as_deref()
+                    .and_then(bookie_storage::connection_color)
+                    .map(str::to_owned),
+                location: ConnectionLocation {
+                    host: saved.host,
+                    port: saved.port,
+                    database: saved.database,
+                    socket: saved.socket_path.or(saved.socket_dir),
+                },
+                id: saved.id,
+                name: saved.name,
+                driver_id: saved.driver_id,
+                read_only: saved.read_only,
+                environment: saved.environment,
+            }
         })
         .collect())
 }

@@ -8,7 +8,7 @@ use bookie_app_services::command_bridge::{ChannelEventSink, Command, DispatchCon
 use bookie_app_services::database_service::ConnectionOverview;
 use bookie_app_services::driver_failure_message::driver_failure_message;
 use bookie_app_services::er_diagram::read::SchemaRead;
-use bookie_app_services::read_session::ConnectionSummary;
+use bookie_app_services::read_session::{ConnectionSummary, list_saved_connections};
 use bookie_app_services::read_session_store::{
     OpenedSession, ReadSessionStore, SessionId, SubscriptionRequest, SubscriptionSample, SubscriptionSampler,
 };
@@ -23,13 +23,7 @@ use crate::shell::table_label;
 use crate::source::{ResultSource, ViewAccess, filter_buffered_rows, find_buffered_rows};
 
 pub fn saved_connections() -> Result<Vec<ConnectionSummary>, String> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .map_err(|error| error.to_string())?;
-    let epoch = Epoch(1);
-    let current_epoch = AtomicU64::new(epoch.0);
-    let control = OperationControl::with_timeout(Duration::from_secs(5));
-    runtime.block_on(bridge_saved_connections(&control, epoch, &current_epoch))
+    bookie_app_services::service_runtime::block_on(list_saved_connections())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1205,7 +1199,8 @@ async fn open_session(
     );
     let (command, identity, writable, stamp) = match origin {
         Origin::Saved(connection) => {
-            let saved = bridge_saved_connections(&control, epoch, &current_epoch).await?;
+            bookie_core::check_pre_dispatch(&control).map_err(|error| error.to_string())?;
+            let saved = list_saved_connections().await?;
             let found = saved
                 .iter()
                 .find(|saved| saved.id.to_string() == *connection || saved.name == *connection)
@@ -1930,25 +1925,6 @@ fn keep_current_event(context: DispatchContext<'_>, event: Event, current: Epoch
         sessions.close(opened.session_id);
     }
     Err("The request was superseded".into())
-}
-
-async fn bridge_saved_connections(
-    control: &OperationControl,
-    epoch: Epoch,
-    current_epoch: &AtomicU64,
-) -> Result<Vec<ConnectionSummary>, String> {
-    let event = dispatch_read(
-        DispatchContext::SavedConnections,
-        Command::ListSavedConnections { epoch },
-        control,
-        epoch,
-        current_epoch,
-    )
-    .await?;
-    let Event::SavedConnectionsListed { outcome, .. } = event else {
-        return Err("The command bridge returned an unexpected event".into());
-    };
-    outcome
 }
 
 fn bound_query_result(result: &mut QueryResult, cap: usize, budget: &mut QueryResultBudget) -> bool {

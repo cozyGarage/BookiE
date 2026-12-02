@@ -1,3 +1,12 @@
+#[tokio::test]
+async fn saved_connection_listing_rejects_a_nested_blocking_call() {
+    let result = super::saved_connections();
+    assert_eq!(
+        result.unwrap_err(),
+        "Application services must be awaited from a Tokio runtime"
+    );
+}
+
 #[test]
 fn a_driver_cancelled_result_is_distinct_from_an_unconfirmed_write() {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
