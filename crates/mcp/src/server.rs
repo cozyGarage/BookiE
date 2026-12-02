@@ -411,14 +411,37 @@ fn handle_tools_list(bridge: &McpBridge, params: &JsonValue) -> Result<JsonValue
     let token = bridge
         .authenticate(token_str)
         .map_err(|_| "authentication failed".to_string())?;
-    Ok(json!({
-        "tools": TOOL_NAMES.iter().filter(|name| token.allows_tool(name)).map(|name| json!({
-            "name": name,
-            "description": tool_description(name),
-            "inputSchema": tool_schema(name),
-            "annotations": tool_annotations(name),
-        })).collect::<Vec<_>>()
-    }))
+    let tools: Vec<_> = TOOL_NAMES
+        .iter()
+        .filter(|name| token.allows_tool(name))
+        .map(|name| {
+            json!({
+                "name": name,
+                "description": tool_description(name),
+                "inputSchema": tool_schema(name),
+                "annotations": tool_annotations(name),
+            })
+        })
+        .collect();
+    Ok(json!({"tools": tools, "_meta": {"bookie/token_limits": token_limits(&token, tools.len())}}))
+}
+
+/// The limits of this one token, for operators and agents to read before the first call.
+/// They are not the effective database policy: each connection's policy and launch
+/// restrictions can narrow them further, and are not shown here.
+fn token_limits(token: &crate::tokens::McpToken, tool_count: usize) -> JsonValue {
+    json!({
+        "token": token.name,
+        "permissions": token.permissions,
+        "scopes": token.permissions.scopes(),
+        "connections": {
+            "restricted": !token.connection_allowlist.is_empty(),
+            "count": token.connection_allowlist.len(),
+        },
+        "tools": {"restricted": token.tool_allowlist.is_some(), "count": tool_count},
+        "expires_at": token.expires_at,
+        "note": "These are this token's limits. Connection policy and launch restrictions can limit it further and are not shown.",
+    })
 }
 
 async fn write_response<W>(stdout: &mut W, value: JsonValue) -> Result<(), String>
