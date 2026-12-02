@@ -649,6 +649,11 @@ impl GridView {
                 )
                 .into_any_element()
         });
+        let whats_new = self.whats_new_overlay(theme, cx).map(|dialog| {
+            dialog
+                .focus_trap("whats-new-focus-trap", &self.surface_focus.handles[&Surface::WhatsNew])
+                .into_any_element()
+        });
         vec![
             full_value,
             bar,
@@ -661,6 +666,7 @@ impl GridView {
             cancel_process,
             transaction_confirm,
             replace_query,
+            whats_new,
         ]
         .into_iter()
         .flatten()

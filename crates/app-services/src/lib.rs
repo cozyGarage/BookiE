@@ -94,6 +94,7 @@ pub mod value_input;
 mod value_input_tests;
 pub mod value_search;
 pub mod view_edit;
+pub mod whats_new;
 pub mod window_sessions;
 mod workspace_disk;
 pub mod workspace_recovery;

@@ -127,6 +127,10 @@ fn file_names_are_safe_and_unique() {
     assert_eq!(file_stem("../etc/passwd", &mut used), "_.._etc_passwd");
     assert_eq!(file_stem("a b/c:d", &mut used), "a_b_c_d");
     assert_eq!(file_stem(&"x".repeat(300), &mut used).len(), MAX_FILE_STEM_BYTES);
+
+    let mut normalization_collisions = HashSet::new();
+    assert_eq!(file_stem("가", &mut normalization_collisions), "가");
+    assert_eq!(file_stem("가", &mut normalization_collisions), "가-2");
 }
 
 #[test]

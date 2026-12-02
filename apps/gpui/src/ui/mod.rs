@@ -22,3 +22,4 @@ pub(crate) mod text_input;
 pub(crate) mod theme_settings_ui;
 pub(crate) mod ui_theme;
 pub(crate) mod update_ui;
+pub(crate) mod whats_new_ui;

@@ -100,6 +100,7 @@ impl GridView {
             Surface::CancelProcess => self.cancel_confirm.is_some(),
             Surface::TransactionConfirm => self.transaction_confirm.is_some(),
             Surface::ReplaceQuery => self.replace_query_confirm.is_some(),
+            Surface::WhatsNew => self.whats_new.is_some(),
             Surface::DeleteConnection => self.connection_form.open && self.connection_form.confirm_delete,
             Surface::Notifications => self.notices.open,
             Surface::ConnectionForm => self.connection_form.open,
@@ -148,6 +149,7 @@ impl GridView {
             Surface::CancelProcess => self.keep_process_running(cx),
             Surface::TransactionConfirm => self.cancel_transaction_boundary(cx),
             Surface::ReplaceQuery => self.keep_query_editor(cx),
+            Surface::WhatsNew => self.close_whats_new(cx),
             Surface::DeleteConnection => self.cancel_delete_connection(cx),
             Surface::Notifications => self.close_notifications(cx),
             Surface::ConnectionForm => self.close_connection_dialog(cx),
@@ -521,6 +523,7 @@ pub(crate) enum Surface {
     CancelProcess,
     TransactionConfirm,
     ReplaceQuery,
+    WhatsNew,
     DeleteConnection,
     Notifications,
     ConnectionForm,
@@ -545,10 +548,11 @@ pub(crate) enum Surface {
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 27] = [
+    pub(crate) const ORDER: [Surface; 28] = [
         Surface::CancelProcess,
         Surface::TransactionConfirm,
         Surface::ReplaceQuery,
+        Surface::WhatsNew,
         Surface::CloseConfirm,
         Surface::HostKey,
         Surface::Approval,
@@ -584,6 +588,7 @@ impl Surface {
                 | Surface::CancelProcess
                 | Surface::TransactionConfirm
                 | Surface::ReplaceQuery
+                | Surface::WhatsNew
                 | Surface::DeleteConnection
                 | Surface::SaveReview
         )

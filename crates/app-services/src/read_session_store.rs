@@ -190,6 +190,17 @@ impl ReadSessionStore {
             .await
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn open_scripted_writable_for_tests(
+        &self,
+        control: &OperationControl,
+    ) -> Result<OpenedSession, ReadSessionStoreError> {
+        let mut saved = crate::scripted_driver::saved_connection();
+        saved.read_only = false;
+        self.open(saved, "scripted".into(), control, SessionAccess::Writable)
+            .await
+    }
+
     pub async fn open_file(
         &self,
         path: &std::path::Path,
