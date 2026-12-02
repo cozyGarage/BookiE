@@ -325,27 +325,35 @@ mod tests {
     }
 
     #[test]
-    fn independent_workspace_process_locks_are_exclusive() {
-        use std::sync::mpsc;
-        use std::time::Duration;
+    fn workspace_lock_is_exclusive_across_processes() {
+        const CHILD_LOCK: &str = "BOOKIE_WORKSPACE_TEST_CHILD_LOCK";
+        const TEST: &str = "workspace_disk::tests::workspace_lock_is_exclusive_across_processes";
+
+        if let Some(path) = std::env::var_os(CHILD_LOCK) {
+            let file = OpenOptions::new().read(true).write(true).open(path).unwrap();
+            let locked = file.try_lock().is_err();
+            assert_eq!(
+                locked,
+                std::env::var_os("BOOKIE_WORKSPACE_TEST_EXPECT_LOCKED").unwrap() == "1"
+            );
+            return;
+        }
 
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("workspace.json");
-        let first = acquire_process_lock(&path).unwrap();
-        let (started_tx, started_rx) = mpsc::channel();
-        let (done_tx, done_rx) = mpsc::channel();
-        let worker_path = path.clone();
-        let worker = std::thread::spawn(move || {
-            started_tx.send(()).unwrap();
-            let result = acquire_process_lock(&worker_path).map(|_| ());
-            done_tx.send(result).unwrap();
-        });
-        started_rx.recv().unwrap();
-        let blocked = done_rx.recv_timeout(Duration::from_secs(1)).is_err();
-        first.unlock().unwrap();
-        assert!(blocked, "independent workspace lock was not exclusive");
-        done_rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
-        worker.join().unwrap();
+        let first = acquire_process_lock(&dir.path().join("workspace.json")).unwrap();
+        let check = |expected: &str| {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST])
+                .env(CHILD_LOCK, dir.path().join("workspace.json.lock"))
+                .env("BOOKIE_WORKSPACE_TEST_EXPECT_LOCKED", expected)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+            assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        };
+        check("1");
+        drop(first);
+        check("0");
     }
 
     #[test]
