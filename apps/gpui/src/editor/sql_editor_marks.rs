@@ -635,6 +635,12 @@ mod tests {
         let scenarios = [
             (
                 SqlGrammar::PostgreSql,
+                "SELECT 1;\nSELECT 2;\nSELECT 3;".to_string(),
+                "SELECT 1",
+                "SELECT 10",
+            ),
+            (
+                SqlGrammar::PostgreSql,
                 format!("SELECT 1;\n--{}\nSELECT 2;\nSELECT 3;", "p".repeat(700)),
                 "SELECT 3",
                 "SELECT\u{2003}3",
@@ -657,7 +663,7 @@ mod tests {
             let previous = statement_ranges(&old_rope, Some(&plan));
             let edit_at = source.find(before).expect("edit location exists");
             let restart = plan.restart_offset_before(edit_at).expect("parser checkpoint exists");
-            assert!(previous.iter().any(|range| range.end <= restart));
+            assert!(restart == 0 || previous.iter().any(|range| range.end <= restart));
 
             source.replace_range(edit_at..edit_at + before.len(), after);
             assert!(plan.reparse_suffix(restart, &source[restart..]));
