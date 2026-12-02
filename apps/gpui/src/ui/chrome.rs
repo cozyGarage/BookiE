@@ -865,7 +865,7 @@ impl GridView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let selected = index == active;
-        let dirty = tab_is_dirty(tab, &self.catalog.grid_table, self.cell_edit.edits.len());
+        let dirty = self.table_tab_has_view_edits(tab);
         let mut item = div()
             .id(("tab", index))
             .debug_selector(move || format!("tab-{index}"))
@@ -1220,10 +1220,6 @@ impl GridView {
     }
 }
 
-fn tab_is_dirty(tab: &Tab, grid_table: &bookie_core::TableInfo, pending_edits: usize) -> bool {
-    pending_edits > 0 && matches!(tab, Tab::Table(table) if table == grid_table)
-}
-
 #[cfg(test)]
 mod window_control_tests {
     use super::*;
@@ -1257,27 +1253,6 @@ mod window_control_tests {
                 close: true,
             }
         );
-    }
-}
-
-#[cfg(test)]
-mod tab_dirty_tests {
-    use super::*;
-
-    fn table(name: &str) -> bookie_core::TableInfo {
-        bookie_core::TableInfo {
-            schema: None,
-            name: name.into(),
-        }
-    }
-
-    #[test]
-    fn only_the_table_tab_with_pending_edits_is_marked() {
-        let open = table("customers");
-        assert!(tab_is_dirty(&Tab::Table(open.clone()), &open, 1));
-        assert!(!tab_is_dirty(&Tab::Table(open.clone()), &open, 0));
-        assert!(!tab_is_dirty(&Tab::Table(table("orders")), &open, 3));
-        assert!(!tab_is_dirty(&Tab::Query, &open, 3));
     }
 }
 
