@@ -191,17 +191,16 @@ impl GridView {
         let Some(source) = slot.streamed() else { return };
         let cancelled = terminal == StreamTerminal::Cancelled;
         source.finish(terminal);
-        let status = source.origin();
+        let partial = source.is_partial();
         if active {
-            self.status.clone_from(&status);
+            self.status = if partial { source.origin() } else { slot.run.label() };
         }
         let rows = source.total();
-        let partial = source.is_partial();
         slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
         if cancelled {
             self.panel.messages.statement_cancelled(&submitted.0, elapsed);
         } else if partial {
-            self.panel.messages.statement_failed(&submitted.0, &status, elapsed);
+            self.panel.messages.statement_failed(&submitted.0, &source.origin(), elapsed);
         } else {
             self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
         }
