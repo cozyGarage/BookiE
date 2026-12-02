@@ -12,6 +12,8 @@ pub(crate) const RUNNING_STATUS: &str = "Running…";
 const FINISHED_STATUS: &str = "Query finished";
 const LONG_RUNNING_STATUS_PREFIX: &str = "Query is still running after ";
 const RETENTION_FAILED: &str = "Result could not be kept. Close unused result tabs before running more queries.";
+const RETENTION_FAILED_KEPT: &str =
+    "Result could not be kept. Release a kept result or close unused result tabs before running more queries.";
 
 pub(crate) struct RunSlot {
     pub run: Run,
@@ -21,6 +23,7 @@ pub(crate) struct RunSlot {
     pub cancelled: bool,
     pub estimated_bytes: usize,
     pub cancel_process: bool,
+    pub pinned: bool,
 }
 
 impl RunSlot {
@@ -33,6 +36,7 @@ impl RunSlot {
             failure: None,
             cancelled: false,
             cancel_process: false,
+            pinned: false,
         }
     }
 }
@@ -49,6 +53,7 @@ fn result_evictions(tabs: &panel_state::RunTabs, incoming_bytes: usize) -> Optio
             break;
         }
         if index == tabs.active
+            || slot.pinned
             || !slot.edits.is_empty()
             || slot
                 .source
@@ -238,7 +243,7 @@ impl GridView {
                         this.status = error_status.unwrap_or_else(|| FINISHED_STATUS.into());
                     }
                     if retention_failed {
-                        this.status = RETENTION_FAILED.into();
+                        this.status = this.retention_failed_message().into();
                     }
                 },
             );
@@ -461,7 +466,7 @@ impl GridView {
 
     fn retain_result(&mut self, slot: RunSlot) -> bool {
         let Some(evictions) = result_evictions(&self.run_tabs, slot.estimated_bytes) else {
-            let message = RETENTION_FAILED.to_string();
+            let message = self.retention_failed_message().to_string();
             self.notices.push(message.clone(), notifications::NoticeKind::Error);
             self.status = message;
             return false;
@@ -664,6 +669,26 @@ impl GridView {
         }
     }
 
+    fn retention_failed_message(&self) -> &'static str {
+        if self.run_tabs.slots.iter().any(|slot| slot.pinned) {
+            RETENTION_FAILED_KEPT
+        } else {
+            RETENTION_FAILED
+        }
+    }
+
+    pub(crate) fn toggle_run_pin(&mut self) {
+        let Some(slot) = self.run_tabs.slots.get_mut(self.run_tabs.active) else {
+            return;
+        };
+        slot.pinned = !slot.pinned;
+        self.status = if slot.pinned {
+            format!("Keeping {}; newer results will not close it", slot.run.label())
+        } else {
+            format!("{} can be closed to make room again", slot.run.label())
+        };
+    }
+
     pub(crate) fn close_run(&mut self, index: usize) {
         if index >= self.run_tabs.slots.len() {
             return;
@@ -737,5 +762,28 @@ mod retention_tests {
         }
         tabs.active = 1;
         assert_eq!(result_evictions(&tabs, 0), Some(vec![0]));
+    }
+
+    #[test]
+    fn a_kept_result_is_never_chosen_for_eviction() {
+        let mut tabs = panel_state::RunTabs::new(RunSlot::new(next_run(1), None));
+        for number in 2..=MAX_RESULT_TABS {
+            tabs.slots.push(RunSlot::new(next_run(number), None));
+        }
+        tabs.active = 1;
+        tabs.slots[0].pinned = true;
+        assert_eq!(
+            result_evictions(&tabs, 0),
+            Some(vec![2]),
+            "the next oldest goes instead"
+        );
+        for slot in tabs.slots.iter_mut() {
+            slot.pinned = true;
+        }
+        assert_eq!(
+            result_evictions(&tabs, 0),
+            None,
+            "with everything kept there is no room"
+        );
     }
 }
