@@ -184,7 +184,8 @@ fn an_export_imports_back_into_another_store_unchanged() {
     let source = store(&directory);
     source.save("sel", "SELECT * FROM $0;").unwrap();
     source.save("Count", "SELECT count(*) FROM $0;").unwrap();
-    let exported = source.export_json();
+    let (exported, count) = source.export_json().unwrap();
+    assert_eq!(count, 2);
 
     let other = tempfile::tempdir().unwrap();
     let target = store(&other);

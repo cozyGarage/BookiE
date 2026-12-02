@@ -91,8 +91,8 @@ pub(crate) fn export_snippets(path: &Path) -> Result<usize, String> {
 }
 
 fn export_from(store: &SnippetStore, path: &Path) -> Result<usize, String> {
-    let count = store.list().len();
-    std::fs::write(path, store.export_json()).map_err(|error| error.to_string())?;
+    let (json, count) = store.export_json()?;
+    std::fs::write(path, json).map_err(|error| error.to_string())?;
     Ok(count)
 }
 
@@ -126,6 +126,30 @@ fn read_snippet_import(reader: impl Read) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_snippets_leave_the_export_destination_untouched() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source = directory.path().join("store.json");
+        let destination = directory.path().join("export.json");
+        std::fs::write(&source, b"{broken").expect("write invalid source");
+        std::fs::write(&destination, b"existing export").expect("write destination");
+        let snippets = SnippetStore::load_at(source.clone());
+
+        assert!(export_from(&snippets, &destination).is_err());
+        assert_eq!(std::fs::read(&source).expect("source"), b"{broken");
+        assert_eq!(std::fs::read(&destination).expect("destination"), b"existing export");
+    }
+
+    #[test]
+    fn an_empty_snippet_store_exports_a_valid_empty_bundle() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let snippets = SnippetStore::load_at(directory.path().join("store.json"));
+        let destination = directory.path().join("export.json");
+
+        assert_eq!(export_from(&snippets, &destination), Ok(0));
+        assert_eq!(import_into(&snippets, &destination), Ok(0));
+    }
 
     #[test]
     fn snippet_reader_stops_after_the_size_limit() {
