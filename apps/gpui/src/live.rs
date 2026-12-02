@@ -1423,7 +1423,7 @@ impl WriteSession {
     ) -> Result<QueryResult, TransactionStatementError> {
         use bookie_core::Session as _;
         let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
-        self.runtime.block_on(async {
+        self.run_on_runtime(async {
             let mut guard = bookie_app_services::interactive_session::lock_session(shared, &control)
                 .await
                 .map_err(|error| TransactionStatementError::BeforeDispatch(error.to_string()))?;
@@ -1435,6 +1435,23 @@ impl WriteSession {
                 .await
                 .map_err(|error| TransactionStatementError::Session(error.to_string()))
         })
+    }
+
+    pub fn cancel_server_process(
+        &self,
+        process_id: i64,
+        cancellation: &CancellationToken,
+    ) -> Result<bookie_core::QueryResult, String> {
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        self.run_on_runtime(
+            self.sessions
+                .cancel_server_process(self.session_id, process_id, &control),
+        )
+        .map_err(|failure| driver_failure_message(&failure))
+    }
+
+    fn run_on_runtime<T>(&self, future: impl Future<Output = T>) -> T {
+        self.runtime.block_on(future)
     }
 
     pub fn commit_transaction(

@@ -106,6 +106,7 @@ enum ToolKind {
     Dictionary,
     Health,
     Replace,
+    ServerProcess,
 }
 
 struct Ticket {

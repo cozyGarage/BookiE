@@ -34,7 +34,7 @@ impl GridView {
         let dialog = ConfirmDialog {
             id: "cancel-process",
             title: format!("Cancel server process {pid}?").into(),
-            body: "The server stops what this process is running. A Prod connection asks for approval first.".into(),
+            body: "BookiE sends this cancellation on its own guarded connection and asks for approval.".into(),
             sql: Some(sql.clone().into()),
         };
         let actions = vec![
