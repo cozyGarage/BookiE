@@ -452,6 +452,18 @@ pub(crate) fn connection_label(saved: &bookie_app_services::read_session::Connec
 }
 
 pub(crate) fn connection_place(saved: &bookie_app_services::read_session::ConnectionSummary) -> String {
+    let place = connection_location(saved);
+    let tags: Vec<String> = saved.tags.iter().map(|tag| format!("#{tag}")).collect();
+    [place]
+        .into_iter()
+        .chain(saved.group.clone())
+        .chain((!tags.is_empty()).then(|| tags.join(" ")))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn connection_location(saved: &bookie_app_services::read_session::ConnectionSummary) -> String {
     let location = &saved.location;
     let file_based = drivers_registry::default_registry()
         .get(&saved.driver_id)
@@ -512,6 +524,8 @@ mod footer_tests {
             read_only: false,
             environment: bookie_core::Environment::Local,
             color: None,
+            group: None,
+            tags: Vec::new(),
             location: Default::default(),
         });
 
@@ -536,6 +550,8 @@ mod connection_label_tests {
             read_only: false,
             environment: bookie_core::Environment::Local,
             color: None,
+            group: None,
+            tags: Vec::new(),
             location,
         }
     }
@@ -585,5 +601,21 @@ mod connection_label_tests {
             connection_label(&summary("postgres", network("db1.example.com", 5432))),
             "orders · postgres"
         );
+    }
+
+    #[test]
+    fn a_connection_shows_its_group_and_tags_after_its_place() {
+        let mut saved = summary(
+            "postgres",
+            ConnectionLocation {
+                host: "db".into(),
+                port: 5432,
+                ..ConnectionLocation::default()
+            },
+        );
+        assert_eq!(connection_place(&saved), "db:5432");
+        saved.group = Some("work/prod".into());
+        saved.tags = vec!["billing".into(), "eu".into()];
+        assert_eq!(connection_place(&saved), "db:5432 · work/prod · #billing #eu");
     }
 }

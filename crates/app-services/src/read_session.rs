@@ -25,6 +25,8 @@ pub struct ConnectionSummary {
     pub read_only: bool,
     pub environment: bookie_core::Environment,
     pub color: Option<String>,
+    pub group: Option<String>,
+    pub tags: Vec<String>,
     pub location: ConnectionLocation,
 }
 
@@ -47,6 +49,8 @@ pub async fn list_saved_connections() -> Result<Vec<ConnectionSummary>, String> 
     Ok(saved
         .into_iter()
         .map(|saved| ConnectionSummary {
+            group: organization.get(saved.id).group,
+            tags: organization.get(saved.id).tags,
             color: organization
                 .get(saved.id)
                 .color
@@ -78,6 +82,29 @@ pub async fn set_connection_color(id: Uuid, color: Option<&str>) -> Result<(), S
     organization.set(id, updated).map_err(|error| error.to_string())?;
     bookie_storage::save_organization(&organization)
         .await
+        .map_err(|error| error.to_string())
+}
+
+pub async fn set_connection_group_and_tags(id: Uuid, group: &str, tags: &str) -> Result<(), String> {
+    let mut organization = bookie_storage::load_organization()
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut entry = organization.get(id);
+    let tags: Vec<String> = tags.split(',').map(|tag| tag.trim().to_string()).collect();
+    let checked = bookie_storage::ConnectionOrganization::new(Some(group), &tags, entry.favorite)
+        .map_err(|error| error.to_string())?;
+    entry.group = checked.group;
+    entry.tags = checked.tags;
+    organization.set(id, entry).map_err(|error| error.to_string())?;
+    bookie_storage::save_organization(&organization)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+pub fn check_group_and_tags(group: &str, tags: &str) -> Result<(), String> {
+    let tags: Vec<String> = tags.split(',').map(|tag| tag.trim().to_string()).collect();
+    bookie_storage::ConnectionOrganization::new(Some(group), &tags, false)
+        .map(|_| ())
         .map_err(|error| error.to_string())
 }
 
@@ -843,5 +870,38 @@ mod table_select_tests {
                 "transaction control hidden in a batch is refused"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod group_and_tag_tests {
+    use super::*;
+
+    #[test]
+    fn a_group_and_tags_are_checked_and_saved_with_the_connection_id() {
+        assert!(check_group_and_tags("work/prod", "billing, eu").is_ok());
+        assert!(check_group_and_tags("", "").is_ok(), "both optional");
+        assert!(
+            check_group_and_tags("a/b/c/d/e/f/g/h/i/j/k/l", "").is_err(),
+            "a path has a depth limit"
+        );
+        assert!(
+            check_group_and_tags("", &"x".repeat(500)).is_err(),
+            "a tag has a length limit"
+        );
+        let id = Uuid::from_u128(0x4521_0001);
+        crate::service_runtime::block_on(set_connection_group_and_tags(id, " work/prod ", "eu, billing, EU")).unwrap();
+        let stored = crate::service_runtime::block_on(bookie_storage::load_organization())
+            .unwrap()
+            .get(id);
+        assert_eq!(stored.group.as_deref(), Some("work / prod"));
+        assert_eq!(stored.tags, ["billing", "eu"]);
+        crate::service_runtime::block_on(set_connection_group_and_tags(id, "", "")).unwrap();
+        assert!(
+            crate::service_runtime::block_on(bookie_storage::load_organization())
+                .unwrap()
+                .get(id)
+                .is_empty()
+        );
     }
 }

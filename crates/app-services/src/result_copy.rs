@@ -1,7 +1,10 @@
 use bookie_core::export::{
-    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_tsv,
+    CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_text_table,
+    render_tsv,
 };
-use bookie_core::sql_literal::{build_delete_literal, build_insert_literal, build_update_literal, render_sql_literal};
+use bookie_core::sql_literal::{
+    build_delete_literal, build_insert_literal, build_update_literal, primary_key_predicate, render_sql_literal,
+};
 use bookie_core::{ColumnInfo, QueryRowSet, TableInfo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +18,8 @@ pub enum CopyFormat {
     Update,
     Delete,
     Values,
+    WhereClause,
+    TextTable,
 }
 
 pub struct CopyContext<'a> {
@@ -53,6 +58,8 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
         CopyFormat::JsonLines => Ok(plain(render_json_lines(infos, rows).trim_end().to_string())),
         CopyFormat::Update | CopyFormat::Delete => keyed_statements(format, context, rows),
         CopyFormat::Values => values_list(context, rows),
+        CopyFormat::WhereClause => where_clause(context, rows),
+        CopyFormat::TextTable => Ok(plain(render_text_table(infos, rows))),
         CopyFormat::InList => {
             let list = render_in_clause(context.driver_id, rows, context.column);
             if list.sql.is_empty() {
@@ -109,6 +116,27 @@ fn keyed_statements<R: QueryRowSet + ?Sized>(
     }
     Ok(Copied {
         text: statements.join("\n"),
+        note: None,
+    })
+}
+
+fn where_clause<R: QueryRowSet + ?Sized>(context: &CopyContext<'_>, rows: &R) -> Result<Copied, String> {
+    if !context.columns.iter().any(|column| column.primary_key) {
+        return Err("this table has no primary key to identify the rows".into());
+    }
+    let mut terms = Vec::with_capacity(rows.row_count());
+    for index in 0..rows.row_count() {
+        let row = rows.row(index).ok_or("a selected row is no longer available")?;
+        let predicate =
+            primary_key_predicate(context.driver_id, context.columns, row).map_err(|error| error.to_string())?;
+        terms.push(if rows.row_count() > 1 {
+            format!("({predicate})")
+        } else {
+            predicate
+        });
+    }
+    Ok(Copied {
+        text: terms.join(" OR "),
         note: None,
     })
 }
@@ -206,6 +234,26 @@ mod tests {
         context.driver_id = "mongodb";
         let refused = render(CopyFormat::Values, &context, &rows()).unwrap_err();
         assert_eq!(refused, "this engine does not support this SQL literal");
+    }
+
+    #[test]
+    fn a_where_clause_and_a_text_table_come_from_the_selected_rows() {
+        let mut columns = columns();
+        assert!(render(CopyFormat::WhereClause, &context(&columns), &rows()).is_err());
+        columns[0].primary_key = true;
+        let clause = render(CopyFormat::WhereClause, &context(&columns), &rows())
+            .unwrap()
+            .text;
+        assert_eq!(clause, "(\"id\" = 1) OR (\"id\" = 2)");
+        let table = render(CopyFormat::TextTable, &context(&columns), &rows()).unwrap().text;
+        let lines: Vec<&str> = table.lines().collect();
+        assert!(lines[1].starts_with("| id") && lines[1].contains("name"), "{table}");
+        assert!(table.contains("O'Brien, Pat"), "{table}");
+        assert!(
+            table.contains("NULL"),
+            "a NULL reads as NULL, not a TSV marker: {table}"
+        );
+        assert!(!table.contains("\\N"), "{table}");
     }
 
     #[test]

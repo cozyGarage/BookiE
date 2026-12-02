@@ -51,6 +51,8 @@ pub(crate) struct ConnectionForm {
     pub socket: Entity<TextInput>,
     pub connect_timeout: Entity<TextInput>,
     pub query_timeout: Entity<TextInput>,
+    pub group: Entity<TextInput>,
+    pub tags: Entity<TextInput>,
     pub ssh: crate::ssh_form::SshForm,
     pub security_open: bool,
     pub ssh_open: bool,
@@ -139,6 +141,8 @@ impl ConnectionForm {
             socket: input("Socket directory or file (optional)", cx),
             connect_timeout: input("Seconds (default)", cx),
             query_timeout: input("Seconds (default)", cx),
+            group: input("Group, for example work/prod (optional)", cx),
+            tags: input("Tags, separated by commas (optional)", cx),
             ssh: crate::ssh_form::SshForm::new(cx),
         }
     }
@@ -360,6 +364,8 @@ impl GridView {
             (&form.socket, ""),
             (&form.connect_timeout, ""),
             (&form.query_timeout, ""),
+            (&form.group, ""),
+            (&form.tags, ""),
         ] {
             input.update(cx, |input, cx| input.set_content(text, cx));
         }
@@ -829,6 +835,8 @@ impl GridView {
         vec![
             environment,
             colour,
+            form.validation_field(theme, "Group", &form.group, cx),
+            form.validation_field(theme, "Tags", &form.tags, cx),
             div()
                 .flex()
                 .items_center()
@@ -1155,6 +1163,11 @@ impl GridView {
             || !draft.tls_client_key.trim().is_empty()
             || !draft.socket_endpoint.trim().is_empty()
             || matches!(draft.tls_mode, TlsMode::Prefer | TlsMode::Require | TlsMode::VerifyCa);
+        let (group, tags) = draft
+            .id
+            .and_then(|id| self.connections.iter().find(|connection| connection.id == id))
+            .map(|connection| (connection.group.clone().unwrap_or_default(), connection.tags.join(", ")))
+            .unwrap_or_default();
         let port = draft.port.to_string();
         let connect_timeout = draft
             .connect_timeout_secs
@@ -1176,6 +1189,8 @@ impl GridView {
             (&form.tls_key, draft.tls_client_key.as_str()),
             (&form.socket, draft.socket_endpoint.as_str()),
             (&form.connect_timeout, connect_timeout.as_str()),
+            (&form.group, group.as_str()),
+            (&form.tags, tags.as_str()),
             (&form.query_timeout, query_timeout.as_str()),
         ] {
             input.update(cx, |input, cx| input.set_content(text, cx));
@@ -1468,6 +1483,13 @@ impl GridView {
             return;
         }
         let color = self.connection_form.color.clone();
+        let group = self.connection_form.group.read(cx).content().to_string();
+        let tags = self.connection_form.tags.read(cx).content().to_string();
+        if let Err(message) = bookie_app_services::read_session::check_group_and_tags(&group, &tags) {
+            self.connection_form.status = message;
+            cx.notify();
+            return;
+        }
         self.connection_form.saving = true;
         self.connection_form.status = "Saving…".into();
         let generation = self.connection_form.request_generation;
@@ -1485,10 +1507,17 @@ impl GridView {
                                     tracing::warn!(%error, "the connection colour was not saved");
                                 })
                                 .is_ok();
+                        let organization_saved =
+                            bookie_app_services::read_session::set_connection_group_and_tags(saved.id, &group, &tags)
+                                .await
+                                .map_err(|error| {
+                                    tracing::warn!(%error, "the connection group and tags were not saved");
+                                })
+                                .is_ok();
                         let hops = saved.ssh.as_ref().map_or_else(Vec::new, |ssh| {
                             ssh.flatten_hops().iter().map(|hop| hop.hop_id).collect()
                         });
-                        Ok::<_, String>((saved.id, saved.name, hops, color_saved))
+                        Ok::<_, String>((saved.id, saved.name, hops, color_saved && organization_saved))
                     });
                     let connections = result.is_ok().then(bookie_gpui::live::saved_connections);
                     (result, connections)
@@ -1517,7 +1546,9 @@ impl GridView {
         if !self.connection_form.is_current_request(generation) {
             self.status = match result {
                 Ok((_, name, _, true)) => format!("Saved {name}"),
-                Ok((_, name, _, false)) => format!("Saved {name}, but the color was not saved. Try saving again"),
+                Ok((_, name, _, false)) => {
+                    format!("Saved {name}, but the color, group or tags were not saved. Try saving again")
+                }
                 Err(message) => message,
             };
             return None;
@@ -1543,7 +1574,7 @@ impl GridView {
                 self.connection_form.status = if color_saved {
                     format!("Saved {name}")
                 } else {
-                    format!("Saved {name}, but the color was not saved. Try saving again")
+                    format!("Saved {name}, but the color, group or tags were not saved. Try saving again")
                 };
                 if color_saved {
                     self.status = self.connection_form.status.clone();

@@ -343,6 +343,7 @@ async fn import_statements(
     let choices = ImportChoices {
         delimiter: None,
         null_marker,
+        ..ImportChoices::default()
     };
     plan_csv_import(target, governed.capabilities, path, IMPORT_ROW_CAP, &choices)
         .map(|plan| plan.statements)
