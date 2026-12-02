@@ -13,7 +13,7 @@ impl GridView {
         if top.is_some_and(Surface::blocks_keys) {
             if key == "escape"
                 || (key == "enter"
-                    && (top == Some(Surface::TransactionConfirm)
+                    && (matches!(top, Some(Surface::TransactionConfirm | Surface::WhatsNew))
                         || top == Some(Surface::SaveReview)
                             && self.save.pending.as_ref().is_some_and(|pending| !pending.destructive)))
             {
@@ -189,6 +189,7 @@ impl GridView {
     fn submit_surface(&mut self, surface: Surface, cx: &mut Context<Self>) -> bool {
         match surface {
             Surface::TransactionConfirm => self.confirm_transaction_boundary(cx),
+            Surface::WhatsNew => self.close_whats_new(cx),
             Surface::SaveReview if self.save.pending.as_ref().is_some_and(|pending| !pending.destructive) => {
                 self.confirm_save(cx)
             }

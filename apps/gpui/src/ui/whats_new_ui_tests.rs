@@ -13,7 +13,8 @@ fn the_palette_action_opens_the_notes_and_closing_remembers_the_version(cx: &mut
         assert!(!shown.notes.is_empty());
         assert_eq!(view.top_surface(), Some(crate::ui::keys::Surface::WhatsNew));
     });
-    cx.update(|_, cx| view.update(cx, |view, cx| view.close_top_surface(cx)));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
     view.read_with(cx, |view, _| assert!(view.whats_new.is_none()));
     let remembered = last_launched(&launch_file().expect("path"));
     assert_eq!(remembered.as_deref(), Some(RUNNING_VERSION));
