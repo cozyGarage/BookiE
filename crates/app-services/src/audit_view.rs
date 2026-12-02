@@ -189,6 +189,7 @@ mod tests {
             transport_attempt: None,
             administrative_action: None,
             reconciliation: None,
+            correlation_id: None,
         }
     }
 

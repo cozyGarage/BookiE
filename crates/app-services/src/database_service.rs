@@ -214,6 +214,7 @@ impl AuditRuntime {
 pub struct DatabaseService {
     connections: Mutex<HashMap<Uuid, Entry>>,
     policy: Mutex<Option<Arc<PolicyConfig>>>,
+    policy_revision: std::sync::atomic::AtomicU64,
     audit: Arc<dyn bookie_policy::AuditSink>,
     audit_journal: Option<Arc<AuditJournal>>,
     audit_available: bool,
@@ -290,6 +291,7 @@ impl DatabaseService {
         Self {
             connections: Mutex::new(HashMap::new()),
             policy: Mutex::new(policy),
+            policy_revision: std::sync::atomic::AtomicU64::new(0),
             audit: audit.sink,
             audit_journal: audit.journal,
             audit_available: audit.available,
@@ -465,6 +467,7 @@ impl DatabaseService {
     fn reload_policy_file(&self, path: &std::path::Path) -> Result<(), String> {
         let next = load_policy_file(path)?;
         *self.policy.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(next));
+        self.policy_revision.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         tracing::info!("policy reloaded");
         Ok(())
     }
@@ -556,6 +559,17 @@ impl DatabaseService {
         };
         connections.insert(id, entry);
         Some(generation)
+    }
+
+    pub fn session_epoch(&self, id: Uuid) -> Option<String> {
+        let generation = self
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&id)
+            .map(|entry| entry.generation)?;
+        let revision = self.policy_revision.load(std::sync::atomic::Ordering::Acquire);
+        Some(format!("{generation}:{revision}"))
     }
 
     pub fn metadata(&self, id: Uuid) -> Option<ConnectionMetadata> {

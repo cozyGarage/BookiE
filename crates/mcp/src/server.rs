@@ -443,7 +443,7 @@ pub(crate) fn tool_description(name: &str) -> &'static str {
             "Run a read SQL query (writes require tools:write scope and policy approval). Results use value_format=bookie-tagged-v1; each cell is tagged, integers and decimals use exact strings, parsed JSON is recursively tagged, and raw JSON text remains exact under json_text."
         }
         "execute_write" => {
-            "Run a write with optional transaction preview (preview=true by default). Results include value_format=bookie-tagged-v1; numeric counts are exact tagged strings."
+            "Run a write. preview=true (the default) runs it in a transaction that is rolled back and returns a preview_id. To commit, call again with preview=false, the same sql and that preview_id; the id works once, for five minutes, and only until the connection or policy changes. Results include value_format=bookie-tagged-v1; numeric counts are exact tagged strings."
         }
         "explain_query" => {
             "Run EXPLAIN on a SQL statement; a read-scoped token may read the plan, while EXPLAIN ANALYZE needs tools:write scope. Results include value_format=bookie-tagged-v1 and tagged cells."
@@ -497,6 +497,11 @@ pub(crate) fn tool_schema(name: &str) -> JsonValue {
                 "connection_id": {"type": "string"},
                 "sql": {"type": "string"},
                 "preview": {"type": "boolean"},
+                "preview_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required for execute_write when preview is false: the preview_id returned by a preview of exactly the same sql. Single use; expires after five minutes."
+                },
                 "format": {"type": "string"},
                 "token": {"type": "string"}
             },

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bookie_core::{ConnectOptions, Connection, DatabaseDriver, Environment, TlsConfig, Value};
-use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore};
+use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore, WriteMode};
 use bookie_policy::Principal;
 use bookie_storage::SavedConnection;
 use drivers_mysql::MysqlDriver;
@@ -135,10 +135,20 @@ async fn a_preview_is_refused_for_a_myisam_table_and_still_runs_for_innodb() {
     );
 
     let refused = bridge
-        .execute_write(token, connection_id, "UPDATE legacy SET v = 2 WHERE id = 1", true)
+        .execute_write(
+            token,
+            connection_id,
+            "UPDATE legacy SET v = 2 WHERE id = 1",
+            WriteMode::Preview,
+        )
         .await;
     let allowed = bridge
-        .execute_write(token, connection_id, "UPDATE modern SET v = 2 WHERE id = 1", true)
+        .execute_write(
+            token,
+            connection_id,
+            "UPDATE modern SET v = 2 WHERE id = 1",
+            WriteMode::Preview,
+        )
         .await;
 
     assert!(refused.is_err(), "a MyISAM preview cannot be rolled back: {refused:?}");
@@ -169,7 +179,9 @@ async fn a_preview_is_refused_for_statements_that_commit_on_their_own_and_nothin
         "UPDATE modern SET v = 2 WHERE id = 1; DROP TABLE modern",
         "DELETE FROM modern WHERE id = 1; COMMIT",
     ] {
-        let refused = bridge.execute_write_structured(token, connection_id, sql, true).await;
+        let refused = bridge
+            .execute_write_structured(token, connection_id, sql, WriteMode::Preview)
+            .await;
         let Err(error) = refused else {
             panic!("{sql} must not be previewed: {refused:?}");
         };
@@ -205,7 +217,7 @@ async fn a_preview_is_refused_for_a_myisam_table_in_another_database() {
             token,
             connection_id,
             "UPDATE other_db.legacy_elsewhere SET v = 2 WHERE id = 1",
-            true,
+            WriteMode::Preview,
         )
         .await;
     let Err(error) = refused else {
@@ -231,7 +243,7 @@ async fn a_preview_is_refused_for_a_myisam_table_in_another_database() {
             token,
             connection_id,
             "UPDATE performance_schema.setup_consumers SET enabled = 'YES' WHERE name = 'events_waits_current'",
-            true,
+            WriteMode::Preview,
         )
         .await;
     let Err(error) = refused_system else {
@@ -242,7 +254,9 @@ async fn a_preview_is_refused_for_a_myisam_table_in_another_database() {
         "UPDATE other_db.modern_elsewhere SET v = 2 WHERE id = 1",
         "UPDATE modern SET v = (SELECT COUNT(*) FROM information_schema.tables) WHERE id = 1",
     ] {
-        let allowed = bridge.execute_write_structured(token, connection_id, sql, true).await;
+        let allowed = bridge
+            .execute_write_structured(token, connection_id, sql, WriteMode::Preview)
+            .await;
         assert!(
             format!("{allowed:?}").contains("rolled_back: true"),
             "{sql}: {allowed:?}"

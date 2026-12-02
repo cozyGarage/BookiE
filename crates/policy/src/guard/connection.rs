@@ -1038,7 +1038,7 @@ impl PolicyGuard {
         Fut: std::future::Future<Output = Result<ExecResult, DriverError>>,
     {
         self.require_governed_write_available()?;
-        let operation = self.operation(
+        let mut operation = self.operation(
             sql,
             batch_id,
             &authorization.analysis.facts,
@@ -1046,6 +1046,7 @@ impl PolicyGuard {
             authorization.approval_outcome,
             authorization.preview_state,
         );
+        operation.correlation_id = authorization.correlation;
         self.handle_intent_failure(self.record_intent(&operation).await)?;
         let mut pending_write = self.ctx.audit_state.pending_write();
         let start = Instant::now();
@@ -1068,7 +1069,7 @@ impl PolicyGuard {
         Fut: std::future::Future<Output = Result<QueryResult, DriverError>>,
     {
         self.require_governed_write_available()?;
-        let operation = self.operation(
+        let mut operation = self.operation(
             sql,
             batch_id,
             &authorization.analysis.facts,
@@ -1076,6 +1077,7 @@ impl PolicyGuard {
             authorization.approval_outcome,
             authorization.preview_state,
         );
+        operation.correlation_id = authorization.correlation;
         self.handle_intent_failure(self.record_intent(&operation).await)?;
         let mut pending_write = self.ctx.audit_state.pending_write();
         let start = Instant::now();
@@ -1234,7 +1236,7 @@ impl Transaction for PolicyTransaction {
             .await?;
         let control = &authorization.rearm(control);
         self.guard.require_governed_write_available()?;
-        let operation = self.guard.operation(
+        let mut operation = self.guard.operation(
             sql,
             Some(self.batch_id),
             &authorization.analysis.facts,
@@ -1242,6 +1244,7 @@ impl Transaction for PolicyTransaction {
             authorization.approval_outcome,
             authorization.preview_state,
         );
+        operation.correlation_id = authorization.correlation;
         self.guard
             .handle_intent_failure(self.guard.record_intent(&operation).await)?;
         let mut pending_write = self.guard.ctx.audit_state.pending_write();
@@ -1379,6 +1382,7 @@ impl Transaction for PolicyTransaction {
             decision_rule: "transaction_rollback".into(),
             approval_outcome: AuditApprovalOutcome::NotRequired,
             preview_state: AuditPreviewState::NotRequested,
+            correlation_id: None,
         };
         self.guard.record_intent(&operation).await.map_err(|error| {
             DriverError::PolicyDenied(format!(
@@ -1436,6 +1440,7 @@ impl Transaction for PolicyTransaction {
             decision_rule: "transaction_rollback".into(),
             approval_outcome: AuditApprovalOutcome::NotRequired,
             preview_state: AuditPreviewState::NotRequested,
+            correlation_id: control.correlation(),
         };
         self.guard.record_intent(&operation).await.map_err(|error| {
             DriverError::PolicyDenied(format!(

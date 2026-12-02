@@ -179,6 +179,12 @@ fn shutdown_during_a_write_still_records_a_terminal_audit_outcome() {
     let mut bridge = McpBridge::with_shutdown_token(provider, tokens, shutdown.clone());
     bridge.query_timeout_secs = 8;
     let bridge = Arc::new(bridge);
+    let token = bridge.authenticate(&plaintext).expect("the token authenticates");
+    let preview_id = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime to mint the preview")
+        .block_on(bridge.mint_preview_for_tests(&token, connection_id, "INSERT INTO jobs(id) VALUES (1)"));
 
     let bind_port = 18773;
     let addr = format!("127.0.0.1:{bind_port}");
@@ -215,6 +221,7 @@ fn shutdown_during_a_write_still_records_a_terminal_audit_outcome() {
                     "connection_id": connection_id.to_string(),
                     "sql": "INSERT INTO jobs(id) VALUES (1)",
                     "preview": false,
+                    "preview_id": preview_id.to_string(),
                     "token": plaintext,
                 }
             }

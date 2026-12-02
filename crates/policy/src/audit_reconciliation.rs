@@ -145,6 +145,7 @@ impl AuditEvent {
             transport_attempt: None,
             administrative_action: None,
             reconciliation: Some(reconciliation),
+            correlation_id: None,
         })
     }
 }

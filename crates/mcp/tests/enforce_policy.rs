@@ -10,7 +10,7 @@ use bookie_policy::Principal;
 use bookie_storage::SavedConnection;
 use uuid::Uuid;
 
-use bookie_mcp::{ConnectionProvider, McpBridge, McpLimits, TokenPermissions, TokenStore};
+use bookie_mcp::{ConnectionProvider, McpBridge, McpLimits, TokenPermissions, TokenStore, WriteMode};
 
 /// Integration-style test: every tool path that touches a connection must
 /// go through the provider (which in production wraps PolicyGuard) and
@@ -51,7 +51,7 @@ async fn write_without_tools_write_scope_denied() {
     let bridge = McpBridge::new(provider, store);
     let token = bridge.authenticate(&plain).unwrap();
     let err = bridge
-        .execute_write(&token, conn_id, "DELETE FROM t", false)
+        .execute_write(&token, conn_id, "DELETE FROM t", WriteMode::Commit(Uuid::nil()))
         .await
         .unwrap_err();
     assert!(err.contains("scope") || err.contains("tools"), "{err}");
