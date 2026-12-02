@@ -375,26 +375,29 @@ struct WorkspacePrefetch {
 
 fn prefetch_locked(paths: &WorkspacePaths, ids: &[Uuid]) -> Result<WorkspacePrefetch, WorkspaceFlushError> {
     let path = paths.state.as_deref().ok_or(WorkspaceFlushError::WriteFailed)?;
-    let mut state = workspace_disk::load_metadata(path).map_err(|error| {
+    workspace_disk::with_process_lock(path, || {
+        let mut state = workspace_disk::load_metadata_unlocked(path)?;
+        for id in state.connections.keys() {
+            Uuid::parse_str(id).map_err(std::io::Error::other)?;
+        }
+        let mut unreadable = HashSet::new();
+        state
+            .connections
+            .retain(|id, _| Uuid::parse_str(id).is_ok_and(|id| ids.contains(&id)));
+        for (id, workspace) in &mut state.connections {
+            let id = Uuid::parse_str(id).map_err(std::io::Error::other)?;
+            if let Err(error) = workspace_disk::load_connection_drafts(id, workspace, &paths.drafts) {
+                tracing::warn!(connection = %id, %error, "workspace draft could not be read; existing files will be preserved");
+                unreadable.insert(id);
+            }
+        }
+        clamp(&mut state);
+        Ok(WorkspacePrefetch { state, unreadable })
+    })
+    .map_err(|error| {
         tracing::warn!(%error, "workspace could not be read; existing files will be preserved");
         WorkspaceFlushError::WriteFailed
-    })?;
-    for id in state.connections.keys() {
-        Uuid::parse_str(id).map_err(|_| WorkspaceFlushError::WriteFailed)?;
-    }
-    let mut unreadable = HashSet::new();
-    state
-        .connections
-        .retain(|id, _| Uuid::parse_str(id).is_ok_and(|id| ids.contains(&id)));
-    for (id, workspace) in &mut state.connections {
-        let id = Uuid::parse_str(id).map_err(|_| WorkspaceFlushError::WriteFailed)?;
-        if let Err(error) = workspace_disk::load_connection_drafts(id, workspace, &paths.drafts) {
-            tracing::warn!(connection = %id, %error, "workspace draft could not be read; existing files will be preserved");
-            unreadable.insert(id);
-        }
-    }
-    clamp(&mut state);
-    Ok(WorkspacePrefetch { state, unreadable })
+    })
 }
 
 impl WorkspaceStore {

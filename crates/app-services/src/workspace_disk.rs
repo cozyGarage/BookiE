@@ -49,7 +49,7 @@ pub fn connection_generation(path: &Path, connection: Uuid) -> std::io::Result<U
     })
 }
 
-fn load_metadata_unlocked(path: &Path) -> std::io::Result<WorkspaceState> {
+pub(super) fn load_metadata_unlocked(path: &Path) -> std::io::Result<WorkspaceState> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(WorkspaceState::default()),
@@ -195,7 +195,7 @@ fn save_connections_unlocked(
     Ok(())
 }
 
-fn with_process_lock<T>(path: &Path, operation: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+pub(super) fn with_process_lock<T>(path: &Path, operation: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
     let _lock = acquire_process_lock(path)?;
     operation()
 }
