@@ -47,6 +47,7 @@ pub fn read_saved_sql(metadata: &Path, drafts: &Path, connection: Uuid) -> std::
                         connection: Some(connection),
                         database: database.map(str::to_owned),
                         from_workspace: true,
+                        bookmarks: Vec::new(),
                     });
                 }
             }

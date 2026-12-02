@@ -69,6 +69,7 @@ impl GridView {
                 .map_or_else(|| self.saved_connection_id(), |(connection, _)| *connection),
             database: context.as_ref().and_then(|(_, database)| database.clone()),
             from_workspace: context.is_some(),
+            bookmarks: self.bookmarked_lines(cx),
         };
         if draft.sql.trim().is_empty() {
             return true;
@@ -100,6 +101,7 @@ impl GridView {
                     connection: *connection,
                     database: database.clone(),
                     from_workspace: true,
+                    bookmarks: Vec::new(),
                 });
             } else {
                 drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref(), self.saved_connection_id());
@@ -130,6 +132,7 @@ impl GridView {
         self.tabs.open_query();
         self.sync_grid_owner();
         self.set_sql_text(draft.sql, window, cx);
+        self.restore_bookmarks(&draft.bookmarks, cx);
         self.recovered_query_context = draft.from_workspace.then(|| (draft.connection, draft.database.clone()));
         if !self.announce_recovered_query() {
             self.status = if different_connection {

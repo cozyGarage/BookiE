@@ -108,6 +108,7 @@ pub mod change_tracker;
 pub mod change_tracker_workspace;
 pub mod clipboard_grid;
 pub mod edit_preview;
+pub mod editor_bookmarks;
 pub mod result_copy;
 pub mod result_editability;
 

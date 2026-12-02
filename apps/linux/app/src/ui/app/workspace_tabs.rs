@@ -958,6 +958,7 @@ fn remember_closed_editor(
         connection: Some(owner),
         database: None,
         from_workspace: false,
+        bookmarks: Vec::new(),
     };
     drafts.remember(draft).and_then(|()| drafts.flush())
 }

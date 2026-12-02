@@ -16,6 +16,7 @@ fn reopening_a_recovered_workspace_query_shows_its_original_database(cx: &mut Te
                     connection: None,
                     database: Some("archive".into()),
                     from_workspace: true,
+                    bookmarks: Vec::new(),
                 }])
                 .unwrap();
             view.reopen_closed_tab(window, cx);
@@ -88,6 +89,7 @@ fn reopening_a_draft_from_a_different_connection_warns_before_execution(cx: &mut
                     connection: Some(uuid::Uuid::new_v4()),
                     database: None,
                     from_workspace: false,
+                    bookmarks: Vec::new(),
                 })
                 .unwrap();
             view.reopen_closed_tab(window, cx);
@@ -151,6 +153,7 @@ fn reopening_a_saved_draft_does_not_replace_an_open_query(cx: &mut TestAppContex
                     connection: None,
                     database: None,
                     from_workspace: false,
+                    bookmarks: Vec::new(),
                 })
                 .expect("save draft");
             view.tabs.open_query();

@@ -230,6 +230,7 @@ struct GridView {
     tab_scroll: ScrollHandle,
     sql_input: Entity<EditorState>,
     sql_mark_revision: std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
+    bookmarks: editor::bookmarks_ui::BookmarkState,
     pub(crate) sql_snippets: Option<Vec<bookie_app_services::snippets::Snippet>>,
     run_tabs: panel_state::RunTabs,
     check_histories: Vec<(String, bookie_app_services::checks::History)>,
@@ -631,6 +632,7 @@ impl GridView {
         Self::prepare_window(window, cx);
         let total = source.total();
         let (find, filter, editor, sql_input, value_editor, sql_mark_revision) = Self::init_query_inputs(window, cx);
+        let bookmarks = editor::bookmarks_ui::BookmarkState::install(&sql_input, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
         let (sidebar_search, palette_input) = Self::init_chrome_inputs(window, cx);
         let (table, table_focus, table_events) = Self::init_grid_table(window, cx);
@@ -655,6 +657,7 @@ impl GridView {
             pager,
             sql_input,
             sql_mark_revision,
+            bookmarks,
             palette: palette_state::PaletteState::new(palette_input),
             favorites: favorites_ui::FavoritesState::default(),
             params: params_ui::ParamsState::default(),
