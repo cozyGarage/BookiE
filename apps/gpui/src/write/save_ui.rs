@@ -641,7 +641,6 @@ impl GridView {
                         .map_or(Ok(()), |review| review.verify(&live))
                         .and_then(|()| {
                             if let Some(draft) = draft {
-                                live.forget_columns();
                                 let (columns, access) = live.edit_columns(&table)?;
                                 if let Some(refusal) = access.edit_refusal() {
                                     return Err(refusal);

@@ -31,3 +31,96 @@ fn draft_mode_queues_edits_without_opening_a_write_review(cx: &mut TestAppContex
     });
     assert_eq!(saved_customer(&path, 1), "Ada");
 }
+
+#[gpui::test]
+fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+    use crate::write::save_ui_tests::write_session;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|window, cx| window.render_frame(cx));
+    let mode = cx.debug_bounds("Draft").expect("draft mode");
+    cx.simulate_click(mode.center(), Default::default());
+    cx.run_until_parked();
+    let write = write_session(&path, false);
+    let queue = |cx: &mut gpui::VisualTestContext, value: &str| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
+                view.cell_edit
+                    .editor
+                    .update(cx, |editor, cx| editor.set_content(value, cx));
+                view.apply_active_cell_edit(window, cx);
+                view.request_save(cx);
+            });
+        });
+    };
+    let attach_write = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                view.save.write = Some((
+                    view.live.as_ref().and_then(|live| live.writable).expect("writable"),
+                    write.clone(),
+                ));
+            });
+        });
+    };
+    attach_write(cx);
+    queue(cx, "Order edit");
+    let order = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_table_named(&bookie_gpui::shell::table_info("customers"), window, cx)
+        });
+    });
+    until(&view, cx, "customers grid", |view| {
+        view.catalog.grid_table.name == "customers"
+    });
+    queue(cx, "Customer edit");
+    view.read_with(cx, |view, _| assert_eq!(view.queued_draft_edit_count(), 2));
+
+    let review_order = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.review_grid_draft(order, window, cx)));
+        until(&view, cx, "orders SQL review", |view| view.save.pending.is_some());
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.catalog.grid_table.name, "orders");
+            let plan = &view.save.pending.as_ref().expect("review").plan;
+            assert!(plan.preview.contains("Order edit"));
+            assert!(!plan.preview.contains("Customer edit"));
+        });
+    };
+
+    review_order(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.cancel_save(cx)));
+    assert_eq!(saved_customer(&path, 1), "Ada");
+    view.read_with(cx, |view, _| assert_eq!(view.queued_draft_edit_count(), 2));
+    let external_update = |value: &str| {
+        write
+            .apply(
+                &[(
+                    "UPDATE orders SET customer = ? WHERE id = 1".into(),
+                    vec![bookie_core::Value::Text(value.into())],
+                )],
+                &[0],
+                &tokio_util::sync::CancellationToken::new(),
+            )
+            .ok()
+            .expect("external update");
+    };
+    external_update("Another writer");
+    review_order(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "stale draft rejected", |view| !view.save.busy);
+    assert_eq!(saved_customer(&path, 1), "Another writer");
+    view.read_with(cx, |view, _| assert_eq!(view.queued_draft_edit_count(), 2));
+
+    external_update("Ada");
+    attach_write(cx);
+    review_order(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "draft applied and verified", |view| {
+        !view.save.busy && view.grid_draft(order).is_none()
+    });
+    assert_eq!(saved_customer(&path, 1), "Order edit");
+    view.read_with(cx, |view, _| assert_eq!(view.queued_draft_edit_count(), 1));
+}

@@ -1,5 +1,5 @@
-use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Weak};
 
 use bookie_app_services::cell_save_plan::CellChange;
 use bookie_core::{ColumnInfo, QueryResultBudget, TableInfo};
@@ -26,6 +26,7 @@ pub(crate) struct GridDraft {
     pub id: Uuid,
     connection: Uuid,
     stamp: Option<String>,
+    opened_session: Weak<LiveSession>,
     database: String,
     connection_label: String,
     table: TableInfo,
@@ -35,7 +36,12 @@ pub(crate) struct GridDraft {
 
 impl GridDraft {
     pub(crate) fn matches_session(&self, live: &LiveSession) -> bool {
-        live.writable == Some(self.connection) && live.stamp == self.stamp && live.database_label() == self.database
+        live.writable == Some(self.connection)
+            && live.database_label() == self.database
+            && match self.stamp.as_ref() {
+                Some(stamp) => live.stamp.as_ref() == Some(stamp),
+                None => std::ptr::eq(self.opened_session.as_ptr(), live),
+            }
     }
 
     pub(crate) fn checks(&self) -> Vec<CellCheck> {
@@ -61,17 +67,6 @@ impl GridDraft {
             return Err("The draft table's columns changed. Discard the draft and edit the table again".into());
         }
         Ok(())
-    }
-
-    fn columns_match(&self, columns: &[ColumnMeta]) -> bool {
-        let current: HashMap<_, _> = columns.iter().map(|column| (column.name.as_str(), column)).collect();
-        current.len() == columns.len()
-            && self.columns.len() == columns.len()
-            && self.columns.iter().all(|saved| {
-                current.get(saved.name.as_str()).is_some_and(|column| {
-                    column.primary_key == saved.primary_key && column.data_type == saved.data_type
-                })
-            })
     }
 }
 
@@ -106,7 +101,7 @@ impl GridView {
             .collect()
     }
 
-    pub(crate) fn queue_grid_edits(&mut self, live: &LiveSession, cx: &mut Context<Self>) {
+    pub(crate) fn queue_grid_edits(&mut self, live: &Arc<LiveSession>, cx: &mut Context<Self>) {
         let Some(connection) = live.writable else {
             return;
         };
@@ -143,6 +138,7 @@ impl GridView {
             id: Uuid::new_v4(),
             connection,
             stamp: live.stamp.clone(),
+            opened_session: Arc::downgrade(live),
             database: live.database_label().into(),
             connection_label: live
                 .saved
@@ -229,11 +225,6 @@ impl GridView {
             cx.notify();
             return;
         };
-        if !draft.columns_match(self.source.columns()) {
-            self.status = "The draft table's columns changed. Discard the draft and edit the table again".into();
-            cx.notify();
-            return;
-        }
         let label = table_label(&draft.table);
         let labels = ReviewLabels {
             title: format!("Apply draft to {label}?"),
@@ -245,7 +236,6 @@ impl GridView {
             note: None,
             reconnect: None,
         };
-        live.forget_columns();
         self.prepare(live, SaveRequest::Draft(draft), labels, cx);
     }
 
