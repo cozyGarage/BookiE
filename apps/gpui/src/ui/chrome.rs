@@ -360,6 +360,14 @@ impl GridView {
                 }),
             )
         });
+        let line = line.when(matches!(row, TreeRow::Database { .. }), |line| {
+            line.on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|this, _: &gpui::MouseDownEvent, window, cx| {
+                    this.open_database_menu(window, cx);
+                }),
+            )
+        });
         let menu_table = match &row {
             TreeRow::Table(table) => Some(table.clone()),
             _ => None,
