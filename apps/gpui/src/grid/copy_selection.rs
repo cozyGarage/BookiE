@@ -87,6 +87,36 @@ impl GridView {
         );
     }
 
+    /// Copies one column of the current page, one value per line, including unsaved edits.
+    pub(crate) fn copy_column_values(&mut self, source_col: usize, cx: &mut Context<Self>) {
+        let page = self.page_window();
+        let Some(column) = column_infos_for(self.source.columns()).into_iter().nth(source_col) else {
+            return;
+        };
+        let Some(set) = self.row_set(page.clone()) else {
+            self.status = "Some rows are unavailable. Load their pages before copying".into();
+            return;
+        };
+        let values = SelectedRows {
+            rows: set
+                .rows
+                .iter()
+                .map(|row| Cow::Owned(row.get(source_col).cloned().into_iter().collect()))
+                .collect(),
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(result_copy::tsv(
+            &[column.clone()],
+            &values,
+            false,
+        )));
+        self.status = format!(
+            "Copied {} {} from {}",
+            values.rows.len(),
+            bookie_gpui::messages::noun(values.rows.len() as u64, "value", "values"),
+            column.name
+        );
+    }
+
     pub(crate) fn table_sql_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, &'static str> {
         let metadata = self
             .live

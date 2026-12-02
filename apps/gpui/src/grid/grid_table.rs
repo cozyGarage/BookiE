@@ -239,6 +239,11 @@ fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
                 .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_name.clone()))),
         );
         if let Some(owner) = owner.clone() {
+            menu = menu.item(PopupMenuItem::new("Copy column values").on_click(move |_, _, cx| {
+                let _ = owner.update(cx, |view, cx| view.copy_column_values(source_col, cx));
+            }));
+        }
+        if let Some(owner) = owner.clone() {
             let fit_owner = owner.clone();
             menu = menu.item(
                 PopupMenuItem::new("Fit column to content").on_click(move |_, window, cx| {

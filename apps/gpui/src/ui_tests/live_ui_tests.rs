@@ -142,6 +142,23 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
 }
 
 #[gpui::test]
+fn copy_column_values_copies_one_value_per_line_with_unsaved_edits(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (rows, edited) = view.update(cx, |view, cx| {
+        let rows = view.page_window().end - view.page_window().start;
+        view.copy_column_values(0, cx);
+        (rows, view.status.clone())
+    });
+    let copied = cx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        .expect("the column is copied");
+    assert!(rows > 1, "the fixture page has several rows");
+    assert_eq!(copied.lines().count() as u64, rows);
+    assert!(!copied.contains('\t'), "one column has no tab separators");
+    assert!(edited.starts_with(&format!("Copied {rows} ")), "status was {edited}");
+}
+
+#[gpui::test]
 fn a_rebound_shortcut_replaces_the_default_one(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let keymap = bookie_gpui::keymap::Keymap::from_overrides(r#"{"toggle-sidebar":"alt-b"}"#).expect("keymap");
