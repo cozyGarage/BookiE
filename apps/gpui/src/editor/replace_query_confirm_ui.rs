@@ -91,6 +91,7 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::test::TestWindowExt as _;
 
     fn occupied(view: &Entity<GridView>, cx: &mut gpui::VisualTestContext) {
         cx.update(|window, cx| {
