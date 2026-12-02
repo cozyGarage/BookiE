@@ -268,3 +268,39 @@ fn stopping_a_transaction_statement_the_driver_holds_ends_it_and_keeps_the_trans
         assert!(view.status.contains("cancelled"), "{}", view.status);
     });
 }
+
+#[gpui::test]
+fn a_reload_that_fails_after_a_save_says_the_save_happened_and_the_reload_did_not(cx: &mut TestAppContext) {
+    let script = Script::new();
+    script.on("ROWS orders", Reply::Fail("boom".into()));
+    let session = scripted_session(&script);
+    let orders = TableInfo {
+        schema: None,
+        name: "orders".into(),
+    };
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.live = Some(session.clone());
+            view.catalog.tables = vec![orders.clone()];
+            view.catalog.grid_table = orders.clone();
+            view.tabs.open_table(&orders);
+            view.reload_after_save("Saved 1 change".into(), cx);
+        })
+    });
+    let started = std::time::Instant::now();
+    while view.read_with(cx, |view, _| view.save.busy) {
+        assert!(started.elapsed().as_secs() < 10, "the reload must finish");
+        cx.executor().tick();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status
+                .starts_with("Saved 1 change, but the table could not be reloaded"),
+            "{}",
+            view.status
+        );
+        assert!(view.status.contains("boom"), "{}", view.status);
+    });
+}
