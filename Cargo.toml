@@ -106,6 +106,7 @@ rust_decimal = { version = "1.43", default-features = false, features = ["serde"
 futures = "0.3"
 libsqlite3-sys = ">=0.30.1, <0.41.0"
 uuid = { version = "1", features = ["v4", "serde"] }
+unicode-normalization = "0.1"
 tempfile = "3"
 testcontainers = { version = "0.27", default-features = false, features = ["aws-lc-rs"] }
 testcontainers-modules = { version = "0.15", default-features = false, features = ["aws-lc-rs"] }
