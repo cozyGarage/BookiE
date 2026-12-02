@@ -624,6 +624,23 @@ fn copied_upsert_preserves_an_identity_and_targets_the_whole_primary_key() {
 }
 
 #[test]
+fn copied_upsert_aliases_a_table_whose_name_is_excluded_in_any_case_on_sqlite_only() {
+    let mut id = column("id");
+    id.primary_key = true;
+    let columns = [id, column("name")];
+    let row = [Value::Int(1), Value::Text("b".into())];
+    for table in ["excluded", "Excluded", "EXCLUDED"] {
+        let sql = build_upsert_literal("sqlite", None, table, &columns, &row).unwrap();
+        assert!(
+            sql.contains(&format!(r#"INSERT INTO "{table}" AS "bookie_target" "#)),
+            "{sql}"
+        );
+    }
+    let sql = build_upsert_literal("postgres", None, "Excluded", &columns, &row).unwrap();
+    assert!(!sql.contains("bookie_target"), "{sql}");
+}
+
+#[test]
 fn copied_upsert_refuses_unusable_keys_and_updating_other_identity_columns() {
     let mut id = column("id");
     id.primary_key = true;
