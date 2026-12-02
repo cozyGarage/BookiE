@@ -2,6 +2,194 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- Agentd can read its MCP token from a bounded file.
+- GPUI: Auto-refresh reloads the open table every 15 seconds while no edit, form or save is pending.
+- GPUI: Cancel a server query by typing its process id from the command palette, with the same confirmation as cancelling from a sessions result.
+- GPUI: Right-click a cell and choose Filter by value or Exclude value to filter on it.
+- GPUI: Change a column's type, nullability or default from the command palette, with the SQL shown for review before it runs.
+- GPUI: History has a Clear history button that asks first and keeps pinned statements.
+- GPUI: Show or hide any column by name from the command palette; the list says which columns are shown and which are hidden.
+- GPUI: A connection can have a group and tags, set in the connection form and shown beside it on the Home page.
+- GPUI: The connection form has a Timeouts section for a per-connection connect timeout and query timeout.
+- GPUI: copy selected rows as a WHERE clause on the primary key, or as an aligned text table, from the command palette.
+- GPUI: CSV export has Safe for spreadsheets and Plain numbers switches next to the separator, NULL text and column names.
+- GPUI: Settings has a Data page: NULL display, date format, rows per page and history retention. They change how values show, never what is copied or saved.
+- GPUI: right-click the database row to write a CREATE DATABASE template into the editor.
+- GPUI: Duplicate row in the cell menu opens the New row form filled with the active row's values.
+- GPUI: Can create a new SQLite or DuckDB database file from the connection form without replacing existing files.
+- GPUI: The Linux archive includes a desktop entry and icon, so SQLite files, .sql scripts and database links can open in BookiE from the desktop.
+- GPUI: SQL editor lines can be bookmarked with Ctrl+F2, and Ctrl+Shift+Up and Ctrl+Shift+Down jump between bookmarks; a reopened closed query keeps them.
+- GPUI can show related labels for foreign-key values in table results.
+- GPUI can import saved GTK workspace queries for an open connection without changing the original workspace.
+- GPUI: Reads existing BookiE UI and editor font settings on first use.
+- GPUI: Saved connection and SSH credentials use the macOS system Keychain.
+- GPUI sorts tables and query results by up to three columns: Shift+click a column header or use Sort by… from the filter menu or command palette, and a sort chip shows the order with a clear button.
+- GPUI: The command palette lists your five most recent commands first and highlights the letters that match your search.
+- GPUI: Large PostgreSQL query results appear as they arrive. Find, filter, and export can use the completed result without running the query again.
+- GPUI adds an opt-in Row edit mode that opens SQL review when you leave an edited table row.
+- GPUI: Snippets can be exported to a JSON file and imported from one, including the common editor snippet format; a file with any invalid entry imports nothing and says why.
+- GPUI can find and insert saved snippets from the command palette.
+- GPUI: SQL snippets support numbered placeholders, mirrored edits, and Tab or Shift+Tab navigation.
+- GPUI: What's new shows the changelog after an upgrade and from the command palette.
+- GPUI: A history row has a Copy SQL button that puts the statement on the clipboard.
+- GPUI: a binary cell that holds a PNG, JPEG, GIF or WebP picture (up to 4 MiB) shows the picture above its bytes in the cell detail panel.
+- GPUI: the import dialog can set the encoding (UTF-8, Windows-1252, UTF-16), the quote character and whether the first row holds column names, for CSV files.
+- GPUI: keep or release a result tab from the command palette; a kept result is not closed to make room for newer ones.
+- GPUI: when a statement fails and contains a look-alike character such as a curly quote, a non-breaking space or a zero-width space, the error says which one and where.
+- GPUI: Copy selected rows as JSON Lines, a VALUES list, or UPDATE and DELETE statements keyed by the primary key, from the command palette.
+- GPUI: BookiE opens a SQLite or DuckDB file, a .sql script or a connection URL given as its first command-line argument.
+- GPUI: Replace text in the loaded rows of an editable table: matches become pending edits you review and save, with Match case, Whole word and Regex.
+- GPUI: the open table tabs, the editor tab and the active tab of a saved connection come back the next time you open that connection.
+- A rule on a query result can now be written as SELECT * FROM (your query) q WHERE ... in the SQL editor, ready to edit and run; other editor text is kept.
+- Right-click a schema to hide it, show hidden ones, copy its name, or write CREATE or DROP SCHEMA into the editor to review and run.
+- GPUI: the schema menu has New table…, which writes a CREATE TABLE template for that schema into the editor to edit and run.
+- Right-click a PostgreSQL sequence in the catalog and choose Set next value to write ALTER SEQUENCE RESTART into the editor for review.
+- You can save the editor text as a named snippet, replace it by saving again under the same name, and delete saved snippets, from the command palette.
+- A tab's right-click menu can close the other tabs or the tabs to its right.
+
+### Changed
+
+- GPUI: When a write needs your approval anyway, the approval dialog opens at once and adds the number of affected rows when the count finishes, instead of waiting for the count first.
+- Arch and AUR packages no longer require system OpenSSL.
+- GPUI: The structure info panel, filter-by-rule bar and value search open in the shared centred dialog instead of pushing the grid down; Escape closes them.
+- GPUI: Import and export errors remain visible in their open forms.
+- The column rule filter takes several conditions: add rows with their own column, operator and value, and match all or any of them.
+- The column rule dialog shows every condition in an identical row, counts its conditions in the header, puts Match all or any in the header and its buttons in a footer, and offers Write SQL instead.
+- The grid has one filter funnel with a count of active filters and a menu for column rules, SQL WHERE, loaded rows and clearing them all, instead of separate buttons; clearing all filters closes the SQL WHERE row.
+- Applying a column rule filter to a table now filters the table in place with the same WHERE the server filter uses; values that cannot be written safely still open a result.
+- GPUI reuses unchanged SQL statement markers before the edited parser checkpoint.
+- H1 and D5: quick-start rows show host, port or file, and the connection Test result is green or red.
+- The column rule dialog also filters the loaded rows of a query result, with all of its operators and all or any of the conditions.
+- GPUI: The Messages view resets when a new SQL run starts.
+- GPUI: Mark each SQL statement in the editor gutter and let a marker run that statement through the normal guarded path. Ask before running transaction boundaries; confirmed statements still pass through the usual policy checks.
+- MCP execute_write returns a preview_id, and a commit (preview=false) must send it with the same SQL: it works once, for five minutes, and not after a reconnect or policy change. The audit journal records the id on the preview and on the commit.
+- In the desktop app, an approval on a Prod connection for an unscoped, multi-statement or unparsed write puts Deny first; keyboard behaviour is unchanged.
+- Recording a keyboard shortcut that another command already uses now asks you to Replace or Keep instead of taking it silently.
+- SQL Server TLS uses rustls instead of system OpenSSL, removing the dynamic OpenSSL soname dependency.
+- SQL that BookiE cannot parse runs without the ordinary read timeout, as a write does; Stop still cancels it.
+
+### Fixed
+
+- SQL literals written for foreign key runs and the in-place rule filter no longer rewrite values that look like placeholders, and a rule filter keeps its dialog on error and is not applied to a different table.
+- Apply the result limit across every result set in a query.
+- GPUI limits snippet import reads even if the selected file changes while it is being read.
+- Fixed: Cancelling a streamed query stops waiting for a busy session before opening its cursor.
+- GPUI: A cancel from a sessions result or by process id now puts its statement in the editor when no transaction is open, with guidance that is true for the engine (PostgreSQL: begin a transaction, run, commit; MySQL: cannot be run from here yet).
+- ClickHouse single-row edit checks no longer misread a column name that contains WHERE or a question mark.
+- COMMIT after writes and bulk import batches no longer stop on the editor read deadline; Stop still cancels them.
+- The connection form no longer shows a field's validation message twice; it appears under the field only.
+- Copy as INSERT, UPDATE, DELETE, VALUES or WHERE shows a readable reason when a row cannot be written, not a Rust debug dump.
+- A column rule filter on the funnel can be cleared while its row is open, the design and user docs match the shipped filter and button UI, and scripts/check-guards.sh runs every CI guard locally.
+- Fixed: Reopening a query no longer removes an identical saved draft from another connection.
+- GPUI: Canceling a table filter now stops its pending database work.
+- GPUI refuses foreign-key navigation when incomplete metadata could select the wrong row.
+- GPUI refuses ambiguous result filters instead of silently filtering the wrong column.
+- GPUI write-approval dialogs name the requester and queue position, leave a notice when a request lapses, and can alert an unfocused window.
+- GPUI cancels table metadata reads when a table load is cancelled.
+- GPUI: Reopening a catalog section no longer shows an older load result.
+- GPUI applies the clipboard CSV row limit before reading rows, reducing work on large pages and selections.
+- GPUI: Older metadata reads no longer replace newer cached table fields.
+- GPUI: A commit waiting for a busy session times out without discarding the transaction.
+- Composite foreign-key labels now appear next to a key value without replacing the typed value used by edits, copy or export.
+- GPUI asks before replacing an open query when you reuse a history entry or favorite, or run a foreign-key lookup.
+- GPUI cancels connection tests when the connection form is closed or reset.
+- GPUI can copy keyed table rows as safe UPDATE and DELETE statements.
+- GPUI preserves the current page size when unrelated settings change.
+- GPUI long date and time formats now show fractional seconds when present.
+- GPUI: Warn when reopening a query saved under a different connection.
+- GPUI: Preserve larger query drafts and keep the editor open if the draft cannot be saved.
+- GPUI uses the offset-preserving DuckDB driver, keeping TIMETZ values exact on reads.
+- GPUI: Clear sort remains available for empty SQL results and removes stale sort indicators.
+- GPUI: Open GPUI without sample data and require a connection before running SQL.
+- GPUI file export includes all rows visible on the current page after loading more rows.
+- GPUI keeps an indicator visible while a result filter is active.
+- GPUI cancels foreign-key label lookups when you leave a table or switch to another result.
+- GPUI: Turning on foreign-key labels no longer cancels a running row count, filter or other read as superseded when you scroll, and rows whose label lookup failed get another try on the next scroll.
+- GPUI no longer replaces an open query draft when opening a generated statement, favorite, history entry, or session query.
+- GPUI can review unknown write outcomes without opening a writable connection.
+- GPUI result grid cells expose their displayed values to screen readers.
+- GPUI: Starting another cell edit preserves the current value by staging it first, or keeps the editor open when the value is invalid.
+- GPUI: Keep the Home page accessible when many connections are saved, and hide the empty tab strip when Home is the only tab.
+- GPUI: Reject inconsistent table result pages instead of displaying values under the wrong columns.
+- GPUI keeps independent background tools running when another tool starts.
+- GPUI: Running a query no longer cancels unrelated connection status, table counts, or column completion requests.
+- GPUI row inspector preserves duplicate JSON keys and numeric spellings when formatting JSON.
+- GPUI refreshes row references after a table is reloaded.
+- GPUI checks saved cells by key so a row can still be verified after it leaves the active filter.
+- A write that expires before dispatch is reported as timed out, not as an unknown outcome that may have changed the database.
+- GPUI tells you when a launch contains multiple inputs instead of silently opening only the first one.
+- GPUI explains when an operation keeps running past the read timeout.
+- GPUI: PostgreSQL backup and restore can create a private runtime directory on macOS.
+- GPUI: The local MCP socket can use a private temporary location on macOS when XDG_RUNTIME_DIR is unavailable.
+- GPUI reports when a foreign key’s referenced row is missing instead of showing invented NULL values.
+- GPUI: In a narrow window with the detail panel open, the sidebar steps aside so the result grid stays usable; showing the sidebar again closes the detail panel.
+- GPUI keeps an open query when the New database template is written to the editor.
+- GPUI preserves PostgreSQL escape strings when showing SQL with parameter values.
+- GPUI: Apply the query row limit while supported database drivers read results.
+- GPUI keeps query failures in the notification centre after the status line changes.
+- GPUI warns when switching connections leaves an existing query in the editor.
+- GPUI: Reopening a saved query no longer replaces an open query's text.
+- GPUI keeps large find-and-replace operations responsive and stops them when the bar is closed.
+- GPUI asks before resetting a shortcut that another command is using.
+- GPUI: In a narrow result grid the pager keeps the visible range and an honest total in a shorter label, and the Summary view says when a result was capped instead of stating a capped count as the total.
+- GPUI reports when a query result cannot be kept instead of claiming it was displayed.
+- GPUI: Restoring a cell’s original value clears its pending edit.
+- GPUI: PostgreSQL backup and the MCP socket use a private temporary directory when XDG_RUNTIME_DIR is unset.
+- GPUI checks the saved column by name when it reads back a grid edit after the table layout changes.
+- GPUI reports saved values that differ on read-back or could not be verified, even if you switch tabs during the reload.
+- GPUI gives each statement in a script its own read timeout while keeping Stop available for the whole run.
+- GPUI: Running a selected lone BEGIN, COMMIT or ROLLBACK asks for confirmation, as running it at the cursor already did.
+- GPUI: Query session setup respects the requested timeout.
+- GPUI: Queries and transaction statements waiting for a busy session now respect cancellation and timeouts.
+- GPUI saves appearance settings atomically to protect them from interrupted writes.
+- GPUI: Saving or importing snippets no longer erases another live snippet update.
+- GPUI keyboard settings refuse shortcuts that would capture typing, keep valid custom shortcuts when a saved file has a bad entry, and do not run plain-key shortcuts while typing in the SQL editor or a form field.
+- GPUI reports when saved snippets cannot be read and leaves the export destination untouched.
+- GPUI: A sort that cannot find its result column now reports the failure in the notification centre, not only on the status line.
+- GPUI SQL file export uses verified table metadata so generated columns are left out of INSERT statements.
+- GPUI keeps the current query when a SQL file finishes opening after the editor has changed.
+- GPUI: Fixed SQL Server Kerberos authentication being unavailable in standalone builds.
+- GPUI exports declared SQLite columns as readable CSV values while preserving ambiguous types.
+- GPUI keeps table tabs with pending edits available and marks them as edited while a query tab is active.
+- GPUI: Reopening a table no longer displays an older field load.
+- GPUI: Cancel foreign-key lookups when starting conflicting background work.
+- GPUI: Clear footer status messages when switching tabs.
+- GPUI: Streamed-result rows now show the status of their own page while neighboring pages load or wait for memory.
+- GPUI: switching connections now cancels a chart, find or count still running for the previous connection, and the Add row form ignores a column read from the previous connection.
+- GPUI keeps transaction session-close failures in the notification centre.
+- Filter rule: pick the column from a list and see only the operators that fit its type; review dialogs put their buttons at the bottom; Delete sits away from Cancel in the connection form; Reveal the open table no longer overwrites the sidebar search.
+- Foreign key navigation puts its SQL in the editor when the values can be written safely; the footer status and Messages log reset when the connection changes.
+- GPUI UI consistency batch 1: editor find and replace on Ctrl+F and Ctrl+H, one meaning per toolbar icon, row counts that agree in number, disabled pager and settings buttons, and clearer policy and transaction wording.
+- GPUI: Reading connection status and saving font settings no longer pause the window.
+- GPUI: SSH and local MCP socket ownership checks work on Unix systems without procfs.
+- GPUI: Reject Kerberos connection attempts for database drivers that do not support them.
+- GPUI: Clarified that saved workspace queries can be imported for recovery.
+- GPUI saves open tab changes in order so an older snapshot cannot replace newer tabs.
+- Fixed: Warn when a closed query cannot be saved for reopening after restart.
+- GPUI and MCP row counts support SQL Server tables with more than 2,147,483,647 rows.
+- MongoDB read-only connections accept supported `db.<collection>.find(...)` shell queries.
+- GPUI: A statement that runs in under a millisecond now shows "<1 ms" instead of "0 ms", and a connection Test result clears when you change what it tested.
+- Read-only connections allow ClickHouse casts to `DateTime` with a timezone and PostgreSQL `COLLATE` after a cast.
+- PostgreSQL queries returning no rows avoid an extra server round trip.
+- PostgreSQL sequence restarts now show the affected sequence in approval details.
+- Returning to the Query tab while a query is still running shows its Running status again.
+- Filtering a query result by rule on a number column with a letters-only value now matches no rows instead of comparing text.
+- GPUI: Canceling a server process now uses a separate guarded connection.
+- Multi-table export handles long Unicode names without exceeding common filename limits.
+- GPUI: Multi-table export disambiguates canonically equivalent Unicode table names.
+
+### Security
+
+- Prevent headless agent tokens from being inherited by child processes.
+- The built-in SSH stack uses a Curve25519 library release that fixes an AVX-512 scalar-multiplication bug.
+- The MCP socket now re-checks its directory after creating it and trusts the current user as the owner, closing a narrow race when XDG_RUNTIME_DIR is unset.
+- A MongoDB find whose filter uses $where, $function or $accumulator (server-side JavaScript) is no longer treated as a plain read, so it no longer skips write review.
+- On Linux, an SSH tunnel to a database now refuses local connections from other users instead of accepting any process on the machine.
+
 ## [0.2.12] - 2026-11-29
 
 ### Changed
@@ -1441,7 +1629,7 @@ Source version **0.2.0** (`Cargo.toml`, inherited by every workspace crate). Thi
 - Agentd session reuse after Secret Service or SSH/CA file rotation.
 - Unbounded PostgreSQL and MongoDB SCRAM iteration counts.
 
-[Unreleased]: https://github.com/cozyGarage/BookiE/compare/linux-v0.2.12...main
+[Unreleased]: https://github.com/cozyGarage/BookiE/compare/v0.3.0...main
 [0.1.5]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.1.5
 [0.2.0]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.0
 [0.2.2]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.2
@@ -1452,3 +1640,4 @@ Source version **0.2.0** (`Cargo.toml`, inherited by every workspace crate). Thi
 [0.2.10]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.10
 [0.2.11]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.11
 [0.2.12]: https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12
+[0.3.0]: https://github.com/cozyGarage/BookiE/releases/tag/v0.3.0

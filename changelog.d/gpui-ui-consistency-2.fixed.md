@@ -1,1 +1,0 @@
-Filter rule: pick the column from a list and see only the operators that fit its type; review dialogs put their buttons at the bottom; Delete sits away from Cancel in the connection form; Reveal the open table no longer overwrites the sidebar search.

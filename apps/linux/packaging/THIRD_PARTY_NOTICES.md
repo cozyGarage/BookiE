@@ -8,31 +8,31 @@ This file records the license expressions declared by package authors and the co
 
 Packages:
 
-- `bookie-agentd 0.2.12`
-- `bookie-app 0.2.12`
-- `bookie-app-services 0.2.12`
-- `bookie-checks 0.2.12`
-- `bookie-core 0.2.12`
-- `bookie-driver-cassandra 0.2.12`
-- `bookie-driver-clickhouse 0.2.12`
-- `bookie-driver-duckdb 0.2.12`
-- `bookie-driver-mongodb 0.2.12`
-- `bookie-driver-mssql 0.2.12`
-- `bookie-driver-mysql 0.2.12`
-- `bookie-driver-oracle 0.2.12`
-- `bookie-driver-postgres 0.2.12`
-- `bookie-driver-redis 0.2.12`
-- `bookie-driver-registry 0.2.12`
-- `bookie-driver-sqlite 0.2.12`
-- `bookie-dump 0.2.12`
-- `bookie-kafka-browser 0.2.12`
-- `bookie-mcp 0.2.12`
-- `bookie-pg-sessions 0.2.12`
-- `bookie-policy 0.2.12`
-- `bookie-results 0.2.12`
-- `bookie-ssh 0.2.12`
-- `bookie-storage 0.2.12`
-- `bookie-transport 0.2.12`
+- `bookie-agentd 0.3.0`
+- `bookie-app 0.3.0`
+- `bookie-app-services 0.3.0`
+- `bookie-checks 0.3.0`
+- `bookie-core 0.3.0`
+- `bookie-driver-cassandra 0.3.0`
+- `bookie-driver-clickhouse 0.3.0`
+- `bookie-driver-duckdb 0.3.0`
+- `bookie-driver-mongodb 0.3.0`
+- `bookie-driver-mssql 0.3.0`
+- `bookie-driver-mysql 0.3.0`
+- `bookie-driver-oracle 0.3.0`
+- `bookie-driver-postgres 0.3.0`
+- `bookie-driver-redis 0.3.0`
+- `bookie-driver-registry 0.3.0`
+- `bookie-driver-sqlite 0.3.0`
+- `bookie-dump 0.3.0`
+- `bookie-kafka-browser 0.3.0`
+- `bookie-mcp 0.3.0`
+- `bookie-pg-sessions 0.3.0`
+- `bookie-policy 0.3.0`
+- `bookie-results 0.3.0`
+- `bookie-ssh 0.3.0`
+- `bookie-storage 0.3.0`
+- `bookie-transport 0.3.0`
 
 ```text
 GNU AFFERO GENERAL PUBLIC LICENSE

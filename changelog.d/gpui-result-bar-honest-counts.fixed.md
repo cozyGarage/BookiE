@@ -1,1 +1,0 @@
-GPUI: In a narrow result grid the pager keeps the visible range and an honest total in a shorter label, and the Summary view says when a result was capped instead of stating a capped count as the total.
