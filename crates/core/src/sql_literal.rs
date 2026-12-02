@@ -240,29 +240,101 @@ pub fn build_insert_literal(
             got: row.len(),
         });
     }
-    let mut names: Vec<String> = Vec::with_capacity(columns.len());
-    let mut values: Vec<String> = Vec::with_capacity(columns.len());
-    for (column, value) in columns.iter().zip(row) {
-        if column.is_generated || (column.is_auto_increment && matches!(driver_id, "postgres" | "mssql")) {
-            continue;
-        }
+    let insertable = columns.iter().zip(row).filter(|(column, _)| {
+        !(column.is_generated || (column.is_auto_increment && matches!(driver_id, "postgres" | "mssql")))
+    });
+    let qualified = qualified_table(driver_id, schema, table);
+    match insert_literal_body(driver_id, &qualified, insertable, false)? {
+        Some(body) => Ok(format!("{body};")),
+        None if matches!(driver_id, "postgres" | "mssql") => Ok(format!("INSERT INTO {qualified} DEFAULT VALUES;")),
+        None => Err(BuildSqlError::NothingToUpdate),
+    }
+}
+
+fn insert_literal_body<'a>(
+    driver_id: &str,
+    qualified: &str,
+    fields: impl Iterator<Item = (&'a ColumnInfo, &'a Value)>,
+    preserve_identity: bool,
+) -> Result<Option<String>, BuildSqlError> {
+    let mut names = Vec::new();
+    let mut values = Vec::new();
+    for (column, value) in fields {
         names.push(quote_ident(driver_id, &column.name));
         values.push(column_literal(driver_id, column, value)?);
     }
-    let qualified = qualified_table(driver_id, schema, table);
-    if names.is_empty() {
-        return if matches!(driver_id, "postgres" | "mssql") {
-            Ok(format!("INSERT INTO {qualified} DEFAULT VALUES;"))
-        } else {
-            Err(BuildSqlError::NothingToUpdate)
-        };
+    let override_clause = if preserve_identity {
+        " OVERRIDING SYSTEM VALUE"
+    } else {
+        ""
+    };
+    Ok((!names.is_empty()).then(|| {
+        format!(
+            "INSERT INTO {qualified} ({}){override_clause} VALUES ({})",
+            names.join(", "),
+            values.join(", ")
+        )
+    }))
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum UpsertLiteralError {
+    #[error("Copy as upsert is available for PostgreSQL and SQLite")]
+    UnsupportedDriver,
+    #[error("column {0} cannot be preserved by this upsert")]
+    UnsupportedColumn(String),
+    #[error(transparent)]
+    Build(#[from] BuildSqlError),
+}
+
+pub fn supports_keyed_upsert(driver_id: &str) -> bool {
+    matches!(driver_id, "postgres" | "sqlite")
+}
+
+pub fn build_upsert_literal(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    columns: &[ColumnInfo],
+    row: &[Value],
+) -> Result<String, UpsertLiteralError> {
+    if !supports_keyed_upsert(driver_id) {
+        return Err(UpsertLiteralError::UnsupportedDriver);
     }
-    Ok(format!(
-        "INSERT INTO {} ({}) VALUES ({});",
-        qualified,
-        names.join(", "),
-        values.join(", ")
-    ))
+    primary_key_predicate(driver_id, columns, row)?;
+    let preserve_identity = driver_id == "postgres" && columns.iter().any(|column| column.is_auto_increment);
+    if let Some(column) = columns.iter().find(|column| {
+        (column.primary_key && column.is_generated)
+            || (driver_id == "postgres" && column.is_auto_increment && !column.primary_key)
+    }) {
+        return Err(UpsertLiteralError::UnsupportedColumn(column.name.clone()));
+    }
+    let mut qualified = qualified_table(driver_id, schema, table);
+    if table == "excluded" {
+        qualified.push_str(r#" AS "bookie_target""#);
+    }
+    let insertable = columns.iter().zip(row).filter(|(column, _)| !column.is_generated);
+    let insert = insert_literal_body(driver_id, &qualified, insertable, preserve_identity)?
+        .ok_or(BuildSqlError::NothingToUpdate)?;
+    let keys = columns
+        .iter()
+        .filter(|column| column.primary_key)
+        .map(|column| quote_ident(driver_id, &column.name))
+        .collect::<Vec<_>>();
+    let updates = columns
+        .iter()
+        .filter(|column| !column.primary_key && !column.is_generated)
+        .map(|column| {
+            let name = quote_ident(driver_id, &column.name);
+            format!("{name} = excluded.{name}")
+        })
+        .collect::<Vec<_>>();
+    let action = if updates.is_empty() {
+        "DO NOTHING".to_owned()
+    } else {
+        format!("DO UPDATE SET {}", updates.join(", "))
+    };
+    Ok(format!("{insert} ON CONFLICT ({}) {action};", keys.join(", ")))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

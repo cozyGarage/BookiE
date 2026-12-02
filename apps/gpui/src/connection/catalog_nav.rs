@@ -25,6 +25,7 @@ pub(crate) enum TableOpenAction {
     Structure,
     CreateScript,
     Export,
+    ReviewDraft(uuid::Uuid),
     Empty,
     Drop,
 }
@@ -577,6 +578,7 @@ impl GridView {
             TableOpenAction::Structure => self.show_structure(cx),
             TableOpenAction::CreateScript => self.show_create_table(cx),
             TableOpenAction::Export => self.open_export_file_bar(cx),
+            TableOpenAction::ReviewDraft(id) => self.prepare_grid_draft(id, cx),
             TableOpenAction::Empty => self.open_structure_bar(StructureChangeKind::TruncateTable, cx),
             TableOpenAction::Drop => self.open_structure_bar(StructureChangeKind::DropTable, cx),
         }
