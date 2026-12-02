@@ -565,6 +565,21 @@ mod tests {
     }
 
     #[test]
+    fn trimming_a_chunked_statement_preserves_its_interior_and_empty_ranges() {
+        let sql = format!(
+            "{}SELECT '{}';{}",
+            " ".repeat(9000),
+            "💾".repeat(9000),
+            "\n".repeat(9000)
+        );
+        let rope = Rope::from(sql.as_str());
+        let range = trimmed_rope_range(&rope, 0..sql.len()).unwrap();
+        assert_eq!(&sql[range], sql.trim());
+        assert_eq!(trimmed_rope_range(&rope, 0..0), None);
+        assert_eq!(trimmed_rope_range(&rope, 0..9000), None);
+    }
+
+    #[test]
     fn statement_markers_cover_each_non_blank_statement_and_ignore_blank_segments() {
         let sql = "-- heading\nSELECT 1;\n\nSELECT 'two; still one';\nSELECT 3";
         let rope = Rope::from(sql);
