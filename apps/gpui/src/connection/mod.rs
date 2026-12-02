@@ -15,3 +15,4 @@ pub(crate) mod launch_request;
 pub(crate) mod mcp_ui;
 pub(crate) mod services;
 pub(crate) mod ssh_form;
+pub(crate) mod workspace_tabs;
