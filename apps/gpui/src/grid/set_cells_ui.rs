@@ -111,6 +111,9 @@ impl GridView {
         match staged_values(&targets, (!null).then_some(typed.as_str())) {
             Ok(staged) if staged.is_empty() => self.status = "Every selected cell already has that value".into(),
             Ok(staged) => {
+                if !self.can_stage_rows(staged.iter().map(|(row, _)| *row), cx) {
+                    return;
+                }
                 let count = staged.len();
                 for (row, value) in staged {
                     self.record_edit((row, column), value);

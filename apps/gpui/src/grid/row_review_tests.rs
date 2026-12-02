@@ -1,0 +1,112 @@
+use gpui::TestAppContext;
+use gpui_kit::test::TestWindowExt;
+
+use crate::grid_edit::EditMode;
+use crate::ui_tests::{table_cell_id, test_kit::orders};
+use crate::write::save_ui_tests::{saved_customer, saving_view, settle_saving};
+
+fn toggle_row_mode(cx: &mut gpui::VisualTestContext) {
+    cx.update(|window, cx| window.render_frame(cx));
+    let mode = cx
+        .debug_bounds("row-edit-mode")
+        .expect("writable grid offers a send mode");
+    cx.simulate_click(mode.center(), Default::default());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn row_mode_reviews_before_leaving_the_edited_row(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    toggle_row_mode(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
+            view.cell_edit
+                .editor
+                .update(cx, |editor, cx| editor.set_content("Changed by Row mode", cx));
+            view.apply_active_cell_edit(window, cx);
+        });
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    let same_row = cx.update(|window, _| window.find(table_cell_id(0, 2)).bounds());
+    cx.simulate_click(same_row.center(), Default::default());
+    settle_saving(cx);
+    view.read_with(cx, |view, _| assert!(view.save.pending.is_none()));
+
+    let next_row = cx.update(|window, _| window.find(table_cell_id(1, 1)).bounds());
+    cx.simulate_click(next_row.center(), Default::default());
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        let pending = view.save.pending.as_ref().expect(&view.status);
+        assert!(pending.plan.preview.contains("Changed by Row mode"));
+        assert_eq!(pending.plan.expect_one.len(), 1);
+        assert_eq!(view.cell_cursor.map(|cursor| cursor.row), Some(0));
+    });
+    assert_eq!(saved_customer(&path, 1), "Ada");
+    cx.simulate_keystrokes("escape");
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.save.pending.is_none());
+        assert_eq!(view.cell_edit.edits.len(), 1);
+    });
+    assert_eq!(saved_customer(&path, 1), "Ada");
+}
+
+#[gpui::test]
+fn row_mode_reviews_before_crossing_a_page_with_the_same_cursor_offset(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+    use crate::write::save_ui_tests::write_session;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    toggle_row_mode(cx);
+    let write = write_session(&path, false);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+            view.pager = view.pager.resized(1);
+            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
+            view.cell_edit
+                .editor
+                .update(cx, |editor, cx| editor.set_content("Changed before paging", cx));
+            view.apply_active_cell_edit(window, cx);
+        });
+    });
+    cx.simulate_keystrokes("down");
+    until(&view, cx, "row review", |view| view.save.pending.is_some());
+    view.read_with(cx, |view, _| assert_eq!(view.pager.page(), 0));
+    assert_eq!(saved_customer(&path, 1), "Ada");
+
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "row saved and reloaded", |view| !view.save.busy);
+    assert_eq!(saved_customer(&path, 1), "Changed before paging");
+    assert_eq!(saved_customer(&path, 2), "Grace");
+}
+
+#[gpui::test]
+fn row_mode_rejects_a_multirow_paste_as_one_operation(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    toggle_row_mode(cx);
+
+    let paste = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("Zed\nYan".into()));
+            view.update(cx, |view, cx| {
+                view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+                view.paste_cells(cx);
+            });
+        });
+    };
+    paste(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.save.pending.is_none());
+    });
+
+    toggle_row_mode(cx);
+    paste(cx);
+    view.read_with(cx, |view, _| assert_eq!(view.cell_edit.edits.len(), 2));
+}

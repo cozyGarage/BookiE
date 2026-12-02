@@ -151,6 +151,9 @@ impl GridView {
         match outcome {
             Ok(staged) if staged.is_empty() => self.status = "The pasted values equal the current ones".into(),
             Ok(staged) => {
+                if !self.can_stage_rows(staged.iter().map(|(key, _)| key.0), cx) {
+                    return;
+                }
                 let count = staged.len();
                 for (key, value) in staged {
                     self.record_edit(key, value);

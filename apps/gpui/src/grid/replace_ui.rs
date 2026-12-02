@@ -302,6 +302,9 @@ impl GridView {
                 };
             }
             Ok(staged) => {
+                if !self.can_stage_rows(staged.cells.iter().map(|(row, _, _)| *row), cx) {
+                    return;
+                }
                 let cells = staged.cells.len();
                 for (row, column, value) in staged.cells {
                     self.record_edit((row, column), value);

@@ -511,7 +511,7 @@ impl GridView {
             }
             return;
         };
-        if self.reject_view_edits() {
+        if self.review_before_leaving_table_row(None, window, cx) || self.reject_view_edits() {
             cx.notify();
             return;
         }

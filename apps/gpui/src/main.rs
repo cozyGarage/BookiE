@@ -496,6 +496,9 @@ impl GridView {
                 gpui_kit::component::table::TableEvent::SelectCell(row, column) => {
                     let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
                     let cursor = bookie_results::grid_cursor::Cursor { row: *row, column };
+                    if this.review_before_selecting(*row, window, cx) {
+                        return;
+                    }
                     let follow = this.follows_link(column, window.modifiers());
                     if this.cell_cursor == Some(cursor) && !follow {
                         return;
@@ -513,6 +516,9 @@ impl GridView {
                 }
                 gpui_kit::component::table::TableEvent::RightClickedCell(row, column) => {
                     let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
+                    if this.review_before_selecting(*row, window, cx) {
+                        return;
+                    }
                     this.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column });
                     let dataset = this.base() + *row as u64;
                     if !this.selection.is_some_and(|selection| selection.contains(dataset)) {
