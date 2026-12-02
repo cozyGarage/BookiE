@@ -83,17 +83,18 @@ impl SnippetStore {
     }
 
     pub fn list(&self) -> Vec<Snippet> {
-        let mut snippets = self
-            .file
-            .read(|map| {
-                map.iter()
-                    .filter(|(key, snippet)| is_valid(key, snippet))
-                    .map(|(_, snippet)| snippet.clone())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        self.checked_list().unwrap_or_default()
+    }
+
+    fn checked_list(&self) -> Result<Vec<Snippet>, String> {
+        let mut snippets = self.file.read_checked(|map| {
+            map.iter()
+                .filter(|(key, snippet)| is_valid(key, snippet))
+                .map(|(_, snippet)| snippet.clone())
+                .collect::<Vec<_>>()
+        })?;
         snippets.sort_by_key(|snippet| snippet.name.to_lowercase());
-        snippets
+        Ok(snippets)
     }
 
     pub fn get(&self, name: &str) -> Option<Snippet> {
@@ -137,12 +138,13 @@ impl SnippetStore {
 }
 
 impl SnippetStore {
-    pub fn export_json(&self) -> String {
+    pub fn export_json(&self) -> Result<(String, usize), String> {
         let file = SnippetFile {
             version: EXPORT_VERSION,
-            snippets: self.list(),
+            snippets: self.checked_list()?,
         };
-        serde_json::to_string_pretty(&file).unwrap_or_default()
+        let json = serde_json::to_string_pretty(&file).map_err(|error| error.to_string())?;
+        Ok((json, file.snippets.len()))
     }
 
     pub fn import_json(&self, text: &str) -> Result<usize, String> {
