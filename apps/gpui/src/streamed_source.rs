@@ -151,6 +151,10 @@ impl StreamedSource {
         }
     }
 
+    pub fn fail_page_load(&self, index: u64) {
+        self.state().window.failed(index);
+    }
+
     fn scan(&self) -> Result<ScanSource, &'static str> {
         let (spool, schema, rows) = self
             .complete_spool()
@@ -169,9 +173,7 @@ impl StreamedSource {
             spool.clone(),
             schema.to_vec(),
             rows,
-            Arc::new(|page| {
-                bookie_app_services::service_runtime::block_on(page).map_err(bookie_core::export::ExportError::Source)
-            }),
+            Arc::new(bookie_app_services::export_pages::run_export_page),
             cancel,
         ))
     }

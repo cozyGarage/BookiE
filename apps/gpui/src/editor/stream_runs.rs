@@ -103,16 +103,17 @@ impl GridView {
             let source = self.source.clone();
             cx.spawn(async move |entity, cx| {
                 let worker_source = source.clone();
-                cx.background_executor()
-                    .spawn(async move {
-                        if let Some(stream) = worker_source.streamed() {
-                            let _ = bookie_app_services::service_runtime::block_on(async {
-                                stream.load_requested_page(index).await;
-                                Ok::<_, String>(())
-                            });
-                        }
-                    })
-                    .await;
+                let result = bookie_app_services::service_runtime::run(async move {
+                    if let Some(stream) = worker_source.streamed() {
+                        stream.load_requested_page(index).await;
+                    }
+                })
+                .await;
+                if result.is_err()
+                    && let Some(stream) = source.streamed()
+                {
+                    stream.fail_page_load(index);
+                }
                 let _ = entity.update(cx, |view, cx| {
                     if Arc::ptr_eq(&view.source, &source) {
                         let visible = view.table.read(cx).delegate().stream_visible_indices();

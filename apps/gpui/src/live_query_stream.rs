@@ -36,7 +36,7 @@ impl LiveSession {
             return Err(QueryFailure::from("This statement cannot be streamed"));
         }
         let shared = self.open_editor_session(control)?;
-        self.runtime.block_on(async {
+        self.run_session_work(async {
             let mut schema_receipts = Vec::new();
             if let Some(schema) = schema {
                 let applied = async {

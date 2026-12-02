@@ -408,11 +408,15 @@ impl LiveSession {
         })
     }
 
+    fn run_session_work<T>(&self, work: impl Future<Output = T>) -> T {
+        self.runtime.block_on(work)
+    }
+
     pub fn open_editor_session(
         &self,
         control: &OperationControl,
     ) -> Result<bookie_app_services::interactive_session::SharedSession, QueryFailure> {
-        self.runtime.block_on(async {
+        self.run_session_work(async {
             let ceiling = tokio::time::Instant::now() + PAGE_TIMEOUT;
             let deadline = control.deadline().map_or(ceiling, |deadline| deadline.min(ceiling));
             tokio::select! {
