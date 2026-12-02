@@ -466,6 +466,7 @@ impl GridView {
             }
             Command::PasteCells => {}
             Command::ToggleSidebar => self.toggle_sidebar(),
+            Command::TogglePrivacy => self.toggle_privacy(cx),
             Command::NewQuery => self.open_query_tab(window, cx),
             Command::RunAtCursor if matches!(self.tabs.current(), Tab::Query) => self.run_at_cursor(cx),
             Command::RunAtCursor => {}

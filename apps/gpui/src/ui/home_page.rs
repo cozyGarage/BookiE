@@ -14,8 +14,6 @@ use crate::chrome::STATUS_HEIGHT;
 use crate::surfaces::{
     ButtonKind, ListState, button, card, compact_button, icon_button, list_state, section_header, tip, truncated,
 };
-use bookie_gpui::messages::{MAX_STATEMENT_CHARS, one_line_sql};
-use bookie_gpui::shell::table_label;
 use bookie_gpui::theme::{Theme, size};
 
 #[derive(Default)]
@@ -188,7 +186,15 @@ impl GridView {
                                         button(
                                             ButtonKind::Ghost,
                                             ("saved-connection", index),
-                                            connection_label(saved),
+                                            if self.privacy_mode {
+                                                format!(
+                                                    "{} · {}",
+                                                    self.connection_name_for_display(Some(id), &saved.name),
+                                                    saved.driver_id
+                                                )
+                                            } else {
+                                                connection_label(saved)
+                                            },
                                             theme,
                                         )
                                         .track_focus(&focus.connect)
@@ -199,14 +205,16 @@ impl GridView {
                                             },
                                         )),
                                     )
-                                    .child(
-                                        crate::surfaces::truncated(
-                                            ("saved-connection-place", index),
-                                            connection_place(saved),
+                                    .when(!self.privacy_mode, |row| {
+                                        row.child(
+                                            crate::surfaces::truncated(
+                                                ("saved-connection-place", index),
+                                                connection_place(saved),
+                                            )
+                                            .text_size(px(size::TEXT_SMALL))
+                                            .text_color(rgb(theme.muted_foreground)),
                                         )
-                                        .text_size(px(size::TEXT_SMALL))
-                                        .text_color(rgb(theme.muted_foreground)),
-                                    ),
+                                    }),
                             )
                             .child(
                                 icon_button(("edit-connection", index), "pencil", "Edit connection", theme)
@@ -224,8 +232,8 @@ impl GridView {
                             "quick-open",
                             format!(
                                 "{} → {}",
-                                self.catalog.connection,
-                                table_label(&self.catalog.grid_table)
+                                self.catalog_connection_for_display(),
+                                self.table_name_for_display(&self.catalog.grid_table)
                             ),
                             theme,
                         )
@@ -286,8 +294,8 @@ impl GridView {
                 (
                     format!(
                         "{} · {}",
-                        row.connection_name,
-                        one_line_sql(&row.query, MAX_STATEMENT_CHARS)
+                        self.privacy_text(&row.connection_name, "Connection"),
+                        self.statement_preview_for_display(&row.query)
                     ),
                     row.succeeded,
                 )
@@ -329,7 +337,9 @@ impl GridView {
 
     pub(crate) fn status_shows_grid(&self) -> bool {
         self.on_table_tab()
-            || (self.tabs.current() == &bookie_gpui::shell::Tab::Query && !self.run_tabs.slots.is_empty())
+            || (self.tabs.current() == &bookie_gpui::shell::Tab::Query
+                && !self.run_tabs.slots.is_empty()
+                && !self.private_activity_result())
     }
 
     pub(crate) fn status_count_text(&self, compact: bool) -> String {
@@ -362,7 +372,13 @@ impl GridView {
                 .flex_none()
                 .items_center()
                 .gap_1()
-                .child(truncated("result-sql-preview", sql.clone()).max_w(px(size::STATUS_SQL_PREVIEW_WIDTH)))
+                .child(
+                    truncated(
+                        "result-sql-preview",
+                        self.privacy_text(&sql, "Statement hidden").to_owned(),
+                    )
+                    .max_w(px(size::STATUS_SQL_PREVIEW_WIDTH)),
+                )
                 .child(
                     compact_button(ButtonKind::Ghost, "copy-result-sql", "Copy SQL", theme)
                         .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(sql.clone()))),
@@ -391,7 +407,7 @@ impl GridView {
             _ => None,
         };
         let shown_status = footer_status(self.save.banner.as_ref(), &self.status);
-        let status = truncated("status-text", shown_status)
+        let status = truncated("status-text", self.status_for_display(&shown_status).to_owned())
             .flex_1()
             .text_color(rgb(theme.foreground));
         div()
@@ -410,11 +426,14 @@ impl GridView {
             .text_size(px(size::TEXT_SMALL))
             .text_color(rgb(theme.muted_foreground))
             .child(connection)
+            .when(self.privacy_mode, |bar| bar.child("Privacy mode on"))
             .children(filter)
             .child(status)
             .children(details)
             .children(count_rows)
-            .when(!compact, |bar| bar.children(self.selection_stats_segment(theme)))
+            .when(!compact && !self.private_activity_result(), |bar| {
+                bar.children(self.selection_stats_segment(theme))
+            })
             .children(elapsed.map(|time| div().flex_none().child(time)))
             .child(
                 div()

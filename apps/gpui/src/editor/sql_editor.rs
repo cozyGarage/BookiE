@@ -348,7 +348,27 @@ impl GridView {
         cx.notify();
     }
 
-    pub(crate) fn show_sql_diagnostic(&self, message: String, cx: &mut Context<Self>) {
+    pub(crate) fn show_sql_diagnostic(&mut self, message: String, cx: &mut Context<Self>) {
+        self.panel.diagnostic_message = Some(message);
+        self.render_sql_diagnostic(cx);
+    }
+
+    pub(crate) fn refresh_sql_diagnostic(&self, cx: &mut Context<Self>) {
+        if self
+            .sql_input
+            .read(cx)
+            .diagnostics()
+            .is_some_and(|diagnostics| !diagnostics.is_empty())
+        {
+            self.render_sql_diagnostic(cx);
+        }
+    }
+
+    fn render_sql_diagnostic(&self, cx: &mut Context<Self>) {
+        let Some(raw) = &self.panel.diagnostic_message else {
+            return;
+        };
+        let message = self.privacy_text(raw, "Database error details hidden").to_owned();
         let Some((sql, position, _, source)) = &self.panel.error_location else {
             return;
         };

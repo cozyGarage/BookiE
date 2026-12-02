@@ -29,6 +29,12 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 
 You can also pass a SQLite or DuckDB file, a `.sql` script or a connection URL as the first argument when you start BookiE: a database file opens as a connection, a script opens in the SQL editor, and a URL opens the New connection form filled in for you to review. A script opened before you connect appears in the editor once you connect.
 
+### Screen sharing
+
+In GPUI, choose **More → Privacy mode** or press `Ctrl+Shift+F12` to mask connection details while sharing your screen. The setting survives restart. Other open BookiE windows check for changes once a second. Look for **Privacy mode on** in each window before sharing it.
+
+BookiE shows aliases for saved connections and hides connection form fields, history and audit previews, diagnostic details, and built-in server activity results. Turn privacy mode off to review the original diagnostic or verify a pending SSH host key. User SQL and ordinary query results remain visible. Clipboard, exports, saved profiles, and SQL execution keep their original values.
+
 ### Connection options
 
 - **Socket connections**: For MySQL, MariaDB, or PostgreSQL, specify a local Unix socket file (e.g. `mysql://user@/db?socket=/run/mysqld/mysqld.sock`).

@@ -362,7 +362,7 @@ impl GridView {
                     .gap_2()
                     .child(crate::surfaces::truncated(
                         ("connection-import-name", index),
-                        item.connection.name.clone(),
+                        self.privacy_text(&item.connection.name, "Connection").to_owned(),
                     ))
                     .child(
                         div()
@@ -399,8 +399,11 @@ impl GridView {
                                     plural(skipped, "unsupported connection", "unsupported connections")
                                 )))
                                 .children(pending.skipped.iter().enumerate().map(|(index, name)| {
-                                    crate::surfaces::truncated(("connection-import-skipped", index), name.clone())
-                                        .text_color(rgb(theme.muted_foreground))
+                                    crate::surfaces::truncated(
+                                        ("connection-import-skipped", index),
+                                        self.privacy_text(name, "Connection").to_owned(),
+                                    )
+                                    .text_color(rgb(theme.muted_foreground))
                                 }))
                             }),
                     )

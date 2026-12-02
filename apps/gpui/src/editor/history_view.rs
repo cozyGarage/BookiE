@@ -3,7 +3,9 @@ use std::time::SystemTime;
 
 use bookie_app_services::statement_history::{self, HistoryQuery, HistoryRow, StatusFilter, TimeWindow};
 use bookie_gpui::theme::{Theme, size};
-use gpui::{Context, Div, Entity, Stateful, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Div, Entity, Window, div, prelude::*, px, rgb};
+
+use gpui_kit::TestSupportExt as _;
 
 use crate::GridView;
 use crate::assets::icon;
@@ -12,7 +14,6 @@ use crate::surfaces::{
     Bar, ButtonKind, ListState, button, icon_button, list_row, list_state, segment, toggle_icon_button, truncated,
 };
 use crate::text_input::{InputEvent, TextInput};
-use bookie_gpui::messages::{MAX_STATEMENT_CHARS, one_line_sql};
 
 static PRUNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -75,7 +76,7 @@ pub(crate) fn ago(seconds: u64) -> String {
     }
 }
 
-fn meta(row: &HistoryRow) -> String {
+fn meta(row: &HistoryRow, display_connection: &str) -> String {
     let elapsed = SystemTime::now()
         .duration_since(row.executed_at)
         .map_or(0, |elapsed| elapsed.as_secs());
@@ -85,7 +86,7 @@ fn meta(row: &HistoryRow) -> String {
             bookie_gpui::messages::format_elapsed(std::time::Duration::from_millis(ms.max(0).unsigned_abs()))
         )
     });
-    format!("{}{} · {}", row.connection_name, took, ago(elapsed))
+    format!("{display_connection}{took} · {}", ago(elapsed))
 }
 
 fn pinned_first(mut rows: Vec<HistoryRow>) -> Vec<HistoryRow> {
@@ -239,7 +240,13 @@ impl GridView {
         }))
     }
 
-    fn history_row(&self, index: usize, row: &HistoryRow, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn history_row(
+        &self,
+        index: usize,
+        row: &HistoryRow,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let (id, pinned, query) = (row.id, row.pinned, row.query.clone());
         let dot = if row.succeeded {
             theme.success
@@ -267,42 +274,40 @@ impl GridView {
         ));
         let delete = icon_button(("history-delete", index), "trash-2", "Delete", theme)
             .on_click(cx.listener(move |this, _, _, cx| this.change_history(statement_history::delete(id), cx)));
-        list_row(
-            ("history-row", index),
-            one_line_sql(&row.query, MAX_STATEMENT_CHARS),
-            false,
-            theme,
-        )
-        .h(px(size::LIST_ROW))
-        .child(icon(if row.succeeded { "circle" } else { "x" }, dot))
-        .child(
-            div()
-                .id(("history-statement", index))
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _, window, cx| this.reuse_statement(&query, window, cx)))
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .flex()
-                .flex_col()
-                .child(
-                    truncated(("history-sql", index), one_line_sql(&row.query, MAX_STATEMENT_CHARS))
-                        .text_size(px(size::TEXT_SMALL))
-                        .font_family("monospace"),
-                )
-                .child(
-                    truncated(("history-meta", index), meta(row))
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground)),
-                ),
-        )
-        .child(copy)
-        .child(pin)
-        .child(delete)
+        let preview = self.statement_preview_for_display(&row.query);
+        let connection = self.privacy_text(&row.connection_name, "Connection");
+        list_row(("history-row", index), preview.clone(), false, theme)
+            .h(px(size::LIST_ROW))
+            .child(icon(if row.succeeded { "circle" } else { "x" }, dot))
+            .child(
+                div()
+                    .id(("history-statement", index))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, window, cx| this.reuse_statement(&query, window, cx)))
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        truncated(("history-sql", index), preview)
+                            .text_size(px(size::TEXT_SMALL))
+                            .font_family("monospace"),
+                    )
+                    .child(
+                        truncated(("history-meta", index), meta(row, connection))
+                            .text_size(px(size::TEXT_SMALL))
+                            .text_color(rgb(theme.muted_foreground)),
+                    ),
+            )
+            .child(copy)
+            .child(pin)
+            .child(delete)
+            .test_support()
     }
 
     pub(crate) fn history_page(&mut self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let rows: Vec<Stateful<Div>> = self
+        let rows: Vec<_> = self
             .history_page
             .rows
             .clone()
@@ -331,6 +336,10 @@ impl GridView {
             ],
         );
         let body = match history_state(&self.history_page.load, rows.is_empty()) {
+            Some(ListState::Failed(message)) => list_state(
+                ListState::Failed(self.privacy_text(message, "Could not read history")),
+                theme,
+            ),
             Some(state) => list_state(state, theme),
             None => div().flex().flex_col().gap_1().children(rows),
         };
@@ -373,6 +382,37 @@ mod tests {
         }
     }
 
+    #[gpui::test]
+    fn privacy_masks_history_preview_without_rewriting_the_record(cx: &mut gpui::TestAppContext) {
+        use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+
+        let (view, cx) = crate::ui_tests::open(cx);
+        let mut fixture = row(false);
+        fixture.query = "SELECT private_catalog".into();
+        fixture.connection_name = "fixture-user@private-db.example".into();
+        view.update(cx, |view, cx| {
+            view.tabs.open_history();
+            view.history_page.load = HistoryLoad::Ready;
+            view.history_page.rows = vec![fixture.clone()];
+            cx.notify();
+        });
+        for private in [false, true, false] {
+            view.update(cx, |view, cx| {
+                view.privacy_mode = private;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.render_frame(cx);
+                assert_eq!(window.try_find_by_label("SELECT private_catalog").is_some(), !private);
+            });
+        }
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.history_page.rows[0].query, fixture.query);
+            assert_eq!(view.history_page.rows[0].connection_name, fixture.connection_name);
+        });
+    }
+
     #[test]
     fn the_history_list_says_when_it_is_loading_failed_or_empty() {
         assert_eq!(
@@ -395,16 +435,25 @@ mod tests {
     fn a_run_under_a_millisecond_or_over_a_second_reads_honestly() {
         let mut fast = row(false);
         fast.duration_ms = Some(0);
-        assert!(meta(&fast).contains("<1 ms"), "{}", meta(&fast));
+        assert!(
+            meta(&fast, &fast.connection_name).contains("<1 ms"),
+            "{}",
+            meta(&fast, &fast.connection_name)
+        );
         let mut slow = row(false);
         slow.duration_ms = Some(1_500);
-        assert!(meta(&slow).contains("1.50 s"), "{}", meta(&slow));
+        assert!(
+            meta(&slow, &slow.connection_name).contains("1.50 s"),
+            "{}",
+            meta(&slow, &slow.connection_name)
+        );
         let mut unknown = row(false);
         unknown.duration_ms = None;
         assert!(
-            !meta(&unknown).contains(" ms") && !meta(&unknown).contains(" s ·"),
+            !meta(&unknown, &unknown.connection_name).contains(" ms")
+                && !meta(&unknown, &unknown.connection_name).contains(" s ·"),
             "{}",
-            meta(&unknown)
+            meta(&unknown, &unknown.connection_name)
         );
     }
 
@@ -430,7 +479,7 @@ mod tests {
 
     #[test]
     fn a_row_says_where_how_long_and_when() {
-        assert_eq!(meta(&row(false)), "demo · 3 ms · just now");
+        assert_eq!(meta(&row(false), "demo"), "demo · 3 ms · just now");
     }
 
     #[gpui::test]

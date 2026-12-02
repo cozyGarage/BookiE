@@ -287,7 +287,7 @@ impl GridView {
     }
 
     fn query_connection_chip(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
-        let name = self.catalog.connection.clone();
+        let name = self.catalog_connection_for_display().into_owned();
         let tooltip = connection_chip_tooltip(&name);
         picker_chip("query-connection-chip", Some("database"), name, tooltip, theme).on_click(cx.listener(
             |this, _, _, cx| {
@@ -302,48 +302,53 @@ impl GridView {
         let connection = if self.catalog.connection.is_empty() {
             "No active connection".to_owned()
         } else {
-            format!("Connection: {}", self.catalog.connection)
+            format!("Connection: {}", self.catalog_connection_for_display())
         };
-        let schema = self
-            .supports_schema_context()
-            .then(|| self.schema_context.clone().unwrap_or_else(|| "schema".to_owned()));
-        crate::surfaces::menu_button(
-            "query-context-menu",
-            crate::surfaces::MenuTrigger::new("Connection and database context", Bar::Small).icon("database"),
-            theme,
+        let schema = self.supports_schema_context().then(|| {
+            self.database_for_display(self.schema_context.as_deref().unwrap_or("schema"))
+                .to_owned()
+        });
+        self.connection_popup_scope("query-context-scope").child(
+            crate::surfaces::menu_button(
+                "query-context-menu",
+                crate::surfaces::MenuTrigger::new("Connection and database context", Bar::Small).icon("database"),
+                theme,
+            )
+            .dropdown_menu(move |menu, _, _| {
+                let connection_owner = owner.clone();
+                let mut menu = menu.item(crate::menus::item(connection.clone(), None, None, false).on_click(
+                    move |_, _, cx| {
+                        let _ = connection_owner.update(cx, |view, cx| {
+                            view.show_status(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+                if let Some(schema) = schema.clone() {
+                    let schema_owner = owner.clone();
+                    menu = menu.item(
+                        crate::menus::item(format!("Database: {schema}…"), None, None, false).on_click(
+                            move |_, window, cx| {
+                                let _ = schema_owner.update(cx, |view, cx| {
+                                    view.open_picker(crate::palette_state::PaletteMode::SchemaContext, window, cx);
+                                    cx.notify();
+                                });
+                            },
+                        ),
+                    );
+                }
+                menu
+            }),
         )
-        .dropdown_menu(move |menu, _, _| {
-            let connection_owner = owner.clone();
-            let mut menu = menu.item(crate::menus::item(connection.clone(), None, None, false).on_click(
-                move |_, _, cx| {
-                    let _ = connection_owner.update(cx, |view, cx| {
-                        view.show_status(cx);
-                        cx.notify();
-                    });
-                },
-            ));
-            if let Some(schema) = schema.clone() {
-                let schema_owner = owner.clone();
-                menu = menu.item(
-                    crate::menus::item(format!("Database: {schema}…"), None, None, false).on_click(
-                        move |_, window, cx| {
-                            let _ = schema_owner.update(cx, |view, cx| {
-                                view.open_picker(crate::palette_state::PaletteMode::SchemaContext, window, cx);
-                                cx.notify();
-                            });
-                        },
-                    ),
-                );
-            }
-            menu
-        })
     }
 
     fn schema_context_chip(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         if !self.supports_schema_context() {
             return None;
         }
-        let label = self.schema_context.clone().unwrap_or_else(|| "schema".to_owned());
+        let label = self
+            .database_for_display(self.schema_context.as_deref().unwrap_or("schema"))
+            .to_owned();
         Some(
             picker_chip(
                 "query-schema-chip",
@@ -736,7 +741,12 @@ impl GridView {
                         .iter()
                         .rev()
                         .map(|message| {
-                            let line = div().child(message.text.clone());
+                            let summary = match message.kind {
+                                MessageKind::Error => "Database error details hidden",
+                                MessageKind::Info => "Message details hidden",
+                                MessageKind::Success => "Statement completed",
+                            };
+                            let line = div().child(self.privacy_text(&message.text, summary).to_owned());
                             match message.kind {
                                 MessageKind::Error => line.text_color(rgb(theme.destructive)),
                                 MessageKind::Info => line.text_color(rgb(theme.muted_foreground)),
@@ -758,7 +768,7 @@ impl GridView {
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Execution summary"))
             .children(self.live.is_none().then(|| format!("Statement: {}", SQL.join(" "))))
             .child(if self.source.streamed().is_some() {
-                self.source.origin()
+                self.privacy_text(&self.source.origin(), "Query results").to_owned()
             } else if self.source.is_partial() {
                 format!(
                     "Rows returned: at least {} (the result was capped)",
@@ -787,13 +797,22 @@ impl GridView {
     pub(crate) fn result_body(&self, theme: Theme, grid: Div, cx: &mut Context<Self>) -> Div {
         if self.panel.view == ResultView::Messages {
             self.result_messages_body(theme, cx)
+        } else if self.private_activity_result() {
+            div()
+                .debug_selector(|| "activity-result-hidden".into())
+                .flex_1()
+                .p_4()
+                .child("Server activity details hidden in privacy mode")
         } else if let Some(failure) = self
             .run_tabs
             .slots
             .get(self.run_tabs.active)
             .and_then(|slot| slot.failure.as_ref())
         {
-            div().flex_1().p_4().child(failure.clone())
+            div()
+                .flex_1()
+                .p_4()
+                .child(self.privacy_text(failure, "Query failed. Details hidden").to_owned())
         } else if self.panel.view == ResultView::Plan && !self.panel.plan.is_empty() {
             self.plan_body(theme)
         } else if self.panel.view == ResultView::Chart && !self.run_tabs.slots.is_empty() {
