@@ -10,6 +10,7 @@ use bookie_gpui::messages::plural;
 use bookie_gpui::save_check::{CellCheck, SaveCheck, cell_checks, warning};
 use bookie_gpui::source::ViewAccess;
 
+use crate::grid::draft_review::GridDraft;
 use crate::surfaces::tip;
 use crate::surfaces::{ButtonKind, button, compact_button, sql_preview, task_bar_frame, task_title};
 use crate::*;
@@ -48,10 +49,12 @@ pub(crate) struct SaveState {
     pub reconnect_after: Option<bookie_core::TableInfo>,
     pub diagram_after_reconnect: Option<Option<String>>,
     pub checks: Vec<CellCheck>,
+    applying_draft: Option<uuid::Uuid>,
 }
 
 pub(crate) struct PendingSave {
     relationship: Option<ForeignKeyReview>,
+    draft: Option<uuid::Uuid>,
     diagram: Option<(u64, Option<Vec<bookie_core::ColumnInfo>>)>,
     pub plan: CellSavePlan,
     pub title: String,
@@ -68,6 +71,7 @@ pub(crate) struct PendingSave {
 
 pub(crate) enum SaveRequest {
     Edits(Vec<CellChange>),
+    Draft(Arc<GridDraft>),
     Deletes(Vec<Vec<bookie_core::Value>>),
     Insert(Vec<(String, String)>),
     Import(std::path::PathBuf, bookie_app_services::csv_import_plan::ImportChoices),
@@ -89,7 +93,7 @@ const MAX_DELETE_ROWS: u64 = 500;
 
 fn view_refusal(request: &SaveRequest, access: &ViewAccess) -> Option<String> {
     match request {
-        SaveRequest::Edits(_) | SaveRequest::Deletes(_) => access.edit_refusal(),
+        SaveRequest::Edits(_) | SaveRequest::Draft(_) | SaveRequest::Deletes(_) => access.edit_refusal(),
         SaveRequest::Insert(_) | SaveRequest::Import(..) => access.insert_refusal(),
         SaveRequest::Structure(..) => None,
     }
@@ -157,6 +161,10 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
+        if self.draft_mode_active() {
+            self.queue_grid_edits(&live, cx);
+            return;
+        }
         let changes = self.pending_changes();
         let count = changes.len();
         let labels = ReviewLabels {
@@ -239,8 +247,16 @@ impl GridView {
         self.save.busy = true;
         let generation = self.save.generation;
         let table = self.catalog.grid_table.clone();
-        let grid_columns = self.column_names();
+        let draft_id = match &request {
+            SaveRequest::Draft(draft) => Some(draft.id),
+            _ => None,
+        };
+        let grid_columns = match &request {
+            SaveRequest::Draft(draft) => draft.columns.iter().map(|column| column.name.clone()).collect(),
+            _ => self.column_names(),
+        };
         let checks = match &request {
+            SaveRequest::Draft(draft) => draft.checks(),
             SaveRequest::Edits(changes) => cell_checks(
                 self.source.columns(),
                 changes
@@ -268,6 +284,10 @@ impl GridView {
                     let planned = match request {
                         SaveRequest::Edits(changes) => {
                             plan_cell_saves(target, &grid_columns, &changes).map_err(|error| error.to_string())
+                        }
+                        SaveRequest::Draft(draft) => {
+                            draft.validate_columns(&columns)?;
+                            plan_cell_saves(target, &grid_columns, &draft.changes).map_err(|error| error.to_string())
                         }
                         SaveRequest::Deletes(rows) => {
                             plan_row_deletes(target, &grid_columns, &rows).map_err(|error| error.to_string())
@@ -298,7 +318,7 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.receive_plan(planned, labels, (generation, planned_table), checks);
+                this.receive_plan(planned, labels, (generation, planned_table), checks, draft_id);
                 cx.notify();
             })
             .ok();
@@ -426,7 +446,7 @@ impl GridView {
                         Ok((plan, columns)) => (Ok(plan), columns),
                         Err(error) => (Err(error), None),
                     };
-                    this.receive_plan(plan, labels, (generation, table), Vec::new());
+                    this.receive_plan(plan, labels, (generation, table), Vec::new(), None);
                     if let Some(pending) = &mut this.save.pending {
                         pending.diagram = Some((revision, columns));
                     }
@@ -443,6 +463,7 @@ impl GridView {
         labels: ReviewLabels,
         (generation, table): (u64, bookie_core::TableInfo),
         checks: Vec<CellCheck>,
+        draft: Option<uuid::Uuid>,
     ) {
         self.save.busy = false;
         if self.save.generation != generation {
@@ -451,6 +472,7 @@ impl GridView {
         }
         match planned {
             Ok((plan, _)) if plan.statements.is_empty() => {
+                self.remove_grid_draft(draft);
                 self.cell_edit.edits.clear();
                 self.reset_edit_history();
                 self.status = "Nothing changed, so there is nothing to save".into();
@@ -460,6 +482,7 @@ impl GridView {
                 self.status = labels.review;
                 self.save.pending = Some(PendingSave {
                     relationship,
+                    draft,
                     diagram: None,
                     plan,
                     title: labels.title.replace("{rows}", &rows),
@@ -563,7 +586,9 @@ impl GridView {
                     && matches!(self.tabs.current(), Tab::Table(table) if *table == pending.table)
             }
         };
-        if self.save.busy || pending.generation != self.save.generation || !target_current {
+        let draft = pending.draft.and_then(|id| self.grid_draft(id)).cloned();
+        let draft_current = pending.draft.is_none() || draft.as_ref().is_some_and(|draft| draft.matches_session(&live));
+        if self.save.busy || pending.generation != self.save.generation || !target_current || !draft_current {
             self.status = format!(
                 "The table or the edits changed since the review; {}",
                 self.save_hint("review again")
@@ -572,6 +597,7 @@ impl GridView {
             return;
         }
         self.save.busy = true;
+        self.save.applying_draft = pending.draft;
         self.save.reconnect_after = pending.reconnect.clone();
         self.save.checks = pending.checks;
         self.status = "Saving…".into();
@@ -602,8 +628,15 @@ impl GridView {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let write = match write.filter(|write| write.is_current().unwrap_or(false)) {
+                    let write = write.filter(|write| {
+                        (draft.is_none() || write.matches_opened_profile(opened_with.as_deref()))
+                            && write.is_current().unwrap_or(false)
+                    });
+                    let write = match write {
                         Some(write) => write,
+                        None if draft.is_some() && opened_with.is_none() => {
+                            return Err("The draft's connection identity could not be verified. Reopen the connection before editing again".into());
+                        }
                         None => Arc::new(WriteSession::open_saved(
                             connection_id,
                             approvals,
@@ -614,6 +647,13 @@ impl GridView {
                     let precheck = relationship
                         .map_or(Ok(()), |review| review.verify(&live))
                         .and_then(|()| {
+                            if let Some(draft) = draft {
+                                let (columns, access) = live.edit_columns(&table)?;
+                                if let Some(refusal) = access.edit_refusal() {
+                                    return Err(refusal);
+                                }
+                                draft.validate_columns(&columns)?;
+                            }
                             if let Some(columns) = diagram_columns
                                 && live.diagram_columns(&table)? != columns
                             {
@@ -684,6 +724,7 @@ impl GridView {
         cx: &mut Context<Self>,
     ) {
         let reconnect = self.save.reconnect_after.take();
+        let draft = self.save.applying_draft.take();
         let (write, applied) = match result {
             Ok(done) => done,
             Err(message) => {
@@ -698,6 +739,7 @@ impl GridView {
         self.save.write = applied.is_ok().then_some((connection_id, write));
         match applied {
             Ok(_) => {
+                self.remove_grid_draft(draft);
                 self.save.busy = false;
                 self.close_insert_form();
                 self.close_import_bar();
@@ -706,6 +748,7 @@ impl GridView {
                 self.reload_after_save_or_reconnect(connection_id, done, reconnect, cx);
             }
             Err(failure) if failure.outcome_unknown => {
+                self.remove_grid_draft(draft);
                 let text = format!(
                     "The save may or may not have been applied ({}). The table was reloaded; check the data before saving again. If writes stay blocked, use Resolve outcome in its notification.",
                     failure.message
@@ -733,6 +776,11 @@ impl GridView {
             return None;
         }
         let can_save = self.can_save_edits();
+        let (save_label, save_tip) = if self.draft_mode_active() {
+            ("Queue draft", "Keep these edits in the cross-tab review queue")
+        } else {
+            ("Save", "Review the statements, then save or cancel")
+        };
         let (label, explanation) = if can_save {
             (
                 format!("{count} pending"),
@@ -762,9 +810,9 @@ impl GridView {
                 )
                 .when(can_save, |marker| {
                     marker.child(
-                        compact_button(ButtonKind::Ghost, "save-pending-edits", "Save", theme)
+                        compact_button(ButtonKind::Ghost, "save-pending-edits", save_label, theme)
                             .debug_selector(|| "save-pending-edits".into())
-                            .tooltip("Review the statements, then save or cancel")
+                            .tooltip(save_tip)
                             .on_click(cx.listener(|this, _, _, cx| this.request_save(cx))),
                     )
                 })

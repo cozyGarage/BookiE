@@ -165,7 +165,7 @@ impl GridView {
                 return;
             }
         }
-        if self.review_staged_row(Some(row), cx) {
+        if !self.can_edit_draft_table(cx) || self.review_staged_row(Some(row), cx) {
             return;
         }
         self.cell_edit.choice_request = self.cell_edit.choice_request.wrapping_add(1);
