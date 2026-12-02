@@ -452,10 +452,7 @@ fn an_empty_or_oversized_row_cap_is_refused() {
 #[test]
 fn unsupported_server_sort_is_refused_instead_of_sorting_a_partial_page() {
     let session = LiveSession::open(&fixture()).unwrap();
-    let sort = bookie_app_services::read_session::TableSort {
-        column: "customer".into(),
-        ascending: true,
-    };
+    let sort = bookie_app_services::sort_keys::SortKeys::single("customer", true);
     let result = session.load_table_sorted_controlled(
         &TableInfo {
             schema: None,
@@ -466,6 +463,34 @@ fn unsupported_server_sort_is_refused_instead_of_sorting_a_partial_page() {
         &CancellationToken::new(),
     );
     assert!(matches!(result, Err(message) if message.contains("Server-side table sorting is not available")));
+}
+
+#[test]
+fn unsupported_multi_key_server_sort_is_refused_with_and_without_a_where_filter() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let sort = bookie_app_services::sort_keys::SortKeys::new(vec![
+        bookie_app_services::read_session::TableSort {
+            column: "paid".into(),
+            ascending: true,
+        },
+        bookie_app_services::read_session::TableSort {
+            column: "customer".into(),
+            ascending: false,
+        },
+    ])
+    .unwrap();
+    let table = TableInfo {
+        schema: None,
+        name: "orders".into(),
+    };
+    for where_sql in ["", "id > 1"] {
+        let result =
+            session.load_table_where_controlled(&table, 100, Some(&sort), where_sql, &CancellationToken::new());
+        assert!(
+            matches!(result, Err(message) if message.contains("Server-side table sorting is not available")),
+            "where={where_sql:?}"
+        );
+    }
 }
 
 #[test]

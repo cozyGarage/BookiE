@@ -22,7 +22,7 @@ use editor::{
     closed_tabs_ui, history_view, params_ui, plan_view, query_execution, replace_query_confirm_ui, run_cursor_ui, runs,
     sql_editor, sql_file_ui,
 };
-use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, value_search_ui};
+use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, sort_dialog_ui, value_search_ui};
 use grid::{
     binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, grid_edit, grid_table, insert_ui,
     local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
@@ -212,9 +212,9 @@ struct GridView {
     row_detail_filter: Entity<TextInput>,
     row_detail_hide_null: bool,
     catalog: Catalog,
-    table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::read_session::TableSort)>,
+    table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::sort_keys::SortKeys)>,
     local_order: Option<std::sync::Arc<Vec<u32>>>,
-    local_sort: Option<bookie_app_services::read_session::TableSort>,
+    local_sort: Option<bookie_app_services::sort_keys::SortKeys>,
     column_widths: Option<bookie_app_services::column_widths::ColumnWidthStore>,
     binary_modes: binary_mode::ColumnModes,
     live: Option<std::sync::Arc<bookie_gpui::live::LiveSession>>,

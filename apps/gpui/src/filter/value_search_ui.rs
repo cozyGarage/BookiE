@@ -157,6 +157,7 @@ impl GridView {
     pub(crate) fn one_shot_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         self.structure_bar(theme, cx)
             .or_else(|| self.set_cells_bar(theme, cx))
+            .or_else(|| self.sort_dialog_bar(theme, cx))
             .or_else(|| self.replace_bar(theme, cx))
             .or_else(|| self.resolve_panel(theme, cx))
             .or_else(|| self.backup_bar(theme, cx))

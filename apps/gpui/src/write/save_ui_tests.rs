@@ -2632,10 +2632,7 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
             let table = view.catalog.grid_table.clone();
             view.remember_table_sort(
                 &table,
-                Some(bookie_app_services::read_session::TableSort {
-                    column: "customer".into(),
-                    ascending: false,
-                }),
+                Some(bookie_app_services::sort_keys::SortKeys::single("customer", false)),
             );
             view.refresh_table(cx);
         })
@@ -2648,7 +2645,10 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
             view.status
         );
         assert_eq!(view.dataset_count(), 6, "failed reload keeps the existing rows");
-        assert_eq!(view.table_sort(&view.catalog.grid_table).unwrap().column, "customer");
+        assert_eq!(
+            view.table_sort(&view.catalog.grid_table).unwrap().keys()[0].column,
+            "customer"
+        );
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.reload_after_save("Saved".into(), cx)));
     settle_saving(cx);
@@ -2667,7 +2667,7 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, customers);
         assert!(view.table_sort(&customers).is_none());
-        assert_eq!(view.table_sort(&orders).unwrap().column, "customer");
+        assert_eq!(view.table_sort(&orders).unwrap().keys()[0].column, "customer");
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&orders, window, cx)));
     settle_saving(cx);

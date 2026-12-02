@@ -165,7 +165,7 @@ pub struct GridDelegate {
     pub(crate) fk_labels: crate::grid::fk_labels::ForeignKeyLabels,
     owner: Option<WeakEntity<GridView>>,
     sortable: bool,
-    sort: Option<bookie_app_services::read_session::TableSort>,
+    sort: Option<bookie_app_services::sort_keys::SortKeys>,
     columns: Vec<(String, f32)>,
     projection: ColumnProjection,
     hidden_columns: HashSet<usize>,
@@ -198,7 +198,7 @@ struct GridInputs<'a> {
     edits: &'a Edits,
     editor: &'a Option<(usize, usize, gpui::AnyView)>,
     sortable: bool,
-    sort: Option<&'a bookie_app_services::read_session::TableSort>,
+    sort: Option<&'a bookie_app_services::sort_keys::SortKeys>,
     binary_modes: &'a [crate::binary_mode::BinaryMode],
 }
 
@@ -319,9 +319,9 @@ fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
             menu = menu.item(
                 PopupMenuItem::new(label)
                     .checked(order.is_some() && order == active_sort)
-                    .on_click(move |_, window, cx| {
+                    .on_click(move |_, _, cx| {
                         let _ = owner.update(cx, |view, cx| {
-                            view.sort_current_column(source_col, &column, order, window, cx);
+                            view.sort_current_column(source_col, &column, order, cx);
                         });
                     }),
             );
@@ -427,9 +427,9 @@ impl TableDelegate for GridDelegate {
             .min_width(px(MIN_GRID_COLUMN_WIDTH))
             .resizable(true);
         if self.sortable {
-            column = match self.sort.as_ref().filter(|sort| sort.column == *name) {
-                Some(sort) if sort.ascending => column.ascending(),
-                Some(_) => column.descending(),
+            column = match self.sort.as_ref().and_then(|sort| sort.ascending_for(name)) {
+                Some(true) => column.ascending(),
+                Some(false) => column.descending(),
                 None => column.sortable(),
             };
         }
@@ -462,11 +462,14 @@ impl TableDelegate for GridDelegate {
             .kinds
             .get(source_col)
             .is_some_and(|(kind, _)| crate::binary_mode::is_binary_type(kind));
-        let active_sort = self
+        let sort_owner = self.sortable.then(|| self.owner.clone()).flatten();
+        let active_sort = self.sort.as_ref().and_then(|sort| sort.ascending_for(&name));
+        let sort_rank = self
             .sort
             .as_ref()
-            .filter(|sort| sort.column == name)
-            .map(|sort| sort.ascending);
+            .filter(|sort| sort.len() > 1)
+            .and_then(|sort| sort.position(&name))
+            .map(|position| position + 1);
         let menu = header_menu(
             HeaderMenu {
                 col_ix,
@@ -492,11 +495,24 @@ impl TableDelegate for GridDelegate {
             .overflow_hidden()
             .child(
                 div()
+                    .id(("column-header-sort", col_ix))
                     .flex()
                     .flex_1()
                     .items_center()
                     .gap_1()
                     .min_w_0()
+                    .when_some(sort_owner, |el, owner| {
+                        let column = name.clone();
+                        el.cursor_pointer()
+                            .role(gpui::Role::Button)
+                            .aria_label(format!("Sort by {name}"))
+                            .on_click(move |event, _, cx| {
+                                let add_key = event.modifiers().shift;
+                                let _ = owner.update(cx, |view, cx| {
+                                    view.click_sort_column(source_col, &column, add_key, cx);
+                                });
+                            })
+                    })
                     .children(active_sort.map(|ascending| {
                         div()
                             .id(("column-sort-direction", col_ix))
@@ -511,6 +527,14 @@ impl TableDelegate for GridDelegate {
                                 if ascending { "chevron-up" } else { "chevron-down" },
                                 theme.foreground,
                             ))
+                    }))
+                    .children(sort_rank.map(|rank| {
+                        div()
+                            .debug_selector(move || format!("column-sort-rank-{col_ix}"))
+                            .flex_none()
+                            .text_size(px(bookie_gpui::theme::size::TEXT_SMALL))
+                            .text_color(gpui::rgb(theme.muted_foreground))
+                            .child(rank.to_string())
                     }))
                     .children(key.then(|| crate::assets::icon("key-round", theme.warning)))
                     .child(
@@ -1116,7 +1140,7 @@ impl GridView {
         (hidden, projection)
     }
 
-    pub(crate) fn sort_state(&self) -> (bool, Option<bookie_app_services::read_session::TableSort>) {
+    pub(crate) fn sort_state(&self) -> (bool, Option<bookie_app_services::sort_keys::SortKeys>) {
         let server_sortable = !self.grid_is_query
             && self.compare.is_none()
             && self
@@ -1930,10 +1954,7 @@ mod tests {
             let mut delegate = GridDelegate {
                 sortable: true,
                 columns: vec![("name".into(), 100.0), ("id".into(), 100.0)],
-                sort: Some(bookie_app_services::read_session::TableSort {
-                    column: "name".into(),
-                    ascending: false,
-                }),
+                sort: Some(bookie_app_services::sort_keys::SortKeys::single("name", false)),
                 ..Default::default()
             };
             assert_eq!(delegate.column(0, cx).sort, Some(ColumnSort::Descending));

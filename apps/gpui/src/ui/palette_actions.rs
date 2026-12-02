@@ -62,6 +62,7 @@ impl GridView {
             .chain(self.paste_actions())
             .chain(self.filter_rule_actions())
             .chain(self.server_filter_actions())
+            .chain(self.sort_dialog_actions())
             .chain(self.update_actions())
             .chain(self.backup_actions())
             .chain(self.refresh_actions())

@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use bookie_app_services::browse_query::{BrowseTarget, PageQuery};
 use bookie_app_services::export_pages::{PagePlan, PageRunner};
-use bookie_app_services::read_session::{PostgresTableCursor, TableSort};
+use bookie_app_services::read_session::PostgresTableCursor;
 use bookie_app_services::snapshot_export::SnapshotPages;
+use bookie_app_services::sort_keys::SortKeys;
 use bookie_core::export::{CsvOptions, ExportError, ResultExport, ResultFormat, write_paged_file};
 use bookie_core::{
     ColumnInfo, ConnectOptions, Connection, DatabaseDriver, Environment, FilterSet, OperationControl, TableInfo, Value,
@@ -277,10 +278,7 @@ async fn a_sorted_table_cursor_orders_by_the_requested_column_with_key_ties() {
     };
     let control = OperationControl::with_timeout(std::time::Duration::from_secs(60));
     for (ascending, groups) in [(false, [true, false]), (true, [false, true])] {
-        let sort = TableSort {
-            column: "label".into(),
-            ascending,
-        };
+        let sort = SortKeys::single("label", ascending);
         let mut cursor = PostgresTableCursor::open_sorted(&guard, &table, Some(&sort), &control)
             .await
             .unwrap();
@@ -303,10 +301,7 @@ async fn a_sorted_table_cursor_orders_by_the_requested_column_with_key_ties() {
     }
 
     for ascending in [false, true] {
-        let sort = TableSort {
-            column: "id".into(),
-            ascending,
-        };
+        let sort = SortKeys::single("id", ascending);
         let mut cursor = PostgresTableCursor::open_sorted(&guard, &table, Some(&sort), &control)
             .await
             .unwrap();
