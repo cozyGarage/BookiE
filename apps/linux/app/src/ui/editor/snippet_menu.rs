@@ -192,7 +192,9 @@ fn present_error(parent: &gtk::Button, message: &str) {
 
 impl SqlEditor {
     pub(super) fn insert_snippet(&self, body: &str) {
-        insert_expansion(&self.source_view.buffer(), &snippets::expand(body));
+        if let Ok(expansion) = snippets::expand(body) {
+            insert_expansion(&self.source_view.buffer(), &expansion);
+        }
         self.source_view.grab_focus();
     }
 }
@@ -232,7 +234,7 @@ mod tests {
     fn a_snippet_lands_at_the_cursor_and_leaves_the_cursor_at_its_marker() {
         let buffer = buffer_with("SELECT 1;\n");
         buffer.place_cursor(&buffer.end_iter());
-        insert_expansion(&buffer, &snippets::expand("SELECT * FROM $0 LIMIT 10;"));
+        insert_expansion(&buffer, &snippets::expand("SELECT * FROM $0 LIMIT 10;").unwrap());
         assert_eq!(text(&buffer), "SELECT 1;\nSELECT * FROM  LIMIT 10;");
         assert_eq!(cursor(&buffer), "SELECT 1;\nSELECT * FROM ".chars().count() as i32);
     }
@@ -243,7 +245,7 @@ mod tests {
         let buffer = buffer_with("-- ünï\nold");
         let start = buffer.iter_at_offset(7);
         buffer.select_range(&start, &buffer.end_iter());
-        insert_expansion(&buffer, &snippets::expand("é$0x"));
+        insert_expansion(&buffer, &snippets::expand("é$0x").unwrap());
         assert_eq!(text(&buffer), "-- ünï\néx");
         assert_eq!(cursor(&buffer), 8);
     }

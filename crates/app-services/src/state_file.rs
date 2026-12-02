@@ -116,6 +116,14 @@ impl<T: Default + Clone + Serialize + DeserializeOwned + Send + 'static> StateFi
     }
 
     pub fn update(&self, update: impl FnOnce(&mut T)) -> Result<(), String> {
+        self.update_checked(|_| Ok(()), |value, ()| update(value))
+    }
+
+    pub(crate) fn update_checked<R, O>(
+        &self,
+        check: impl FnOnce(&T) -> Result<R, String>,
+        update: impl FnOnce(&mut T, R) -> O,
+    ) -> Result<O, String> {
         let (lock, wake) = &*self.shared;
         let mut state = lock.lock().map_err(|_| "settings lock unavailable")?;
         if let Some(error) = &state.read_error {
@@ -123,10 +131,11 @@ impl<T: Default + Clone + Serialize + DeserializeOwned + Send + 'static> StateFi
                 "Settings were not saved because the existing file could not be read: {error}"
             ));
         }
-        update(&mut state.value);
+        let checked = check(&state.value)?;
+        let result = update(&mut state.value, checked);
         state.revision += 1;
         wake.notify_all();
-        Ok(())
+        Ok(result)
     }
 
     pub fn flush(&self) -> Result<(), String> {
@@ -163,6 +172,7 @@ impl<T> Drop for StateFile<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Barrier;
 
     #[test]
     fn writes_are_ordered_and_a_burst_is_coalesced() {
@@ -252,5 +262,39 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(*values.lock().unwrap(), vec![1, 2]);
+    }
+
+    #[test]
+    fn checked_updates_allow_only_one_writer_to_claim_a_single_slot() {
+        let file = Arc::new(StateFile::memory());
+        let workers = 32;
+        let barrier = Arc::new(Barrier::new(workers + 1));
+        let tasks = (0..workers)
+            .map(|_| {
+                let file = file.clone();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    file.update_checked(
+                        |value| {
+                            if *value != 0 {
+                                return Err("the slot is already occupied".to_string());
+                            }
+                            Ok(())
+                        },
+                        |value, ()| *value = 1,
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        barrier.wait();
+
+        let accepted = tasks
+            .into_iter()
+            .map(|task| task.join().unwrap())
+            .filter(Result::is_ok)
+            .count();
+        assert_eq!(accepted, 1);
+        assert_eq!(file.read(|value| *value), Some(1));
     }
 }

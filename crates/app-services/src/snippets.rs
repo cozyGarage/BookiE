@@ -1,5 +1,7 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +14,11 @@ pub const MAX_NAME_CHARS: usize = 48;
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 pub const MAX_IMPORT_BYTES: usize = 4 * 1024 * 1024;
 const EXPORT_VERSION: u32 = 1;
+
+type SnippetStateFile = StateFile<HashMap<String, Snippet>>;
+type OpenStores = Mutex<HashMap<PathBuf, Weak<SnippetStateFile>>>;
+
+static OPEN_STORES: OnceLock<OpenStores> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snippet {
@@ -41,11 +48,18 @@ struct EditorSnippet {
 pub struct Expansion {
     pub text: String,
     pub cursor: usize,
+    pub tab_stops: Vec<TabStop>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TabStop {
+    pub index: usize,
+    pub ranges: Vec<Range<usize>>,
 }
 
 #[derive(Clone)]
 pub struct SnippetStore {
-    file: Arc<StateFile<HashMap<String, Snippet>>>,
+    file: Arc<SnippetStateFile>,
 }
 
 impl SnippetStore {
@@ -54,9 +68,14 @@ impl SnippetStore {
     }
 
     pub fn load_at(path: std::path::PathBuf) -> Self {
-        Self {
-            file: Arc::new(StateFile::load(path)),
+        let stores = OPEN_STORES.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut stores = stores.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(file) = stores.get(&path).and_then(Weak::upgrade) {
+            return Self { file };
         }
+        let file = Arc::new(StateFile::load(path.clone()));
+        stores.insert(path, Arc::downgrade(&file));
+        Self { file }
     }
 
     pub fn flush(&self) -> Result<(), String> {
@@ -88,19 +107,23 @@ impl SnippetStore {
         if body.trim().is_empty() || body.len() > MAX_BODY_BYTES {
             return Err("A snippet needs text and at most 16 KiB of it.".into());
         }
+        expand(body).map_err(|error| format!("The snippet has an invalid placeholder: {error}"))?;
         let key = name.to_lowercase();
-        let exists = self.file.read(|map| map.contains_key(&key)).unwrap_or(false);
-        let count = self.file.read(HashMap::len).unwrap_or(0);
-        if !exists && count >= MAX_SNIPPETS {
-            return Err("There is already the maximum number of snippets.".into());
-        }
         let snippet = Snippet {
             name,
             body: body.to_string(),
         };
-        self.file.update(|map| {
-            map.insert(key, snippet);
-        })
+        self.file.update_checked(
+            |map| {
+                if !map.contains_key(&key) && map.len() >= MAX_SNIPPETS {
+                    return Err("There is already the maximum number of snippets.".into());
+                }
+                Ok((key, snippet))
+            },
+            |map, (key, snippet)| {
+                map.insert(key, snippet);
+            },
+        )
     }
 
     pub fn delete(&self, name: &str) -> Result<bool, String> {
@@ -132,35 +155,38 @@ impl SnippetStore {
             if snippet.body.trim().is_empty() || snippet.body.len() > MAX_BODY_BYTES {
                 return Err(format!("entry {} needs text and at most 16 KiB of it", index + 1));
             }
+            expand(&snippet.body)
+                .map_err(|error| format!("entry {} has an invalid placeholder: {error}", index + 1))?;
             if keys.contains(&key) {
                 return Err(format!("the name {} appears twice", snippet.name.trim()));
             }
             keys.push(key);
         }
-        let existing = self
-            .file
-            .read(|map| map.keys().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
-        let total = existing.len() + keys.iter().filter(|key| !existing.contains(key)).count();
-        if total > MAX_SNIPPETS {
-            return Err(format!(
-                "the import would make {total} snippets; the limit is {MAX_SNIPPETS}"
-            ));
-        }
         let count = incoming.len();
-        self.file.update(|map| {
-            for (key, snippet) in keys.into_iter().zip(incoming) {
-                let name = snippet.name.trim().to_string();
-                map.insert(
-                    key,
-                    Snippet {
-                        name,
-                        body: snippet.body,
-                    },
-                );
-            }
-        })?;
-        Ok(count)
+        self.file.update_checked(
+            |map| {
+                let total = map.len() + keys.iter().filter(|key| !map.contains_key(*key)).count();
+                if total > MAX_SNIPPETS {
+                    return Err(format!(
+                        "the import would make {total} snippets; the limit is {MAX_SNIPPETS}"
+                    ));
+                }
+                Ok((count, keys, incoming))
+            },
+            |map, (count, keys, incoming)| {
+                for (key, snippet) in keys.into_iter().zip(incoming) {
+                    let name = snippet.name.trim().to_string();
+                    map.insert(
+                        key,
+                        Snippet {
+                            name,
+                            body: snippet.body,
+                        },
+                    );
+                }
+                count
+            },
+        )
     }
 }
 
@@ -195,29 +221,159 @@ fn parse_import(text: &str) -> Result<Vec<Snippet>, String> {
         .collect())
 }
 
-pub fn expand(body: &str) -> Expansion {
-    let mut text = String::with_capacity(body.len());
-    let mut cursor = None;
-    let mut chars = body.chars().peekable();
-    while let Some(character) = chars.next() {
-        if character != '$' {
-            text.push(character);
-            continue;
-        }
-        match chars.peek() {
-            Some('$') => {
-                chars.next();
-                text.push('$');
-            }
-            Some('0') => {
-                chars.next();
-                cursor.get_or_insert(text.len());
-            }
-            _ => text.push('$'),
+pub fn expand(body: &str) -> Result<Expansion, String> {
+    let segments = snippet_segments(body)?;
+    let mut defaults = HashMap::new();
+    for segment in &segments {
+        if let SnippetSegment::TabStop(index, Some(value)) = segment {
+            defaults.entry(*index).or_insert_with(|| value.clone());
         }
     }
-    let cursor = cursor.unwrap_or(text.len());
-    Expansion { text, cursor }
+
+    let mut text = String::with_capacity(body.len());
+    let mut ranges: HashMap<usize, Vec<Range<usize>>> = HashMap::new();
+    for segment in segments {
+        match segment {
+            SnippetSegment::Text(value) => text.push_str(&value),
+            SnippetSegment::TabStop(index, _) => {
+                let start = text.len();
+                if let Some(value) = defaults.get(&index) {
+                    text.push_str(value);
+                }
+                ranges.entry(index).or_default().push(start..text.len());
+            }
+        }
+    }
+
+    let cursor = ranges
+        .get(&0)
+        .and_then(|positions| positions.first())
+        .map_or(text.len(), |position| position.start);
+    ranges
+        .entry(0)
+        .or_insert_with(|| std::iter::once(cursor..cursor).collect());
+    let mut tab_stops = ranges
+        .into_iter()
+        .map(|(index, ranges)| TabStop { index, ranges })
+        .collect::<Vec<_>>();
+    tab_stops.sort_by_key(|stop| (stop.index == 0, stop.index));
+    Ok(Expansion {
+        text,
+        cursor,
+        tab_stops,
+    })
+}
+
+enum SnippetSegment {
+    Text(String),
+    TabStop(usize, Option<String>),
+}
+
+fn snippet_segments(body: &str) -> Result<Vec<SnippetSegment>, String> {
+    let bytes = body.as_bytes();
+    let mut segments = Vec::new();
+    let mut index = 0;
+    let mut text_start = 0;
+    while index < bytes.len() {
+        if bytes[index] != b'$' {
+            index += body[index..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        if bytes.get(index + 1) == Some(&b'$') {
+            push_text(&mut segments, &body[text_start..index]);
+            segments.push(SnippetSegment::Text("$".into()));
+            index += 2;
+            text_start = index;
+            continue;
+        }
+        if bytes.get(index + 1).is_some_and(u8::is_ascii_digit) {
+            push_text(&mut segments, &body[text_start..index]);
+            let end = digit_end(bytes, index + 1);
+            segments.push(SnippetSegment::TabStop(parse_index(body, index + 1..end)?, None));
+            index = end;
+            text_start = index;
+            continue;
+        }
+        if bytes.get(index + 1) == Some(&b'{') && bytes.get(index + 2).is_some_and(u8::is_ascii_digit) {
+            push_text(&mut segments, &body[text_start..index]);
+            let stop_start = index;
+            let digit_start = index + 2;
+            let digits_end = digit_end(bytes, digit_start);
+            let stop_index = parse_index(body, digit_start..digits_end)?;
+            match bytes.get(digits_end) {
+                Some(b'}') => {
+                    segments.push(SnippetSegment::TabStop(stop_index, None));
+                    index = digits_end + 1;
+                }
+                Some(b':') => {
+                    let default_start = digits_end + 1;
+                    let close = placeholder_end(body, default_start, stop_start)?;
+                    segments.push(SnippetSegment::TabStop(
+                        stop_index,
+                        Some(unescape_dollars(&body[default_start..close])),
+                    ));
+                    index = close + 1;
+                }
+                _ => return Err(format!("invalid placeholder at byte {stop_start}")),
+            }
+            text_start = index;
+            continue;
+        }
+        index += 1;
+    }
+    push_text(&mut segments, &body[text_start..]);
+    Ok(segments)
+}
+
+fn push_text(segments: &mut Vec<SnippetSegment>, text: &str) {
+    if !text.is_empty() {
+        segments.push(SnippetSegment::Text(text.into()));
+    }
+}
+
+fn digit_end(bytes: &[u8], start: usize) -> usize {
+    let mut end = start;
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        end += 1;
+    }
+    end
+}
+
+fn parse_index(body: &str, range: Range<usize>) -> Result<usize, String> {
+    let start = range.start;
+    body[range]
+        .parse()
+        .map_err(|_| format!("placeholder index is too large at byte {start}"))
+}
+
+fn placeholder_end(body: &str, mut index: usize, stop_start: usize) -> Result<usize, String> {
+    let bytes = body.as_bytes();
+    while index < bytes.len() {
+        if bytes[index] == b'}' {
+            return Ok(index);
+        }
+        if bytes[index] == b'$' {
+            match bytes.get(index + 1) {
+                Some(b'$') => {
+                    index += 2;
+                    continue;
+                }
+                Some(b'{') if bytes.get(index + 2).is_some_and(u8::is_ascii_digit) => {
+                    return Err(format!("nested placeholder at byte {index}"));
+                }
+                Some(next) if next.is_ascii_digit() => {
+                    return Err(format!("nested placeholder at byte {index}"));
+                }
+                _ => {}
+            }
+        }
+        index += body[index..].chars().next().map_or(1, char::len_utf8);
+    }
+    Err(format!("unclosed placeholder at byte {stop_start}"))
+}
+
+fn unescape_dollars(text: &str) -> String {
+    text.replace("$$", "$")
 }
 
 fn valid_name(name: &str) -> Option<String> {
@@ -230,6 +386,7 @@ fn is_valid(key: &str, snippet: &Snippet) -> bool {
     valid_name(&snippet.name).is_some_and(|name| name.to_lowercase() == key)
         && !snippet.body.trim().is_empty()
         && snippet.body.len() <= MAX_BODY_BYTES
+        && expand(&snippet.body).is_ok()
 }
 
 #[cfg(test)]

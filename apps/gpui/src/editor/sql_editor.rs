@@ -7,7 +7,7 @@ use bookie_app_services::completion_proposals::{Candidate, CandidateKind, ranked
 use bookie_app_services::result_editability::grammar_for_driver;
 use bookie_core::sql_dialect::qualified_table;
 use gpui::{App, Context, SharedString, Task, WeakEntity, Window};
-use gpui_component::input::{CompletionProvider, EditorState, InputContent, Rope, RopeExt};
+use gpui_component::input::{CompletionProvider, EditorState, InputContent, InputEdit, InputEditsEvent, Rope, RopeExt};
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Range, TextEdit,
 };
@@ -19,6 +19,98 @@ use crate::GridView;
 const MAX_COMPLETION_BYTES: usize = 256 * 1024;
 const MAX_COMPLETION_ITEMS: usize = 50;
 const MAX_METADATA_TABLES: usize = 4;
+
+pub(crate) struct SqlSnippetSession {
+    tab_stops: Vec<bookie_app_services::snippets::TabStop>,
+    active: usize,
+    ignore_initial_edit: bool,
+}
+
+impl SqlSnippetSession {
+    fn new(mut tab_stops: Vec<bookie_app_services::snippets::TabStop>, start: usize) -> Option<Self> {
+        if tab_stops.first().is_none_or(|stop| stop.index == 0) {
+            return None;
+        }
+        for stop in &mut tab_stops {
+            for range in &mut stop.ranges {
+                range.start += start;
+                range.end += start;
+            }
+        }
+        Some(Self {
+            tab_stops,
+            active: 0,
+            ignore_initial_edit: true,
+        })
+    }
+
+    fn active_ranges(&self) -> &[std::ops::Range<usize>] {
+        &self.tab_stops[self.active].ranges
+    }
+
+    fn select_active(&self, editor: &mut EditorState, cx: &mut Context<EditorState>) {
+        let ranges = self.active_ranges();
+        let Some((last, previous)) = ranges.split_last() else {
+            return;
+        };
+        editor.set_selected_range(last.clone(), cx);
+        for range in previous.iter().rev() {
+            editor.add_selection(range.clone(), cx);
+        }
+    }
+
+    fn move_to(&mut self, backwards: bool) -> bool {
+        let next = if backwards {
+            self.active.checked_sub(1)
+        } else {
+            (self.active + 1 < self.tab_stops.len()).then_some(self.active + 1)
+        };
+        if let Some(next) = next {
+            self.active = next;
+        }
+        next.is_some()
+    }
+
+    fn active_contains(&self, range: &std::ops::Range<usize>) -> bool {
+        self.active_ranges()
+            .iter()
+            .any(|stop| stop.start <= range.start && range.end <= stop.end)
+    }
+
+    fn apply_edit(&mut self, edit: InputEdit) -> bool {
+        let active_range = self
+            .active_ranges()
+            .iter()
+            .position(|range| range.start <= edit.start_byte && edit.old_end_byte <= range.end);
+        let Some(active_range) = active_range else {
+            return false;
+        };
+        let delta = edit.new_end_byte as isize - edit.old_end_byte as isize;
+        let active = self.active;
+        for (tab_stop_index, tab_stop) in self.tab_stops.iter_mut().enumerate() {
+            for (range_index, range) in tab_stop.ranges.iter_mut().enumerate() {
+                if tab_stop_index == active && range_index == active_range {
+                    let Some(end) = range.end.checked_add_signed(delta) else {
+                        return false;
+                    };
+                    range.end = end;
+                } else if edit.old_end_byte <= range.start {
+                    let (Some(start), Some(end)) = (
+                        range.start.checked_add_signed(delta),
+                        range.end.checked_add_signed(delta),
+                    ) else {
+                        return false;
+                    };
+                    range.start = start;
+                    range.end = end;
+                } else if edit.start_byte < range.end {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+}
 
 #[derive(Default)]
 struct CompletionIndex {
@@ -283,13 +375,61 @@ impl GridView {
     }
 
     pub(crate) fn insert_sql_snippet(&mut self, body: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let expansion = bookie_app_services::snippets::expand(body);
+        let expansion = match bookie_app_services::snippets::expand(body) {
+            Ok(expansion) => expansion,
+            Err(error) => {
+                self.status = format!("Cannot insert snippet: {error}");
+                cx.notify();
+                return;
+            }
+        };
+        let selection = self.sql_input.read(cx).selected_range();
+        let start = selection.start;
+        let session = SqlSnippetSession::new(expansion.tab_stops, start);
+        self.sql_snippet_session = None;
         self.sql_input.update(cx, |editor, cx| {
-            let start = editor.selected_range().start;
+            editor.set_selected_range(selection, cx);
             editor.replace(SharedString::from(expansion.text), window, cx);
-            editor.set_selected_range(start + expansion.cursor..start + expansion.cursor, cx);
+            if let Some(session) = &session {
+                session.select_active(editor, cx);
+            } else {
+                let cursor = start + expansion.cursor;
+                editor.set_selected_range(cursor..cursor, cx);
+            }
             editor.focus(window, cx);
         });
+        self.sql_snippet_session = session;
+    }
+
+    pub(crate) fn update_sql_snippet_edits(&mut self, event: &InputEditsEvent) {
+        let Some(mut session) = self.sql_snippet_session.take() else {
+            return;
+        };
+        if session.ignore_initial_edit {
+            session.ignore_initial_edit = false;
+            self.sql_snippet_session = Some(session);
+            return;
+        }
+        if event.edits().iter().all(|(edit, _)| session.apply_edit(*edit)) {
+            self.sql_snippet_session = Some(session);
+        }
+    }
+
+    pub(crate) fn move_sql_snippet_tab_stop(&mut self, backwards: bool, cx: &mut Context<Self>) -> bool {
+        let Some(mut session) = self.sql_snippet_session.take() else {
+            return false;
+        };
+        let selection = self.sql_input.read(cx).selected_range();
+        if !session.active_contains(&selection) {
+            return false;
+        }
+        let moved = session.move_to(backwards);
+        if moved {
+            self.sql_input
+                .update(cx, |editor, cx| session.select_active(editor, cx));
+            self.sql_snippet_session = Some(session);
+        }
+        true
     }
 }
 
