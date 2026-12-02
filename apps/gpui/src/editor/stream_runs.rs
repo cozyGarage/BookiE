@@ -78,7 +78,7 @@ impl GridView {
                         }
                         this.panel.messages.server_messages(&messages);
                         if this.active_stream_run() == run.get() {
-                            this.pager = this.pager.with_total(rows);
+                            this.pager = this.pager.with_received_total(rows);
                             let visible = this.table.read(cx).delegate().stream_visible_indices();
                             this.request_stream_rows(&visible, cx);
                         }
