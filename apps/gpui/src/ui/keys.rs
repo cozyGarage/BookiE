@@ -44,6 +44,13 @@ impl GridView {
             }
             return;
         }
+        if key == "tab"
+            && self.sql_input.read(cx).focus_handle(cx).is_focused(window)
+            && self.move_sql_snippet_tab_stop(event.keystroke.modifiers.shift, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" && self.can_stop_query() && self.sql_input.read(cx).focus_handle(cx).is_focused(window) {
             self.stop_query();
             cx.stop_propagation();

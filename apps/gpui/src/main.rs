@@ -63,7 +63,7 @@ use gpui::{
     ScrollStrategy, Stateful, UniformListScrollHandle, Window, WindowBounds, WindowOptions, div, prelude::*, px, rgb,
     size,
 };
-use gpui_kit::component::input::EditorState;
+use gpui_kit::component::input::{EditorState, InputEditsEvent};
 use text_input::{InputEvent, TextInput};
 use tokio_util::sync::CancellationToken;
 use ui_theme::ThemeExt;
@@ -231,6 +231,7 @@ struct GridView {
     sql_input: Entity<EditorState>,
     sql_mark_revision: std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
     pub(crate) sql_snippets: Option<Vec<bookie_app_services::snippets::Snippet>>,
+    sql_snippet_session: Option<sql_editor::SqlSnippetSession>,
     run_tabs: panel_state::RunTabs,
     check_histories: Vec<(String, bookie_app_services::checks::History)>,
     palette: palette_state::PaletteState,
@@ -421,6 +422,10 @@ impl GridView {
                 }
             },
         )
+        .detach();
+        cx.subscribe(&sql_input, |this, _, event: &InputEditsEvent, _| {
+            this.update_sql_snippet_edits(event);
+        })
         .detach();
         let sql_mark_revision = Self::observe_sql_marks(&sql_input, cx);
         let value_editor = cx.new(|cx| EditorState::new(window, cx).placeholder("Edit full value"));
@@ -731,6 +736,7 @@ impl GridView {
             tab_scroll: ScrollHandle::new(),
             scroll: UniformListScrollHandle::new(),
             sql_snippets: cfg!(test).then(Vec::new),
+            sql_snippet_session: None,
             run_tabs: panel_state::RunTabs::new(runs::RunSlot::new(first_run(total), None)),
             viewport_rows: 10,
             dark_mode: Theme::current(cx).dark,
