@@ -628,8 +628,15 @@ impl GridView {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let write = match write.filter(|write| write.is_current().unwrap_or(false)) {
+                    let write = write.filter(|write| {
+                        (draft.is_none() || write.matches_opened_profile(opened_with.as_deref()))
+                            && write.is_current().unwrap_or(false)
+                    });
+                    let write = match write {
                         Some(write) => write,
+                        None if draft.is_some() && opened_with.is_none() => {
+                            return Err("The draft's connection identity could not be verified. Reopen the connection before editing again".into());
+                        }
                         None => Arc::new(WriteSession::open_saved(
                             connection_id,
                             approvals,
