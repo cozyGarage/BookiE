@@ -157,9 +157,7 @@ fn parse_legacy_fonts(text: &str) -> FontSettings {
 }
 
 pub fn save(settings: &FontSettings) -> std::io::Result<()> {
-    let Some(path) = path() else {
-        return Ok(());
-    };
+    let path = bookie_app_services::gpui_config_path("settings.json").map_err(std::io::Error::other)?;
     save_to(&path, settings)
 }
 
