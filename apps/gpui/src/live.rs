@@ -22,6 +22,10 @@ use crate::model::{Cell, ColumnMeta, Diff, FindResult, PAGE_ROWS, Predicate};
 use crate::shell::table_label;
 use crate::source::{ResultSource, ViewAccess, filter_buffered_rows, find_buffered_rows};
 
+#[path = "live_query_stream.rs"]
+mod live_query_stream;
+pub use live_query_stream::editor_stream_candidate;
+
 pub fn saved_connections() -> Result<Vec<ConnectionSummary>, String> {
     bookie_app_services::service_runtime::block_on(list_saved_connections())
 }
