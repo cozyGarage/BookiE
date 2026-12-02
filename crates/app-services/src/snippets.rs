@@ -334,9 +334,10 @@ fn digit_end(bytes: &[u8], start: usize) -> usize {
 }
 
 fn parse_index(body: &str, range: Range<usize>) -> Result<usize, String> {
+    let start = range.start;
     body[range]
         .parse()
-        .map_err(|_| format!("placeholder index is too large at byte {}", range.start))
+        .map_err(|_| format!("placeholder index is too large at byte {start}"))
 }
 
 fn placeholder_end(body: &str, mut index: usize, stop_start: usize) -> Result<usize, String> {
