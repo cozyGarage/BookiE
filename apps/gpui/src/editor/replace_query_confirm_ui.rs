@@ -91,6 +91,7 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui_kit::test::TestWindowExt as _;
 
     fn occupied(view: &Entity<GridView>, cx: &mut gpui::VisualTestContext) {
         cx.update(|window, cx| {
@@ -139,6 +140,42 @@ mod tests {
                 assert!(!view.show_run_sql("SELECT ?", &[bookie_core::Value::Int(3)], cx));
                 assert!(matches!(view.replace_query_confirm, Some(PendingReplace::Run { .. })));
             })
+        });
+    }
+
+    #[gpui::test]
+    fn the_dialog_shows_and_escape_or_a_click_resolves_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        occupied(&view, cx);
+        let ask = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                view.update(cx, |view, cx| view.reuse_statement("SELECT 1", window, cx));
+                window.render_frame(cx);
+            });
+        };
+        ask(cx);
+        assert!(cx.debug_bounds("replace-query-confirm-dialog").is_some());
+        assert_eq!(
+            view.read_with(cx, |view, _| view.top_surface()),
+            Some(crate::ui::keys::Surface::ReplaceQuery)
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        view.read_with(cx, |view, cx| {
+            assert!(view.replace_query_confirm.is_none());
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+        });
+        ask(cx);
+        let replace = cx.debug_bounds("confirm-replace-query");
+        assert!(replace.is_some());
+        cx.simulate_click(
+            replace.map(|bounds| bounds.center()).unwrap_or_default(),
+            Default::default(),
+        );
+        cx.run_until_parked();
+        view.read_with(cx, |view, cx| {
+            assert!(view.replace_query_confirm.is_none());
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 1");
         });
     }
 }
