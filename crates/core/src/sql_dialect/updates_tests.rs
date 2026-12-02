@@ -107,6 +107,25 @@ fn mongodb_delete_refuses_other_undecodable_snapshot_values() {
 }
 
 #[test]
+fn mongodb_grid_writes_refuse_missing_primary_key_metadata() {
+    let columns = [column("payload", false)];
+    assert!(matches!(
+        build_mongodb_keyed_update(
+            None,
+            "records",
+            &columns,
+            &[(0, Value::Text("before".into()), Value::Text("after".into()))],
+            &[],
+        ),
+        Err(crate::sql_dialect::BuildSqlError::NoPrimaryKey)
+    ));
+    assert!(matches!(
+        build_mongodb_keyed_delete(None, "records", &columns, &[Value::Text("row".into())], &[]),
+        Err(crate::sql_dialect::BuildSqlError::NoPrimaryKey)
+    ));
+}
+
+#[test]
 fn ordinary_keyed_updates_keep_the_existing_primary_key_filter() {
     let columns = [column("id", true), column("payload", false)];
     let (sql, params) = build_keyed_update(
