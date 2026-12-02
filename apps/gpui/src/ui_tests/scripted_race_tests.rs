@@ -194,3 +194,77 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
         assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
     });
 }
+
+fn scripted_write_session(script: &Arc<Script>) -> Arc<bookie_gpui::live::WriteSession> {
+    script.set_tables(vec![TableInfo {
+        schema: None,
+        name: "orders".into(),
+    }]);
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let mut registry = bookie_core::DriverRegistry::new();
+    registry.register(Arc::new(ScriptedDriver(script.clone())));
+    let sessions = bookie_app_services::read_session_store::ReadSessionStore::new(
+        Arc::new(registry),
+        Arc::new(bookie_app_services::database_service::DatabaseService::new_isolated()),
+    );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let opened = runtime
+        .block_on(sessions.open_scripted_writable_for_tests(&control))
+        .expect("writable scripted session");
+    Arc::new(bookie_gpui::live::WriteSession::from_scripted_store_for_tests(
+        runtime,
+        sessions,
+        opened.session_id,
+    ))
+}
+
+#[gpui::test]
+fn stopping_a_transaction_statement_the_driver_holds_ends_it_and_keeps_the_transaction_usable(cx: &mut TestAppContext) {
+    let script = Script::new();
+    script.on("HELD", Reply::Hold);
+    let write = scripted_write_session(&script);
+    let shared = write
+        .begin_transaction_controlled(&tokio_util::sync::CancellationToken::new())
+        .expect("transaction");
+    let session = scripted_session(&script);
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.live = Some(session.clone());
+            view.transaction = Some(crate::transaction_ui::TransactionState {
+                write,
+                shared,
+                started: std::time::Instant::now(),
+                last_activity: std::time::Instant::now(),
+                statements: 0,
+                finishing: false,
+                running: None,
+            });
+            view.run_in_transaction("SELECT HELD".into(), cx);
+        })
+    });
+    let stop = view.read_with(cx, |view, _| view.transaction_statement().map(|s| s.cancel.clone()));
+    let stop = stop.expect("the statement is running");
+    from_another_thread_once_the_driver_is_called(&script, "HELD", move || stop.cancel());
+    let started = std::time::Instant::now();
+    while view.read_with(cx, |view, _| view.transaction_statement_running()) {
+        assert!(
+            started.elapsed().as_secs() < 10,
+            "Stop must end a held transaction statement"
+        );
+        cx.executor().tick();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(script.abandoned(), 1, "the held driver call was dropped");
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.transaction.is_some(),
+            "a stopped statement leaves the transaction open"
+        );
+        assert!(view.status.contains("cancelled"), "{}", view.status);
+    });
+}
