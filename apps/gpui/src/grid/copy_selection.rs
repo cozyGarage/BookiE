@@ -43,7 +43,11 @@ impl GridView {
     }
 
     pub(crate) fn selected_rows(&self, selection: Selection) -> Vec<Vec<Cell>> {
-        (selection.first()..=selection.last())
+        self.collect_rows(selection.first()..=selection.last())
+    }
+
+    fn collect_rows(&self, indices: impl Iterator<Item = u64>) -> Vec<Vec<Cell>> {
+        indices
             .map(|index| {
                 let source = self.source_row(index);
                 let mut row = self.source.row(source);
@@ -225,39 +229,25 @@ impl GridView {
     }
 
     pub(crate) fn rows_for_export(&mut self) -> Option<(Vec<Vec<Cell>>, u64, bool)> {
-        let (mut rows, count) = if let Some(selection) = self.selection {
+        let (first, available) = if let Some(selection) = self.selection {
             if !selection.copyable() {
                 self.status = selection.label();
                 return None;
             }
-            (self.selected_rows(selection), selection.count())
+            (selection.first(), selection.count())
         } else {
-            let rows = self.page_window();
-            if rows.is_empty() {
+            let page = self.page_window();
+            if page.is_empty() {
                 self.status = "No rows to export".into();
                 return None;
             }
-            let rows: Vec<Vec<Cell>> = rows
-                .map(|idx| {
-                    let source = self.source_row(idx);
-                    let mut row = self.source.row(source);
-                    for (col, cell) in row.iter_mut().enumerate() {
-                        if let Some(edited) = self.cell_edit.edits.get(&(source, col)) {
-                            *cell = edited.clone();
-                        }
-                    }
-                    row
-                })
-                .collect();
-            let count = rows.len() as u64;
-            (rows, count)
+            (page.start, page.end - page.start)
         };
-        let cut = self.export.limit.is_some_and(|limit| rows.len() > limit);
-        if let Some(limit) = self.export.limit {
-            rows.truncate(limit);
-        }
-        let count = if cut { rows.len() as u64 } else { count };
-        Some((rows, count, cut))
+        let count = self.export.limit.map_or(available, |limit| {
+            available.min(u64::try_from(limit).unwrap_or(u64::MAX))
+        });
+        let rows = self.collect_rows((0..count).map(|offset| first + offset));
+        Some((rows, count, count < available))
     }
 
     pub(crate) fn export_selection_or_page(&mut self, cx: &mut Context<Self>) {
