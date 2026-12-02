@@ -94,7 +94,9 @@ impl GridView {
             self.save.generation,
         ) {
             let items = {
-                let rows = self.selected_row_set(selection);
+                let Some(rows) = self.selected_row_set(selection) else {
+                    return Vec::new();
+                };
                 let columns = column_infos_for(self.source.columns());
                 column_stats_in(&columns, &rows, &[cursor.column])
                     .into_iter()
@@ -146,7 +148,11 @@ impl GridView {
     pub(crate) fn show_selection_stats(&mut self, cx: &mut Context<Self>) {
         let Some(selection) = self.selection else { return };
         let stats = {
-            let rows = self.selected_row_set(selection);
+            let Some(rows) = self.selected_row_set(selection) else {
+                self.status = "Some selected rows are unavailable. Load their pages before summarising".into();
+                cx.notify();
+                return;
+            };
             column_stats(&column_infos_for(self.source.columns()), &rows)
         };
         self.status = if stats.is_empty() {

@@ -1,0 +1,209 @@
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use bookie_app_services::interactive_session::CursorStreamTerminal;
+use bookie_gpui::live::LiveSession;
+use bookie_gpui::source::ResultSource;
+use bookie_results::stream_page_cache::StreamTerminal;
+use tokio::sync::mpsc;
+
+use super::*;
+
+impl GridView {
+    pub(super) fn start_stream_run(
+        &mut self,
+        execution: crate::query_execution::Execution,
+        session: Arc<LiveSession>,
+        submitted: SubmittedQuery,
+        selected: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        let run = Rc::new(Cell::new(None));
+        let result_run = run.clone();
+        let current_session = session.clone();
+        let started = Instant::now();
+        let (send, mut inbox) = mpsc::channel(1);
+        self.begin_background_with_context(
+            Work::Query,
+            cx,
+            move |cancel| execution.stream(&session, cancel, send),
+            move |this, result, cx| {
+                if this.is_current_session(&current_session) {
+                    this.finish_stream_run(result_run.get(), submitted, started.elapsed(), result, cx);
+                }
+            },
+        );
+        let generation = self.queries.generation;
+        cx.spawn(async move |entity, cx| {
+            while let Some(event) = inbox.recv().await {
+                let crate::query_execution::PageEvent {
+                    accepted,
+                    index,
+                    page,
+                    source,
+                } = event;
+                let accepted_page = entity
+                    .update(cx, |this, cx| {
+                        if this.queries.generation != generation || this.queries.cancel.is_cancelled() {
+                            return false;
+                        }
+                        if let Some(number) = run.get()
+                            && !this.run_tabs.slots.iter().any(|slot| slot.run.number == number)
+                        {
+                            return false;
+                        }
+                        let messages = page.page.messages.clone();
+                        if source.append(index, page).is_err() {
+                            source.finish(StreamTerminal::Failed(
+                                "The server returned an invalid result page".into(),
+                            ));
+                            return false;
+                        }
+                        if run.get().is_none() {
+                            let activate = this.can_activate_query_result(selected) && this.cell_edit.active.is_none();
+                            let Some(slot) = this.append_run(Some(source.clone()), false, activate) else {
+                                return false;
+                            };
+                            run.set(Some(slot.run.number));
+                        }
+                        let rows = source.total();
+                        if let Some(slot) = this
+                            .run_tabs
+                            .slots
+                            .iter_mut()
+                            .find(|slot| Some(slot.run.number) == run.get())
+                        {
+                            slot.run.rows = rows;
+                        }
+                        this.panel.messages.server_messages(&messages);
+                        if this.active_stream_run() == run.get() {
+                            this.pager = this.pager.with_received_total(rows);
+                            let visible = this.table.read(cx).delegate().stream_visible_indices();
+                            this.request_stream_rows(&visible, cx);
+                        }
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                let _ = accepted.send(accepted_page);
+                if !accepted_page {
+                    break;
+                }
+            }
+        })
+        .detach();
+        self.track_running_query_from(started, cx);
+    }
+
+    pub(crate) fn request_stream_rows(&self, indices: &[u64], cx: &mut Context<Self>) {
+        let Some(stream) = self.source.streamed() else { return };
+        stream.show_rows(indices);
+        while let Some(index) = stream.next_request() {
+            let source = self.source.clone();
+            cx.spawn(async move |entity, cx| {
+                let worker_source = source.clone();
+                let result = bookie_app_services::service_runtime::run(async move {
+                    if let Some(stream) = worker_source.streamed() {
+                        stream.load_requested_page(index).await;
+                    }
+                })
+                .await;
+                if result.is_err()
+                    && let Some(stream) = source.streamed()
+                {
+                    stream.fail_page_load(index);
+                }
+                let _ = entity.update(cx, |view, cx| {
+                    if Arc::ptr_eq(&view.source, &source) {
+                        let visible = view.table.read(cx).delegate().stream_visible_indices();
+                        view.request_stream_rows(&visible, cx);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    fn active_stream_run(&self) -> Option<usize> {
+        if !matches!(self.tabs.current(), Tab::Query) {
+            return None;
+        }
+        let slot = self.run_tabs.slots.get(self.run_tabs.active)?;
+        slot.streamed().map(|_| slot.run.number)
+    }
+
+    fn finish_stream_run(
+        &mut self,
+        number: Option<usize>,
+        submitted: SubmittedQuery,
+        elapsed: Duration,
+        result: Result<CursorStreamTerminal, bookie_gpui::live::QueryFailure>,
+        cx: &mut Context<Self>,
+    ) {
+        self.panel.running = None;
+        self.panel.long_running_notice_sent = false;
+        let terminal = match result {
+            Ok(CursorStreamTerminal::Complete) => StreamTerminal::Complete,
+            Ok(CursorStreamTerminal::TimedOut) => StreamTerminal::TimedOut,
+            Ok(CursorStreamTerminal::Cancelled) => StreamTerminal::Cancelled,
+            Ok(CursorStreamTerminal::Failed(failure)) => {
+                StreamTerminal::Failed(crate::query_execution::stream_failure(&failure))
+            }
+            Err(error) if error.cancelled => StreamTerminal::Cancelled,
+            Err(error) => {
+                self.apply_query_outcome(
+                    crate::query_execution::Outcome {
+                        sql: submitted.0.clone(),
+                        elapsed,
+                        result: Err(error),
+                    },
+                    &submitted,
+                    false,
+                    matches!(self.tabs.current(), Tab::Query),
+                    cx,
+                );
+                return;
+            }
+        };
+        let active = number.is_some() && self.active_stream_run() == number;
+        let Some(slot) = self
+            .run_tabs
+            .slots
+            .iter_mut()
+            .find(|slot| Some(slot.run.number) == number)
+        else {
+            if terminal == StreamTerminal::Cancelled {
+                self.add_cancelled_run(&submitted.0, elapsed);
+                self.status = "Query cancelled".into();
+            } else {
+                let detail = match terminal {
+                    StreamTerminal::TimedOut => "Query timed out".into(),
+                    StreamTerminal::Failed(message) => message,
+                    _ => "The server returned no result page".into(),
+                };
+                self.panel.messages.statement_failed(&submitted.0, &detail, elapsed);
+                self.append_failed_run(detail, elapsed);
+            }
+            return;
+        };
+        let Some(source) = slot.streamed() else { return };
+        let cancelled = terminal == StreamTerminal::Cancelled;
+        source.finish(terminal);
+        let status = source.origin();
+        if active {
+            self.status.clone_from(&status);
+        }
+        let rows = source.total();
+        let partial = source.is_partial();
+        slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
+        if cancelled {
+            self.panel.messages.statement_cancelled(&submitted.0, elapsed);
+        } else if partial {
+            self.panel.messages.statement_failed(&submitted.0, &status, elapsed);
+        } else {
+            self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
+        }
+    }
+}

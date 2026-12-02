@@ -20,6 +20,7 @@ pub(crate) mod overlay_ui_tests;
 mod scripted_race_tests;
 mod state_isolation_tests;
 pub(crate) mod status_bar_tests;
+mod streamed_grid_tests;
 pub(crate) mod test_config;
 pub(crate) mod test_kit;
 mod themes;

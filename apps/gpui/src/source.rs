@@ -41,6 +41,10 @@ impl ViewAccess {
 }
 
 pub trait ResultSource: Send + Sync + 'static {
+    fn streamed(&self) -> Option<&crate::streamed_source::StreamedSource> {
+        None
+    }
+
     fn rows_are_stable(&self) -> bool {
         false
     }
@@ -82,6 +86,13 @@ pub trait ResultSource: Send + Sync + 'static {
             false
         }
     }
+    fn available_row(&self, index: u64) -> Option<std::borrow::Cow<'_, [Cell]>> {
+        (index < self.total()).then(|| {
+            self.row_ref(index)
+                .map_or_else(|| std::borrow::Cow::Owned(self.row(index)), std::borrow::Cow::Borrowed)
+        })
+    }
+
     fn find(&self, query: &str, cap: usize, cancel: &CancellationToken) -> Result<FindResult, &'static str>;
     fn filter(&self, predicate: &Predicate, cancel: &CancellationToken) -> Result<Vec<u32>, &'static str>;
     fn compare(&self, keyed: bool, cancel: &CancellationToken) -> Result<Diff, &'static str>;
@@ -419,7 +430,13 @@ pub fn filter_in(
     let mut index = 0_u64;
     scan_pages(scan, cancel, &ScanProgress::default(), |_, page| {
         for cells in page.rows.iter() {
+            if cancel.is_cancelled() {
+                return Err(bookie_results::result_scan::ScanError::Cancelled);
+            }
             if matches(cells, &mut tally) {
+                if kept.len() == bookie_core::MAX_QUERY_RESULT_BYTES / size_of::<u32>() {
+                    return Err(bookie_results::result_scan::ScanError::TooManyRows);
+                }
                 kept.push(u32::try_from(index).map_err(|_| bookie_results::result_scan::ScanError::TooManyRows)?);
             }
             index = index.saturating_add(1);

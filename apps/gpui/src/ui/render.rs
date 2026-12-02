@@ -182,6 +182,21 @@ impl GridView {
         } else {
             page_summary(count, self.source.is_partial(), range)
         };
+        let retry =
+            self.source
+                .streamed()
+                .filter(|stream| stream.visible_pages_unavailable())
+                .map(|_| {
+                    compact_icon_button("retry-stream-pages", "refresh-cw", "Retry loading saved pages", theme)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(stream) = this.source.streamed() {
+                                stream.retry_visible_pages();
+                                let visible = this.table.read(cx).delegate().stream_visible_indices();
+                                this.request_stream_rows(&visible, cx);
+                                cx.notify();
+                            }
+                        }))
+                });
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
             .disabled(!self.pager.can_previous())
@@ -210,6 +225,7 @@ impl GridView {
             .children(can_page.then_some(previous))
             .child(crate::surfaces::truncated("page-summary", label))
             .children(can_page.then_some(next))
+            .children(retry)
             .child(self.page_options(theme, cx))
     }
 
