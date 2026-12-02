@@ -1,3 +1,4 @@
+pub(crate) mod bookmarks_ui;
 pub(crate) mod closed_tabs_ui;
 pub(crate) mod drafts_ui;
 #[cfg(test)]

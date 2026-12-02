@@ -20,6 +20,17 @@ pub struct ClosedDraft {
     pub database: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub from_workspace: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bookmarks: Vec<u32>,
+}
+
+impl ClosedDraft {
+    fn same_query(&self, other: &Self) -> bool {
+        self.sql == other.sql
+            && self.connection == other.connection
+            && self.database == other.database
+            && self.from_workspace == other.from_workspace
+    }
 }
 
 fn is_false(value: &bool) -> bool {
@@ -57,7 +68,8 @@ impl ClosedDraftStore {
         }
         let mut full = false;
         self.file.update(|drafts| {
-            if drafts.last() == Some(&draft) {
+            if let Some(last) = drafts.last_mut().filter(|last| last.same_query(&draft)) {
+                last.bookmarks = draft.bookmarks;
                 return;
             }
             let bytes = drafts
@@ -127,7 +139,7 @@ impl ClosedDraftStore {
 
     pub fn forget_latest(&self, draft: &ClosedDraft) {
         let _ = self.file.update(|drafts| {
-            if drafts.last() == Some(draft) {
+            if drafts.last().is_some_and(|last| last.same_query(draft)) {
                 drafts.pop();
             }
         });

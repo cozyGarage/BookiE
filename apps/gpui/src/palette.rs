@@ -179,6 +179,10 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "insert-snippet"
         | "save-snippet"
         | "delete-snippet"
+        | "toggle-bookmark"
+        | "next-bookmark"
+        | "previous-bookmark"
+        | "clear-bookmarks"
         | "recover-workspace-drafts" => "Query",
         "new-connection"
         | "import-connections"

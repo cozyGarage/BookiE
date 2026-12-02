@@ -462,6 +462,9 @@ impl GridView {
             }
             Command::ReopenTab => self.reopen_closed_tab(window, cx),
             Command::RecentTab => self.switch_to_previous_tab(window, cx),
+            Command::ToggleBookmark => self.toggle_bookmark(cx),
+            Command::NextBookmark => self.jump_bookmark(true, window, cx),
+            Command::PreviousBookmark => self.jump_bookmark(false, window, cx),
         }
     }
 
