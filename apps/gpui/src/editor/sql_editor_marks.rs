@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bookie_app_services::result_editability::grammar_for_driver;
@@ -24,7 +25,7 @@ const CURSOR_DEBOUNCE: Duration = Duration::from_millis(16);
 pub(crate) struct SqlMarkRevision {
     value: Cell<u64>,
     edits: RefCell<Vec<(u64, Option<usize>)>>,
-    statement_ranges: RefCell<Vec<Range<usize>>>,
+    statement_ranges: RefCell<Arc<[Range<usize>]>>,
     #[cfg(test)]
     plan_builds: Cell<usize>,
     #[cfg(test)]
@@ -42,7 +43,7 @@ impl SqlMarkRevision {
         self.get()
     }
 
-    pub(crate) fn statement_ranges(&self) -> Vec<Range<usize>> {
+    pub(crate) fn statement_ranges(&self) -> Arc<[Range<usize>]> {
         self.statement_ranges.borrow().clone()
     }
 
@@ -122,6 +123,7 @@ struct MarkSnapshot {
     driver: String,
     rope: Rope,
     plan: Option<ScriptPlan>,
+    statement_ranges: Arc<[Range<usize>]>,
 }
 
 impl MarkSnapshot {
@@ -129,12 +131,14 @@ impl MarkSnapshot {
         let text = rope.to_string();
         let plan = grammar_for_driver(&driver)
             .map(|grammar| ScriptPlan::build_incremental(&text, grammar, LexicalSettings::default_for(grammar)));
+        let statement_ranges = statement_ranges(&rope, plan.as_ref());
         Self {
             revision,
             length: rope.len(),
             driver,
             rope,
             plan,
+            statement_ranges,
         }
     }
 
@@ -169,23 +173,22 @@ fn mark_key(view: &GridView, cx: &App, revision: u64) -> MarkKey {
     }
 }
 
-fn mark_ranges(snapshot: &MarkSnapshot, key: &MarkKey) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+type MarkRanges = (Arc<[Range<usize>]>, Vec<Range<usize>>);
+
+fn mark_ranges(snapshot: &MarkSnapshot, key: &MarkKey) -> MarkRanges {
     let ranges = snapshot
         .plan
         .as_ref()
         .map(|plan| matching_ranges(&snapshot.rope, key.cursor, &key.selected, plan))
         .unwrap_or_default();
-    let statements = snapshot
-        .plan
-        .as_ref()
-        .map(|plan| {
-            plan.statements()
-                .iter()
-                .filter_map(|statement| trimmed_rope_range(&snapshot.rope, statement.range.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    (statements, ranges)
+    (Arc::clone(&snapshot.statement_ranges), ranges)
+}
+
+fn statement_ranges(rope: &Rope, plan: Option<&ScriptPlan>) -> Arc<[Range<usize>]> {
+    plan.into_iter()
+        .flat_map(ScriptPlan::statements)
+        .filter_map(|statement| trimmed_rope_range(rope, statement.range.clone()))
+        .collect()
 }
 
 fn trimmed_rope_range(rope: &Rope, range: Range<usize>) -> Option<Range<usize>> {
@@ -269,7 +272,7 @@ fn observe_marks(view: &GridView, cx: &mut Context<GridView>, state: MarkState) 
 }
 
 fn clear_decorations(state: &MarkState, cx: &mut Context<GridView>) {
-    state.revision.statement_ranges.borrow_mut().clear();
+    *state.revision.statement_ranges.borrow_mut() = Arc::default();
     if !state.decorations_cleared.replace(true) {
         state.gutter.set(Vec::new(), cx);
         state.ranges.set(Vec::new(), cx);
@@ -279,7 +282,6 @@ fn clear_decorations(state: &MarkState, cx: &mut Context<GridView>) {
 
 fn invalidate_marks(state: &MarkState, key: MarkKey, cx: &mut Context<GridView>) {
     state.snapshot.borrow_mut().take();
-    state.revision.statement_ranges.borrow_mut().clear();
     *state.last_applied.borrow_mut() = Some(key);
     clear_decorations(state, cx);
 }
@@ -364,10 +366,12 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             *state.snapshot.borrow_mut() = Some(snapshot);
             *state.last_applied.borrow_mut() = Some(key);
             state.decorations_cleared.set(false);
-            *state.revision.statement_ranges.borrow_mut() = statements.clone();
-            state
-                .gutter
-                .set(statements.into_iter().map(GutterDecoration::new).collect(), cx);
+            if !Arc::ptr_eq(&state.revision.statement_ranges.borrow(), &statements) {
+                *state.revision.statement_ranges.borrow_mut() = Arc::clone(&statements);
+                state
+                    .gutter
+                    .set(statements.iter().cloned().map(GutterDecoration::new).collect(), cx);
+            }
             state
                 .ranges
                 .set(matches.into_iter().map(RangeDecoration::new).collect(), cx);
@@ -403,7 +407,7 @@ async fn build_marks(
     target: MarkKey,
     incremental_start: Option<usize>,
     rope: Option<Rope>,
-) -> Option<(MarkSnapshot, (Vec<Range<usize>>, Vec<Range<usize>>))> {
+) -> Option<(MarkSnapshot, MarkRanges)> {
     cx.background_executor()
         .spawn(async move {
             let snapshot = if rope.is_none() {
@@ -422,6 +426,7 @@ async fn build_marks(
                             snapshot.length = target.length;
                             snapshot.driver = target.driver.clone();
                             snapshot.rope = rope;
+                            snapshot.statement_ranges = statement_ranges(&snapshot.rope, snapshot.plan.as_ref());
                             snapshot
                         } else {
                             MarkSnapshot::new(target.revision, target.driver.clone(), rope)
@@ -546,6 +551,27 @@ mod tests {
         assert!(!snapshot.matches(&key(4, 9, "postgres")));
     }
 
+    #[gpui::test]
+    async fn moving_the_caret_reuses_the_statement_ranges(cx: &mut gpui::TestAppContext) {
+        let mut app = cx.to_async();
+        let rope = Rope::from("SELECT 1; SELECT 2;");
+        let key = MarkKey {
+            revision: 1,
+            length: rope.len(),
+            cursor: 0,
+            selected: 0..0,
+            driver: "postgres".into(),
+        };
+        let (snapshot, (first, _)) = build_marks(&mut app, None, key.clone(), None, Some(rope))
+            .await
+            .expect("initial statement ranges");
+        let (_, (second, _)) = build_marks(&mut app, Some(snapshot), MarkKey { cursor: 10, ..key }, None, None)
+            .await
+            .expect("caret-only update");
+        assert_eq!(first.len(), 2);
+        assert!(std::ptr::eq(first.as_ptr(), second.as_ptr()));
+    }
+
     #[test]
     fn statement_markers_cover_each_non_blank_statement_and_ignore_blank_segments() {
         let sql = "-- heading\nSELECT 1;\n\nSELECT 'two; still one';\nSELECT 3";
@@ -559,6 +585,7 @@ mod tests {
             revision: 1,
             length: rope.len(),
             driver: "postgres".into(),
+            statement_ranges: statement_ranges(&rope, Some(&plan)),
             rope,
             plan: Some(plan),
         };

@@ -123,10 +123,21 @@ pub(crate) fn apply(tabs: &mut Tabs, plan: &TabSnapshot) -> Option<TableInfo> {
 
 pub(crate) struct WorkspaceSync {
     store: Option<WorkspaceStore>,
-    saved: Option<(uuid::Uuid, TabSnapshot)>,
+    saved: Option<(uuid::Uuid, String, TabSnapshot)>,
     token: Option<WorkspaceSaveToken>,
+    restore_generation: u64,
     restoring: bool,
     pending_load: Option<TableInfo>,
+    pending_saves: Vec<WorkspaceSave>,
+    saving: bool,
+    save_task: Option<gpui::Task<()>>,
+}
+
+struct WorkspaceSave {
+    id: uuid::Uuid,
+    database: String,
+    token: WorkspaceSaveToken,
+    state: ConnectionWorkspaceState,
 }
 
 impl WorkspaceSync {
@@ -147,29 +158,45 @@ impl WorkspaceSync {
             store,
             saved: None,
             token: None,
+            restore_generation: 0,
             restoring: false,
             pending_load: None,
+            pending_saves: Vec::new(),
+            saving: false,
+            save_task: None,
         }
     }
 }
 
 impl GridView {
     pub(crate) fn begin_workspace_restore(&mut self, cx: &mut Context<Self>) {
+        self.workspace.restore_generation = self.workspace.restore_generation.wrapping_add(1);
+        self.workspace.restoring = false;
+        self.workspace.saved = None;
+        self.workspace.pending_load = None;
+        self.workspace.token = None;
         let (Some(store), Some(id)) = (self.workspace.store.clone(), self.saved_connection_id()) else {
             return;
         };
+        let generation = self.workspace.restore_generation;
+        let database = self.catalog.database.clone();
         self.workspace.token = Some(store.connection_save_token(id));
         self.workspace.restoring = true;
-        self.workspace.saved = None;
-        self.workspace.pending_load = None;
         let connected = self.tabs.clone();
         cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()
                 .spawn(async move { store.prefetch_connections(&[id]).is_ok() })
                 .await;
-            this.update(cx, |this, cx| this.finish_workspace_restore(id, connected, read, cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                if this.workspace.restore_generation == generation
+                    && this.saved_connection_id() == Some(id)
+                    && this.catalog.database == database
+                {
+                    this.finish_workspace_restore(id, connected, read, cx);
+                }
+            })
+            .ok();
         })
         .detach();
     }
@@ -198,11 +225,14 @@ impl GridView {
         cx.notify();
     }
 
-    pub(crate) fn sync_workspace_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn load_restored_workspace_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(table) = self.workspace.pending_load.take() {
             self.open_table_named(&table, window, cx);
         }
-        if self.workspace.restoring {
+    }
+
+    pub(crate) fn queue_workspace_save(&mut self, cx: &mut Context<Self>) {
+        if self.workspace.restoring || self.workspace.pending_load.is_some() {
             return;
         }
         let (Some(store), Some(token), Some(id)) = (
@@ -213,19 +243,72 @@ impl GridView {
             return;
         };
         let current = snapshot(&self.tabs);
+        let database = &self.catalog.database;
         if self
             .workspace
             .saved
             .as_ref()
-            .is_some_and(|(saved_id, saved)| *saved_id == id && *saved == current)
+            .is_some_and(|(saved_id, saved_database, saved)| {
+                *saved_id == id && saved_database == database && *saved == current
+            })
         {
             return;
         }
-        let (database, state) = (self.catalog.database.clone(), to_state(&current));
-        cx.background_executor()
-            .spawn(async move { store.save_database_for_session(id, &database, &token, state) })
-            .detach();
-        self.workspace.saved = Some((id, current));
+        let database = database.clone();
+        let state = to_state(&current);
+        self.workspace.saved = Some((id, database.clone(), current));
+        self.workspace
+            .pending_saves
+            .retain(|pending| pending.id != id || pending.database != database);
+        self.workspace.pending_saves.push(WorkspaceSave {
+            id,
+            database,
+            token,
+            state,
+        });
+        if self.workspace.saving {
+            return;
+        }
+        self.workspace.saving = true;
+        self.workspace.save_task = Some(cx.spawn(async move |this, cx| {
+            while let Ok(Some(save)) = this.update(cx, |this, _| {
+                let next = this.workspace.pending_saves.pop();
+                this.workspace.saving = next.is_some();
+                next
+            }) {
+                let store = store.clone();
+                cx.background_executor()
+                    .spawn(async move {
+                        store.save_database_for_session(save.id, &save.database, &save.token, save.state);
+                    })
+                    .await;
+            }
+        }));
+    }
+
+    pub(crate) fn finish_workspace_saves(&mut self, cx: &mut Context<Self>) -> gpui::Task<()> {
+        self.queue_workspace_save(cx);
+        let task = self.workspace.save_task.take();
+        let store = self.workspace.store.clone();
+        cx.spawn(async move |_, cx| {
+            if let Some(task) = task {
+                task.await;
+            }
+            if let Some(store) = store {
+                cx.background_executor()
+                    .spawn(async move {
+                        if let Err(error) = store
+                            .flush()
+                            .recv()
+                            .map_err(|error| error.to_string())
+                            .and_then(|result| result.map_err(|error| error.to_string()))
+                        {
+                            tracing::warn!(%error, "could not save open tabs");
+                        }
+                    })
+                    .await;
+            }
+        })
     }
 }
 
@@ -366,9 +449,16 @@ mod tests {
         });
 
         cx.update(|_, cx| {
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 view.tabs.items.retain(|tab| *tab != Tab::Query);
                 view.tabs.active = 1;
+                view.queue_workspace_save(cx);
+                view.tabs.open_query();
+                view.queue_workspace_save(cx);
+                view.tabs.items.retain(|tab| *tab != Tab::Query);
+                view.tabs.active = 1;
+                view.queue_workspace_save(cx);
+                assert_eq!(view.workspace.pending_saves.len(), 1);
             })
         });
         cx.update(|window, cx| window.render_frame(cx));

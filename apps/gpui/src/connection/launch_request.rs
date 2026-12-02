@@ -33,7 +33,18 @@ fn refusal(rejection: OpenRejection) -> String {
 }
 
 pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, String>> {
-    let arg = args.iter().find(|arg| !arg.to_string_lossy().starts_with('-'))?;
+    let mut before_separator = true;
+    let mut inputs = args.iter().filter(|arg| {
+        if before_separator && *arg == "--" {
+            before_separator = false;
+            return false;
+        }
+        !before_separator || !arg.to_string_lossy().starts_with('-')
+    });
+    let arg = inputs.next()?;
+    if inputs.next().is_some() {
+        return Some(Err("Open one file or connection URL at a time".into()));
+    }
     if let Some(text) = arg.to_str().filter(|text| is_connection_url(text)) {
         return Some(Ok(LaunchRequest::ConnectionUrl(text.to_string())));
     }
@@ -187,6 +198,20 @@ mod tests {
         std::fs::write(&script, "SELECT 1;").expect("write");
         let items = vec![OsString::from("--flag"), script.clone().into_os_string()];
         assert_eq!(launch_request(&items), Some(Ok(LaunchRequest::SqlScript(script))));
+    }
+
+    #[test]
+    fn a_batch_is_reported_before_any_item_is_opened() {
+        let items = args(&["postgres://alice@db.example.com/app", "report.sql"]);
+        assert!(matches!(launch_request(&items), Some(Err(message)) if message.contains("one file")));
+    }
+
+    #[test]
+    fn an_option_terminator_preserves_a_path_beginning_with_a_dash() {
+        assert!(matches!(
+            launch_request(&args(&["--", "-missing.sql"])),
+            Some(Err(message)) if message.contains("-missing.sql")
+        ));
     }
 
     #[gpui::test]

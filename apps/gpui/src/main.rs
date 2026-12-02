@@ -619,6 +619,8 @@ impl GridView {
         #[cfg(test)]
         test_config::isolate();
         Self::guard_transaction_close(window, cx);
+        cx.observe_self(|view, cx| view.queue_workspace_save(cx)).detach();
+        cx.on_app_quit(|view, cx| view.finish_workspace_saves(cx)).detach();
         if !cfg!(test) {
             Self::persist_window_geometry(window, cx);
         }
