@@ -110,6 +110,7 @@ impl PolicyGuard {
             decision_rule: authorization.decision.rule_name().to_string(),
             approval_outcome: authorization.approval_outcome,
             preview_state: authorization.preview_state,
+            correlation_id: None,
         };
         self.record_intent(&audit).await.map_err(|error| {
             DriverError::PolicyDenied(format!(

@@ -666,3 +666,33 @@ async fn the_overview_lists_open_connections_by_name_with_health_and_no_tunnel()
         assert_eq!(connection.health, ConnectionHealth::Healthy);
     }
 }
+
+#[tokio::test]
+async fn the_session_epoch_is_stable_until_the_policy_reloads_or_the_connection_closes() {
+    let service = DatabaseService::new_isolated();
+    let id = open_memory_connection(&service, "epoch").await;
+    let first = service.session_epoch(id).expect("an open connection has an epoch");
+    assert_eq!(service.session_epoch(id).as_deref(), Some(first.as_str()));
+    assert_eq!(
+        service.session_epoch(Uuid::new_v4()),
+        None,
+        "an unknown connection has none"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let policy = dir.path().join("policy.toml");
+    std::fs::write(&policy, "").unwrap();
+    service.reload_policy_file(&policy).expect("an empty policy file loads");
+    let after_reload = service.session_epoch(id).expect("still open");
+    assert_ne!(
+        after_reload, first,
+        "a preview made before a policy reload must not commit after it"
+    );
+
+    service.close(id);
+    assert_eq!(
+        service.session_epoch(id),
+        None,
+        "a closed connection has no epoch to match"
+    );
+}

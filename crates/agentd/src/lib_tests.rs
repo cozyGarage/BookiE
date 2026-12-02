@@ -190,6 +190,7 @@ async fn retired_session_drops_after_final_issued_reference() {
     provider.sessions.lock().expect("sessions").insert(
         saved.id,
         OpenSession {
+            epoch: Uuid::new_v4(),
             key: key.clone(),
             connection: connection.clone(),
             audit_state: Arc::new(AuditState::new()),
@@ -232,6 +233,7 @@ async fn cached_session_is_dropped_when_material_changes() {
     provider.sessions.lock().expect("sessions").insert(
         saved.id,
         OpenSession {
+            epoch: Uuid::new_v4(),
             key: old_key,
             connection: connection.clone(),
             audit_state: Arc::new(AuditState::new()),
@@ -357,6 +359,7 @@ async fn a_material_lookup_failure_does_not_reuse_a_healthy_cached_connection() 
     provider.sessions.lock().expect("sessions").insert(
         saved.id,
         OpenSession {
+            epoch: Uuid::new_v4(),
             key,
             connection: connection.clone(),
             audit_state: Arc::new(AuditState::new()),
@@ -469,6 +472,7 @@ async fn a_healthy_cached_connection_is_reused_when_material_is_verified() {
     provider.sessions.lock().expect("sessions").insert(
         saved.id,
         OpenSession {
+            epoch: Uuid::new_v4(),
             key,
             connection: connection.clone(),
             audit_state: Arc::new(AuditState::new()),
@@ -505,6 +509,7 @@ async fn a_session_unused_past_the_limit_is_closed_and_a_recent_one_is_kept() {
     provider.sessions.lock().expect("sessions").insert(
         saved.id,
         OpenSession {
+            epoch: Uuid::new_v4(),
             key,
             connection,
             audit_state: Arc::new(AuditState::new()),

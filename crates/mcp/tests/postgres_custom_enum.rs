@@ -10,7 +10,7 @@ use bookie_core::{
     ColumnInfo, ConnectOptions, Connection, DatabaseDriver, DriverError, Environment, ExecResult, OperationControl,
     QueryResult, TableInfo, TlsConfig, Value,
 };
-use bookie_mcp::{ConnectionProvider, McpBridge, McpLimits, TokenPermissions, TokenStore};
+use bookie_mcp::{ConnectionProvider, McpBridge, McpLimits, TokenPermissions, TokenStore, WriteMode};
 use bookie_policy::{
     AuditError, AuditEvent, AuditRecordPhase, AuditSink, AuditState, AuditTerminalStatus, AutoApproveSink,
     GuardContext, PolicyConfig, PolicyGuard, Principal, WritePolicy,
@@ -697,7 +697,16 @@ async fn postgres_lost_write_ack_is_structured_and_never_retried() {
     let token = bridge.authenticate(&plaintext).expect("authenticate MCP token");
 
     let error = bridge
-        .execute_write_structured(&token, connection_id, "INSERT INTO mcp_lost_ack VALUES (1)", false)
+        .execute_write_structured(
+            &token,
+            connection_id,
+            "INSERT INTO mcp_lost_ack VALUES (1)",
+            WriteMode::Commit(
+                bridge
+                    .mint_preview_for_tests(&token, connection_id, "INSERT INTO mcp_lost_ack VALUES (1)")
+                    .await,
+            ),
+        )
         .await
         .expect_err("the committed write acknowledgement must be lost");
     assert_eq!(error.code, "operation_outcome_unknown");
@@ -715,7 +724,16 @@ async fn postgres_lost_write_ack_is_structured_and_never_retried() {
     );
     assert_eq!(
         bridge
-            .execute_write_structured(&token, connection_id, "INSERT INTO mcp_lost_ack VALUES (2)", false)
+            .execute_write_structured(
+                &token,
+                connection_id,
+                "INSERT INTO mcp_lost_ack VALUES (2)",
+                WriteMode::Commit(
+                    bridge
+                        .mint_preview_for_tests(&token, connection_id, "INSERT INTO mcp_lost_ack VALUES (2)")
+                        .await
+                )
+            )
             .await
             .expect_err("a later write must be refused")
             .code,

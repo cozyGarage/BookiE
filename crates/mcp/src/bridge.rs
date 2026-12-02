@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::auth::{McpScope, authorize_scopes};
 use crate::errors::McpToolError;
+use crate::preview_ledger::{PreviewBinding, PreviewLedger};
 use crate::rate_limit::RateLimiter;
 use crate::tokens::{McpToken, TokenStore};
 
@@ -23,6 +24,9 @@ use crate::tokens::{McpToken, TokenStore};
 pub trait ConnectionProvider: Send + Sync {
     async fn list_saved_connections(&self) -> Result<Vec<SavedConnection>, String>;
     async fn connection(&self, connection_id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String>;
+    async fn session_epoch(&self, _connection_id: Uuid) -> Option<String> {
+        None
+    }
 }
 
 const PREVIEW_CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
@@ -52,6 +56,7 @@ pub struct McpBridge {
     /// revoke need.
     auth_rate_limiter: RateLimiter,
     shutdown: CancellationToken,
+    previews: PreviewLedger,
     default_token: Option<String>,
     pub max_rows: u64,
     pub max_response_bytes: usize,
@@ -108,6 +113,7 @@ impl McpBridge {
             rate_limiter: RateLimiter::new(limits.requests_per_minute),
             auth_rate_limiter: RateLimiter::new(limits.requests_per_minute),
             shutdown,
+            previews: PreviewLedger::default(),
             default_token: None,
             max_rows: limits.max_rows,
             max_response_bytes: limits.max_response_bytes,
@@ -491,14 +497,37 @@ impl McpBridge {
         .await
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn mint_preview_for_tests(&self, token: &McpToken, connection_id: Uuid, sql: &str) -> Uuid {
+        let epoch = self.provider.session_epoch(connection_id).await;
+        self.mint_preview_with_epoch_for_tests(token, connection_id, sql, epoch)
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn mint_preview_with_epoch_for_tests(
+        &self,
+        token: &McpToken,
+        connection_id: Uuid,
+        sql: &str,
+        epoch: Option<String>,
+    ) -> Uuid {
+        self.previews.issue(PreviewBinding::new(
+            sql,
+            connection_id,
+            token.id,
+            token.permissions,
+            epoch,
+        ))
+    }
+
     pub async fn execute_write(
         &self,
         token: &McpToken,
         connection_id: Uuid,
         sql: &str,
-        preview: bool,
+        mode: WriteMode,
     ) -> Result<WriteOutcome, String> {
-        self.execute_write_structured(token, connection_id, sql, preview)
+        self.execute_write_structured(token, connection_id, sql, mode)
             .await
             .map_err(|error| error.legacy_diagnostic())
     }
@@ -508,7 +537,7 @@ impl McpBridge {
         token: &McpToken,
         connection_id: Uuid,
         sql: &str,
-        preview: bool,
+        mode: WriteMode,
     ) -> Result<WriteOutcome, McpToolError> {
         authorize_scopes(token.permissions, McpScope::ToolsWrite).map_err(McpToolError::from)?;
         let control = self
@@ -519,14 +548,36 @@ impl McpBridge {
             client: Some(token.name.clone()),
             model: None,
         };
+        if let WriteMode::Commit(preview_id) = mode
+            && !self.previews.is_open(preview_id)
+        {
+            return Err(McpToolError::preview_binding_refused());
+        }
         let connection = run_bounded(self.provider.connection(connection_id, principal), &control)
             .await
             .map_err(|_| McpToolError::request_failed())?
             .map_err(McpToolError::from)?;
         let sql = sql.to_string();
-        if preview {
-            return self.preview_write(&connection, connection_id, &sql, &control).await;
+        let epoch = self.provider.session_epoch(connection_id).await;
+        let binding = PreviewBinding::new(&sql, connection_id, token.id, token.permissions, epoch);
+        let committing = match mode {
+            WriteMode::Preview => {
+                let preview_id = Uuid::new_v4();
+                let control = control.with_correlation(preview_id);
+                let rows_affected = self.preview_write(&connection, connection_id, &sql, &control).await?;
+                self.previews.register(preview_id, binding);
+                return Ok(WriteOutcome::Preview {
+                    rows_affected,
+                    rolled_back: true,
+                    preview_id,
+                });
+            }
+            WriteMode::Commit(preview_id) => preview_id,
+        };
+        if !self.previews.consume(committing, &binding) {
+            return Err(McpToolError::preview_binding_refused());
         }
+        let control = control.with_correlation(committing);
         let result = connection
             .execute_controlled(&sql, &control)
             .await
@@ -542,7 +593,7 @@ impl McpBridge {
         connection_id: Uuid,
         sql: &str,
         control: &OperationControl,
-    ) -> Result<WriteOutcome, McpToolError> {
+    ) -> Result<u64, McpToolError> {
         let Ok(driver_id) = self.driver_id_for_controlled(connection_id, control).await else {
             return Err(McpToolError::preview_refused_before_start());
         };
@@ -562,7 +613,10 @@ impl McpBridge {
         } else {
             transaction.execute_controlled(sql, control).await
         };
-        let cleanup_control = operation_control_for(CancellationToken::new(), PREVIEW_CLEANUP_TIMEOUT);
+        let cleanup_control = match control.correlation() {
+            Some(id) => operation_control_for(CancellationToken::new(), PREVIEW_CLEANUP_TIMEOUT).with_correlation(id),
+            None => operation_control_for(CancellationToken::new(), PREVIEW_CLEANUP_TIMEOUT),
+        };
         if let Err(error) = transaction.rollback_controlled(&cleanup_control).await {
             return Err(McpToolError::transaction_rollback_failed(&error));
         }
@@ -574,10 +628,7 @@ impl McpBridge {
             outcome.transaction_outcome = crate::errors::TransactionOutcome::RolledBack;
             outcome
         })?;
-        Ok(WriteOutcome::Preview {
-            rows_affected: result.rows_affected,
-            rolled_back: true,
-        })
+        Ok(result.rows_affected)
     }
 }
 
@@ -588,10 +639,32 @@ pub struct TableSchema {
     pub foreign_keys: Vec<ForeignKeyInfo>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum WriteMode {
+    Preview,
+    Commit(Uuid),
+}
+
+impl WriteMode {
+    pub fn from_request(preview: bool, preview_id: Option<Uuid>) -> Result<Self, McpToolError> {
+        match (preview, preview_id) {
+            (true, _) => Ok(Self::Preview),
+            (false, Some(id)) => Ok(Self::Commit(id)),
+            (false, None) => Err(McpToolError::preview_binding_refused()),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum WriteOutcome {
-    Preview { rows_affected: u64, rolled_back: bool },
-    Committed { rows_affected: u64 },
+    Preview {
+        rows_affected: u64,
+        rolled_back: bool,
+        preview_id: Uuid,
+    },
+    Committed {
+        rows_affected: u64,
+    },
 }
 
 pub(crate) fn preview_may_implicitly_commit(driver_id: &str, sql: &str) -> bool {

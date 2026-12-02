@@ -24,6 +24,7 @@ const IDLE_SESSION_LIMIT: Duration = Duration::from_secs(15 * 60);
 pub(crate) const AGENT_UNKNOWN_HOST_KEY: bookie_ssh::UnknownHostKey = bookie_ssh::UnknownHostKey::Refuse;
 
 struct OpenSession {
+    epoch: Uuid,
     key: SessionKey,
     connection: Arc<dyn Connection>,
     audit_state: Arc<AuditState>,
@@ -581,6 +582,11 @@ impl ConnectionProvider for DaemonProvider {
         let raw = self.open_session_for(&saved, principal.clone()).await?;
         Ok(self.guarded(&saved, principal, raw))
     }
+
+    async fn session_epoch(&self, connection_id: Uuid) -> Option<String> {
+        let sessions = self.sessions.lock().ok()?;
+        sessions.get(&connection_id).map(|session| session.epoch.to_string())
+    }
 }
 
 impl DaemonProvider {
@@ -605,6 +611,7 @@ impl DaemonProvider {
 
     fn new_session(&self, key: SessionKey, connection: Arc<dyn Connection>) -> OpenSession {
         OpenSession {
+            epoch: Uuid::new_v4(),
             key,
             connection,
             audit_state: Arc::new(self.audit_state.new_connection_generation()),

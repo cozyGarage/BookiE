@@ -12,7 +12,7 @@ use bookie_core::{
     ColumnInfo, Connection, DriverError, Environment, ExecResult, ForeignKeyInfo, IndexInfo, OperationControl,
     QueryResult, TableInfo, Transaction, Value, check_pre_dispatch,
 };
-use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore};
+use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore, WriteMode, WriteOutcome};
 use bookie_policy::{
     AuditError, AuditEvent, AuditOperationClass, AuditRecordPhase, AuditSink, AuditState, AuditTerminalStatus,
     AuditTransactionOutcome, AutoApproveSink, GuardContext, PolicyConfig, PolicyGuard, Principal, WritePolicy,
@@ -307,7 +307,16 @@ async fn confirmed_timeout_records_terminal_event_and_allows_later_write() {
     let bridge = McpBridge::new(provider, tokens);
 
     let first = bridge
-        .execute_write_structured(&token, connection_id, "INSERT INTO jobs(id) VALUES (1)", false)
+        .execute_write_structured(
+            &token,
+            connection_id,
+            "INSERT INTO jobs(id) VALUES (1)",
+            WriteMode::Commit(
+                bridge
+                    .mint_preview_for_tests(&token, connection_id, "INSERT INTO jobs(id) VALUES (1)")
+                    .await,
+            ),
+        )
         .await
         .expect_err("write must time out");
     assert_eq!(first.code, "operation_timed_out");
@@ -315,7 +324,16 @@ async fn confirmed_timeout_records_terminal_event_and_allows_later_write() {
     assert!(!audit_state.governed_writes_disabled());
 
     bridge
-        .execute_write(&token, connection_id, "INSERT INTO jobs(id) VALUES (2)", false)
+        .execute_write(
+            &token,
+            connection_id,
+            "INSERT INTO jobs(id) VALUES (2)",
+            WriteMode::Commit(
+                bridge
+                    .mint_preview_for_tests(&token, connection_id, "INSERT INTO jobs(id) VALUES (2)")
+                    .await,
+            ),
+        )
         .await
         .expect("later write must be allowed");
 
@@ -368,7 +386,15 @@ async fn unknown_interruption_records_unknown_outcome_and_blocks_later_writes() 
             &token,
             connection_id,
             "INSERT INTO jobs(id) VALUES ('secret-sql-value')",
-            false,
+            WriteMode::Commit(
+                bridge
+                    .mint_preview_for_tests(
+                        &token,
+                        connection_id,
+                        "INSERT INTO jobs(id) VALUES ('secret-sql-value')",
+                    )
+                    .await,
+            ),
         )
         .await
         .expect_err("write outcome must be unknown");
@@ -379,7 +405,16 @@ async fn unknown_interruption_records_unknown_outcome_and_blocks_later_writes() 
     assert!(audit_state.governed_writes_disabled());
 
     let second = bridge
-        .execute_write_structured(&token, connection_id, "INSERT INTO jobs(id) VALUES (2)", false)
+        .execute_write_structured(
+            &token,
+            connection_id,
+            "INSERT INTO jobs(id) VALUES (2)",
+            WriteMode::Commit(
+                bridge
+                    .mint_preview_for_tests(&token, connection_id, "INSERT INTO jobs(id) VALUES (2)")
+                    .await,
+            ),
+        )
         .await
         .expect_err("later write must be blocked");
     assert_eq!(second.code, "write_refused");
@@ -450,7 +485,7 @@ async fn successful_preview_rollback_records_a_terminal_success() {
             &harness.token,
             harness.connection_id,
             "INSERT INTO jobs(id) VALUES (1)",
-            true,
+            WriteMode::Preview,
         )
         .await
         .expect("preview rollback must succeed");
@@ -476,7 +511,7 @@ async fn delayed_rollback_intent_records_unknown_and_blocks_later_writes() {
             &harness.token,
             harness.connection_id,
             "INSERT INTO jobs(id) VALUES (1)",
-            true,
+            WriteMode::Preview,
         )
         .await
         .expect_err("preview rollback must exceed the cleanup deadline before dispatch");
@@ -491,7 +526,12 @@ async fn delayed_rollback_intent_records_unknown_and_blocks_later_writes() {
             &harness.token,
             harness.connection_id,
             "INSERT INTO jobs(id) VALUES (2)",
-            false,
+            WriteMode::Commit(
+                harness
+                    .bridge
+                    .mint_preview_for_tests(&harness.token, harness.connection_id, "INSERT INTO jobs(id) VALUES (2)")
+                    .await,
+            ),
         )
         .await
         .expect_err("later governed writes must be blocked");
@@ -520,7 +560,7 @@ async fn hanging_preview_rollback_records_unknown_and_blocks_later_writes() {
             &harness.token,
             harness.connection_id,
             "INSERT INTO jobs(id) VALUES (1)",
-            true,
+            WriteMode::Preview,
         )
         .await
         .expect_err("preview rollback must reach the cleanup deadline");
@@ -535,7 +575,12 @@ async fn hanging_preview_rollback_records_unknown_and_blocks_later_writes() {
             &harness.token,
             harness.connection_id,
             "INSERT INTO jobs(id) VALUES (2)",
-            false,
+            WriteMode::Commit(
+                harness
+                    .bridge
+                    .mint_preview_for_tests(&harness.token, harness.connection_id, "INSERT INTO jobs(id) VALUES (2)")
+                    .await,
+            ),
         )
         .await
         .expect_err("later governed writes must be blocked");
@@ -826,4 +871,52 @@ async fn a_metadata_read_is_denied_when_audit_intent_cannot_be_persisted() {
         let error = error.unwrap_or_else(|| panic!("{tool} must be denied when audit is unavailable"));
         assert!(error.contains("denied"), "{tool}: {error}");
     }
+}
+
+#[tokio::test]
+async fn the_audit_journal_links_a_preview_and_its_commit_by_the_preview_id() {
+    let audit = Arc::new(RecordingAuditSink::recording());
+    let harness = preview_harness_with_audit(RollbackBehavior::Succeeds, audit.clone());
+    let sql = "INSERT INTO jobs(id) VALUES (1)";
+
+    let WriteOutcome::Preview { preview_id, .. } = harness
+        .bridge
+        .execute_write_structured(&harness.token, harness.connection_id, sql, WriteMode::Preview)
+        .await
+        .expect("the preview rolls back")
+    else {
+        panic!("a preview returns a preview outcome");
+    };
+    let previewed = {
+        let events = audit.events.lock().expect("event lock");
+        assert!(
+            events.len() >= 4,
+            "the statement and the rollback each leave an intent and an outcome"
+        );
+        assert!(
+            events.iter().all(|event| event.correlation_id == Some(preview_id)),
+            "{:?}",
+            events
+                .iter()
+                .map(|event| (event.operation_class, event.correlation_id))
+                .collect::<Vec<_>>()
+        );
+        events.len()
+    };
+
+    let _ = harness
+        .bridge
+        .execute_write_structured(
+            &harness.token,
+            harness.connection_id,
+            sql,
+            WriteMode::Commit(preview_id),
+        )
+        .await;
+    let events = audit.events.lock().expect("event lock");
+    assert!(events.len() > previewed, "the commit attempt is audited too");
+    assert!(
+        events.iter().all(|event| event.correlation_id == Some(preview_id)),
+        "the commit carries the id of the preview it was approved from"
+    );
 }

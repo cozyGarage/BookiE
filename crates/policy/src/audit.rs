@@ -245,6 +245,8 @@ pub struct AuditEvent {
     pub administrative_action: Option<AuditAdministrativeMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reconciliation: Option<crate::audit_reconciliation::AuditReconciliation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correlation_id: Option<Uuid>,
 }
 
 impl AuditEvent {
@@ -287,6 +289,7 @@ impl AuditEvent {
                 affected_count: affected_count.min(u64::MAX as usize) as u64,
             }),
             reconciliation: None,
+            correlation_id: None,
         }
     }
 
@@ -359,6 +362,7 @@ impl AuditEvent {
             transport_attempt: Some(AuditTransportMetadata { client, outcome }),
             administrative_action: None,
             reconciliation: None,
+            correlation_id: None,
         }
     }
 }

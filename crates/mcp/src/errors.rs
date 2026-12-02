@@ -72,6 +72,16 @@ impl McpToolError {
         }
     }
 
+    pub(crate) fn preview_binding_refused() -> Self {
+        Self {
+            code: "preview_binding_refused",
+            operation_outcome: OperationOutcome::NotStarted,
+            transaction_outcome: TransactionOutcome::NotStarted,
+            message: "Nothing was executed. A commit needs the preview_id of an unused, unexpired preview of exactly this statement on this connection and token, and the connection and policy must be unchanged since. Preview the statement again and pass the new preview_id.",
+            legacy_diagnostic: "write refused: preview_id is missing, expired, already used, or does not match this statement, connection, token or session".into(),
+        }
+    }
+
     pub(crate) fn request_failed() -> Self {
         Self {
             code: "request_failed",

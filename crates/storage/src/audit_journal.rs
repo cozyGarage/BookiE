@@ -1008,6 +1008,7 @@ pub fn sample_event(principal: Principal) -> AuditEvent {
         transport_attempt: None,
         administrative_action: None,
         reconciliation: None,
+        correlation_id: None,
     }
 }
 

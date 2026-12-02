@@ -24,7 +24,8 @@ use serde_json::{Value as JsonValue, json};
 
 use uuid::Uuid;
 
-use crate::bridge::{McpBridge, TableSchema, WriteOutcome};
+use crate::auth::{McpScope, authorize_scopes};
+use crate::bridge::{McpBridge, TableSchema, WriteMode, WriteOutcome};
 use crate::errors::McpToolError;
 use crate::tokens::McpToken;
 
@@ -127,18 +128,35 @@ pub(crate) async fn dispatch_structured(
                 .and_then(|v| v.as_str())
                 .ok_or("missing sql")?
                 .to_string();
+            authorize_scopes(token.permissions, McpScope::ToolsWrite).map_err(McpToolError::from)?;
             let preview = args.get("preview").and_then(|v| v.as_bool()).unwrap_or(true);
-            let outcome = bridge.execute_write_structured(token, id, &sql, preview).await?;
+            let preview_id = if preview {
+                None
+            } else {
+                match args.get("preview_id") {
+                    None | Some(JsonValue::Null) => None,
+                    Some(value) => Some(
+                        value
+                            .as_str()
+                            .and_then(|text| Uuid::parse_str(text).ok())
+                            .ok_or_else(McpToolError::preview_binding_refused)?,
+                    ),
+                }
+            };
+            let mode = WriteMode::from_request(preview, preview_id)?;
+            let outcome = bridge.execute_write_structured(token, id, &sql, mode).await?;
             Ok(match outcome {
                 WriteOutcome::Preview {
                     rows_affected,
                     rolled_back,
+                    preview_id,
                 } => json!({
                     "value_format": VALUE_FORMAT,
                     "preview": true,
+                    "preview_id": preview_id.to_string(),
                     "rows_affected": u64_to_json(rows_affected),
                     "rolled_back": rolled_back,
-                    "message": "Write previewed inside a transaction and rolled back. Re-call with preview=false after approval to commit.",
+                    "message": "Write previewed inside a transaction and rolled back. After approval, call again with preview=false, the same sql and this preview_id to commit. The id works once, for five minutes, until the connection or policy changes.",
                 }),
                 WriteOutcome::Committed { rows_affected } => json!({
                     "value_format": VALUE_FORMAT,

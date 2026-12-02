@@ -1,0 +1,1 @@
+MCP execute_write returns a preview_id, and a commit (preview=false) must send it with the same SQL: it works once, for five minutes, and not after a reconnect or policy change. The audit journal records the id on the preview and on the commit.
