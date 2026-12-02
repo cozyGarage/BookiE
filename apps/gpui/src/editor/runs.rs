@@ -558,7 +558,10 @@ impl GridView {
         let query = match self.tabs.current() {
             Tab::Query => true,
             Tab::Table(name) if *name == self.catalog.grid_table => false,
-            Tab::Home | Tab::Settings | Tab::History | Tab::AuditLog | Tab::Diagram => return,
+            Tab::Home | Tab::Settings | Tab::History | Tab::AuditLog | Tab::Diagram => {
+                self.cancel_fk_labels();
+                return;
+            }
             _ => {
                 self.invalidate_grid_work();
                 return;
