@@ -87,7 +87,6 @@ impl GridView {
         );
     }
 
-    /// Copies one column of the current page, one value per line, including unsaved edits.
     pub(crate) fn copy_column_values(&mut self, source_col: usize, cx: &mut Context<Self>) {
         let page = self.page_window();
         let Some(column) = column_infos_for(self.source.columns()).into_iter().nth(source_col) else {
