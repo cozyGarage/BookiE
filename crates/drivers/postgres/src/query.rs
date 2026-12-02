@@ -339,7 +339,6 @@ async fn stream_into_result_once(
     {
         connection.set_next_query_result_format(sql, sqlx::postgres::PgValueFormat::Text);
     }
-    drop(statement);
     let mut stream = sqlx::query(sqlx::AssertSqlSafe(sql)).fetch(&mut **connection);
     let (mut result, mut type_infos, mut column_origins) =
         collect_query_rows(&mut stream, (limit, bookie_core::MAX_QUERY_RESULT_BYTES)).await?;
@@ -348,10 +347,6 @@ async fn stream_into_result_once(
     }
     drop(stream);
     if result.columns.is_empty() && result.rows.is_empty() {
-        let statement = connection
-            .prepare(sqlx::AssertSqlSafe(sql).into_sql_str())
-            .await
-            .map_err(map_sqlx_error)?;
         result.columns = statement_columns(statement.columns());
         type_infos = statement_type_infos(statement.columns());
         column_origins = statement_column_origins(statement.columns());
