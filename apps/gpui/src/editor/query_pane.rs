@@ -364,11 +364,29 @@ impl GridView {
         let revision = self.sql_mark_revision.revision();
         let line_height = editor.line_height().unwrap_or(px(size::EDITOR_LINE));
         let scroll_y = editor.scroll_y_f64() as f32;
-        self.sql_mark_revision
-            .statement_ranges()
-            .into_iter()
+        let statements = self.sql_mark_revision.statement_ranges();
+        let visible = editor.visible_row_range().map_or(0..statements.len(), |rows| {
+            let line_offset = |line: usize| {
+                editor
+                    .text()
+                    .position_to_offset(&lsp_types::Position::new(line as u32, 0))
+            };
+            let start = line_offset(rows.start.saturating_sub(8));
+            let end_line = rows.end.saturating_add(8);
+            let first = statements.partition_point(|range| range.start < start);
+            let last = if end_line > editor.text().offset_to_position(editor.text().len()).line as usize {
+                statements.len()
+            } else {
+                let end = line_offset(end_line);
+                statements.partition_point(|range| range.start < end)
+            };
+            first..last
+        });
+        statements[visible.clone()]
+            .iter()
             .enumerate()
-            .filter_map(|(index, range)| {
+            .filter_map(|(visible_index, range)| {
+                let index = visible.start + visible_index;
                 let line = editor.text().offset_to_position(range.start).line as usize;
                 let row = editor.display_map().buffer_line_to_display_row_range(line)?.start;
                 let top = line_height * row as f32 + px(scroll_y) + px(size::SQL_STATEMENT_MARKER_TOP_INSET);
