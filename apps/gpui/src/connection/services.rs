@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::*;
 
 impl GridView {
@@ -149,21 +151,42 @@ impl GridView {
             return;
         };
         let driver = live.driver_id.clone();
-        let Some(sql) = bookie_app_services::server_process::cancel_statement(&driver, pid) else {
+        if bookie_app_services::server_process::cancel_statement(&driver, pid).is_none() {
             self.status = "Canceling processes is not supported for this database engine".into();
             return;
+        }
+        let Some((connection_id, _)) = live.saved.clone() else {
+            self.status = "Canceling a server process requires a saved connection".into();
+            return;
         };
-        if !self.transaction_open() {
-            let current = self.sql_input.read(cx).value().to_string();
-            self.search.sql_file.shown = Some(crate::filter::filter_rule_editor::editor_text_with(&current, "", sql));
-            self.tabs.open_query();
-            self.sync_grid_owner();
-            self.status = bookie_app_services::server_process::cancel_guidance(&driver).into();
-            cx.notify();
+        if live.writable.is_none() {
+            self.status = "Canceling a server process requires a writable connection".into();
             return;
         }
-        self.status = format!("Canceling server process {pid}…");
-        self.run_sql(sql, cx);
+        let opened_with = live.stamp.clone();
+        let approvals = self.approval.tx.clone();
+        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
+        self.status = format!("Requesting cancellation of server process {pid}…");
+        self.begin_background(
+            Work::Tool(crate::ToolKind::ServerProcess),
+            cx,
+            move |cancel| {
+                let write = bookie_gpui::live::WriteSession::open_saved_controlled(
+                    connection_id,
+                    approvals,
+                    opened_with.as_deref(),
+                    Some(prompter),
+                    &cancel,
+                )?;
+                write.cancel_server_process(pid, &cancel)
+            },
+            move |this, result| match result {
+                Ok(_) => this.status = format!("Cancellation command completed for server process {pid}"),
+                Err(error) => this.report_failure("cancel server process", &error),
+            },
+        );
     }
 
     pub(crate) fn cancel_selected_process(&mut self, cx: &mut Context<Self>) {
