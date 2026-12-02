@@ -34,16 +34,24 @@ async fn settings_and_temp_tables_do_not_survive_on_a_pooled_connection() {
         .await
         .unwrap();
     for _ in 0..8 {
-        sqlx::raw_sql("SET search_path TO pg_catalog; CREATE TEMP TABLE leaked (id int)")
-            .execute(&mut *connection)
-            .await
-            .unwrap();
+        sqlx::raw_sql(
+            "SET search_path TO pg_catalog; CREATE TEMP TABLE leaked (id int); PREPARE leaked_statement AS SELECT 1",
+        )
+        .execute(&mut *connection)
+        .await
+        .unwrap();
         let dirty = sqlx::query("SELECT current_setting('search_path'), to_regclass('pg_temp.leaked')::text")
             .fetch_one(&mut *connection)
             .await
             .unwrap();
         assert_eq!(dirty.get::<String, _>(0), "pg_catalog");
         assert!(dirty.get::<Option<String>, _>(1).is_some());
+        let prepared: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_prepared_statements WHERE name = 'leaked_statement')")
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap();
+        assert!(prepared);
         drop(connection);
         connection = pool.acquire().await.unwrap();
         let clean =
@@ -54,6 +62,12 @@ async fn settings_and_temp_tables_do_not_survive_on_a_pooled_connection() {
         assert_eq!(clean.get::<i32, _>(0), backend);
         assert_eq!(clean.get::<String, _>(1), default_path);
         assert_eq!(clean.get::<Option<String>, _>(2), None);
+        let prepared: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_prepared_statements WHERE name = 'leaked_statement')")
+                .fetch_one(&mut *connection)
+                .await
+                .unwrap();
+        assert!(!prepared);
     }
     connection.close().await.unwrap();
     pool.close().await;
