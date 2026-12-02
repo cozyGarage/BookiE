@@ -1,0 +1,389 @@
+use bookie_app_services::workspace_state::{
+    ConnectionWorkspaceState, PersistedTableMode, RestoredWorkspaceTab, WorkspaceSaveToken, WorkspaceStore,
+    WorkspaceTabRecord, restored_workspace_tab,
+};
+use bookie_core::TableInfo;
+use bookie_gpui::shell::{Tab, Tabs};
+use gpui::{Context, Window};
+
+use crate::GridView;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Remembered {
+    Table(TableInfo),
+    Query,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TabSnapshot {
+    pub tabs: Vec<Remembered>,
+    pub active: Option<usize>,
+}
+
+pub(crate) fn snapshot(tabs: &Tabs) -> TabSnapshot {
+    let mut remembered = Vec::new();
+    let mut active = None;
+    for (index, tab) in tabs.items.iter().enumerate() {
+        let item = match tab {
+            Tab::Table(table) => Remembered::Table(table.clone()),
+            Tab::Query => Remembered::Query,
+            _ => continue,
+        };
+        if index == tabs.active {
+            active = Some(remembered.len());
+        }
+        remembered.push(item);
+    }
+    TabSnapshot {
+        tabs: remembered,
+        active,
+    }
+}
+
+pub(crate) fn to_state(snapshot: &TabSnapshot) -> ConnectionWorkspaceState {
+    let tabs = snapshot
+        .tabs
+        .iter()
+        .map(|item| match item {
+            Remembered::Table(table) => WorkspaceTabRecord::Table {
+                schema: table.schema.clone(),
+                table: table.name.clone(),
+                mode: PersistedTableMode::Data,
+                offset: 0,
+                page_size: bookie_app_services::preferences::DEFAULT_PAGE_SIZE,
+                sort_col: None,
+                sort_asc: None,
+                preview: false,
+                mark: Default::default(),
+            },
+            Remembered::Query => WorkspaceTabRecord::Editor {
+                query: String::new(),
+                draft_id: None,
+                file: None,
+                mark: Default::default(),
+            },
+        })
+        .collect();
+    ConnectionWorkspaceState {
+        tabs,
+        active_idx: snapshot.active.and_then(|index| u32::try_from(index).ok()).unwrap_or(0),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn restore_plan(state: &ConnectionWorkspaceState, catalog: &[TableInfo]) -> TabSnapshot {
+    let mut tabs = Vec::new();
+    let mut active = None;
+    for (index, record) in state.tabs.iter().enumerate() {
+        let item = match restored_workspace_tab(record) {
+            Some(RestoredWorkspaceTab::Table { schema, table, .. }) => {
+                let info = TableInfo { schema, name: table };
+                if !catalog.contains(&info) || tabs.contains(&Remembered::Table(info.clone())) {
+                    continue;
+                }
+                Remembered::Table(info)
+            }
+            Some(RestoredWorkspaceTab::Editor { .. }) => {
+                if tabs.contains(&Remembered::Query) {
+                    continue;
+                }
+                Remembered::Query
+            }
+            _ => continue,
+        };
+        if usize::try_from(state.active_idx).is_ok_and(|saved| saved == index) {
+            active = Some(tabs.len());
+        }
+        tabs.push(item);
+    }
+    TabSnapshot { tabs, active }
+}
+
+pub(crate) fn apply(tabs: &mut Tabs, plan: &TabSnapshot) -> Option<TableInfo> {
+    for item in &plan.tabs {
+        let tab = match item {
+            Remembered::Table(table) => Tab::Table(table.clone()),
+            Remembered::Query => Tab::Query,
+        };
+        if !tabs.items.contains(&tab) {
+            tabs.items.push(tab);
+        }
+    }
+    match plan.active.and_then(|index| plan.tabs.get(index)) {
+        Some(Remembered::Table(table)) if tabs.current() != &Tab::Table(table.clone()) => Some(table.clone()),
+        Some(Remembered::Query) => {
+            if let Some(index) = tabs.items.iter().position(|tab| *tab == Tab::Query) {
+                tabs.active = index;
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+pub(crate) struct WorkspaceSync {
+    store: Option<WorkspaceStore>,
+    saved: Option<(uuid::Uuid, TabSnapshot)>,
+    token: Option<WorkspaceSaveToken>,
+    restoring: bool,
+    pending_load: Option<TableInfo>,
+}
+
+impl WorkspaceSync {
+    pub(crate) fn open() -> Self {
+        let store = if cfg!(test) {
+            None
+        } else {
+            bookie_app_services::gpui_config_path("workspace_state.json")
+                .ok()
+                .zip(bookie_app_services::gpui_config_path("workspace-drafts").ok())
+                .map(|(state, drafts)| WorkspaceStore::new(Some(state), drafts))
+        };
+        Self::with_store(store)
+    }
+
+    pub(crate) fn with_store(store: Option<WorkspaceStore>) -> Self {
+        Self {
+            store,
+            saved: None,
+            token: None,
+            restoring: false,
+            pending_load: None,
+        }
+    }
+}
+
+impl GridView {
+    pub(crate) fn begin_workspace_restore(&mut self, cx: &mut Context<Self>) {
+        let (Some(store), Some(id)) = (self.workspace.store.clone(), self.saved_connection_id()) else {
+            return;
+        };
+        self.workspace.token = Some(store.connection_save_token(id));
+        self.workspace.restoring = true;
+        self.workspace.saved = None;
+        self.workspace.pending_load = None;
+        let connected = self.tabs.clone();
+        cx.spawn(async move |this, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move { store.prefetch_connections(&[id]).is_ok() })
+                .await;
+            this.update(cx, |this, cx| this.finish_workspace_restore(id, connected, read, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn finish_workspace_restore(
+        &mut self,
+        id: uuid::Uuid,
+        connected: Tabs,
+        read: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.saved_connection_id() != Some(id) {
+            return;
+        }
+        self.workspace.restoring = false;
+        let database = self.catalog.database.clone();
+        let saved = self
+            .workspace
+            .store
+            .as_ref()
+            .and_then(|store| store.load_database(id, &database));
+        if let Some(state) = saved.filter(|_| read && self.tabs == connected) {
+            let plan = restore_plan(&state, &self.catalog.tables);
+            self.workspace.pending_load = apply(&mut self.tabs, &plan);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn sync_workspace_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(table) = self.workspace.pending_load.take() {
+            self.open_table_named(&table, window, cx);
+        }
+        if self.workspace.restoring {
+            return;
+        }
+        let (Some(store), Some(token), Some(id)) = (
+            self.workspace.store.clone(),
+            self.workspace.token.clone(),
+            self.saved_connection_id(),
+        ) else {
+            return;
+        };
+        let current = snapshot(&self.tabs);
+        if self
+            .workspace
+            .saved
+            .as_ref()
+            .is_some_and(|(saved_id, saved)| *saved_id == id && *saved == current)
+        {
+            return;
+        }
+        let (database, state) = (self.catalog.database.clone(), to_state(&current));
+        cx.background_executor()
+            .spawn(async move { store.save_database_for_session(id, &database, &token, state) })
+            .detach();
+        self.workspace.saved = Some((id, current));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::test::TestWindowExt;
+
+    fn table(name: &str) -> TableInfo {
+        TableInfo {
+            schema: None,
+            name: name.into(),
+        }
+    }
+
+    fn tabs(items: Vec<Tab>, active: usize) -> Tabs {
+        Tabs { items, active }
+    }
+
+    #[test]
+    fn only_table_and_query_tabs_are_remembered_and_the_active_one_is_marked() {
+        let tabs = tabs(
+            vec![
+                Tab::Home,
+                Tab::Table(table("a")),
+                Tab::History,
+                Tab::Query,
+                Tab::Table(table("b")),
+            ],
+            3,
+        );
+        let snapshot = snapshot(&tabs);
+        assert_eq!(
+            snapshot.tabs,
+            [
+                Remembered::Table(table("a")),
+                Remembered::Query,
+                Remembered::Table(table("b"))
+            ]
+        );
+        assert_eq!(snapshot.active, Some(1));
+    }
+
+    #[test]
+    fn a_saved_state_round_trips_and_drops_tables_the_database_no_longer_has() {
+        let before = snapshot(&tabs(
+            vec![Tab::Home, Tab::Table(table("a")), Tab::Table(table("gone")), Tab::Query],
+            2,
+        ));
+        let state = to_state(&before);
+        let plan = restore_plan(&state, &[table("a"), table("b")]);
+        assert_eq!(plan.tabs, [Remembered::Table(table("a")), Remembered::Query]);
+        assert_eq!(plan.active, None, "the active tab was a table that is gone");
+        let state = to_state(&snapshot(&tabs(
+            vec![Tab::Home, Tab::Table(table("a")), Tab::Table(table("b"))],
+            2,
+        )));
+        let plan = restore_plan(&state, &[table("a"), table("b")]);
+        assert_eq!(plan.active, Some(1));
+    }
+
+    #[test]
+    fn restoring_adds_missing_tabs_once_and_names_the_table_to_load() {
+        let plan = TabSnapshot {
+            tabs: vec![
+                Remembered::Table(table("a")),
+                Remembered::Table(table("b")),
+                Remembered::Query,
+            ],
+            active: Some(1),
+        };
+        let mut current = tabs(vec![Tab::Home, Tab::Table(table("a"))], 1);
+        let to_load = apply(&mut current, &plan);
+        assert_eq!(to_load, Some(table("b")));
+        assert_eq!(
+            current.items,
+            [Tab::Home, Tab::Table(table("a")), Tab::Table(table("b")), Tab::Query]
+        );
+        assert_eq!(apply(&mut current, &plan), Some(table("b")));
+        assert_eq!(current.items.len(), 4, "a second apply adds nothing");
+    }
+
+    #[test]
+    fn an_active_query_tab_is_selected_without_loading_a_table() {
+        let plan = TabSnapshot {
+            tabs: vec![Remembered::Table(table("a")), Remembered::Query],
+            active: Some(1),
+        };
+        let mut current = tabs(vec![Tab::Home, Tab::Table(table("a"))], 1);
+        assert_eq!(apply(&mut current, &plan), None);
+        assert_eq!(current.current(), &Tab::Query);
+    }
+
+    fn store(directory: &std::path::Path) -> WorkspaceStore {
+        WorkspaceStore::new(Some(directory.join("workspace_state.json")), directory.join("drafts"))
+    }
+
+    #[gpui::test]
+    fn open_tabs_are_restored_when_a_saved_connection_opens_and_saved_when_they_change(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        let directory = tempfile::tempdir().unwrap();
+        let (id, database, tables) = view.read_with(cx, |view, _| {
+            (
+                view.saved_connection_id().expect("a saved id"),
+                view.catalog.database.clone(),
+                view.catalog.tables.clone(),
+            )
+        });
+        let remembered = TabSnapshot {
+            tabs: vec![Remembered::Table(tables[0].clone()), Remembered::Query],
+            active: Some(1),
+        };
+        let writer = store(directory.path());
+        writer.save_database_for_session(id, &database, &writer.connection_save_token(id), to_state(&remembered));
+        writer.flush().recv().unwrap().unwrap();
+
+        let view_store = store(directory.path());
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.workspace = WorkspaceSync::with_store(Some(view_store.clone()));
+                view.tabs = Tabs {
+                    items: vec![Tab::Home, Tab::Table(tables[0].clone())],
+                    active: 1,
+                };
+                view.begin_workspace_restore(cx);
+                assert!(
+                    view.workspace.restoring,
+                    "nothing is saved while the old state is being read"
+                );
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        view.read_with(cx, |view, _| {
+            assert!(!view.workspace.restoring);
+            assert!(view.tabs.items.contains(&Tab::Query), "the editor tab came back");
+            assert_eq!(view.tabs.current(), &Tab::Query, "the saved active tab is selected");
+        });
+
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                view.tabs.items.retain(|tab| *tab != Tab::Query);
+                view.tabs.active = 1;
+            })
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.run_until_parked();
+        view_store.flush().recv().unwrap().unwrap();
+        let reader = store(directory.path());
+        reader.prefetch_connections(&[id]).unwrap();
+        let saved = reader
+            .load_database(id, &database)
+            .expect("the changed tabs were saved");
+        let plan = restore_plan(&saved, &tables);
+        assert_eq!(
+            plan.tabs,
+            [Remembered::Table(tables[0].clone())],
+            "the closed editor tab is gone from disk"
+        );
+    }
+}

@@ -16,6 +16,9 @@ pub const PREVIEWED_ROWS: usize = 2;
 pub struct ImportChoices {
     pub delimiter: Option<bookie_core::export::CsvDelimiter>,
     pub null_marker: String,
+    pub encoding: Option<bookie_core::import::CsvImportEncoding>,
+    pub quote: Option<bookie_core::import::CsvImportQuote>,
+    pub has_header: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -64,6 +67,15 @@ pub fn plan_csv_import(
             options.delimiter = delimiter;
         }
         options.null_marker = choices.null_marker.clone();
+        if let Some(encoding) = choices.encoding {
+            options.encoding = encoding;
+        }
+        if let Some(quote) = choices.quote {
+            options.quote = quote;
+        }
+        if let Some(has_header) = choices.has_header {
+            options.has_header = has_header;
+        }
         let mut sheet = read_csv(&bytes, &options, Some(row_cap.saturating_add(1)))
             .map_err(|error| CsvImportError::File(error.to_string()))?;
         let truncated = sheet.rows.len() > row_cap;
@@ -226,6 +238,7 @@ mod tests {
         let choices = ImportChoices {
             delimiter: Some(bookie_core::export::CsvDelimiter::Pipe),
             null_marker: "NULL".into(),
+            ..ImportChoices::default()
         };
         let result = plan_csv_import(target, DriverCapabilities::default(), &path, 10, &choices).unwrap();
         assert_eq!(result.imported_columns, ["customer", "total"]);
@@ -338,5 +351,39 @@ mod tests {
         let path = write(&directory, &text);
         assert!(!plan(&orders(), &path, 1_000).unwrap().approvable);
         assert!(plan(&orders(), &path, 5).unwrap().approvable);
+    }
+
+    #[test]
+    fn a_chosen_encoding_and_quote_change_how_the_file_is_read() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("latin.csv");
+        let bytes: Vec<u8> = b"customer,total\n'Caf\xE9',2.5\n".to_vec();
+        std::fs::write(&path, &bytes).unwrap();
+        let target = |columns: &'static [ColumnInfo]| SaveTarget {
+            driver_id: "sqlite",
+            schema: None,
+            table: "orders",
+            columns,
+        };
+        let columns: &'static [ColumnInfo] = Box::leak(orders().into_boxed_slice());
+        let plain = plan_csv_import(
+            target(columns),
+            DriverCapabilities::default(),
+            &path,
+            10,
+            &ImportChoices::default(),
+        );
+        let chosen = ImportChoices {
+            encoding: Some(bookie_core::import::CsvImportEncoding::Windows1252),
+            quote: Some(bookie_core::import::CsvImportQuote::Single),
+            has_header: Some(true),
+            ..ImportChoices::default()
+        };
+        let plan = plan_csv_import(target(columns), DriverCapabilities::default(), &path, 10, &chosen).unwrap();
+        assert_eq!(plan.statements[0].1[0], bookie_core::Value::Text("Caf\u{e9}".into()));
+        assert!(
+            plain.is_err() || plain.unwrap().statements[0].1[0] != bookie_core::Value::Text("Caf\u{e9}".into()),
+            "without the choices the same file reads differently"
+        );
     }
 }

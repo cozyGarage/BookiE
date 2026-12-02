@@ -447,3 +447,23 @@ fn ctrl_f_and_ctrl_h_in_the_editor_search_it_and_leave_the_grid_filter_closed(cx
         );
     }
 }
+
+#[gpui::test]
+fn external_sql_preserves_the_open_query_until_it_is_closed(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.set_sql_text("SELECT 'unsaved'", window, cx);
+            view.load_favorite("SELECT 42", window, cx);
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert!(view.status.contains("not empty"));
+            assert!(!view.open_external_sql("DROP SCHEMA important", window, cx));
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            view.set_sql_text("", window, cx);
+            assert!(view.open_external_sql("SELECT 42", window, cx));
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 42");
+        });
+    });
+}

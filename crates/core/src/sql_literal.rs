@@ -361,7 +361,7 @@ fn unwrap_type<'a>(data_type: &'a str, wrapper: &str) -> Option<&'a str> {
         .map(str::trim)
 }
 
-fn primary_key_predicate(driver_id: &str, columns: &[ColumnInfo], row: &[Value]) -> Result<String, BuildSqlError> {
+pub fn primary_key_predicate(driver_id: &str, columns: &[ColumnInfo], row: &[Value]) -> Result<String, BuildSqlError> {
     if columns.len() != row.len() {
         return Err(BuildSqlError::LengthMismatch {
             expected: columns.len(),

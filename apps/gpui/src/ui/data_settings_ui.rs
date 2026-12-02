@@ -212,15 +212,33 @@ mod tests {
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Data);
-                view.fonts.settings.display.null = NullDisplayPref::Symbol;
-                view.fonts.settings.display.date = DateFormatPref::UsShort;
-                view.fonts.settings.page_size = 500;
-                view.sync_data_preferences(cx);
+                view.edit_fonts(
+                    |settings| {
+                        settings.display.null = NullDisplayPref::Symbol;
+                        settings.display.date = DateFormatPref::UsShort;
+                        settings.page_size = 500;
+                    },
+                    cx,
+                );
                 let display = view.table.read(cx).delegate().display;
                 assert_eq!(display.null, NullDisplayPref::Symbol);
                 assert_eq!(display.date, DateFormatPref::UsShort);
                 assert_eq!(view.pager.rows, 500);
             })
+        });
+    }
+    #[gpui::test]
+    fn unrelated_settings_do_not_reset_the_current_page_size(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.pager = view.pager.resized(37);
+                view.edit_fonts(|settings| settings.display.null = NullDisplayPref::Symbol, cx);
+                assert_eq!(view.pager.rows, 37);
+                let new_default = view.fonts.settings.page_size + 1;
+                view.edit_fonts(|settings| settings.page_size = new_default, cx);
+                assert_eq!(view.pager.rows, new_default);
+            });
         });
     }
 }

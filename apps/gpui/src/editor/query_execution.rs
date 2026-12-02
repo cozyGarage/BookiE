@@ -107,7 +107,7 @@ impl Execution {
                 let error = result.as_ref().err().map(|error| error.message.clone());
                 session.record_history(&sql, clock, elapsed, rows, error);
                 let failed = result.is_err();
-                let result = result.map_err(|error| name_failed_statement(error, index, total));
+                let result = result.map_err(|error| name_failed_statement(error, &sql, index, total));
                 outcomes.push(Outcome { sql, elapsed, result });
                 if failed {
                     break;
@@ -127,7 +127,10 @@ fn statement_control(cancel: &CancellationToken) -> bookie_core::OperationContro
     bounded_with(30, cancel.clone())
 }
 
-fn name_failed_statement(mut error: QueryFailure, index: usize, total: usize) -> QueryFailure {
+fn name_failed_statement(mut error: QueryFailure, sql: &str, index: usize, total: usize) -> QueryFailure {
+    if let Some(hint) = bookie_app_services::sql_lookalikes::lookalike_hint(sql) {
+        error.message = format!("{}. {hint}", error.message.trim_end_matches('.'));
+    }
     if total > 1 {
         error.message = format!("Statement {} of {total} failed: {}", index + 1, error.message);
     }

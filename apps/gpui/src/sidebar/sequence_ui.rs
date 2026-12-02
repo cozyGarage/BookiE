@@ -53,11 +53,10 @@ impl GridView {
         };
         match restart_statement_text(&live.driver_id, sequence.schema.as_deref(), &sequence.name, value) {
             Ok(sql) => {
-                self.tabs.open_query();
-                self.sync_grid_owner();
-                self.set_sql_text(sql, window, cx);
-                self.focus_editor = true;
-                self.status = "Review the statement, then run it. It changes the sequence".into();
+                if self.open_external_sql(sql, window, cx) {
+                    self.focus_editor = true;
+                    self.status = "Review the statement, then run it. It changes the sequence".into();
+                }
             }
             Err(message) => self.status = message,
         }

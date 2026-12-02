@@ -592,6 +592,25 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     assert!(
         copied(cx).is_some_and(|text| text.starts_with("DELETE FROM \"orders\"") && text.contains("WHERE \"id\" = 1"))
     );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::WhereClause, cx)));
+    assert_eq!(
+        copied(cx).as_deref(),
+        Some("\"id\" = 1"),
+        "the key comes from the catalog, not the grid"
+    );
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::TextTable, cx)));
+    assert!(copied(cx).is_some_and(|text| text.contains("| Ada") && text.starts_with('+')));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.edits_changed();
+            view.copy_selection_as(CopyFormat::WhereClause, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
+    });
+    cx.update(|_, cx| view.update(cx, |view, _| view.cell_edit.edits.clear()));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.cell_edit.edits.insert((0, 0), Cell::Int(99));
@@ -771,6 +790,57 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
     });
     let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(copied.as_deref(), Some("9223372036854775807\t\\x00ff\t\\N\tedited α"));
+}
+
+#[gpui::test]
+fn the_detail_panel_draws_a_picture_for_image_bytes_and_nothing_for_other_bytes(cx: &mut TestAppContext) {
+    use bookie_gpui::live::{LiveSession, Origin};
+    let orders_copy = orders();
+    let session = LiveSession::open(&Origin::File(orders_copy.to_path_buf())).expect("open SQLite fixture");
+    let result = std::sync::Arc::new(
+        session
+            .run_query(
+                "SELECT X'89504E470D0A1A0A0000000D4948445200000002000000020802000000FDD49A730000001049444154789C63F8CFC000440C100A001FEE03FD8B5F14D40000000049454E44AE426082' AS pic, X'00FF' AS raw, 'text' AS note, X'89504E470D0A1A0A0000000D49484452000075300000753008020000' AS huge",
+                100,
+            )
+            .expect("read the values"),
+    );
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(result, Instant::now(), window, cx));
+    let show = |column: usize, cx: &mut gpui::VisualTestContext| {
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                view.detail_open = true;
+                view.place_cursor(Some(bookie_results::grid_cursor::Cursor { row: 0, column }));
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+    };
+    show(0, cx);
+    assert!(
+        cx.debug_bounds("cell-detail-image").is_some(),
+        "a decodable picture is drawn"
+    );
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let (first, label) = view.detail_image().expect("a PNG is an image");
+            assert!(label.starts_with("PNG image"), "{label}");
+            let (again, _) = view.detail_image().expect("the same cell again");
+            assert!(
+                std::sync::Arc::ptr_eq(&first, &again),
+                "a repeat paint reuses the decoded picture"
+            );
+        })
+    });
+    for (column, what) in [
+        (1, "other bytes"),
+        (2, "text"),
+        (3, "a header that declares gigabytes of pixels"),
+    ] {
+        show(column, cx);
+        assert!(cx.debug_bounds("cell-detail-image").is_none(), "{what} is not drawn");
+    }
 }
 
 #[gpui::test]
@@ -1962,6 +2032,31 @@ fn the_palette_stop_command_cancels_the_run_and_marks_it_cancelled_not_failed(cx
 }
 
 #[gpui::test]
+fn a_failed_statement_with_a_curly_quote_names_the_character(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    let sql = "SELECT * FROM orders WHERE label = \u{2018}x\u{2019}";
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.run_query(cx);
+        })
+    });
+    until(&view, cx, "the failing query ends", |view| view.panel.running.is_none());
+    view.read_with(cx, |view, _| {
+        let failure = view
+            .run_tabs
+            .slots
+            .last()
+            .and_then(|slot| slot.failure.clone())
+            .unwrap_or_default();
+        assert!(failure.contains("curly single quote"), "{failure}");
+        assert!(failure.contains("line 1, column 36"), "{failure}");
+    });
+}
+
+#[gpui::test]
 fn diagram_palette_prefers_opening_the_diagram_to_exporting_it(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_keystrokes("ctrl-shift-p");
@@ -2377,6 +2472,15 @@ fn activity_query_execution_sets_sql_and_switches_tab(cx: &mut TestAppContext) {
             assert!(matches!(view.tabs.current(), crate::Tab::Query));
         });
     }
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 'unsaved'", window, cx));
+            view.show_activity(bookie_core::ActivityQuery::LongRunning, window, cx);
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert!(view.status.contains("not empty"));
+        });
+    });
 }
 
 #[gpui::test]
@@ -3760,11 +3864,16 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
+            view.tabs.open_query();
             view.sql_input
                 .update(cx, |editor, cx| editor.set_value("select 1", window, cx));
+            assert!(!view.show_run_sql("SELECT 2", &[], cx));
+            assert_eq!(view.sql_input.read(cx).value(), "select 1");
+            view.sql_input.update(cx, |editor, cx| editor.set_value("", window, cx));
             view.show_run_sql(
                 "SELECT * FROM \"orders\" WHERE \"id\" = ?",
                 &[bookie_core::Value::Int(3)],
+                cx,
             );
             view.apply_shown_sql(window, cx);
         })
@@ -3777,7 +3886,7 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])]);
+            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])], cx);
             view.apply_shown_sql(window, cx);
         })
     });

@@ -79,10 +79,9 @@ impl GridView {
     }
 
     pub(crate) fn load_favorite(&mut self, sql: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.tabs.open_query();
-        self.sync_grid_owner();
-        self.set_sql_text(sql.to_owned(), window, cx);
-        self.status = "Loaded the favorite into the editor".into();
+        if self.open_external_sql(sql.to_owned(), window, cx) {
+            self.status = "Loaded the favorite into the editor".into();
+        }
     }
 
     pub(crate) fn delete_favorite(&mut self, id: Uuid, name: String, cx: &mut Context<Self>) {
