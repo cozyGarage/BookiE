@@ -1326,6 +1326,20 @@ impl WriteSession {
         )
     }
 
+    #[doc(hidden)]
+    pub fn from_scripted_store_for_tests(
+        runtime: tokio::runtime::Runtime,
+        sessions: ReadSessionStore,
+        session_id: SessionId,
+    ) -> WriteSession {
+        WriteSession {
+            runtime,
+            sessions,
+            session_id,
+            profile: None,
+        }
+    }
+
     fn open_saved_with_sessions(
         connection_id: uuid::Uuid,
         approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,

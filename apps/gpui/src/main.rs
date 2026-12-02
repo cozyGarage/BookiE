@@ -36,7 +36,7 @@ use ui::keys::Surface;
 use ui::render;
 use ui::{
     assets, audit_page, chrome, keyboard_settings_ui, measure, menus, notifications, palette_state, panel_state,
-    picker, surfaces, text_input, ui_theme, update_ui,
+    picker, surfaces, text_input, ui_theme, update_ui, whats_new_ui,
 };
 #[cfg(test)]
 use ui_tests::{live_ui_tests, test_config};
@@ -272,6 +272,7 @@ struct GridView {
     cancel_confirm: Option<(i64, String)>,
     transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     replace_query_confirm: Option<replace_query_confirm_ui::PendingReplace>,
+    whats_new: Option<whats_new_ui::WhatsNew>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
     status_owner: Option<(Tab, String)>,
@@ -748,6 +749,7 @@ impl GridView {
             cancel_confirm: None,
             transaction_confirm: None,
             replace_query_confirm: None,
+            whats_new: None,
             status: String::new(),
             status_owner: None,
         };
@@ -1353,6 +1355,7 @@ fn main() {
                         view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
                         view.connections = connections.clone();
                         launch_request::apply_launch_options(view, live.is_some(), cx);
+                        view.announce_whats_new(cx);
                     });
                     if let Ok(start_tab) = std::env::var("BOOKIE_PROTOTYPE_START") {
                         open_requested_start_tab(&view, &start_tab, cx);

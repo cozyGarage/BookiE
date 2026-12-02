@@ -51,10 +51,12 @@ pub(crate) struct PreviewLedger {
 }
 
 impl PreviewLedger {
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn issue(&self, binding: PreviewBinding) -> Uuid {
         self.issue_at(binding, Instant::now())
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn issue_at(&self, binding: PreviewBinding, now: Instant) -> Uuid {
         let id = Uuid::new_v4();
         self.register_at(id, binding, now);
