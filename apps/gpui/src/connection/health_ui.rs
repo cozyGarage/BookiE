@@ -40,6 +40,7 @@ impl GridView {
             "show-schema-diagram" => self.open_schema_diagram(cx),
             "check-for-updates" => self.check_for_updates_now(cx),
             "about" => self.status = crate::update_ui::about_status(),
+            "whats-new" => self.open_whats_new(cx),
             "backup-database" => self.open_backup_bar(false, cx),
             "refresh-table" => self.refresh_table(cx),
             "reconnect" => self.reconnect_now(cx),

@@ -228,7 +228,7 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "audit"
         | "recent-tab"
         | "reopen-tab" => "View",
-        "settings" | "shortcuts" | "keyboard-shortcuts" | "about" | "check-for-updates" | "new-window" => "App",
+        "settings" | "shortcuts" | "keyboard-shortcuts" | "about" | "whats-new" | "check-for-updates" | "new-window" => "App",
         _ => return table_group(id),
     };
     Some(group)
