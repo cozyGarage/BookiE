@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +13,11 @@ pub const MAX_NAME_CHARS: usize = 48;
 pub const MAX_BODY_BYTES: usize = 16 * 1024;
 pub const MAX_IMPORT_BYTES: usize = 4 * 1024 * 1024;
 const EXPORT_VERSION: u32 = 1;
+
+type SnippetStateFile = StateFile<HashMap<String, Snippet>>;
+type OpenStores = Mutex<HashMap<PathBuf, Weak<SnippetStateFile>>>;
+
+static OPEN_STORES: OnceLock<OpenStores> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snippet {
@@ -50,7 +56,18 @@ pub struct SnippetStore {
 
 impl SnippetStore {
     pub fn open() -> Option<Self> {
-        Some(Self::load_at(xdg_config_path(FILE)?))
+        Some(Self::open_at(xdg_config_path(FILE)?))
+    }
+
+    fn open_at(path: std::path::PathBuf) -> Self {
+        let stores = OPEN_STORES.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut stores = stores.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(file) = stores.get(&path).and_then(Weak::upgrade) {
+            return Self { file };
+        }
+        let file = Arc::new(StateFile::load(path.clone()));
+        stores.insert(path, Arc::downgrade(&file));
+        Self { file }
     }
 
     pub fn load_at(path: std::path::PathBuf) -> Self {

@@ -19,6 +19,25 @@ fn a_snippet_survives_a_restart_and_lists_in_name_order() {
 }
 
 #[test]
+fn live_handles_opened_for_one_path_do_not_overwrite_each_others_updates() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("snippets.json");
+    let first = SnippetStore::open_at(path.clone());
+    let second = SnippetStore::open_at(path.clone());
+
+    first.save("alpha", "SELECT 1").unwrap();
+    second
+        .import_json(r#"{"version":1,"snippets":[{"name":"beta","body":"SELECT 2"}]}"#)
+        .unwrap();
+    first.flush().unwrap();
+    second.flush().unwrap();
+
+    let reopened = SnippetStore::load_at(path);
+    let names: Vec<String> = reopened.list().into_iter().map(|snippet| snippet.name).collect();
+    assert_eq!(names, ["alpha", "beta"]);
+}
+
+#[test]
 fn saving_under_an_existing_name_replaces_it_whatever_the_case() {
     let directory = tempfile::tempdir().unwrap();
     let snippets = store(&directory);
