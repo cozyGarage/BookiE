@@ -193,7 +193,7 @@ impl GridView {
         source.finish(terminal);
         let partial = source.is_partial();
         if active {
-            self.status = if partial { source.origin() } else { slot.run.label() };
+            self.status = slot.footer_label();
         }
         let rows = source.total();
         if cancelled {
@@ -258,6 +258,12 @@ mod tests {
                 } else {
                     assert_eq!(view.status, run.label());
                 }
+                let terminal_status = view.status.clone();
+                let stream_index = view.run_tabs.active;
+                view.append_run(None, false, true).unwrap();
+                assert_ne!(view.run_tabs.active, stream_index);
+                view.select_run(stream_index);
+                assert_eq!(view.status, terminal_status);
             }
         });
     }
