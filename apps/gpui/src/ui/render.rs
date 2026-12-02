@@ -343,7 +343,7 @@ impl GridView {
                     .on_click(cx.listener(|this, _, _, cx| this.run_find(true, cx))),
             )
             .child(self.filter_funnel(theme, cx).ml_auto())
-            .children(self.row_review_button(theme, cx))
+            .children(self.edit_send_mode_control(theme, cx))
             .children(self.pending_marker(theme, cx))
             .when(!compact, |actions| {
                 actions.child(self.grid_wide_actions(hidden, theme, cx))

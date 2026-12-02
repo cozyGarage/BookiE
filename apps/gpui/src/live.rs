@@ -1503,6 +1503,10 @@ impl WriteSession {
             .map_err(|error| error.to_string())
     }
 
+    pub fn matches_opened_profile(&self, stamp: Option<&str>) -> bool {
+        self.profile.as_ref().map(|(_, stamp)| stamp.as_str()) == stamp
+    }
+
     pub fn is_current(&self) -> Result<bool, String> {
         let Some((connection_id, stamp)) = &self.profile else {
             return Ok(true);

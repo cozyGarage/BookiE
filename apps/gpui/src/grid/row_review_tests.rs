@@ -5,11 +5,9 @@ use crate::grid_edit::EditMode;
 use crate::ui_tests::{table_cell_id, test_kit::orders};
 use crate::write::save_ui_tests::{saved_customer, saving_view, settle_saving};
 
-fn toggle_row_mode(cx: &mut gpui::VisualTestContext) {
+fn select_edit_mode(cx: &mut gpui::VisualTestContext, label: &'static str) {
     cx.update(|window, cx| window.render_frame(cx));
-    let mode = cx
-        .debug_bounds("row-edit-mode")
-        .expect("writable grid offers a send mode");
+    let mode = cx.debug_bounds(label).expect("writable grid offers a send mode");
     cx.simulate_click(mode.center(), Default::default());
     cx.run_until_parked();
 }
@@ -18,7 +16,7 @@ fn toggle_row_mode(cx: &mut gpui::VisualTestContext) {
 fn row_mode_reviews_before_leaving_the_edited_row(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    toggle_row_mode(cx);
+    select_edit_mode(cx, "Row");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
@@ -59,7 +57,7 @@ fn row_mode_reviews_before_crossing_a_page_with_the_same_cursor_offset(cx: &mut 
     use crate::write::save_ui_tests::write_session;
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    toggle_row_mode(cx);
+    select_edit_mode(cx, "Row");
     let write = write_session(&path, false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -89,7 +87,7 @@ fn row_mode_reviews_before_crossing_a_page_with_the_same_cursor_offset(cx: &mut 
 fn row_mode_rejects_a_multirow_paste_as_one_operation(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    toggle_row_mode(cx);
+    select_edit_mode(cx, "Row");
 
     let paste = |cx: &mut gpui::VisualTestContext| {
         cx.update(|_, cx| {
@@ -106,7 +104,7 @@ fn row_mode_rejects_a_multirow_paste_as_one_operation(cx: &mut TestAppContext) {
         assert!(view.save.pending.is_none());
     });
 
-    toggle_row_mode(cx);
+    select_edit_mode(cx, "Classic");
     paste(cx);
     view.read_with(cx, |view, _| assert_eq!(view.cell_edit.edits.len(), 2));
 }

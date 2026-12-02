@@ -118,12 +118,19 @@ impl GridView {
     pub(crate) fn copy_selection_as(&mut self, format: CopyFormat, cx: &mut Context<Self>) {
         let table_only = matches!(
             format,
-            CopyFormat::Insert | CopyFormat::Update | CopyFormat::Delete | CopyFormat::WhereClause
+            CopyFormat::Insert
+                | CopyFormat::Update
+                | CopyFormat::Delete
+                | CopyFormat::Select
+                | CopyFormat::Upsert
+                | CopyFormat::WhereClause
         );
         if table_only && (self.grid_is_query || self.catalog.tables.is_empty()) {
             let name = match format {
                 CopyFormat::Update => "UPDATE",
                 CopyFormat::Delete => "DELETE",
+                CopyFormat::Select => "SELECT",
+                CopyFormat::Upsert => "upsert",
                 CopyFormat::WhereClause => "WHERE",
                 _ => "INSERT",
             };
@@ -148,7 +155,7 @@ impl GridView {
         };
         if matches!(
             format,
-            CopyFormat::Update | CopyFormat::Delete | CopyFormat::WhereClause
+            CopyFormat::Update | CopyFormat::Delete | CopyFormat::Select | CopyFormat::Upsert | CopyFormat::WhereClause
         ) && (selection.first()..=selection.last()).any(|index| {
             let row = self.source_row(index);
             columns
