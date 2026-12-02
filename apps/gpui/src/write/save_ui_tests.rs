@@ -2253,12 +2253,52 @@ fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn a_post_save_reload_keeps_home_active_and_refreshes_the_table_source(cx: &mut TestAppContext) {
+fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let before = view.read_with(cx, |view, _| view.table_source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            view.save.checks.push(bookie_gpui::save_check::CellCheck {
+                key: vec![bookie_gpui::model::Cell::Int(1)],
+                column: 1,
+                value: bookie_gpui::model::Cell::Text("Expected customer".into()),
+            });
+            view.reload_after_save("Saved".into(), cx);
+            view.tabs.open_home();
+            view.sync_grid_owner();
+            view.status = "Home status".into();
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Home);
+        assert!(!view.save.busy);
+        assert_eq!(view.status, "Home status");
+        assert!(!std::sync::Arc::ptr_eq(&before, &view.table_source));
+        assert!(
+            view.notices
+                .items
+                .iter()
+                .any(|notice| notice.kind == crate::notifications::NoticeKind::Error
+                    && notice.text.contains("different value")),
+            "a read-back mismatch must be reported after switching to Home"
+        );
+    });
+}
+
+#[gpui::test]
+fn an_unavailable_post_save_reload_is_reported_after_switching_tabs(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.catalog.grid_table.name = "missing_table".into();
+            view.save.checks.push(bookie_gpui::save_check::CellCheck {
+                key: vec![bookie_gpui::model::Cell::Int(1)],
+                column: 1,
+                value: bookie_gpui::model::Cell::Text("Expected customer".into()),
+            });
             view.reload_after_save("Saved".into(), cx);
             view.tabs.open_home();
             view.sync_grid_owner();
@@ -2267,8 +2307,11 @@ fn a_post_save_reload_keeps_home_active_and_refreshes_the_table_source(cx: &mut 
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Home);
-        assert!(!view.save.busy);
-        assert!(!std::sync::Arc::ptr_eq(&before, &view.table_source));
+        assert!(view.notices.items.iter().any(|notice| {
+            notice.kind == crate::notifications::NoticeKind::Error
+                && notice.text.contains("missing_table")
+                && notice.text.contains("could not be verified")
+        }));
     });
 }
 
