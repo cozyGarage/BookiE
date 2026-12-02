@@ -447,6 +447,7 @@ impl GridView {
         self.sidebar.connection_open = true;
         self.sidebar.database_open = true;
         self.status = "Connected".into();
+        self.begin_workspace_restore(cx);
         true
     }
 

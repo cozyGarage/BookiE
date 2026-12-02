@@ -679,6 +679,7 @@ impl Render for GridView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_row_inspector(cx);
         self.sync_surface_focus(window, cx);
+        self.sync_workspace_tabs(window, cx);
         self.sync_render_state(window, cx);
         if self.tabs.current() == &Tab::Home {
             self.sync_home_focus(window, cx);
