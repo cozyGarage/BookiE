@@ -245,7 +245,9 @@ pub fn expand(body: &str) -> Result<Expansion, String> {
         .get(&0)
         .and_then(|positions| positions.first())
         .map_or(text.len(), |position| position.start);
-    ranges.entry(0).or_insert_with(|| vec![cursor..cursor]);
+    ranges
+        .entry(0)
+        .or_insert_with(|| std::iter::once(cursor..cursor).collect());
     let mut tab_stops = ranges
         .into_iter()
         .map(|(index, ranges)| TabStop { index, ranges })

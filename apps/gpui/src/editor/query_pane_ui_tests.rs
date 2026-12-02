@@ -42,7 +42,7 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
 
 #[gpui::test]
 fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
-    let (view, cx) = crate::ui_tests::open(cx);
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
@@ -86,6 +86,11 @@ fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
         );
     });
     cx.simulate_keystrokes("tab");
+    view.read_with(cx, |view, cx| {
+        let editor = view.sql_input.read(cx);
+        let value = editor.value().to_string();
+        assert_eq!(&value[editor.selected_range()], "table");
+    });
     cx.simulate_input("customers");
     view.read_with(cx, |view, cx| {
         assert_eq!(

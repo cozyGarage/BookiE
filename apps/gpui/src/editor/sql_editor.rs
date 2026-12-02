@@ -23,6 +23,7 @@ const MAX_METADATA_TABLES: usize = 4;
 pub(crate) struct SqlSnippetSession {
     tab_stops: Vec<bookie_app_services::snippets::TabStop>,
     active: usize,
+    ignore_initial_edit: bool,
 }
 
 impl SqlSnippetSession {
@@ -36,7 +37,11 @@ impl SqlSnippetSession {
                 range.end += start;
             }
         }
-        Some(Self { tab_stops, active: 0 })
+        Some(Self {
+            tab_stops,
+            active: 0,
+            ignore_initial_edit: true,
+        })
     }
 
     fn active_ranges(&self) -> &[std::ops::Range<usize>] {
@@ -399,6 +404,11 @@ impl GridView {
         let Some(mut session) = self.sql_snippet_session.take() else {
             return;
         };
+        if session.ignore_initial_edit {
+            session.ignore_initial_edit = false;
+            self.sql_snippet_session = Some(session);
+            return;
+        }
         if event.edits().iter().all(|(edit, _)| session.apply_edit(*edit)) {
             self.sql_snippet_session = Some(session);
         }
