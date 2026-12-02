@@ -40,7 +40,11 @@ class ReleasePublicationTests(unittest.TestCase):
                     self.assertEqual(result.returncode == 0, accepted, result.stderr)
                     if accepted:
                         self.assertIn("legacy=false", (root / "job-output").read_text())
-                        self.assertEqual((root / "release-notes.md").read_text(), "Test release notes.\n")
+                        notes = (root / "release-notes.md").read_text()
+                        self.assertTrue(notes.startswith("Test release notes.\n"))
+                        self.assertIn("Linux x86_64 preview tarball", notes)
+                        self.assertIn("glibc 2.39 or newer", notes)
+                        self.assertNotIn("GTK frontend", notes)
 
     def test_gpui_candidate_contains_adjacent_helpers_and_licenses(self):
         workflow = (ROOT / ".github/workflows/gpui-binary.yml").read_text()
