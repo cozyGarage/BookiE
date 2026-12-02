@@ -124,13 +124,15 @@ impl StreamedSource {
     pub fn unavailable_row_label(&self, row: u64) -> &'static str {
         let state = self.state();
         let page = usize::try_from(row).ok().and_then(|row| state.cache.index().row(row));
-        if page.is_some_and(|(index, _)| state.window.is_failed(index)) {
-            "Page unavailable"
-        } else if state.window.has_deferred() {
-            "Waiting for result memory"
-        } else {
-            "Loading page…"
+        if let Some((index, _)) = page {
+            if state.window.is_failed(index) {
+                return "Page unavailable";
+            }
+            if state.window.is_deferred(index) {
+                return "Waiting for result memory";
+            }
         }
+        "Loading page…"
     }
 
     pub async fn load_requested_page(&self, index: u64) {

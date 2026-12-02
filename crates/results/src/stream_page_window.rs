@@ -101,6 +101,10 @@ impl<T> PageWindow<T> {
         !self.deferred.is_empty()
     }
 
+    pub fn is_deferred(&self, page: u64) -> bool {
+        self.deferred.contains(&page)
+    }
+
     pub fn has_failed(&self) -> bool {
         !self.failed.is_empty()
     }
