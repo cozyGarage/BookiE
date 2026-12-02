@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use bookie_app_services::sort_keys::SortKeys;
 use bookie_app_services::structure_change_plan::StructureChangeKind;
 use bookie_core::TableInfo;
 use bookie_gpui::live::{LiveSession, LiveTable, Origin, ROW_CAP};
@@ -11,9 +12,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{GridView, Mode, Work};
 
-fn result_column_index(columns: &[ColumnMeta], index: usize, name: &str) -> Option<usize> {
-    let column = columns.get(index)?;
-    (column.name == name).then_some(index)
+fn sort_label(keys: &SortKeys) -> String {
+    keys.keys()
+        .iter()
+        .map(|key| key.column.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 pub(crate) enum TableOpenAction {
@@ -26,33 +30,75 @@ pub(crate) enum TableOpenAction {
 }
 
 impl GridView {
-    pub(crate) fn table_sort(&self, table: &TableInfo) -> Option<&bookie_app_services::read_session::TableSort> {
+    pub(crate) fn table_sort(&self, table: &TableInfo) -> Option<&SortKeys> {
         self.table_sorts
             .iter()
             .find(|(identity, _)| identity == table)
             .map(|(_, sort)| sort)
     }
 
-    pub(crate) fn remember_table_sort(
-        &mut self,
-        table: &TableInfo,
-        sort: Option<bookie_app_services::read_session::TableSort>,
-    ) {
+    pub(crate) fn remember_table_sort(&mut self, table: &TableInfo, sort: Option<SortKeys>) {
         self.table_sorts.retain(|(identity, _)| identity != table);
-        if let Some(sort) = sort {
+        if let Some(sort) = sort.filter(|sort| !sort.is_empty()) {
             self.table_sorts.push((table.clone(), sort));
         }
     }
 
-    pub(crate) fn sort_current_table(
+    fn uses_local_sort(&self) -> bool {
+        self.grid_is_query
+            || self
+                .live
+                .as_ref()
+                .is_some_and(|session| session.driver_id != "postgres")
+    }
+
+    pub(crate) fn sort_current_column(
         &mut self,
+        column_index: usize,
         column: &str,
         ascending: Option<bool>,
-        _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let keys = SortKeys::replaced_by(column, ascending);
+        self.apply_sort_keys(keys, Some(column_index), cx);
+    }
+
+    pub(crate) fn click_sort_column(
+        &mut self,
+        column_index: usize,
+        column: &str,
+        add_key: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.current_sort().cloned().unwrap_or_default();
+        if add_key {
+            match current.cycled(column) {
+                Ok(keys) => self.apply_sort_keys(keys, Some(column_index), cx),
+                Err(error) => {
+                    self.status = error.to_string();
+                    cx.notify();
+                }
+            }
+            return;
+        }
+        let next = match current.ascending_for(column) {
+            None => Some(true),
+            Some(true) => Some(false),
+            Some(false) => None,
+        };
+        self.sort_current_column(column_index, column, next, cx);
+    }
+
+    pub(crate) fn apply_sort_keys(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
+        if self.uses_local_sort() {
+            self.sort_current_result(keys, hint, cx);
+        } else {
+            self.sort_current_table(keys, cx);
+        }
+    }
+
+    fn sort_current_table(&mut self, keys: SortKeys, cx: &mut Context<Self>) {
         self.table.update(cx, |table, cx| table.refresh(cx));
-        let column = column.to_owned();
         let Some(session) = self.live.clone().filter(|session| session.driver_id == "postgres") else {
             self.status = "Server-side table sorting is not available for this connection".into();
             return;
@@ -64,16 +110,14 @@ impl GridView {
             cx.notify();
             return;
         }
-        let sort = ascending.map(|ascending| bookie_app_services::read_session::TableSort {
-            column: column.clone(),
-            ascending,
-        });
+        let label = sort_label(&keys);
+        let sort = (!keys.is_empty()).then(|| keys.clone());
         let current_session = session.clone();
         let current_table = table.clone();
         let requested_sort = sort.clone();
         let active_tab = self.tabs.current().clone();
         let where_sql = self.table_where(&table);
-        let sorting_status = format!("Sorting {column}…");
+        let sorting_status = format!("Sorting {label}…");
         self.status.clone_from(&sorting_status);
         self.begin_background_with_context(
             Work::Load,
@@ -104,45 +148,19 @@ impl GridView {
                             this.start_fk_labels(cx);
                         }
                     }
-                    Err(message) => this.report_failure(&format!("sort {column}"), &message),
+                    Err(message) => this.report_failure(&format!("sort {label}"), &message),
                 }
             },
         );
     }
 
-    pub(crate) fn sort_current_column(
-        &mut self,
-        column_index: usize,
-        column: &str,
-        ascending: Option<bool>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let needs_local_sort = self.grid_is_query
-            || self
-                .live
-                .as_ref()
-                .is_some_and(|session| session.driver_id != "postgres");
-        if needs_local_sort {
-            self.sort_current_result(column_index, column, ascending, cx);
-        } else {
-            self.sort_current_table(column, ascending, window, cx);
-        }
-    }
-
-    fn sort_current_result(
-        &mut self,
-        column_index: usize,
-        column: &str,
-        ascending: Option<bool>,
-        cx: &mut Context<Self>,
-    ) {
+    fn sort_current_result(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
         if self.compare.is_some() {
             self.status = "Sorting is not available in a comparison view".into();
             cx.notify();
             return;
         }
-        if ascending.is_none() {
+        if keys.is_empty() {
             self.local_order = None;
             self.local_sort = None;
             self.pager = self.pager.with_total(self.dataset_count());
@@ -154,11 +172,14 @@ impl GridView {
             cx.notify();
             return;
         }
-        if result_column_index(self.source.columns(), column_index, column).is_none() {
-            self.report_failure("sort", &format!("the result has no column {column}"));
-            cx.notify();
-            return;
-        }
+        let order = match crate::local_sort::resolve_keys(self.source.columns(), &keys, hint) {
+            Ok(order) => order,
+            Err(message) => {
+                self.report_failure("sort", &message);
+                cx.notify();
+                return;
+            }
+        };
         if self.source.is_partial() {
             self.status = "This result is partial; sorting it could imply an incomplete order".into();
             cx.notify();
@@ -178,30 +199,17 @@ impl GridView {
             Mode::All => (0..row_count).map(|index| index as u32).collect(),
             Mode::Filtered { kept, .. } => kept.as_ref().clone(),
         };
-        let Some(ascending) = ascending else { return };
         let source = self.source.clone();
         let source_for_apply = source.clone();
-        let column_name = column.to_owned();
-        self.status = format!("Sorting {column}…");
+        let label = sort_label(&keys);
+        self.status = format!("Sorting {label}…");
         self.begin_background(
             Work::Scan,
             cx,
-            move |cancel| {
-                crate::local_sort::sorted_source_indices(
-                    source.as_ref(),
-                    source_indices,
-                    column_index,
-                    ascending,
-                    &cancel,
-                )
-            },
+            move |cancel| crate::local_sort::sorted_source_indices(source.as_ref(), source_indices, &order, &cancel),
             move |this, result| {
                 if this.compare.is_some()
-                    || (!this.grid_is_query
-                        && !this
-                            .live
-                            .as_ref()
-                            .is_some_and(|session| session.driver_id != "postgres"))
+                    || !this.uses_local_sort()
                     || !std::sync::Arc::ptr_eq(&this.source, &source_for_apply)
                 {
                     return;
@@ -209,20 +217,17 @@ impl GridView {
                 match result {
                     Ok(order) => {
                         this.local_order = Some(std::sync::Arc::new(order));
-                        this.local_sort = Some(bookie_app_services::read_session::TableSort {
-                            column: column_name.clone(),
-                            ascending,
-                        });
+                        this.local_sort = Some(keys);
                         this.pager = this.pager.with_total(this.dataset_count());
                         this.selection = None;
                         this.cell_cursor = None;
                         this.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
                         this.status = format!(
-                            "Sorted {} by {column_name}",
+                            "Sorted {} by {label}",
                             bookie_gpui::counts::count_noun(row_count, "row", "rows")
                         );
                     }
-                    Err(message) => this.report_failure(&format!("sort {column_name}"), message),
+                    Err(message) => this.report_failure(&format!("sort {label}"), message),
                 }
             },
         );
@@ -684,7 +689,7 @@ impl GridView {
 pub(crate) fn load(
     session: &Arc<LiveSession>,
     table: &TableInfo,
-    sort: Option<&bookie_app_services::read_session::TableSort>,
+    sort: Option<&bookie_app_services::sort_keys::SortKeys>,
     where_sql: &str,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> Result<(TableInfo, Source), String> {
@@ -856,7 +861,13 @@ mod tests {
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(result_column_index(&columns, 1, "id"), Some(1));
-        assert_eq!(result_column_index(&columns, 1, "other"), None);
+        let keys = bookie_app_services::sort_keys::SortKeys::single("id", true);
+        assert_eq!(
+            crate::local_sort::resolve_keys(&columns, &keys, Some(1)),
+            Ok(vec![(1, true)])
+        );
+        assert!(crate::local_sort::resolve_keys(&columns, &keys, None).is_err());
+        let other = bookie_app_services::sort_keys::SortKeys::single("other", true);
+        assert!(crate::local_sort::resolve_keys(&columns, &other, Some(1)).is_err());
     }
 }

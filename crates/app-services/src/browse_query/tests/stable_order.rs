@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn postgres_table_without_pk_uses_ctid_for_default_order() {
     assert_eq!(
-        resolved_order_by("postgres", &[column("name", false)], None, true).as_deref(),
+        resolved_order_by("postgres", &[column("name", false)], &[], true).as_deref(),
         Some("ctid ASC")
     );
 }
@@ -11,7 +11,7 @@ fn postgres_table_without_pk_uses_ctid_for_default_order() {
 #[test]
 fn postgres_table_without_pk_uses_ctid_as_sort_tie_breaker() {
     assert_eq!(
-        resolved_order_by("postgres", &[column("name", false)], Some((0, false)), true).as_deref(),
+        resolved_order_by("postgres", &[column("name", false)], &[(0, false)], true).as_deref(),
         Some("\"name\" DESC NULLS LAST, ctid ASC")
     );
 }
@@ -46,13 +46,13 @@ fn descending_nullable_sort_keeps_the_same_order_when_paging_backwards() {
 
 #[test]
 fn non_postgres_table_without_pk_or_sort_keeps_native_ordering() {
-    assert_eq!(resolved_order_by("mysql", &[column("name", false)], None, true), None);
+    assert_eq!(resolved_order_by("mysql", &[column("name", false)], &[], true), None);
 }
 
 #[test]
 fn non_postgres_explicit_sort_does_not_emit_postgres_null_ordering() {
     assert_eq!(
-        resolved_order_by("mysql", &[column("name", false)], Some((0, true)), false).as_deref(),
+        resolved_order_by("mysql", &[column("name", false)], &[(0, true)], false).as_deref(),
         Some("`name` ASC")
     );
 }

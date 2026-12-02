@@ -27,10 +27,13 @@ pub enum Command {
     CloseTab,
     ReopenTab,
     RecentTab,
+    ToggleBookmark,
+    NextBookmark,
+    PreviousBookmark,
 }
 
 impl Command {
-    pub const ALL: [Command; 25] = [
+    pub const ALL: [Command; 28] = [
         Command::Palette,
         Command::QuickSwitcher,
         Command::JumpColumn,
@@ -56,6 +59,9 @@ impl Command {
         Command::CloseTab,
         Command::ReopenTab,
         Command::RecentTab,
+        Command::ToggleBookmark,
+        Command::NextBookmark,
+        Command::PreviousBookmark,
     ];
 
     pub fn name(self) -> &'static str {
@@ -85,6 +91,9 @@ impl Command {
             Command::CloseTab => "close-tab",
             Command::ReopenTab => "reopen-tab",
             Command::RecentTab => "recent-tab",
+            Command::ToggleBookmark => "toggle-bookmark",
+            Command::NextBookmark => "next-bookmark",
+            Command::PreviousBookmark => "previous-bookmark",
         }
     }
 
@@ -115,6 +124,9 @@ impl Command {
             Command::CloseTab => "Close the current tab",
             Command::ReopenTab => "Reopen the last closed tab",
             Command::RecentTab => "Switch to the previous tab",
+            Command::ToggleBookmark => "Toggle bookmark on the current line",
+            Command::NextBookmark => "Go to next bookmark",
+            Command::PreviousBookmark => "Go to previous bookmark",
         }
     }
 
@@ -285,6 +297,9 @@ impl Default for Keymap {
                 (Command::CloseTab, chord(true, false, "w")),
                 (Command::ReopenTab, chord(true, true, "t")),
                 (Command::RecentTab, chord(true, false, "tab")),
+                (Command::ToggleBookmark, chord(true, false, "f2")),
+                (Command::NextBookmark, chord(true, true, "down")),
+                (Command::PreviousBookmark, chord(true, true, "up")),
             ]),
         }
     }
@@ -447,6 +462,19 @@ mod tests {
         );
         assert_eq!(Command::CloseTab.title(), "Close the current tab");
         assert_eq!(Command::ReopenTab.title(), "Reopen the last closed tab");
+    }
+
+    #[test]
+    fn bookmark_commands_use_the_same_chords_as_the_gtk_app() {
+        let keymap = Keymap::default();
+        for (spec, command) in [
+            ("ctrl-f2", Command::ToggleBookmark),
+            ("ctrl-shift-down", Command::NextBookmark),
+            ("ctrl-shift-up", Command::PreviousBookmark),
+        ] {
+            assert_eq!(keymap.resolve(&Chord::parse(spec).unwrap()), Some(command));
+            assert_eq!(Command::for_action(command.name()), Some(command));
+        }
     }
 
     #[test]

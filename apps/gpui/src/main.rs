@@ -22,7 +22,7 @@ use editor::{
     closed_tabs_ui, history_view, params_ui, plan_view, query_execution, replace_query_confirm_ui, run_cursor_ui, runs,
     sql_editor, sql_file_ui,
 };
-use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, value_search_ui};
+use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, sort_dialog_ui, value_search_ui};
 use grid::{
     binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, grid_edit, grid_table, insert_ui,
     local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
@@ -212,9 +212,9 @@ struct GridView {
     row_detail_filter: Entity<TextInput>,
     row_detail_hide_null: bool,
     catalog: Catalog,
-    table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::read_session::TableSort)>,
+    table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::sort_keys::SortKeys)>,
     local_order: Option<std::sync::Arc<Vec<u32>>>,
-    local_sort: Option<bookie_app_services::read_session::TableSort>,
+    local_sort: Option<bookie_app_services::sort_keys::SortKeys>,
     column_widths: Option<bookie_app_services::column_widths::ColumnWidthStore>,
     binary_modes: binary_mode::ColumnModes,
     live: Option<std::sync::Arc<bookie_gpui::live::LiveSession>>,
@@ -230,6 +230,7 @@ struct GridView {
     tab_scroll: ScrollHandle,
     sql_input: Entity<EditorState>,
     sql_mark_revision: std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
+    bookmarks: editor::bookmarks_ui::BookmarkState,
     pub(crate) sql_snippets: Option<Vec<bookie_app_services::snippets::Snippet>>,
     run_tabs: panel_state::RunTabs,
     check_histories: Vec<(String, bookie_app_services::checks::History)>,
@@ -631,6 +632,7 @@ impl GridView {
         Self::prepare_window(window, cx);
         let total = source.total();
         let (find, filter, editor, sql_input, value_editor, sql_mark_revision) = Self::init_query_inputs(window, cx);
+        let bookmarks = editor::bookmarks_ui::BookmarkState::install(&sql_input, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
         let (sidebar_search, palette_input) = Self::init_chrome_inputs(window, cx);
         let (table, table_focus, table_events) = Self::init_grid_table(window, cx);
@@ -655,6 +657,7 @@ impl GridView {
             pager,
             sql_input,
             sql_mark_revision,
+            bookmarks,
             palette: palette_state::PaletteState::new(palette_input),
             favorites: favorites_ui::FavoritesState::default(),
             params: params_ui::ParamsState::default(),

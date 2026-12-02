@@ -339,7 +339,7 @@ impl GridView {
             .bg(rgb(theme.chrome))
             .border_b_1()
             .border_color(rgb(theme.border))
-            .children(self.sort_chip_view(theme))
+            .children(self.sort_chip_view(theme, cx))
             .child(self.grid_action_buttons(theme, cx))
     }
 

@@ -69,6 +69,7 @@ icons!(
     "terminal",
     "list-filter",
     "activity",
+    "bookmark",
 );
 
 const BACKDROP: (&str, &[u8]) = (

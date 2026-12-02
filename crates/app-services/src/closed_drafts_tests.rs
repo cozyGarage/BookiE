@@ -6,6 +6,7 @@ fn draft(sql: &str) -> ClosedDraft {
         connection: None,
         database: None,
         from_workspace: false,
+        bookmarks: Vec::new(),
     }
 }
 
@@ -100,6 +101,7 @@ fn drafts_survive_a_reload_from_the_same_file() {
             connection: Some(uuid::Uuid::nil()),
             database: None,
             from_workspace: false,
+            bookmarks: Vec::new(),
         })
         .unwrap();
     store.flush().unwrap();
@@ -112,6 +114,7 @@ fn drafts_survive_a_reload_from_the_same_file() {
             connection: Some(uuid::Uuid::nil()),
             database: None,
             from_workspace: false,
+            bookmarks: Vec::new(),
         })
     );
 }
@@ -148,4 +151,37 @@ fn an_unreadable_draft_file_reports_the_error_and_preserves_the_original() {
     assert!(store.has_drafts().is_err());
     assert!(store.take_latest().unwrap_err().contains("could not be read"));
     assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
+fn bookmarks_survive_a_reload_and_a_repeated_close_keeps_the_latest_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("closed-drafts.json");
+    let store = ClosedDraftStore::at(path.clone());
+    let mut bookmarked = draft("SELECT 1\nSELECT 2");
+    bookmarked.bookmarks = vec![0, 1];
+    store.remember(bookmarked.clone()).unwrap();
+    bookmarked.bookmarks = vec![1];
+    store.remember(bookmarked.clone()).unwrap();
+    assert_eq!(store.len(), 1);
+    store.flush().unwrap();
+    drop(store);
+    let reloaded = ClosedDraftStore::at(path);
+    assert_eq!(reloaded.take_latest().unwrap(), Some(bookmarked));
+}
+
+#[test]
+fn a_draft_without_bookmarks_stores_no_bookmark_field() {
+    let json = serde_json::to_string(&draft("SELECT 1")).unwrap();
+    assert!(!json.contains("bookmarks"));
+}
+
+#[test]
+fn forgetting_a_reopened_draft_ignores_bookmarks_changed_since() {
+    let store = ClosedDraftStore::memory();
+    let mut stored = draft("SELECT 1");
+    stored.bookmarks = vec![0];
+    store.remember(stored).unwrap();
+    store.forget_latest(&draft("SELECT 1"));
+    assert!(store.is_empty());
 }

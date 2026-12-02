@@ -74,6 +74,7 @@ pub mod service_runtime;
 pub mod set_cells;
 pub mod snapshot_export;
 pub mod snippets;
+pub mod sort_keys;
 pub mod sql_lookalikes;
 pub mod ssh_chain_form;
 pub mod ssh_chain_secrets;
@@ -108,6 +109,7 @@ pub mod change_tracker;
 pub mod change_tracker_workspace;
 pub mod clipboard_grid;
 pub mod edit_preview;
+pub mod editor_bookmarks;
 pub mod result_copy;
 pub mod result_editability;
 

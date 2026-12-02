@@ -14,6 +14,7 @@ use crate::connection_service::open_saved;
 use crate::database_service::DatabaseService;
 use crate::driver_error_presentation::{DriverFailurePresentation, classify};
 use crate::open_failure::OpenFailure;
+use crate::sort_keys::SortKeys;
 
 const OPEN_TIMEOUT_SECS: u32 = 30;
 
@@ -160,7 +161,7 @@ pub struct PostgresTableCursor {
     cursor: QueryCursorId,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct TableSort {
     pub column: String,
     pub ascending: bool,
@@ -178,7 +179,7 @@ impl PostgresTableCursor {
     pub async fn open_sorted(
         guard: &PolicyGuard,
         table: &TableInfo,
-        sort: Option<&TableSort>,
+        sort: Option<&SortKeys>,
         control: &OperationControl,
     ) -> Result<Self, DriverFailurePresentation> {
         let columns = guard
@@ -269,18 +270,13 @@ fn table_select(table: &TableInfo, key: &[String]) -> String {
 fn table_select_sorted(
     table: &TableInfo,
     columns: &[bookie_core::ColumnInfo],
-    sort: &TableSort,
+    sort: &SortKeys,
 ) -> Result<String, String> {
-    let mut matching = columns
+    let order = sort
+        .keys()
         .iter()
-        .enumerate()
-        .filter(|(_, column)| column.name == sort.column);
-    let Some((index, _)) = matching.next() else {
-        return Err("The requested sort column no longer exists.".into());
-    };
-    if matching.next().is_some() {
-        return Err("The requested sort column is ambiguous.".into());
-    }
+        .map(|key| sort_column_index(columns, &key.column).map(|index| (index, key.ascending)))
+        .collect::<Result<Vec<_>, _>>()?;
     let filter = bookie_core::FilterSet::default();
     let target = crate::browse_query::BrowseTarget {
         driver_id: "postgres",
@@ -293,9 +289,20 @@ fn table_select_sorted(
         supports_reverse_keyset: false,
     };
     target
-        .full_select(Some((index, sort.ascending)), false)
+        .full_select_ordered(&order, false)
         .map(|query| query.sql)
         .map_err(|error| error.to_string())
+}
+
+fn sort_column_index(columns: &[bookie_core::ColumnInfo], name: &str) -> Result<usize, String> {
+    let mut matching = columns.iter().enumerate().filter(|(_, column)| column.name == name);
+    let Some((index, _)) = matching.next() else {
+        return Err("The requested sort column no longer exists.".into());
+    };
+    if matching.next().is_some() {
+        return Err("The requested sort column is ambiguous.".into());
+    }
+    Ok(index)
 }
 
 async fn open_table_cursor(
@@ -522,7 +529,7 @@ impl ReadSession {
     pub async fn open_table_cursor_sorted(
         &self,
         table: &TableInfo,
-        sort: Option<&TableSort>,
+        sort: Option<&SortKeys>,
         control: &OperationControl,
     ) -> Result<Option<PostgresTableCursor>, DriverFailurePresentation> {
         if !self.supports_snapshot_cursor {
@@ -712,10 +719,7 @@ mod table_select_tests {
             column("id", true),
             column("x\"; DROP TABLE t; --", false),
         ];
-        let request = TableSort {
-            column: columns[2].name.clone(),
-            ascending: false,
-        };
+        let request = SortKeys::single(columns[2].name.clone(), false);
         let sql = table_select_sorted(&table(Some("s\"chema"), "t"), &columns, &request).unwrap();
         assert_eq!(
             sql,
@@ -727,10 +731,47 @@ mod table_select_tests {
     fn sorting_rejects_unknown_or_ambiguous_metadata_columns() {
         let columns = vec![column("id", true), column("id", false)];
         for name in ["missing", "id"] {
-            let request = TableSort {
-                column: name.into(),
+            let request = SortKeys::single(name, true);
+            assert!(table_select_sorted(&table(None, "t"), &columns, &request).is_err());
+        }
+    }
+
+    #[test]
+    fn multi_key_sorting_orders_by_each_key_then_the_unselected_primary_key() {
+        let columns = vec![column("id", true), column("label", false), column("note", false)];
+        let request = SortKeys::new(vec![
+            TableSort {
+                column: "label".into(),
+                ascending: false,
+            },
+            TableSort {
+                column: "note".into(),
                 ascending: true,
-            };
+            },
+        ])
+        .unwrap();
+        let sql = table_select_sorted(&table(None, "t"), &columns, &request).unwrap();
+        assert_eq!(
+            sql,
+            "SELECT * FROM \"t\" ORDER BY \"label\" DESC NULLS LAST, \"note\" ASC NULLS LAST, \"id\" ASC"
+        );
+    }
+
+    #[test]
+    fn multi_key_sorting_rejects_a_key_that_is_unknown_or_ambiguous() {
+        let columns = vec![column("id", true), column("id", false), column("a", false)];
+        for second in ["missing", "id"] {
+            let request = SortKeys::new(vec![
+                TableSort {
+                    column: "a".into(),
+                    ascending: true,
+                },
+                TableSort {
+                    column: second.into(),
+                    ascending: true,
+                },
+            ])
+            .unwrap();
             assert!(table_select_sorted(&table(None, "t"), &columns, &request).is_err());
         }
     }

@@ -241,6 +241,7 @@ impl GridView {
         self.search.sql_file.activity_sql = None;
         self.sql_input
             .update(cx, |editor, cx| editor.set_value(text, window, cx));
+        self.forget_bookmarks();
         self.sql_mark_revision.advance();
     }
 

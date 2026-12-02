@@ -122,6 +122,7 @@ impl GridView {
             }
             Surface::StructureInfo => self.structure.info.is_some(),
             Surface::FilterRule => self.search.rule.open,
+            Surface::SortBy => self.search.sort.open,
             Surface::ValueSearch => self.search.values.open && !matches!(self.tabs.current(), Tab::Query),
             Surface::DiagramDraft => self.diagram_draft_open(),
         }
@@ -169,6 +170,7 @@ impl GridView {
             Surface::ConnectionBundle => self.cancel_connection_import(cx),
             Surface::StructureInfo => self.structure.info = None,
             Surface::FilterRule => self.search.rule.open = false,
+            Surface::SortBy => self.search.sort.open = false,
             Surface::ValueSearch => self.search.values.open = false,
             Surface::DiagramDraft => {
                 self.search.diagram.ddl = None;
@@ -195,6 +197,7 @@ impl GridView {
             Surface::TablesExport => self.start_tables_export(cx),
             Surface::ConnectionBundle if self.connection_bundle.pending.is_none() => self.unlock_connection_import(cx),
             Surface::FilterRule => self.run_filter_rule(cx),
+            Surface::SortBy => self.apply_sort_dialog(cx),
             Surface::ValueSearch => self.run_value_search(cx),
             Surface::DiagramDraft => self.submit_diagram_draft(cx),
             Surface::Notifications | Surface::ConnectionForm | Surface::StructureInfo => return false,
@@ -462,6 +465,9 @@ impl GridView {
             }
             Command::ReopenTab => self.reopen_closed_tab(window, cx),
             Command::RecentTab => self.switch_to_previous_tab(window, cx),
+            Command::ToggleBookmark => self.toggle_bookmark(cx),
+            Command::NextBookmark => self.jump_bookmark(true, window, cx),
+            Command::PreviousBookmark => self.jump_bookmark(false, window, cx),
         }
     }
 
@@ -543,12 +549,13 @@ pub(crate) enum Surface {
     ConnectionBundle,
     StructureInfo,
     FilterRule,
+    SortBy,
     ValueSearch,
     DiagramDraft,
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 28] = [
+    pub(crate) const ORDER: [Surface; 29] = [
         Surface::CancelProcess,
         Surface::TransactionConfirm,
         Surface::ReplaceQuery,
@@ -575,6 +582,7 @@ impl Surface {
         Surface::ConnectionBundle,
         Surface::StructureInfo,
         Surface::FilterRule,
+        Surface::SortBy,
         Surface::ValueSearch,
         Surface::DiagramDraft,
     ];
