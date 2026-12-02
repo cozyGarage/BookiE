@@ -92,3 +92,47 @@ async fn find_filter_and_filtered_navigation_use_saved_noncontiguous_pages() {
     assert_eq!(source.next_request(), Some(0));
     assert_eq!(source.next_request(), None);
 }
+
+#[tokio::test]
+async fn quota_exhaustion_keeps_received_values_without_enabling_full_export() {
+    let spool = StreamResultSpoolManager::with_limit(1).create().unwrap();
+    let source = StreamedSource::new(
+        "SELECT * FROM example".into(),
+        crate::core_bridge::column_infos(),
+        spool,
+    );
+    let row = crate::model::row_at(0);
+    append(&source, 0, vec![row.clone()], false).await;
+
+    source.finish(StreamTerminal::Complete);
+    assert_eq!(source.row(0), row);
+    assert!(source.origin().contains("Incomplete"));
+    assert!(source.saved_export_pages(CancellationToken::new()).is_none());
+}
+
+#[tokio::test]
+async fn a_page_with_changed_schema_never_replaces_received_rows() {
+    let source = source();
+    let row = crate::model::row_at(0);
+    append(&source, 0, vec![row.clone()], false).await;
+    let mut columns = source.schema.clone();
+    columns[0].name.push_str("_changed");
+    let result = Arc::new(QueryResult {
+        columns,
+        rows: vec![crate::model::row_at(1)].into(),
+        truncated: false,
+    });
+    let lease = source.spool.page_budget().retain(&result).unwrap();
+    let page = RetainedCursorPage {
+        result,
+        lease,
+        messages: Default::default(),
+        has_next_page: false,
+    };
+    let page = spool_retained_page(&source.spool, 1, page).await;
+
+    assert_eq!(source.append(1, page), Err(PageAppendError::SchemaChanged));
+    assert_eq!(source.total(), 1);
+    assert_eq!(source.row(0), row);
+    assert!(source.saved_export_pages(CancellationToken::new()).is_none());
+}
