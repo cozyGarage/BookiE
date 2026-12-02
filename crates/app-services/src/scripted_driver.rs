@@ -261,6 +261,43 @@ impl Connection for ScriptedConnection {
         Ok(())
     }
 
+    async fn open_session(&self) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        Ok(Box::new(ScriptedSession(self.0.clone())))
+    }
+
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
+}
+
+struct ScriptedSession(Arc<Script>);
+
+#[async_trait]
+impl bookie_core::Session for ScriptedSession {
+    async fn query_params_controlled(
+        &mut self,
+        sql: &str,
+        _params: &[Value],
+        control: &bookie_core::OperationControl,
+    ) -> Result<QueryResult, DriverError> {
+        bookie_core::run_controlled(self.0.run(sql), control).await
+    }
+
+    async fn commit_controlled(
+        &mut self,
+        _control: &bookie_core::OperationControl,
+    ) -> Result<bookie_core::SessionCommitOutcome, DriverError> {
+        Ok(bookie_core::SessionCommitOutcome::Committed)
+    }
+
+    fn is_usable(&self) -> bool {
+        true
+    }
+
+    fn transaction_open(&self) -> bool {
+        true
+    }
+
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         Ok(())
     }
