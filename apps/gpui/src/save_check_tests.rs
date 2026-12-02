@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{CellCheck, SaveCheck, cell_checks, key_columns, verify};
+use super::{CellCheck, SaveCheck, cell_checks, verify};
 use crate::model::{Cell, ColumnMeta};
 use crate::source::{ResultSource, Source};
 
@@ -52,8 +52,8 @@ fn table(rows: Vec<Vec<Cell>>) -> Source {
 
 fn check(id: i64, name: &str) -> CellCheck {
     CellCheck {
-        key: vec![Cell::Int(id)],
-        column: 1,
+        key: vec![("id".into(), Cell::Int(id))],
+        column: "name".into(),
         value: Cell::Text(name.into()),
     }
 }
@@ -62,9 +62,8 @@ fn check(id: i64, name: &str) -> CellCheck {
 fn checks_carry_the_key_of_the_original_row_and_need_a_key() {
     let original = [Cell::Int(7), Cell::Text("old".into())];
     let new = Cell::Text("new".into());
-    let keys = key_columns(&[column("id", true), column("name", false)]);
-    assert_eq!(keys, vec![0]);
-    assert_eq!(cell_checks(&keys, [(&original[..], 1, &new)]), vec![check(7, "new")]);
+    let columns = [column("id", true), column("name", false)];
+    assert_eq!(cell_checks(&columns, [(&original[..], 1, &new)]), vec![check(7, "new")]);
     assert!(cell_checks(&[], [(&original[..], 1, &new)]).is_empty());
 }
 
@@ -74,7 +73,7 @@ fn a_reread_row_that_matches_is_verified_and_a_changed_one_is_reported() {
         vec![Cell::Int(1), Cell::Text("kept".into())],
         vec![Cell::Int(2), Cell::Text("TRIGGERED".into())],
     ]);
-    let result = verify(source.as_ref(), &[0], &[check(1, "kept"), check(2, "typed")]);
+    let result = verify(source.as_ref(), &[check(1, "kept"), check(2, "typed")]);
     assert_eq!(
         result,
         SaveCheck {
@@ -94,7 +93,7 @@ fn a_reread_row_that_matches_is_verified_and_a_changed_one_is_reported() {
 #[test]
 fn a_row_missing_from_the_reload_is_counted_as_unchecked_not_as_verified() {
     let source = table(vec![vec![Cell::Int(1), Cell::Text("kept".into())]]);
-    let result = verify(source.as_ref(), &[0], &[check(1, "kept"), check(9, "gone")]);
+    let result = verify(source.as_ref(), &[check(1, "kept"), check(9, "gone")]);
     assert_eq!(
         result,
         SaveCheck {
@@ -122,12 +121,12 @@ fn a_decimal_padded_to_the_column_scale_is_still_the_saved_value() {
         Cell::Decimal(rust_decimal::Decimal::new(9950, 2)),
     ]]);
     let check = CellCheck {
-        key: vec![Cell::Int(1)],
-        column: 1,
+        key: vec![("id".into(), Cell::Int(1))],
+        column: "name".into(),
         value: Cell::Decimal(rust_decimal::Decimal::new(995, 1)),
     };
     assert_eq!(
-        verify(source.as_ref(), &[0], &[check]),
+        verify(source.as_ref(), &[check]),
         SaveCheck {
             matched: 1,
             differ: 0,
@@ -150,12 +149,12 @@ fn displayed_text_and_numeric_equality_do_not_prove_an_exact_save() {
     for (expected, actual) in pairs {
         let source = table(vec![vec![Cell::Int(1), actual]]);
         let check = CellCheck {
-            key: vec![Cell::Int(1)],
-            column: 1,
+            key: vec![("id".into(), Cell::Int(1))],
+            column: "name".into(),
             value: expected,
         };
         assert_eq!(
-            verify(source.as_ref(), &[0], &[check]),
+            verify(source.as_ref(), &[check]),
             SaveCheck {
                 matched: 0,
                 differ: 1,
@@ -169,12 +168,12 @@ fn displayed_text_and_numeric_equality_do_not_prove_an_exact_save() {
 fn a_missing_cell_does_not_verify_a_saved_null() {
     let source = table(vec![vec![Cell::Int(1)]]);
     let check = CellCheck {
-        key: vec![Cell::Int(1)],
-        column: 1,
+        key: vec![("id".into(), Cell::Int(1))],
+        column: "name".into(),
         value: Cell::Null,
     };
     assert_eq!(
-        verify(source.as_ref(), &[0], &[check]),
+        verify(source.as_ref(), &[check]),
         SaveCheck {
             matched: 0,
             differ: 1,
@@ -187,16 +186,57 @@ fn a_missing_cell_does_not_verify_a_saved_null() {
 fn identical_nan_bits_verify_without_using_a_display_conversion() {
     let source = table(vec![vec![Cell::Int(1), Cell::Float(f64::NAN)]]);
     let check = CellCheck {
-        key: vec![Cell::Int(1)],
-        column: 1,
+        key: vec![("id".into(), Cell::Int(1))],
+        column: "name".into(),
         value: Cell::Float(f64::NAN),
     };
     assert_eq!(
-        verify(source.as_ref(), &[0], &[check]),
+        verify(source.as_ref(), &[check]),
         SaveCheck {
             matched: 1,
             differ: 0,
             unseen: 0
         }
     );
+}
+
+#[test]
+fn reordered_columns_cannot_verify_a_different_cell() {
+    let source = Rows(
+        vec![column("id", true), column("other", false), column("name", false)],
+        vec![vec![
+            Cell::Int(1),
+            Cell::Text("typed".into()),
+            Cell::Text("triggered".into()),
+        ]],
+    );
+    let result = verify(&source, &[check(1, "typed")]);
+    assert_eq!(
+        result,
+        SaveCheck {
+            matched: 0,
+            differ: 1,
+            unseen: 0
+        }
+    );
+}
+
+#[test]
+fn the_complete_named_key_is_required_even_when_key_columns_move() {
+    let saved = [column("tenant", true), column("id", true), column("name", false)];
+    let original = [Cell::Int(9), Cell::Int(1), Cell::Text("old".into())];
+    let expected = Cell::Text("typed".into());
+    let checks = cell_checks(&saved, [(&original[..], 2, &expected)]);
+    let row = vec![Cell::Int(1), expected, Cell::Int(9)];
+    let mut reloaded = Rows(
+        vec![column("id", true), column("name", false), column("tenant", true)],
+        vec![row],
+    );
+    assert_eq!(verify(&reloaded, &checks).matched, 1);
+
+    reloaded.0[2].name = "replacement".into();
+    assert_eq!(verify(&reloaded, &checks).unseen, 1);
+    reloaded.0[2].name = "tenant".into();
+    reloaded.0[1].name = "other".into();
+    assert_eq!(verify(&reloaded, &checks).unseen, 1);
 }

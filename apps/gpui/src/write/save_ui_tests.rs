@@ -2260,8 +2260,8 @@ fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppCont
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.save.checks.push(bookie_gpui::save_check::CellCheck {
-                key: vec![bookie_gpui::model::Cell::Int(1)],
-                column: 1,
+                key: vec![("id".into(), bookie_gpui::model::Cell::Int(1))],
+                column: "customer".into(),
                 value: bookie_gpui::model::Cell::Text("Expected customer".into()),
             });
             view.reload_after_save("Saved".into(), cx);
@@ -2295,8 +2295,8 @@ fn an_unavailable_post_save_reload_is_reported_after_switching_tabs(cx: &mut Tes
         view.update(cx, |view, cx| {
             view.catalog.grid_table.name = "missing_table".into();
             view.save.checks.push(bookie_gpui::save_check::CellCheck {
-                key: vec![bookie_gpui::model::Cell::Int(1)],
-                column: 1,
+                key: vec![("id".into(), bookie_gpui::model::Cell::Int(1))],
+                column: "customer".into(),
                 value: bookie_gpui::model::Cell::Text("Expected customer".into()),
             });
             view.reload_after_save("Saved".into(), cx);
@@ -3356,8 +3356,8 @@ fn failed_save_and_discard_clear_verification_records(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let check = bookie_gpui::save_check::CellCheck {
-        key: vec![bookie_gpui::model::Cell::Int(1)],
-        column: 1,
+        key: vec![("id".into(), bookie_gpui::model::Cell::Int(1))],
+        column: "customer".into(),
         value: bookie_gpui::model::Cell::Text("stale".into()),
     };
     cx.update(|_, cx| {
