@@ -1023,6 +1023,7 @@ impl GridView {
     }
 
     fn invalidate_grid_work(&mut self) {
+        self.cancel_fk_labels();
         self.clear_chart();
         self.invalidate_scans();
         self.counts.invalidate();

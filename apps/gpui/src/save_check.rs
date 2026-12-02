@@ -7,8 +7,8 @@ use crate::source::ResultSource;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellCheck {
-    pub key: Vec<Cell>,
-    pub column: usize,
+    pub key: Vec<(String, Cell)>,
+    pub column: String,
     pub value: Cell,
 }
 
@@ -19,31 +19,36 @@ pub struct SaveCheck {
     pub unseen: usize,
 }
 
-pub fn key_columns(columns: &[ColumnMeta]) -> Vec<usize> {
-    columns
+fn key_columns(columns: &[ColumnMeta]) -> Vec<(usize, &str)> {
+    let mut keys = columns
         .iter()
         .enumerate()
         .filter(|(_, column)| column.primary_key)
-        .map(|(at, _)| at)
-        .collect()
+        .map(|(index, column)| (index, column.name.as_str()))
+        .collect::<Vec<_>>();
+    keys.sort_unstable_by_key(|(_, name)| *name);
+    keys
 }
 
 pub fn cell_checks<'a>(
-    keys: &[usize],
+    columns: &[ColumnMeta],
     edits: impl IntoIterator<Item = (&'a [Cell], usize, &'a Cell)>,
 ) -> Vec<CellCheck> {
+    let keys = key_columns(columns);
     if keys.is_empty() {
         return Vec::new();
     }
     edits
         .into_iter()
-        .map(|(row, column, value)| CellCheck {
-            key: keys
-                .iter()
-                .map(|at| row.get(*at).cloned().unwrap_or(Cell::Null))
-                .collect(),
-            column,
-            value: value.clone(),
+        .filter_map(|(row, column, value)| {
+            Some(CellCheck {
+                key: keys
+                    .iter()
+                    .map(|&(index, name)| Some((name.to_owned(), row.get(index)?.clone())))
+                    .collect::<Option<_>>()?,
+                column: columns.get(column)?.name.clone(),
+                value: value.clone(),
+            })
         })
         .collect()
 }
@@ -57,12 +62,39 @@ fn read_back_equal(read: &Cell, written: &Cell) -> bool {
         || matches!((read, written), (Cell::Decimal(r), Cell::Decimal(w)) if r == w && r.scale() >= w.scale())
 }
 
-pub fn verify(source: &dyn ResultSource, keys: &[usize], checks: &[CellCheck]) -> SaveCheck {
-    let mut wanted: HashMap<String, Vec<&CellCheck>> = HashMap::new();
-    for check in checks {
-        wanted.entry(fingerprint(check.key.iter())).or_default().push(check);
+pub fn verify(source: &dyn ResultSource, checks: &[CellCheck]) -> SaveCheck {
+    let columns = source.columns();
+    let positions: HashMap<_, _> = columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| (column.name.as_str(), index))
+        .collect();
+    let keys = key_columns(columns);
+    let mut result = SaveCheck {
+        unseen: checks.len(),
+        ..SaveCheck::default()
+    };
+    if keys.is_empty() || positions.len() != columns.len() {
+        return result;
     }
-    let mut result = SaveCheck::default();
+
+    let mut wanted: HashMap<String, Vec<(usize, &Cell)>> = HashMap::new();
+    for check in checks {
+        if check.key.len() == keys.len()
+            && check
+                .key
+                .iter()
+                .zip(&keys)
+                .all(|((expected, _), (_, actual))| expected == actual)
+            && let Some(&column) = positions.get(check.column.as_str())
+        {
+            wanted
+                .entry(fingerprint(check.key.iter().map(|(_, value)| value)))
+                .or_default()
+                .push((column, &check.value));
+        }
+    }
+
     for index in 0..source.total() {
         if wanted.is_empty() {
             break;
@@ -75,21 +107,18 @@ pub fn verify(source: &dyn ResultSource, keys: &[usize], checks: &[CellCheck]) -
                 &owned[..]
             }
         };
-        let Some(found) = wanted.remove(&fingerprint(keys.iter().filter_map(|at| row.get(*at)))) else {
+        let Some(found) = wanted.remove(&fingerprint(keys.iter().filter_map(|(at, _)| row.get(*at)))) else {
             continue;
         };
-        for check in found {
-            if row
-                .get(check.column)
-                .is_some_and(|read| read_back_equal(read, &check.value))
-            {
+        result.unseen -= found.len();
+        for (column, expected) in found {
+            if row.get(column).is_some_and(|read| read_back_equal(read, expected)) {
                 result.matched += 1;
             } else {
                 result.differ += 1;
             }
         }
     }
-    result.unseen = wanted.values().map(Vec::len).sum();
     result
 }
 
@@ -104,8 +133,8 @@ impl SaveCheck {
         }
         (self.unseen > 0).then(|| {
             format!(
-                "{} not in the reloaded rows, so {} not checked",
-                crate::counts::count_noun(self.unseen as u64, "saved row is", "saved rows are"),
+                "{} could not be matched in the reloaded data, so {} not checked",
+                crate::counts::count_noun(self.unseen as u64, "saved cell", "saved cells"),
                 if self.unseen == 1 { "it was" } else { "they were" }
             )
         })
