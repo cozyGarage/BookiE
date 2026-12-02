@@ -64,17 +64,7 @@ impl GridView {
         ]
     }
 
-    pub(crate) fn show_run_sql(&mut self, sql: &str, params: &[bookie_core::Value], cx: &mut Context<Self>) -> bool {
-        if self.query_editor_blocks_external_sql(cx) {
-            self.ask_to_replace_query(
-                crate::replace_query_confirm_ui::PendingReplace::Run {
-                    sql: sql.to_owned(),
-                    params: params.to_vec(),
-                },
-                cx,
-            );
-            return false;
-        }
+    pub(crate) fn show_run_sql(&mut self, sql: &str, params: &[bookie_core::Value]) -> bool {
         let Some(driver_id) = self.live.as_ref().map(|live| live.driver_id.clone()) else {
             return false;
         };
