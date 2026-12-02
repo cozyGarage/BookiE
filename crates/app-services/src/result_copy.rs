@@ -286,6 +286,22 @@ mod tests {
     }
 
     #[test]
+    fn select_quotes_names_for_the_engine_and_refuses_a_null_key() {
+        let mut columns = columns();
+        columns[0].primary_key = true;
+        let data = rows();
+        for (driver, table, key) in [("mysql", "`people`", "`id` = 1"), ("mssql", "[people]", "[id] = 1")] {
+            let mut context = context(&columns);
+            context.driver_id = driver;
+            let sql = render(CopyFormat::Select, &context, &data[..1]).unwrap().text;
+            assert!(sql.contains(table) && sql.contains(key), "{driver}: {sql}");
+        }
+        columns[0].primary_key = false;
+        columns[1].primary_key = true;
+        assert!(render(CopyFormat::Select, &context(&columns), &data[1..]).is_err());
+    }
+
+    #[test]
     fn update_and_delete_need_a_primary_key_and_use_it_in_the_where_clause() {
         let mut columns = columns();
         let refused = render(CopyFormat::Delete, &context(&columns), &rows()).unwrap_err();

@@ -219,6 +219,8 @@ impl GridView {
         if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == self.catalog.grid_table)
             || self.grid_is_query
         {
+            self.status = "Open the draft's table to review it".into();
+            cx.notify();
             return;
         }
         let Some(live) = self.save_session() else {

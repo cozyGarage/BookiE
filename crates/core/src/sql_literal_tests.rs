@@ -649,6 +649,28 @@ fn copied_upsert_refuses_unusable_keys_and_updating_other_identity_columns() {
 }
 
 #[test]
+fn copied_upsert_refuses_a_generated_key_and_skips_generated_columns_on_sqlite() {
+    let mut generated_key = generated("id");
+    generated_key.primary_key = true;
+    assert!(matches!(
+        build_upsert_literal("sqlite", None, "t", &[generated_key], &[Value::Int(1)]),
+        Err(UpsertLiteralError::UnsupportedColumn(name)) if name == "id"
+    ));
+    let mut id = column("id");
+    id.primary_key = true;
+    let columns = [id.clone(), column("note"), generated("total")];
+    let row = [Value::Int(1), Value::Text("x".into()), Value::Int(9)];
+    assert_eq!(
+        build_upsert_literal("sqlite", None, "t", &columns, &row).unwrap(),
+        r#"INSERT INTO "t" ("id", "note") VALUES (1, 'x') ON CONFLICT ("id") DO UPDATE SET "note" = excluded."note";"#
+    );
+    assert_eq!(
+        build_upsert_literal("postgres", None, "t", std::slice::from_ref(&id), &[Value::Int(1)]).unwrap(),
+        r#"INSERT INTO "t" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;"#
+    );
+}
+
+#[test]
 fn copied_update_and_delete_find_the_row_by_primary_key() {
     let mut id = column("id");
     id.primary_key = true;

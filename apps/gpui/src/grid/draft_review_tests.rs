@@ -124,3 +124,75 @@ fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContex
     assert_eq!(saved_customer(&path, 1), "Order edit");
     view.read_with(cx, |view, _| assert_eq!(view.queued_draft_edit_count(), 1));
 }
+
+fn column_info(name: &str, data_type: &str, primary_key: bool) -> bookie_core::ColumnInfo {
+    bookie_core::ColumnInfo {
+        name: name.into(),
+        data_type: data_type.into(),
+        nullable: true,
+        primary_key,
+        is_auto_increment: false,
+        default_value: None,
+        is_generated: false,
+        comment: None,
+        collation: None,
+        enum_type: None,
+        domain_type: None,
+    }
+}
+
+#[gpui::test]
+fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|window, cx| window.render_frame(cx));
+    let mode = cx.debug_bounds("Draft").expect("draft mode");
+    cx.simulate_click(mode.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
+            view.cell_edit
+                .editor
+                .update(cx, |editor, cx| editor.set_content("Queued customer", cx));
+            view.apply_active_cell_edit(window, cx);
+            view.request_save(cx);
+        });
+    });
+    settle_saving(cx);
+    let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    view.read_with(cx, |view, _| {
+        let draft = view.grid_draft(id).expect("queued draft");
+        let current: Vec<_> = draft
+            .columns
+            .iter()
+            .map(|column| column_info(&column.name, &column.data_type, column.primary_key))
+            .collect();
+        assert!(draft.validate_columns(&current).is_ok());
+        assert!(draft.validate_columns(&current[1..]).is_err(), "a dropped column");
+        let mut added = current.clone();
+        added.push(column_info("extra", "text", false));
+        assert!(draft.validate_columns(&added).is_err(), "an added column");
+        let mut retyped = current.clone();
+        retyped[1].data_type = "integer".into();
+        assert!(draft.validate_columns(&retyped).is_err(), "a changed type");
+        let mut rekeyed = current.clone();
+        rekeyed[1].primary_key = !rekeyed[1].primary_key;
+        assert!(draft.validate_columns(&rekeyed).is_err(), "a changed key flag");
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_table_named(&bookie_gpui::shell::table_info("customers"), window, cx)
+        });
+    });
+    until(&view, cx, "customers grid", |view| {
+        view.catalog.grid_table.name == "customers"
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.prepare_grid_draft(id, cx)));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Open the draft's table to review it");
+        assert!(view.save.pending.is_none());
+        assert!(view.grid_draft(id).is_some(), "the draft stays queued");
+    });
+}
