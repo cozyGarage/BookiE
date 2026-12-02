@@ -16,7 +16,22 @@ fn launch_file() -> Option<std::path::PathBuf> {
 }
 
 fn notes_or_fallback(version: &str) -> String {
-    notes_for(CHANGELOG, version).unwrap_or_else(|| format!("BookiE {version}"))
+    notes_for(CHANGELOG, version).map_or_else(|| format!("BookiE {version}"), |notes| plain_headings(&notes))
+}
+
+/// The dialog shows plain text, so `### Added` becomes `Added`.
+fn plain_headings(notes: &str) -> String {
+    notes
+        .lines()
+        .map(|line| {
+            if line.starts_with('#') {
+                line.trim_start_matches('#').trim_start()
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 impl GridView {

@@ -229,7 +229,10 @@ fn statement_marker_is_centred_on_its_editor_line(cx: &mut TestAppContext) {
     let marker = cx.debug_bounds("run-statement-marker-0").expect("marker");
     let (text, line_height) = view.read_with(cx, |view, cx| {
         let editor = view.sql_input.read(cx);
-        (editor.text_bounds().expect("text bounds"), editor.line_height().expect("line height"))
+        (
+            editor.text_bounds().expect("text bounds"),
+            editor.line_height().expect("line height"),
+        )
     });
     let line_centre = text.origin.y + line_height / 2.0;
     assert!(

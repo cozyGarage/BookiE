@@ -23,3 +23,11 @@ fn the_palette_action_opens_the_notes_and_closing_remembers_the_version(cx: &mut
 fn a_version_without_a_changelog_section_still_gets_a_heading() {
     assert_eq!(notes_or_fallback("9.9.9"), "BookiE 9.9.9");
 }
+
+#[test]
+fn headings_lose_their_markdown_hashes() {
+    assert_eq!(
+        plain_headings("### Added\n- one\n\n### Fixed\n- two"),
+        "Added\n- one\n\nFixed\n- two"
+    );
+}
