@@ -158,6 +158,24 @@ impl StreamedSource {
         Ok(ScanSource::new(spool.clone(), schema.to_vec(), rows as u64))
     }
 
+    pub fn saved_export_pages(
+        &self,
+        cancel: CancellationToken,
+    ) -> Option<
+        impl FnMut() -> Result<Option<bookie_core::export::RowPage>, bookie_core::export::ExportError> + Send + use<>,
+    > {
+        let (spool, schema, rows) = self.complete_spool()?;
+        Some(bookie_app_services::export_pages::spool_page_fetcher(
+            spool.clone(),
+            schema.to_vec(),
+            rows,
+            Arc::new(|page| {
+                bookie_app_services::service_runtime::block_on(page).map_err(bookie_core::export::ExportError::Source)
+            }),
+            cancel,
+        ))
+    }
+
     pub fn complete_spool(&self) -> Option<(&StreamResultSpool, &[ColumnInfo], usize)> {
         let state = self.state();
         state.cache.complete_spool_available(&state.terminal, true).then_some((

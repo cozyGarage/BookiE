@@ -111,6 +111,8 @@ impl GridView {
         }
         self.export.file.scope = if self.export_range(ExportScope::Selected).is_some() {
             ExportScope::Selected
+        } else if self.source.streamed().is_some() && self.export_range(ExportScope::Full).is_some() {
+            ExportScope::Full
         } else if self.export_range(ExportScope::CurrentPage).is_some() {
             ExportScope::CurrentPage
         } else {
@@ -177,13 +179,15 @@ impl GridView {
         if should_offer_loaded_scope(page.as_ref(), &loaded_range, same_as_full) {
             options.push((ExportScope::Loaded, loaded_label));
         }
-        if should_offer_full_scope(
-            page.as_ref(),
-            self.source.total(),
-            full_available,
-            matches!(self.mode, crate::Mode::All),
-            self.local_order.is_some(),
-        ) {
+        if (self.source.streamed().is_some() && full_available)
+            || should_offer_full_scope(
+                page.as_ref(),
+                self.source.total(),
+                full_available,
+                matches!(self.mode, crate::Mode::All),
+                self.local_order.is_some(),
+            )
+        {
             options.push((
                 ExportScope::Full,
                 row_scope_label("Full result", self.source.total(), false, self.export.limit),
@@ -242,17 +246,11 @@ impl GridView {
                 column.data_type.clone_from(&meta.data_type);
             }
         }
-        let saved_stream = if scope == ExportScope::Full {
-            self.source
-                .streamed()
-                .and_then(|stream| stream.complete_spool())
-                .map(|(spool, schema, rows)| {
-                    columns = schema.to_vec();
-                    (spool.clone(), schema.to_vec(), rows)
-                })
-        } else {
-            None
-        };
+        if scope == ExportScope::Full
+            && let Some((_, schema, _)) = self.source.streamed().and_then(|stream| stream.complete_spool())
+        {
+            columns = schema.to_vec();
+        }
         let source = self.source.clone();
         let index_map = if scope == ExportScope::Full {
             None
@@ -287,17 +285,14 @@ impl GridView {
                     });
                     let export = ResultExport { format, csv: &csv, sql };
                     let mut next = range.start;
-                    let mut saved_pages = saved_stream.map(|(spool, schema, rows)| {
-                        bookie_app_services::export_pages::spool_page_fetcher(
-                            spool,
-                            schema,
-                            rows,
-                            Arc::new(|page| {
-                                bookie_app_services::service_runtime::block_on(page).map_err(ExportError::Source)
-                            }),
-                            worker_cancel.clone(),
-                        )
-                    });
+                    let mut saved_pages = match (scope, source.streamed()) {
+                        (ExportScope::Full, Some(stream)) => {
+                            Some(stream.saved_export_pages(worker_cancel.clone()).ok_or_else(|| {
+                                "The saved result is incomplete and cannot be exported in full".to_owned()
+                            })?)
+                        }
+                        _ => None,
+                    };
                     write_paged_file_no_replace(
                         &path,
                         &columns,
