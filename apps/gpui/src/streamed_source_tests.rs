@@ -46,7 +46,7 @@ async fn first_page_is_readable_while_result_is_receiving_and_evicted_rows_reloa
 
     source.state().cache.release_spooled_pages();
     assert!(!source.visit_row_bounded(0, &mut |_| panic!("row is unloaded")));
-    source.show_rows(0, 10);
+    source.show_rows(&[0, 1]);
     assert_eq!(source.next_request(), Some(0));
     assert_eq!(source.next_request(), None);
     source.load_requested_page(0).await;
@@ -62,4 +62,33 @@ async fn a_truncated_page_never_offers_a_complete_export() {
     assert!(source.is_partial());
     assert_eq!(source.total(), 1);
     assert!(source.complete_spool().is_none());
+}
+
+#[tokio::test]
+async fn find_filter_and_filtered_navigation_use_saved_noncontiguous_pages() {
+    let source = source();
+    let mut row = crate::model::row_at(0);
+    row[1] = Cell::Text("unique-needle".into());
+    append(&source, 0, vec![row.clone()], false).await;
+    append(&source, 1, vec![crate::model::row_at(1)], false).await;
+    append(&source, 2, vec![row.clone()], false).await;
+    let cancel = CancellationToken::new();
+    assert!(source.find("unique-needle", 10, &cancel).is_err());
+    source.finish(StreamTerminal::Complete);
+    source.state().cache.release_spooled_pages();
+
+    let found = source.find("unique-needle", 10, &cancel).unwrap();
+    assert_eq!(found.matches, [0, 2]);
+    let predicate = Predicate {
+        column: 1,
+        op: crate::model::Op::Contains,
+        text: "unique-needle".into(),
+        rules: None,
+    };
+    assert_eq!(source.filter(&predicate, &cancel).unwrap(), [0, 2]);
+
+    source.show_rows(&[2, 0]);
+    assert_eq!(source.next_request(), Some(2));
+    assert_eq!(source.next_request(), Some(0));
+    assert_eq!(source.next_request(), None);
 }

@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bookie_app_services::interactive_session::SpooledCursorPage;
 use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
+use bookie_results::result_scan::ScanSource;
 use bookie_results::stream_page_budget::StreamPageLease;
 use bookie_results::stream_page_cache::{StreamPageCache, StreamTerminal};
 use bookie_results::stream_page_validation::PageAppendError;
@@ -87,15 +88,24 @@ impl StreamedSource {
         };
     }
 
-    pub fn show_rows(&self, start: usize, count: usize) {
+    pub fn show_rows(&self, rows: &[u64]) {
         let mut state = self.state();
-        let wanted = state.cache.index().pages_in(start, count);
-        let resident = state.cache.resident_pages();
-        let wanted: Vec<_> = wanted
-            .into_iter()
-            .filter(|page| resident.get_with_lease(*page).is_none())
-            .collect();
+        let wanted = self.pages_to_load(&state, rows);
         state.window.show(&wanted);
+    }
+
+    fn pages_to_load(&self, state: &State, rows: &[u64]) -> Vec<u64> {
+        let resident = state.cache.resident_pages();
+        let mut wanted = Vec::new();
+        for row in rows.iter().filter_map(|row| usize::try_from(*row).ok()) {
+            if let Some((page, _)) = state.cache.index().row(row)
+                && !wanted.contains(&page)
+                && resident.get_with_lease(page).is_none()
+            {
+                wanted.push(page);
+            }
+        }
+        wanted
     }
 
     pub fn next_request(&self) -> Option<u64> {
@@ -139,6 +149,13 @@ impl StreamedSource {
             }
             _ => self.state().window.failed(index),
         }
+    }
+
+    fn scan(&self) -> Result<ScanSource, &'static str> {
+        let (spool, schema, rows) = self
+            .complete_spool()
+            .ok_or("Wait for a complete result before scanning")?;
+        Ok(ScanSource::new(spool.clone(), schema.to_vec(), rows as u64))
     }
 
     pub fn complete_spool(&self) -> Option<(&StreamResultSpool, &[ColumnInfo], usize)> {
@@ -215,12 +232,12 @@ impl ResultSource for StreamedSource {
         false
     }
 
-    fn find(&self, _: &str, _: usize, _: &CancellationToken) -> Result<FindResult, &'static str> {
-        Err("Find is not available for a streamed result")
+    fn find(&self, query: &str, cap: usize, cancel: &CancellationToken) -> Result<FindResult, &'static str> {
+        crate::source::find_in(&self.scan()?, query, cap, cancel)
     }
 
-    fn filter(&self, _: &Predicate, _: &CancellationToken) -> Result<Vec<u32>, &'static str> {
-        Err("Filter is not available for a streamed result")
+    fn filter(&self, predicate: &Predicate, cancel: &CancellationToken) -> Result<Vec<u32>, &'static str> {
+        crate::source::filter_in(&self.scan()?, predicate, cancel)
     }
 
     fn compare(&self, _: bool, _: &CancellationToken) -> Result<Diff, &'static str> {

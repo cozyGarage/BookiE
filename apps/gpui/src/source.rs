@@ -423,7 +423,13 @@ pub fn filter_in(
     let mut index = 0_u64;
     scan_pages(scan, cancel, &ScanProgress::default(), |_, page| {
         for cells in page.rows.iter() {
+            if cancel.is_cancelled() {
+                return Err(bookie_results::result_scan::ScanError::Cancelled);
+            }
             if matches(cells, &mut tally) {
+                if kept.len() == bookie_core::MAX_QUERY_RESULT_BYTES / size_of::<u32>() {
+                    return Err(bookie_results::result_scan::ScanError::TooManyRows);
+                }
                 kept.push(u32::try_from(index).map_err(|_| bookie_results::result_scan::ScanError::TooManyRows)?);
             }
             index = index.saturating_add(1);

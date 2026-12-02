@@ -98,10 +98,7 @@ impl GridView {
 
     pub(crate) fn request_stream_rows(&self, indices: &[u64], cx: &mut Context<Self>) {
         let Some(stream) = self.source.streamed() else { return };
-        let Some(start) = indices.first().and_then(|index| usize::try_from(*index).ok()) else {
-            return;
-        };
-        stream.show_rows(start, indices.len());
+        stream.show_rows(indices);
         while let Some(index) = stream.next_request() {
             let source = self.source.clone();
             cx.spawn(async move |entity, cx| {
