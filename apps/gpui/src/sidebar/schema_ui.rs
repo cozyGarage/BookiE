@@ -204,11 +204,10 @@ impl GridView {
                 };
                 match text {
                     Ok(sql) => {
-                        self.tabs.open_query();
-                        self.sync_grid_owner();
-                        self.set_sql_text(sql, window, cx);
-                        self.focus_editor = true;
-                        self.status = "Review the statement, then run it. It changes the database".into();
+                        if self.open_external_sql(sql, window, cx) {
+                            self.focus_editor = true;
+                            self.status = "Review the statement, then run it. It changes the database".into();
+                        }
                     }
                     Err(message) => self.status = message,
                 }

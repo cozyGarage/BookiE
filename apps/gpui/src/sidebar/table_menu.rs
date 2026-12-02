@@ -129,9 +129,8 @@ impl GridView {
             "SELECT * FROM {};",
             qualified_table(&live.driver_id, table.schema.as_deref(), &table.name)
         );
-        self.tabs.open_query();
-        self.sync_grid_owner();
-        self.set_sql_text(&sql, window, cx);
-        self.sql_input.update(cx, |input, cx| input.focus(window, cx));
+        if self.open_external_sql(&sql, window, cx) {
+            self.sql_input.update(cx, |input, cx| input.focus(window, cx));
+        }
     }
 }

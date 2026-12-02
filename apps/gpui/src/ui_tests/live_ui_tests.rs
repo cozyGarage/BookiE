@@ -2472,6 +2472,15 @@ fn activity_query_execution_sets_sql_and_switches_tab(cx: &mut TestAppContext) {
             assert!(matches!(view.tabs.current(), crate::Tab::Query));
         });
     }
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |input, cx| input.set_value("SELECT 'unsaved'", window, cx));
+            view.show_activity(bookie_core::ActivityQuery::LongRunning, window, cx);
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert!(view.status.contains("not empty"));
+        });
+    });
 }
 
 #[gpui::test]
@@ -3855,11 +3864,16 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
+            view.tabs.open_query();
             view.sql_input
                 .update(cx, |editor, cx| editor.set_value("select 1", window, cx));
+            assert!(!view.show_run_sql("SELECT 2", &[], cx));
+            assert_eq!(view.sql_input.read(cx).value(), "select 1");
+            view.sql_input.update(cx, |editor, cx| editor.set_value("", window, cx));
             view.show_run_sql(
                 "SELECT * FROM \"orders\" WHERE \"id\" = ?",
                 &[bookie_core::Value::Int(3)],
+                cx,
             );
             view.apply_shown_sql(window, cx);
         })
@@ -3872,7 +3886,7 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])]);
+            view.show_run_sql("SELECT ?", &[bookie_core::Value::Bytes(vec![1])], cx);
             view.apply_shown_sql(window, cx);
         })
     });
