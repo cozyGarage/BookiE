@@ -46,7 +46,7 @@ impl GridView {
             && let Some(path) = launch_file()
             && let Err(error) = remember_launched(&path, &shown.version)
         {
-            self.status = format!("Could not remember that you saw what is new: {error}");
+            self.report_failure("remember that you saw what is new", &error.to_string());
         }
         cx.notify();
     }

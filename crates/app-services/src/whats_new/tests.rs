@@ -29,7 +29,10 @@ fn the_notes_are_the_running_versions_section_only() {
 fn a_missing_or_empty_section_has_no_notes() {
     assert_eq!(notes_for(CHANGELOG, "0.9.9"), None);
     assert_eq!(notes_for(CHANGELOG, "nope"), None);
-    assert_eq!(notes_for("## [Unreleased]\n\n## [0.3.0] - x\n\n## [0.2.0] - y\n", "0.3.0"), None);
+    assert_eq!(
+        notes_for("## [Unreleased]\n\n## [0.3.0] - x\n\n## [0.2.0] - y\n", "0.3.0"),
+        None
+    );
 }
 
 #[test]
