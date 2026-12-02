@@ -83,7 +83,7 @@ jobs:
           mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
           env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
             XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
-            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$ARCHIVE/bookie-gpui"
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$ARCHIVE/bookie"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: ${{ steps.package.outputs.name }}
