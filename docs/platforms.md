@@ -1,18 +1,18 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted; package and tree execution still gated). Published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Toolkit floor, AppImage host notes, AUR recipe and TLS runtime-library notes for that package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
+BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted). Published Latest remains [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) until the 0.3.0 draft is smoke-checked and undrafted after [#4048](https://github.com/cozyGarage/BookiE/issues/4048). Toolkit floor, AppImage host notes, AUR recipe and TLS runtime-library notes for the GTK package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Published artifacts
 
-[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the current GitHub Latest release (Arch package and AppImage). The release workflow may also attach an unsupported GPUI Linux x86_64 preview tarball on tagged runs. Artifact names follow `bookie-<version>-1-x86_64.pkg.tar.zst`, `BookiE-<version>-x86_64.AppImage` and `bookie-gpui-linux-x86_64-<version>.tar.gz`.
+[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the current GitHub Latest release (Arch package and AppImage). From 0.3.0, release tags are platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)); the release workflow builds the GPUI Linux x86_64 archive as the primary artifact for those tags and does not build the GTK Arch package or AppImage. Keep `linux-v0.2.12` available for rollback; do not retag it. Artifact names follow `bookie-<version>-1-x86_64.pkg.tar.zst`, `BookiE-<version>-x86_64.AppImage` (legacy `linux-v*` only) and `bookie-gpui-linux-x86_64-<version>.tar.gz`.
 
 | Target | Architecture | Artifact pattern | Install or launch |
 |---|---|---|---|
-| Arch Linux | x86_64 | `bookie-<version>-1-x86_64.pkg.tar.zst` | Install with `pacman` |
-| AppImage | x86_64 | `BookiE-<version>-x86_64.AppImage` | Run the downloaded file |
-| GPUI Linux preview | x86_64 | `bookie-gpui-linux-x86_64-<version>.tar.gz` | Verify the adjacent `.sha256` file, extract, enter the directory, then run `./bookie-gpui` |
+| Arch Linux (legacy `linux-v*`) | x86_64 | `bookie-<version>-1-x86_64.pkg.tar.zst` | Install with `pacman` |
+| AppImage (legacy `linux-v*`) | x86_64 | `BookiE-<version>-x86_64.AppImage` | Run the downloaded file |
+| GPUI Linux (`v*` from 0.3.0) | x86_64 | `bookie-gpui-linux-x86_64-<version>.tar.gz` | Verify the adjacent `.sha256` file, extract, enter the directory, then run `./bookie-gpui` |
 
-The GPUI Linux preview is a plain tarball, not an AppImage or a supported platform release. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Its keyboard and screen-reader accessibility are not verified. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) for the preview boundary.
+The GPUI Linux archive is a plain tarball, not an AppImage. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Supported-platform status for a `vX.Y.Z` release waits on the [#4048](https://github.com/cozyGarage/BookiE/issues/4048) installed acceptance gate. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
 
 The workflow builds the Arch package against current Arch packages and the AppImage against Debian testing. AppImage requires glibc 2.43 or newer; portal, keyring, launch constraints and stopped Debian/Flatpak publishing notes are in the [packaging archive](archive/gtk/platforms-packaging.md).
 
@@ -51,9 +51,7 @@ Once the selected changes land, qualify one immutable candidate through the [val
 
 ## Release process
 
-Until the [ADR 0059](decisions/0059-gpui-030-cutover.md) cutover gate passes ([#4048](https://github.com/cozyGarage/BookiE/issues/4048) and the cutover checklist), published Latest stays on the `linux-v*` line (current: [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)): tags are `linux-vX.Y.Z`, and the Arch package plus AppImage remain the primary installed artifacts. Accepting ADR 0059 does not by itself change that.
-
-From 0.3.0, after that gate, tags are platform-neutral `vX.Y.Z` and GPUI becomes the primary download for each supported platform ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Keep `linux-v0.2.12` available for rollback; do not retag it.
+From 0.3.0, tags are platform-neutral `vX.Y.Z` and the release workflow ships the GPUI Linux archive as the primary artifact ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Published Latest stays on [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) until the 0.3.0 draft passes installed acceptance ([#4048](https://github.com/cozyGarage/BookiE/issues/4048)) and is undrafted. Keep `linux-v0.2.12` available for rollback; do not retag it. Legacy `linux-v*` tags remain the contract for GTK Arch and AppImage assets.
 
 The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
 

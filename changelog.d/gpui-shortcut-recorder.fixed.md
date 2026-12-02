@@ -1,1 +1,0 @@
-GPUI keyboard settings refuse shortcuts that would capture typing, keep valid custom shortcuts when a saved file has a bad entry, and do not run plain-key shortcuts while typing in the SQL editor or a form field.
