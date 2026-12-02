@@ -172,6 +172,27 @@ fn the_palette_opens_settings_on_the_keyboard_page(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn keyboard_actions_fit_inside_settings_at_narrow_width(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(900.0)));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.run_palette_id("keyboard-shortcuts", window, cx)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.update(cx, |view, cx| view.remove_shortcut(Command::Palette, cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let reset = cx.debug_bounds("shortcut-reset-palette").expect("Reset is visible");
+    cx.simulate_click(reset.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.keymap.binding(Command::Palette),
+            Keymap::default().binding(Command::Palette)
+        );
+    });
+}
+
+#[gpui::test]
 fn the_appearance_page_lists_every_theme_and_applies_one_on_click(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(2400.0)));
