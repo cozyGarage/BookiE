@@ -4,7 +4,8 @@ use bookie_core::export::{
 };
 use bookie_core::sql_dialect::qualified_table;
 use bookie_core::sql_literal::{
-    build_delete_literal, build_insert_literal, build_update_literal, primary_key_predicate, render_sql_literal,
+    build_delete_literal, build_insert_literal, build_update_literal, build_upsert_literal, primary_key_predicate,
+    render_sql_literal,
 };
 use bookie_core::{ColumnInfo, QueryRowSet, TableInfo};
 
@@ -19,6 +20,7 @@ pub enum CopyFormat {
     Update,
     Delete,
     Select,
+    Upsert,
     Values,
     WhereClause,
     TextTable,
@@ -70,15 +72,20 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
             let note = (list.skipped > 0).then(|| format!("{} values left out", list.skipped));
             Ok(Copied { text: list.sql, note })
         }
-        CopyFormat::Insert => {
+        CopyFormat::Insert | CopyFormat::Upsert => {
             let target = context.target.as_ref().ok_or("no table target is available")?;
             let mut statements = Vec::with_capacity(rows.row_count());
             for index in 0..rows.row_count() {
                 let row = rows.row(index).ok_or("a selected row is no longer available")?;
-                statements.push(
-                    build_insert_literal(context.driver_id, target.schema.as_deref(), &target.name, infos, row)
-                        .map_err(|error| error.to_string())?,
-                );
+                let schema = target.schema.as_deref();
+                let statement = if format == CopyFormat::Upsert {
+                    build_upsert_literal(context.driver_id, schema, &target.name, infos, row)
+                        .map_err(|error| error.to_string())?
+                } else {
+                    build_insert_literal(context.driver_id, schema, &target.name, infos, row)
+                        .map_err(|error| error.to_string())?
+                };
+                statements.push(statement);
             }
             Ok(plain(statements.join("\n")))
         }

@@ -663,6 +663,34 @@ fn csv_clipboard_keeps_two_rows_and_a_multiline_cell(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn copied_upsert_inserts_and_updates_the_selected_sqlite_row(cx: &mut TestAppContext) {
+    use crate::write::save_ui_tests::{saved_customer, write_session};
+    let (view, cx, fixture) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.click_row(0, false);
+            view.run_palette_id("copy-upsert", window, cx);
+        });
+    });
+    let sql = cx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        .expect("copy the upsert SQL");
+    let write = write_session(&fixture, false);
+    let execute = |sql: &str| {
+        write
+            .apply(&[(sql.into(), Vec::new())], &[0], &CancellationToken::new())
+            .unwrap_or_else(|error| panic!("run fixture SQL: {}", error.message));
+    };
+    execute("DELETE FROM orders WHERE id = 1");
+    execute(&sql);
+    assert_eq!(saved_customer(&fixture, 1), "Ada");
+    execute("UPDATE orders SET customer = 'Changed' WHERE id = 1");
+    execute(&sql);
+    assert_eq!(saved_customer(&fixture, 1), "Ada");
+    assert_eq!(saved_customer(&fixture, 2), "Grace");
+}
+
+#[gpui::test]
 fn table_row_palette_lists_the_copy_formats(cx: &mut TestAppContext) {
     let orders_copy = orders();
     use bookie_gpui::live::{LiveTable, Origin};

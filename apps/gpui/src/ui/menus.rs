@@ -48,8 +48,14 @@ pub(crate) const FILE_GROUPS: &[&[&str]] = &[
 
 pub(crate) const EXPORT_GROUPS: &[&[&str]] = &[&["export-file", "export-csv"]];
 
-pub(crate) const ROW_SQL_GROUPS: &[&[&str]] =
-    &[&["copy-insert", "copy-update", "copy-delete", "copy-select", "copy-where"]];
+pub(crate) const ROW_SQL_GROUPS: &[&[&str]] = &[&[
+    "copy-insert",
+    "copy-update",
+    "copy-delete",
+    "copy-select",
+    "copy-upsert",
+    "copy-where",
+]];
 
 pub(crate) const ROW_GROUPS: &[&[&str]] = &[
     &["copy", "copy-csv", "copy-json", "copy-markdown", "copy-in-list"],
