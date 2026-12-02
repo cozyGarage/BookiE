@@ -245,6 +245,7 @@ impl GridView {
         let current_session = session.clone();
         let current_table = table.clone();
         let where_sql = self.table_where(&table);
+        let counted_filter = where_sql.clone();
         let scope = if where_sql.is_empty() {
             ""
         } else {
@@ -258,6 +259,8 @@ impl GridView {
             move |this, result| {
                 if this.grid_is_query
                     || this.catalog.grid_table != current_table
+                    || !matches!(this.tabs.current(), Tab::Table(table) if table == &current_table)
+                    || this.table_where(&current_table) != counted_filter
                     || !this
                         .live
                         .as_ref()
