@@ -191,6 +191,25 @@ fn statement_ranges(rope: &Rope, plan: Option<&ScriptPlan>) -> Arc<[Range<usize>
         .collect()
 }
 
+fn statement_ranges_after_reparse(
+    plan: &ScriptPlan,
+    restart: usize,
+    previous: &[Range<usize>],
+    mut trim: impl FnMut(Range<usize>) -> Option<Range<usize>>,
+) -> Arc<[Range<usize>]> {
+    let prefix_count = previous.partition_point(|range| range.end <= restart);
+    let statements = plan.statements();
+    let suffix_start = statements.partition_point(|statement| statement.range.end <= restart);
+    let mut ranges = Vec::with_capacity(prefix_count + statements.len() - suffix_start);
+    ranges.extend_from_slice(&previous[..prefix_count]);
+    ranges.extend(
+        statements[suffix_start..]
+            .iter()
+            .filter_map(|statement| trim(statement.range.clone())),
+    );
+    Arc::from(ranges)
+}
+
 fn trimmed_rope_range(rope: &Rope, range: Range<usize>) -> Option<Range<usize>> {
     let slice = rope.slice(range.clone());
     let mut start = range.start;
@@ -425,6 +444,7 @@ async fn build_marks(
                 match (previous, incremental_start) {
                     (Some(mut snapshot), Some(start)) => {
                         let suffix = rope.slice(start..).to_string();
+                        let previous_ranges = Arc::clone(&snapshot.statement_ranges);
                         if snapshot
                             .plan
                             .as_mut()
@@ -434,7 +454,12 @@ async fn build_marks(
                             snapshot.length = target.length;
                             snapshot.driver = target.driver.clone();
                             snapshot.rope = rope;
-                            snapshot.statement_ranges = statement_ranges(&snapshot.rope, snapshot.plan.as_ref());
+                            snapshot.statement_ranges = statement_ranges_after_reparse(
+                                snapshot.plan.as_ref()?,
+                                start,
+                                &previous_ranges,
+                                |range| trimmed_rope_range(&snapshot.rope, range),
+                            );
                             snapshot
                         } else {
                             MarkSnapshot::new(target.revision, target.driver.clone(), rope)
@@ -603,6 +628,61 @@ mod tests {
         assert_eq!(&sql[range], sql.trim());
         assert_eq!(trimmed_rope_range(&rope, 0..0), None);
         assert_eq!(trimmed_rope_range(&rope, 0..9000), None);
+    }
+
+    #[test]
+    fn suffix_reparse_rebuilds_only_changed_statement_markers() {
+        let scenarios = [
+            (
+                SqlGrammar::PostgreSql,
+                "SELECT 1;\nSELECT 2;\nSELECT 3;".to_string(),
+                "SELECT 1",
+                "SELECT 10",
+            ),
+            (
+                SqlGrammar::PostgreSql,
+                format!("SELECT 1;\n--{}\nSELECT 2;\nSELECT 3;", "p".repeat(700)),
+                "SELECT 3",
+                "SELECT\u{2003}3",
+            ),
+            (
+                SqlGrammar::MySql,
+                format!(
+                    "SELECT 1;\n--{}\nDELIMITER //\nCREATE PROCEDURE p() BEGIN SELECT 2; END//\nSELECT 3;",
+                    "p".repeat(700)
+                ),
+                "DELIMITER //",
+                "DELIMITER $$",
+            ),
+        ];
+
+        let mut reused_prefix = false;
+        for (grammar, mut source, before, after) in scenarios {
+            let settings = LexicalSettings::default_for(grammar);
+            let mut plan = ScriptPlan::build_incremental(&source, grammar, settings);
+            let old_rope = Rope::from(source.as_str());
+            let previous = statement_ranges(&old_rope, Some(&plan));
+            let edit_at = source.find(before).expect("edit location exists");
+            let restart = plan.restart_offset_before(edit_at).expect("parser checkpoint exists");
+            assert!(restart == 0 || previous.iter().any(|range| range.end <= restart));
+
+            source.replace_range(edit_at..edit_at + before.len(), after);
+            assert!(plan.reparse_suffix(restart, &source[restart..]));
+            let rope = Rope::from(source.as_str());
+            let mut trimmed_count = 0;
+            let actual = statement_ranges_after_reparse(&plan, restart, &previous, |range| {
+                trimmed_count += 1;
+                trimmed_rope_range(&rope, range)
+            });
+            let full = ScriptPlan::build_incremental(&source, grammar, settings);
+
+            assert_eq!(actual, statement_ranges(&rope, Some(&full)));
+            if restart > 0 {
+                assert!(trimmed_count < plan.statements().len());
+                reused_prefix = true;
+            }
+        }
+        assert!(reused_prefix);
     }
 
     #[test]
