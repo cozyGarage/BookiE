@@ -468,3 +468,21 @@ async fn torn_read_tail_preserves_durable_history_and_allows_later_writes() {
         .unwrap();
     assert_eq!(reopened.verify_chain().await.unwrap(), 2);
 }
+
+#[test]
+fn a_correlation_id_round_trips_and_older_records_without_one_still_parse() {
+    let mut event = sample_event(Principal::human_gui());
+    assert!(
+        serde_json::to_value(&event).unwrap().get("correlation_id").is_none(),
+        "an event with no link keeps its old wire format"
+    );
+    event.correlation_id = Some(Uuid::new_v4());
+    let text = serde_json::to_string(&event).unwrap();
+    let back: AuditEvent = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.correlation_id, event.correlation_id);
+
+    let mut older = serde_json::to_value(&event).unwrap();
+    older.as_object_mut().unwrap().remove("correlation_id");
+    let parsed: AuditEvent = serde_json::from_value(older).unwrap();
+    assert_eq!(parsed.correlation_id, None);
+}

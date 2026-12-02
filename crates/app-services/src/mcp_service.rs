@@ -55,6 +55,19 @@ impl ConnectionProvider for AppConnectionProvider {
             });
         conn.ok_or_else(|| format!("connection {connection_id} is not open in the app"))
     }
+
+    async fn session_epoch(&self, connection_id: Uuid) -> Option<String> {
+        let databases = self
+            .databases
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        databases
+            .into_iter()
+            .rev()
+            .filter_map(|entry| entry.upgrade())
+            .find_map(|database| database.session_epoch(connection_id))
+    }
 }
 
 pub struct RunningMcpServer {

@@ -31,8 +31,10 @@ rmcp = { version = "3.5", default-features = false, features = ["server", "trans
 
 [features]
 rmcp-prototype = ["dep:rmcp"]
+test-support = []
 
 [dev-dependencies]
+bookie-mcp = { path = ".", features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tempfile.workspace = true
 bookie-driver-mongodb = { path = "../drivers/mongodb" }

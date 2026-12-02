@@ -24,7 +24,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-bookie-mcp = { path = "../../crates/mcp" }
+bookie-mcp = { path = "../../crates/mcp", features = ["test-support"] }
 async-trait.workspace = true
 serde_json.workspace = true
 

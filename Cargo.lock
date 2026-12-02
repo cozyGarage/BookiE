@@ -2002,6 +2002,7 @@ dependencies = [
  "bookie-driver-mongodb",
  "bookie-driver-mysql",
  "bookie-driver-postgres",
+ "bookie-mcp",
  "bookie-policy",
  "bookie-storage",
  "chrono",

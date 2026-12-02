@@ -49,6 +49,7 @@ impl CursorAudit {
             decision_rule: self.decision_rule.clone(),
             approval_outcome: self.approval_outcome,
             preview_state: self.preview_state.clone(),
+            correlation_id: None,
         }
     }
 }
@@ -701,6 +702,7 @@ impl PolicySession {
         }
         let analysis = self.guard.analyze_parsed(parsed);
         let authorization = Authorization {
+            correlation: None,
             decision: Decision::Allow {
                 rule: "read_only_snapshot".into(),
             },
@@ -1163,6 +1165,7 @@ fn finish_operation(kind: Finish, batch_id: Uuid) -> AuditOperation<'static> {
             decision_rule: "transaction_rollback".into(),
             approval_outcome: AuditApprovalOutcome::NotRequired,
             preview_state: AuditPreviewState::NotRequested,
+            correlation_id: None,
         },
     }
 }

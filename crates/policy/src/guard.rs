@@ -85,6 +85,7 @@ struct Authorization {
     preview_state: AuditPreviewState,
     approval_wait: Duration,
     runs_past_the_read_deadline: bool,
+    correlation: Option<Uuid>,
 }
 
 impl Authorization {
@@ -116,6 +117,7 @@ struct AuditOperation<'a> {
     decision_rule: String,
     approval_outcome: AuditApprovalOutcome,
     preview_state: AuditPreviewState,
+    correlation_id: Option<Uuid>,
 }
 
 struct AuditOutcome {
@@ -361,9 +363,10 @@ impl PolicyGuard {
                 preview_state: AuditPreviewState::NotRequested,
                 approval_wait: Duration::ZERO,
                 runs_past_the_read_deadline,
+                correlation: control.and_then(OperationControl::correlation),
             }),
             Decision::Deny { ref message, .. } => {
-                let operation = self.operation(
+                let mut operation = self.operation(
                     sql,
                     None,
                     facts,
@@ -371,6 +374,7 @@ impl PolicyGuard {
                     AuditApprovalOutcome::NotRequired,
                     AuditPreviewState::NotRequested,
                 );
+                operation.correlation_id = control.and_then(OperationControl::correlation);
                 let audit_result = self
                     .record_outcome(
                         &operation,
@@ -429,7 +433,9 @@ impl PolicyGuard {
                             DriverError::TimedOut => AuditApprovalOutcome::TimedOut,
                             _ => AuditApprovalOutcome::Denied,
                         };
-                        let operation = self.operation(sql, None, facts, &decision, approval_outcome, preview_state);
+                        let mut operation =
+                            self.operation(sql, None, facts, &decision, approval_outcome, preview_state);
+                        operation.correlation_id = control.and_then(OperationControl::correlation);
                         let audit_result = self
                             .record_outcome(
                                 &operation,
@@ -457,12 +463,14 @@ impl PolicyGuard {
                             preview_state,
                             approval_wait: approval_started.elapsed(),
                             runs_past_the_read_deadline,
+                            correlation: control.and_then(OperationControl::correlation),
                         })
                     }
                     ApprovalOutcome::Deny => {
                         let message = format!("approval denied: {reason}");
-                        let operation =
+                        let mut operation =
                             self.operation(sql, None, facts, &decision, AuditApprovalOutcome::Denied, preview_state);
+                        operation.correlation_id = control.and_then(OperationControl::correlation);
                         let audit_result = self
                             .record_outcome(
                                 &operation,
@@ -674,6 +682,7 @@ impl PolicyGuard {
             decision_rule: decision.rule_name().to_string(),
             approval_outcome,
             preview_state,
+            correlation_id: None,
         }
     }
 
@@ -687,6 +696,7 @@ impl PolicyGuard {
             decision_rule: "metadata_read".into(),
             approval_outcome: AuditApprovalOutcome::NotRequired,
             preview_state: AuditPreviewState::NotRequested,
+            correlation_id: None,
         }
     }
 
@@ -710,6 +720,7 @@ impl PolicyGuard {
             decision_rule: "transaction_commit".into(),
             approval_outcome: AuditApprovalOutcome::NotRequired,
             preview_state: AuditPreviewState::NotRequested,
+            correlation_id: None,
         }
     }
 
@@ -800,6 +811,7 @@ impl PolicyGuard {
                 transport_attempt: None,
                 administrative_action: None,
                 reconciliation: None,
+                correlation_id: operation.correlation_id,
             })
             .await
     }

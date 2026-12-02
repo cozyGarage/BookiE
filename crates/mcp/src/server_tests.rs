@@ -331,6 +331,7 @@ async fn disconnecting_during_agent_approval_records_cancellation_and_never_exec
         audit,
         executions,
     } = approval_fixture();
+    let preview_id = mint_preview(&bridge, &plaintext, connection_id, WRITE_SQL);
 
     let probe = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = probe.local_addr().unwrap();
@@ -366,8 +367,9 @@ async fn disconnecting_during_agent_approval_records_cancellation_and_never_exec
             "name": "execute_write",
             "arguments": {
                 "connection_id": connection_id,
-                "sql": "INSERT INTO jobs(id) VALUES (1)",
+                "sql": WRITE_SQL,
                 "preview": false,
+                "preview_id": preview_id.to_string(),
                 "token": plaintext,
             }
         }
@@ -413,39 +415,48 @@ async fn the_http_transport_refuses_calls_beyond_the_in_flight_limit() {
         plaintext,
         ..
     } = approval_fixture();
+    let previews: Vec<uuid::Uuid> = (0..=MAX_IN_FLIGHT_CALLS)
+        .map(|_| mint_preview(&bridge, &plaintext, connection_id, WRITE_SQL))
+        .collect();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, http_router(bridge)).await });
-    let body = serde_json::json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "tools/call",
-        "params": {
-            "name": "execute_write",
-            "arguments": {
-                "connection_id": connection_id,
-                "sql": "INSERT INTO jobs(id) VALUES (1)",
-                "preview": false,
-                "token": plaintext,
+    let request = |preview_id: uuid::Uuid| {
+        let body = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "execute_write",
+                "arguments": {
+                    "connection_id": connection_id,
+                    "sql": WRITE_SQL,
+                    "preview": false,
+                    "preview_id": preview_id.to_string(),
+                    "token": plaintext,
+                }
             }
-        }
-    })
-    .to_string();
-    let request = format!(
-        "POST /mcp HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
+        })
+        .to_string();
+        format!(
+            "POST /mcp HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    };
 
     let mut waiting = Vec::new();
-    for _ in 0..MAX_IN_FLIGHT_CALLS {
+    for preview_id in &previews[..MAX_IN_FLIGHT_CALLS] {
         let mut stream = TcpStream::connect(address).await.unwrap();
-        stream.write_all(request.as_bytes()).await.unwrap();
+        stream.write_all(request(*preview_id).as_bytes()).await.unwrap();
         waiting.push(stream);
     }
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
     let mut extra = TcpStream::connect(address).await.unwrap();
-    extra.write_all(request.as_bytes()).await.unwrap();
+    extra
+        .write_all(request(previews[MAX_IN_FLIGHT_CALLS]).as_bytes())
+        .await
+        .unwrap();
     let mut head = [0u8; 12];
     let read = tokio::time::timeout(std::time::Duration::from_secs(3), extra.read_exact(&mut head)).await;
     server.abort();
@@ -584,7 +595,15 @@ impl StdioClient {
     }
 }
 
+fn mint_preview(bridge: &McpBridge, plaintext: &str, connection_id: uuid::Uuid, sql: &str) -> uuid::Uuid {
+    let token = bridge.authenticate(plaintext).unwrap();
+    bridge.mint_preview_with_epoch_for_tests(&token, connection_id, sql, None)
+}
+
+const WRITE_SQL: &str = "INSERT INTO jobs(id) VALUES (1)";
+
 fn pending_write(id: u64, fixture: &ApprovalFixture) -> JsonValue {
+    let preview_id = mint_preview(&fixture.bridge, &fixture.plaintext, fixture.connection_id, WRITE_SQL);
     json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -593,8 +612,9 @@ fn pending_write(id: u64, fixture: &ApprovalFixture) -> JsonValue {
             "name": "execute_write",
             "arguments": {
                 "connection_id": fixture.connection_id,
-                "sql": "INSERT INTO jobs(id) VALUES (1)",
+                "sql": WRITE_SQL,
                 "preview": false,
+                "preview_id": preview_id.to_string(),
                 "token": fixture.plaintext,
             }
         }

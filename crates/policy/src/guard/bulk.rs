@@ -122,6 +122,7 @@ impl BulkInsertScope {
             decision_rule: self.decision_rule.clone(),
             approval_outcome: self.approval_outcome,
             preview_state: self.preview_state.clone(),
+            correlation_id: None,
         }
     }
 
@@ -578,6 +579,7 @@ impl PolicyGuard {
             decision_rule: rule.to_owned(),
             approval_outcome,
             preview_state: preview.map_or(AuditPreviewState::NotRequested, AuditPreviewState::Available),
+            correlation_id: None,
         };
         let audit_result = self
             .record_outcome(

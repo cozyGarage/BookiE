@@ -243,13 +243,18 @@ async fn a_read_scoped_agent_cannot_run_a_write_through_execute_query() {
 async fn a_denied_agent_write_is_journalled() {
     let harness = Harness::open(TokenPermissions::ReadWrite, true).await;
 
+    let sql = "DELETE FROM release_items WHERE id = 1";
+    let preview_id = harness
+        .bridge
+        .mint_preview_for_tests(&harness.token, harness.connection_id, sql)
+        .await;
     let error = harness
         .bridge
         .execute_write(
             &harness.token,
             harness.connection_id,
-            "DELETE FROM release_items WHERE id = 1",
-            false,
+            sql,
+            bookie_mcp::WriteMode::Commit(preview_id),
         )
         .await
         .expect_err("a read-only connection must refuse the delete");

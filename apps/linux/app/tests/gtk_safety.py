@@ -1374,7 +1374,6 @@ def mcp_client_disconnect_cancels_pending_approval(database, base):
                 "arguments": {
                     "connection_id": "d4f5e246-c40a-4a30-90f2-39e93e94d920",
                     "sql": "INSERT INTO safety_items(id) VALUES (99)",
-                    "preview": False,
                     "token": MCP_DISCONNECT_TEST_TOKEN,
                 },
             },
@@ -1417,6 +1416,7 @@ def mcp_client_disconnect_cancels_pending_approval(database, base):
             for event in records
             if event["operation_id"] not in initial_operation_ids
             and event.get("principal", {}).get("kind") == "agent"
+            and event.get("operation_class") != "transaction_rollback"
         ]
         if len(new_events) == 1 and new_events[0].get("phase") == "outcome":
             break
@@ -1428,6 +1428,7 @@ def mcp_client_disconnect_cancels_pending_approval(database, base):
     assert outcome["terminal_status"] == "cancelled", outcome
     assert outcome["approval_outcome"] == "cancelled", outcome
     assert outcome["error_category"] == "cancelled", outcome
+    assert outcome.get("correlation_id"), "the preview's audit record carries its preview id"
     assert MCP_DISCONNECT_TEST_TOKEN not in json.dumps(new_events), "the audit must not contain the MCP token"
 
 

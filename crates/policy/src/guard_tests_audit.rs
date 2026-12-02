@@ -1243,3 +1243,63 @@ fn a_driver_panic_message_never_reaches_the_logs_or_the_error() {
     );
     assert!(!error.to_string().contains("codec read past the end of the buffer"));
 }
+
+#[tokio::test]
+async fn a_correlation_id_on_the_control_reaches_every_audit_event_of_a_write_a_preview_statement_and_its_rollback() {
+    let id = Uuid::new_v4();
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let guard = PolicyGuard::new(
+        Arc::new(CountingConn {
+            executes: Arc::new(AtomicUsize::new(0)),
+            commits: Arc::new(AtomicUsize::new(0)),
+        }),
+        context(
+            Principal::Agent {
+                token: "token".into(),
+                client: Some("review-test".into()),
+                model: None,
+            },
+            Environment::Local,
+            allowed_agent_policy(),
+            Arc::new(AutoApproveSink),
+            audit.clone(),
+            Arc::new(AuditState::new()),
+        ),
+    );
+    let control = OperationControl::with_timeout(Duration::from_secs(5)).with_correlation(id);
+
+    guard
+        .execute_controlled("INSERT INTO jobs(id) VALUES (1)", &control)
+        .await
+        .expect("the write commits");
+    let mut transaction = guard.begin_controlled(&control).await.expect("begin");
+    transaction
+        .execute_controlled("INSERT INTO jobs(id) VALUES (2)", &control)
+        .await
+        .expect("the preview statement runs");
+    transaction.rollback_controlled(&control).await.expect("rollback");
+
+    {
+        let events = audit.events.lock().expect("event lock");
+        assert!(
+            events.len() >= 6,
+            "intent and outcome for the write, the statement and the rollback"
+        );
+        assert!(
+            events.iter().all(|event| event.correlation_id == Some(id)),
+            "{:?}",
+            events
+                .iter()
+                .map(|event| (event.operation_class, event.correlation_id))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    let plain = OperationControl::with_timeout(Duration::from_secs(5));
+    guard
+        .execute_controlled("INSERT INTO jobs(id) VALUES (3)", &plain)
+        .await
+        .expect("an uncorrelated write");
+    let events = audit.events.lock().expect("event lock");
+    assert_eq!(events.last().expect("an outcome").correlation_id, None);
+}

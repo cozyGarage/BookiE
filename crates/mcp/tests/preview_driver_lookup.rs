@@ -8,7 +8,7 @@ use bookie_core::{
     ColumnInfo, Connection, DriverError, ExecResult, ForeignKeyInfo, IndexInfo, QueryResult, TableInfo, Transaction,
     Value,
 };
-use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore};
+use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore, WriteMode};
 use bookie_policy::Principal;
 use bookie_storage::SavedConnection;
 use uuid::Uuid;
@@ -133,7 +133,12 @@ async fn a_preview_does_not_run_when_the_engine_cannot_be_identified() {
     let token = bridge.authenticate(&plaintext).unwrap();
 
     let outcome = bridge
-        .execute_write(&token, connection_id, "UPDATE legacy SET v = 2 WHERE id = 1", true)
+        .execute_write(
+            &token,
+            connection_id,
+            "UPDATE legacy SET v = 2 WHERE id = 1",
+            WriteMode::Preview,
+        )
         .await;
 
     assert!(outcome.is_err(), "{outcome:?}");

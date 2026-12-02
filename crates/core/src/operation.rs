@@ -10,6 +10,7 @@ use crate::DriverError;
 pub struct OperationControl {
     cancellation_token: CancellationToken,
     deadline: Option<Instant>,
+    correlation: Option<uuid::Uuid>,
 }
 
 impl OperationControl {
@@ -17,7 +18,17 @@ impl OperationControl {
         Self {
             cancellation_token,
             deadline,
+            correlation: None,
         }
+    }
+
+    pub fn with_correlation(mut self, correlation: uuid::Uuid) -> Self {
+        self.correlation = Some(correlation);
+        self
+    }
+
+    pub fn correlation(&self) -> Option<uuid::Uuid> {
+        self.correlation
     }
 
     pub fn cancellation_token(&self) -> &CancellationToken {
