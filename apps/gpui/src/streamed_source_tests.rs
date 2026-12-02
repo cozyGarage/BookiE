@@ -160,6 +160,22 @@ async fn retry_reloads_a_failed_visible_page_from_the_original_spool() {
 }
 
 #[tokio::test]
+async fn a_deferred_page_does_not_mislabel_another_loading_page() {
+    let source = source();
+    append(&source, 0, vec![crate::model::row_at(0)], false).await;
+    append(&source, 1, vec![crate::model::row_at(1)], false).await;
+    source.state().cache.release_spooled_pages();
+
+    source.show_rows(&[0, 1]);
+    assert_eq!(source.next_request(), Some(0));
+    assert_eq!(source.next_request(), Some(1));
+    source.state().window.defer(0);
+
+    assert_eq!(source.unavailable_row_label(0), "Waiting for result memory");
+    assert_eq!(source.unavailable_row_label(1), "Loading page…");
+}
+
+#[tokio::test]
 async fn an_evicted_zero_column_row_is_distinct_from_a_loaded_empty_row() {
     let spool = StreamResultSpoolManager::default().create().unwrap();
     let source = StreamedSource::new("SELECT FROM example".into(), vec![], spool);
