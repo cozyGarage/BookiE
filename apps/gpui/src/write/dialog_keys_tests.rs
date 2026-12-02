@@ -41,6 +41,7 @@ fn openers() -> Vec<(Surface, Opener)> {
             view.structure.info = Some("Column details".into())
         }),
         (Surface::FilterRule, |view, cx| view.open_filter_rule_bar(cx)),
+        (Surface::SortBy, |view, cx| view.open_sort_dialog(cx)),
         (Surface::ValueSearch, |view, cx| view.open_value_search_bar(cx)),
     ]
 }

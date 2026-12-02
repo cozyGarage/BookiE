@@ -85,6 +85,14 @@ impl BrowseTarget<'_> {
     }
 
     pub fn full_select(&self, sort: Option<(usize, bool)>, row_id_order: bool) -> Result<BoundQuery, BrowseQueryError> {
+        self.full_select_ordered(sort.as_slice(), row_id_order)
+    }
+
+    pub fn full_select_ordered(
+        &self,
+        sort: &[(usize, bool)],
+        row_id_order: bool,
+    ) -> Result<BoundQuery, BrowseQueryError> {
         let mut query = self.filtered_query("*")?;
         if let Some(order) = resolved_order_by(self.driver_id, self.columns, sort, row_id_order) {
             query.sql.push_str(" ORDER BY ");
@@ -176,6 +184,16 @@ impl BrowseTarget<'_> {
         sort: Option<(usize, bool)>,
         cursor: Option<&[Value]>,
     ) -> Result<PageQuery, BrowseQueryError> {
+        self.page_with(offset, limit, sort.as_slice(), cursor, false, PageDirection::Forward)
+    }
+
+    pub fn page_ordered(
+        &self,
+        offset: u64,
+        limit: u64,
+        sort: &[(usize, bool)],
+        cursor: Option<&[Value]>,
+    ) -> Result<PageQuery, BrowseQueryError> {
         self.page_with(offset, limit, sort, cursor, false, PageDirection::Forward)
     }
 
@@ -186,7 +204,7 @@ impl BrowseTarget<'_> {
         sort: Option<(usize, bool)>,
         cursor: Option<&[Value]>,
     ) -> Result<PageQuery, BrowseQueryError> {
-        self.page_with(offset, limit, sort, cursor, false, PageDirection::Before)
+        self.page_with(offset, limit, sort.as_slice(), cursor, false, PageDirection::Before)
     }
 
     pub fn page_last(
@@ -195,7 +213,7 @@ impl BrowseTarget<'_> {
         limit: u64,
         sort: Option<(usize, bool)>,
     ) -> Result<PageQuery, BrowseQueryError> {
-        self.page_with(offset, limit, sort, None, false, PageDirection::Last)
+        self.page_with(offset, limit, sort.as_slice(), None, false, PageDirection::Last)
     }
 
     pub fn page_by_row_id(
@@ -205,14 +223,14 @@ impl BrowseTarget<'_> {
         sort: Option<(usize, bool)>,
         cursor: Option<&[Value]>,
     ) -> Result<PageQuery, BrowseQueryError> {
-        self.page_with(offset, limit, sort, cursor, true, PageDirection::Forward)
+        self.page_with(offset, limit, sort.as_slice(), cursor, true, PageDirection::Forward)
     }
 
     fn page_with(
         &self,
         offset: u64,
         limit: u64,
-        sort: Option<(usize, bool)>,
+        sort: &[(usize, bool)],
         cursor: Option<&[Value]>,
         row_id_order: bool,
         direction: PageDirection,
@@ -230,7 +248,7 @@ impl BrowseTarget<'_> {
         if previewing {
             query.preview_columns = long_text::preview_columns(self);
         }
-        let order = if sort.is_none() && matches!(self.driver_id, "mongodb" | "redis") {
+        let order = if sort.is_empty() && matches!(self.driver_id, "mongodb" | "redis") {
             None
         } else {
             resolved_order_by(self.driver_id, self.columns, sort, row_id_order)
@@ -245,7 +263,7 @@ impl BrowseTarget<'_> {
         let cursor = valid_keyset_cursor(cursor, offset, sort, &keys).filter(|_| before_is_supported);
         let seek_last = direction == PageDirection::Last
             && offset >= KEYSET_OFFSET_THRESHOLD
-            && sort.is_none()
+            && sort.is_empty()
             && !keys.is_empty()
             && self.supports_reverse_keyset;
         let before = direction == PageDirection::Before;
@@ -316,11 +334,11 @@ impl BrowseTarget<'_> {
 fn valid_keyset_cursor<'a>(
     cursor: Option<&'a [Value]>,
     offset: u64,
-    sort: Option<(usize, bool)>,
+    sort: &[(usize, bool)],
     keys: &[&str],
 ) -> Option<&'a [Value]> {
     cursor.filter(|values| {
-        offset >= KEYSET_OFFSET_THRESHOLD && sort.is_none() && !keys.is_empty() && values.len() == keys.len()
+        offset >= KEYSET_OFFSET_THRESHOLD && sort.is_empty() && !keys.is_empty() && values.len() == keys.len()
     })
 }
 

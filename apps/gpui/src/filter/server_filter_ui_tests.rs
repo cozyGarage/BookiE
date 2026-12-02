@@ -87,10 +87,10 @@ fn the_sort_chip_is_visible_while_the_server_filter_row_is_closed(cx: &mut TestA
     );
 
     view.update(cx, |view, cx| {
-        view.local_sort = Some(bookie_app_services::read_session::TableSort {
-            column: "a_very_long_customer_identifier_that_would_hide_the_sort_direction".into(),
-            ascending: false,
-        });
+        view.local_sort = Some(bookie_app_services::sort_keys::SortKeys::single(
+            "a_very_long_customer_identifier_that_would_hide_the_sort_direction",
+            false,
+        ));
         cx.notify();
     });
     cx.run_until_parked();
@@ -109,24 +109,19 @@ fn a_query_sort_indicator_ignores_a_saved_table_sort(cx: &mut TestAppContext) {
         view.grid_is_query = true;
         view.table_sorts.push((
             view.catalog.grid_table.clone(),
-            bookie_app_services::read_session::TableSort {
-                column: "previous_table_sort".into(),
-                ascending: true,
-            },
+            bookie_app_services::sort_keys::SortKeys::single("previous_table_sort", true),
         ));
-        view.local_sort = Some(bookie_app_services::read_session::TableSort {
-            column: "id".into(),
-            ascending: false,
-        });
+        view.local_sort = Some(bookie_app_services::sort_keys::SortKeys::single("id", false));
         cx.notify();
     });
     cx.run_until_parked();
 
     view.read_with(cx, |view, _| {
-        assert!(
-            view.current_sort()
-                .is_some_and(|sort| sort.column == "id" && !sort.ascending)
-        );
+        assert!(view.current_sort().is_some_and(|sort| sort.keys()
+            == [bookie_app_services::read_session::TableSort {
+                column: "id".into(),
+                ascending: false
+            }]));
     });
     assert!(cx.debug_bounds("sort-chip").is_some());
 }

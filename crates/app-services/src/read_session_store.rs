@@ -395,7 +395,7 @@ impl ReadSessionStore {
         &self,
         id: SessionId,
         table: &TableInfo,
-        sort: Option<&crate::read_session::TableSort>,
+        sort: Option<&crate::sort_keys::SortKeys>,
         control: &OperationControl,
     ) -> Result<
         Option<crate::read_session::PostgresTableCursor>,

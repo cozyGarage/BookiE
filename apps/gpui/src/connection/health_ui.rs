@@ -35,6 +35,7 @@ impl GridView {
             "paste-cells" => self.paste_cells(cx),
             "paste-literal-cell" => self.paste_literal_cell(cx),
             "filter-rule" => self.open_filter_rule_bar(cx),
+            "sort-by" => self.open_sort_dialog(cx),
             "where" => self.focus_where(window, cx),
             "clear-where" => self.clear_where(cx),
             "show-schema-diagram" => self.open_schema_diagram(cx),

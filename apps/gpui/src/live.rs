@@ -857,7 +857,7 @@ impl LiveSession {
         self: &Arc<Self>,
         table: &TableInfo,
         max_rows: u64,
-        sort: Option<&bookie_app_services::read_session::TableSort>,
+        sort: Option<&bookie_app_services::sort_keys::SortKeys>,
         cancellation: &CancellationToken,
     ) -> Result<LiveTable, String> {
         if max_rows == 0 || max_rows > ROW_CAP {
@@ -866,6 +866,7 @@ impl LiveSession {
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
+        let sort = sort.filter(|sort| !sort.is_empty());
         let table = find_table(&self.tables, table)?.clone();
         let editability = self.view_editability(&table, cancellation);
         let (key, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation) {
@@ -920,7 +921,7 @@ impl LiveSession {
         self: &Arc<Self>,
         table: &TableInfo,
         max_rows: u64,
-        sort: Option<&bookie_app_services::read_session::TableSort>,
+        sort: Option<&bookie_app_services::sort_keys::SortKeys>,
         where_sql: &str,
         cancellation: &CancellationToken,
     ) -> Result<LiveTable, String> {
@@ -930,21 +931,15 @@ impl LiveSession {
         if matches!(self.driver_id.as_str(), "mongodb" | "redis") {
             return Err("WHERE filters need a SQL database".into());
         }
+        if sort.is_some_and(|sort| !sort.is_empty()) && !self.supports_snapshot_cursor {
+            return Err("Server-side table sorting is not available for this connection".into());
+        }
         let table = find_table(&self.tables, table)?;
         let (columns, view_access) = self.edit_columns(&table)?;
-        let sort = match sort {
-            Some(sort) => Some((
-                columns
-                    .iter()
-                    .position(|column| column.name == sort.column)
-                    .ok_or("The requested sort column no longer exists")?,
-                sort.ascending,
-            )),
-            None => None,
-        };
+        let order = sort_order(&columns, sort)?;
         let filter = where_filter(where_sql);
         let page = browse_target(&self.driver_id, &table, &columns, &filter)
-            .page(0, max_rows.saturating_add(1), sort, None)
+            .page_ordered(0, max_rows.saturating_add(1), &order, None)
             .map_err(|error| error.to_string())?;
         let bookie_app_services::browse_query::PageQuery::Sql(query) = page else {
             return Err("The WHERE filter could not be sent to the database".into());
@@ -1638,6 +1633,22 @@ impl SubscriptionSampler for RegistrySubscriptionSampler {
     }
 }
 
+fn sort_order(
+    columns: &[ColumnInfo],
+    sort: Option<&bookie_app_services::sort_keys::SortKeys>,
+) -> Result<Vec<(usize, bool)>, &'static str> {
+    sort.map_or(&[][..], |sort| sort.keys())
+        .iter()
+        .map(|key| {
+            columns
+                .iter()
+                .position(|column| column.name == key.column)
+                .map(|index| (index, key.ascending))
+                .ok_or("The requested sort column no longer exists")
+        })
+        .collect()
+}
+
 #[derive(Clone, Copy)]
 struct PageReader<'a> {
     sessions: &'a ReadSessionStore,
@@ -1650,7 +1661,7 @@ async fn read_pages(
     reader: PageReader<'_>,
     table: &TableInfo,
     max_rows: u64,
-    sort: Option<&bookie_app_services::read_session::TableSort>,
+    sort: Option<&bookie_app_services::sort_keys::SortKeys>,
     cancellation: &CancellationToken,
 ) -> Result<QueryResult, String> {
     let open_control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));

@@ -182,20 +182,20 @@ impl GridView {
         );
     }
 
-    fn sort_chip(&self) -> Option<(String, &'static str)> {
-        self.current_sort()
-            .map(|sort| sort_chip_parts(&sort.column, sort.ascending))
+    fn sort_chip(&self) -> Option<(String, String)> {
+        self.current_sort().and_then(sort_chip_parts)
     }
 
-    pub(super) fn current_sort(&self) -> Option<&bookie_app_services::read_session::TableSort> {
+    pub(crate) fn current_sort(&self) -> Option<&bookie_app_services::sort_keys::SortKeys> {
         if self.compare.is_some() {
             return None;
         }
-        if self.grid_is_query {
+        let sort = if self.grid_is_query {
             self.local_sort.as_ref()
         } else {
             self.table_sort(&self.catalog.grid_table).or(self.local_sort.as_ref())
-        }
+        };
+        sort.filter(|sort| !sort.is_empty())
     }
 
     pub(crate) fn can_clear_filters(&self) -> bool {
@@ -208,10 +208,10 @@ impl GridView {
         usize::from(server) + usize::from(loaded)
     }
 
-    pub(crate) fn sort_selected_column(&mut self, order: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn sort_selected_column(&mut self, order: Option<bool>, cx: &mut Context<Self>) {
         if order.is_none() {
-            if let Some(sort) = self.current_sort().cloned() {
-                self.sort_current_column(0, &sort.column, None, window, cx);
+            if self.current_sort().is_some() {
+                self.apply_sort_keys(bookie_app_services::sort_keys::SortKeys::default(), None, cx);
             }
             return;
         }
@@ -227,7 +227,7 @@ impl GridView {
         else {
             return;
         };
-        self.sort_current_column(cursor.column, &name, order, window, cx);
+        self.sort_current_column(cursor.column, &name, order, cx);
     }
 
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
@@ -237,6 +237,7 @@ impl GridView {
         let (by_rule, with_sql) = (self.can_filter_by_rule(), self.shows_server_filter());
         let can_sort = self.sort_state().0 && self.painted_cursor().is_some();
         let sorted = self.sort_chip().is_some();
+        let can_sort_by = self.sort_state().0;
         let label = (active > 0).then(|| active.to_string());
         let owner = cx.entity().downgrade();
         let funnel = crate::surfaces::menu_button(
@@ -248,7 +249,7 @@ impl GridView {
         )
         .dropdown_menu(move |menu, _, _| {
             type Run = fn(&mut GridView, &mut Window, &mut Context<GridView>);
-            let entries: [(&'static str, bool, Run); 7] = [
+            let entries: [(&'static str, bool, Run); 8] = [
                 ("Filter by column rule…", by_rule, |this, _, cx| {
                     this.open_filter_rule_bar(cx)
                 }),
@@ -259,17 +260,14 @@ impl GridView {
                     this.run_palette_id("filter", window, cx)
                 }),
                 ("Clear all filters", clearable, |this, _, cx| this.clear_all_filters(cx)),
-                ("Sort ascending by the selected column", can_sort, |this, window, cx| {
-                    this.sort_selected_column(Some(true), window, cx)
+                ("Sort ascending by the selected column", can_sort, |this, _, cx| {
+                    this.sort_selected_column(Some(true), cx)
                 }),
-                (
-                    "Sort descending by the selected column",
-                    can_sort,
-                    |this, window, cx| this.sort_selected_column(Some(false), window, cx),
-                ),
-                ("Clear sort", sorted, |this, window, cx| {
-                    this.sort_selected_column(None, window, cx)
+                ("Sort descending by the selected column", can_sort, |this, _, cx| {
+                    this.sort_selected_column(Some(false), cx)
                 }),
+                ("Sort by…", can_sort_by, |this, _, cx| this.open_sort_dialog(cx)),
+                ("Clear sort", sorted, |this, _, cx| this.sort_selected_column(None, cx)),
             ];
             entries.into_iter().fold(menu, |menu, (label, enabled, run)| {
                 let owner = owner.clone();
@@ -332,7 +330,7 @@ impl GridView {
         )
     }
 
-    pub(crate) fn sort_chip_view(&self, theme: Theme) -> Option<Stateful<Div>> {
+    pub(crate) fn sort_chip_view(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         self.sort_chip().map(|(column, direction)| {
             div()
                 .id("sort-chip")
@@ -349,27 +347,75 @@ impl GridView {
                         .flex_none()
                         .child(format!(" {direction}")),
                 )
+                .child(
+                    compact_button(ButtonKind::Ghost, "sort-chip-clear", "Clear order", theme).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.apply_sort_keys(bookie_app_services::sort_keys::SortKeys::default(), None, cx)
+                        },
+                    )),
+                )
         })
     }
 }
 
-fn sort_chip_parts(column: &str, ascending: bool) -> (String, &'static str) {
-    (
-        format!("Sorted by {column},"),
-        if ascending { "ascending" } else { "descending" },
-    )
+fn sort_chip_parts(sort: &bookie_app_services::sort_keys::SortKeys) -> Option<(String, String)> {
+    let [first, rest @ ..] = sort.keys() else {
+        return None;
+    };
+    let direction = |ascending: bool| if ascending { "ascending" } else { "descending" };
+    if rest.is_empty() {
+        return Some((
+            format!("Sorted by {},", first.column),
+            direction(first.ascending).to_owned(),
+        ));
+    }
+    let mut parts = Vec::new();
+    if !first.ascending {
+        parts.push("descending".to_owned());
+    }
+    parts.extend(rest.iter().map(|key| {
+        let suffix = if key.ascending { "" } else { " descending" };
+        format!("then {}{suffix}", key.column)
+    }));
+    let comma = if first.ascending { "," } else { "" };
+    Some((format!("Sorted by {}{comma}", first.column), parts.join(", ")))
 }
 
 #[cfg(test)]
 mod sort_chip_tests {
+    use bookie_app_services::read_session::TableSort;
+    use bookie_app_services::sort_keys::SortKeys;
+
     use super::sort_chip_parts;
+
+    fn text(sort: &SortKeys) -> String {
+        let (column, direction) = sort_chip_parts(sort).unwrap();
+        format!("{column} {direction}")
+    }
+
+    fn key(column: &str, ascending: bool) -> TableSort {
+        TableSort {
+            column: column.into(),
+            ascending,
+        }
+    }
 
     #[test]
     fn the_chip_names_the_column_and_the_direction_in_words() {
-        let (column, direction) = sort_chip_parts("name", false);
-        assert_eq!(format!("{column} {direction}"), "Sorted by name, descending");
+        assert_eq!(text(&SortKeys::single("name", false)), "Sorted by name, descending");
+        assert_eq!(text(&SortKeys::single("id", true)), "Sorted by id, ascending");
+    }
 
-        let (column, direction) = sort_chip_parts("id", true);
-        assert_eq!(format!("{column} {direction}"), "Sorted by id, ascending");
+    #[test]
+    fn the_chip_lists_every_key_in_order() {
+        let keys = SortKeys::new(vec![key("label", false), key("id", true)]).unwrap();
+        assert_eq!(text(&keys), "Sorted by label descending, then id");
+        let keys = SortKeys::new(vec![key("label", true), key("id", false), key("note", true)]).unwrap();
+        assert_eq!(text(&keys), "Sorted by label, then id descending, then note");
+    }
+
+    #[test]
+    fn an_empty_sort_has_no_chip() {
+        assert!(sort_chip_parts(&SortKeys::default()).is_none());
     }
 }

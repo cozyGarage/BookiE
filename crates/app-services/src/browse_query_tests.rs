@@ -1,5 +1,7 @@
 use super::*;
 use bookie_core::{FilterOp, FilterRule, FilterValue};
+#[path = "browse_query/tests/multi_key_order.rs"]
+mod multi_key_order;
 #[path = "browse_query/tests/reverse_paging.rs"]
 mod reverse_paging;
 #[path = "browse_query/tests/stable_order.rs"]
@@ -24,7 +26,7 @@ fn column(name: &str, primary_key: bool) -> ColumnInfo {
 fn default_order_uses_every_primary_key_column() {
     let columns = vec![column("tenant", true), column("name", false), column("id", true)];
     assert_eq!(
-        resolved_order_by("postgres", &columns, None, false).as_deref(),
+        resolved_order_by("postgres", &columns, &[], false).as_deref(),
         Some("\"tenant\" ASC, \"id\" ASC")
     );
 }
@@ -33,7 +35,7 @@ fn default_order_uses_every_primary_key_column() {
 fn explicit_sort_appends_primary_key_tie_breakers() {
     let columns = vec![column("tenant", true), column("name", false), column("id", true)];
     assert_eq!(
-        resolved_order_by("postgres", &columns, Some((1, false)), false).as_deref(),
+        resolved_order_by("postgres", &columns, &[(1, false)], false).as_deref(),
         Some("\"name\" DESC NULLS LAST, \"tenant\" ASC, \"id\" ASC")
     );
 }
@@ -42,7 +44,7 @@ fn explicit_sort_appends_primary_key_tie_breakers() {
 fn sorted_primary_key_is_not_duplicated() {
     let columns = vec![column("tenant", true), column("id", true)];
     assert_eq!(
-        resolved_order_by("postgres", &columns, Some((0, false)), false).as_deref(),
+        resolved_order_by("postgres", &columns, &[(0, false)], false).as_deref(),
         Some("\"tenant\" DESC NULLS LAST, \"id\" ASC")
     );
 }
