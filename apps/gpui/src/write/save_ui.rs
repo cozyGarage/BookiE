@@ -7,7 +7,7 @@ use bookie_app_services::csv_import_plan::plan_csv_import;
 use bookie_app_services::structure_change_plan::{plan_add_columns, plan_create_table};
 use bookie_gpui::live::{LiveSession, SaveFailure, WriteSession};
 use bookie_gpui::messages::plural;
-use bookie_gpui::save_check::{CellCheck, cell_checks, verify};
+use bookie_gpui::save_check::{CellCheck, SaveCheck, cell_checks, warning};
 use bookie_gpui::source::ViewAccess;
 
 use crate::surfaces::tip;
@@ -511,20 +511,14 @@ impl GridView {
         .detach();
     }
 
-    pub(crate) fn report_save_check(
-        &mut self,
-        source: &dyn bookie_gpui::source::ResultSource,
-        checks: &[CellCheck],
-        done: String,
-        foreground: bool,
-    ) {
-        if checks.is_empty() {
+    pub(crate) fn report_save_check(&mut self, checked: Option<SaveCheck>, done: String, foreground: bool) {
+        let Some(checked) = checked else {
             if foreground {
                 self.status = done;
             }
             return;
-        }
-        if let Some(warning) = verify(source, checks).warning() {
+        };
+        if let Some(warning) = warning(&checked) {
             let text = format!("{done}. {warning}");
             if foreground {
                 self.status = text.clone();
@@ -717,6 +711,7 @@ impl GridView {
                     failure.message
                 );
                 self.save.busy = false;
+                self.save.checks.clear();
                 self.save.banner_serial += 1;
                 self.save.banner = Some((text.clone(), true));
                 self.push_notice(text.clone(), crate::notifications::NoticeKind::UnknownOutcome, cx);

@@ -1511,6 +1511,15 @@ impl WriteSession {
         run_backup_on(&self.runtime, &self.sessions, self.session_id, job, cancellation)
     }
 
+    pub fn verify_saved_cells(
+        &self,
+        table: &TableInfo,
+        checks: &[crate::save_check::CellCheck],
+    ) -> crate::save_check::SaveCheck {
+        self.sessions
+            .verify_saved_cells_in_background(self.session_id, table, checks, PAGE_TIMEOUT)
+    }
+
     pub fn apply(
         &self,
         statements: &[(String, Vec<bookie_core::Value>)],
