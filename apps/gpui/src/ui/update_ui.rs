@@ -19,6 +19,11 @@ impl GridView {
                 enabled: true,
             },
             Action {
+                id: "whats-new",
+                label: "What's new".to_string(),
+                enabled: true,
+            },
+            Action {
                 id: "check-for-updates",
                 label: "Check for updates".to_string(),
                 enabled: true,
