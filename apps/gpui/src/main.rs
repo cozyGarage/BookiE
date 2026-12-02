@@ -19,7 +19,8 @@ use connection::{
 };
 use diagram::{diagram_ddl, diagram_relationship, diagram_scene, diagram_ui, schema_diagram_ui};
 use editor::{
-    closed_tabs_ui, history_view, params_ui, plan_view, query_execution, run_cursor_ui, runs, sql_editor, sql_file_ui,
+    closed_tabs_ui, history_view, params_ui, plan_view, query_execution, replace_query_confirm_ui, run_cursor_ui, runs,
+    sql_editor, sql_file_ui,
 };
 use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, value_search_ui};
 use grid::{
@@ -270,6 +271,7 @@ struct GridView {
     close_confirm: bool,
     cancel_confirm: Option<(i64, String)>,
     transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
+    replace_query_confirm: Option<replace_query_confirm_ui::PendingReplace>,
     compare: Option<std::sync::Arc<Diff>>,
     status: String,
     status_owner: Option<(Tab, String)>,
@@ -743,6 +745,7 @@ impl GridView {
             close_confirm: false,
             cancel_confirm: None,
             transaction_confirm: None,
+            replace_query_confirm: None,
             status: String::new(),
             status_owner: None,
         };

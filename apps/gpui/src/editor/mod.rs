@@ -9,6 +9,7 @@ pub(crate) mod query_execution;
 pub(crate) mod query_pane;
 #[cfg(test)]
 pub(crate) mod query_pane_ui_tests;
+pub(crate) mod replace_query_confirm_ui;
 pub(crate) mod run_cursor_ui;
 pub(crate) mod runs;
 pub(crate) mod snippet_edit_ui;
