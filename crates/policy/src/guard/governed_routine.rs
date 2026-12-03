@@ -41,8 +41,7 @@ impl PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(found_rows);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 }

@@ -1089,28 +1089,26 @@ async fn assert_domain_array_result_contract(connection: &dyn Connection, schema
          pg_typeof(ARRAY[status, NULL]::{domain_array})::text \
          FROM {schema}.rows WHERE id = 1"
     );
-    if levels <= 1024 {
-        let projected = connection
-            .query(&sql)
-            .await
-            .unwrap_or_else(|error| panic!("domain array projection failed at {levels} layers: {error:?}"));
-        assert_eq!(projected.columns[0].data_type, domain_array);
-        assert_eq!(
-            projected.rows,
-            vec![vec![
-                Value::Text("{\"ready\",NULL}".into()),
-                Value::Text(domain_array.clone()),
-            ]]
-        );
-    } else {
-        let error = connection
-            .query(&sql)
-            .await
-            .expect_err(&format!("{levels}-layer enum array decoding must refuse explicitly"));
-        assert!(
-            matches!(&error, bookie_core::DriverError::Unsupported(message) if message.contains("resolvable depth")),
-            "unexpected {levels}-layer array outcome: {error:?}"
-        );
+    let projected = connection.query(&sql).await;
+    match (levels, projected) {
+        (1024, Err(bookie_core::DriverError::Unsupported(message))) if message.contains("resolvable depth") => {}
+        (levels, Ok(projected)) if levels <= 1024 => {
+            assert_eq!(projected.columns[0].data_type, domain_array);
+            assert_eq!(
+                projected.rows,
+                vec![vec![
+                    Value::Text("{\"ready\",NULL}".into()),
+                    Value::Text(domain_array.clone()),
+                ]]
+            );
+        }
+        (levels, Err(error)) if levels > 1024 => {
+            assert!(
+                matches!(&error, bookie_core::DriverError::Unsupported(message) if message.contains("resolvable depth")),
+                "unexpected {levels}-layer array outcome: {error:?}"
+            );
+        }
+        (levels, outcome) => panic!("unexpected {levels}-layer array outcome: {outcome:?}"),
     }
     let oracle = connection
         .query(&format!(

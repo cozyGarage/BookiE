@@ -100,7 +100,7 @@ crates/core/src/sql_format/mod.rs 20
 crates/core/src/sql_format/significant_tokens.rs 8
 crates/core/src/sql_literal.rs 28
 crates/core/src/sql_literal_tests.rs 8
-crates/core/src/tls.rs 17
+crates/core/src/tls.rs 14
 crates/core/src/transaction.rs 4
 crates/drivers/clickhouse/src/lib.rs 67
 crates/drivers/clickhouse/src/query.rs 15

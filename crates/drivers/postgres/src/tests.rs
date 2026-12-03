@@ -430,6 +430,16 @@ fn sqlx_errors_map_to_the_driver_error_the_app_acts_on() {
 }
 
 #[test]
+fn shared_postgres_options_refuse_a_configured_tls_fingerprint() {
+    let mut options = bookie_core::ConnectOptions::default();
+    options.tls.pinned_fingerprint = Some("00".into());
+    assert!(matches!(
+        crate::full_connect_options(&options),
+        Err(bookie_core::DriverError::Tls(_))
+    ));
+}
+
+#[test]
 fn connect_options_follow_the_transport_and_refuse_a_socket_file() {
     use std::path::Path;
     let tcp = ConnectOptions::default();

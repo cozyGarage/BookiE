@@ -26,6 +26,28 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
     });
 }
 
+#[gpui::test]
+fn transaction_result_retention_failure_leaves_a_warning(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    open_transaction(&view, cx, &path);
+    view.update(cx, |view, cx| {
+        assert!(view.add_run(None));
+        view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
+        view.run_in_transaction("SELECT 42".into(), cx);
+    });
+    until(&view, cx, "the statement finishes", |view| {
+        view.status.contains("result could not be kept")
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.transaction_open());
+        assert_eq!(
+            view.notices.items.first().map(|notice| notice.kind),
+            Some(crate::notifications::NoticeKind::Warning)
+        );
+    });
+}
+
 #[test]
 fn a_cancelled_transaction_wait_does_not_dispatch_the_write() {
     let path = orders();

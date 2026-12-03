@@ -144,7 +144,11 @@ class CiWorkflowTests(unittest.TestCase):
 
         github_events = trigger_events(github, "\npermissions:\n")
         forgejo_events = trigger_events(forgejo, "\nconcurrency:\n")
-        self.assertEqual(github_events, forgejo_events, "GitHub and Forgejo trigger event names differ")
+        self.assertEqual(
+            github_events - {"schedule"},
+            forgejo_events,
+            "Forgejo should run on pushes, pull requests and manual dispatch, not on a timer",
+        )
 
         for event in ("push", "pull_request"):
             if event in github_events and event in forgejo_events:
@@ -156,10 +160,10 @@ class CiWorkflowTests(unittest.TestCase):
                     )
 
         self.assertIn('cron: "13 14 * * 1"', github)
-        self.assertIn('cron: "13 * * * *"', forgejo)
 
         github_triggers = github.split("\non:\n", 1)[1].split("\npermissions:\n", 1)[0]
         forgejo_triggers = forgejo.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)[0]
+        self.assertNotIn("  schedule:\n", forgejo_triggers)
         self.assertIn("  workflow_dispatch:\n", github_triggers)
         self.assertIn("  workflow_dispatch:\n", forgejo_triggers)
         self.assertEqual(
@@ -413,6 +417,29 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("needs: [changes, build-and-test]", result)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", trigger)
         self.assertIn('"$BUILD_RESULT" = "skipped" ] && [ "$GPUI_CHANGED" = "false"', result)
+
+    def test_gpui_linux_clippy_always_reports_one_aggregate_check(self):
+        workflow = (ROOT / ".github/workflows/gpui-clippy.yml").read_text()
+        trigger, jobs = workflow.split("\njobs:\n", 1)
+        pull_request = trigger.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+        changes_match = re.search(r"(?ms)^  changes:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", jobs)
+        clippy_match = re.search(r"(?ms)^  clippy:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", jobs)
+        result_match = re.search(r"(?ms)^  result:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", jobs)
+        self.assertIsNotNone(changes_match)
+        self.assertIsNotNone(clippy_match)
+        self.assertIsNotNone(result_match)
+        changes = changes_match.group(1)
+        clippy = clippy_match.group(1)
+        result = result_match.group(1)
+
+        self.assertNotIn("paths:", pull_request)
+        self.assertIn("name: Detect GPUI changes", changes)
+        self.assertIn("if: needs.changes.outputs.gpui == 'true'", clippy)
+        self.assertIn("name: GPUI clippy (Linux)", result)
+        self.assertIn("needs: [changes, clippy]", result)
+        self.assertIn("if: always() && !cancelled()", result)
+        self.assertIn('"$CLIPPY_RESULT" = "skipped" ] && [ "$GPUI_CHANGED" = "false"', result)
+        self.assertIn('"$CLIPPY_RESULT" = "success" ] && [ "$GPUI_CHANGED" = "true"', result)
 
     def test_release_appimage_uses_the_arch_candidate_vendor_inputs_offline(self):
         release = (ROOT / ".github/workflows/release.yml").read_text()

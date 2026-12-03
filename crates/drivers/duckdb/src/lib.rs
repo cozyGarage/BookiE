@@ -86,6 +86,7 @@ impl DatabaseDriver for DuckdbDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let path = opts.database.clone();
         let read_only = opts.read_only;
         let (conn, selected_file) = tokio::task::spawn_blocking(move || open_path_with_access(&path, read_only))

@@ -344,6 +344,18 @@ async fn session_pool_cancellation_stops_its_query_without_stopping_another_clie
     .await;
 }
 
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn session_pool_cancellation_does_not_stop_another_clients_write() {
+    check_pool_cancellation(
+        "session",
+        "WITH pause AS MATERIALIZED (SELECT pg_sleep(30)) INSERT INTO pgbouncer_cancelled_write SELECT 1 FROM pause RETURNING id /* bookie_pgbouncer_write */",
+        "bookie_pgbouncer_write",
+        true,
+    )
+    .await;
+}
+
 async fn forward_ipv6_loopback_to(upstream_port: u16) -> Option<u16> {
     let listener = tokio::net::TcpListener::bind("[::1]:0").await.ok()?;
     let port = listener.local_addr().ok()?.port();
