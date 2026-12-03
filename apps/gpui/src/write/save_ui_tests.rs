@@ -2056,7 +2056,7 @@ fn show_create_table_fills_the_panel_with_a_create_statement(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn a_filter_is_saved_by_name_applied_again_and_deleted_and_an_unshowable_one_says_so(cx: &mut TestAppContext) {
+fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let directory = TestDirectory::new("saved-filters");
@@ -2096,29 +2096,56 @@ fn a_filter_is_saved_by_name_applied_again_and_deleted_and_an_unshowable_one_say
             .unwrap()
     });
     let between = bookie_core::FilterSet {
-        rules: vec![bookie_core::FilterRule {
-            column: "total".into(),
-            op: bookie_core::FilterOp::Between,
-            value: Some(bookie_core::FilterValue::Pair("1".into(), "5".into())),
-        }],
-        ..bookie_core::FilterSet::default()
+        combinator: bookie_core::filter::Combinator::Or,
+        rules: vec![
+            bookie_core::FilterRule {
+                column: "total".into(),
+                op: bookie_core::FilterOp::Between,
+                value: Some(bookie_core::FilterValue::Pair("1".into(), "5".into())),
+            },
+            bookie_core::FilterRule {
+                column: "customer".into(),
+                op: bookie_core::FilterOp::Eq,
+                value: Some(bookie_core::FilterValue::Single("Grace".into())),
+            },
+        ],
+        extra_sql: None,
     };
-    unshowable.save(id, None, "orders", "range", between).unwrap();
+    unshowable.save(id, None, "orders", "range", between.clone()).unwrap();
     unshowable.flush().unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.search
+                .filter
+                .update(cx, |input, cx| input.set_content_quiet("", cx));
             view.apply_saved_filter("range", cx);
         })
     });
+    until(&view, cx, "applying the saved range", |view| {
+        view.table_where(&view.catalog.grid_table).contains("BETWEEN")
+    });
+    view.read_with(cx, |view, _| assert_eq!(view.dataset_count(), 3));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("range copy", cx)));
+    let reloaded = bookie_app_services::named_filter_presets::NamedFilterPresetsStore::load_at(store.clone());
+    assert_eq!(reloaded.load(id, None, "orders", "range copy"), Some(between));
+
+    cx.update(|_, cx| view.update(cx, |view, cx| view.load_where("id = 1".into(), cx)));
+    until(&view, cx, "replacing the rule with raw SQL", |view| {
+        view.table_where(&view.catalog.grid_table) == "id = 1"
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("stale range", cx)));
     view.read_with(cx, |view, _| {
-        assert!(view.status.contains("cannot show yet"), "{}", view.status)
+        assert!(!view.search.saved.names.iter().any(|name| name == "stale range"));
     });
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.delete_saved_filter("only ada", cx)));
     view.read_with(cx, |view, _| {
         assert!(view.status.contains("Deleted the filter"), "{}", view.status);
-        assert_eq!(view.search.saved.names, vec!["range".to_string()]);
+        assert_eq!(
+            view.search.saved.names,
+            vec!["range".to_string(), "range copy".to_string()]
+        );
     });
     std::fs::remove_file(&store).ok();
 }

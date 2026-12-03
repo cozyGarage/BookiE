@@ -97,15 +97,31 @@ impl GridView {
             return;
         };
         let text = self.current_filter_text(cx);
-        let predicate = match parse_predicate(&text, self.source.columns()) {
-            Ok(predicate) => predicate,
-            Err(message) => {
-                self.status = message;
+        let active_rules = self
+            .search
+            .server
+            .applied
+            .iter()
+            .find(|(identity, _, _)| *identity == self.catalog.grid_table)
+            .and_then(|(_, _, rules)| rules.as_ref());
+        let set = if let Some(rules) = active_rules {
+            if !text.is_empty() {
+                self.status = "Clear the quick filter before saving the table rules".into();
+                cx.notify();
                 return;
             }
+            rules.clone()
+        } else {
+            let predicate = match parse_predicate(&text, self.source.columns()) {
+                Ok(predicate) => predicate,
+                Err(message) => {
+                    self.status = message;
+                    return;
+                }
+            };
+            let column = &self.source.columns()[predicate.column].name;
+            simple_filter_set(column, simple_op(predicate.op), &predicate.text)
         };
-        let column = self.source.columns()[predicate.column].name.clone();
-        let set = simple_filter_set(&column, simple_op(predicate.op), &predicate.text);
         let saved = self.search.saved.store().map(|store| {
             store
                 .save(id, schema.as_deref(), &table, name, set)
@@ -129,8 +145,13 @@ impl GridView {
             .saved
             .store()
             .and_then(|store| store.load(id, schema.as_deref(), &table, name));
-        let Some((column, op, text)) = set.as_ref().and_then(simple_filter_parts) else {
-            self.status = format!("The filter \u{201c}{name}\u{201d} uses rules GPUI cannot show yet");
+        let Some(set) = set else {
+            self.status = format!("The filter \u{201c}{name}\u{201d} is unavailable");
+            cx.notify();
+            return;
+        };
+        let Some((column, op, text)) = simple_filter_parts(&set) else {
+            self.apply_filter_set(set, cx);
             return;
         };
         let columns = self.source.columns();

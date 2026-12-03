@@ -84,6 +84,8 @@ class GpuiCutoverCiTests(unittest.TestCase):
         nextest = (ROOT / ".config/nextest.toml").read_text()
         self.assertIn("[profile.gpui-ci]", nextest)
         self.assertIn('final-status-level = "flaky"', nextest)
+        retries = re.findall(r"(?m)^retries\s*=\s*(.+)$", nextest)
+        self.assertTrue(retries and all(value.strip() == "0" for value in retries), retries)
 
     def test_hosted_workflows_do_not_schedule_gtk_or_distro_floor_tests(self):
         legacy_test = re.compile(

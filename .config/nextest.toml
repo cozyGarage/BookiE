@@ -23,10 +23,6 @@ final-status-level = "slow"
 [profile.ci.junit]
 path = "junit.xml"
 
-[[profile.ci.overrides]]
-filter = 'package(bookie-gpui) & (test(/(^|::)(live|live_ui|save_ui|transaction_ui)_tests::/) | test(/(^|::)live::tests::/))'
-retries = { backoff = "fixed", count = 2, delay = "1s" }
-
 [profile.gpui-ci]
 inherits = "ci"
 final-status-level = "flaky"
