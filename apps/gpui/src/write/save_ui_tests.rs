@@ -2634,6 +2634,13 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
             view.status, "Loading customers…",
             "an off-tab load must not rewrite the status"
         );
+        assert!(
+            view.notices
+                .items
+                .iter()
+                .any(|notice| notice.text.starts_with("customers was not opened")),
+            "the refusal is still shown as a notice"
+        );
     });
 }
 

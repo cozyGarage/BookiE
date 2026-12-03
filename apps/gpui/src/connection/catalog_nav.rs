@@ -718,10 +718,14 @@ impl GridView {
 
     fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
         if identity != self.catalog.grid_table && self.has_table_edits() {
-            self.status = format!(
+            let text = format!(
                 "{} was not opened because the current table has pending edits; save or discard them first",
                 table_label(&identity)
             );
+            // An off-tab load has its status restored, so the refusal also needs a notice.
+            self.notices
+                .push(text.clone(), crate::notifications::NoticeKind::Warning);
+            self.status = text;
             return false;
         }
         self.cancel_fk_labels();
