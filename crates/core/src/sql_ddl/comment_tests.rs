@@ -370,3 +370,19 @@ fn a_comment_edited_in_the_same_save_as_a_rename_uses_the_new_name() {
         ]
     );
 }
+
+#[test]
+fn mssql_table_comments_only_address_the_table_property() {
+    use super::build_table_comment;
+
+    let sql = build_table_comment("mssql", Some("Sales"), "Order Items", Some("Owner's notes")).unwrap();
+    assert!(sql.contains("OBJECT_ID(N'[Sales].[Order Items]')"), "{sql}");
+    assert!(sql.contains("minor_id = 0"), "{sql}");
+    assert!(sql.contains("@level1name = N'Order Items'"), "{sql}");
+    assert!(sql.contains("@value = N'Owner''s notes'"), "{sql}");
+    assert!(!sql.contains("@level2"), "{sql}");
+
+    let clear = build_table_comment("mssql", Some("Sales"), "Order Items", None).unwrap();
+    assert!(clear.contains("sp_dropextendedproperty"), "{clear}");
+    assert!(!clear.contains("sp_addextendedproperty"), "{clear}");
+}

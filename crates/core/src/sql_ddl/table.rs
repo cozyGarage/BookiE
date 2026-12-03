@@ -1,14 +1,15 @@
 use crate::query::{ForeignKeyInfo, IndexInfo};
-use crate::sql_dialect::{quote_ident, quote_literal};
+use crate::sql_dialect::quote_ident;
+use crate::sql_literal::string_literal;
 
 use super::index_fk::{build_add_foreign_key, build_create_index, foreign_key_clause};
 use super::types::{
-    BuildDdlError, DraftColumn, column_comment_statement, qualified_table, render_column_definition, sql_literal,
-    validate_table, validated_comment,
+    BuildDdlError, DraftColumn, column_comment_statement, mssql_set_comment, qualified_table, render_column_definition,
+    sql_literal, validate_table, validated_comment,
 };
 
 pub fn supports_table_comment(driver_id: &str) -> bool {
-    driver_id == "postgres"
+    matches!(driver_id, "postgres" | "mssql")
 }
 
 pub fn build_table_comment(
@@ -21,8 +22,12 @@ pub fn build_table_comment(
         return Err(BuildDdlError::UnsupportedDriver(driver_id.to_string()));
     }
     validate_table(table)?;
+    let comment = validated_comment(comment)?;
+    if driver_id == "mssql" {
+        return Ok(mssql_set_comment(driver_id, schema, table, None, comment));
+    }
     let table = qualified_table(driver_id, schema, table);
-    let value = validated_comment(comment)?.map_or_else(|| "NULL".to_string(), |text| quote_literal(driver_id, text));
+    let value = comment.map_or_else(|| "NULL".to_string(), |text| string_literal(driver_id, text));
     Ok(format!("COMMENT ON TABLE {table} IS {value}"))
 }
 

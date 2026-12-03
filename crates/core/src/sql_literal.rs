@@ -183,7 +183,7 @@ pub fn postgres_temporal_text(value: &Value) -> Option<String> {
     Some(text)
 }
 
-fn string_literal(driver_id: &str, text: &str) -> String {
+pub(crate) fn string_literal(driver_id: &str, text: &str) -> String {
     // MySQL reads a backslash as an escape unless sql_mode has NO_BACKSLASH_ESCAPES, and a
     // generated INSERT cannot know the mode of the server it will run on. A charset-tagged
     // hex literal means the same text in both modes, where any quoted form breaks one of them.
