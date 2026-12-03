@@ -1,7 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-group=${1:?usage: run-driver-group.sh <core|analytics|extended|DRIVER>}
+group=${1:?usage: run-driver-group.sh <core|analytics|extended|check|DRIVER>}
+all_drivers=(mssql mysql postgres clickhouse mongodb redis cassandra duckdb oracle)
+conformance_drivers=" mssql mysql postgres clickhouse redis "
+integrity_drivers=" mysql postgres clickhouse redis "
+
+check_suite() {
+  local file=$1 declared=$2
+  if [[ "$declared" == yes && ! -f "$file" ]]; then
+    echo "declared test suite is missing: $file" >&2
+    return 1
+  fi
+  if [[ "$declared" == no && -f "$file" ]]; then
+    echo "test suite is not declared in scripts/run-driver-group.sh: $file" >&2
+    return 1
+  fi
+}
+
+check_driver_suites() {
+  local driver=$1 declared failed=0
+  [[ "$driver" == duckdb ]] && return 0
+  declared=no; [[ "$conformance_drivers" == *" $driver "* ]] && declared=yes
+  check_suite "crates/drivers/$driver/tests/conformance.rs" "$declared" || failed=1
+  declared=no; [[ "$integrity_drivers" == *" $driver "* ]] && declared=yes
+  check_suite "tests/data-integrity/tests/$driver.rs" "$declared" || failed=1
+  return "$failed"
+}
+
+if [[ "$group" == check ]]; then
+  failed=0
+  for driver in "${all_drivers[@]}"; do
+    check_driver_suites "$driver" || failed=1
+  done
+  exit "$failed"
+fi
 case "$group" in
   core) drivers=(mssql mysql postgres) ;;
   analytics) drivers=(clickhouse mongodb redis) ;;
@@ -13,6 +46,10 @@ case "$group" in
     esac
     ;;
 esac
+
+for driver in "${drivers[@]}"; do
+  check_driver_suites "$driver"
+done
 
 base_run_id=${BOOKIE_TEST_RUN_ID:-ci-$$}
 current_run_id=
@@ -44,13 +81,13 @@ for driver in "${drivers[@]}"; do
       --test integration --test read_only --test missing_file -- --include-ignored --test-threads=1
   else
     test_targets=(--test integration)
-    if [[ -f "crates/drivers/$driver/tests/conformance.rs" ]]; then
+    if [[ "$conformance_drivers" == *" $driver "* ]]; then
       test_targets+=(--test conformance)
     fi
     bash scripts/run-rust-tests.sh --locked -p "bookie-driver-$driver" \
       "${test_targets[@]}" -- --include-ignored --test-threads=1
   fi
-  if [[ "$driver" != duckdb && -f "tests/data-integrity/tests/$driver.rs" ]]; then
+  if [[ "$integrity_drivers" == *" $driver "* ]]; then
     bash scripts/run-rust-tests.sh --locked -p bookie-data-integrity-tests \
       --test "$driver" -- --include-ignored --test-threads=1 --nocapture
   fi
