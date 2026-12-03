@@ -9,4 +9,4 @@ Frontend-facing workspace and secret-storage drafts describe GPUI on Linux and m
 | [database-workspace](database-workspace/spec.md) | `Local DBA`, developer | draft (GPUI) |
 | [governed-sql](governed-sql/spec.md) | `Local DBA`, `MCP operator` | draft |
 | [ssh-transport](ssh-transport/spec.md) | `Local DBA` | draft |
-| [secret-storage](secret-storage/spec.md) | `Local DBA`, `MCP operator` | draft (Linux Secret Service today; macOS Keychain planned) |
+| [secret-storage](secret-storage/spec.md) | `Local DBA`, `MCP operator` | draft (Linux Secret Service; macOS Keychain backend implemented, platform acceptance pending) |
