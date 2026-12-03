@@ -906,6 +906,7 @@ mod tests {
     #[gpui::test]
     fn one_page_of_a_capped_result_keeps_its_export_warning(cx: &mut gpui::TestAppContext) {
         use bookie_gpui::live::{LiveTable, Origin};
+        use bookie_gpui::source::ResultSource;
 
         let orders = crate::ui_tests::test_kit::orders();
         let table = TableInfo {
