@@ -1086,4 +1086,22 @@ async fn text_document_import_preserves_missing_empty_and_null() {
     assert_eq!(row.get("empty"), Some(&Bson::String(String::new())));
     assert_eq!(row.get("null"), Some(&Bson::Null));
     assert!(!row.contains_key("missing"));
+    let cancellation = tokio_util::sync::CancellationToken::new();
+    cancellation.cancel();
+    let stopped = bookie_core::OperationControl::new(cancellation, None);
+    assert!(matches!(
+        connection
+            .insert_text_documents_controlled("text_import", &documents, &stopped)
+            .await,
+        Err(DriverError::Cancelled)
+    ));
+    assert_eq!(
+        client
+            .database("appdb")
+            .collection::<Document>("text_import")
+            .count_documents(doc! {})
+            .await
+            .unwrap(),
+        1
+    );
 }
