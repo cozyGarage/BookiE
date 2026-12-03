@@ -178,7 +178,13 @@ async fn successful_checked_transaction_returns_its_notices_and_does_not_leak_th
         )
         .await
         .unwrap();
-    assert!(next.messages.is_empty());
+    assert_eq!(
+        next.messages
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect::<Vec<_>>(),
+        ["saved row 8"]
+    );
 }
 
 #[tokio::test]
