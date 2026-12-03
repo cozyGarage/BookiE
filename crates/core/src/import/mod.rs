@@ -7,6 +7,7 @@
 mod cell;
 mod csv_import;
 mod custom_detect;
+mod document;
 mod extended_temporal;
 mod infer;
 mod integer_type;
@@ -24,6 +25,7 @@ pub use csv_import::{
     detect_header_with_custom_delimiter, read_csv, read_csv_file, read_import_file, suggest_mapping,
 };
 pub use custom_detect::detect_custom_delimiter;
+pub use document::{DocumentField, DocumentPlan, DocumentPlanError};
 pub use extended_temporal::duckdb_extended_timestamptz_nanos;
 pub use infer::{INFER_SAMPLE_ROWS, infer_columns, supports_table_creation, type_name};
 pub use plan::{
