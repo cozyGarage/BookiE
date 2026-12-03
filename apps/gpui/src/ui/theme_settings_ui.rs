@@ -95,8 +95,8 @@ impl GridView {
                             .flex()
                             .items_center()
                             .gap_3()
-                            .child(strip)
                             .child(action)
+                            .child(strip)
                             .into_any_element()
                     }),
                 ))
