@@ -112,6 +112,7 @@ Other options and why they were rejected.
 | [0062](0062-cross-platform-credential-store.md) | Cross-platform credential store | Accepted | OS `CredentialStore` in `bookie-storage` (Linux Secret Service + macOS Keychain) with unified paths and fail-closed absent vs failed. |
 | [0063](0063-gpui-design-system.md) | GPUI design system | Accepted | [DESIGN.md](../../DESIGN.md) is the sole visual authority; ui-design holds process; GPUI adapts `gpui-component`. |
 | [0064](0064-auxiliary-tools.md) | Auxiliary tools | Accepted | Ownership of checks, sessions, samples, Kafka/Avro helpers, dump, `bookie-agentd`, `bookie-audit` and askpass in supported bundles. |
+| [0065](0065-governed-non-sql-import.md) | Govern non-SQL imports as typed writes | Proposed | Policy, audit, value and partial-write contracts for Redis and MongoDB imports. |
 
 Three records use "snapshot" for different things: ADR 0011 a read-only snapshot session, ADR 0014 the read snapshot a full export holds, and ADR 0015 a saved copy of a database.
 
