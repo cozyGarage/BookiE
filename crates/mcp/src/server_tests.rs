@@ -1062,3 +1062,49 @@ async fn a_stdio_session_does_not_answer_an_unknown_notification() {
     assert_eq!(first["id"], 2, "the first reply is the ping's, not an error: {first}");
     client.finish().await;
 }
+
+struct PolicyProvider {
+    saved: bookie_storage::SavedConnection,
+}
+
+#[async_trait::async_trait]
+impl crate::bridge::ConnectionProvider for PolicyProvider {
+    async fn list_saved_connections(&self) -> Result<Vec<bookie_storage::SavedConnection>, String> {
+        Ok(vec![self.saved.clone()])
+    }
+    async fn connection(
+        &self,
+        _connection_id: uuid::Uuid,
+        _principal: Principal,
+    ) -> Result<Arc<dyn Connection>, String> {
+        Err("not used".into())
+    }
+    fn effective_policy(&self, connection: &bookie_storage::SavedConnection) -> Option<serde_json::Value> {
+        Some(json!({"agent_writes": "deny", "connection_read_only": connection.read_only}))
+    }
+}
+
+#[tokio::test]
+async fn list_connections_carries_the_provider_policy_and_no_secrets() {
+    let id = uuid::Uuid::new_v4();
+    let saved: bookie_storage::SavedConnection = serde_json::from_value(json!({
+        "id": id, "name": "orders", "driver_id": "sqlite", "host": "", "port": 0,
+        "database": ":memory:", "username": "", "read_only": true,
+    }))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::tokens::TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let (_, plaintext) = store
+        .issue("policy".into(), crate::TokenPermissions::ReadOnly, vec![id], None)
+        .unwrap();
+    let bridge = McpBridge::new(Arc::new(PolicyProvider { saved }), store);
+    let token = bridge.authenticate(&plaintext).unwrap();
+    let listed = crate::tools::dispatch(&bridge, &token, "list_connections", json!({}))
+        .await
+        .unwrap();
+    let entry = &listed[0];
+    assert_eq!(entry["policy"]["agent_writes"], "deny");
+    assert_eq!(entry["policy"]["connection_read_only"], true);
+    let text = entry.to_string();
+    assert!(!text.contains(&plaintext) && !text.contains("password"), "{text}");
+}
