@@ -16,6 +16,7 @@ pub struct FontSettings {
     pub ui_size: f32,
     pub editor_family: String,
     pub editor_size: f32,
+    pub messages_family: String,
     pub messages_size: Option<f32>,
     pub theme: String,
     pub approval_attention: bool,
@@ -32,6 +33,7 @@ impl Default for FontSettings {
             ui_size: DEFAULT_SIZE,
             editor_family: String::new(),
             editor_size: DEFAULT_SIZE,
+            messages_family: String::new(),
             messages_size: None,
             theme: String::new(),
             approval_attention: true,
@@ -87,6 +89,7 @@ pub fn parse(text: &str) -> FontSettings {
         ui_size: size(value.get("ui_font_size")),
         editor_family: family(value.get("buffer_font_family")),
         editor_size: size(value.get("buffer_font_size")),
+        messages_family: family(value.get("messages_font_family")),
         messages_size: value
             .get("messages_font_size")
             .and_then(serde_json::Value::as_f64)
@@ -110,6 +113,7 @@ pub fn to_json(settings: &FontSettings) -> String {
         "ui_font_size": settings.ui_size,
         "buffer_font_family": settings.editor_family,
         "buffer_font_size": settings.editor_size,
+        "messages_font_family": settings.messages_family,
         "messages_font_size": settings.messages_size,
         "theme": settings.theme,
         "approval_attention": settings.approval_attention,
@@ -299,6 +303,7 @@ mod tests {
             ui_size: 15.0,
             editor_family: "Fira Code".into(),
             editor_size: 13.5,
+            messages_family: "Noto Sans".into(),
             messages_size: Some(19.0),
             theme: "Nord".into(),
             approval_attention: false,
