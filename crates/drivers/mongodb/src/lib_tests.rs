@@ -301,6 +301,21 @@ async fn connection_option_errors_never_carry_the_password() {
     assert!(failures >= 5, "the hostile cases must actually fail, got {failures}");
 }
 
+#[tokio::test]
+async fn a_failed_connection_never_carries_the_password() {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let Err(error) = MongodbDriver.connect(hostile_options("127.0.0.1", port, "test")).await else {
+        panic!("nothing listens on port {port}");
+    };
+    let text = format!("{error} {error:?}");
+    assert!(!text.contains(PASSWORD_CANARY), "{text}");
+    assert!(!text.contains("p%40ss"), "{text}");
+}
+
 #[test]
 fn mongodb_declares_a_document_data_model() {
     assert_eq!(MongodbDriver.capabilities().data_model, DataModel::Document);

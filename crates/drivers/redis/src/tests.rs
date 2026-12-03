@@ -19,6 +19,41 @@ async fn open_session_is_refused() {
     }
 }
 
+#[tokio::test]
+async fn a_failed_connection_never_carries_the_password() {
+    const CANARY: &str = "canary-p@ss/w0rd#1";
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    for (username, mode) in [
+        ("", bookie_core::TlsMode::Disabled),
+        ("app", bookie_core::TlsMode::Disabled),
+        ("app", bookie_core::TlsMode::Require),
+    ] {
+        let opts = ConnectOptions {
+            host: "127.0.0.1".into(),
+            port,
+            username: username.into(),
+            password: secrecy::SecretString::from(CANARY),
+            tls: bookie_core::TlsConfig {
+                mode,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let Err(error) = RedisDriver.connect(opts).await else {
+            panic!("nothing listens on port {port}");
+        };
+        let text = format!("{error} {error:?}");
+        assert!(
+            !text.contains(CANARY) && !text.contains("p%40ss"),
+            "{username} {mode:?}: {text}"
+        );
+    }
+}
+
 #[test]
 fn a_tunneled_connection_verifies_tls_against_the_service_hostname() {
     let opts = ConnectOptions {
