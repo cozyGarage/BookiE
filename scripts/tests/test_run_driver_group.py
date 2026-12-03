@@ -48,6 +48,41 @@ class RunDriverGroupTests(unittest.TestCase):
 
 
 class ConformanceTargetTests(unittest.TestCase):
+    def scratch_result(self, driver, with_conformance, with_integrity):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        (root / "scripts").mkdir()
+        shutil.copy(SCRIPT, root / "scripts" / "run-driver-group.sh")
+        (root / "scripts" / "prepull-test-images.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+        (root / "scripts" / "cleanup-testcontainers.py").write_text("")
+        (root / "scripts" / "run-rust-tests.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
+        tests = root / "crates" / "drivers" / driver / "tests"
+        tests.mkdir(parents=True)
+        if with_conformance:
+            (tests / "conformance.rs").write_text("")
+        if with_integrity:
+            integrity = root / "tests" / "data-integrity" / "tests"
+            integrity.mkdir(parents=True)
+            (integrity / f"{driver}.rs").write_text("")
+        return subprocess.run(
+            ["bash", "scripts/run-driver-group.sh", driver], cwd=root, capture_output=True, text=True, check=False
+        )
+
+    def test_a_missing_declared_suite_fails_before_any_test_runs(self):
+        result = self.scratch_result("mysql", with_conformance=True, with_integrity=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("declared test suite is missing: tests/data-integrity/tests/mysql.rs", result.stderr)
+
+    def test_an_undeclared_suite_fails(self):
+        result = self.scratch_result("mssql", with_conformance=True, with_integrity=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not declared in scripts/run-driver-group.sh: tests/data-integrity/tests/mssql.rs", result.stderr)
+
+    def test_the_repository_suites_match_the_declarations(self):
+        result = subprocess.run(["bash", str(SCRIPT), "check"], cwd=ROOT, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def run_in_scratch_tree(self, driver, with_conformance, with_integrity=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -75,8 +110,7 @@ class ConformanceTargetTests(unittest.TestCase):
 
     def test_a_driver_with_a_conformance_file_runs_its_conformance_target(self):
         for driver in ("postgres", "mysql", "mssql", "clickhouse", "redis"):
-            commands = self.run_in_scratch_tree(driver, with_conformance=True)
-            self.assertEqual(len(commands), 1, commands)
+            commands = self.run_in_scratch_tree(driver, with_conformance=True, with_integrity=driver != "mssql")
             self.assertIn(f"-p bookie-driver-{driver} --test integration --test conformance -- ", commands[0])
 
     def test_a_driver_without_a_conformance_file_runs_only_its_integration_target(self):
