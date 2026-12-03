@@ -113,6 +113,9 @@ fn changing_only_the_collation_counts_as_a_column_change() {
 fn postgres_catalog_collations_quote_both_identifiers_independently() {
     let identity = r#""Case.Schema"."quoted"" name""#;
     let column = collated("text", Some(identity));
-    let statements = build_add_column("postgres", None, "people", &column).unwrap();
-    assert!(statements[0].contains(&format!("COLLATE {identity}")), "{statements:?}");
+    let added = build_add_column("postgres", None, "people", &column).unwrap();
+    let created = super::build_create_table("postgres", None, "people", &[column], &[], &[]).unwrap();
+    for statements in [added, created] {
+        assert!(statements[0].contains(&format!("COLLATE {identity}")), "{statements:?}");
+    }
 }

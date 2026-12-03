@@ -195,6 +195,21 @@ async fn a_column_collation_is_read_and_survives_a_type_change() {
     assert_eq!(altered[0].data_type, "character varying(80)");
     assert_eq!(altered[0].collation.as_deref(), Some(custom));
     assert_eq!(conn.query(collation_oid).await.unwrap().rows, original);
+    let drafts: Vec<_> = altered
+        .into_iter()
+        .map(bookie_core::sql_ddl::DraftColumn::from_info)
+        .collect();
+    for statement in
+        bookie_core::sql_ddl::build_create_table("postgres", None, "collated_copy", &drafts, &[], &[]).unwrap()
+    {
+        conn.execute(&statement).await.unwrap();
+    }
+    let copied = conn
+        .query("SELECT attcollation::bigint FROM pg_attribute WHERE attrelid = 'collated_copy'::regclass AND attname = 'label'")
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(copied, original);
 }
 
 #[tokio::test]
