@@ -691,10 +691,18 @@ impl LiveSession {
             .clone()
     }
 
-    pub fn read_table_inventory(&self) -> Result<Vec<TableInfo>, String> {
-        let control = OperationControl::with_timeout(Duration::from_secs(10));
+    pub async fn read_table_inventory(self: &Arc<Self>) -> Result<Vec<TableInfo>, String> {
+        let session = self.clone();
         self.runtime
-            .block_on(self.sessions.read_table_inventory(self.session_id, &control))
+            .spawn(async move {
+                let control = OperationControl::with_timeout(Duration::from_secs(10));
+                session
+                    .sessions
+                    .read_table_inventory(session.session_id, &control)
+                    .await
+            })
+            .await
+            .map_err(|error| error.to_string())?
             .map_err(|error| error.to_string())
     }
 

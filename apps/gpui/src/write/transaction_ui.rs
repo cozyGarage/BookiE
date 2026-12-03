@@ -359,9 +359,14 @@ impl GridView {
                     } else {
                         None
                     };
-                    let inventory = refresh
-                        .filter(|_| matches!(&result, Ok((Some(bookie_core::SessionCommitOutcome::Committed), _))))
-                        .map(|session| session.read_table_inventory());
+                    let inventory = match refresh {
+                        Some(session)
+                            if matches!(&result, Ok((Some(bookie_core::SessionCommitOutcome::Committed), _))) =>
+                        {
+                            Some(session.read_table_inventory().await)
+                        }
+                        _ => None,
+                    };
                     (result, open, cleanup, inventory)
                 })
                 .await;
