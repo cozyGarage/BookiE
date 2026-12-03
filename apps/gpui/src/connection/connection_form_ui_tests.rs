@@ -1126,3 +1126,20 @@ fn enter_in_a_connection_field_connects_like_the_connect_button(cx: &mut TestApp
         );
     });
 }
+
+#[gpui::test]
+fn a_launched_database_file_says_why_privacy_mode_did_not_open_it(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("fresh.sqlite");
+    std::fs::write(&file, b"SQLite format 3\0").expect("database header");
+    view.update(cx, |view, cx| {
+        view.privacy_mode = true;
+        view.handle_launch_request(Ok(crate::connection::launch_request::LaunchRequest::Database(file)), cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Turn off privacy mode to open a new database file");
+        assert!(!view.connection_form.saving);
+    });
+}

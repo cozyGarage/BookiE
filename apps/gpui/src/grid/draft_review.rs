@@ -237,6 +237,9 @@ impl GridView {
     pub(crate) fn remove_grid_draft(&mut self, id: Option<Uuid>) {
         if let Some(id) = id {
             self.cell_edit.drafts.retain(|draft| draft.id != id);
+            if self.discard_draft_confirm == Some(id) {
+                self.discard_draft_confirm = None;
+            }
         }
     }
 

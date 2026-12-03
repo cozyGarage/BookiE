@@ -1,0 +1,1 @@
+Privacy mode now hides details in the unknown-write, import and export dialogs and says why a launched database file was not opened; a failed workspace generation read is retried, SQLite exports to other formats keep type tags when the CSV switch is off, and copying an empty column no longer clears the clipboard.

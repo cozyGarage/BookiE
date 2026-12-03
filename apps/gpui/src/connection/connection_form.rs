@@ -84,7 +84,11 @@ impl ConnectionForm {
                         this.drop_stale_test_outcome(cx);
                         cx.notify();
                     }
-                    crate::text_input::InputEvent::Submit => this.save_connection_with_open(true, cx),
+                    crate::text_input::InputEvent::Submit => {
+                        if this.connection_form.open && !this.connection_form.confirm_delete {
+                            this.save_connection_with_open(true, cx);
+                        }
+                    }
                     crate::text_input::InputEvent::Cancel => {}
                 },
             )

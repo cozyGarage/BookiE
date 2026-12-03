@@ -141,7 +141,9 @@ impl GridView {
             spare_plain_numbers: file.csv_plain_numbers,
             null_to_empty: null_text.is_empty(),
             null_marker: (!null_text.is_empty()).then_some(null_text),
-            preserve_sqlite_result_types: file.csv_restore_types && self.exporting_sqlite(),
+            // The switch is only shown for CSV, so other formats keep the tags.
+            preserve_sqlite_result_types: (file.csv_restore_types || !matches!(file.format, ResultFormat::Csv))
+                && self.exporting_sqlite(),
             ..self.csv_options()
         }
     }
@@ -500,6 +502,7 @@ impl GridView {
                 .gap_3()
                 .p_4()
                 .children(self.export.file.error.clone().map(|message| {
+                    let message = self.privacy_text(&message, "Export error details hidden").to_owned();
                     div()
                         .debug_selector(|| "export-error".into())
                         .text_color(rgb(theme.destructive))
