@@ -3156,7 +3156,13 @@ fn the_home_new_query_button_can_be_reached_and_activated_by_keyboard(cx: &mut T
                 .is_some_and(|item| item.focused() == Some(true))
         });
         if focused {
-            cx.simulate_keystrokes("enter");
+            let keystroke = gpui::Keystroke::parse("enter").unwrap();
+            cx.simulate_event(gpui::KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            cx.simulate_event(gpui::KeyUpEvent { keystroke });
             cx.run_until_parked();
             view.read_with(cx, |view, _| {
                 assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query)
