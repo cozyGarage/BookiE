@@ -86,7 +86,7 @@ jobs:
             echo "- Scope: compile and headless tests only; no package or platform support claim"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Lint the GPUI application
-        run: cargo clippy --locked -p bookie-gpui --all-targets
+        run: cargo clippy --locked -p bookie-gpui --all-targets -- -D warnings
       - name: Build the GPUI application
         run: cargo build --locked -p bookie-gpui
       - name: Test Keychain identities and failure handling
