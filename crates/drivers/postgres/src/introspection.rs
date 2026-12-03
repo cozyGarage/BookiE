@@ -24,7 +24,11 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                        WHERE p.conrelid = a.attrelid AND p.contype = 'p' AND a.attnum = ANY(p.conkey)
                    ) AS primary_key,
                    pg_catalog.pg_get_expr(d.adbin, d.adrelid)::text AS value_b,
-                   a.attidentity <> '' AS is_identity,
+                   (a.attidentity <> '' OR COALESCE(
+                pg_catalog.pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%'
+                AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', relations.schema_name, relations.table_name), a.attname) IS NOT NULL,
+                false
+            )) AS is_identity,
                    a.attgenerated <> '' AS is_generated,
                    pg_catalog.col_description(a.attrelid, a.attnum)::text AS value_c,
                    CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
@@ -240,7 +244,11 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
                   AND a.attnum = ANY(c.conkey)
             ) AS is_pk,
             pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default_value,
-            a.attidentity <> '' AS is_identity,
+            (a.attidentity <> '' OR COALESCE(
+                pg_catalog.pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%'
+                AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, t.relname), a.attname) IS NOT NULL,
+                false
+            )) AS is_identity,
             a.attgenerated <> '' AS is_generated,
             pg_catalog.col_description(a.attrelid, a.attnum) AS column_comment,
             CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
@@ -387,16 +395,10 @@ fn append_schema_metadata_row(
     Ok(())
 }
 
-pub(crate) fn auto_increment_and_default(raw_default: Option<String>, is_identity: bool) -> (bool, Option<String>) {
-    // SERIAL / BIGSERIAL columns aren't IDENTITY in PG's
-    // catalog terms but have a `nextval(...)` default; treat
-    // them as auto-increment for the inline-insert UI.
-    let is_serial = raw_default.as_deref().is_some_and(|d| d.starts_with("nextval("));
-    let is_auto_increment = is_identity || is_serial;
-    // For identity / serial columns the default expression
-    // is internal sequence machinery — suppress so the UI
-    // doesn't leak implementation details. Otherwise
-    // normalise the expression for display.
+pub(crate) fn auto_increment_and_default(
+    raw_default: Option<String>,
+    is_auto_increment: bool,
+) -> (bool, Option<String>) {
     let default_value = if is_auto_increment {
         None
     } else {
@@ -407,9 +409,9 @@ pub(crate) fn auto_increment_and_default(raw_default: Option<String>, is_identit
 
 fn column_from_row_at(r: &sqlx::postgres::PgRow, offset: usize) -> Result<ColumnInfo, DriverError> {
     let raw_default: Option<String> = r.try_get::<Option<String>, _>(offset + 4).unwrap_or(None);
-    let is_identity = r.try_get::<bool, _>(offset + 5).unwrap_or(false);
+    let is_auto_increment = r.try_get::<bool, _>(offset + 5).unwrap_or(false);
     let is_generated = r.try_get::<bool, _>(offset + 6).unwrap_or(false);
-    let (is_auto_increment, default_value) = auto_increment_and_default(raw_default, is_identity);
+    let (is_auto_increment, default_value) = auto_increment_and_default(raw_default, is_auto_increment);
     let enum_schema = r.try_get::<Option<String>, _>(offset + 9).map_err(map_sqlx_error)?;
     let enum_name = r.try_get::<Option<String>, _>(offset + 10).map_err(map_sqlx_error)?;
     let domain_schema = r.try_get::<Option<String>, _>(offset + 11).map_err(map_sqlx_error)?;
