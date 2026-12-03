@@ -178,6 +178,29 @@ impl ReadSessionStore {
             .await
     }
 
+    pub async fn import_documents(
+        &self,
+        id: SessionId,
+        database: &str,
+        collection: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverFailurePresentation> {
+        let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
+        session.import_documents(database, collection, documents, control).await
+    }
+
+    pub async fn import_key_values(
+        &self,
+        id: SessionId,
+        database: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverFailurePresentation> {
+        let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
+        session.import_key_values(database, items, control).await
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open_file_writable_for_tests(
         &self,
@@ -556,6 +579,33 @@ impl ReadSessionStore {
 mod tests {
     use super::*;
     use bookie_core::DatabaseDriver;
+
+    #[tokio::test]
+    async fn a_read_session_cannot_import_documents_or_keys() {
+        use bookie_core::import::{DocumentField, KeyValueItem};
+        let mut registry = DriverRegistry::new();
+        registry.register(Arc::new(crate::scripted_driver::ScriptedDriver(
+            crate::scripted_driver::Script::new(),
+        )));
+        let store = ReadSessionStore::new(Arc::new(registry), Arc::new(DatabaseService::new_isolated()));
+        let control = OperationControl::with_timeout(Duration::from_secs(5));
+        let opened = store.open_scripted_for_tests(&control).await.unwrap();
+        let documents = vec![vec![DocumentField {
+            name: "a",
+            value: Some("b"),
+        }]];
+        let keys = [KeyValueItem { key: b"a", value: b"b" }];
+        assert!(matches!(
+            store
+                .import_documents(opened.session_id, "test", "items", &documents, &control)
+                .await,
+            Err(DriverFailurePresentation::Unsupported(_))
+        ));
+        assert!(matches!(
+            store.import_key_values(opened.session_id, "db0", &keys, &control).await,
+            Err(DriverFailurePresentation::Unsupported(_))
+        ));
+    }
 
     #[tokio::test]
     async fn cancelling_a_blocked_schema_read_stops_the_driver_call() {

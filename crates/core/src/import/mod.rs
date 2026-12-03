@@ -7,9 +7,11 @@
 mod cell;
 mod csv_import;
 mod custom_detect;
+mod document;
 mod extended_temporal;
 mod infer;
 mod integer_type;
+mod key_value;
 mod plan;
 mod text_kind;
 mod text_rows;
@@ -24,12 +26,17 @@ pub use csv_import::{
     detect_header_with_custom_delimiter, read_csv, read_csv_file, read_import_file, suggest_mapping,
 };
 pub use custom_detect::detect_custom_delimiter;
+pub use document::{
+    DocumentBatchError, DocumentField, DocumentPlan, DocumentPlanError, MAX_DOCUMENT_BATCH_BYTES,
+    MAX_DOCUMENT_BATCH_ROWS, validate_document_batch,
+};
 pub use extended_temporal::duckdb_extended_timestamptz_nanos;
 pub use infer::{INFER_SAMPLE_ROWS, infer_columns, supports_table_creation, type_name};
+pub use key_value::{KeyValueBatchError, KeyValueItem, KeyValuePlanError, plan_key_values, validate_key_value_batch};
 pub use plan::{
     DEFAULT_IMPORT_BATCH_ROWS, ImportTarget, InsertPlan, MAX_REPORTED_ROW_ERRORS, PlanError, build_insert_plan,
 };
-pub use text_rows::{TextRow, TextRows};
+pub use text_rows::{CsvField, TextRow, TextRows};
 pub use upsert::{ConflictKey, MAX_CONFLICT_KEYS, WriteMode, apply_upsert, conflict_key_candidates};
 pub use xlsx_import::{is_xlsx, read_xlsx, xlsx_to_csv};
 pub use year::is_year_type;

@@ -274,6 +274,13 @@ fn statement_cases() -> Vec<StopCase> {
         sends("begin_controlled", b"BEGIN", |c, control| async move {
             c.begin_controlled(&control).await
         }),
+        sends_nothing("insert_text_documents_controlled", |c, control| async move {
+            c.insert_text_documents_controlled("stop_class_rows", &[], &control)
+                .await
+        }),
+        sends_nothing("insert_key_values_controlled", |c, control| async move {
+            c.insert_key_values_controlled("stop_class_rows", &[], &control).await
+        }),
         sends_nothing(
             "synchronize_auto_increment_sequences_controlled",
             |c, control| async move {

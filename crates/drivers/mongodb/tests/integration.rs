@@ -16,7 +16,7 @@ mod tls_roots;
 #[path = "support/value_refetch_and_server_info.rs"]
 mod value_refetch_and_server_info;
 
-use bookie_core::{ConnectOptions, DatabaseDriver, DriverError, TlsConfig, Value};
+use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, OperationControl, TlsConfig, Value};
 use drivers_mongodb::MongodbDriver;
 use std::time::Duration;
 use testcontainers::core::IntoContainerPort;
@@ -41,6 +41,66 @@ async fn start_mongo() -> (ContainerAsync<Mongo>, String, u16) {
     let host = container.get_host().await.expect("host").to_string();
     let port = container.get_host_port_ipv4(27017).await.expect("port");
     (container, host, port)
+}
+
+#[tokio::test]
+async fn mongodb_document_import_reports_the_confirmed_prefix_before_a_duplicate_id() {
+    use mongodb::bson::{Document, doc};
+    let (_container, host, port) = start_mongo().await;
+    let connection = MongodbDriver
+        .connect(opts(&host, port, "appdb"))
+        .await
+        .expect("connect");
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}/appdb"))
+        .await
+        .expect("native MongoDB client");
+    let collection = client.database("appdb").collection::<Document>("import_prefix");
+    collection
+        .insert_one(doc! {"_id": "taken", "value": "original"})
+        .await
+        .expect("seed existing document");
+    let documents = [
+        vec![
+            bookie_core::import::DocumentField {
+                name: "_id",
+                value: Some("inserted"),
+            },
+            bookie_core::import::DocumentField {
+                name: "value",
+                value: Some("first"),
+            },
+        ],
+        vec![
+            bookie_core::import::DocumentField {
+                name: "_id",
+                value: Some("taken"),
+            },
+            bookie_core::import::DocumentField {
+                name: "value",
+                value: Some("replacement"),
+            },
+        ],
+        vec![bookie_core::import::DocumentField {
+            name: "_id",
+            value: Some("after"),
+        }],
+    ];
+    let error = connection
+        .insert_text_documents_controlled(
+            "import_prefix",
+            &documents,
+            &OperationControl::with_timeout(Duration::from_secs(30)),
+        )
+        .await
+        .expect_err("the existing id stops ordered import");
+    assert!(
+        matches!(&error, DriverError::PartiallyApplied { statement_index: 1, .. }),
+        "{error:?}"
+    );
+    assert!(collection.find_one(doc! {"_id": "inserted"}).await.unwrap().is_some());
+    assert!(collection.find_one(doc! {"_id": "after"}).await.unwrap().is_none());
+    let existing = collection.find_one(doc! {"_id": "taken"}).await.unwrap().unwrap();
+    assert_eq!(existing.get_str("value").unwrap(), "original");
 }
 
 fn opts(host: &str, port: u16, database: &str) -> ConnectOptions {
@@ -1047,3 +1107,109 @@ mod stale_grid_delete_contract;
 
 #[path = "support/scalar_grid_keys.rs"]
 mod scalar_grid_keys;
+
+struct DocumentImportAudit(std::sync::Mutex<Vec<bookie_policy::AuditEvent>>);
+
+#[async_trait::async_trait]
+impl bookie_policy::AuditSink for DocumentImportAudit {
+    async fn record(&self, event: bookie_policy::AuditEvent) -> Result<(), bookie_policy::AuditError> {
+        self.0.lock().unwrap().push(event);
+        Ok(())
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn text_document_import_preserves_missing_empty_and_null() {
+    use bookie_core::import::DocumentField;
+    use mongodb::bson::{Bson, Document, doc};
+    let (_container, host, port) = start_mongo().await;
+    let raw: std::sync::Arc<dyn bookie_core::Connection> =
+        MongodbDriver.connect(opts(&host, port, "appdb")).await.unwrap().into();
+    let audit = std::sync::Arc::new(DocumentImportAudit(std::sync::Mutex::new(Vec::new())));
+    let mut context = bookie_policy::GuardContext {
+        connection_id: uuid::Uuid::new_v4(),
+        connection_name: "fixture".into(),
+        driver_id: "mongodb".into(),
+        environment: bookie_core::Environment::Prod,
+        read_only: false,
+        principal: bookie_policy::Principal::human_gui(),
+        policy: std::sync::Arc::new(bookie_policy::PolicyConfig::default()),
+        approval: std::sync::Arc::new(bookie_policy::DenyApprovalSink),
+        audit: audit.clone(),
+        audit_state: std::sync::Arc::new(bookie_policy::AuditState::new()),
+    };
+    let denied = bookie_policy::PolicyGuard::new(raw.clone(), context.clone());
+    let documents = vec![vec![
+        DocumentField {
+            name: "empty",
+            value: Some(""),
+        },
+        DocumentField {
+            name: "null",
+            value: None,
+        },
+    ]];
+    let control = bookie_core::OperationControl::with_timeout(Duration::from_secs(10));
+    assert!(matches!(
+        denied
+            .insert_text_documents_controlled("text_import", &documents, &control)
+            .await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    context.approval = std::sync::Arc::new(bookie_policy::AutoApproveSink);
+    let connection = bookie_policy::PolicyGuard::new(raw, context);
+    assert_eq!(
+        connection
+            .insert_text_documents_controlled("text_import", &documents, &control)
+            .await
+            .unwrap(),
+        1
+    );
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}/appdb"))
+        .await
+        .unwrap();
+    let row = client
+        .database("appdb")
+        .collection::<Document>("text_import")
+        .find_one(doc! {})
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("empty"), Some(&Bson::String(String::new())));
+    assert_eq!(row.get("null"), Some(&Bson::Null));
+    assert!(!row.contains_key("missing"));
+    {
+        let recorded = audit.0.lock().unwrap();
+        assert!(
+            recorded
+                .iter()
+                .any(|event| event.phase == bookie_policy::AuditRecordPhase::Intent)
+        );
+        assert!(
+            recorded
+                .iter()
+                .any(|event| event.phase == bookie_policy::AuditRecordPhase::Outcome
+                    && event.terminal_status == bookie_policy::AuditTerminalStatus::Succeeded)
+        );
+        assert!(!format!("{recorded:?}").contains("\"empty\""));
+    }
+    let cancellation = tokio_util::sync::CancellationToken::new();
+    cancellation.cancel();
+    let stopped = bookie_core::OperationControl::new(cancellation, None);
+    assert!(matches!(
+        connection
+            .insert_text_documents_controlled("text_import", &documents, &stopped)
+            .await,
+        Err(DriverError::Cancelled)
+    ));
+    assert_eq!(
+        client
+            .database("appdb")
+            .collection::<Document>("text_import")
+            .count_documents(doc! {})
+            .await
+            .unwrap(),
+        1
+    );
+}

@@ -102,6 +102,34 @@ impl Connection for BulkConn {
         Ok(empty_result())
     }
 
+    async fn insert_text_documents_controlled(
+        &self,
+        _: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        _: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        let mut batches = self.batches.lock().expect("batch lock");
+        if batches.len() + 1 >= self.fails_from_batch {
+            return Err((self.failure)());
+        }
+        batches.push(documents.len());
+        Ok(documents.len() as u64)
+    }
+
+    async fn insert_key_values_controlled(
+        &self,
+        _: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        _: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        let mut batches = self.batches.lock().expect("batch lock");
+        if batches.len() + 1 >= self.fails_from_batch {
+            return Err((self.failure)());
+        }
+        batches.push(items.len());
+        Ok(items.len() as u64)
+    }
+
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         Ok(ExecResult { rows_affected: 1 })
     }
@@ -1174,5 +1202,376 @@ async fn an_import_batch_does_not_get_the_read_deadline() {
     assert!(
         matches!(outcome, Err(DriverError::Cancelled)),
         "Stop still cancels an import batch: {outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn document_import_requires_approval_and_records_terminal_audit() {
+    use bookie_core::import::DocumentField;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(DenyApprovalSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "mongodb".into();
+    let denied = PolicyGuard::new(connection.clone(), ctx.clone());
+    let rows = vec![vec![DocumentField {
+        name: "value",
+        value: Some("private"),
+    }]];
+    assert!(matches!(
+        denied
+            .insert_documents_for_target("accounts", "items", &rows, &control())
+            .await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+    ctx.approval = Arc::new(AutoApproveSink);
+    let allowed = PolicyGuard::new(connection, ctx);
+    assert_eq!(
+        allowed
+            .insert_documents_for_target("accounts", "items", &rows, &control())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(*calls.lock().unwrap(), vec![1]);
+    let recorded = events(&audit);
+    assert!(recorded.iter().any(|e| e.phase == AuditRecordPhase::Intent));
+    assert!(
+        recorded
+            .iter()
+            .all(|event| event.targets.len() == 1 && event.targets[0] == "accounts.items")
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Succeeded)
+    );
+    assert!(!format!("{recorded:?}").contains("private"));
+}
+
+#[tokio::test]
+async fn document_import_audits_the_confirmed_prefix_on_partial_failure() {
+    use bookie_core::import::DocumentField;
+    let (connection, _) = BulkConn::open_failing_with(1, || DriverError::PartiallyApplied {
+        statement_index: 1,
+        source: Box::new(query_error()),
+    });
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "mongodb".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let rows = [
+        vec![DocumentField {
+            name: "value",
+            value: Some("first"),
+        }],
+        vec![DocumentField {
+            name: "value",
+            value: Some("second"),
+        }],
+    ];
+    assert!(matches!(
+        guard
+            .insert_documents_for_target("accounts", "items", &rows, &control())
+            .await,
+        Err(DriverError::PartiallyApplied { statement_index: 1, .. })
+    ));
+    let outcome = events(&audit)
+        .into_iter()
+        .find(|event| event.phase == AuditRecordPhase::Outcome)
+        .expect("terminal audit outcome");
+    assert_eq!(outcome.terminal_status, AuditTerminalStatus::Failed);
+    assert_eq!(outcome.rows_affected, Some(1));
+    assert!(outcome.targets.len() == 1 && outcome.targets[0] == "accounts.items");
+}
+
+#[tokio::test]
+async fn document_import_rejects_reused_grants_and_failed_audit_before_dispatch() {
+    use bookie_core::import::DocumentField;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let rows = vec![vec![DocumentField {
+        name: "value",
+        value: Some("private"),
+    }]];
+    let approvals = Arc::new(SequenceApprovalSink {
+        calls: Arc::new(AtomicUsize::new(0)),
+        outcomes: Mutex::new(vec![ApprovalOutcome::UsedGrant]),
+    });
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        approvals,
+        Arc::new(SequenceAuditSink::new(vec![])),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "mongodb".into();
+    let guard = PolicyGuard::new(connection.clone(), ctx.clone());
+    assert!(matches!(
+        guard.insert_text_documents_controlled("items", &rows, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    ctx.approval = Arc::new(AutoApproveSink);
+    ctx.audit = Arc::new(SequenceAuditSink::new(vec![AuditRecordPhase::Intent]));
+    let guard = PolicyGuard::new(connection, ctx);
+    assert!(matches!(
+        guard.insert_text_documents_controlled("items", &rows, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn document_import_unknown_outcome_blocks_later_writes() {
+    use bookie_core::import::DocumentField;
+    let (connection, calls) = BulkConn::open_failing_with(1, || DriverError::OperationOutcomeUnknown {
+        source: Box::new(DriverError::TimedOut),
+    });
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let state = Arc::new(AuditState::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        state.clone(),
+    );
+    ctx.driver_id = "mongodb".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let rows = vec![vec![DocumentField {
+        name: "value",
+        value: Some("x"),
+    }]];
+    assert!(matches!(
+        guard.insert_text_documents_controlled("items", &rows, &control()).await,
+        Err(DriverError::OperationOutcomeUnknown { .. })
+    ));
+    assert!(state.governed_writes_disabled());
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(
+        events(&audit)
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Unknown)
+    );
+}
+
+#[tokio::test]
+async fn key_value_import_requires_approval_and_records_confirmed_partial_count() {
+    use bookie_core::import::KeyValueItem;
+    fn partial() -> DriverError {
+        DriverError::PartiallyApplied {
+            statement_index: 1,
+            source: Box::new(DriverError::query("already exists")),
+        }
+    }
+    let (connection, calls) = BulkConn::open_failing_with(1, partial);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(DenyApprovalSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "redis".into();
+    let items = [
+        KeyValueItem {
+            key: b"one",
+            value: b"private",
+        },
+        KeyValueItem {
+            key: b"two",
+            value: b"private",
+        },
+    ];
+    let denied = PolicyGuard::new(connection.clone(), ctx.clone());
+    assert!(matches!(
+        denied.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(
+        events(&audit)
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Denied)
+    );
+    ctx.approval = Arc::new(AutoApproveSink);
+    let allowed = PolicyGuard::new(connection, ctx);
+    assert!(matches!(
+        allowed.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PartiallyApplied { statement_index: 1, .. })
+    ));
+    let recorded = events(&audit);
+    assert!(recorded.iter().any(|e| e.phase == AuditRecordPhase::Outcome
+        && e.terminal_status == AuditTerminalStatus::Failed
+        && e.rows_affected == Some(1)));
+    assert!(!format!("{recorded:?}").contains("private"));
+}
+
+#[tokio::test]
+async fn key_value_import_unknown_after_partial_write_locks_out_writes() {
+    use bookie_core::import::KeyValueItem;
+    fn partial_unknown() -> DriverError {
+        DriverError::PartiallyApplied {
+            statement_index: 1,
+            source: Box::new(DriverError::OperationOutcomeUnknown {
+                source: Box::new(DriverError::TimedOut),
+            }),
+        }
+    }
+    let (connection, _) = BulkConn::open_failing_with(1, partial_unknown);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let state = Arc::new(AuditState::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        state.clone(),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let items = [
+        KeyValueItem {
+            key: b"one",
+            value: b"first",
+        },
+        KeyValueItem {
+            key: b"two",
+            value: b"second",
+        },
+    ];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PartiallyApplied { .. })
+    ));
+    assert!(state.governed_writes_disabled());
+    assert!(events(&audit).iter().any(|e| e.phase == AuditRecordPhase::Outcome
+        && e.terminal_status == AuditTerminalStatus::Unknown
+        && e.rows_affected == Some(1)));
+}
+
+#[tokio::test]
+async fn key_value_import_stops_if_audit_intent_fails() {
+    use bookie_core::import::KeyValueItem;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let audit = Arc::new(SequenceAuditSink::new(vec![AuditRecordPhase::Intent]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit,
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let items = [KeyValueItem {
+        key: b"one",
+        value: b"first",
+    }];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn invalid_redis_partial_count_blocks_further_writes() {
+    use bookie_core::import::KeyValueItem;
+    fn invalid_count() -> DriverError {
+        DriverError::PartiallyApplied {
+            statement_index: 2,
+            source: Box::new(DriverError::query("conflict")),
+        }
+    }
+    let (connection, _) = BulkConn::open_failing_with(1, invalid_count);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let state = Arc::new(AuditState::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        state.clone(),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let items = [KeyValueItem {
+        key: b"one",
+        value: b"value",
+    }];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::OperationOutcomeUnknown { .. })
+    ));
+    assert!(state.governed_writes_disabled());
+    assert!(events(&audit).iter().any(|e| e.phase == AuditRecordPhase::Outcome
+        && e.terminal_status == AuditTerminalStatus::Unknown
+        && e.rows_affected.is_none()));
+}
+
+#[tokio::test]
+async fn cancelling_redis_import_during_approval_records_cancellation() {
+    use bookie_core::import::KeyValueItem;
+    struct WaitingApproval(Arc<Notify>);
+    #[async_trait]
+    impl ApprovalSink for WaitingApproval {
+        async fn request(&self, _: ApprovalRequest) -> ApprovalOutcome {
+            self.0.notify_one();
+            std::future::pending().await
+        }
+    }
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let started = Arc::new(Notify::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(WaitingApproval(started.clone())),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let token = CancellationToken::new();
+    let control = OperationControl::new(token.clone(), None);
+    let task = tokio::spawn(async move {
+        let items = [KeyValueItem {
+            key: b"one",
+            value: b"private",
+        }];
+        guard.insert_key_values_controlled("db0", &items, &control).await
+    });
+    tokio::time::timeout(Duration::from_secs(5), started.notified())
+        .await
+        .unwrap();
+    token.cancel();
+    assert!(matches!(task.await.unwrap(), Err(DriverError::Cancelled)));
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(
+        events(&audit)
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Cancelled)
     );
 }

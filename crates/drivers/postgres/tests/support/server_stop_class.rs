@@ -87,6 +87,8 @@ fn catalog_cases() -> Vec<StopCase> {
         sends("list_views_excluding_controlled", b"relkind", |c, control| async move {
             c.list_views_excluding_controlled(&["hidden".into()], &control).await
         }),
+        sends_nothing("insert_text_documents_controlled"),
+        sends_nothing("insert_key_values_controlled"),
         sends_nothing("lexical_settings_controlled"),
         sends("list_objects_controlled", b"pg_sequence", |c, control| async move {
             c.list_objects_controlled(CatalogObjectKind::Sequence, None, &control)

@@ -410,6 +410,7 @@ impl PolicyGuard {
                     estimated_rows,
                     cancellation: control.map(|control| control.cancellation_token().clone()),
                     row_count: row_count.as_ref().map(|(_, receiver)| receiver.clone()),
+                    allow_remember: true,
                 });
                 let approval_started = tokio::time::Instant::now();
                 let outcome = self
@@ -1105,7 +1106,7 @@ impl PolicyGuard {
                     AuditOutcome {
                         terminal_status,
                         transaction_outcome: AuditTransactionOutcome::NotApplicable,
-                        rows_affected: None,
+                        rows_affected: rows,
                         error_category: Some(error_category(error)),
                         duration_ms: start.elapsed().as_millis() as u64,
                     },
@@ -1263,9 +1264,11 @@ mod audit_receipt;
 mod bulk;
 mod bulk_multirow;
 mod connection;
+mod document_import;
 mod excluded_catalog;
 mod governed_listing;
 mod governed_routine;
+mod key_value_import;
 mod panic_boundary;
 mod scoped_tables;
 mod session;
