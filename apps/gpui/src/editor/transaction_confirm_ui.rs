@@ -31,7 +31,7 @@ impl GridView {
                 format!("This statement will {action}. Transaction commands on a shared connection are blocked; use Begin transaction in the editor toolbar. The command still passes through policy and audit checks.")
             }
             .into(),
-            sql: Some(pending.sql.clone().into()),
+            sql: Some(self.privacy_text(&pending.sql, "Statement hidden").to_owned().into()),
         };
         let actions = vec![
             button(

@@ -1,0 +1,1 @@
+A workspace save token created after a failed state read can save again, and Copy as WHERE refuses engines whose primary key is not unique. Privacy mode hides the statement in the replace-query and transaction confirmations.

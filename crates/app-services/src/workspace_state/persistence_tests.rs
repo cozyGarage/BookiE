@@ -715,7 +715,7 @@ fn a_failed_generation_read_is_not_remembered() {
     std::fs::remove_file(&lock).unwrap();
     std::fs::create_dir(&lock).unwrap();
     let second = WorkspaceStore::new(Some(path), drafts);
-    let blind = second.connection_save_token(id);
+    let blind = second.connection_save_token(id).generation;
     std::fs::remove_dir(&lock).unwrap();
-    assert_ne!(second.connection_save_token(id).generation, blind.generation);
+    assert_ne!(second.connection_save_token(id).generation, blind);
 }

@@ -175,6 +175,11 @@ fn where_clause<R: QueryRowSet + ?Sized>(context: &CopyContext<'_>, rows: &R) ->
     if !context.columns.iter().any(|column| column.primary_key) {
         return Err("this table has no primary key to identify the rows".into());
     }
+    if !primary_key_is_unique(context.driver_id) {
+        return Err(
+            "this engine's primary key does not make rows unique, so the condition could match other rows".into(),
+        );
+    }
     let mut terms = Vec::with_capacity(rows.row_count());
     for index in 0..rows.row_count() {
         let row = rows.row(index).ok_or("a selected row is no longer available")?;

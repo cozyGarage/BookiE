@@ -155,7 +155,7 @@ impl GridView {
             id: "replace-query-confirm",
             title: "Replace the query in the editor?".into(),
             body: "The editor has text that is not saved anywhere else. Replacing it discards that text.".into(),
-            sql: Some(pending.sql().to_owned().into()),
+            sql: Some(self.privacy_text(pending.sql(), "Statement hidden").to_owned().into()),
         };
         let actions = vec![
             button(ButtonKind::Destructive, "confirm-replace-query", "Replace", theme)

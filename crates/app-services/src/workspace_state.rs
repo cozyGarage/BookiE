@@ -527,12 +527,7 @@ impl WorkspaceStore {
     }
 
     pub fn connection_save_token(&self, id: Uuid) -> WorkspaceSaveToken {
-        let Some(generation) = self.connection_generation(id) else {
-            return WorkspaceSaveToken {
-                enabled: Arc::new(AtomicBool::new(true)),
-                generation: Uuid::default(),
-            };
-        };
+        let generation = self.connection_generation(id).unwrap_or_default();
         let mut queue = self
             .inner
             .writer
