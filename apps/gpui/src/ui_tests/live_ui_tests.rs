@@ -3256,6 +3256,25 @@ fn the_affected_row_count_appears_in_an_open_approval_when_it_arrives(cx: &mut T
 }
 
 #[gpui::test]
+fn privacy_mode_hides_the_approval_sql_but_keeps_the_statement_kind(cx: &mut TestAppContext) {
+    use bookie_app_services::approval_prompt::sample_request;
+    let (view, cx) = open(cx);
+    let mut request = sample_request("DELETE FROM orders WHERE email = 'ada@example.com'");
+    request.preview = Some("row preview with ada@example.com".into());
+    request.facts.tables = vec!["orders".into()];
+    let shown = view.read_with(cx, |view, _| view.approval_texts(&request));
+    assert!(shown.1.contains("ada@example.com"));
+    view.update(cx, |view, cx| view.toggle_privacy(cx));
+    let (body, sql) = view.read_with(cx, |view, _| view.approval_texts(&request));
+    assert!(
+        !sql.contains("ada@example.com") && !body.contains("ada@example.com"),
+        "{sql} {body}"
+    );
+    assert!(sql.contains("statement on orders"), "{sql}");
+    assert!(!body.contains(&request.connection_name) || request.connection_name == "Connection hidden");
+}
+
+#[gpui::test]
 fn queued_approvals_show_their_position_and_person_or_agent_requester(cx: &mut TestAppContext) {
     use bookie_app_services::approval_prompt::{
         ApprovalOutcome, PendingApproval, Principal, approval_detail, requester_line, sample_request,
