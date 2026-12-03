@@ -134,6 +134,7 @@ pub(crate) struct WorkspaceSync {
     token: Option<WorkspaceSaveToken>,
     restore_generation: u64,
     restoring: bool,
+    show_all_during_restore: bool,
     pending_load: Option<TableInfo>,
     pending_saves: Vec<WorkspaceSave>,
     saving: bool,
@@ -167,6 +168,7 @@ impl WorkspaceSync {
             token: None,
             restore_generation: 0,
             restoring: false,
+            show_all_during_restore: false,
             pending_load: None,
             pending_saves: Vec::new(),
             saving: false,
@@ -176,9 +178,16 @@ impl WorkspaceSync {
 }
 
 impl GridView {
+    pub(crate) fn clear_workspace_hidden_schemas(&mut self, cx: &mut Context<Self>) {
+        self.workspace.show_all_during_restore = self.workspace.restoring;
+        self.sidebar.hidden_schemas.clear();
+        self.queue_workspace_save(cx);
+    }
+
     pub(crate) fn begin_workspace_restore(&mut self, cx: &mut Context<Self>) {
         self.workspace.restore_generation = self.workspace.restore_generation.wrapping_add(1);
         self.workspace.restoring = false;
+        self.workspace.show_all_during_restore = false;
         self.workspace.saved = None;
         self.workspace.pending_load = None;
         self.workspace.token = None;
@@ -222,6 +231,7 @@ impl GridView {
             return;
         }
         self.workspace.restoring = false;
+        let show_all = std::mem::take(&mut self.workspace.show_all_during_restore);
         let database = self.catalog.database.clone();
         let saved = self
             .workspace
@@ -229,7 +239,9 @@ impl GridView {
             .as_ref()
             .and_then(|store| store.load_database(id, &database));
         if let Some(state) = saved.filter(|_| read) {
-            self.sidebar.hidden_schemas = state.hidden_schemas.iter().cloned().collect();
+            if !show_all {
+                self.sidebar.hidden_schemas.extend(state.hidden_schemas.iter().cloned());
+            }
             if self.tabs != connected {
                 cx.notify();
                 return;
@@ -521,7 +533,7 @@ mod tests {
             )
         });
         let view_store = store(directory.path());
-        cx.update(|window, cx| {
+        cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.workspace = WorkspaceSync::with_store(Some(view_store.clone()));
                 view.begin_workspace_restore(cx);
@@ -542,11 +554,13 @@ mod tests {
             .expect("the hidden schema was saved");
         assert_eq!(saved.hidden_schemas, ["private"]);
 
-        cx.update(|_, cx| {
+        let reopened_store = store(directory.path());
+        cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.workspace = WorkspaceSync::with_store(Some(store(directory.path())));
+                view.workspace = WorkspaceSync::with_store(Some(reopened_store.clone()));
                 view.sidebar.hidden_schemas.clear();
                 view.begin_workspace_restore(cx);
+                view.run_schema_menu_item(crate::sidebar::schema_ui::SchemaMenuItem::Hide, "recent", window, cx);
             })
         });
         cx.run_until_parked();
@@ -555,6 +569,29 @@ mod tests {
                 view.sidebar.hidden_schemas.contains("private"),
                 "the hidden schema came back"
             );
+            assert!(view.sidebar.hidden_schemas.contains("recent"));
         });
+        reopened_store.flush().recv().unwrap().unwrap();
+        let reader = store(directory.path());
+        reader.prefetch_connections(&[id]).unwrap();
+        assert_eq!(
+            reader.load_database(id, &database).unwrap().hidden_schemas,
+            ["private", "recent"]
+        );
+
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.sidebar.hidden_schemas.clear();
+                view.begin_workspace_restore(cx);
+                view.run_schema_menu_item(crate::sidebar::schema_ui::SchemaMenuItem::Hide, "temporary", window, cx);
+                view.show_hidden_schemas(cx);
+            })
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| assert!(view.sidebar.hidden_schemas.is_empty()));
+        reopened_store.flush().recv().unwrap().unwrap();
+        let reader = store(directory.path());
+        reader.prefetch_connections(&[id]).unwrap();
+        assert!(reader.load_database(id, &database).unwrap().hidden_schemas.is_empty());
     }
 }

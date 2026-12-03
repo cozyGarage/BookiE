@@ -22,6 +22,8 @@ type Connections = HashMap<String, Schemas>;
 struct StoredPreset {
     name: String,
     filter: FilterSet,
+    #[serde(default)]
+    server_side: bool,
 }
 
 #[derive(Clone)]
@@ -71,6 +73,17 @@ impl NamedFilterPresetsStore {
     }
 
     pub fn load(&self, connection: Uuid, schema: Option<&str>, table: &str, name: &str) -> Option<FilterSet> {
+        self.load_with_scope(connection, schema, table, name)
+            .map(|(filter, _)| filter)
+    }
+
+    pub fn load_with_scope(
+        &self,
+        connection: Uuid,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+    ) -> Option<(FilterSet, bool)> {
         let key = preset_key(name)?;
         self.file.read(|map| {
             map.get(&connection.to_string())
@@ -78,7 +91,7 @@ impl NamedFilterPresetsStore {
                 .and_then(|tables| tables.get(table))
                 .and_then(|presets| presets.get(&key))
                 .filter(|preset| preset.name.to_lowercase() == key && valid_filter(&preset.filter))
-                .map(|preset| preset.filter.clone())
+                .map(|preset| (preset.filter.clone(), preset.server_side))
         })?
     }
 
@@ -89,6 +102,18 @@ impl NamedFilterPresetsStore {
         table: &str,
         name: &str,
         filter: FilterSet,
+    ) -> Result<(), String> {
+        self.save_with_scope(connection, schema, table, name, filter, false)
+    }
+
+    pub fn save_with_scope(
+        &self,
+        connection: Uuid,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        filter: FilterSet,
+        server_side: bool,
     ) -> Result<(), String> {
         let display_name = valid_name(name).ok_or_else(|| "Choose a name of 1 to 48 characters.".to_string())?;
         let key = display_name.to_lowercase();
@@ -124,6 +149,7 @@ impl NamedFilterPresetsStore {
                 StoredPreset {
                     name: display_name,
                     filter,
+                    server_side,
                 },
             );
         })?;
@@ -167,8 +193,8 @@ impl NamedFilterPresetsStore {
         let new_name = valid_name(new_name).ok_or_else(|| "Choose a name of 1 to 48 characters.".to_string())?;
         let old_key = preset_key(old_name).ok_or_else(|| "Choose a saved filter to rename.".to_string())?;
         let new_key = new_name.to_lowercase();
-        let filter = self
-            .load(connection, schema, table, &old_key)
+        let (filter, server_side) = self
+            .load_with_scope(connection, schema, table, &old_key)
             .ok_or_else(|| "That saved filter is no longer available.".to_string())?;
         if old_key == new_key {
             return self.file.update(|map| {
@@ -198,7 +224,14 @@ impl NamedFilterPresetsStore {
                 .and_then(|tables| tables.get_mut(table))
             {
                 presets.remove(&old_key);
-                presets.insert(new_key, StoredPreset { name: new_name, filter });
+                presets.insert(
+                    new_key,
+                    StoredPreset {
+                        name: new_name,
+                        filter,
+                        server_side,
+                    },
+                );
             }
         })
     }

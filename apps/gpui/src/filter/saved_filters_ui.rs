@@ -104,6 +104,7 @@ impl GridView {
             .iter()
             .find(|(identity, _, _)| *identity == self.catalog.grid_table)
             .and_then(|(_, _, rules)| rules.as_ref());
+        let server_side = active_rules.is_some();
         let set = if let Some(rules) = active_rules {
             if !text.is_empty() {
                 self.status = "Clear the quick filter before saving the table rules".into();
@@ -124,7 +125,7 @@ impl GridView {
         };
         let saved = self.search.saved.store().map(|store| {
             store
-                .save(id, schema.as_deref(), &table, name, set)
+                .save_with_scope(id, schema.as_deref(), &table, name, set, server_side)
                 .and_then(|()| store.flush())
         });
         match saved {
@@ -144,13 +145,13 @@ impl GridView {
             .search
             .saved
             .store()
-            .and_then(|store| store.load(id, schema.as_deref(), &table, name));
-        let Some(set) = set else {
+            .and_then(|store| store.load_with_scope(id, schema.as_deref(), &table, name));
+        let Some((set, server_side)) = set else {
             self.status = format!("The filter \u{201c}{name}\u{201d} is unavailable");
             cx.notify();
             return;
         };
-        let Some((column, op, text)) = simple_filter_parts(&set) else {
+        let Some((column, op, text)) = (!server_side).then(|| simple_filter_parts(&set)).flatten() else {
             self.apply_filter_set(set, cx);
             return;
         };
