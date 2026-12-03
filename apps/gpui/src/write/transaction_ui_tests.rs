@@ -31,7 +31,7 @@ fn editor_autocommit_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppCon
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let live = view.read_with(cx, |view, _| view.live.clone().expect("live connection"));
-    let table = crate::table_info("editor_catalog_demo");
+    let table = bookie_gpui::shell::table_info("editor_catalog_demo");
 
     view.update(cx, |view, cx| {
         view.run_sql("CREATE TABLE editor_catalog_demo (id INTEGER PRIMARY KEY)".into(), cx);
