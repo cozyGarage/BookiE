@@ -122,14 +122,18 @@ impl GridView {
         cx.notify();
     }
 
-    fn diagram_destination(&mut self, typed: &str) -> Option<(PathBuf, DiagramFormat)> {
+    pub(crate) fn diagram_destination(&mut self, typed: &str) -> Option<(PathBuf, DiagramFormat)> {
+        if typed.is_empty() {
+            self.status = "Type a file name ending in .mmd, .mermaid or .dbml".into();
+            return None;
+        }
         let path = bookie_core::user_path::expand_tilde(Path::new(typed));
         let Some(format) = format_for_path(&path) else {
             self.status = "Use a file name ending in .mmd, .mermaid or .dbml".into();
             return None;
         };
-        if typed.is_empty() || path.exists() {
-            self.status = "That file already exists or no path was given; choose a new file name".into();
+        if path.exists() {
+            self.status = "That file already exists; choose a new file name".into();
             return None;
         }
         Some((path, format))
