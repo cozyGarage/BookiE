@@ -55,6 +55,7 @@ impl DatabaseDriver for OracleDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let config = connect_config(&opts)?;
         probe_listener(&opts).await?;
         let connection = blocking(move || oracledb::connect(config).map_err(map_error)).await?;

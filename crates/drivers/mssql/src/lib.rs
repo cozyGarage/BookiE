@@ -125,6 +125,7 @@ impl DatabaseDriver for MssqlDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let client = open_for(&opts).await?;
         Ok(Box::new(MssqlConnection::new(client, opts)))
     }

@@ -83,6 +83,7 @@ impl DatabaseDriver for ClickhouseDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         Ok(Box::new(open(opts).await?))
     }
 }

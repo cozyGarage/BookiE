@@ -127,6 +127,7 @@ impl DatabaseDriver for PgDriver {
 }
 
 pub(crate) fn full_connect_options(opts: &ConnectOptions) -> Result<PgConnectOptions, DriverError> {
+    opts.tls.reject_unsupported_fingerprint()?;
     use bookie_core::TlsMode;
     let mut pg_opts = postgres_connect_options(opts)?;
     pg_opts = pg_opts

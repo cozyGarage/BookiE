@@ -54,6 +54,7 @@ impl DatabaseDriver for RedisDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let verifies = opts.tls.mode.verifies_cert();
         let client = build_client(&opts)?;
         let manager = match tokio::time::timeout(CONNECT_TIMEOUT, establish_connection_manager(client.clone())).await {

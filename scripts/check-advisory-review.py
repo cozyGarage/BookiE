@@ -28,12 +28,21 @@ def problems(entries, today):
 
 
 def main():
-    config = Path(__file__).resolve().parents[1] / "deny.toml"
+    root = Path(__file__).resolve().parents[1]
+    config = root / "deny.toml"
     try:
         entries = tomllib.loads(config.read_text())["advisories"]["ignore"]
         if not isinstance(entries, list):
             raise ValueError("advisory ignore must be a list")
         errors = problems(entries, date.today())
+        audit_config = root / ".cargo" / "audit.toml"
+        audit_ids = tomllib.loads(audit_config.read_text())["advisories"]["ignore"]
+        if not isinstance(audit_ids, list) or not all(isinstance(item, str) for item in audit_ids):
+            raise ValueError("cargo-audit ignores must be a list of advisory IDs")
+        if not errors:
+            deny_ids = {entry["id"] for entry in entries}
+            for advisory in sorted(set(audit_ids) - deny_ids):
+                errors.append(f"{advisory}: cargo-audit ignore needs a dated entry in deny.toml")
     except (OSError, ValueError, KeyError) as error:
         print(f"advisory review check failed: {error}", file=sys.stderr)
         return 1
