@@ -852,3 +852,61 @@ async fn value_contract_redis_stream_commands_are_refused_without_consuming_the_
         "refused stream commands must not leave the connection in Pub/Sub mode"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn typed_key_import_preserves_bytes_and_reports_nonatomic_conflicts() {
+    use bookie_core::import::KeyValueItem;
+    use bookie_core::{DriverError, OperationControl};
+    let (_container, host, port) = start_redis().await;
+    let connection = RedisDriver.connect(opts(&host, port, "0")).await.unwrap();
+    let client = redis::Client::open(format!("redis://{host}:{port}/1")).unwrap();
+    let mut native = client.get_multiplexed_async_connection().await.unwrap();
+    redis::cmd("SET")
+        .arg(b"occupied")
+        .arg(b"original")
+        .query_async::<()>(&mut native)
+        .await
+        .unwrap();
+    let items = [
+        KeyValueItem {
+            key: b"\xfffirst",
+            value: b"\x00\xfe",
+        },
+        KeyValueItem {
+            key: b"occupied",
+            value: b"overwrite",
+        },
+        KeyValueItem {
+            key: b"later",
+            value: b"never",
+        },
+    ];
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    assert!(matches!(
+        connection.insert_key_values_controlled("db1", &items, &control).await,
+        Err(DriverError::PartiallyApplied { statement_index: 1, .. })
+    ));
+    let first: Vec<u8> = redis::cmd("GET")
+        .arg(b"\xfffirst")
+        .query_async(&mut native)
+        .await
+        .unwrap();
+    assert_eq!(first, b"\x00\xfe");
+    let old: Vec<u8> = redis::cmd("GET")
+        .arg(b"occupied")
+        .query_async(&mut native)
+        .await
+        .unwrap();
+    assert_eq!(old, b"original");
+    let later: Option<Vec<u8>> = redis::cmd("GET").arg(b"later").query_async(&mut native).await.unwrap();
+    assert!(later.is_none());
+    let db0 = redis::Client::open(format!("redis://{host}:{port}/0")).unwrap();
+    let mut original_db = db0.get_multiplexed_async_connection().await.unwrap();
+    let misplaced: Option<Vec<u8>> = redis::cmd("GET")
+        .arg(b"\xfffirst")
+        .query_async(&mut original_db)
+        .await
+        .unwrap();
+    assert!(misplaced.is_none());
+}
