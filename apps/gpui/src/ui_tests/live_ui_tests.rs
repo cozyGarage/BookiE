@@ -142,6 +142,36 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
 }
 
 #[gpui::test]
+fn over_budget_tsv_leaves_the_clipboard_unchanged_for_both_copy_actions(cx: &mut TestAppContext) {
+    let source = Arc::new(BorrowedDetailSource {
+        columns: vec![bookie_gpui::model::synthetic_columns()[1].clone()],
+        cells: vec![Cell::Text(
+            "x".repeat(bookie_app_services::result_copy::MAX_COPY_BYTES + 1),
+        )],
+        row_copies: Arc::new(AtomicUsize::new(0)),
+    });
+    let (view, cx) = add_rooted_grid(cx, |window, cx| {
+        GridView::with_source(source, Instant::now(), window, cx)
+    });
+    for column_only in [false, true] {
+        let item = cx.update(|_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("keep this".into()));
+            view.update(cx, |view, cx| {
+                view.click_row(0, false);
+                if column_only {
+                    view.copy_column_values(0, cx);
+                } else {
+                    view.copy_selection(false, cx);
+                }
+            });
+            cx.read_from_clipboard().and_then(|item| item.text())
+        });
+        assert_eq!(item.as_deref().map(str::len), Some("keep this".len()));
+        assert_eq!(item.as_deref(), Some("keep this"));
+    }
+}
+
+#[gpui::test]
 fn copy_column_values_copies_one_value_per_line(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let (rows, status) = view.update(cx, |view, cx| {

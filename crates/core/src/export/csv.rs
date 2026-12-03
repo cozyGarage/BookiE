@@ -238,31 +238,73 @@ fn csv_row_line_with_any_columns(row: &[Value], any_columns: &[bool], options: &
 }
 
 pub fn render_tsv<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R, with_headers: bool) -> String {
+    let mut output = Vec::new();
+    if write_tsv(&mut output, columns, rows, with_headers).is_err() {
+        return String::new();
+    }
+    String::from_utf8(output).unwrap_or_default()
+}
+
+pub fn write_tsv<R: QueryRowSet + ?Sized>(
+    writer: &mut impl Write,
+    columns: &[ColumnInfo],
+    rows: &R,
+    with_headers: bool,
+) -> io::Result<()> {
+    let marker_lengths: std::collections::HashSet<_> = (0..rows.row_count())
+        .filter_map(|index| rows.row(index))
+        .flatten()
+        .filter_map(|value| tsv_literal_null_marker(value).map(str::len))
+        .collect();
+    let mut marker = "\\N".to_owned();
+    while marker_lengths.contains(&marker.len()) {
+        marker.push('N');
+    }
     let options = CsvOptions {
         header_row: with_headers,
         null_to_empty: false,
-        null_marker: Some(unique_csv_null_marker(rows)),
+        null_marker: Some(marker),
         delimiter: CsvDelimiter::Tab,
         ..CsvOptions::default()
     };
-    let mut lines = Vec::with_capacity(rows.row_count() + usize::from(with_headers));
     if with_headers {
-        lines.push(csv_header_line(columns, &options));
+        for (index, column) in columns.iter().enumerate() {
+            if index != 0 {
+                writer.write_all(b"\t")?;
+            }
+            write_csv_text_field(writer, &column.name, &options, options.sanitize_formulas, false)?;
+        }
     }
+    let mut needs_break = with_headers;
     for index in 0..rows.row_count() {
         let Some(row) = rows.row(index) else {
             continue;
         };
-        let cells: Vec<String> = row
-            .iter()
-            .map(|value| match value_to_text(value) {
-                Some(text) if is_null_marker_shaped(&text) => quote_field(&text),
-                _ => format_csv_cell(value, &options),
-            })
-            .collect();
-        lines.push(cells.join("\t"));
+        if needs_break {
+            writer.write_all(b"\n")?;
+        }
+        needs_break = true;
+        for (index, value) in row.iter().enumerate() {
+            if index != 0 {
+                writer.write_all(b"\t")?;
+            }
+            if let Some(marker) = tsv_literal_null_marker(value) {
+                writer.write_all(b"\"")?;
+                writer.write_all(marker.as_bytes())?;
+                writer.write_all(b"\"")?;
+            } else {
+                write_csv_cell(writer, value, &options)?;
+            }
+        }
     }
-    lines.join("\n")
+    Ok(())
+}
+
+fn tsv_literal_null_marker(value: &Value) -> Option<&str> {
+    match value {
+        Value::Text(text) | Value::JsonText(text) if is_null_marker_shaped(text) => Some(text),
+        _ => None,
+    }
 }
 
 fn is_null_marker_shaped(text: &str) -> bool {

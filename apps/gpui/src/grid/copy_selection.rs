@@ -19,6 +19,20 @@ impl QueryRowSet for SelectedRows<'_> {
     }
 }
 
+fn tsv_clipboard_item(
+    columns: &[ColumnInfo],
+    rows: &SelectedRows<'_>,
+    with_headers: bool,
+) -> Result<ClipboardItem, String> {
+    let text = result_copy::clipboard_tsv(columns, rows, with_headers)?;
+    Ok(
+        match bookie_app_services::clipboard_grid::exact_grid_metadata(columns, rows, with_headers) {
+            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
+            None => ClipboardItem::new_string(text),
+        },
+    )
+}
+
 impl GridView {
     pub(crate) fn selected_row_set(&self, selection: Selection) -> Option<SelectedRows<'_>> {
         self.row_set(selection.first()..=selection.last())
@@ -73,12 +87,10 @@ impl GridView {
             self.status = "Some selected rows are unavailable. Load their pages before copying".into();
             return;
         };
-        let text = result_copy::tsv(&columns, &rows, with_headers);
-        let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(&columns, &rows, with_headers) {
-            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
-            None => ClipboardItem::new_string(text),
-        };
-        cx.write_to_clipboard(item);
+        let item = tsv_clipboard_item(&columns, &rows, with_headers);
+        if !self.write_tsv_clipboard(item, cx) {
+            return;
+        }
         let noun = if selection.count() == 1 { "row" } else { "rows" };
         self.status = format!(
             "Copied {} {noun}{}",
@@ -106,23 +118,37 @@ impl GridView {
         let values = SelectedRows {
             rows: set
                 .rows
-                .iter()
-                .map(|row| Cow::Owned(row.get(source_col).cloned().into_iter().collect()))
+                .into_iter()
+                .map(|row| match row {
+                    Cow::Borrowed(row) => Cow::Borrowed(row.get(source_col).map_or(&[][..], std::slice::from_ref)),
+                    Cow::Owned(row) => Cow::Owned(row.into_iter().nth(source_col).into_iter().collect()),
+                })
                 .collect(),
         };
-        let columns = std::slice::from_ref(&column);
-        let text = result_copy::tsv(columns, &values, false);
-        let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(columns, &values, false) {
-            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
-            None => ClipboardItem::new_string(text),
-        };
-        cx.write_to_clipboard(item);
+        let count = values.rows.len();
+        let item = tsv_clipboard_item(std::slice::from_ref(&column), &values, false);
+        if !self.write_tsv_clipboard(item, cx) {
+            return;
+        }
         self.status = format!(
             "Copied {} {} from {}",
-            values.rows.len(),
-            bookie_gpui::messages::noun(values.rows.len() as u64, "value", "values"),
+            count,
+            bookie_gpui::messages::noun(count as u64, "value", "values"),
             column.name
         );
+    }
+
+    fn write_tsv_clipboard(&mut self, item: Result<ClipboardItem, String>, cx: &mut Context<Self>) -> bool {
+        match item {
+            Ok(item) => {
+                cx.write_to_clipboard(item);
+                true
+            }
+            Err(message) => {
+                self.status = message;
+                false
+            }
+        }
     }
 
     pub(crate) fn table_sql_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, &'static str> {
