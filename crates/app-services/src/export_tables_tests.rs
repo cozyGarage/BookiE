@@ -121,7 +121,8 @@ fn long_unicode_names_produce_usable_distinct_export_paths() {
 
 #[test]
 fn export_filename_collisions_keep_distinct_files_and_refuse_overwrite() {
-    let directory = if let Some(volume) = std::env::var_os("BOOKIE_TEST_EXPORT_VOLUME") {
+    let volume = std::env::var_os("BOOKIE_TEST_EXPORT_VOLUME");
+    let directory = if let Some(volume) = &volume {
         let directory = tempfile::tempdir_in(volume).unwrap();
         let lower = directory.path().join("probe");
         std::fs::write(&lower, "").unwrap();
@@ -176,6 +177,16 @@ fn export_filename_collisions_keep_distinct_files_and_refuse_overwrite() {
     let replacement = database.runtime.block_on(database.conn.query("SELECT 999")).unwrap();
     assert!(write(&paths[0], replacement).is_err());
     assert_eq!(std::fs::read(&paths[0]).unwrap(), existing);
+    if volume.is_some() {
+        for (alias, original) in [("가.csv", &paths[0]), ("ORDERS.csv", &paths[2])] {
+            let alias = directory.path().join(alias);
+            let existing = std::fs::read(original).unwrap();
+            assert_eq!(std::fs::read(&alias).unwrap(), existing);
+            let replacement = database.runtime.block_on(database.conn.query("SELECT 999")).unwrap();
+            assert!(write(&alias, replacement).is_err());
+            assert_eq!(std::fs::read(original).unwrap(), existing);
+        }
+    }
 }
 
 #[test]
