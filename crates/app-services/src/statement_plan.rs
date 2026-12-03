@@ -9,7 +9,7 @@ pub fn transaction_control(sql: &str, driver: &str) -> Option<TransactionControl
 }
 
 pub fn changes_schema(sql: &str, driver: &str) -> bool {
-    bookie_policy::classify(sql, driver).class == bookie_policy::StatementClass::Ddl
+    bookie_policy::catalog_effect(sql, driver) == bookie_policy::CatalogEffect::Ddl
 }
 
 #[derive(Debug, Clone, Copy)]
