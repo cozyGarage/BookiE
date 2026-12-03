@@ -373,7 +373,7 @@ fn a_password_with_a_slash_or_question_mark_is_refused_without_leaking_into_fiel
         let error = error.to_string();
         assert!(error.contains("percent-encode"), "{url}: {error}");
         assert!(
-            !error.contains("34") && !error.contains("pa?ss") && !error.contains("9/x") && !error.contains("word"),
+            !error.contains("34") && !error.contains("pa?ss") && !error.contains("9/x") && !error.contains("p@ss"),
             "{error}"
         );
     }
