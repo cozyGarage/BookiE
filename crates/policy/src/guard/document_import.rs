@@ -26,7 +26,11 @@ fn preview(documents: &[Vec<DocumentField<'_>>], patterns: &SensitivePatterns) -
             if index > 0 {
                 result.push_str(", ");
             }
-            let name: String = field.name.chars().take(80).collect();
+            let mut name_chars = field.name.chars();
+            let mut name: String = name_chars.by_ref().take(80).collect();
+            if name_chars.next().is_some() {
+                name.push('…');
+            }
             result.push_str(&serde_json::to_string(&name).unwrap_or_default());
             result.push_str(": ");
             if patterns.matches(field.name) && field.value.is_some() {
@@ -208,6 +212,18 @@ impl PolicyGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_marks_truncated_field_names() {
+        let name = format!("{}suffix", "x".repeat(80));
+        let fields = vec![vec![DocumentField {
+            name: &name,
+            value: Some("value"),
+        }]];
+        let shown = preview(&fields, &SensitivePatterns::new(&[]));
+        assert!(shown.contains(&format!("{}…", "x".repeat(80))));
+        assert!(!shown.contains("suffix"));
+    }
 
     #[test]
     fn preview_masks_sensitive_values_and_escapes_control_characters() {
