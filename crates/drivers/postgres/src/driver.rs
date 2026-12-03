@@ -116,6 +116,7 @@ impl DatabaseDriver for PgDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let pg_opts = full_connect_options(&opts)?;
         let session_options = pg_opts.clone();
         let pool = pool::options(opts.pool_acquire_timeout())
