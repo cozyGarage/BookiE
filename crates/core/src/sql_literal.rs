@@ -310,7 +310,12 @@ pub fn build_upsert_literal(
         return Err(UpsertLiteralError::UnsupportedColumn(column.name.clone()));
     }
     let mut qualified = qualified_table(driver_id, schema, table);
-    if table == "excluded" {
+    let shadows_excluded = if driver_id == "sqlite" {
+        table.eq_ignore_ascii_case("excluded")
+    } else {
+        table == "excluded"
+    };
+    if shadows_excluded {
         qualified.push_str(r#" AS "bookie_target""#);
     }
     let insertable = columns.iter().zip(row).filter(|(column, _)| !column.is_generated);
