@@ -47,9 +47,12 @@ pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, 
     }
     let path = match arg
         .to_str()
-        .and_then(|text| text.split_once(':').map(|(scheme, _)| (scheme, text)))
+        .and_then(|text| text.split_once(':').map(|(scheme, rest)| (scheme, rest, text)))
     {
-        Some((scheme, text)) if scheme.eq_ignore_ascii_case("file") => {
+        Some((scheme, rest, text)) if scheme.eq_ignore_ascii_case("file") => {
+            if !rest.starts_with('/') || rest.contains('\\') {
+                return Some(Err("Open a local file URL with an absolute slash-separated path".into()));
+            }
             let Some(path) = url::Url::parse(text).ok().and_then(|url| {
                 if url.host_str().is_some() || url.query().is_some() || url.fragment().is_some() {
                     return None;
@@ -60,7 +63,7 @@ pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, 
             };
             path
         }
-        Some((_, text)) if is_connection_url(text) => return Some(Ok(LaunchRequest::ConnectionUrl(text.into()))),
+        Some((_, _, text)) if is_connection_url(text) => return Some(Ok(LaunchRequest::ConnectionUrl(text.into()))),
         _ => PathBuf::from(arg),
     };
     Some(match classify_openable(&path) {
@@ -237,6 +240,8 @@ mod tests {
             Some(Ok(LaunchRequest::SqlScript(script)))
         );
         for invalid in [
+            "file:report.sql",
+            r"file:///tmp\report.sql",
             "file://other.example/report.sql",
             "file:///report.sql?query=1",
             "file:///report.sql#part",
