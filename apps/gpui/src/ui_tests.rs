@@ -1175,6 +1175,30 @@ fn the_quick_switcher_shows_the_cached_column_match_reason(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn the_quick_switcher_shows_the_table_comment_match_reason(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = live_ui_tests::open_live(cx);
+    view.update(cx, |view, _| {
+        let table = &view.catalog.grid_table;
+        view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            schema: table.schema.clone(),
+            name: table.name.clone(),
+            bytes: 0,
+            estimated_rows: None,
+            comment: Some("Seven-year retention policy".into()),
+        }]);
+    });
+
+    cx.simulate_keystrokes("ctrl-p");
+    cx.simulate_input("retention");
+    view.read_with(cx, |view, cx| {
+        let items = view.picker_items(cx);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "orders");
+        assert_eq!(items[0].subtitle, "Table comment");
+    });
+}
+
+#[gpui::test]
 fn the_quick_switcher_lists_favorites_first_and_opens_one_in_the_editor(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
