@@ -553,6 +553,40 @@ fn check_open_cancellation(cancellation: &CancellationToken) -> Result<(), OpenF
 }
 
 impl ReadSession {
+    pub async fn import_documents(
+        &self,
+        collection: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverFailurePresentation> {
+        if !self.writable {
+            return Err(DriverFailurePresentation::Unsupported(
+                "this session was opened for reading and cannot save changes".into(),
+            ));
+        }
+        self.guard()?
+            .insert_text_documents_controlled(collection, documents, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
+    pub async fn import_key_values(
+        &self,
+        database: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverFailurePresentation> {
+        if !self.writable {
+            return Err(DriverFailurePresentation::Unsupported(
+                "this session was opened for reading and cannot save changes".into(),
+            ));
+        }
+        self.guard()?
+            .insert_key_values_controlled(database, items, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
     fn refuse_free_form_on_a_writable_session(&self) -> Result<(), DriverFailurePresentation> {
         if self.writable {
             return Err(DriverFailurePresentation::Unsupported(
