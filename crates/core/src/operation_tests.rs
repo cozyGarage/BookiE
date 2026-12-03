@@ -5,6 +5,14 @@ use super::*;
 
 #[tokio::test(start_paused = true)]
 async fn setup_with_caller_deadline_preserves_timeout_and_cancellation() {
+    let control = OperationControl::new(CancellationToken::new(), None);
+    assert_eq!(run_cancellable_setup(async { 7 }, &control).await.unwrap(), 7);
+    control.cancellation_token().cancel();
+    assert!(matches!(
+        run_cancellable_setup(async { 7 }, &control).await,
+        Err(DriverError::Cancelled)
+    ));
+
     let control = OperationControl::new(CancellationToken::new(), Some(Instant::now() + Duration::from_secs(5)));
     let task = tokio::spawn(async move { run_cancellable_setup(pending::<()>(), &control).await });
     tokio::task::yield_now().await;
