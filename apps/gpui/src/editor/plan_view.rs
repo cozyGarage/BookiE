@@ -14,7 +14,7 @@ impl GridView {
         self.panel.plan = if explaining { plan_nodes(table) } else { Vec::new() };
         if !self.panel.plan.is_empty() {
             self.panel.view = ResultView::Plan;
-        } else if self.panel.view == ResultView::Plan {
+        } else if explaining || self.panel.view == ResultView::Plan {
             self.panel.view = ResultView::Table;
         }
     }
@@ -53,11 +53,25 @@ impl GridView {
     }
 }
 
-pub(crate) fn typed_explain(sql: &str) -> bool {
-    sql.trim_start()
-        .get(..7)
-        .is_some_and(|word| word.eq_ignore_ascii_case("explain"))
-        && sql.trim_start()[7..]
+pub(crate) fn typed_explain(mut sql: &str) -> bool {
+    loop {
+        sql = sql.trim_start();
+        if let Some(comment) = sql.strip_prefix("--") {
+            let Some(end) = comment.find(['\n', '\r']) else {
+                return false;
+            };
+            sql = &comment[end..];
+        } else if let Some(comment) = sql.strip_prefix("/*") {
+            let Some((_, rest)) = comment.split_once("*/") else {
+                return false;
+            };
+            sql = rest;
+        } else {
+            break;
+        }
+    }
+    sql.get(..7).is_some_and(|word| word.eq_ignore_ascii_case("explain"))
+        && sql[7..]
             .chars()
             .next()
             .is_none_or(|next| !next.is_alphanumeric() && next != '_' && next != '$')

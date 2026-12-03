@@ -1987,6 +1987,39 @@ fn a_typed_explain_opens_in_the_plan_view(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_unparsed_explain_switches_from_summary_to_its_raw_rows(cx: &mut TestAppContext) {
+    use bookie_gpui::model::CellText;
+    use bookie_gpui::shell::ResultView;
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.panel.view = ResultView::Summary;
+            view.sql_input.update(cx, |input, cx| {
+                input.set_value(
+                    "-- inspect the query\n/* SQLite bytecode */ EXPLAIN SELECT customer FROM orders",
+                    window,
+                    cx,
+                )
+            });
+            view.run_query(cx);
+        })
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.panel.plan.is_empty(), "SQLite bytecode has no plan tree");
+        assert_eq!(view.source.columns()[1].name, "opcode");
+        assert_eq!(view.source.row(0)[1].display(), "Init");
+        assert_eq!(view.panel.view, ResultView::Table);
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(900.0)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("Raw plan").is_some());
+}
+
+#[gpui::test]
 fn explain_refuses_a_statement_with_parameters_instead_of_sending_a_literal_name(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {

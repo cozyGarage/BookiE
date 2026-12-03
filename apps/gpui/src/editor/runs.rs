@@ -1,3 +1,5 @@
+use bookie_gpui::source::ResultSource;
+
 use crate::*;
 
 #[path = "stream_runs.rs"]
@@ -33,6 +35,12 @@ pub(crate) struct RunSlot {
 impl RunSlot {
     pub fn streamed(&self) -> Option<&bookie_gpui::streamed_source::StreamedSource> {
         self.source.as_ref()?.streamed()
+    }
+
+    fn footer_label(&self) -> String {
+        self.streamed()
+            .filter(|stream| !stream.is_receiving() && stream.is_partial())
+            .map_or_else(|| self.run.label(), ResultSource::origin)
     }
 
     pub fn new(run: Run, source: Option<Source>) -> Self {
@@ -716,7 +724,7 @@ impl GridView {
             if self.panel.view == ResultView::Messages {
                 self.panel.view = ResultView::Table;
             }
-            self.status = run.label();
+            self.status = self.run_tabs.slots[index].footer_label();
         }
     }
 

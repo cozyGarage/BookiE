@@ -573,10 +573,18 @@ impl GridView {
         cx.notify();
     }
 
+    fn table_result_label(&self) -> &'static str {
+        if self.source.executed_sql().is_some_and(super::plan_view::typed_explain) {
+            "Raw plan"
+        } else {
+            "Table data"
+        }
+    }
+
     fn result_view_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.panel.view;
         let mut views: Vec<(gpui::SharedString, ResultView)> = vec![
-            ("Table data".into(), ResultView::Table),
+            (self.table_result_label().into(), ResultView::Table),
             ("Summary".into(), ResultView::Summary),
             ("Messages".into(), ResultView::Messages),
         ];
@@ -589,7 +597,7 @@ impl GridView {
         let current = views
             .iter()
             .find(|(_, view)| *view == selected)
-            .map_or_else(|| "Table data".to_string(), |(label, _)| label.to_string());
+            .map_or_else(|| self.table_result_label().to_owned(), |(label, _)| label.to_string());
         let owner = cx.entity().downgrade();
         select_button("result-view-menu", Some(&current), "Result view", Bar::Compact, theme).dropdown_menu(
             move |menu, _, _| {
@@ -611,7 +619,7 @@ impl GridView {
             .collect::<Vec<_>>();
         let empty = run_tabs.is_empty();
         let mut views = vec![
-            self.result_view_switch("view-table", "Table data", ResultView::Table, theme, cx),
+            self.result_view_switch("view-table", self.table_result_label(), ResultView::Table, theme, cx),
             self.result_view_switch("view-summary", "Summary", ResultView::Summary, theme, cx),
             self.result_view_switch("view-messages", "Messages", ResultView::Messages, theme, cx),
         ];
