@@ -229,6 +229,8 @@ class ForgejoGateTests(unittest.TestCase):
         docs = (ROOT / 'docs/validation-playbook.md').read_text()
         self.assertIn('one gating owner', docs)
         self.assertIn('Do not pipe', docs)
+        self.assertIn('always starts a full run', docs)
+        self.assertNotIn('reuses an exact-revision push run', docs)
 
     def test_gate_cancels_earlier_runs_of_the_same_branch_only(self):
         def run(run_id, branch, sha, state):
