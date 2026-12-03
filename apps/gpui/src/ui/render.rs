@@ -542,7 +542,16 @@ impl GridView {
                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                     .child(format!("Edit {column}")),
                             )
-                            .child(div().text_color(rgb(theme.muted_foreground)).child("Full value")),
+                            .child(
+                                button(
+                                    ButtonKind::Ghost,
+                                    "wrap-full-value",
+                                    if self.cell_edit.value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
+                                    theme,
+                                )
+                                .tooltip("Wrap long lines. Values with a line over 4 KiB open unwrapped so editing stays fast")
+                                .on_click(cx.listener(|this, _, window, cx| this.toggle_value_wrap(window, cx))),
+                            ),
                     )
                     .child(
                         div()
