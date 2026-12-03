@@ -64,11 +64,26 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
     rows: &R,
     csv: &CsvOptions,
 ) -> Result<Copied, String> {
+    if payload_bytes(rows) > MAX_COPY_BYTES {
+        return Err(too_large());
+    }
     let copied = render_unbounded(format, context, rows, csv)?;
     if copied.text.len() > MAX_COPY_BYTES {
         return Err(too_large());
     }
     Ok(copied)
+}
+
+fn payload_bytes<R: QueryRowSet + ?Sized>(rows: &R) -> usize {
+    (0..rows.row_count())
+        .filter_map(|index| rows.row(index))
+        .flatten()
+        .map(|value| match value {
+            bookie_core::Value::Text(text) | bookie_core::Value::JsonText(text) => text.len(),
+            bookie_core::Value::Bytes(bytes) | bookie_core::Value::TextBytes(bytes) => bytes.len(),
+            _ => 0,
+        })
+        .fold(0, usize::saturating_add)
 }
 
 fn render_unbounded<R: QueryRowSet + ?Sized>(
