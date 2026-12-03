@@ -115,8 +115,10 @@ impl GridView {
                     } else {
                         Ok(bookie_app_services::structure_summary::structure_summary(
                             &columns,
-                            &structure.indexes,
-                            &structure.foreign_keys,
+                            structure.indexes_supported.then_some(structure.indexes.as_slice()),
+                            structure
+                                .foreign_keys_supported
+                                .then_some(structure.foreign_keys.as_slice()),
                         ))
                     }
                 })

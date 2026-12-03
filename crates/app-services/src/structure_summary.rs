@@ -1,13 +1,25 @@
 use bookie_core::sql_ddl::{DraftColumn, build_create_table};
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 
-pub fn structure_summary(columns: &[ColumnInfo], indexes: &[IndexInfo], foreign_keys: &[ForeignKeyInfo]) -> String {
+pub fn structure_summary(
+    columns: &[ColumnInfo],
+    indexes: Option<&[IndexInfo]>,
+    foreign_keys: Option<&[ForeignKeyInfo]>,
+) -> String {
     let mut lines = vec![format!("Columns ({})", columns.len())];
     lines.extend(columns.iter().map(column_line));
-    lines.push(format!("Indexes ({})", indexes.len()));
-    lines.extend(indexes.iter().map(index_line));
-    lines.push(format!("Foreign keys ({})", foreign_keys.len()));
-    lines.extend(foreign_keys.iter().map(foreign_key_line));
+    if let Some(indexes) = indexes {
+        lines.push(format!("Indexes ({})", indexes.len()));
+        lines.extend(indexes.iter().map(index_line));
+    } else {
+        lines.push("Index metadata unavailable".into());
+    }
+    if let Some(foreign_keys) = foreign_keys {
+        lines.push(format!("Foreign keys ({})", foreign_keys.len()));
+        lines.extend(foreign_keys.iter().map(foreign_key_line));
+    } else {
+        lines.push("Foreign key metadata unavailable".into());
+    }
     lines.join("\n")
 }
 
@@ -128,7 +140,11 @@ mod tests {
             on_delete: Some("CASCADE".into()),
             on_update: None,
         };
-        let text = structure_summary(&[column("id", true), column("owner", false)], &[index], &[key]);
+        let text = structure_summary(
+            &[column("id", true), column("owner", false)],
+            Some(&[index]),
+            Some(&[key]),
+        );
         assert_eq!(
             text,
             "Columns (2)\n  id INTEGER · primary key, auto increment, not null\n  owner INTEGER\n\
@@ -139,8 +155,23 @@ mod tests {
 
     #[test]
     fn a_table_without_indexes_or_keys_says_so_with_zero_counts() {
-        let text = structure_summary(&[column("id", false)], &[], &[]);
+        let text = structure_summary(&[column("id", false)], Some(&[]), Some(&[]));
         assert!(text.ends_with("Indexes (0)\nForeign keys (0)"), "{text}");
+    }
+
+    #[test]
+    fn unavailable_metadata_is_distinct_from_a_supported_empty_list() {
+        let columns = [column("id", false)];
+        let indexes_only = structure_summary(&columns, Some(&[]), None);
+        assert!(
+            indexes_only.ends_with("Indexes (0)\nForeign key metadata unavailable"),
+            "{indexes_only}"
+        );
+        let keys_only = structure_summary(&columns, None, Some(&[]));
+        assert!(
+            keys_only.ends_with("Index metadata unavailable\nForeign keys (0)"),
+            "{keys_only}"
+        );
     }
 
     #[test]

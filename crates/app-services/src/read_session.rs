@@ -113,6 +113,8 @@ pub fn check_group_and_tags(group: &str, tags: &str) -> Result<(), String> {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableStructure {
+    pub indexes_supported: bool,
+    pub foreign_keys_supported: bool,
     pub indexes: Vec<bookie_core::IndexInfo>,
     pub foreign_keys: Vec<bookie_core::ForeignKeyInfo>,
     pub referenced_by: Vec<bookie_core::InboundForeignKeyInfo>,
@@ -495,6 +497,8 @@ impl ReadSession {
             Vec::new()
         };
         Ok(TableStructure {
+            indexes_supported: capabilities.supports_index_metadata,
+            foreign_keys_supported: capabilities.supports_foreign_key_metadata,
             indexes,
             foreign_keys,
             referenced_by,
