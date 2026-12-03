@@ -316,6 +316,30 @@ impl GridView {
 
 #[cfg(test)]
 mod tests {
+
+    #[gpui::test]
+    fn diagram_column_comment_reaches_the_create_table_plan(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |_, cx| {
+                let fields = super::DraftFields::new(true, cx);
+                fields.name.update(cx, |input, cx| input.set_content("note", cx));
+                fields.data_type.update(cx, |input, cx| input.set_content("text", cx));
+                fields.comment.as_ref().unwrap().update(cx, |input, cx| {
+                    input.set_content("Owner's note", cx);
+                });
+                let plan = bookie_app_services::structure_change_plan::plan_create_table(
+                    "postgres",
+                    Some("public"),
+                    "items",
+                    vec![fields.column(cx)],
+                )
+                .unwrap();
+                assert!(plan.preview.contains("IS 'Owner''s note'"));
+            });
+        });
+    }
+
     use super::*;
 
     #[gpui::test]
