@@ -160,6 +160,7 @@ impl GridView {
             .or_else(|| self.sort_dialog_bar(theme, cx))
             .or_else(|| self.replace_bar(theme, cx))
             .or_else(|| self.resolve_panel(theme, cx))
+            .or_else(|| self.running_backup_bar(theme, cx))
             .or_else(|| self.backup_bar(theme, cx))
             .or_else(|| self.sql_file_bar(theme, cx))
             .or_else(|| self.tables_export_bar(theme, cx))

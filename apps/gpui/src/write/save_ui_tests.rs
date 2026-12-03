@@ -2777,6 +2777,45 @@ fn backups_are_offered_only_on_postgres_and_a_refused_bar_stays_closed(cx: &mut 
 }
 
 #[gpui::test]
+fn a_running_restore_exposes_cancel_until_the_tool_is_stopping(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let cancel = tokio_util::sync::CancellationToken::new();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.search.backup.running = Some(cancel.clone());
+            cx.notify();
+        })
+    });
+    settle_saving(cx);
+    let stop = cx
+        .debug_bounds("stop-backup-job")
+        .expect("the running tool has a Cancel button");
+    cx.simulate_click(stop.center(), Default::default());
+    settle_saving(cx);
+    assert!(cancel.is_cancelled());
+    assert!(cx.debug_bounds("stop-backup-job").is_none());
+}
+
+#[gpui::test]
+fn escape_stops_a_running_restore_without_dismissing_its_progress(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let cancel = tokio_util::sync::CancellationToken::new();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.search.backup.running = Some(cancel.clone());
+            cx.notify();
+        })
+    });
+    settle_saving(cx);
+    cx.simulate_keystrokes("escape");
+    settle_saving(cx);
+    assert!(cancel.is_cancelled());
+    assert!(cx.debug_bounds("bar-dialog").is_some());
+}
+
+#[gpui::test]
 fn refreshing_reloads_the_table_but_never_throws_pending_edits_away(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

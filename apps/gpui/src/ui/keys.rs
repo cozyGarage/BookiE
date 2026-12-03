@@ -127,7 +127,7 @@ impl GridView {
             Surface::SetCells => self.cell_edit.set.open,
             Surface::Replace => self.replace.open,
             Surface::Resolve => self.resolve.open,
-            Surface::Backup => self.search.backup.open,
+            Surface::Backup => self.search.backup.open || self.search.backup.running.is_some(),
             Surface::SqlFile => self.search.sql_file.open,
             Surface::TablesExport => self.search.tables_export.open,
             Surface::ConnectionBundle => {
@@ -178,7 +178,7 @@ impl GridView {
             Surface::SetCells => self.close_set_cells_bar(),
             Surface::Replace => self.close_replace_bar(),
             Surface::Resolve => self.close_resolve_panel(),
-            Surface::Backup => self.search.backup.open = false,
+            Surface::Backup => self.cancel_backup(),
             Surface::SqlFile => self.search.sql_file.open = false,
             Surface::TablesExport => self.search.tables_export.open = false,
             Surface::ConnectionBundle => self.cancel_connection_import(cx),

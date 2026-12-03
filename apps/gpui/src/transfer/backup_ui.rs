@@ -69,7 +69,7 @@ pub(crate) struct BackupState {
     pub open: bool,
     pub restore: bool,
     pub focus: bool,
-    pub running: bool,
+    pub running: Option<CancellationToken>,
     pub path: Option<Entity<TextInput>>,
     pub confirm: Option<Entity<TextInput>>,
 }
@@ -81,18 +81,18 @@ fn run_job(
     approvals: tokio::sync::mpsc::UnboundedSender<bookie_app_services::approval_prompt::PendingApproval>,
     opened_with: Option<String>,
     host_key: std::sync::Arc<dyn bookie_app_services::ssh_prompt::Prompter>,
+    cancel: &CancellationToken,
 ) -> Result<(), String> {
-    let never_cancelled = tokio_util::sync::CancellationToken::new();
     match (&job, writable) {
         (BackupJob::Restore { .. }, Some(connection_id)) => {
             let stamp = opened_with
                 .as_deref()
                 .ok_or("The saved connection could not be verified; reconnect and try again")?;
-            WriteSession::open_saved(connection_id, approvals, Some(stamp), Some(host_key))?
-                .run_backup(job, &never_cancelled)
+            WriteSession::open_saved_controlled(connection_id, approvals, Some(stamp), Some(host_key), cancel)?
+                .run_backup(job, cancel)
         }
         (BackupJob::Restore { .. }, None) => Err("This connection is read-only, so it cannot be restored".into()),
-        _ => session.run_backup(job, &never_cancelled),
+        _ => session.run_backup(job, cancel),
     }
 }
 
@@ -142,6 +142,9 @@ impl GridView {
 
     pub(crate) fn open_backup_bar(&mut self, restore: bool, cx: &mut Context<Self>) {
         let writable = self.is_writable();
+        if self.search.backup.running.is_some() {
+            return;
+        }
         if !self.backup_supported() || (restore && !writable) {
             self.status =
                 "Backups are available for PostgreSQL connections; a restore also needs a writable one".into();
@@ -178,7 +181,7 @@ impl GridView {
         ) else {
             return;
         };
-        if self.search.backup.running {
+        if self.search.backup.running.is_some() {
             self.status = "A backup or restore is already running".into();
             cx.notify();
             return;
@@ -203,17 +206,18 @@ impl GridView {
             BackupJob::Backup { output } => output.display().to_string(),
             BackupJob::Restore { input } => input.display().to_string(),
         };
-        self.search.backup.running = true;
+        let cancel = CancellationToken::new();
+        self.search.backup.running = Some(cancel.clone());
         let host_key = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
             self.host_key.tx.clone(),
         ));
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { run_job(&session, job, writable, approvals, opened_with, host_key) })
+                .spawn(async move { run_job(&session, job, writable, approvals, opened_with, host_key, &cancel) })
                 .await;
             this.update(cx, |this, cx| {
-                this.search.backup.running = false;
+                this.search.backup.running = None;
                 this.finish_backup(result, restore, &shown);
                 cx.notify();
             })
@@ -233,6 +237,34 @@ impl GridView {
                     .push(self.status.clone(), crate::notifications::NoticeKind::Error);
             }
         }
+    }
+
+    pub(crate) fn cancel_backup(&mut self) {
+        if let Some(cancel) = &self.search.backup.running {
+            cancel.cancel();
+        }
+        self.search.backup.open = false;
+    }
+
+    pub(crate) fn running_backup_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
+        let cancel = self.search.backup.running.as_ref()?;
+        let label = if cancel.is_cancelled() {
+            "Stopping database tool…"
+        } else {
+            "Database tool running…"
+        };
+        let mut bar = task_bar(label, theme);
+        if !cancel.is_cancelled() {
+            bar = bar.child(
+                button(ButtonKind::Ghost, "stop-backup-job", "Cancel", theme).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.cancel_backup();
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        Some(bar)
     }
 
     pub(crate) fn backup_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -285,7 +317,7 @@ impl GridView {
             .child(
                 button(ButtonKind::Ghost, "cancel-backup-job", "Cancel", theme).on_click(cx.listener(
                     |this, _, _, cx| {
-                        this.search.backup.open = false;
+                        this.cancel_backup();
                         cx.notify();
                     },
                 )),
