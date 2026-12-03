@@ -165,7 +165,8 @@ impl GridView {
         let where_ = if item.connection_id.is_nil() {
             "every connection".to_string()
         } else {
-            format!("{} ({})", item.connection_name, item.environment)
+            let named = format!("{} ({})", item.connection_name, item.environment);
+            self.privacy_text(&named, "Connection hidden").to_owned()
         };
         let mark = if self.resolve.checked { "[x]" } else { "[ ]" };
         div()
@@ -231,6 +232,9 @@ impl GridView {
         let item = self.resolve.items.first().filter(|_| self.resolve.open)?;
         let reason = self.resolve.reason.clone()?;
         let record = record_text(item);
+        let record = self
+            .privacy_text(&record, "Details hidden while privacy mode is on")
+            .to_owned();
         let scope = if item.connection_id.is_nil() {
             "; blocks every connection"
         } else {

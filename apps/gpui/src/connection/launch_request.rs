@@ -96,6 +96,11 @@ impl GridView {
             self.connect(bookie_gpui::live::Origin::Saved(id.to_string()), cx);
             return;
         }
+        if self.privacy_mode {
+            self.status = "Turn off privacy mode to open a new database file".into();
+            cx.notify();
+            return;
+        }
         let draft =
             bookie_app_services::connection_save::draft_for_database_file(&drivers_registry::default_registry(), &file);
         self.fill_connection_form(draft, cx);

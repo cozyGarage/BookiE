@@ -232,6 +232,7 @@ impl GridView {
                 .gap_3()
                 .p_4()
                 .children(self.import.error.clone().map(|message| {
+                    let message = self.privacy_text(&message, "Import error details hidden").to_owned();
                     div()
                         .debug_selector(|| "import-error".into())
                         .text_color(rgb(theme.destructive))

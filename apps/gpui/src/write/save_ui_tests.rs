@@ -4083,6 +4083,23 @@ fn sqlite_csv_export_can_leave_type_tags_off(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_csv_type_tag_switch_does_not_change_other_formats(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.export.file.csv_restore_types = false;
+            view.export.file.format = bookie_core::export::ResultFormat::Xlsx;
+        })
+    });
+    assert!(
+        view.read_with(cx, |view, cx| view.export_csv_options(cx))
+            .preserve_sqlite_result_types
+    );
+}
+
+#[gpui::test]
 fn csv_export_offers_spreadsheet_safe_text_and_plain_numbers(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

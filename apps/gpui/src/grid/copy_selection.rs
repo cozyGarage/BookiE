@@ -99,6 +99,10 @@ impl GridView {
             self.status = "Some rows are unavailable. Load their pages before copying".into();
             return;
         };
+        if set.rows.is_empty() {
+            self.status = format!("No values to copy from {}", column.name);
+            return;
+        }
         let values = SelectedRows {
             rows: set
                 .rows

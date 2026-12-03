@@ -1,0 +1,1 @@
+Privacy mode now hides details in the unknown-write, import and export dialogs and explains why a launched database file did not open. A failed workspace generation read is retried, and other export formats keep SQLite type tags when the CSV switch is off.

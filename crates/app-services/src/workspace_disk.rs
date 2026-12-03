@@ -202,7 +202,10 @@ pub(super) fn with_process_lock<T>(path: &Path, operation: impl FnOnce() -> std:
 }
 
 fn acquire_process_lock(path: &Path) -> std::io::Result<File> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent)?;
     std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
     let mut name = OsString::from(

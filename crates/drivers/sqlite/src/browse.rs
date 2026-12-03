@@ -39,11 +39,14 @@ async fn rowid_order(
     let relation = if schema.is_some() {
         relations.first()
     } else {
-        ["temp", "main"].iter().find_map(|schema| {
-            relations
-                .iter()
-                .find(|row| row.try_get::<&str, _>(0).ok() == Some(*schema))
-        })
+        ["temp", "main"]
+            .iter()
+            .find_map(|schema| {
+                relations
+                    .iter()
+                    .find(|row| row.try_get::<&str, _>(0).ok() == Some(*schema))
+            })
+            .or_else(|| relations.first())
     };
     let Some(relation) = relation else {
         return Ok(None);
@@ -100,6 +103,10 @@ mod tests {
         assert_eq!(rowid_order(connection, None, "all_shadowed").await.unwrap(), None);
         assert_eq!(
             rowid_order(connection, Some("aux"), "quoted table").await.unwrap(),
+            Some(("aux".into(), "oid"))
+        );
+        assert_eq!(
+            rowid_order(connection, None, "quoted table").await.unwrap(),
             Some(("aux".into(), "oid"))
         );
         let rows = fetch_offset_page(connection, None, "items", 0, 1, 1).await.unwrap();

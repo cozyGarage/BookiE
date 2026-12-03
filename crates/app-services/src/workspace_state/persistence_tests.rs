@@ -701,3 +701,21 @@ fn failed_prefetch_flush_preserves_the_newer_pending_memory_snapshot() {
     let restored = failing.load_connection(connection).unwrap();
     assert!(matches!(&restored.tabs[0], WorkspaceTabRecord::Editor { query, .. } if query == "pending first"));
 }
+
+#[test]
+fn a_failed_generation_read_is_not_remembered() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace_state.json");
+    let drafts = dir.path().join("drafts");
+    let id = Uuid::new_v4();
+    let first = WorkspaceStore::new(Some(path.clone()), drafts.clone());
+    first.forget_connection(id);
+    assert_eq!(flush(&first), Ok(()));
+    let lock = dir.path().join("workspace_state.json.lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let second = WorkspaceStore::new(Some(path), drafts);
+    let blind = second.connection_save_token(id);
+    std::fs::remove_dir(&lock).unwrap();
+    assert_ne!(second.connection_save_token(id).generation, blind.generation);
+}

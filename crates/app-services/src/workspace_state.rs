@@ -503,24 +503,36 @@ impl WorkspaceStore {
         }
     }
 
-    fn connection_generation(&self, id: Uuid) -> Uuid {
-        let mut memory = self
-            .inner
-            .memory
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *memory.generations.entry(id).or_insert_with(|| {
+    fn connection_generation(&self, id: Uuid) -> Option<Uuid> {
+        let lock = || {
             self.inner
-                .paths
-                .state
-                .as_deref()
-                .and_then(|path| workspace_disk::connection_generation(path, id).ok())
-                .unwrap_or_default()
-        })
+                .memory
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        if let Some(known) = lock().generations.get(&id) {
+            return Some(*known);
+        }
+        let read = self
+            .inner
+            .paths
+            .state
+            .as_deref()
+            .map(|path| workspace_disk::connection_generation(path, id));
+        match read {
+            Some(Ok(generation)) => Some(*lock().generations.entry(id).or_insert(generation)),
+            Some(Err(_)) => None,
+            None => Some(Uuid::default()),
+        }
     }
 
     pub fn connection_save_token(&self, id: Uuid) -> WorkspaceSaveToken {
-        let generation = self.connection_generation(id);
+        let Some(generation) = self.connection_generation(id) else {
+            return WorkspaceSaveToken {
+                enabled: Arc::new(AtomicBool::new(true)),
+                generation: Uuid::default(),
+            };
+        };
         let mut queue = self
             .inner
             .writer
