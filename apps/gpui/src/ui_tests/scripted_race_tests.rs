@@ -132,6 +132,24 @@ fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut 
 }
 
 #[gpui::test]
+fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
+    let gate = Arc::new(Notify::new());
+    let script = Script::new();
+    script.on("SELECT N", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
+    let session = scripted_session(&script);
+    let (view, cx) = crate::ui_tests::open(cx);
+    start_query(&view, cx, &session, "SELECT N");
+    cx.update(|window, cx| view.update(cx, |view, cx| view.select_tab(0, window, cx)));
+    from_another_thread_once_the_driver_is_called(&script, "SELECT N", move || gate.notify_one());
+    tick_until_idle(&view, cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.tabs.active, 0, "completion must not switch tabs");
+        let slot = view.run_tabs.slots.last().expect("query result remains available");
+        assert!(slot.failure.is_none() && slot.source.is_some(), "{}", view.status);
+    });
+}
+
+#[gpui::test]
 fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_works(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let first = Script::new();
