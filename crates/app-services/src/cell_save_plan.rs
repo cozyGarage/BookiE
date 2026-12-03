@@ -619,6 +619,15 @@ mod tests {
     }
 
     #[test]
+    fn explicit_null_cannot_override_a_not_null_column_with_a_default() {
+        let mut columns = insertable();
+        columns[1].nullable = false;
+        columns[1].default_value = Some("'anonymous'".into());
+        let result = plan_row_insert_named(target(&columns), &[("customer".into(), None)], &hooks(false));
+        assert!(matches!(result, Err(CellSaveError::InvalidValue { column, .. }) if column == "customer"));
+    }
+
+    #[test]
     fn an_empty_field_leaves_a_column_with_a_default_out_of_the_statement() {
         let mut columns = insertable();
         columns[1].default_value = Some("'anonymous'".into());
