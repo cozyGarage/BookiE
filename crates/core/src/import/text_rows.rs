@@ -48,6 +48,13 @@ struct WorkbookCell {
     value: WorkbookValue,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CsvField<'a> {
+    Present(&'a str),
+    Missing,
+    Unavailable,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct TextRow<'a> {
     text: &'a str,
@@ -189,7 +196,14 @@ impl<'a> TextRow<'a> {
         Some(self.get_unpadded(index).unwrap_or_default())
     }
 
-    pub fn get_unpadded(self, index: usize) -> Option<&'a str> {
+    pub fn csv_field(self, index: usize) -> CsvField<'a> {
+        if self.workbook {
+            return CsvField::Unavailable;
+        }
+        self.get_unpadded(index).map_or(CsvField::Missing, CsvField::Present)
+    }
+
+    fn get_unpadded(self, index: usize) -> Option<&'a str> {
         let end = self.cell_ends.get(index)?;
         let start = index
             .checked_sub(1)

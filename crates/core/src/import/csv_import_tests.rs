@@ -169,12 +169,12 @@ fn a_short_row_is_padded_rather_than_refused() {
 fn present_fields_remain_distinct_from_padding() {
     let sheet = read_csv("a,b,c\n東京,\n1\n".as_bytes(), &options(), None).expect("read");
     let first = sheet.rows.get(0).expect("first row");
-    assert_eq!(first.get_unpadded(0), Some("東京"));
-    assert_eq!(first.get_unpadded(1), Some(""));
-    assert_eq!(first.get_unpadded(2), None);
+    assert_eq!(first.csv_field(0), super::super::CsvField::Present("東京"));
+    assert_eq!(first.csv_field(1), super::super::CsvField::Present(""));
+    assert_eq!(first.csv_field(2), super::super::CsvField::Missing);
     assert_eq!(first.get(2), Some(""));
     let second = sheet.rows.get(1).expect("second row");
-    assert_eq!(second.get_unpadded(1), None);
+    assert_eq!(second.csv_field(1), super::super::CsvField::Missing);
     assert_eq!(second.get(1), Some(""));
 }
 
