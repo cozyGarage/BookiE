@@ -829,6 +829,9 @@ impl GridView {
 
     pub(crate) fn save_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         let pending = self.save.pending.as_ref()?;
+        let shown_preview = self
+            .privacy_text(&pending.plan.preview, "The SQL is hidden while privacy mode is on.")
+            .to_owned();
         Some(
             task_bar_frame(theme)
                 .flex_col()
@@ -849,18 +852,18 @@ impl GridView {
                 }))
                 .child(sql_preview(
                     "save-preview",
-                    pending.plan.preview.clone(),
+                    shown_preview.clone(),
                     size::SAVE_PREVIEW_MAX_HEIGHT,
                     theme,
                 ))
-                .children(preview_overflows(&pending.plan.preview).then(|| {
+                .children(preview_overflows(&shown_preview).then(|| {
                     div()
                         .debug_selector(|| "save-preview-more".into())
                         .text_size(px(size::TEXT_SMALL))
                         .text_color(rgb(theme.muted_foreground))
                         .child(format!(
                             "{} lines; scroll the preview for the rest",
-                            pending.plan.preview.lines().count()
+                            shown_preview.lines().count()
                         ))
                 }))
                 .child(

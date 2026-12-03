@@ -163,13 +163,36 @@ impl GridView {
         }
     }
 
+    pub(crate) fn approval_texts(&self, request: &ApprovalRequest) -> (String, String) {
+        if self.privacy_mode {
+            let mut hidden = request.clone();
+            hidden.connection_name = "Connection hidden".into();
+            hidden.preview = None;
+            let kind = format!(
+                "{:?} statement on {}",
+                request.facts.class,
+                request.facts.tables.join(", ")
+            );
+            (
+                approval_detail(&hidden, self.approval.position, self.approval.total),
+                format!("{kind}. The SQL is hidden while privacy mode is on."),
+            )
+        } else {
+            (
+                approval_detail(request, self.approval.position, self.approval.total),
+                request.sql.clone(),
+            )
+        }
+    }
+
     pub(crate) fn approval_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let request = &self.approval.current.as_ref()?.request;
+        let (body, sql) = self.approval_texts(request);
         let dialog = ConfirmDialog {
             id: "approval",
             title: "This write needs your approval".into(),
-            body: approval_detail(request, self.approval.position, self.approval.total).into(),
-            sql: Some(request.sql.clone().into()),
+            body: body.into(),
+            sql: Some(sql.into()),
         };
         Some(confirm_dialog(
             dialog,
