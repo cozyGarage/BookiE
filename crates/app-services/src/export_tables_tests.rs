@@ -150,14 +150,32 @@ fn export_filename_collisions_keep_distinct_files_and_refuse_overwrite() {
         csv: &csv,
         sql: None,
     };
-    let write = |path: &Path| write_paged_file_no_replace(path, &[], 0, &export, || Ok(None), || false, |_| {});
-    for path in &paths {
-        write(path).unwrap();
+    let database = fixture(&[(names[0], 1), (names[1], 2)]);
+    let write = |path: &Path, result: bookie_core::QueryResult| {
+        let mut rows = Some(result.rows.into_iter().collect());
+        write_paged_file_no_replace(path, &result.columns, 0, &export, || Ok(rows.take()), || false, |_| {})
+    };
+    for (index, path) in paths.iter().enumerate() {
+        let sql = match index {
+            0 | 1 => format!("SELECT id, label FROM \"{}\" ORDER BY id", names[index]),
+            _ => format!("SELECT {index} AS id, 'case test' AS label"),
+        };
+        let result = database.runtime.block_on(database.conn.query(&sql)).unwrap();
+        write(path, result).unwrap();
     }
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), paths.len());
-    std::fs::write(&paths[0], b"existing contents").unwrap();
-    assert!(write(&paths[0]).is_err());
-    assert_eq!(std::fs::read(&paths[0]).unwrap(), b"existing contents");
+    for (path, expected) in paths.iter().zip(["1,row 1", "2,row 2", "2,case test", "3,case test"]) {
+        assert!(
+            std::fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .any(|line| line == expected)
+        );
+    }
+    let existing = std::fs::read(&paths[0]).unwrap();
+    let replacement = database.runtime.block_on(database.conn.query("SELECT 999")).unwrap();
+    assert!(write(&paths[0], replacement).is_err());
+    assert_eq!(std::fs::read(&paths[0]).unwrap(), existing);
 }
 
 #[test]
