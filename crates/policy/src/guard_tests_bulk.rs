@@ -1481,3 +1481,49 @@ async fn invalid_redis_partial_count_blocks_further_writes() {
         && e.terminal_status == AuditTerminalStatus::Unknown
         && e.rows_affected.is_none()));
 }
+
+#[tokio::test]
+async fn cancelling_redis_import_during_approval_records_cancellation() {
+    use bookie_core::import::KeyValueItem;
+    struct WaitingApproval(Arc<Notify>);
+    #[async_trait]
+    impl ApprovalSink for WaitingApproval {
+        async fn request(&self, _: ApprovalRequest) -> ApprovalOutcome {
+            self.0.notify_one();
+            std::future::pending().await
+        }
+    }
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let started = Arc::new(Notify::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(WaitingApproval(started.clone())),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let token = CancellationToken::new();
+    let control = OperationControl::new(token.clone(), None);
+    let task = tokio::spawn(async move {
+        let items = [KeyValueItem {
+            key: b"one",
+            value: b"private",
+        }];
+        guard.insert_key_values_controlled("db0", &items, &control).await
+    });
+    tokio::time::timeout(Duration::from_secs(5), started.notified())
+        .await
+        .unwrap();
+    token.cancel();
+    assert!(matches!(task.await.unwrap(), Err(DriverError::Cancelled)));
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(
+        events(&audit)
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Cancelled)
+    );
+}
