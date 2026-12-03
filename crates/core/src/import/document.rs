@@ -215,6 +215,17 @@ mod tests {
     }
 
     #[test]
+    fn debug_output_does_not_expose_document_contents() {
+        let field = DocumentField {
+            name: "sensitive-name",
+            value: Some("sensitive-value"),
+        };
+        let debug = format!("{field:?}");
+        assert!(!debug.contains("sensitive-name"));
+        assert!(!debug.contains("sensitive-value"));
+    }
+
+    #[test]
     fn document_batches_enforce_target_identity_and_limits() {
         let fields = vec![vec![DocumentField {
             name: "value",
