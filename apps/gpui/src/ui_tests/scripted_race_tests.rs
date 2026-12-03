@@ -145,7 +145,8 @@ fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.active, 0, "completion must not switch tabs");
         let slot = view.run_tabs.slots.last().expect("query result remains available");
-        assert!(slot.failure.is_none() && slot.source.is_some(), "{}", view.status);
+        assert!(slot.failure.is_none(), "{}", view.status);
+        assert_eq!(slot.source.as_ref().expect("result").row(0), vec![crate::Cell::Int(111)]);
     });
 }
 
