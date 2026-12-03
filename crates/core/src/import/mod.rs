@@ -11,6 +11,7 @@ mod document;
 mod extended_temporal;
 mod infer;
 mod integer_type;
+mod key_value;
 mod plan;
 mod text_kind;
 mod text_rows;
@@ -31,6 +32,7 @@ pub use document::{
 };
 pub use extended_temporal::duckdb_extended_timestamptz_nanos;
 pub use infer::{INFER_SAMPLE_ROWS, infer_columns, supports_table_creation, type_name};
+pub use key_value::{KeyValueBatchError, KeyValueItem, validate_key_value_batch};
 pub use plan::{
     DEFAULT_IMPORT_BATCH_ROWS, ImportTarget, InsertPlan, MAX_REPORTED_ROW_ERRORS, PlanError, build_insert_plan,
 };

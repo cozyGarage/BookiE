@@ -508,6 +508,14 @@ pub trait Connection: Send + Sync {
     ) -> Result<u64, DriverError> {
         Err(DriverError::Unsupported("typed document import".into()))
     }
+    async fn insert_key_values_controlled(
+        &self,
+        _database: &str,
+        _items: &[crate::import::KeyValueItem<'_>],
+        _control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        Err(DriverError::Unsupported("typed key-value import".into()))
+    }
     async fn execute(&self, sql: &str) -> Result<ExecResult, DriverError>;
     async fn execute_controlled(&self, sql: &str, control: &OperationControl) -> Result<ExecResult, DriverError> {
         run_controlled(self.execute(sql), control).await
