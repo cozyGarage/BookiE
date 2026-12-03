@@ -7,6 +7,7 @@ pub struct TextRows {
     wide_ends: Vec<u32>,
     row_ends: Vec<RowEnd>,
     workbook_cells: Vec<WorkbookCell>,
+    workbook_presence: Vec<u64>,
     workbook: bool,
     width: usize,
 }
@@ -16,6 +17,7 @@ struct RowEnd {
     bytes: usize,
     short_cells: usize,
     wide_cells: usize,
+    presence_words: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -49,10 +51,9 @@ struct WorkbookCell {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CsvField<'a> {
+pub enum ImportField<'a> {
     Present(&'a str),
     Missing,
-    Unavailable,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -60,6 +61,7 @@ pub struct TextRow<'a> {
     text: &'a str,
     cell_ends: CellEnds<'a>,
     workbook_cells: &'a [WorkbookCell],
+    workbook_presence: &'a [u64],
     workbook: bool,
     width: usize,
 }
@@ -94,18 +96,29 @@ impl TextRows {
 
     pub(super) fn push_workbook_row<'a>(
         &mut self,
-        fields: impl IntoIterator<Item = (&'a str, Option<WorkbookValue>)>,
+        fields: impl IntoIterator<Item = (&'a str, Option<WorkbookValue>, bool)>,
     ) -> Result<(), ImportError> {
         self.workbook = true;
         let row = self.len();
         let mut cells = std::mem::take(&mut self.workbook_cells);
-        let result = self.push(fields.into_iter().enumerate().map(|(column, (text, native))| {
+        let mut presence = Vec::new();
+        let result = self.push(fields.into_iter().enumerate().map(|(column, (text, native, present))| {
             if let Some(value) = native {
                 cells.push(WorkbookCell { row, column, value });
+            }
+            if present {
+                presence.resize(column / 64 + 1, 0_u64);
+                presence[column / 64] |= 1_u64 << (column % 64);
             }
             text
         }));
         self.workbook_cells = cells;
+        if result.is_ok() {
+            self.workbook_presence.extend(presence);
+            if let Some(end) = self.row_ends.last_mut() {
+                end.presence_words = self.workbook_presence.len();
+            }
+        }
         result
     }
 
@@ -114,6 +127,7 @@ impl TextRows {
             bytes: self.text.len(),
             short_cells: self.short_ends.len(),
             wide_cells: self.wide_ends.len(),
+            presence_words: self.workbook_presence.len(),
         }
     }
 
@@ -158,6 +172,7 @@ impl TextRows {
             cell_ends,
             workbook_cells: &self.workbook_cells[self.workbook_cells.partition_point(|cell| cell.row < index)
                 ..self.workbook_cells.partition_point(|cell| cell.row <= index)],
+            workbook_presence: &self.workbook_presence[start.presence_words..end.presence_words],
             workbook: self.workbook,
             width: self.width,
         }
@@ -173,6 +188,7 @@ impl TextRows {
         let end = self.row_ends.last().copied().unwrap_or_default();
         self.short_ends.truncate(end.short_cells);
         self.wide_ends.truncate(end.wide_cells);
+        self.workbook_presence.truncate(end.presence_words);
         self.text.truncate(end.bytes);
     }
 }
@@ -196,11 +212,17 @@ impl<'a> TextRow<'a> {
         Some(self.get_unpadded(index).unwrap_or_default())
     }
 
-    pub fn csv_field(self, index: usize) -> CsvField<'a> {
-        if self.workbook {
-            return CsvField::Unavailable;
+    pub fn field(self, index: usize) -> ImportField<'a> {
+        if self.workbook
+            && !self
+                .workbook_presence
+                .get(index / 64)
+                .is_some_and(|word| word & (1_u64 << (index % 64)) != 0)
+        {
+            return ImportField::Missing;
         }
-        self.get_unpadded(index).map_or(CsvField::Missing, CsvField::Present)
+        self.get_unpadded(index)
+            .map_or(ImportField::Missing, ImportField::Present)
     }
 
     fn get_unpadded(self, index: usize) -> Option<&'a str> {
