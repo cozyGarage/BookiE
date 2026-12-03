@@ -2786,6 +2786,33 @@ fn schema_diagram_export_uses_a_vertical_file_form(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_schema_export_destination_names_what_is_wrong(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let dir = tempfile::tempdir().expect("dir");
+    let taken = dir.path().join("taken.mmd");
+    std::fs::write(&taken, "x").expect("existing file");
+    let fresh = dir.path().join("fresh.dbml");
+    let cases = [
+        ("", "Type a file name ending in .mmd, .mermaid or .dbml"),
+        ("diagram.txt", "Use a file name ending in .mmd, .mermaid or .dbml"),
+        (
+            taken.to_str().expect("utf8"),
+            "That file already exists; choose a new file name",
+        ),
+    ];
+    for (typed, message) in cases {
+        view.update(cx, |view, _| {
+            assert!(view.diagram_destination(typed).is_none(), "{typed}");
+            assert_eq!(view.status, message);
+        });
+    }
+    view.update(cx, |view, _| {
+        assert!(view.diagram_destination(fresh.to_str().expect("utf8")).is_some());
+    });
+}
+
+#[gpui::test]
 fn the_add_row_footer_is_clickable_with_many_fields(cx: &mut TestAppContext) {
     use gpui::AppContext;
     let path = orders();
