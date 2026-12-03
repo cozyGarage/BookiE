@@ -737,38 +737,6 @@ fn clearing_a_filter_clears_its_expression_and_restores_all_rows(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let (applied, mark) = flag();
-    cx.update(|_, cx| {
-        view.update(cx, |view, cx| {
-            let owner = bookie_gpui::shell::table_info("orders");
-            let other = bookie_gpui::shell::table_info("items");
-            view.tabs.open_table(&owner);
-            view.tabs.open_table(&other);
-            view.begin_background(Work::Load, cx, |_| (), move |_, ()| mark.set(true));
-            view.status = "Loading orders…".into();
-            view.table_load_owner = Some((owner.clone(), view.status.clone()));
-            let token = view.loads.cancel.clone();
-
-            for (table, cancelled) in [(other, false), (owner, true)] {
-                let index = view
-                    .tabs
-                    .items
-                    .iter()
-                    .position(|tab| tab == &crate::Tab::Table(table.clone()))
-                    .unwrap();
-                view.close_tab(index, cx);
-                assert_eq!(token.is_cancelled(), cancelled);
-            }
-            assert!(view.status.is_empty());
-        });
-    });
-    cx.run_until_parked();
-    assert!(!applied.get(), "a closed table must not publish the load result");
-}
-
-#[gpui::test]
 fn switching_grid_owner_does_not_cancel_a_pending_table_load(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let (applied, mark) = flag();

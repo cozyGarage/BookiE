@@ -235,6 +235,50 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
     });
 }
 
+#[gpui::test]
+fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppContext) {
+    let gate = Arc::new(Notify::new());
+    let script = Script::new();
+    script.on("ROWS items", Reply::AfterGate(gate.clone(), Box::new(numbers(222))));
+    let session = scripted_session_with_tables(&script, &["items", "orders"]);
+    let owner = bookie_gpui::shell::table_info("items");
+    let other = bookie_gpui::shell::table_info("orders");
+    let owner_tab = crate::Tab::Table(owner.clone());
+    let other_tab = crate::Tab::Table(other.clone());
+    let (view, cx) = crate::ui_tests::open(cx);
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.live = Some(session);
+            view.catalog.tables = vec![owner.clone(), other.clone()];
+            view.catalog.grid_table = other.clone();
+            view.tabs.open_table(&owner);
+            view.tabs.open_table(&other);
+            view.open_table_named(&owner, window, cx);
+        });
+    });
+    let started = std::time::Instant::now();
+    while !script.calls().iter().any(|call| call.contains("ROWS items")) {
+        assert!(started.elapsed().as_secs() < 5, "the table read must reach the driver");
+        cx.executor().tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    view.update(cx, |view, cx| {
+        let cancel = view.loads.cancel.clone();
+        for (tab, cancelled) in [(other_tab, false), (owner_tab.clone(), true)] {
+            let index = view.tabs.items.iter().position(|item| item == &tab).unwrap();
+            view.close_tab(index, cx);
+            assert_eq!(cancel.is_cancelled(), cancelled);
+        }
+    });
+    gate.notify_one();
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.tabs.items.contains(&owner_tab));
+        assert_eq!(view.catalog.grid_table, other);
+    });
+}
+
 fn scripted_write_session(script: &Arc<Script>) -> Arc<bookie_gpui::live::WriteSession> {
     script.set_tables(vec![TableInfo {
         schema: None,
