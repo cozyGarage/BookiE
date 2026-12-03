@@ -1,5 +1,5 @@
 use super::*;
-use bookie_core::import::{DocumentField, validate_document_batch};
+use bookie_core::import::DocumentField;
 
 const DOCUMENT_OPERATION: &str = "MongoDB text document import";
 
@@ -32,9 +32,10 @@ fn preview(documents: &[Vec<DocumentField<'_>>], patterns: &SensitivePatterns) -
             if patterns.matches(field.name) && field.value.is_some() {
                 result.push_str("[redacted]");
             } else if let Some(value) = field.value {
-                let shown: String = value.chars().take(80).collect();
+                let mut characters = value.chars();
+                let shown: String = characters.by_ref().take(80).collect();
                 result.push_str(&serde_json::to_string(&shown).unwrap_or_default());
-                if value.chars().count() > 80 {
+                if characters.next().is_some() {
                     result.push_str("…");
                 }
             } else {
@@ -104,7 +105,18 @@ impl PolicyGuard {
                 self.inner
                     .insert_text_documents_controlled(collection, documents, control),
             )
-            .await;
+            .await
+            .and_then(|count| {
+                if count == documents.len() as u64 {
+                    Ok(count)
+                } else {
+                    Err(DriverError::OperationOutcomeUnknown {
+                        source: Box::new(DriverError::Internal(
+                            "document insert returned an incomplete count".into(),
+                        )),
+                    })
+                }
+            });
         self.audit_write_result(&operation, started, &result, result.as_ref().ok().copied())
             .await?;
         pending.disarm();
@@ -124,6 +136,7 @@ impl PolicyGuard {
             Decision::Deny { rule, message } => (rule, Err(DriverError::PolicyDenied(message.clone()))),
             Decision::RequireApproval { rule, reason, .. } => {
                 let patterns = SensitivePatterns::new(&self.ctx.policy.effective_mask_patterns());
+                let approval_cancel = control.cancellation_token().child_token();
                 let request = ApprovalRequest {
                     principal: self.ctx.principal.clone(),
                     environment: self.ctx.environment,
@@ -135,7 +148,7 @@ impl PolicyGuard {
                     reason: format!("{reason}; collection {collection:?}"),
                     preview: Some(preview(documents, &patterns)),
                     estimated_rows: Some(documents.len() as u64),
-                    cancellation: Some(control.cancellation_token().child_token()),
+                    cancellation: Some(approval_cancel.clone()),
                     row_count: None,
                 };
                 let response = tokio::select! {
@@ -147,6 +160,7 @@ impl PolicyGuard {
                         other => Ok(approved_audit_outcome(other)),
                     },
                 };
+                approval_cancel.cancel();
                 (rule, response)
             }
         };
@@ -158,7 +172,11 @@ impl PolicyGuard {
                 class: AuditOperationClass::Mutation,
                 targets: vec![collection.to_owned()],
                 decision_rule: rule.clone(),
-                approval_outcome: AuditApprovalOutcome::Denied,
+                approval_outcome: match error {
+                    DriverError::Cancelled => AuditApprovalOutcome::Cancelled,
+                    DriverError::TimedOut => AuditApprovalOutcome::TimedOut,
+                    _ => AuditApprovalOutcome::Denied,
+                },
                 preview_state: AuditPreviewState::NotRequested,
                 correlation_id: control.correlation(),
             };
