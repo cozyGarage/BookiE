@@ -1143,3 +1143,23 @@ fn a_launched_database_file_says_why_privacy_mode_did_not_open_it(cx: &mut TestA
         assert!(!view.connection_form.saving);
     });
 }
+
+#[gpui::test]
+fn a_launch_url_password_is_not_used_and_the_user_is_told_why(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let url = format!("postgres://alice:{}@db.example.com:5433/sales", "s3cret");
+            view.handle_launch_request(
+                Ok(crate::connection::launch_request::LaunchRequest::ConnectionUrl(url)),
+                cx,
+            );
+            let form = &view.connection_form;
+            assert_eq!(form.host.read(cx).content(), "db.example.com");
+            assert_eq!(form.username.read(cx).content(), "alice");
+            assert_eq!(form.password.read(cx).content(), "");
+            assert!(form.status.contains("command-line"), "{}", form.status);
+            assert!(!form.status.contains("s3cret") && !view.status.contains("s3cret"));
+        });
+    });
+}
