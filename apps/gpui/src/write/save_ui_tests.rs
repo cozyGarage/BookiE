@@ -2760,6 +2760,32 @@ fn diagram_selection_opens_structure_and_can_open_export_in_place(cx: &mut TestA
 }
 
 #[gpui::test]
+fn schema_diagram_export_uses_a_vertical_file_form(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(650.0)));
+    view.update(cx, |view, cx| view.open_schema_diagram_bar(cx));
+    cx.run_until_parked();
+
+    let dialog = cx.debug_bounds("bar-dialog").expect("the export form is a dialog");
+    let title = cx
+        .debug_bounds("schema-diagram-export-title")
+        .expect("the form has a title");
+    let file = cx
+        .debug_bounds("schema-diagram-export-file")
+        .expect("the form shows the file row");
+    let actions = cx
+        .debug_bounds("schema-diagram-export-actions")
+        .expect("the form shows its actions");
+    assert!(title.origin.y < file.origin.y, "the title precedes the file row");
+    assert!(file.origin.y < actions.origin.y, "the file row precedes the actions");
+    assert!(
+        actions.origin.y + actions.size.height <= dialog.origin.y + dialog.size.height,
+        "the actions fit inside the dialog: {actions:?} {dialog:?}"
+    );
+}
+
+#[gpui::test]
 fn the_add_row_footer_is_clickable_with_many_fields(cx: &mut TestAppContext) {
     use gpui::AppContext;
     let path = orders();
