@@ -117,6 +117,14 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "insert_text_documents_controlled",
+        "the SQLite trait default rejects typed document imports without executing a statement",
+    ),
+    (
+        "insert_key_values_controlled",
+        "the SQLite trait default rejects typed key-value imports without executing a statement",
+    ),
+    (
         "list_collations_controlled",
         "reads the in-process collation list; bounded by sqlx's default 5 s busy timeout",
     ),
