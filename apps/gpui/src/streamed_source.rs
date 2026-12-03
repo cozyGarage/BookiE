@@ -1,7 +1,8 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bookie_app_services::interactive_session::SpooledCursorPage;
-use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult};
+use bookie_core::{ColumnInfo, MAX_QUERY_RESULT_BYTES, QueryResult, QueryRowSet};
 use bookie_results::result_scan::ScanSource;
 use bookie_results::stream_page_budget::StreamPageLease;
 use bookie_results::stream_page_cache::{StreamPageCache, StreamTerminal};
@@ -14,6 +15,22 @@ use crate::model::{Cell, ColumnMeta, Diff, FindResult, Predicate};
 use crate::source::ResultSource;
 
 type RetainedPage = (Arc<QueryResult>, StreamPageLease);
+
+pub struct StreamedRows {
+    pages: Vec<RetainedPage>,
+    rows: Vec<(usize, usize)>,
+}
+
+impl QueryRowSet for StreamedRows {
+    fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    fn row(&self, index: usize) -> Option<&[Cell]> {
+        let (page, row) = *self.rows.get(index)?;
+        self.pages.get(page)?.0.rows.get(row)
+    }
+}
 
 struct State {
     cache: StreamPageCache,
@@ -92,6 +109,31 @@ impl StreamedSource {
         let mut state = self.state();
         let wanted = self.pages_to_load(&state, rows);
         state.window.show(&wanted);
+    }
+
+    pub fn snapshot_rows(&self, rows: &[u64]) -> Option<StreamedRows> {
+        let state = self.state();
+        let mut pages = Vec::new();
+        let mut page_slots = HashMap::new();
+        let mut selected = Vec::with_capacity(rows.len());
+        for row in rows {
+            let (page, offset) = state.cache.index().row(usize::try_from(*row).ok()?)?;
+            let slot = if let Some(slot) = page_slots.get(&page) {
+                *slot
+            } else {
+                let retained = state
+                    .cache
+                    .resident_pages()
+                    .get_with_lease(page)
+                    .or_else(|| state.window.get(page).cloned())?;
+                let slot = pages.len();
+                pages.push(retained);
+                page_slots.insert(page, slot);
+                slot
+            };
+            selected.push((slot, offset));
+        }
+        Some(StreamedRows { pages, rows: selected })
     }
 
     fn pages_to_load(&self, state: &State, rows: &[u64]) -> Vec<u64> {

@@ -913,6 +913,7 @@ mod tests {
         assert!(copied.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));
 
         view.update(cx, |view, cx| view.export_selection_or_page(cx));
+        cx.run_until_parked();
         let exported = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
         assert!(exported.as_deref().is_some_and(|text| text.contains(&raw_text)));
         assert!(exported.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));

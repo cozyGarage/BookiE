@@ -19,6 +19,73 @@ impl QueryRowSet for SelectedRows<'_> {
     }
 }
 
+struct CopyRows {
+    source: Option<bookie_gpui::source::Source>,
+    indices: Vec<u64>,
+    edits: HashMap<(u64, usize), Cell>,
+    streamed: Option<bookie_gpui::streamed_source::StreamedRows>,
+}
+
+impl CopyRows {
+    fn capture(view: &GridView, indices: impl Iterator<Item = u64>, unavailable: &str) -> Result<Self, String> {
+        let indices: Vec<_> = indices.map(|index| view.source_row(index)).collect();
+        let streamed = view
+            .source
+            .streamed()
+            .map(|source| source.snapshot_rows(&indices).ok_or_else(|| unavailable.to_string()))
+            .transpose()?;
+        let selected: HashSet<_> = indices.iter().copied().collect();
+        let edits = view
+            .cell_edit
+            .edits
+            .iter()
+            .filter(|((row, _), _)| selected.contains(row))
+            .map(|(key, value)| (*key, value.clone()))
+            .collect();
+        Ok(Self {
+            source: streamed.is_none().then(|| view.source.clone()),
+            indices,
+            edits,
+            streamed,
+        })
+    }
+
+    fn load(
+        self,
+        cancel: &tokio_util::sync::CancellationToken,
+        unavailable: &str,
+    ) -> Result<SelectedRows<'static>, String> {
+        let Self {
+            source,
+            indices,
+            edits,
+            streamed,
+        } = self;
+        let mut rows = Vec::with_capacity(indices.len());
+        for (index, source_row) in indices.into_iter().enumerate() {
+            if cancel.is_cancelled() {
+                return Err("Canceled the copy".into());
+            }
+            let mut row = if let Some(streamed) = &streamed {
+                streamed.row(index).ok_or_else(|| unavailable.to_string())?.to_vec()
+            } else {
+                source
+                    .as_ref()
+                    .and_then(|source| source.available_row(source_row))
+                    .ok_or_else(|| unavailable.to_string())?
+                    .into_owned()
+            };
+            for (column, cell) in row.iter_mut().enumerate() {
+                if let Some(edited) = edits.get(&(source_row, column)) {
+                    *cell = edited.clone();
+                }
+            }
+            rows.push(Cow::Owned(row));
+        }
+        Ok(SelectedRows { rows })
+    }
+}
+
 fn tsv_clipboard_item(
     columns: &[ColumnInfo],
     rows: &SelectedRows<'_>,
@@ -230,31 +297,55 @@ impl GridView {
             self.status = "Save or discard primary-key edits before copying SQL".into();
             return;
         }
-        let Some(rows) = self.selected_row_set(selection) else {
-            self.status = "Some selected rows are unavailable. Load their pages before copying".into();
-            return;
+        let rows = match CopyRows::capture(
+            self,
+            selection.first()..=selection.last(),
+            "Some selected rows are unavailable. Load their pages before copying",
+        ) {
+            Ok(rows) => rows,
+            Err(message) => {
+                self.status = message;
+                return;
+            }
         };
         let driver_id = self
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
-        let context = CopyContext {
-            columns: &columns,
-            driver_id: &driver_id,
-            target: (!self.grid_is_query).then(|| self.catalog.grid_table.clone()),
-            column: self.cell_cursor.map_or(0, |cursor| cursor.column),
-        };
-        match result_copy::render_with(format, &context, &rows, &self.csv_options()) {
-            Ok(copied) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(copied.text));
-                let noun = if selection.count() == 1 { "row" } else { "rows" };
-                self.status = match copied.note {
-                    Some(note) => format!("Copied {} {noun} ({note})", selection.count()),
-                    None => format!("Copied {} {noun}", selection.count()),
+        let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
+        let column = self.cell_cursor.map_or(0, |cursor| cursor.column);
+        let csv = self.csv_options();
+        let count = selection.count();
+        self.status = "Preparing clipboard copy…".into();
+        cx.notify();
+        self.begin_background_with_context(
+            Work::Tool(ToolKind::ClipboardCopy),
+            cx,
+            move |cancel| {
+                let rows = rows.load(
+                    &cancel,
+                    "Some selected rows are unavailable. Load their pages before copying",
+                )?;
+                let context = CopyContext {
+                    columns: &columns,
+                    driver_id: &driver_id,
+                    target,
+                    column,
                 };
-            }
-            Err(message) => self.status = message,
-        }
+                result_copy::render_with(format, &context, &rows, &csv).map(|copied| (copied.text, copied.note))
+            },
+            move |this, result, cx| match result {
+                Ok((text, note)) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    let noun = if count == 1 { "row" } else { "rows" };
+                    this.status = match note {
+                        Some(note) => format!("Copied {count} {noun} ({note})"),
+                        None => format!("Copied {count} {noun}"),
+                    };
+                }
+                Err(message) => this.status = message,
+            },
+        );
     }
 
     pub(crate) fn csv_options(&self) -> bookie_core::export::CsvOptions {
@@ -306,7 +397,7 @@ impl GridView {
         self.export.limit = limit;
     }
 
-    pub(crate) fn rows_for_export(&mut self) -> Option<(Vec<Vec<Cell>>, u64, bool)> {
+    fn export_bounds(&mut self) -> Option<(u64, u64, bool)> {
         let (start, count) = if let Some(selection) = self.selection {
             if !selection.copyable() {
                 self.status = selection.label();
@@ -322,45 +413,71 @@ impl GridView {
             (page.start, page.end - page.start)
         };
         let limit = self.export.limit.map_or(count, |limit| count.min(limit as u64));
+        Some((start, limit, limit < count))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rows_for_export(&mut self) -> Option<(Vec<Vec<Cell>>, u64, bool)> {
+        let (start, limit, cut) = self.export_bounds()?;
         let Some(rows) = self.row_set((0..limit).map(|offset| start + offset)) else {
             self.status = "Some rows are unavailable. Load their pages before exporting".into();
             return None;
         };
-        Some((
-            rows.rows.into_iter().map(Cow::into_owned).collect(),
-            limit,
-            limit < count,
-        ))
+        Some((rows.rows.into_iter().map(Cow::into_owned).collect(), limit, cut))
     }
 
     pub(crate) fn export_selection_or_page(&mut self, cx: &mut Context<Self>) {
-        let Some((rows, count, cut)) = self.rows_for_export() else {
+        let Some((start, count, cut)) = self.export_bounds() else {
             return;
+        };
+        let rows = match CopyRows::capture(
+            self,
+            (0..count).map(|offset| start + offset),
+            "Some rows are unavailable. Load their pages before exporting",
+        ) {
+            Ok(rows) => rows,
+            Err(message) => {
+                self.status = message;
+                return;
+            }
         };
         let driver_id = self
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let columns = column_infos_for(self.source.columns());
-        let context = CopyContext {
-            columns: &columns,
-            driver_id: &driver_id,
-            target: (!self.grid_is_query).then(|| self.catalog.grid_table.clone()),
-            column: self.cell_cursor.map_or(0, |cursor| cursor.column),
-        };
-        match result_copy::render_with(CopyFormat::Csv, &context, &rows, &self.csv_options()) {
-            Ok(copied) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(copied.text));
-                let noun = bookie_gpui::messages::noun(count, "row", "rows");
-                self.status = if cut {
-                    format!(
-                        "Exported the first {count} {noun} as CSV to clipboard (export limit reached, more rows were not exported)"
-                    )
-                } else {
-                    format!("Exported {count} {noun} as CSV to clipboard")
+        let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
+        let column = self.cell_cursor.map_or(0, |cursor| cursor.column);
+        let csv = self.csv_options();
+        self.status = "Preparing CSV clipboard copy…".into();
+        cx.notify();
+        self.begin_background_with_context(
+            Work::Tool(ToolKind::ClipboardCopy),
+            cx,
+            move |cancel| {
+                let rows = rows.load(&cancel, "Some rows are unavailable. Load their pages before exporting")?;
+                let context = CopyContext {
+                    columns: &columns,
+                    driver_id: &driver_id,
+                    target,
+                    column,
                 };
-            }
-            Err(message) => self.status = message,
-        }
+                result_copy::render_with(CopyFormat::Csv, &context, &rows, &csv).map(|copied| copied.text)
+            },
+            move |this, result, cx| match result {
+                Ok(text) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    let noun = bookie_gpui::messages::noun(count, "row", "rows");
+                    this.status = if cut {
+                        format!(
+                            "Exported the first {count} {noun} as CSV to clipboard (export limit reached, more rows were not exported)"
+                        )
+                    } else {
+                        format!("Exported {count} {noun} as CSV to clipboard")
+                    };
+                }
+                Err(message) => this.status = message,
+            },
+        );
     }
 }
