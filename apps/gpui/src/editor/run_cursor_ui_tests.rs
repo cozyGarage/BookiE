@@ -345,8 +345,9 @@ fn clicking_go_to_error_selects_the_second_line_token(cx: &mut TestAppContext) {
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
-                .update(cx, |editor, cx| editor.set_value("SELECT 1;\nSELECT x FROM t", window, cx));
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("SELECT 1;\nSELECT x FROM t", window, cx)
+            });
         });
     });
     cx.run_until_parked();
