@@ -235,6 +235,13 @@ fn stop_cases() -> Vec<StopCase> {
             c.execute_in_transaction_checked_controlled(&insert_batch(), &[0], &control)
                 .await
         }),
+        sends_nothing(
+            "execute_in_transaction_checked_with_messages_controlled",
+            |c, control| async move {
+                c.execute_in_transaction_checked_with_messages_controlled(&insert_batch(), &[0], &control)
+                    .await
+            },
+        ),
     ]
 }
 

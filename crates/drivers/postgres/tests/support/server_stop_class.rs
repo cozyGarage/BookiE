@@ -252,6 +252,14 @@ fn statement_cases() -> Vec<StopCase> {
             },
         ),
         sends(
+            "execute_in_transaction_checked_with_messages_controlled",
+            b"stop_class_rows",
+            |c, control| async move {
+                c.execute_in_transaction_checked_with_messages_controlled(&one_row_write(), &[0], &control)
+                    .await
+            },
+        ),
+        sends(
             "synchronize_auto_increment_sequences_controlled",
             b"pg_get_serial_sequence",
             |c, control| async move {

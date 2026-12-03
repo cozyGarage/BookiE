@@ -263,6 +263,14 @@ fn statement_cases() -> Vec<StopCase> {
                     .await
             },
         ),
+        sends(
+            "execute_in_transaction_checked_with_messages_controlled",
+            b"stop_class_rows",
+            |c, control| async move {
+                c.execute_in_transaction_checked_with_messages_controlled(&one_row_write(), &[0], &control)
+                    .await
+            },
+        ),
         sends("begin_controlled", b"BEGIN", |c, control| async move {
             c.begin_controlled(&control).await
         }),
