@@ -208,6 +208,7 @@ impl GridView {
     fn write_tsv_clipboard(&mut self, item: Result<ClipboardItem, String>, cx: &mut Context<Self>) -> bool {
         match item {
             Ok(item) => {
+                self.tool_jobs.entry(ToolKind::ClipboardCopy).or_default().invalidate();
                 cx.write_to_clipboard(item);
                 true
             }

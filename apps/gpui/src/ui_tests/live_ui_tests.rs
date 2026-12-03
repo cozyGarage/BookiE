@@ -697,6 +697,17 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     assert!(copied(cx).is_some_and(|text| text.contains("| Ada") && text.starts_with('+')));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            view.copy_selection_as(CopyFormat::Csv, cx);
+            view.copy_selection(false, cx);
+        })
+    });
+    cx.run_until_parked();
+    assert!(
+        copied(cx).is_some_and(|text| text.contains('\t')),
+        "a later quick copy is not overwritten by a slower copy that started first"
+    );
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
             view.cell_edit.edits.insert((0, 0), Cell::Int(99));
             view.edits_changed();
             view.copy_selection_as(CopyFormat::WhereClause, cx);
