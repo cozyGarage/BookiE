@@ -4,6 +4,7 @@ use bookie_app_services::csv_import_plan::ImportChoices;
 use bookie_core::DataModel;
 use bookie_core::import::{CsvImportOptions, DocumentPlan, detect_format, is_xlsx, read_csv, read_import_file};
 
+#[derive(Debug)]
 pub(crate) enum TypedImport {
     Documents {
         database: String,
