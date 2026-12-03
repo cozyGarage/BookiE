@@ -27,6 +27,44 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
 }
 
 #[gpui::test]
+fn editor_autocommit_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let live = view.read_with(cx, |view, _| view.live.clone().expect("live connection"));
+    let table = crate::table_info("editor_catalog_demo");
+
+    view.update(cx, |view, cx| {
+        view.run_sql("CREATE TABLE editor_catalog_demo (id INTEGER PRIMARY KEY)".into(), cx);
+    });
+    until(&view, cx, "the created table appears", |view| {
+        view.catalog.tables.contains(&table)
+    });
+    assert!(live.tables().contains(&table));
+    assert_eq!(live.completion_columns(&table).unwrap().len(), 1);
+    assert!(live.cached_columns(&table).is_some());
+
+    view.update(cx, |view, cx| {
+        view.run_sql("ALTER TABLE editor_catalog_demo ADD COLUMN note TEXT".into(), cx);
+    });
+    until(&view, cx, "the altered columns are invalidated", |_| {
+        live.cached_columns(&table).is_none()
+    });
+    let columns = live.completion_columns(&table).unwrap();
+    assert_eq!(columns.len(), 2);
+    assert!(columns[0].primary_key);
+    assert_eq!(columns[1].name, "note");
+
+    view.update(cx, |view, cx| {
+        view.run_sql("DROP TABLE editor_catalog_demo".into(), cx);
+    });
+    until(&view, cx, "the dropped table disappears", |view| {
+        !view.catalog.tables.contains(&table)
+    });
+    assert!(!live.tables().contains(&table));
+    assert!(live.cached_columns(&table).is_none());
+}
+
+#[gpui::test]
 fn editor_ddl_refreshes_the_catalog_only_after_commit(cx: &mut TestAppContext) {
     use bookie_gpui::live::{LiveSession, Origin};
     use bookie_gpui::source::ResultSource;
