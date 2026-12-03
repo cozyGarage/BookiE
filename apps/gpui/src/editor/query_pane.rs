@@ -474,6 +474,7 @@ impl GridView {
                             .flex_1()
                             .min_w_0()
                             .relative()
+                            .pl(px(size::SQL_STATEMENT_MARKER_WIDTH))
                             .when(!self.fonts.settings.editor_family.is_empty(), |pane| {
                                 pane.font_family(self.fonts.settings.editor_family.clone())
                             })
