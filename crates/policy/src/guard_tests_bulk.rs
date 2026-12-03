@@ -1445,3 +1445,39 @@ async fn key_value_import_stops_if_audit_intent_fails() {
     ));
     assert!(calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn invalid_redis_partial_count_blocks_further_writes() {
+    use bookie_core::import::KeyValueItem;
+    fn invalid_count() -> DriverError {
+        DriverError::PartiallyApplied {
+            statement_index: 2,
+            source: Box::new(DriverError::query("conflict")),
+        }
+    }
+    let (connection, _) = BulkConn::open_failing_with(1, invalid_count);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let state = Arc::new(AuditState::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        state.clone(),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let items = [KeyValueItem {
+        key: b"one",
+        value: b"value",
+    }];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::OperationOutcomeUnknown { .. })
+    ));
+    assert!(state.governed_writes_disabled());
+    assert!(events(&audit).iter().any(|e| e.phase == AuditRecordPhase::Outcome
+        && e.terminal_status == AuditTerminalStatus::Unknown
+        && e.rows_affected.is_none()));
+}
