@@ -251,7 +251,7 @@ fn mysql_refuses_backslash_comments_and_other_dialects_preserve_them() {
         "{clickhouse:?}"
     );
     let postgres = build_create_table("postgres", None, "t", std::slice::from_ref(&column), &[], &[]).unwrap();
-    assert!(postgres.iter().any(|s| s.contains("IS 'path\\'")), "{postgres:?}");
+    assert!(postgres.iter().any(|s| s.contains("IS E'path\\\\'")), "{postgres:?}");
     let mssql = build_create_table("mssql", None, "t", &[column], &[], &[]).unwrap();
     assert!(mssql.iter().any(|s| s.contains("N'path\\'")), "{mssql:?}");
 }
