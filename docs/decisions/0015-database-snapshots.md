@@ -2,11 +2,11 @@
 
 - **Status**: Accepted
 - **Date**: 2026-10-08
-- **Implementation**: Not built. The Snapshots panel, `snapshot_support` capability and restore flow described below are the target design; nothing in the shipped app exposes them yet.
+- **Implementation**: The managed Snapshots panel, `snapshot_support` capability and restore flow described below are not built. PostgreSQL logical backup and restore exist separately under [ADR 0019](0019-database-tooling-without-sidecars.md); they do not provide this snapshot lifecycle.
 
 ## Context
 
-Analysts want to try changes on real data and go back if the result is wrong, without writing SQL or using `pg_dump`-style tools. BookiE has no way to save or restore a database state: exports and the connection bundle cover rows and connections, not a whole database. Each engine offers a different native mechanism, and most need privileges an analyst account may lack.
+Analysts want to try changes on real data and go back if the result is wrong, without writing SQL or managing dump files. The remaining gap is a managed snapshot lifecycle: BookiE has no in-app way to take, list, restore or delete named database snapshots, or to roll back to one with a guided action. PostgreSQL logical backup and restore are available separately through `pg_dump` and `pg_restore` (ADR 0019), but that file-based workflow does not provide a managed snapshot inventory or one-click rollback. Row exports and connection bundles do not provide this lifecycle either. Each engine offers a different native mechanism, and most need privileges an analyst account may lack.
 
 ## Decision
 
@@ -25,7 +25,7 @@ The planned feature is a per-connection **Snapshots** panel: take a snapshot, li
 
 ## Rationale
 
-Native engine mechanisms are the only way to snapshot a whole database quickly and exactly. Generated names, one guarded operation per action and a safety copy on restore keep a destructive feature usable by people who do not read SQL.
+Engine-native mechanisms are the intended way to keep named server-side snapshots and restore them quickly. Generated names, one guarded operation per action and a safety copy on restore keep a destructive feature usable by people who do not read SQL.
 
 ## Consequences
 
@@ -36,6 +36,6 @@ Native engine mechanisms are the only way to snapshot a whole database quickly a
 
 ## Alternatives considered
 
-- `pg_dump`, `mysqldump`, `mongodump`: external binaries, passwords on command lines or temp files, slow on large databases, and a new dependency. [ADR 0019](0019-database-tooling-without-sidecars.md) later adopts them for portable backups, not snapshots.
+- Portable logical dumps such as `pg_dump`: they create archive files and require client tools. [ADR 0019](0019-database-tooling-without-sidecars.md) implements PostgreSQL backup and restore with optional user-installed tools; that file-based workflow does not provide the managed snapshot lifecycle described here.
 - Row exports as snapshots: not a database state (no schema objects, sequences or constraints) and subject to the ADR 0014 snapshot rule.
 - Transactions or savepoints: only last as long as one session and cannot cover DDL on MySQL; useful for one experiment, not a saved state.
