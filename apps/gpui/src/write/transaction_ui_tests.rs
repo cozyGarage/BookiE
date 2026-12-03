@@ -315,6 +315,17 @@ fn a_transaction_rolls_back_or_commits_and_keeps_its_query_tab_open(cx: &mut Tes
         view.status == "Transaction committed"
     });
     assert_eq!(saved_customer(&path, 1), "Committed");
+    view.read_with(cx, |view, _| {
+        for text in ["Transaction rolled back", "Transaction committed"] {
+            assert!(
+                view.notices
+                    .items
+                    .iter()
+                    .any(|notice| { notice.text == text && notice.kind == crate::notifications::NoticeKind::Success }),
+                "missing success notice: {text}"
+            );
+        }
+    });
 }
 
 #[gpui::test]
