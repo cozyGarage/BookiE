@@ -113,25 +113,30 @@ pub(crate) fn home_stat_card(label: &str, icon_name: &'static str, value: &str, 
         )
 }
 
-pub(crate) fn home_shortcut(
+fn home_shortcut(
     id: &'static str,
     icon_name: &'static str,
     label: &'static str,
     theme: Theme,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap_2()
+) -> crate::surfaces::Button {
+    use gpui_component::button::ButtonVariants as _;
+
+    crate::surfaces::Button::new(id)
+        .ghost()
+        .accessibility_label(label)
         .h(px(size::SMALL_CONTROL))
         .px_2()
         .rounded(px(theme.radius))
-        .cursor_pointer()
         .text_color(rgb(theme.foreground))
-        .hover(move |style| style.bg(rgb(theme.accent)))
-        .child(icon(icon_name, theme.muted_foreground))
-        .child(label)
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(icon(icon_name, theme.muted_foreground))
+                .child(label),
+        )
 }
 
 impl GridView {
