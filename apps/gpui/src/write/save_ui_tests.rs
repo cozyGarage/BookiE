@@ -169,7 +169,7 @@ fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value
             .unwrap();
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
-    settle_saving(cx);
+    until(&view, cx, "save review", |view| view.save.pending.is_some());
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
     until(&view, cx, "save conflict", |view| {
         !view.save.busy && view.save.banner.is_some()
