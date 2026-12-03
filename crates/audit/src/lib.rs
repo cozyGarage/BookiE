@@ -14,12 +14,8 @@ pub trait Terminal {
     fn ask(&mut self, prompt: &str) -> Option<String>;
 }
 
-pub fn is_root(proc_status: &str) -> bool {
-    proc_status
-        .lines()
-        .find_map(|line| line.strip_prefix("Uid:"))
-        .and_then(|rest| rest.split_whitespace().nth(1))
-        .is_some_and(|effective| effective == "0")
+fn is_root_uid(effective_uid: u32) -> bool {
+    effective_uid == 0
 }
 
 pub async fn run(
@@ -29,7 +25,7 @@ pub async fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    if std::fs::read_to_string("/proc/self/status").is_ok_and(|status| is_root(&status)) {
+    if is_root_uid(rustix::process::geteuid().as_raw()) {
         return fail(
             err,
             "bookie-audit refuses to run as root; run it as the user who owns the BookiE data",

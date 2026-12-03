@@ -141,7 +141,6 @@ async fn still_unknown_leaves_the_block_and_says_nothing_about_lifting_it() {
 
 #[test]
 fn root_is_recognised_from_the_effective_uid() {
-    assert!(is_root("Name:\tx\nUid:\t1000\t0\t0\t0\n"));
-    assert!(!is_root("Name:\tx\nUid:\t0\t1000\t1000\t1000\n"));
-    assert!(!is_root("Name:\tx\n"));
+    assert!(is_root_uid(0));
+    assert!(!is_root_uid(1000));
 }

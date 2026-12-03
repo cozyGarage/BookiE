@@ -1618,6 +1618,7 @@ dependencies = [
  "bookie-app-services",
  "bookie-policy",
  "bookie-storage",
+ "rustix",
  "tempfile",
  "tokio",
  "uuid",

@@ -58,11 +58,20 @@ async fn serve_for_owner(
             let _ = serve_json_rpc_lines(bridge, BufReader::new(reader), writer).await;
         });
     }
-    let _ = std::fs::remove_file(&path);
+    let cleanup_path = path.clone();
+    let _ = tokio::task::spawn_blocking(move || std::fs::remove_file(cleanup_path)).await;
     Ok(())
 }
 
 async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
+    let path = path.to_path_buf();
+    let listener = tokio::task::spawn_blocking(move || bind_private_socket_blocking(&path))
+        .await
+        .map_err(|error| format!("cannot prepare the MCP socket: {error}"))??;
+    UnixListener::from_std(listener).map_err(|error| error.to_string())
+}
+
+fn bind_private_socket_blocking(path: &Path) -> Result<std::os::unix::net::UnixListener, String> {
     let directory = path
         .parent()
         .ok_or_else(|| "the MCP socket path has no directory".to_string())?;
@@ -82,12 +91,13 @@ async fn bind_private_socket(path: &Path) -> Result<UnixListener, String> {
         if !existing.file_type().is_socket() {
             return Err(format!("{} exists and is not a socket", path.display()));
         }
-        if UnixStream::connect(path).await.is_ok() {
+        if std::os::unix::net::UnixStream::connect(path).is_ok() {
             return Err(format!("another BookiE is already serving {}", path.display()));
         }
         std::fs::remove_file(path).map_err(|error| error.to_string())?;
     }
-    let listener = UnixListener::bind(path).map_err(|error| error.to_string())?;
+    let listener = std::os::unix::net::UnixListener::bind(path).map_err(|error| error.to_string())?;
+    listener.set_nonblocking(true).map_err(|error| error.to_string())?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(|error| error.to_string())?;
     Ok(listener)
 }
@@ -113,7 +123,10 @@ where
     let directory = path
         .parent()
         .ok_or_else(|| "the MCP socket path has no directory".to_string())?;
-    ensure_private_directory(directory)?;
+    let directory = directory.to_path_buf();
+    tokio::task::spawn_blocking(move || ensure_private_directory(&directory))
+        .await
+        .map_err(|error| format!("cannot check the MCP socket directory: {error}"))??;
     let stream = UnixStream::connect(path)
         .await
         .map_err(|error| format!("cannot reach the BookiE MCP socket {}: {error}", path.display()))?;
