@@ -263,6 +263,10 @@ async fn value_contract_postgres_catalog_defaults_survive_generated_create_table
         )
         .await
         .unwrap();
+    connection
+        .execute("CREATE SEQUENCE inactive_owned_seq OWNED BY default_source.seq_id")
+        .await
+        .unwrap();
     let columns = connection
         .fetch_columns(Some("public"), "default_source")
         .await

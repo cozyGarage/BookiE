@@ -25,10 +25,11 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                    ) AS primary_key,
                    pg_catalog.pg_get_expr(d.adbin, d.adrelid)::text AS value_b,
                    (a.attidentity <> '' OR COALESCE(
-                pg_catalog.pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%'
-                AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', relations.schema_name, relations.table_name), a.attname) IS NOT NULL,
-                false
-            )) AS is_identity,
+                       pg_catalog.pg_get_expr(d.adbin, d.adrelid) = pg_catalog.format('nextval(%L::regclass)',
+                           pg_catalog.to_regclass(pg_catalog.pg_get_serial_sequence(
+                               pg_catalog.format('%I.%I', relations.schema_name, relations.table_name), a.attname))),
+                       false
+                   )) AS is_auto_increment,
                    a.attgenerated <> '' AS is_generated,
                    pg_catalog.col_description(a.attrelid, a.attnum)::text AS value_c,
                    CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
@@ -106,7 +107,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
             GROUP BY relations.ordinal, c.conname, fn_class.relname, fn_ns.nspname, c.confdeltype, c.confupdtype
          )
          SELECT requested.ordinal, metadata.kind, metadata.row_order, metadata.name, metadata.value_a,
-                metadata.nullable, metadata.primary_key, metadata.value_b, metadata.is_identity,
+                metadata.nullable, metadata.primary_key, metadata.value_b, metadata.is_auto_increment,
                 metadata.is_generated, metadata.value_c, metadata.value_d, metadata.enum_schema,
                 metadata.enum_name, metadata.domain_schema, metadata.domain_name, metadata.value_e,
                 metadata.columns, metadata.ref_columns
@@ -245,10 +246,11 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
             ) AS is_pk,
             pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default_value,
             (a.attidentity <> '' OR COALESCE(
-                pg_catalog.pg_get_expr(d.adbin, d.adrelid) LIKE 'nextval(%'
-                AND pg_catalog.pg_get_serial_sequence(pg_catalog.format('%I.%I', n.nspname, t.relname), a.attname) IS NOT NULL,
+                pg_catalog.pg_get_expr(d.adbin, d.adrelid) = pg_catalog.format('nextval(%L::regclass)',
+                    pg_catalog.to_regclass(pg_catalog.pg_get_serial_sequence(
+                        pg_catalog.format('%I.%I', n.nspname, t.relname), a.attname))),
                 false
-            )) AS is_identity,
+            )) AS is_auto_increment,
             a.attgenerated <> '' AS is_generated,
             pg_catalog.col_description(a.attrelid, a.attnum) AS column_comment,
             CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
