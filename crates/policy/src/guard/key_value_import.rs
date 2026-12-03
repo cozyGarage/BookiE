@@ -3,24 +3,12 @@ use bookie_core::import::{KeyValueItem, validate_key_value_batch};
 
 const OPERATION: &str = "Redis non-overwriting key import";
 
-fn key_preview(items: &[KeyValueItem<'_>], patterns: &SensitivePatterns) -> String {
-    let mut output =
-        String::from("Earlier keys may remain after a failure. Values for sensitive or binary keys are redacted.\n");
+fn key_preview(items: &[KeyValueItem<'_>]) -> String {
+    let mut output = String::from("Earlier keys may remain after a failure. Values are redacted.\n");
     for item in items.iter().take(2) {
         let key = hex::encode(&item.key[..item.key.len().min(64)]);
         let more = if item.key.len() > 64 { "…" } else { "" };
-        let sensitive = std::str::from_utf8(item.key).map_or(true, |name| patterns.matches(name));
-        let value = if sensitive {
-            format!("[redacted, {} bytes]", item.value.len())
-        } else {
-            format!(
-                "{}{} ({} bytes)",
-                hex::encode(&item.value[..item.value.len().min(64)]),
-                if item.value.len() > 64 { "…" } else { "" },
-                item.value.len()
-            )
-        };
-        output.push_str(&format!("key hex: {key}{more}; value hex: {value}\n"));
+        output.push_str(&format!("key hex: {key}{more}; value: [redacted, {} bytes]\n", item.value.len()));
     }
     if items.len() > 2 {
         output.push_str("Additional keys and values are not shown.\n");
@@ -69,7 +57,6 @@ impl PolicyGuard {
             return Err(error);
         }
         let token = control.cancellation_token().child_token();
-        let patterns = SensitivePatterns::new(&self.ctx.policy.effective_mask_patterns());
         let request = ApprovalRequest {
             principal: self.ctx.principal.clone(),
             environment: self.ctx.environment,
@@ -82,7 +69,7 @@ impl PolicyGuard {
                 "Insert {} keys into {database}; existing keys are never replaced",
                 items.len()
             ),
-            preview: Some(key_preview(items, &patterns)),
+            preview: Some(key_preview(items)),
             estimated_rows: Some(items.len() as u64),
             cancellation: Some(token.clone()),
             row_count: None,
@@ -218,7 +205,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preview_shows_binary_values_but_masks_sensitive_and_binary_keys() {
+    fn preview_redacts_values_even_for_non_sensitive_keys() {
         let items = [
             KeyValueItem {
                 key: b"name",
@@ -233,12 +220,13 @@ mod tests {
                 value: b"hidden",
             },
         ];
-        let preview = key_preview(&items, &SensitivePatterns::new(&["*password*".into()]));
-        assert!(preview.contains("00ff (2 bytes)"));
+        let preview = key_preview(&items);
+        assert!(preview.contains("[redacted, 2 bytes]"));
+        assert!(!preview.contains("00ff"));
         assert!(preview.contains("[redacted, 6 bytes]"));
         assert!(!preview.contains(&hex::encode(b"secret")));
         assert!(preview.contains("Additional keys and values are not shown"));
-        let binary = key_preview(&items[2..], &SensitivePatterns::new(&[]));
+        let binary = key_preview(&items[2..]);
         assert!(binary.contains("[redacted, 6 bytes]"));
         assert!(!binary.contains(&hex::encode(b"hidden")));
     }
