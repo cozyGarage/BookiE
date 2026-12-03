@@ -15,7 +15,7 @@ const THEME_FILES: &[&str] = &[
     include_str!("../../themes/vscode.json"),
 ];
 
-struct Active(Theme);
+pub(crate) struct Active(Theme);
 
 impl Global for Active {}
 

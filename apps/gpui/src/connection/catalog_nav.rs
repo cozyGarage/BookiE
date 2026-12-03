@@ -549,11 +549,10 @@ impl GridView {
                         let applied = if navigation_unchanged {
                             this.show_loaded_table(name.clone(), table)
                         } else {
-                            this.cache_loaded_table(name.clone(), table);
                             if this.status == loading_status {
                                 this.status.clear();
                             }
-                            true
+                            this.cache_loaded_table(name.clone(), table)
                         };
                         if !applied {
                             return;
@@ -689,7 +688,10 @@ impl GridView {
         }
     }
 
-    fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) {
+    fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
+        if self.reject_view_edits() {
+            return false;
+        }
         self.cancel_fk_labels();
         self.row_inspector.reset();
         self.catalog.grid_table = identity.clone();
@@ -704,6 +706,7 @@ impl GridView {
         if !self.tabs.items.contains(&Tab::Table(identity.clone())) {
             self.tabs.items.push(Tab::Table(identity));
         }
+        true
     }
 
     pub(crate) fn show_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
