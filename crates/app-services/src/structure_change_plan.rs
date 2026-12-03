@@ -463,9 +463,14 @@ const CLAUSE_WORDS: [&str; 16] = [
 ];
 
 fn refuse_unplain_type(data_type: &str) -> Result<(), StructureChangeError> {
-    let plain = data_type
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '(' | ')' | ',' | '.'));
+    let mut base_type = data_type;
+    while let Some(base) = base_type.strip_suffix("[]") {
+        base_type = base.trim_end();
+    }
+    let plain = !base_type.is_empty()
+        && base_type
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '(' | ')' | ',' | '.'));
     let mut depth = 0i32;
     let mut balanced = true;
     for c in data_type.chars() {
@@ -809,6 +814,27 @@ mod tests {
         assert!(plan.preview.contains("TYPE INTEGER"), "{}", plan.preview);
         assert!(plan.preview.contains("SET NOT NULL"), "{}", plan.preview);
         assert!(plan.preview.contains("SET DEFAULT"), "{}", plan.preview);
+    }
+
+    #[test]
+    fn changing_postgres_column_types_preserves_modifiers_and_array_dimensions() {
+        for data_type in [
+            "VARCHAR(24)[][]",
+            "NUMERIC(12, 4)",
+            "TIMESTAMP(3) WITH TIME ZONE",
+            "TIME(3) WITH TIME ZONE",
+        ] {
+            let plan = alter_plan("postgres", &format!("qty {data_type}")).unwrap();
+            assert_eq!(
+                plan.preview,
+                format!(
+                    r#"ALTER TABLE "public"."orders" ALTER COLUMN "qty" TYPE {data_type} USING "qty"::{data_type}"#
+                ),
+            );
+        }
+        for data_type in ["[]", "VARCHAR[", "VARCHAR[] TEXT", "VARCHAR [ ]"] {
+            assert!(alter_plan("postgres", &format!("qty {data_type}")).is_err());
+        }
     }
 
     #[test]
