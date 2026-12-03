@@ -258,6 +258,7 @@ async fn establish_inner(
     environment: &SshEnvironment,
     cancellation: tokio_util::sync::CancellationToken,
 ) -> Result<(Box<dyn Connection>, Option<Tunnel>), TransportError> {
+    opts.tls.reject_unsupported_fingerprint()?;
     check_auth_mode(opts.auth_mode, driver.supports_integrated_auth(), driver.display_name())?;
     validate_client_tls_auth(driver, &opts)?;
     validate_strict_encryption(driver, &opts)?;
