@@ -1102,6 +1102,67 @@ impl GridView {
                 },
             )
         };
+        let write_messages = view.clone();
+        let messages_size = SettingField::number_input(
+            NumberFieldOptions {
+                min: 0.0,
+                ..size_options()
+            },
+            {
+                let view = view.clone();
+                move |cx| f64::from(view.read(cx).fonts.settings.messages_size.unwrap_or_default())
+            },
+            move |value: f64, cx| {
+                write_messages.update(cx, |this, cx| {
+                    this.edit_fonts(
+                        |fonts| {
+                            fonts.messages_size = (value > 0.0).then(|| font_settings::clamp_size(value));
+                        },
+                        cx,
+                    );
+                });
+            },
+        );
+        let messages_weight = SettingField::dropdown(
+            [
+                ("0", "Follow UI"),
+                ("400", "Regular"),
+                ("500", "Medium"),
+                ("600", "Semibold"),
+                ("700", "Bold"),
+            ]
+            .into_iter()
+            .map(|(key, label)| (key.into(), label.into()))
+            .collect(),
+            {
+                let view = view.clone();
+                move |cx| {
+                    view.read(cx)
+                        .fonts
+                        .settings
+                        .messages_weight
+                        .unwrap_or_default()
+                        .to_string()
+                        .into()
+                }
+            },
+            {
+                let view = view.clone();
+                move |value, cx| {
+                    view.update(cx, |this, cx| {
+                        this.edit_fonts(
+                            |fonts| {
+                                fonts.messages_weight = value
+                                    .parse()
+                                    .ok()
+                                    .filter(|weight| matches!(weight, 400 | 500 | 600 | 700));
+                            },
+                            cx,
+                        );
+                    });
+                }
+            },
+        );
         SettingGroup::new()
             .item(
                 SettingItem::new("UI font", family(0, ui_default.clone()))
@@ -1119,6 +1180,9 @@ impl GridView {
                 "Editor font size",
                 size(|f| f.editor_size, |f, v| f.editor_size = v),
             ))
+            .item(SettingItem::new("Messages font", family(2, "Follow UI font".into())))
+            .item(SettingItem::new("Messages font size", messages_size).description("Use 0 to follow the UI font size"))
+            .item(SettingItem::new("Messages font weight", messages_weight))
     }
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
@@ -1138,11 +1202,11 @@ impl GridView {
         if previous_page_size != self.fonts.settings.page_size {
             self.pager = self.pager.resized(self.fonts.settings.page_size);
         }
-        for (input, value) in self
-            .font_inputs
-            .iter()
-            .zip([&self.fonts.settings.ui_family, &self.fonts.settings.editor_family])
-        {
+        for (input, value) in self.font_inputs.iter().zip([
+            &self.fonts.settings.ui_family,
+            &self.fonts.settings.editor_family,
+            &self.fonts.settings.messages_family,
+        ]) {
             if input.read(cx).content() != value {
                 input.update(cx, |input, cx| input.set_content_quiet(value, cx));
             }

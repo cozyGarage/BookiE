@@ -755,7 +755,15 @@ impl GridView {
                                 MessageKind::Info => "Message details hidden",
                                 MessageKind::Success => "Statement completed",
                             };
-                            let line = div().child(self.privacy_text(&message.text, summary).to_owned());
+                            let line = div()
+                                .when(!self.fonts.settings.messages_family.is_empty(), |line| {
+                                    line.font_family(self.fonts.settings.messages_family.clone())
+                                })
+                                .when_some(self.fonts.settings.messages_size, |line, size| line.text_size(px(size)))
+                                .when_some(self.fonts.settings.messages_weight, |line, weight| {
+                                    line.font_weight(gpui::FontWeight(f32::from(weight)))
+                                })
+                                .child(self.privacy_text(&message.text, summary).to_owned());
                             match message.kind {
                                 MessageKind::Error => line.text_color(rgb(theme.destructive)),
                                 MessageKind::Info => line.text_color(rgb(theme.muted_foreground)),

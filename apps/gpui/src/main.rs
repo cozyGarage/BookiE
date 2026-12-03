@@ -263,7 +263,7 @@ struct GridView {
     mcp: mcp_ui::McpState,
     panel: panel_state::PanelState,
     fonts: panel_state::FontState,
-    font_inputs: [Entity<TextInput>; 2],
+    font_inputs: [Entity<TextInput>; 3],
 
     export: panel_state::ExportState,
     measure: measure::Measure,
@@ -593,25 +593,25 @@ impl GridView {
         });
     }
 
-    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 2] {
-        let inputs = [cx.new(|cx| TextInput::new("", cx)), cx.new(|cx| TextInput::new("", cx))];
-        for (index, input) in inputs.iter().enumerate() {
-            let value = if index == 0 {
-                &saved.ui_family
-            } else {
-                &saved.editor_family
-            };
+    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 3] {
+        let inputs = std::array::from_fn(|_| cx.new(|cx| TextInput::new("", cx)));
+        for (index, (input, value)) in inputs
+            .iter()
+            .zip([&saved.ui_family, &saved.editor_family, &saved.messages_family])
+            .enumerate()
+        {
             input.update(cx, |input, cx| input.set_content_quiet(value, cx));
             cx.subscribe(input, move |this, input, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Changed) {
                     let value = input.read(cx).content().to_string();
                     this.edit_fonts(
                         |fonts| {
-                            if index == 0 {
-                                fonts.ui_family = value;
-                            } else {
-                                fonts.editor_family = value;
-                            }
+                            [
+                                &mut fonts.ui_family,
+                                &mut fonts.editor_family,
+                                &mut fonts.messages_family,
+                            ][index]
+                                .clone_from(&value);
                         },
                         cx,
                     );
