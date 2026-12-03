@@ -1084,3 +1084,22 @@ fn a_test_result_is_marked_as_success_or_failure_until_another_message_replaces_
         })
     });
 }
+
+#[gpui::test]
+fn enter_in_a_connection_field_connects_like_the_connect_button(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| view.open_connection_dialog(cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let host = view.read(cx).connection_form.host.read(cx).focus_handle_for_tests();
+        window.focus(&host, cx);
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.connection_form.validation_error.is_some() || !view.connection_form.status.is_empty(),
+            "an empty host is reported, as with Connect"
+        );
+    });
+}
