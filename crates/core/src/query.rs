@@ -401,6 +401,12 @@ pub struct QueryResultBatch {
     pub rows_affected: Option<u64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransactionExecResult {
+    pub rows_affected: Vec<u64>,
+    pub messages: ServerMessages,
+}
+
 impl QueryResultBatch {
     pub fn single(result: QueryResult) -> Self {
         let truncated = result.truncated;

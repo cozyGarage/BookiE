@@ -286,7 +286,7 @@ impl Session for PolicySession {
         let first = self.query_params_controlled(sql, params, control).await;
         self.extra.collect = false;
         let extras = std::mem::take(&mut self.extra.sets);
-        let messages = std::mem::take(&mut self.extra.messages);
+        let messages = self.guard.releasable_messages(std::mem::take(&mut self.extra.messages));
         let mut result_sets = vec![first?];
         result_sets.extend(extras);
         let truncated = result_sets.iter().any(|set| set.truncated);
@@ -380,6 +380,7 @@ impl Session for PolicySession {
             .await
             .map(|mut page| {
                 page.result = self.guard.mask_result_for_analysis(Some(&audit.analysis), page.result);
+                page.messages = self.guard.releasable_messages(page.messages);
                 page
             });
         let rows = result.as_ref().ok().map(|page| page.result.rows.len() as u64);

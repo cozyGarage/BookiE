@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use bookie_core::{
     ColumnInfo, Connection, DriverError, Environment, ExecResult, ForeignKeyInfo, InboundForeignKeyInfo, IndexInfo,
     OperationControl, QueryResult, QueryResultBatch, SchemaTableMetadataVisitor, ServerMessages, TableInfo,
-    Transaction, Value, check_pre_dispatch,
+    Transaction, TransactionExecResult, Value, check_pre_dispatch,
 };
 use chrono::Utc;
 use tokio_util::sync::CancellationToken;
@@ -926,7 +926,7 @@ impl PolicyGuard {
     }
 
     fn releasable_messages(&self, messages: ServerMessages) -> ServerMessages {
-        if self.should_mask() {
+        if self.ctx.principal.is_agent() || self.should_mask() {
             return ServerMessages::default();
         }
         messages
@@ -959,20 +959,29 @@ impl PolicyGuard {
         analysis: &StatementAnalysis,
         batch: QueryResultBatch,
     ) -> QueryResultBatch {
+        let QueryResultBatch {
+            result_sets,
+            truncated,
+            messages,
+            rows_affected,
+        } = batch;
+        let messages = self.releasable_messages(messages);
         if !self.should_mask() {
-            return batch;
+            return QueryResultBatch {
+                result_sets,
+                truncated,
+                messages,
+                rows_affected,
+            };
         }
-        let truncated = batch.truncated;
-        let rows_affected = batch.rows_affected;
-        let result_sets = batch
-            .result_sets
+        let result_sets = result_sets
             .into_iter()
             .map(|result_set| self.mask_result_for_analysis(Some(analysis), result_set))
             .collect();
         QueryResultBatch {
             result_sets,
             truncated,
-            messages: ServerMessages::default(),
+            messages,
             rows_affected,
         }
     }

@@ -472,6 +472,17 @@ impl Connection for SessionConnection {
             .await
     }
 
+    async fn execute_in_transaction_checked_with_messages_controlled(
+        &self,
+        statements: &[(String, Vec<Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverError> {
+        self.inner
+            .execute_in_transaction_checked_with_messages_controlled(statements, expect_one, control)
+            .await
+    }
+
     async fn begin(&self) -> Result<Box<dyn Transaction>, DriverError> {
         self.inner.begin().await
     }

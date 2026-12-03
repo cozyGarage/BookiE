@@ -84,6 +84,13 @@ fn stop_cases() -> Vec<StopCase> {
             c.execute_in_transaction_checked_controlled(&endless_batch(), &[0], &control)
                 .await
         }),
+        stoppable(
+            "execute_in_transaction_checked_with_messages_controlled",
+            |c, control| async move {
+                c.execute_in_transaction_checked_with_messages_controlled(&endless_batch(), &[0], &control)
+                    .await
+            },
+        ),
         stoppable("fetch_rows_controlled", |c, control| async move {
             c.fetch_rows_controlled(None, "endless", 3_000_000_000_000, 10, &control)
                 .await

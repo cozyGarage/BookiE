@@ -186,8 +186,11 @@ fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut Tes
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).unwrap();
+            let generation = view.save.generation;
+            view.save.active_generation = Some(generation);
             view.finish_save(
                 id,
+                generation,
                 "Saved".into(),
                 Ok((
                     write,
@@ -1588,8 +1591,22 @@ fn a_save_that_finishes_after_the_reload_was_cancelled_still_frees_every_write_f
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            let generation = view.save.generation;
             view.save.busy = true;
-            view.finish_save(id, "Saved".into(), Ok((write, Ok(vec![1]))), cx);
+            view.save.active_generation = Some(generation);
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages: bookie_core::ServerMessages::default(),
+                    }),
+                )),
+                cx,
+            );
             view.invalidate_background();
         })
     });
@@ -1599,6 +1616,101 @@ fn a_save_that_finishes_after_the_reload_was_cancelled_still_frees_every_write_f
             !view.save.busy,
             "the write is done, so the save is no longer running: {}",
             view.status
+        );
+    });
+}
+
+#[gpui::test]
+fn a_successful_save_shows_its_server_messages_in_the_message_log(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    let mut messages = bookie_core::ServerMessages::default();
+    messages.push(bookie_core::ServerMessage::new(
+        bookie_core::MessageSeverity::Notice,
+        Some("00000".into()),
+        "saved row 7",
+    ));
+
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            let generation = view.save.generation;
+            view.save.busy = true;
+            view.save.active_generation = Some(generation);
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages,
+                    }),
+                )),
+                cx,
+            );
+        })
+    });
+    settle_saving(cx);
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.panel
+                .messages
+                .entries()
+                .iter()
+                .any(|message| message.text.contains("saved row 7")),
+            "the successful save's server notice should be visible"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_stale_save_completion_does_not_attach_messages_to_newer_editor_state(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    let mut messages = bookie_core::ServerMessages::default();
+    messages.push(bookie_core::ServerMessage::new(
+        bookie_core::MessageSeverity::Notice,
+        None,
+        "stale save notice 404",
+    ));
+
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.busy = true;
+            let generation = view.save.generation;
+            view.save.active_generation = Some(generation);
+            view.edits_changed();
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages,
+                    }),
+                )),
+                cx,
+            );
+        })
+    });
+
+    view.read_with(cx, |view, _| {
+        assert!(!view.save.busy, "the obsolete save no longer owns the busy state");
+        assert!(
+            view.panel
+                .messages
+                .entries()
+                .iter()
+                .all(|message| !message.text.contains("stale save notice 404")),
+            "a stale save notice must not appear in the newer editor state"
         );
     });
 }
@@ -3724,8 +3836,22 @@ fn cells_stay_locked_until_the_table_reloads_after_a_save(cx: &mut TestAppContex
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            let generation = view.save.generation;
             view.save.busy = true;
-            view.finish_save(id, "Saved".into(), Ok((write, Ok(vec![1]))), cx);
+            view.save.active_generation = Some(generation);
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages: bookie_core::ServerMessages::default(),
+                    }),
+                )),
+                cx,
+            );
             assert!(view.save.busy, "the reload after the save is still running");
             view.start_edit(0, 1, window, cx);
             assert!(view.cell_edit.active.is_none(), "{}", view.status);
@@ -3747,7 +3873,14 @@ fn failed_save_and_discard_clear_verification_records(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.save.checks = vec![check.clone()];
-            view.finish_save(uuid::Uuid::new_v4(), "Saved".into(), Err("offline".into()), cx);
+            let generation = view.save.generation;
+            view.finish_save(
+                uuid::Uuid::new_v4(),
+                generation,
+                "Saved".into(),
+                Err("offline".into()),
+                cx,
+            );
         });
     });
     view.read_with(cx, |view, _| assert!(view.save.checks.is_empty()));

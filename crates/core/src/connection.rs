@@ -11,7 +11,7 @@ use crate::error::DriverError;
 use crate::operation::{OperationControl, check_pre_dispatch, run_controlled};
 use crate::query::{
     ColumnInfo, ExecResult, ForeignKeyInfo, InboundForeignKeyInfo, IndexInfo, QueryResult, QueryResultBatch,
-    QueryResultBudget, TableInfo, Value,
+    QueryResultBudget, TableInfo, TransactionExecResult, Value,
 };
 use crate::routine::{RoutineLookup, RoutineRef};
 use crate::tls::TlsConfig;
@@ -594,6 +594,20 @@ pub trait Connection: Send + Sync {
             return self.execute_in_transaction_controlled(statements, control).await;
         }
         run_controlled(self.execute_in_transaction_checked(statements, expect_one), control).await
+    }
+    async fn execute_in_transaction_checked_with_messages_controlled(
+        &self,
+        statements: &[(String, Vec<Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<TransactionExecResult, DriverError> {
+        let rows_affected = self
+            .execute_in_transaction_checked_controlled(statements, expect_one, control)
+            .await?;
+        Ok(TransactionExecResult {
+            rows_affected,
+            messages: crate::ServerMessages::default(),
+        })
     }
     /// Indexes defined on `table`. Implementations may include the
     /// implicit primary-key index with `primary = true` so the UI can
