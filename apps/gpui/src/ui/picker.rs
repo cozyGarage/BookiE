@@ -513,6 +513,7 @@ impl GridView {
             Ok(()) => format!("Theme: {name}"),
             Err(error) => format!("Theme: {name} (not saved: {error})"),
         };
+        self.recolour_statement_bars(cx);
         window.refresh();
     }
 }

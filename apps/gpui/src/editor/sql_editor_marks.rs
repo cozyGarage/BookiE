@@ -27,6 +27,7 @@ pub(crate) struct SqlMarkRevision {
     value: Cell<u64>,
     edits: RefCell<Vec<(u64, Option<usize>)>>,
     statement_ranges: RefCell<Arc<[Range<usize>]>>,
+    gutter: RefCell<Option<GutterDecorationCollection>>,
     #[cfg(test)]
     plan_builds: Cell<usize>,
     #[cfg(test)]
@@ -233,7 +234,23 @@ fn trimmed_rope_range(rope: &Rope, range: Range<usize>) -> Option<Range<usize>> 
     Some(start..end)
 }
 
+fn statement_bars(statements: &[Range<usize>], cx: &App) -> Vec<GutterDecoration> {
+    let bar = gpui::Hsla::from(gpui::rgb(bookie_gpui::theme::Theme::current(cx).success));
+    statements
+        .iter()
+        .cloned()
+        .map(|range| GutterDecoration::new(range).with_color(bar))
+        .collect()
+}
+
 impl GridView {
+    pub(crate) fn recolour_statement_bars(&self, cx: &mut App) {
+        let revision = &self.sql_mark_revision;
+        if let Some(gutter) = revision.gutter.borrow().as_ref() {
+            gutter.set(statement_bars(&revision.statement_ranges(), cx), cx);
+        }
+    }
+
     pub(crate) fn observe_sql_marks(input: &Entity<EditorState>, cx: &mut Context<Self>) -> Rc<SqlMarkRevision> {
         let (gutter, ranges) = input.update(cx, |editor, cx| {
             editor.set_gutter_decorations_width(px(GUTTER_MARKER_WIDTH), cx);
@@ -243,6 +260,7 @@ impl GridView {
             )
         });
         let revision = Rc::new(SqlMarkRevision::default());
+        *revision.gutter.borrow_mut() = Some(gutter.clone());
         let edited_revision = revision.clone();
         let edit_event_seen = Rc::new(Cell::new(false));
         let edit_event_revision = edited_revision.clone();
@@ -396,15 +414,7 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             state.decorations_cleared.set(false);
             if !Arc::ptr_eq(&state.revision.statement_ranges.borrow(), &statements) {
                 *state.revision.statement_ranges.borrow_mut() = Arc::clone(&statements);
-                let bar = gpui::Hsla::from(gpui::rgb(bookie_gpui::theme::Theme::current(cx).success));
-                state.gutter.set(
-                    statements
-                        .iter()
-                        .cloned()
-                        .map(|range| GutterDecoration::new(range).with_color(bar))
-                        .collect(),
-                    cx,
-                );
+                state.gutter.set(statement_bars(&statements, cx), cx);
             }
             state
                 .ranges
