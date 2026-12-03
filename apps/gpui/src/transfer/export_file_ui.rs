@@ -254,6 +254,7 @@ impl GridView {
             }
         };
         let source = self.source.clone();
+        let partial = source.is_partial();
         let index_map = if scope == ExportScope::Full {
             None
         } else {
@@ -326,6 +327,9 @@ impl GridView {
                         } else {
                             format!("Wrote {} to {shown}", plural(count, "row", "rows"))
                         };
+                        if partial {
+                            this.status.push_str(". The source result was partial");
+                        }
                         this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Success, cx);
                     }
                     Err(_) if cancel.is_cancelled() => this.status = "Canceled the export; no file was created".into(),
@@ -932,7 +936,24 @@ mod tests {
                         "Current page (1 row; more may exist)"
                     ]
                 );
+                view.open_export_file_bar(cx);
             });
+        });
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("partial.csv");
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.export.file.scope = ExportScope::CurrentPage;
+                view.export.file.format = ResultFormat::Csv;
+                let input = view.export.file.input.clone().unwrap();
+                input.update(cx, |input, cx| input.set_content(&path.to_string_lossy(), cx));
+                view.write_export_file(cx);
+            });
+        });
+        crate::ui_tests::test_kit::until(&view, cx, "partial CSV export", |view| !view.export.file.open);
+        assert!(path.is_file());
+        view.read_with(cx, |view, _| {
+            assert!(view.status.contains("source result was partial"), "{}", view.status);
         });
     }
 
