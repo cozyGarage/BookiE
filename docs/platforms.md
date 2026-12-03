@@ -10,7 +10,7 @@ BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decis
 |---|---|---|---|
 | Arch Linux (legacy `linux-v*`) | x86_64 | `bookie-<version>-1-x86_64.pkg.tar.zst` | Install with `pacman` |
 | AppImage (legacy `linux-v*`) | x86_64 | `BookiE-<version>-x86_64.AppImage` | Run the downloaded file |
-| GPUI Linux (`v*` from 0.3.0) | x86_64 | `bookie-gpui-linux-x86_64-<version>.tar.gz` | Verify the adjacent `.sha256` file, extract, enter the directory, then run `./bookie-gpui` |
+| GPUI Linux (`v*` from 0.3.0) | x86_64 | `bookie-gpui-linux-x86_64-<version>.tar.gz` | Verify the adjacent `.sha256` file, extract, enter the directory, then run `./bookie` |
 
 The GPUI Linux archive is a plain tarball, not an AppImage. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Supported-platform status for a `vX.Y.Z` release waits on the [#4048](https://github.com/cozyGarage/BookiE/issues/4048) installed acceptance gate. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
 

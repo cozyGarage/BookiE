@@ -142,6 +142,39 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
 }
 
 #[gpui::test]
+fn copy_column_values_copies_one_value_per_line(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (rows, status) = view.update(cx, |view, cx| {
+        let rows = view.page_window().end - view.page_window().start;
+        view.copy_column_values(0, cx);
+        (rows, view.status.clone())
+    });
+    let copied = cx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        .expect("the column is copied");
+    assert!(rows > 1, "the fixture page has several rows");
+    assert_eq!(copied.lines().count() as u64, rows);
+    assert!(!copied.contains('\t'), "one column has no tab separators");
+    assert!(status.starts_with(&format!("Copied {rows} ")), "status was {status}");
+}
+
+#[gpui::test]
+fn a_stale_column_copy_action_leaves_the_clipboard_alone_in_compare_mode(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("unchanged".into()));
+        view.compare = Some(std::sync::Arc::new(bookie_gpui::model::Diff {
+            summary: Default::default(),
+            rows: Vec::new(),
+            capped: false,
+        }));
+        view.copy_column_values(0, cx);
+    });
+    let text = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(text.as_deref(), Some("unchanged"));
+}
+
+#[gpui::test]
 fn a_rebound_shortcut_replaces_the_default_one(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let keymap = bookie_gpui::keymap::Keymap::from_overrides(r#"{"toggle-sidebar":"alt-b"}"#).expect("keymap");
@@ -279,6 +312,22 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Database table orders has 6 rows at count time")
     });
+}
+
+#[gpui::test]
+fn a_table_count_cannot_replace_status_after_the_filter_changes(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.count_table_rows(cx);
+        view.search
+            .server
+            .applied
+            .push((view.catalog.grid_table.clone(), "id = 1".into()));
+        view.status = "Filtered table".into();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.status, "Filtered table"));
 }
 
 #[gpui::test]
@@ -1098,6 +1147,10 @@ fn failed_connection_switch_preserves_the_current_reconnect_target(cx: &mut Test
     view.read_with(cx, |view, _| {
         assert!(matches!(&view.search.origin, Some(Origin::File(current)) if *current == path));
         assert_eq!(view.catalog.grid_table, table_info("customers"));
+        let notice = view.notices.items.first().expect("failed connection is retained");
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
+        assert!(!notice.read, "connection failures need attention");
+        assert_eq!(notice.text, view.status);
     });
 }
 
@@ -3778,6 +3831,39 @@ fn the_top_bar_menu_is_for_connections_and_the_editor_has_the_file_menu(cx: &mut
         cx.debug_bounds("query-file-menu").is_some(),
         "the editor toolbar has Import / Export"
     );
+}
+
+#[gpui::test]
+fn import_is_not_offered_for_engines_that_cannot_bind_row_values(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    for driver in ["redis", "mongodb"] {
+        view.update(cx, |view, cx| {
+            view.live = Some(view.live.as_ref().unwrap().with_driver_id(driver));
+            assert!(!view.driver_imports_rows(), "{driver}");
+            let import = view
+                .palette_actions()
+                .into_iter()
+                .find(|action| action.id == "import-csv");
+            assert!(import.is_some_and(|action| !action.enabled), "{driver}");
+            view.open_import_bar(cx);
+            assert!(!view.import.open, "{driver}");
+            assert_eq!(view.status, "Import is not available for this database type");
+        });
+    }
+    view.update(cx, |view, _| {
+        view.live = Some(view.live.as_ref().unwrap().with_driver_id("postgres"));
+        assert!(view.driver_imports_rows());
+    });
+}
+
+#[gpui::test]
+fn compare_results_is_not_offered_for_a_live_table(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.shows_live_table());
+        let compare = view.palette_actions().into_iter().find(|action| action.id == "compare");
+        assert!(compare.is_some_and(|action| !action.enabled));
+    });
 }
 
 #[gpui::test]

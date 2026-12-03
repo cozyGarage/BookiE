@@ -213,6 +213,37 @@ fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx:
 }
 
 #[gpui::test]
+fn statement_marker_is_centred_on_its_editor_line(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("SELECT 1;\nSELECT 2;", window, cx);
+            });
+        });
+    });
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let marker = cx.debug_bounds("run-statement-marker-0").expect("marker");
+    let (text, line_height) = view.read_with(cx, |view, cx| {
+        let editor = view.sql_input.read(cx);
+        (
+            editor.text_bounds().expect("text bounds"),
+            editor.line_height().expect("line height"),
+        )
+    });
+    let line_centre = text.origin.y + line_height / 2.0;
+    assert!(
+        (marker.center().y - line_centre).abs() < gpui::px(1.5),
+        "marker centre {:?} vs first line centre {:?}",
+        marker.center().y,
+        line_centre
+    );
+}
+
+#[gpui::test]
 fn statement_marker_controls_stay_near_the_viewport(cx: &mut TestAppContext) {
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     cx.simulate_keystrokes("ctrl-t");

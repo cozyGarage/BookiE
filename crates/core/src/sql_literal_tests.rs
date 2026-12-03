@@ -624,6 +624,23 @@ fn copied_upsert_preserves_an_identity_and_targets_the_whole_primary_key() {
 }
 
 #[test]
+fn copied_upsert_aliases_a_table_whose_name_is_excluded_in_any_case_on_sqlite_only() {
+    let mut id = column("id");
+    id.primary_key = true;
+    let columns = [id, column("name")];
+    let row = [Value::Int(1), Value::Text("b".into())];
+    for table in ["excluded", "Excluded", "EXCLUDED"] {
+        let sql = build_upsert_literal("sqlite", None, table, &columns, &row).unwrap();
+        assert!(
+            sql.contains(&format!(r#"INSERT INTO "{table}" AS "bookie_target" "#)),
+            "{sql}"
+        );
+    }
+    let sql = build_upsert_literal("postgres", None, "Excluded", &columns, &row).unwrap();
+    assert!(!sql.contains("bookie_target"), "{sql}");
+}
+
+#[test]
 fn copied_upsert_refuses_unusable_keys_and_updating_other_identity_columns() {
     let mut id = column("id");
     id.primary_key = true;
@@ -646,6 +663,28 @@ fn copied_upsert_refuses_unusable_keys_and_updating_other_identity_columns() {
         build_upsert_literal("postgres", None, "t", &[id, other], &[Value::Int(1), Value::Int(2)]),
         Err(UpsertLiteralError::UnsupportedColumn(_))
     ));
+}
+
+#[test]
+fn copied_upsert_refuses_a_generated_key_and_skips_generated_columns_on_sqlite() {
+    let mut generated_key = generated("id");
+    generated_key.primary_key = true;
+    assert!(matches!(
+        build_upsert_literal("sqlite", None, "t", &[generated_key], &[Value::Int(1)]),
+        Err(UpsertLiteralError::UnsupportedColumn(name)) if name == "id"
+    ));
+    let mut id = column("id");
+    id.primary_key = true;
+    let columns = [id.clone(), column("note"), generated("total")];
+    let row = [Value::Int(1), Value::Text("x".into()), Value::Int(9)];
+    assert_eq!(
+        build_upsert_literal("sqlite", None, "t", &columns, &row).unwrap(),
+        r#"INSERT INTO "t" ("id", "note") VALUES (1, 'x') ON CONFLICT ("id") DO UPDATE SET "note" = excluded."note";"#
+    );
+    assert_eq!(
+        build_upsert_literal("postgres", None, "t", std::slice::from_ref(&id), &[Value::Int(1)]).unwrap(),
+        r#"INSERT INTO "t" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;"#
+    );
 }
 
 #[test]

@@ -87,6 +87,40 @@ impl GridView {
         );
     }
 
+    pub(crate) fn copy_column_values(&mut self, source_col: usize, cx: &mut Context<Self>) {
+        if self.compare.is_some() {
+            return;
+        }
+        let page = self.page_window();
+        let Some(column) = column_infos_for(self.source.columns()).into_iter().nth(source_col) else {
+            return;
+        };
+        let Some(set) = self.row_set(page.clone()) else {
+            self.status = "Some rows are unavailable. Load their pages before copying".into();
+            return;
+        };
+        let values = SelectedRows {
+            rows: set
+                .rows
+                .iter()
+                .map(|row| Cow::Owned(row.get(source_col).cloned().into_iter().collect()))
+                .collect(),
+        };
+        let columns = std::slice::from_ref(&column);
+        let text = result_copy::tsv(columns, &values, false);
+        let item = match bookie_app_services::clipboard_grid::exact_grid_metadata(columns, &values, false) {
+            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
+            None => ClipboardItem::new_string(text),
+        };
+        cx.write_to_clipboard(item);
+        self.status = format!(
+            "Copied {} {} from {}",
+            values.rows.len(),
+            bookie_gpui::messages::noun(values.rows.len() as u64, "value", "values"),
+            column.name
+        );
+    }
+
     pub(crate) fn table_sql_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, &'static str> {
         let metadata = self
             .live

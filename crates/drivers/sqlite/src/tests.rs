@@ -443,3 +443,51 @@ async fn reading_a_table_after_a_column_is_added_sees_the_new_column_on_every_po
         );
     }
 }
+
+#[tokio::test]
+async fn keyless_pages_keep_their_order_across_scan_directions() {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    let conn = SqliteConnection {
+        pool,
+        session_options: None,
+        attached_databases: Vec::new(),
+    };
+    conn.execute("CREATE TABLE items (rOwId INTEGER, tag TEXT, note TEXT)")
+        .await
+        .unwrap();
+    conn.execute(concat!(
+        "INSERT INTO items VALUES (9, 'same', 'first'), (9, 'same', 'second'), ",
+        "(9, 'same', 'third'), (9, 'same', 'fourth')",
+    ))
+    .await
+    .unwrap();
+
+    let first = conn.fetch_rows(None, "items", 0, 2).await.unwrap();
+    conn.execute("PRAGMA reverse_unordered_selects = ON").await.unwrap();
+    let second = conn
+        .fetch_rows_controlled(
+            Some("main"),
+            "items",
+            2,
+            2,
+            &OperationControl::with_timeout(Duration::from_secs(2)),
+        )
+        .await
+        .unwrap();
+    let notes = first
+        .rows
+        .iter()
+        .chain(second.rows.iter())
+        .map(|row| row[2].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        notes,
+        ["first", "second", "third", "fourth"].map(|v| Value::Text(v.into())),
+    );
+    assert_eq!(first.columns.len(), 3);
+    assert_eq!(first.columns[0].name, "rOwId");
+}
