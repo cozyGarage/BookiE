@@ -162,6 +162,9 @@ async fn a_column_collation_is_read_and_survives_a_type_change() {
     conn.execute(&format!(r#"CREATE COLLATION {custom} FROM pg_catalog."C""#))
         .await
         .unwrap();
+    conn.execute(r#"CREATE COLLATION public."quoted"" name" FROM pg_catalog."POSIX""#)
+        .await
+        .unwrap();
     conn.execute(&format!(
         r#"CREATE TABLE collated (label varchar(40) COLLATE {custom}, builtin text COLLATE pg_catalog."C", plain text)"#
     ))
@@ -175,6 +178,12 @@ async fn a_column_collation_is_read_and_survives_a_type_change() {
     let collation_oid =
         "SELECT attcollation::bigint FROM pg_attribute WHERE attrelid = 'collated'::regclass AND attname = 'label'";
     let original = conn.query(collation_oid).await.unwrap().rows;
+    let shadowed = conn
+        .query(r#"SELECT 'public."quoted"" name"'::regcollation::bigint"#)
+        .await
+        .unwrap()
+        .rows;
+    assert_ne!(original, shadowed);
 
     let mut draft = bookie_core::sql_ddl::DraftColumn::from_info(columns[0].clone());
     draft.data_type = "character varying(80)".into();
