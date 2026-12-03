@@ -2108,6 +2108,9 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.search
+                .filter
+                .update(cx, |input, cx| input.set_content_quiet("", cx));
             view.apply_saved_filter("range", cx);
         })
     });
