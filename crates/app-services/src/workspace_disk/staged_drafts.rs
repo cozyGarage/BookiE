@@ -72,6 +72,9 @@ impl DraftBatch {
             file.write_all(query.as_bytes())?;
             file.sync_all()?;
             std::fs::File::open(&directory)?.sync_all()?;
+            if let Some(root) = directory.parent() {
+                std::fs::File::open(root)?.sync_all()?;
+            }
             *draft_id = Some(id);
             query.clear();
         }

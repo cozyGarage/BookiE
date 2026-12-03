@@ -387,7 +387,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let name = table_label(&table);
+        let name = self.table_name_for_display(&table);
         let labels = ReviewLabels {
             title: format!("Add foreign key {} on {name}?", key.name),
             done: format!("Added foreign key {} on {name}", key.name),

@@ -74,6 +74,76 @@ struct WaitingApproval {
     cancellation: Arc<std::sync::Mutex<Option<tokio_util::sync::CancellationToken>>>,
 }
 
+struct QueuedApproval(tokio::sync::mpsc::UnboundedSender<tokio::sync::oneshot::Sender<ApprovalOutcome>>);
+
+#[async_trait]
+impl ApprovalSink for QueuedApproval {
+    async fn request(&self, _: ApprovalRequest) -> ApprovalOutcome {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        self.0.send(sender).expect("approval receiver");
+        receiver.await.unwrap_or(ApprovalOutcome::Deny)
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn late_approval_cannot_execute_and_later_write_recovers() {
+    let (sender, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    let executed = Arc::new(AtomicUsize::new(0));
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut policy = PolicyConfig::default();
+    policy
+        .environments
+        .entry("local".into())
+        .or_default()
+        .human_approve_writes = Some(true);
+    let guard = Arc::new(PolicyGuard::new(
+        Arc::new(ServerLikeConn {
+            count_queries: Arc::new(AtomicUsize::new(0)),
+            executed: executed.clone(),
+        }),
+        context(
+            Principal::human_gui(),
+            Environment::Local,
+            policy,
+            Arc::new(QueuedApproval(sender)),
+            audit.clone(),
+            Arc::new(AuditState::new()),
+        ),
+    ));
+    let control = OperationControl::with_timeout(std::time::Duration::from_millis(100));
+    let first_guard = guard.clone();
+    let first = tokio::spawn(async move {
+        first_guard
+            .execute_in_transaction_controlled(&[keyed_update(1)], &control)
+            .await
+    });
+    let late = requests.recv().await.expect("first approval");
+    assert!(matches!(first.await.expect("first task"), Err(DriverError::TimedOut)));
+    assert!(late.send(ApprovalOutcome::AllowOnce).is_err());
+    assert_eq!(executed.load(Ordering::SeqCst), 0);
+    let second = tokio::spawn(async move { guard.execute_in_transaction(&[keyed_update(2)]).await });
+    requests
+        .recv()
+        .await
+        .expect("second approval")
+        .send(ApprovalOutcome::AllowOnce)
+        .expect("active approval");
+    assert!(second.await.expect("second task").is_ok());
+    assert_eq!(executed.load(Ordering::SeqCst), 1);
+    let events = audit.events.lock().expect("audit events");
+    assert!(
+        events
+            .iter()
+            .any(|event| event.terminal_status == AuditTerminalStatus::TimedOut
+                && event.approval_outcome == AuditApprovalOutcome::TimedOut)
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event.terminal_status == AuditTerminalStatus::Succeeded)
+    );
+}
+
 #[async_trait]
 impl ApprovalSink for WaitingApproval {
     async fn request(&self, request: ApprovalRequest) -> ApprovalOutcome {

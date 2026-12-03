@@ -215,7 +215,7 @@ impl GridView {
         let draft = self.grid_draft(self.discard_draft_confirm?)?;
         let dialog = ConfirmDialog {
             id: "discard-draft",
-            title: format!("Discard the draft for {}?", table_label(&draft.table)).into(),
+            title: format!("Discard the draft for {}?", self.table_name_for_display(&draft.table)).into(),
             body: format!(
                 "{} queued cell changes are dropped and nothing is written to the database.",
                 draft.changes.len()
