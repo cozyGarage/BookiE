@@ -3292,6 +3292,16 @@ fn privacy_mode_hides_the_sql_of_a_lapsed_approval(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn toggling_dark_mode_recolours_the_statement_bars(cx: &mut TestAppContext) {
+    use crate::ui_theme::ThemeExt as _;
+    let (view, cx) = open(cx);
+    let before = view.read_with(cx, |view, _| view.sql_mark_revision.recolours());
+    cx.update(|_, cx| bookie_gpui::theme::Theme::current(cx).toggled().install(cx));
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| view.sql_mark_revision.recolours()) > before);
+}
+
+#[gpui::test]
 fn queued_approvals_show_their_position_and_person_or_agent_requester(cx: &mut TestAppContext) {
     use bookie_app_services::approval_prompt::{
         ApprovalOutcome, PendingApproval, Principal, approval_detail, requester_line, sample_request,

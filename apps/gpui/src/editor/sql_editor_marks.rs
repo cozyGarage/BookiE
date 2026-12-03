@@ -31,6 +31,8 @@ pub(crate) struct SqlMarkRevision {
     #[cfg(test)]
     plan_builds: Cell<usize>,
     #[cfg(test)]
+    recolours: Cell<usize>,
+    #[cfg(test)]
     full_materialized_bytes: Cell<usize>,
     #[cfg(test)]
     suffix_materialized_bytes: Cell<usize>,
@@ -84,6 +86,11 @@ impl SqlMarkRevision {
     #[cfg(test)]
     pub(crate) fn plan_builds(&self) -> usize {
         self.plan_builds.get()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn recolours(&self) -> usize {
+        self.recolours.get()
     }
 
     #[cfg(test)]
@@ -249,6 +256,8 @@ impl GridView {
         if let Some(gutter) = revision.gutter.borrow().as_ref() {
             gutter.set(statement_bars(&revision.statement_ranges(), cx), cx);
         }
+        #[cfg(test)]
+        revision.recolours.set(revision.recolours.get() + 1);
     }
 
     pub(crate) fn observe_sql_marks(input: &Entity<EditorState>, cx: &mut Context<Self>) -> Rc<SqlMarkRevision> {
@@ -260,6 +269,8 @@ impl GridView {
             )
         });
         let revision = Rc::new(SqlMarkRevision::default());
+        cx.observe_global::<crate::ui_theme::Active>(|this, cx| this.recolour_statement_bars(cx))
+            .detach();
         *revision.gutter.borrow_mut() = Some(gutter.clone());
         let edited_revision = revision.clone();
         let edit_event_seen = Rc::new(Cell::new(false));
