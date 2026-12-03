@@ -157,13 +157,24 @@ async fn run_session_statement(session: &mut Box<dyn Session>, statement: &str) 
 async fn a_column_collation_is_read_and_survives_a_type_change() {
     let (_c, opts) = start_pg().await;
     let conn = connect(opts).await;
-    conn.execute("CREATE TABLE collated (label varchar(40) COLLATE \"C\", plain text)")
+    conn.execute(r#"CREATE SCHEMA "Case.Schema""#).await.unwrap();
+    let custom = r#""Case.Schema"."quoted"" name""#;
+    conn.execute(&format!(r#"CREATE COLLATION {custom} FROM pg_catalog."C""#))
         .await
         .unwrap();
+    conn.execute(&format!(
+        r#"CREATE TABLE collated (label varchar(40) COLLATE {custom}, builtin text COLLATE pg_catalog."C", plain text)"#
+    ))
+    .await
+    .unwrap();
 
     let columns = conn.fetch_columns(None, "collated").await.unwrap();
-    assert_eq!(columns[0].collation.as_deref(), Some("C"));
-    assert_eq!(columns[1].collation, None);
+    assert_eq!(columns[0].collation.as_deref(), Some(custom));
+    assert_eq!(columns[1].collation.as_deref(), Some(r#""pg_catalog"."C""#));
+    assert_eq!(columns[2].collation, None);
+    let collation_oid =
+        "SELECT attcollation::bigint FROM pg_attribute WHERE attrelid = 'collated'::regclass AND attname = 'label'";
+    let original = conn.query(collation_oid).await.unwrap().rows;
 
     let mut draft = bookie_core::sql_ddl::DraftColumn::from_info(columns[0].clone());
     draft.data_type = "character varying(80)".into();
@@ -173,7 +184,8 @@ async fn a_column_collation_is_read_and_survives_a_type_change() {
 
     let altered = conn.fetch_columns(None, "collated").await.unwrap();
     assert_eq!(altered[0].data_type, "character varying(80)");
-    assert_eq!(altered[0].collation.as_deref(), Some("C"));
+    assert_eq!(altered[0].collation.as_deref(), Some(custom));
+    assert_eq!(conn.query(collation_oid).await.unwrap().rows, original);
 }
 
 #[tokio::test]
