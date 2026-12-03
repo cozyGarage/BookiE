@@ -3,9 +3,28 @@ use drivers_mysql::MysqlDriver;
 use secrecy::ExposeSecret;
 use sqlx::Connection;
 use sqlx::mysql::{MySqlConnectOptions, MySqlSslMode};
+use std::time::Duration;
 use testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers::{GenericImage, ImageExt};
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
+
+async fn connect_when_ready(options: &MySqlConnectOptions) -> Result<sqlx::MySqlConnection, sqlx::Error> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        match tokio::time::timeout_at(deadline, sqlx::MySqlConnection::connect_with(options)).await {
+            Ok(Err(sqlx::Error::Io(_))) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            Ok(result) => return result,
+            Err(_) => {
+                return Err(sqlx::Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "timed out waiting for MySQL 5.5 fixture after 10 seconds",
+                )));
+            }
+        }
+    }
+}
 
 #[tokio::test]
 #[ignore = "requires docker and downloads mysql:5.5"]
@@ -37,7 +56,7 @@ async fn a_read_only_profile_connects_to_mysql_without_read_only_transaction_sup
         .username(&options.username)
         .password(options.password.expose_secret())
         .ssl_mode(MySqlSslMode::Disabled);
-    let mut raw = sqlx::MySqlConnection::connect_with(&raw_options)
+    let mut raw = connect_when_ready(&raw_options)
         .await
         .expect("connect to the compatibility fixture directly");
     let error = sqlx::query("SET SESSION TRANSACTION READ ONLY")
