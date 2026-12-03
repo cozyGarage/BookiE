@@ -108,3 +108,46 @@ fn row_mode_rejects_a_multirow_paste_as_one_operation(cx: &mut TestAppContext) {
     paste(cx);
     view.read_with(cx, |view, _| assert_eq!(view.cell_edit.edits.len(), 2));
 }
+
+#[gpui::test]
+fn a_row_mode_apply_goes_through_review_and_is_verified_by_re_reading_the_row(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+    use crate::write::save_ui_tests::write_session;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+    select_edit_mode(cx, "Row");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
+            view.cell_edit
+                .editor
+                .update(cx, |editor, cx| editor.set_content("Row verified", cx));
+            view.apply_active_cell_edit(window, cx);
+        });
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    let next_row = cx.update(|window, _| window.find(table_cell_id(1, 1)).bounds());
+    cx.simulate_click(next_row.center(), Default::default());
+    settle_saving(cx);
+    view.read_with(cx, |view, _| assert!(view.save.pending.is_some(), "{}", view.status));
+    assert_eq!(saved_customer(&path, 1), "Ada", "review alone writes nothing");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "the row is verified", |view| {
+        view.status.contains("verified") || view.status.contains("Could not")
+    });
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status.contains("verified by re-reading the rows"),
+            "{}",
+            view.status
+        )
+    });
+    assert_eq!(saved_customer(&path, 1), "Row verified");
+}
