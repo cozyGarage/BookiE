@@ -139,6 +139,17 @@ mod tests {
     }
 
     #[test]
+    fn reports_truncation_and_refuses_oversized_header_metadata() {
+        let mut sheet = read_csv(b"a\n1\n2\n", &CsvImportOptions::default(), Some(1)).unwrap();
+        assert!(DocumentPlan::new(&sheet, None).unwrap().is_truncated());
+        sheet.headers = (0..=crate::import::MAX_COLUMNS).map(|i| format!("field{i}")).collect();
+        assert!(matches!(
+            DocumentPlan::new(&sheet, None),
+            Err(DocumentPlanError::TooManyFields)
+        ));
+    }
+
+    #[test]
     fn refuses_workbooks_until_presence_is_known() {
         let mut workbook = rust_xlsxwriter::Workbook::new();
         let sheet = workbook.add_worksheet();
