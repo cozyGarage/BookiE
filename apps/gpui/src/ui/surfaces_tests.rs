@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui_theme::ThemeExt;
 use gpui::{Context, TestAppContext, Window};
-use gpui_kit::test::TestQueryExt;
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use std::{cell::Cell, rc::Rc};
 
 struct Probe;
