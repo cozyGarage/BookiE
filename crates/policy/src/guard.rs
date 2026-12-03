@@ -410,6 +410,7 @@ impl PolicyGuard {
                     estimated_rows,
                     cancellation: control.map(|control| control.cancellation_token().clone()),
                     row_count: row_count.as_ref().map(|(_, receiver)| receiver.clone()),
+                    allow_remember: true,
                 });
                 let approval_started = tokio::time::Instant::now();
                 let outcome = self

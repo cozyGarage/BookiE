@@ -96,7 +96,7 @@ impl PolicyGuard {
         };
         self.require_governed_write_available()?;
         check_pre_dispatch(control)?;
-        self.handle_intent_failure(self.record_intent(&operation).await)?;
+        self.handle_non_execution_audit_failure(self.record_intent(&operation).await)?;
         let mut pending = self.ctx.audit_state.pending_write();
         let started = Instant::now();
         let result = self
@@ -150,6 +150,7 @@ impl PolicyGuard {
                     estimated_rows: Some(documents.len() as u64),
                     cancellation: Some(approval_cancel.clone()),
                     row_count: None,
+                    allow_remember: false,
                 };
                 let response = tokio::select! {
                     biased;
@@ -157,7 +158,8 @@ impl PolicyGuard {
                     _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => Err(DriverError::TimedOut),
                     outcome = self.ctx.approval.request(request) => match outcome {
                         ApprovalOutcome::Deny => Err(DriverError::PolicyDenied("document import was not approved".into())),
-                        other => Ok(approved_audit_outcome(other)),
+                        ApprovalOutcome::AllowOnce => Ok(AuditApprovalOutcome::Approved),
+                        _ => Err(DriverError::PolicyDenied("document import requires one-time approval".into())),
                     },
                 };
                 approval_cancel.cancel();

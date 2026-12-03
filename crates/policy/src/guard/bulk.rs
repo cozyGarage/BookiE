@@ -546,6 +546,7 @@ impl PolicyGuard {
                         estimated_rows: Some(request.row_budget),
                         cancellation: None,
                         row_count: None,
+                        allow_remember: true,
                     })
                     .await;
                 if outcome == ApprovalOutcome::Deny {

@@ -1236,3 +1236,74 @@ async fn document_import_requires_approval_and_records_terminal_audit() {
     );
     assert!(!format!("{recorded:?}").contains("private"));
 }
+
+#[tokio::test]
+async fn document_import_rejects_reused_grants_and_failed_audit_before_dispatch() {
+    use bookie_core::import::DocumentField;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let rows = vec![vec![DocumentField {
+        name: "value",
+        value: Some("private"),
+    }]];
+    let approvals = Arc::new(SequenceApprovalSink {
+        calls: Arc::new(AtomicUsize::new(0)),
+        outcomes: Mutex::new(vec![ApprovalOutcome::UsedGrant]),
+    });
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        approvals,
+        Arc::new(SequenceAuditSink::new(vec![])),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "mongodb".into();
+    let guard = PolicyGuard::new(connection.clone(), ctx.clone());
+    assert!(matches!(
+        guard.insert_text_documents_controlled("items", &rows, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    ctx.approval = Arc::new(AutoApproveSink);
+    ctx.audit = Arc::new(SequenceAuditSink::new(vec![AuditRecordPhase::Intent]));
+    let guard = PolicyGuard::new(connection, ctx);
+    assert!(matches!(
+        guard.insert_text_documents_controlled("items", &rows, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn document_import_unknown_outcome_blocks_later_writes() {
+    use bookie_core::import::DocumentField;
+    let (connection, calls) = BulkConn::open_failing_with(1, || DriverError::OperationOutcomeUnknown {
+        source: Box::new(DriverError::TimedOut),
+    });
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let state = Arc::new(AuditState::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        state.clone(),
+    );
+    ctx.driver_id = "mongodb".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let rows = vec![vec![DocumentField {
+        name: "value",
+        value: Some("x"),
+    }]];
+    assert!(matches!(
+        guard.insert_text_documents_controlled("items", &rows, &control()).await,
+        Err(DriverError::OperationOutcomeUnknown { .. })
+    ));
+    assert!(state.governed_writes_disabled());
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(
+        events(&audit)
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Unknown)
+    );
+}

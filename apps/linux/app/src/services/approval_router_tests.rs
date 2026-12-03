@@ -35,6 +35,7 @@ fn request(principal: Principal) -> ApprovalRequest {
         estimated_rows: None,
         cancellation: None,
         row_count: None,
+        allow_remember: true,
     }
 }
 
