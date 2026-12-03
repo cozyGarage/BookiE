@@ -2056,7 +2056,7 @@ fn show_create_table_fills_the_panel_with_a_create_statement(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn a_filter_is_saved_by_name_applied_again_and_deleted_and_an_unshowable_one_says_so(cx: &mut TestAppContext) {
+fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let directory = TestDirectory::new("saved-filters");
@@ -2103,7 +2103,7 @@ fn a_filter_is_saved_by_name_applied_again_and_deleted_and_an_unshowable_one_say
         }],
         ..bookie_core::FilterSet::default()
     };
-    unshowable.save(id, None, "orders", "range", between).unwrap();
+    unshowable.save(id, None, "orders", "range", between.clone()).unwrap();
     unshowable.flush().unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -2111,14 +2111,20 @@ fn a_filter_is_saved_by_name_applied_again_and_deleted_and_an_unshowable_one_say
             view.apply_saved_filter("range", cx);
         })
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.status.contains("cannot show yet"), "{}", view.status)
+    until(&view, cx, "applying the saved range", |view| {
+        view.table_where(&view.catalog.grid_table).contains("BETWEEN")
     });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("range copy", cx)));
+    let reloaded = bookie_app_services::named_filter_presets::NamedFilterPresetsStore::load_at(store.clone());
+    assert_eq!(reloaded.load(id, None, "orders", "range copy"), Some(between));
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.delete_saved_filter("only ada", cx)));
     view.read_with(cx, |view, _| {
         assert!(view.status.contains("Deleted the filter"), "{}", view.status);
-        assert_eq!(view.search.saved.names, vec!["range".to_string()]);
+        assert_eq!(
+            view.search.saved.names,
+            vec!["range".to_string(), "range copy".to_string()]
+        );
     });
     std::fs::remove_file(&store).ok();
 }

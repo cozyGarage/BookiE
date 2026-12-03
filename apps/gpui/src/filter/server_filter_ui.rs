@@ -1,4 +1,4 @@
-use bookie_core::TableInfo;
+use bookie_core::{FilterSet, TableInfo};
 
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
@@ -8,7 +8,7 @@ const PLACEHOLDER: &str = "e.g. status = 'open' AND total > 100";
 #[derive(Default)]
 pub(crate) struct ServerFilterState {
     pub input: Option<Entity<TextInput>>,
-    pub applied: Vec<(TableInfo, String)>,
+    pub applied: Vec<(TableInfo, String, Option<FilterSet>)>,
     pub shown_for: Option<TableInfo>,
     visible: bool,
 }
@@ -19,8 +19,8 @@ impl GridView {
             .server
             .applied
             .iter()
-            .find(|(identity, _)| identity == table)
-            .map(|(_, where_sql)| where_sql.clone())
+            .find(|(identity, _, _)| identity == table)
+            .map(|(_, where_sql, _)| where_sql.clone())
             .unwrap_or_default()
     }
 
@@ -101,6 +101,15 @@ impl GridView {
     }
 
     pub(crate) fn load_where(&mut self, where_sql: String, cx: &mut Context<Self>) {
+        self.load_where_with_rules(where_sql, None, cx);
+    }
+
+    pub(crate) fn load_where_with_rules(
+        &mut self,
+        where_sql: String,
+        rules: Option<FilterSet>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(session) = self.live.clone().filter(|_| self.shows_server_filter()) else {
             self.status = "Open a table to filter it on the server".into();
             return;
@@ -157,9 +166,12 @@ impl GridView {
                 let sort_unchanged = this.local_sort == keep_local_sort;
                 this.show_loaded_table(identity.clone(), source);
                 this.start_fk_labels(cx);
-                this.search.server.applied.retain(|(table, _)| *table != identity);
+                this.search.server.applied.retain(|(table, _, _)| *table != identity);
                 if !where_sql.is_empty() {
-                    this.search.server.applied.push((identity.clone(), where_sql.clone()));
+                    this.search
+                        .server
+                        .applied
+                        .push((identity.clone(), where_sql.clone(), rules));
                 }
                 if let (true, Some(order), Some(sort)) = (sort_unchanged, order, keep_local_sort) {
                     this.local_order = Some(std::sync::Arc::new(order));
