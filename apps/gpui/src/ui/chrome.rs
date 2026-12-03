@@ -1,7 +1,7 @@
 use bookie_core::Environment;
 use bookie_gpui::font_settings;
 use bookie_gpui::keymap::Command;
-use bookie_gpui::shell::{SidebarFilter, Tab, TreeRow, table_label, tree_rows_grouped_hiding, tree_rows_in};
+use bookie_gpui::shell::{SidebarFilter, Tab, TreeRow, tree_rows_grouped_hiding, tree_rows_in};
 const FONT_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
 pub(crate) const SQL: [&str; 3] = [
     "SELECT value, label, state, typed",
@@ -280,11 +280,14 @@ impl GridView {
                 .then(|| self.sidebar.fields.iter().any(|(open, _)| open == table))
         };
         let (label, chevron) = match &row {
-            TreeRow::Connection { open } => (self.catalog.connection.clone(), Some(*open)),
-            TreeRow::Database { open } => (self.catalog.database.clone(), Some(*open)),
+            TreeRow::Connection { open } => (self.catalog_connection_for_display().into_owned(), Some(*open)),
+            TreeRow::Database { open } => (
+                self.database_for_display(&self.catalog.database).to_owned(),
+                Some(*open),
+            ),
             TreeRow::Schema { name, open, .. } => (name.clone(), Some(*open)),
             TreeRow::Table(table) if depth >= 3 => (table.name.clone(), fields_chevron(table)),
-            TreeRow::Table(table) => (table_label(table), fields_chevron(table)),
+            TreeRow::Table(table) => (self.table_name_for_display(table), fields_chevron(table)),
         };
         let current = matches!(&row, TreeRow::Table(table) if open_table == &Tab::Table(table.clone()));
         let line = div()
@@ -530,70 +533,80 @@ impl GridView {
                 .map(|(id, name)| (live.driver_id == "sqlite", *id, name.as_str()))
         });
         let active_id = active.map(|(_, id, _)| id);
-        let full_name = active.map_or("Connections", |(_, _, name)| name);
-        let name = active.map_or("Connections", |(is_sqlite, _, name)| {
-            connection_display_name(is_sqlite, name)
-        });
+        let full_name = active.map_or_else(
+            || "Connections".into(),
+            |(_, id, name)| self.connection_name_for_display(Some(id), name),
+        );
+        let name = connection_display_name(active.is_some_and(|(file, _, _)| file), &full_name);
         let connected = self.live.is_some();
         let status = connection_status(connected);
         let owner = cx.entity().downgrade();
         let entries: Vec<_> = self
             .connections
             .iter()
-            .map(|saved| (saved.id, saved.driver_id == "sqlite", saved.name.clone()))
+            .map(|saved| {
+                (
+                    saved.id,
+                    saved.driver_id == "sqlite",
+                    self.connection_name_for_display(Some(saved.id), &saved.name)
+                        .into_owned(),
+                )
+            })
             .collect();
         let new_connection = bookie_gpui::palette::menu_label("new-connection").unwrap_or_default();
 
-        crate::surfaces::menu_button(
-            "sidebar-connection-switcher",
-            crate::surfaces::MenuTrigger::new(format!("{full_name} · {status}"), Bar::Compact)
-                .leading(connection_status_dot(connected, theme))
-                .label(name)
-                .accessible_name(format!("{full_name}, {status}. Choose connection")),
-            theme,
-        )
-        .w_full()
-        .dropdown_menu(move |mut menu, _, _| {
-            for (id, is_sqlite, full_name) in &entries {
-                let (id, owner) = (*id, owner.clone());
-                let name = connection_display_name(*is_sqlite, full_name);
-                let connected = active_id == Some(id);
-                let label = format!("{name} · {}", connection_status(connected));
-                let full_name = full_name.clone();
-                menu = menu.item(
-                    PopupMenuItem::element(move |_, _| {
-                        div()
-                            .id(format!("sidebar-connection-entry-{id}"))
-                            .debug_selector(|| "sidebar-connection-entry".into())
-                            .test_support()
-                            .aria_label(label.clone())
-                            .tooltip(tip(full_name.clone()))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(connection_status_dot(connected, theme))
-                            .child(div().min_w_0().truncate().child(label.clone()))
-                    })
-                    .checked(connected)
-                    .on_click(move |_, _, cx| {
-                        if !connected {
-                            let _ = owner.update(cx, |this, cx| {
-                                this.connect(bookie_gpui::live::Origin::Saved(id.to_string()), cx);
-                            });
-                        }
-                    }),
-                );
-            }
-            if !entries.is_empty() {
-                menu = menu.separator();
-            }
-            let owner = owner.clone();
-            menu.item(
-                crate::menus::item(new_connection, Some("database"), None, false).on_click(move |_, window, cx| {
-                    let _ = owner.update(cx, |this, cx| this.run_palette_id("new-connection", window, cx));
-                }),
+        self.connection_popup_scope("sidebar-connection-scope").w_full().child(
+            crate::surfaces::menu_button(
+                "sidebar-connection-switcher",
+                crate::surfaces::MenuTrigger::new(format!("{full_name} · {status}"), Bar::Compact)
+                    .leading(connection_status_dot(connected, theme))
+                    .label(name)
+                    .accessible_name(format!("{full_name}, {status}. Choose connection")),
+                theme,
             )
-        })
+            .w_full()
+            .dropdown_menu(move |mut menu, _, _| {
+                for (id, is_sqlite, full_name) in &entries {
+                    let (id, owner) = (*id, owner.clone());
+                    let name = connection_display_name(*is_sqlite, full_name);
+                    let connected = active_id == Some(id);
+                    let label = format!("{name} · {}", connection_status(connected));
+                    let full_name = full_name.clone();
+                    menu = menu.item(
+                        PopupMenuItem::element(move |_, _| {
+                            div()
+                                .id(format!("sidebar-connection-entry-{id}"))
+                                .debug_selector(|| "sidebar-connection-entry".into())
+                                .test_support()
+                                .aria_label(label.clone())
+                                .tooltip(tip(full_name.clone()))
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(connection_status_dot(connected, theme))
+                                .child(div().min_w_0().truncate().child(label.clone()))
+                        })
+                        .checked(connected)
+                        .on_click(move |_, _, cx| {
+                            if !connected {
+                                let _ = owner.update(cx, |this, cx| {
+                                    this.connect(bookie_gpui::live::Origin::Saved(id.to_string()), cx);
+                                });
+                            }
+                        }),
+                    );
+                }
+                if !entries.is_empty() {
+                    menu = menu.separator();
+                }
+                let owner = owner.clone();
+                menu.item(
+                    crate::menus::item(new_connection, Some("database"), None, false).on_click(move |_, window, cx| {
+                        let _ = owner.update(cx, |this, cx| this.run_palette_id("new-connection", window, cx));
+                    }),
+                )
+            }),
+        )
     }
 
     fn sidebar_header(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
@@ -891,7 +904,7 @@ impl GridView {
                     .flatten()
                     .map(|color| connection_dot(color, "tab-connection-colour")),
             )
-            .child(tab.title())
+            .child(self.tab_title_for_display(tab))
             .when(dirty, |el| el.child(div().text_color(rgb(theme.warning)).child("•")));
         item = if selected {
             item.bg(rgb(theme.background))

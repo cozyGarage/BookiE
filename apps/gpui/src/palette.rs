@@ -22,6 +22,7 @@ pub fn menu_label(id: &str) -> Option<&'static str> {
         "results" => "Results pane",
         "detail" => "Detail panel",
         "theme" => "Dark theme",
+        "toggle-privacy" => "Privacy mode",
         "font" => "Font…",
         "new-connection" => "New connection…",
         "home" => "Home",
@@ -230,6 +231,7 @@ pub fn known_group(id: &str) -> Option<&'static str> {
         | "font-choice"
         | "select-theme"
         | "theme"
+        | "toggle-privacy"
         | "home"
         | "history"
         | "audit"

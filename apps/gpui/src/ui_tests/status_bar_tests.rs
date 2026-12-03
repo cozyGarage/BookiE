@@ -272,3 +272,144 @@ fn a_failed_filter_save_reaches_the_notification_centre_unread(cx: &mut TestAppC
         assert_eq!(view.status, notice.text, "the status line shows the same failure");
     });
 }
+
+#[gpui::test]
+fn privacy_masks_live_connection_details_without_losing_session_metadata(cx: &mut TestAppContext) {
+    use bookie_app_services::connection_details::ConnectionDetails;
+    use bookie_gpui::live::ServerInfo;
+
+    let (view, cx, _orders) = open_live(cx);
+    let name = "fixture-user@private-db.example";
+    let database = "private_catalog";
+    let endpoint = "private-db.example:56789";
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.catalog.connection = name.into();
+        view.catalog.database = database.into();
+        view.connection_info = Some(ServerInfo {
+            version: None,
+            round_trip: None,
+            details: Some(ConnectionDetails {
+                endpoint: endpoint.into(),
+                database: database.into(),
+                ssh_hops: 2,
+                tls: "Verify Full".into(),
+            }),
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.connection_chip_text(), name);
+        let tooltip = view.connection_tooltip();
+        assert!(tooltip.contains(endpoint) && tooltip.contains(database), "{tooltip}");
+    });
+
+    view.update(cx, |view, cx| {
+        view.privacy_mode = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.connection_chip_text(), "Connection");
+        let tooltip = view.connection_tooltip();
+        assert_eq!(tooltip, "Connection\nSSH: 2 hops\nTLS: Verify Full");
+        assert_eq!(view.catalog.connection, name);
+        assert_eq!(view.catalog.database, database);
+        assert_eq!(
+            view.connection_info
+                .as_ref()
+                .unwrap()
+                .details
+                .as_ref()
+                .unwrap()
+                .endpoint,
+            endpoint
+        );
+    });
+}
+
+#[gpui::test]
+fn privacy_replaces_a_saved_endpoint_in_an_open_connection_menu(cx: &mut TestAppContext) {
+    use bookie_app_services::read_session::ConnectionSummary;
+    use gpui_kit::test::TestQueryExt as _;
+
+    let (view, cx, _orders) = open_live(cx);
+    let name = "fixture-user@private-db.example";
+    view.update(cx, |view, cx| {
+        view.connections = vec![ConnectionSummary {
+            id: uuid::Uuid::new_v4(),
+            name: name.into(),
+            driver_id: "postgres".into(),
+            read_only: false,
+            environment: bookie_core::Environment::Dev,
+            color: None,
+            group: None,
+            tags: Vec::new(),
+            location: Default::default(),
+        }];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let trigger = bounds(cx, "sidebar-connection-switcher").center();
+    cx.simulate_click(trigger, Default::default());
+    cx.run_until_parked();
+    let raw = format!("{name} · Disconnected");
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find_by_label(&raw).is_some());
+    });
+
+    view.update(cx, |view, cx| {
+        view.privacy_mode = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find_by_label(&raw).is_none());
+    });
+    if cx.debug_bounds("sidebar-connection-entry").is_none() {
+        let trigger = bounds(cx, "sidebar-connection-switcher").center();
+        cx.simulate_click(trigger, Default::default());
+        cx.run_until_parked();
+    }
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find_by_label("Connection 1 · Disconnected").is_some());
+    });
+    view.read_with(cx, |view, _| assert_eq!(view.connections[0].name, name));
+}
+
+#[gpui::test]
+fn privacy_hides_retained_failure_text_until_disabled(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestQueryExt as _;
+
+    let (view, cx) = crate::ui_tests::open(cx);
+    let error = "fixture-user@private-db.example:56789 rejected private_catalog";
+    let raw = format!("Could not connect: {error}");
+    view.update(cx, |view, cx| {
+        view.report_failure("connect", error);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let bell = bounds(cx, "notifications").center();
+    cx.simulate_click(bell, Default::default());
+    cx.run_until_parked();
+    for privacy in [false, true, false] {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = privacy;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.try_find_by_label(&raw).is_some(), !privacy);
+            assert_eq!(
+                window.try_find_by_label("Action failed. Details hidden").is_some(),
+                privacy
+            );
+        });
+        view.read_with(cx, |view, _| assert_eq!(view.notices.items[0].text, raw));
+    }
+}

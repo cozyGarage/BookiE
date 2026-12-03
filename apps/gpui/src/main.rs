@@ -226,6 +226,8 @@ struct GridView {
     keymap_ignored: Vec<String>,
     editor_hint: String,
     dark_mode: bool,
+    privacy_mode: bool,
+    privacy_preference: ui::privacy_preference::PrivacyPreference,
     tabs: Tabs,
     window_title_tab: Option<Tab>,
     tab_scroll: ScrollHandle,
@@ -752,6 +754,8 @@ impl GridView {
             run_tabs: panel_state::RunTabs::new(runs::RunSlot::new(first_run(total), None)),
             viewport_rows: 10,
             dark_mode: Theme::current(cx).dark,
+            privacy_mode: false,
+            privacy_preference: Default::default(),
             connections: Vec::new(),
             home_focus: Default::default(),
             check_histories: Vec::new(),
@@ -1279,6 +1283,12 @@ fn main() {
     let total = rows_from(std::env::var("BOOKIE_PROTOTYPE_ROWS").ok().as_deref());
     let synthetic = std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some();
     let live = live_source();
+    let privacy = bookie_app_services::gpui_config_path("screen-sharing-privacy.json")
+        .ok()
+        .map(|path| {
+            let initial = ui::privacy_preference::PrivacyPreference::initial(&path);
+            (path, initial)
+        });
     let (keymap, keymap_ignored) = load_keymap();
     let connections = if live.is_some() {
         Vec::new()
@@ -1372,6 +1382,9 @@ fn main() {
                     let focus = view.read(cx).focus.clone();
                     focus.focus(window, cx);
                     view.update(cx, |view, cx| {
+                        if let Some((path, initial)) = &privacy {
+                            view.watch_privacy(path.clone(), *initial, cx);
+                        }
                         view.reload_history(cx);
                         view.refresh_favorites(cx);
                         view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());

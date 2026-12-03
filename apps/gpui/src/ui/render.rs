@@ -57,7 +57,11 @@ impl GridView {
 
     fn sync_render_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.tabs.current();
-        window.set_window_title(&format!("{} — BookiE", tab.title()));
+        if self.privacy_mode {
+            window.set_window_title("BookiE");
+        } else {
+            window.set_window_title(&format!("{} — BookiE", tab.title()));
+        }
         self.window_title_tab = Some(tab.clone());
         self.flush_approval_attention(window);
         if self.keystroke_hook.is_none() {
@@ -505,6 +509,9 @@ impl GridView {
     }
 
     fn full_value_editor_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        if self.private_activity_result() {
+            return None;
+        }
         let editing = self.cell_edit.active.as_ref().filter(|editing| editing.full_value)?;
         let column = self
             .source
@@ -557,7 +564,7 @@ impl GridView {
                                 div()
                                     .min_w_0()
                                     .text_color(rgb(theme.muted_foreground))
-                                    .child(self.status.clone()),
+                                    .child(self.status_for_display(&self.status).to_owned()),
                             )
                             .child(
                                 div()
@@ -763,11 +770,15 @@ impl Render for GridView {
             Tab::AuditLog => self.audit_page(theme, cx),
             Tab::Diagram => self.diagram_page(theme, cx),
             Tab::Query => {
-                let grid = self.grid_content(theme, cx);
+                let grid = if self.private_activity_result() {
+                    div()
+                } else {
+                    self.grid_content(theme, cx)
+                };
                 self.query_page(theme, grid, compact_query, cx)
             }
             Tab::Table(name) if name == self.catalog.grid_table => self.grid_content(theme, cx),
-            Tab::Table(table) => self.placeholder_page(&table_label(&table), theme),
+            Tab::Table(table) => self.placeholder_page(&self.table_name_for_display(&table), theme),
         };
         let sidebar = self.sidebar.open.then(|| self.sidebar(sidebar_width, theme, cx));
         let toolbar = self.toolbar(theme, window, cx);
@@ -803,7 +814,9 @@ impl Render for GridView {
             )
             .child(toolbar)
             .child(self.main_layout(sidebar, tab_row, content))
-            .children(self.row_menu_overlay())
+            .when(!self.private_activity_result(), |root| {
+                root.children(self.row_menu_overlay())
+            })
             .child(self.status_bar(theme, f32::from(window.viewport_size().width), cx))
             .children(palette)
             .children(surface_overlays)

@@ -379,3 +379,71 @@ fn database_error_diagnostic_carries_the_token_and_clears_after_edit(cx: &mut Te
         assert!(editor.diagnostics().unwrap().is_empty());
     });
 }
+
+#[gpui::test]
+fn privacy_projects_the_editor_diagnostic_when_the_mode_changes(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.run_until_parked();
+    let raw = "private-db.example refused the query";
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let sql = "SELECT missing FROM t";
+            view.sql_input
+                .update(cx, |editor, cx| editor.set_value(sql, window, cx));
+            view.panel.error_location = Some((sql.into(), 8, 0, None));
+            view.show_sql_diagnostic(raw.into(), cx);
+        });
+    });
+    for expected in [raw, "Database error details hidden", raw] {
+        view.read_with(cx, |view, cx| {
+            let diagnostic = view.sql_input.read(cx).diagnostics().unwrap().iter().next().unwrap();
+            assert_eq!(diagnostic.diagnostic.message, expected);
+        });
+        view.update(cx, |view, cx| view.toggle_privacy(cx));
+        cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn privacy_hides_retained_activity_rows_and_preserves_normal_query_rows(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    let activity = "SELECT 'private-db.example:56789' AS endpoint";
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            assert!(view.open_external_sql(activity, window, cx));
+            view.search.sql_file.activity_sql = Some(activity.into());
+            view.run_query(cx);
+        });
+    });
+    until(&view, cx, "activity fixture result", |view| {
+        view.run_tabs.slots.len() == 1 && view.panel.running.is_none()
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("grid-frame").is_some());
+
+    view.update(cx, |view, cx| view.toggle_privacy(cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("activity-result-hidden").is_some());
+    assert!(cx.debug_bounds("grid-frame").is_none());
+    view.read_with(cx, |view, _| assert_eq!(view.run_tabs.slots[0].run.rows, 1));
+
+    view.update(cx, |view, cx| view.run_sql("SELECT id FROM orders".into(), cx));
+    until(&view, cx, "ordinary query result", |view| {
+        view.run_tabs.slots.len() == 2 && view.panel.running.is_none()
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("grid-frame").is_some());
+    assert!(cx.debug_bounds("activity-result-hidden").is_none());
+
+    view.update(cx, |view, cx| {
+        view.activate_run(0);
+        view.toggle_privacy(cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.debug_bounds("grid-frame").is_some());
+}

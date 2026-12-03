@@ -1,3 +1,5 @@
+use gpui_kit::TestSupportExt as _;
+
 use gpui::{Context, Div, FocusHandle, Stateful, Window, div, prelude::*, px, rgb};
 
 use crate::GridView;
@@ -16,6 +18,19 @@ pub(crate) enum NoticeKind {
     UnknownOutcome,
     IdleTransaction,
     LongRunning,
+}
+
+impl NoticeKind {
+    pub(crate) fn private_summary(self) -> &'static str {
+        match self {
+            Self::Success => "Action completed",
+            Self::Error => "Action failed. Details hidden",
+            Self::Warning => "Warning details hidden",
+            Self::UnknownOutcome => "Write outcome unknown",
+            Self::IdleTransaction => "Transaction awaiting commit or rollback",
+            Self::LongRunning => "Query still running",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,7 +164,7 @@ impl GridView {
         if !self.notices.open {
             return None;
         }
-        let rows: Vec<Stateful<Div>> = self
+        let rows: Vec<_> = self
             .notices
             .items
             .iter()
@@ -205,7 +220,7 @@ impl GridView {
         )
     }
 
-    fn notice_row(&self, notice: &Notice, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn notice_row(&self, notice: &Notice, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let id = notice.id;
         let colour = notice_colour(notice, theme);
         let resolve = (notice.kind == NoticeKind::UnknownOutcome).then(|| {
@@ -244,7 +259,11 @@ impl GridView {
                     ),
                 )
         });
-        list_row(("notice", id as usize), notice.text.clone(), false, theme)
+        let text = self
+            .privacy_text(&notice.text, notice.kind.private_summary())
+            .to_owned();
+        list_row(("notice", id as usize), text.clone(), false, theme)
+            .test_support()
             .debug_selector(move || format!("notice-{id}"))
             .items_start()
             .py_2()
@@ -255,7 +274,7 @@ impl GridView {
                     .min_w_0()
                     .text_color(rgb(colour))
                     .when(!notice.read, |text| text.font_weight(gpui::FontWeight::SEMIBOLD))
-                    .child(notice.text.clone()),
+                    .child(text),
             )
             .children(resolve)
             .children(transaction_actions)

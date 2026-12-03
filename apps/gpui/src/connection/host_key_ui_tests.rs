@@ -85,3 +85,34 @@ fn the_host_key_dialog_offers_trust_before_cancel(cx: &mut TestAppContext) {
         "the primary action comes before Cancel"
     );
 }
+
+#[gpui::test]
+fn privacy_preserves_the_ssh_question_until_the_host_can_be_verified(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (question, mut answer) = pending("private-ssh.example:22002");
+    let tx = view.read_with(cx, |view, _| view.host_key.tx.clone());
+    assert!(tx.send(question).is_ok());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("trust-host-key").is_some());
+
+    view.update(cx, |view, cx| {
+        view.toggle_privacy(cx);
+        view.answer_host_key(true, cx);
+    });
+    cx.run_until_parked();
+    assert!(matches!(answer.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
+    assert!(cx.debug_bounds("trust-host-key").is_none());
+    click(cx, "host-key-disable-privacy");
+    assert!(matches!(answer.try_recv(), Err(oneshot::error::TryRecvError::Empty)));
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .host_key
+            .current
+            .as_ref()
+            .map(|question| question.host.clone()))
+            .as_deref(),
+        Some("private-ssh.example:22002")
+    );
+    click(cx, "trust-host-key");
+    assert_eq!(answer.try_recv().ok(), Some(true));
+}

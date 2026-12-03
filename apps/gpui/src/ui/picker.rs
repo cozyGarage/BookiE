@@ -314,7 +314,15 @@ impl GridView {
         let Some(session) = &self.live else {
             return Vec::new();
         };
-        schema_context_items_for(&session.driver_id, needle)
+        let mut items = schema_context_items_for(&session.driver_id, needle);
+        if self.privacy_mode {
+            for item in &mut items {
+                if matches!(item.pick, Pick::SchemaContext(Some(_))) {
+                    item.title = "Use the entered schema or database".into();
+                }
+            }
+        }
+        items
     }
 
     fn favorite_items(&self, needle: &str) -> Vec<PickerItem> {

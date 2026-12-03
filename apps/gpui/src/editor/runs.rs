@@ -26,6 +26,7 @@ pub(crate) struct RunSlot {
     pub cancelled: bool,
     pub estimated_bytes: usize,
     pub cancel_process: bool,
+    pub activity: bool,
     pub pinned: bool,
 }
 
@@ -43,6 +44,7 @@ impl RunSlot {
             failure: None,
             cancelled: false,
             cancel_process: false,
+            activity: false,
             pinned: false,
         }
     }
@@ -160,6 +162,10 @@ impl GridView {
         self.run_in_transaction(sql, cx);
     }
 
+    pub(crate) fn is_activity_statement(&self, sql: &str) -> bool {
+        self.search.sql_file.activity_sql.as_deref() == Some(sql)
+    }
+
     pub(crate) fn run_sql_with_mapping(
         &mut self,
         sql: String,
@@ -199,6 +205,7 @@ impl GridView {
                 }
             }
             self.panel.error_location = None;
+            self.panel.diagnostic_message = None;
             self.panel.messages = Default::default();
             self.sql_input.update(cx, Self::clear_sql_diagnostics);
             self.status = RUNNING_STATUS.into();
@@ -209,7 +216,7 @@ impl GridView {
                 .slots
                 .get(self.run_tabs.active)
                 .map(|slot| slot.run.number);
-            let activity = self.search.sql_file.activity_sql.as_deref() == Some(sql.as_str());
+            let activity = self.is_activity_statement(&sql);
             if !explaining && !activity && !cancel_process && execution.can_stream(&session.driver_id) {
                 self.start_stream_run(execution, session, (sql, source, mapping), selected, cx);
                 return;
@@ -245,6 +252,13 @@ impl GridView {
                             continue;
                         }
                         retention_failed |= !this.apply_query_outcome(outcome, &original, cancel_process, activate, cx);
+                    }
+                    if activity {
+                        for slot in &mut this.run_tabs.slots {
+                            if slot.run.number >= first_new_number {
+                                slot.activity = true;
+                            }
+                        }
                     }
                     if activate && this.run_tabs.next_number != first_new_number {
                         this.activate_run(this.run_tabs.slots.len() - 1);
@@ -448,7 +462,15 @@ impl GridView {
     }
 
     pub(crate) fn add_run(&mut self, source: Option<Source>) -> bool {
-        self.append_run(source, false, self.grid_is_query).is_some()
+        self.add_run_with_activity(source, false)
+    }
+
+    pub(crate) fn add_run_with_activity(&mut self, source: Option<Source>, activity: bool) -> bool {
+        let Some(slot) = self.append_run(source, false, self.grid_is_query) else {
+            return false;
+        };
+        slot.activity = activity;
+        true
     }
 
     fn can_activate_query_result(&self, selected: Option<usize>) -> bool {

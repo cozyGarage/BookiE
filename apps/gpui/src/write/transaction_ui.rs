@@ -21,6 +21,7 @@ pub(crate) struct RunningStatement {
     pub started: Instant,
     pub cancel: CancellationToken,
     pub long_running_notice_sent: bool,
+    activity: bool,
 }
 
 impl RunningStatement {
@@ -29,6 +30,7 @@ impl RunningStatement {
             started: Instant::now(),
             cancel: CancellationToken::new(),
             long_running_notice_sent: false,
+            activity: false,
         }
     }
 }
@@ -134,6 +136,7 @@ impl GridView {
             self.status = "Wait for the transaction to start".into();
             return;
         }
+        let activity = self.is_activity_statement(&sql);
         let (Some(transaction), Some(live)) = (self.transaction.as_mut(), self.live.clone()) else {
             return;
         };
@@ -145,7 +148,10 @@ impl GridView {
             self.status = "Wait for the transaction statement to finish".into();
             return;
         }
-        let statement = RunningStatement::start();
+        let statement = RunningStatement {
+            activity,
+            ..RunningStatement::start()
+        };
         let cancel = statement.cancel.clone();
         transaction.running = Some(statement);
         let (write, shared) = (transaction.write.clone(), transaction.shared.clone());
@@ -191,9 +197,9 @@ impl GridView {
         let Some(transaction) = self.transaction.as_mut().filter(|t| t.shared.ptr_eq(owner)) else {
             return;
         };
-        let cancelled = transaction
-            .running
-            .take()
+        let running = transaction.running.take();
+        let activity = running.as_ref().is_some_and(|statement| statement.activity);
+        let cancelled = running
             .filter(|statement| statement.cancel.is_cancelled() && ran.is_err())
             .map(|statement| statement.started.elapsed());
         if let Some(elapsed) = cancelled {
@@ -217,7 +223,7 @@ impl GridView {
         }
         match ran {
             Ok(table) => {
-                if self.add_run(Some(Arc::new(table))) {
+                if self.add_run_with_activity(Some(Arc::new(table)), activity) {
                     self.status = "Ran in the transaction (not committed yet)".into();
                 } else {
                     self.status = "Statement ran in the transaction (not committed yet), but its result could not be kept. Close unused result tabs.".into();

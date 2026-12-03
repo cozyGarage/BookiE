@@ -15,6 +15,8 @@ pub(crate) mod palette_actions;
 pub(crate) mod palette_state;
 pub(crate) mod panel_state;
 pub(crate) mod picker;
+pub(crate) mod privacy_preference;
+pub(crate) mod privacy_ui;
 pub(crate) mod render;
 pub(crate) mod surfaces;
 pub(crate) mod tab_menu_ui;

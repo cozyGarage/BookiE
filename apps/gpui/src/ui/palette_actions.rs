@@ -531,7 +531,7 @@ impl GridView {
         };
         let schema_context = self.schema_context.as_ref().map_or_else(
             || "Choose schema or database…".to_owned(),
-            |schema| format!("Schema context: {schema}…"),
+            |schema| format!("Schema context: {}…", self.database_for_display(schema)),
         );
         let mut actions = vec![
             action("query", "New query", true),
@@ -608,7 +608,7 @@ impl GridView {
             action("settings", "Open settings", true),
             action(
                 "table",
-                &format!("Open {}", table_label(&self.catalog.grid_table)),
+                &format!("Open {}", self.table_name_for_display(&self.catalog.grid_table)),
                 !self.catalog.tables.is_empty(),
             ),
         ];
@@ -636,6 +636,11 @@ impl GridView {
             ),
             action("font", "Choose font…", true),
             action("select-theme", "Choose color theme…", true),
+            action(
+                "toggle-privacy",
+                bookie_gpui::keymap::Command::TogglePrivacy.title(),
+                true,
+            ),
             action(
                 "theme",
                 if self.dark_mode {
@@ -946,6 +951,7 @@ impl GridView {
                 let name = self.catalog.grid_table.clone();
                 self.open_table_named(&name, window, cx);
             }
+            "toggle-privacy" => self.toggle_privacy(cx),
             "theme" => {
                 self.dark_mode = !self.dark_mode;
                 Theme::current(cx).toggled().install(cx);

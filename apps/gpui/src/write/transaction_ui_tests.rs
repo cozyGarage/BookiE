@@ -143,11 +143,9 @@ fn a_long_transaction_statement_is_notified_once_and_remains_stoppable(cx: &mut 
     open_transaction(&view, cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.transaction.as_mut().unwrap().running = Some(crate::transaction_ui::RunningStatement {
-                started: Instant::now() - std::time::Duration::from_secs(31),
-                cancel: tokio_util::sync::CancellationToken::new(),
-                long_running_notice_sent: false,
-            });
+            let mut statement = crate::transaction_ui::RunningStatement::start();
+            statement.started = Instant::now() - std::time::Duration::from_secs(31);
+            view.transaction.as_mut().unwrap().running = Some(statement);
             view.status = "Running in the transaction…".into();
             view.tick_transaction_statement(cx);
         })
@@ -186,11 +184,9 @@ fn a_long_transaction_notice_does_not_replace_a_newer_status(cx: &mut TestAppCon
     open_transaction(&view, cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.transaction.as_mut().unwrap().running = Some(crate::transaction_ui::RunningStatement {
-                started: Instant::now() - std::time::Duration::from_secs(31),
-                cancel: tokio_util::sync::CancellationToken::new(),
-                long_running_notice_sent: false,
-            });
+            let mut statement = crate::transaction_ui::RunningStatement::start();
+            statement.started = Instant::now() - std::time::Duration::from_secs(31);
+            view.transaction.as_mut().unwrap().running = Some(statement);
             view.status = "Cancellation requested…".into();
             view.tick_transaction_statement(cx);
         })

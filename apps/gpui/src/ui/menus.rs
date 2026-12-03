@@ -26,7 +26,7 @@ pub(crate) const MAX_GROUP_ITEMS: usize = 7;
 
 pub(crate) const OVERFLOW_GROUPS: &[&[&str]] = &[
     &["query", "run", "explain", "data-dictionary"],
-    &["sidebar", "results", "detail"],
+    &["sidebar", "results", "detail", "toggle-privacy"],
     &[
         "new-connection",
         "home",
@@ -142,6 +142,7 @@ fn command_checked(view: &GridView, id: &str) -> bool {
         "results" => view.panel.open,
         "detail" => view.detail_open,
         "theme" => view.dark_mode,
+        "toggle-privacy" => view.privacy_mode,
         "wrap-text" => view.wrap_text,
         "continuous" => view.continuous,
         "append-pages" => view.pager.append,

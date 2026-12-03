@@ -7,7 +7,7 @@ use bookie_gpui::live::LiveSession;
 use bookie_gpui::model::ColumnMeta;
 use bookie_gpui::save_check::{CellCheck, cell_checks};
 use bookie_gpui::shell::table_label;
-use gpui::{Context, InteractiveElement, IntoElement, Window};
+use gpui::{Context, InteractiveElement, IntoElement, ParentElement, Window};
 use gpui_component::Disableable as _;
 use gpui_component::menu::DropdownMenu as _;
 use uuid::Uuid;
@@ -305,7 +305,11 @@ impl GridView {
             .drafts
             .iter()
             .map(|draft| {
-                let table = format!("{} · {}", table_label(&draft.table), draft.connection_label);
+                let table = format!(
+                    "{} · {}",
+                    self.table_name_for_display(&draft.table),
+                    self.connection_name_for_display(Some(draft.connection), &draft.connection_label)
+                );
                 let name = format!("Review {table}");
                 let available = self.live.as_ref().is_some_and(|live| draft.matches_session(live));
                 (draft.id, table, name, available)
@@ -314,37 +318,39 @@ impl GridView {
         let title = format!("Drafts ({})", entries.len());
         let busy = self.save.busy || self.save.pending.is_some();
         Some(
-            select_button(
-                "grid-draft-queue",
-                Some(&title),
-                "Queued grid drafts",
-                Bar::Small,
-                theme,
-            )
-            .debug_selector(|| "grid-draft-queue".into())
-            .disabled(busy)
-            .dropdown_menu(move |menu, _, _| {
-                entries.iter().fold(menu, |menu, (id, table, name, available)| {
-                    let id = *id;
-                    let review = view.clone();
-                    let discard = view.clone();
-                    menu.item(
-                        crate::menus::item(name.clone(), None, None, false)
-                            .disabled(!available)
-                            .on_click(move |_, window, cx| {
-                                let _ = review.update(cx, |this, cx| this.review_grid_draft(id, window, cx));
-                            }),
-                    )
-                    .item(
-                        crate::menus::destructive_item(format!("Discard {table} draft"), None, None).on_click(
-                            move |_, _, cx| {
-                                let _ = discard.update(cx, |this, cx| this.ask_to_discard_draft(id, cx));
-                            },
-                        ),
-                    )
-                    .separator()
-                })
-            }),
+            self.connection_popup_scope("grid-draft-queue-scope").child(
+                select_button(
+                    "grid-draft-queue",
+                    Some(&title),
+                    "Queued grid drafts",
+                    Bar::Small,
+                    theme,
+                )
+                .debug_selector(|| "grid-draft-queue".into())
+                .disabled(busy)
+                .dropdown_menu(move |menu, _, _| {
+                    entries.iter().fold(menu, |menu, (id, table, name, available)| {
+                        let id = *id;
+                        let review = view.clone();
+                        let discard = view.clone();
+                        menu.item(
+                            crate::menus::item(name.clone(), None, None, false)
+                                .disabled(!available)
+                                .on_click(move |_, window, cx| {
+                                    let _ = review.update(cx, |this, cx| this.review_grid_draft(id, window, cx));
+                                }),
+                        )
+                        .item(
+                            crate::menus::destructive_item(format!("Discard {table} draft"), None, None).on_click(
+                                move |_, _, cx| {
+                                    let _ = discard.update(cx, |this, cx| this.ask_to_discard_draft(id, cx));
+                                },
+                            ),
+                        )
+                        .separator()
+                    })
+                }),
+            ),
         )
     }
 }

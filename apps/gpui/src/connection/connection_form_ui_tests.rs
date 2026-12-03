@@ -1086,6 +1086,29 @@ fn a_test_result_is_marked_as_success_or_failure_until_another_message_replaces_
 }
 
 #[gpui::test]
+fn privacy_hides_an_open_connection_draft_without_losing_it(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let host = "private-db.example";
+    view.update(cx, |view, cx| {
+        view.open_connection_dialog(cx);
+        set(&view.connection_form.host, host, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("connection-dialog").is_some());
+
+    view.update(cx, |view, cx| view.toggle_privacy(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("connection-dialog").is_none());
+    let reveal = cx
+        .debug_bounds("connection-form-disable-privacy")
+        .expect("privacy control");
+    cx.simulate_click(reveal.center(), Default::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("connection-dialog").is_some());
+    view.read_with(cx, |view, cx| assert_eq!(view.connection_form.draft(cx).host, host));
+}
+
+#[gpui::test]
 fn enter_in_a_connection_field_connects_like_the_connect_button(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| view.open_connection_dialog(cx));

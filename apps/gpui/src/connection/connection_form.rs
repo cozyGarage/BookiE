@@ -494,11 +494,47 @@ impl GridView {
     }
 
     pub(crate) fn connection_dialog(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        if self.privacy_mode {
+            return self.private_connection_dialog(false, theme, cx);
+        }
         crate::surfaces::scrim(theme)
             .id("connection-dialog-scrim")
             .occlude()
             .p_4()
             .child(self.connection_card(theme, cx))
+    }
+
+    fn private_connection_dialog(&self, deleting: bool, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        let dialog = crate::surfaces::ConfirmDialog {
+            id: if deleting {
+                "private-delete-connection"
+            } else {
+                "private-connection"
+            },
+            title: "Connection details hidden".into(),
+            body: "Turn off privacy mode to review connection details.".into(),
+            sql: None,
+        };
+        let actions = vec![
+            button(
+                ButtonKind::Ghost,
+                "connection-form-disable-privacy",
+                "Turn off privacy mode",
+                theme,
+            )
+            .debug_selector(|| "connection-form-disable-privacy".into())
+            .on_click(cx.listener(|view, _, _, cx| view.toggle_privacy(cx))),
+            button(ButtonKind::Ghost, "private-connection-cancel", "Cancel", theme).on_click(cx.listener(
+                move |view, _, _, cx| {
+                    if deleting {
+                        view.cancel_delete_connection(cx);
+                    } else {
+                        view.close_connection_dialog(cx);
+                    }
+                },
+            )),
+        ];
+        crate::surfaces::confirm_dialog(dialog, actions, theme)
     }
 
     fn connection_card(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1071,6 +1107,12 @@ impl GridView {
     }
 
     pub(crate) fn delete_connection_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        if self.privacy_mode {
+            return self
+                .connection_form
+                .confirm_delete
+                .then(|| self.private_connection_dialog(true, theme, cx));
+        }
         let title = self.delete_connection_question(cx)?;
         let dialog = crate::surfaces::ConfirmDialog {
             id: "delete-connection",
@@ -1335,7 +1377,7 @@ impl GridView {
     }
 
     pub(crate) fn test_connection(&mut self, cx: &mut Context<Self>) {
-        if self.connection_form.testing {
+        if self.privacy_mode || self.connection_form.testing {
             return;
         }
         let draft = self.connection_form.draft(cx);
@@ -1415,6 +1457,9 @@ impl GridView {
     }
 
     pub(crate) fn delete_connection(&mut self, cx: &mut Context<Self>) {
+        if self.privacy_mode {
+            return;
+        }
         let Some(id) = self.connection_form.editing else {
             return;
         };
@@ -1480,7 +1525,7 @@ impl GridView {
     }
 
     pub(crate) fn save_connection_with_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        if self.connection_form.saving || (open && self.connection_form.testing) {
+        if self.privacy_mode || self.connection_form.saving || (open && self.connection_form.testing) {
             return;
         }
         let draft = self.connection_form.draft(cx);

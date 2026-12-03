@@ -19,6 +19,7 @@ pub enum Command {
     CopyCellsWithHeaders,
     PasteCells,
     ToggleSidebar,
+    TogglePrivacy,
     NewQuery,
     RunQuery,
     RunAtCursor,
@@ -33,7 +34,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 28] = [
+    pub const ALL: [Command; 29] = [
         Command::Palette,
         Command::QuickSwitcher,
         Command::JumpColumn,
@@ -51,6 +52,7 @@ impl Command {
         Command::CopyCellsWithHeaders,
         Command::PasteCells,
         Command::ToggleSidebar,
+        Command::TogglePrivacy,
         Command::NewQuery,
         Command::RunQuery,
         Command::RunAtCursor,
@@ -83,6 +85,7 @@ impl Command {
             Command::CopyCellsWithHeaders => "copy-with-headers",
             Command::PasteCells => "paste-cells",
             Command::ToggleSidebar => "toggle-sidebar",
+            Command::TogglePrivacy => "toggle-privacy",
             Command::NewQuery => "new-query",
             Command::RunQuery => "run-query",
             Command::RunAtCursor => "run-at-cursor",
@@ -116,6 +119,7 @@ impl Command {
             Command::CopyCellsWithHeaders => "Copy selected rows as TSV with headers",
             Command::PasteCells => "Paste cells at the active cell",
             Command::ToggleSidebar => "Show or hide sidebar",
+            Command::TogglePrivacy => "Toggle privacy mode",
             Command::NewQuery => "New query",
             Command::RunQuery => "Run all",
             Command::RunAtCursor => "Run statement",
@@ -289,6 +293,7 @@ impl Default for Keymap {
                 (Command::CopyCellsWithHeaders, chord(true, true, "c")),
                 (Command::PasteCells, chord(true, false, "v")),
                 (Command::ToggleSidebar, chord(true, false, "b")),
+                (Command::TogglePrivacy, chord(true, true, "f12")),
                 (Command::NewQuery, chord(true, false, "t")),
                 (Command::RunAtCursor, chord(true, false, "enter")),
                 (Command::RunQuery, chord(true, true, "enter")),

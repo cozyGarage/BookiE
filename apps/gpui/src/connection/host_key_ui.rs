@@ -86,6 +86,9 @@ impl GridView {
     }
 
     pub(crate) fn answer_host_key(&mut self, trust: bool, cx: &mut Context<Self>) {
+        if trust && self.privacy_mode {
+            return;
+        }
         if let Some(open) = self.host_key.current.take() {
             let _ = open.respond.send(trust);
         }
@@ -94,13 +97,26 @@ impl GridView {
 
     pub(crate) fn host_key_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let open = self.host_key.current.as_ref()?;
+        let (title, body) = if self.privacy_mode {
+            (
+                "SSH host verification",
+                "Privacy mode hides the SSH host. Turn it off to review the host and fingerprint before trusting it."
+                    .into(),
+            )
+        } else {
+            ("Trust this SSH host?", host_key_detail(open))
+        };
         let dialog = ConfirmDialog {
             id: "host-key",
-            title: "Trust this SSH host?".into(),
-            body: host_key_detail(open).into(),
+            title: title.into(),
+            body: body.into(),
             sql: None,
         };
-        Some(confirm_dialog(dialog, host_key_actions(theme, cx), theme))
+        Some(confirm_dialog(
+            dialog,
+            host_key_actions(self.privacy_mode, theme, cx),
+            theme,
+        ))
     }
 }
 
@@ -111,12 +127,24 @@ pub(crate) fn host_key_detail(open: &PendingHostKey) -> String {
     )
 }
 
-fn host_key_actions(theme: Theme, cx: &mut Context<GridView>) -> Vec<crate::surfaces::Button> {
-    vec![
+fn host_key_actions(privacy: bool, theme: Theme, cx: &mut Context<GridView>) -> Vec<crate::surfaces::Button> {
+    let action = if privacy {
+        button(
+            ButtonKind::Ghost,
+            "host-key-disable-privacy",
+            "Turn off privacy mode",
+            theme,
+        )
+        .debug_selector(|| "host-key-disable-privacy".into())
+        .on_click(cx.listener(|view, _, _, cx| view.toggle_privacy(cx)))
+    } else {
         button(ButtonKind::Primary, "trust-host-key", "Trust", theme)
             .debug_selector(|| "trust-host-key".into())
             .tooltip("Record this host key and connect")
-            .on_click(cx.listener(|this, _, _, cx| this.answer_host_key(true, cx))),
+            .on_click(cx.listener(|view, _, _, cx| view.answer_host_key(true, cx)))
+    };
+    vec![
+        action,
         button(ButtonKind::Ghost, "refuse-host-key", "Cancel", theme)
             .debug_selector(|| "refuse-host-key".into())
             .on_click(cx.listener(|this, _, _, cx| this.answer_host_key(false, cx))),
