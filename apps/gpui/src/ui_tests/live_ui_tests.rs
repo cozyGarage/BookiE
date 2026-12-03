@@ -3275,6 +3275,23 @@ fn privacy_mode_hides_the_approval_sql_but_keeps_the_statement_kind(cx: &mut Tes
 }
 
 #[gpui::test]
+fn privacy_mode_hides_the_sql_of_a_lapsed_approval(cx: &mut TestAppContext) {
+    use bookie_app_services::approval_prompt::sample_request;
+    let (view, cx) = open(cx);
+    let mut request = sample_request("DELETE FROM orders WHERE email = 'ada@example.com'");
+    request.facts.tables = vec!["orders".into()];
+    view.update(cx, |view, cx| {
+        view.toggle_privacy(cx);
+        view.record_lapsed_approval(&request, cx);
+    });
+    view.read_with(cx, |view, _| {
+        assert!(!view.status.contains("ada@example.com"), "{}", view.status);
+        assert!(!view.status.contains(&request.connection_name), "{}", view.status);
+        assert!(view.status.contains("statement on orders"), "{}", view.status);
+    });
+}
+
+#[gpui::test]
 fn queued_approvals_show_their_position_and_person_or_agent_requester(cx: &mut TestAppContext) {
     use bookie_app_services::approval_prompt::{
         ApprovalOutcome, PendingApproval, Principal, approval_detail, requester_line, sample_request,

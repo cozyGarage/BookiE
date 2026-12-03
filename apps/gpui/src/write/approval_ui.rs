@@ -123,8 +123,12 @@ impl GridView {
         self.next_approval(cx);
     }
 
-    fn record_lapsed_approval(&mut self, request: &ApprovalRequest, cx: &mut Context<Self>) {
-        let text = lapse_notice(request);
+    pub(crate) fn record_lapsed_approval(&mut self, request: &ApprovalRequest, cx: &mut Context<Self>) {
+        let text = if self.privacy_mode {
+            format!("Approval lapsed: {}. {PRIVATE_SQL}", private_statement_kind(request))
+        } else {
+            lapse_notice(request)
+        };
         self.status = text.clone();
         self.push_notice(text, NoticeKind::Error, cx);
     }
@@ -168,13 +172,9 @@ impl GridView {
             let mut hidden = request.clone();
             hidden.connection_name = "Connection hidden".into();
             hidden.preview = None;
-            let kind = match request.facts.tables.as_slice() {
-                [] => format!("{:?} statement", request.facts.class),
-                tables => format!("{:?} statement on {}", request.facts.class, tables.join(", ")),
-            };
             (
                 approval_detail(&hidden, self.approval.position, self.approval.total),
-                format!("{kind}. The SQL is hidden while privacy mode is on."),
+                format!("{}. {PRIVATE_SQL}", private_statement_kind(request)),
             )
         } else {
             (
@@ -232,5 +232,14 @@ mod tests {
         assert!(!should_request_attention(true, true));
         assert!(!should_request_attention(false, false));
         assert!(!should_request_attention(false, true));
+    }
+}
+
+const PRIVATE_SQL: &str = "The SQL is hidden while privacy mode is on.";
+
+fn private_statement_kind(request: &ApprovalRequest) -> String {
+    match request.facts.tables.as_slice() {
+        [] => format!("{:?} statement", request.facts.class),
+        tables => format!("{:?} statement on {}", request.facts.class, tables.join(", ")),
     }
 }
