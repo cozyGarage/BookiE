@@ -18,6 +18,7 @@ pub struct FontSettings {
     pub editor_size: f32,
     pub messages_family: String,
     pub messages_size: Option<f32>,
+    pub messages_weight: Option<u16>,
     pub theme: String,
     pub approval_attention: bool,
     pub foreign_key_labels: bool,
@@ -35,6 +36,7 @@ impl Default for FontSettings {
             editor_size: DEFAULT_SIZE,
             messages_family: String::new(),
             messages_size: None,
+            messages_weight: None,
             theme: String::new(),
             approval_attention: true,
             foreign_key_labels: false,
@@ -95,6 +97,11 @@ pub fn parse(text: &str) -> FontSettings {
             .and_then(serde_json::Value::as_f64)
             .filter(|size| *size > 0.0)
             .map(clamp_size),
+        messages_weight: value
+            .get("messages_font_weight")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|weight| u16::try_from(weight).ok())
+            .filter(|weight| matches!(weight, 400 | 500 | 600 | 700)),
         theme: family(value.get("theme")),
         approval_attention: flag(value.get("approval_attention"), true),
         foreign_key_labels: flag(value.get("foreign_key_labels"), false),
@@ -115,6 +122,7 @@ pub fn to_json(settings: &FontSettings) -> String {
         "buffer_font_size": settings.editor_size,
         "messages_font_family": settings.messages_family,
         "messages_font_size": settings.messages_size,
+        "messages_font_weight": settings.messages_weight,
         "theme": settings.theme,
         "approval_attention": settings.approval_attention,
         "foreign_key_labels": settings.foreign_key_labels,
@@ -305,6 +313,7 @@ mod tests {
             editor_size: 13.5,
             messages_family: "Noto Sans".into(),
             messages_size: Some(19.0),
+            messages_weight: Some(600),
             theme: "Nord".into(),
             approval_attention: false,
             foreign_key_labels: true,

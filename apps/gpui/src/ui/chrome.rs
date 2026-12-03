@@ -1131,6 +1131,46 @@ impl GridView {
                 });
             },
         );
+        let messages_weight = SettingField::dropdown(
+            [
+                ("0", "Follow UI"),
+                ("400", "Regular"),
+                ("500", "Medium"),
+                ("600", "Semibold"),
+                ("700", "Bold"),
+            ]
+            .into_iter()
+            .map(|(key, label)| (key.into(), label.into()))
+            .collect(),
+            {
+                let view = view.clone();
+                move |cx| {
+                    view.read(cx)
+                        .fonts
+                        .settings
+                        .messages_weight
+                        .unwrap_or_default()
+                        .to_string()
+                        .into()
+                }
+            },
+            {
+                let view = view.clone();
+                move |value, cx| {
+                    view.update(cx, |this, cx| {
+                        this.edit_fonts(
+                            |fonts| {
+                                fonts.messages_weight = value
+                                    .parse()
+                                    .ok()
+                                    .filter(|weight| matches!(weight, 400 | 500 | 600 | 700));
+                            },
+                            cx,
+                        );
+                    });
+                }
+            },
+        );
         SettingGroup::new()
             .item(
                 SettingItem::new("UI font", family(0, ui_default.clone()))
@@ -1150,6 +1190,7 @@ impl GridView {
             ))
             .item(SettingItem::new("Messages font", family(2, "Follow UI font".into())))
             .item(SettingItem::new("Messages font size", messages_size).description("Use 0 to follow the UI font size"))
+            .item(SettingItem::new("Messages font weight", messages_weight))
     }
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
