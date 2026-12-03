@@ -210,6 +210,7 @@ struct HeaderMenu {
     sort: Option<Option<bool>>,
     has_hidden: bool,
     binary: bool,
+    copy_values: bool,
     pin_action: Option<(gpui::Entity<TableState<GridDelegate>>, PinScope, bool)>,
 }
 
@@ -222,6 +223,7 @@ fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
         sort,
         has_hidden,
         binary,
+        copy_values,
         pin_action,
     } = menu;
     use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -238,6 +240,11 @@ fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
             PopupMenuItem::new("Copy column name")
                 .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_name.clone()))),
         );
+        if copy_values && let Some(owner) = owner.clone() {
+            menu = menu.item(PopupMenuItem::new("Copy column values").on_click(move |_, _, cx| {
+                let _ = owner.update(cx, |view, cx| view.copy_column_values(source_col, cx));
+            }));
+        }
         if let Some(owner) = owner.clone() {
             let fit_owner = owner.clone();
             menu = menu.item(
@@ -488,6 +495,7 @@ impl TableDelegate for GridDelegate {
                 sort: self.sortable.then_some(active_sort),
                 has_hidden: !self.hidden_columns.is_empty(),
                 binary,
+                copy_values: self.map.compare.is_none(),
                 pin_action: self
                     .pin_scope
                     .clone()
