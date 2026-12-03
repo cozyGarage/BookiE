@@ -955,7 +955,7 @@ impl GridView {
             "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),
             "delete-snippet" => self.open_picker(PaletteMode::DeleteSnippet, window, cx),
             "cancel-process-by-id" => self.open_picker(PaletteMode::ProcessId, window, cx),
-            "show-hidden-schemas" => self.show_hidden_schemas(),
+            "show-hidden-schemas" => self.show_hidden_schemas(cx),
             "import-snippets" => self.pick_snippet_import(cx),
             "export-snippets" => self.pick_snippet_export(cx),
             "insert-snippet" => self.open_picker(PaletteMode::Snippets, window, cx),

@@ -145,6 +145,7 @@ impl SearchState {
 pub(crate) struct CellEditState {
     pub editor: gpui::Entity<crate::text_input::TextInput>,
     pub value_editor: gpui::Entity<gpui_kit::component::input::EditorState>,
+    pub value_wrap: bool,
     pub active: Option<crate::grid_edit::Editing>,
     pub choice_request: u64,
     pub send_mode: crate::grid::row_review::EditSendMode,
@@ -164,6 +165,7 @@ impl CellEditState {
         Self {
             editor,
             value_editor,
+            value_wrap: true,
             active: None,
             choice_request: 0,
             send_mode: Default::default(),

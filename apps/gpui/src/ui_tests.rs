@@ -1284,6 +1284,27 @@ fn reveal_in_sidebar_opens_the_sidebar_clears_the_search_and_expands_the_tables_
 }
 
 #[gpui::test]
+fn ctrl_digits_go_to_the_tab_at_that_strip_position(cx: &mut TestAppContext) {
+    use bookie_gpui::shell::Tab;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, _| {
+        view.tabs.items = vec![Tab::Home, Tab::Query, Tab::History, Tab::Settings];
+        view.tabs.active = 1;
+    });
+    cx.simulate_keystrokes("ctrl-2");
+    view.read_with(cx, |view, _| assert_eq!(*view.tabs.current(), Tab::History));
+    cx.simulate_keystrokes("ctrl-9");
+    view.read_with(cx, |view, _| assert_eq!(*view.tabs.current(), Tab::Settings));
+    cx.simulate_keystrokes("ctrl-1");
+    view.read_with(cx, |view, _| assert_eq!(*view.tabs.current(), Tab::Query));
+    cx.simulate_keystrokes("ctrl-5");
+    view.read_with(cx, |view, _| {
+        assert_eq!(*view.tabs.current(), Tab::Query);
+        assert_eq!(view.status, "There is no tab 5");
+    });
+}
+
+#[gpui::test]
 fn the_shortcut_list_shows_every_command_with_its_keys_and_runs_the_chosen_one(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("f1");

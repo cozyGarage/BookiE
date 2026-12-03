@@ -28,6 +28,8 @@ pub(crate) enum EditMode {
 
 const MAX_FULL_VALUE_EDIT_BYTES: usize = 1024 * 1024;
 
+pub(crate) const LONG_LINE_BYTES: usize = 4096;
+
 fn exceeds_full_value_editor_limit(cell: &Cell, mode: crate::binary_mode::BinaryMode) -> bool {
     match cell {
         Cell::Text(text) | Cell::JsonText(text) => text.len() > MAX_FULL_VALUE_EDIT_BYTES,
@@ -136,6 +138,15 @@ impl GridView {
 
     pub fn start_edit(&mut self, row: u64, column: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.start_edit_mode(row, column, EditMode::Choice, window, cx);
+    }
+
+    pub(crate) fn toggle_value_wrap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wrap = !self.cell_edit.value_wrap;
+        self.cell_edit.value_wrap = wrap;
+        self.cell_edit
+            .value_editor
+            .update(cx, |editor, cx| editor.set_soft_wrap(wrap, window, cx));
+        cx.notify();
     }
 
     pub(crate) fn open_value_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -250,9 +261,12 @@ impl GridView {
             original: text.clone(),
         });
         if full_value {
-            self.cell_edit
-                .value_editor
-                .update(cx, |editor, cx| editor.set_value(&text, window, cx));
+            let wrap = text.split(['\n', '\r']).all(|line| line.len() <= LONG_LINE_BYTES);
+            self.cell_edit.value_wrap = wrap;
+            self.cell_edit.value_editor.update(cx, |editor, cx| {
+                editor.set_soft_wrap(wrap, window, cx);
+                editor.set_value(&text, window, cx);
+            });
             window.focus(&self.cell_edit.value_editor.read(cx).focus_handle(cx), cx);
         } else {
             self.cell_edit.editor.update(cx, |editor, cx| {
