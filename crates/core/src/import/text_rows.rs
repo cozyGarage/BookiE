@@ -101,20 +101,24 @@ impl TextRows {
         self.workbook = true;
         let row = self.len();
         let mut cells = std::mem::take(&mut self.workbook_cells);
-        let mut presence = Vec::new();
+        let mut presence = std::mem::take(&mut self.workbook_presence);
+        let presence_start = presence.len();
         let result = self.push(fields.into_iter().enumerate().map(|(column, (text, native, present))| {
             if let Some(value) = native {
                 cells.push(WorkbookCell { row, column, value });
             }
             if present {
-                presence.resize(column / 64 + 1, 0_u64);
-                presence[column / 64] |= 1_u64 << (column % 64);
+                presence.resize(presence_start + column / 64 + 1, 0_u64);
+                presence[presence_start + column / 64] |= 1_u64 << (column % 64);
             }
             text
         }));
         self.workbook_cells = cells;
+        if result.is_err() {
+            presence.truncate(presence_start);
+        }
+        self.workbook_presence = presence;
         if result.is_ok() {
-            self.workbook_presence.extend(presence);
             if let Some(end) = self.row_ends.last_mut() {
                 end.presence_words = self.workbook_presence.len();
             }
