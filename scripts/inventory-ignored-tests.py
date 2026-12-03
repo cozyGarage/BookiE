@@ -159,7 +159,7 @@ for path in sorted(
             package = package_owning(path, packages)
             tier = "Smoke"
             selector = (
-                f"--bin bookie-gpui {name}"
+                f"--bin bookie {name}"
                 if relative.startswith("apps/gpui/src/")
                 else test_selector(path, name)
             )

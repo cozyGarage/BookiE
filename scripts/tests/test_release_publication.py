@@ -70,7 +70,7 @@ class ReleasePublicationTests(unittest.TestCase):
                 shutil.copyfile(ROOT / path, root / path)
             output = root / "target/release"
             output.mkdir(parents=True)
-            executables = ("bookie-gpui", "bookie-askpass", "bookie-agentd", "bookie-audit")
+            executables = ("bookie", "bookie-askpass", "bookie-agentd", "bookie-audit")
             for name in executables:
                 shutil.copyfile("/usr/bin/true", output / name)
             (output.parent / "THIRD_PARTY_NOTICES.md").write_text("Fixture notices\n")
