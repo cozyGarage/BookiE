@@ -299,6 +299,27 @@ impl GridView {
         self.start_fk_labels(cx);
     }
 
+    pub(crate) fn apply_table_inventory(
+        &mut self,
+        live: &LiveSession,
+        inventory: Option<Result<Vec<TableInfo>, String>>,
+        cx: &mut Context<Self>,
+    ) {
+        match inventory {
+            Some(Ok(tables)) => {
+                self.catalog.tables.clone_from(&tables);
+                live.publish_table_inventory(tables);
+                self.sidebar.fields.clear();
+            }
+            Some(Err(_)) => self.push_notice(
+                "Could not refresh the table list after commit".into(),
+                crate::notifications::NoticeKind::Warning,
+                cx,
+            ),
+            None => (),
+        }
+    }
+
     pub(crate) fn is_current_session(&self, session: &Arc<LiveSession>) -> bool {
         self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, session))
     }
@@ -357,7 +378,7 @@ impl GridView {
         self.catalog = Catalog {
             connection: format!("{} · {}", session.driver_id, session.label),
             database: session.database_label().into(),
-            tables: session.tables.clone(),
+            tables: session.tables().as_ref().clone(),
             grid_table: table,
         };
         self.live = Some(session);
@@ -469,6 +490,13 @@ impl GridView {
             || !self.cell_edit.edits.is_empty()
             || !self.cell_edit.table.is_empty()
             || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
+    }
+
+    fn has_table_edits(&self) -> bool {
+        if self.grid_is_query {
+            return !self.cell_edit.table.is_empty();
+        }
+        self.save.busy || self.cell_edit.active.is_some() || !self.cell_edit.edits.is_empty()
     }
 
     pub(crate) fn reject_view_edits(&mut self) -> bool {
@@ -689,7 +717,11 @@ impl GridView {
     }
 
     fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
-        if self.reject_view_edits() {
+        if identity != self.catalog.grid_table && self.has_table_edits() {
+            self.status = format!(
+                "{} was not opened because the current table has pending edits; save or discard them first",
+                table_label(&identity)
+            );
             return false;
         }
         self.cancel_fk_labels();
@@ -764,9 +796,10 @@ fn open_first_table(
     if cancellation.is_cancelled() {
         return Err("Canceled the operation".into());
     }
+    let tables = session.tables();
     match prefer
-        .and_then(|wanted| session.tables.iter().find(|table| *table == wanted))
-        .or(session.tables.first())
+        .and_then(|wanted| tables.iter().find(|table| *table == wanted))
+        .or(tables.first())
     {
         Some(first) => Ok(Opened::Table(Arc::new(session.load_table_controlled(
             first,

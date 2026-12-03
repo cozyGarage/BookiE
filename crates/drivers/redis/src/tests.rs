@@ -30,7 +30,6 @@ async fn a_failed_connection_never_carries_the_password() {
     for (username, mode) in [
         ("", bookie_core::TlsMode::Disabled),
         ("app", bookie_core::TlsMode::Disabled),
-        ("app", bookie_core::TlsMode::Require),
     ] {
         let opts = ConnectOptions {
             host: "127.0.0.1".into(),

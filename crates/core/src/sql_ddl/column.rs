@@ -223,6 +223,10 @@ fn alter_column_postgres(
 }
 
 fn type_base(data_type: &str) -> String {
+    let data_type = data_type.trim();
+    if data_type.ends_with("[]") {
+        return data_type.to_ascii_lowercase();
+    }
     data_type
         .split('(')
         .next()

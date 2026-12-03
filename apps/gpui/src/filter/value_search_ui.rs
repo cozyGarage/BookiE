@@ -64,7 +64,7 @@ pub(crate) struct ValueSearchState {
 
 impl GridView {
     pub(crate) fn value_search_actions(&self) -> Vec<Action> {
-        let enabled = self.live.as_ref().is_some_and(|session| !session.tables.is_empty());
+        let enabled = self.live.as_ref().is_some_and(|session| !session.tables().is_empty());
         vec![Action {
             id: "search-values",
             label: "Find a value in all tables…".to_string(),

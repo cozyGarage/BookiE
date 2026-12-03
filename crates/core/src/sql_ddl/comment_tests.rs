@@ -385,4 +385,8 @@ fn mssql_table_comments_only_address_the_table_property() {
     let clear = build_table_comment("mssql", Some("Sales"), "Order Items", None).unwrap();
     assert!(clear.contains("sp_dropextendedproperty"), "{clear}");
     assert!(!clear.contains("sp_addextendedproperty"), "{clear}");
+
+    for sql in [sql, clear] {
+        assert_eq!(crate::sql_lex::split_statements(&sql, "mssql"), [sql]);
+    }
 }

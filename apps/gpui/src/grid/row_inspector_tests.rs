@@ -207,7 +207,7 @@ fn the_inspector_shows_the_keys_of_the_new_file_when_the_table_name_is_the_same(
     until(&view, cx, "the row details load", |view| {
         view.live
             .as_ref()
-            .is_some_and(|live| live.tables.iter().all(|table| table.name != "notes"))
+            .is_some_and(|live| live.tables().iter().all(|table| table.name != "notes"))
             && view.row_inspector.keys.is_some()
     });
     view.read_with(cx, |view, _| {

@@ -1455,8 +1455,8 @@ fn live_source() -> Option<std::sync::Arc<bookie_gpui::live::LiveTable>> {
             std::process::exit(2);
         }
     };
-    let Some(target) = session
-        .tables
+    let tables = session.tables();
+    let Some(target) = tables
         .iter()
         .find(|candidate| candidate.name == table || table_label(candidate) == table)
     else {

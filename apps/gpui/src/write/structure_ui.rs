@@ -103,20 +103,26 @@ impl GridView {
                 .spawn(async move {
                     let columns = live.table_columns(&table)?;
                     let structure = live.table_structure(&table)?;
+                    let indexes = structure.indexes_supported.then_some(structure.indexes.as_slice());
+                    let keys = structure
+                        .foreign_keys_supported
+                        .then_some(structure.foreign_keys.as_slice());
                     if as_script {
                         bookie_app_services::structure_summary::create_table_script(
                             &live.driver_id,
                             table.schema.as_deref(),
                             &table.name,
                             &columns,
-                            &structure.indexes,
-                            &structure.foreign_keys,
+                            indexes,
+                            keys,
                         )
                     } else {
                         Ok(bookie_app_services::structure_summary::structure_summary(
                             &columns,
-                            &structure.indexes,
-                            &structure.foreign_keys,
+                            structure.indexes_supported.then_some(structure.indexes.as_slice()),
+                            structure
+                                .foreign_keys_supported
+                                .then_some(structure.foreign_keys.as_slice()),
                         ))
                     }
                 })
@@ -185,25 +191,27 @@ impl GridView {
         let mut words = text.split_whitespace();
         let first = words.next().unwrap_or_default();
         let unique = kind == StructureChangeKind::AddIndex && first.eq_ignore_ascii_case("unique");
+        let comment_change = matches!(
+            kind,
+            StructureChangeKind::EditTableComment | StructureChangeKind::EditColumnComment
+        );
         let name = if unique {
             words.next().unwrap_or_default()
-        } else if kind == StructureChangeKind::EditTableComment {
+        } else if comment_change {
             ""
-        } else if kind == StructureChangeKind::EditColumnComment {
-            text.split_once('=').map_or(text.as_str(), |(name, _)| name.trim())
         } else {
             first
         }
         .to_string();
         let confirm = if unique { "Create unique index" } else { kind.title() };
         let labels = ReviewLabels {
-            title: if kind == StructureChangeKind::EditTableComment {
+            title: if comment_change {
                 format!("{confirm} on {}?", self.catalog.grid_table.name)
             } else {
                 format!("{confirm} {name} on {}?", self.catalog.grid_table.name)
             },
-            done: if kind == StructureChangeKind::EditTableComment {
-                "Table comment updated".into()
+            done: if comment_change {
+                "Comment updated".into()
             } else {
                 format!("{confirm} {name}: done")
             },

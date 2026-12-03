@@ -1,4 +1,5 @@
 use bookie_core::sql_ddl::{BuildDdlError, DraftColumn, StructureOp, build_table_comment, materialize_ops};
+use bookie_core::sql_dialect::quote_ident;
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 
 use crate::cell_save_plan::SaveTarget;
@@ -64,7 +65,9 @@ impl StructureChangeKind {
             Self::AddColumn => "name type, for example: note TEXT",
             Self::RenameColumn => "old_name new_name",
             Self::AlterColumn => "column type [not null] [default value], for example: qty INTEGER not null default 0",
-            Self::EditColumnComment => "column = comment (leave the comment empty to remove it)",
+            Self::EditColumnComment => {
+                "column = comment (quote names containing = and leave the comment empty to clear)"
+            }
             Self::EditTableComment => "New table comment (leave empty to remove it)",
             Self::DropColumn => "name of the column to drop",
             Self::DropIndex => "name of the index to drop",
@@ -380,15 +383,35 @@ fn edit_column_comment(
             "This database cannot change a column comment independently of its definition".into(),
         ));
     }
-    let (name, comment) = text
-        .split_once('=')
-        .ok_or_else(|| StructureChangeError::Input("Type a column name followed by = and the comment".into()))?;
-    let name = name.trim();
-    let original = target
-        .columns
-        .iter()
-        .find(|column| column.name == name)
-        .ok_or_else(|| StructureChangeError::Input(format!("The table has no column named {name}")))?;
+    let text = text.trim_start();
+    let (original, comment) = if let Some(quoted) = target.columns.iter().find_map(|column| {
+        let name = quote_ident(target.driver_id, &column.name);
+        let comment = text.strip_prefix(&name)?.trim_start().strip_prefix('=')?;
+        Some((column, comment))
+    }) {
+        quoted
+    } else {
+        let (name, comment) = text
+            .split_once('=')
+            .ok_or_else(|| StructureChangeError::Input("Type a column name followed by = and the comment".into()))?;
+        if target.columns.iter().any(|column| {
+            column.name.contains('=')
+                && text
+                    .strip_prefix(&column.name)
+                    .is_some_and(|rest| rest.trim_start().starts_with('='))
+        }) {
+            return Err(StructureChangeError::Input(
+                "Quote the column name to disambiguate =".into(),
+            ));
+        }
+        let name = name.trim();
+        let column = target
+            .columns
+            .iter()
+            .find(|column| column.name == name)
+            .ok_or_else(|| StructureChangeError::Input(format!("The table has no column named {name}")))?;
+        (column, comment)
+    };
     let mut column = DraftColumn::from_info(original.clone());
     let comment = comment.trim();
     column.comment = (!comment.is_empty()).then(|| comment.to_string());
@@ -463,9 +486,14 @@ const CLAUSE_WORDS: [&str; 16] = [
 ];
 
 fn refuse_unplain_type(data_type: &str) -> Result<(), StructureChangeError> {
-    let plain = data_type
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '(' | ')' | ',' | '.'));
+    let mut base_type = data_type;
+    while let Some(base) = base_type.strip_suffix("[]") {
+        base_type = base.trim_end();
+    }
+    let plain = !base_type.is_empty()
+        && base_type
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '(' | ')' | ',' | '.'));
     let mut depth = 0i32;
     let mut balanced = true;
     for c in data_type.chars() {
@@ -799,6 +827,37 @@ mod tests {
     }
 
     #[test]
+    fn a_quoted_column_with_an_equals_sign_keeps_its_identity() {
+        let columns = [column("tax"), column("tax=rate")];
+        let target = SaveTarget {
+            driver_id: "postgres",
+            schema: Some("sales"),
+            table: "orders",
+            columns: &columns,
+        };
+        let plan = plan_structure_change(
+            target,
+            StructureChangeKind::EditColumnComment,
+            r#""tax=rate" = a=b"#,
+            &TableStructure::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            plan.preview,
+            r#"COMMENT ON COLUMN "sales"."orders"."tax=rate" IS 'a=b'"#
+        );
+        assert!(
+            plan_structure_change(
+                target,
+                StructureChangeKind::EditColumnComment,
+                "tax=rate = a=b",
+                &TableStructure::default(),
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn changing_a_column_writes_one_alter_per_changed_attribute() {
         let plan = alter_plan("postgres", "qty INTEGER not null default 0").unwrap();
         assert!(
@@ -809,6 +868,27 @@ mod tests {
         assert!(plan.preview.contains("TYPE INTEGER"), "{}", plan.preview);
         assert!(plan.preview.contains("SET NOT NULL"), "{}", plan.preview);
         assert!(plan.preview.contains("SET DEFAULT"), "{}", plan.preview);
+    }
+
+    #[test]
+    fn changing_postgres_column_types_preserves_modifiers_and_array_dimensions() {
+        for data_type in [
+            "VARCHAR(24)[][]",
+            "NUMERIC(12, 4)",
+            "TIMESTAMP(3) WITH TIME ZONE",
+            "TIME(3) WITH TIME ZONE",
+        ] {
+            let plan = alter_plan("postgres", &format!("qty {data_type}")).unwrap();
+            assert_eq!(
+                plan.preview,
+                format!(
+                    r#"ALTER TABLE "public"."orders" ALTER COLUMN "qty" TYPE {data_type} USING "qty"::{data_type}"#
+                ),
+            );
+        }
+        for data_type in ["[]", "VARCHAR[", "VARCHAR[] TEXT", "VARCHAR [ ]"] {
+            assert!(alter_plan("postgres", &format!("qty {data_type}")).is_err());
+        }
     }
 
     #[test]
@@ -905,6 +985,8 @@ mod tests {
             columns: &columns,
         };
         let structure = TableStructure {
+            indexes_supported: true,
+            foreign_keys_supported: true,
             indexes: vec![stored_index("by_note"), key_index()],
             foreign_keys: vec![stored_key("fk_owner")],
             referenced_by: vec![bookie_core::InboundForeignKeyInfo {
