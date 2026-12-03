@@ -251,6 +251,7 @@ fn prepare_text_documents(
 ) -> Result<Vec<Document>, DriverError> {
     let invalid = || DriverError::Unsupported("invalid or oversized document import batch".into());
     if collection.is_empty()
+        || collection.len() > 255
         || collection.contains('\0')
         || documents.is_empty()
         || documents.len() > MAX_DOCUMENT_IMPORT_BATCH_ROWS
@@ -498,6 +499,7 @@ impl Connection for MongodbConnection {
         documents: &[Vec<bookie_core::import::DocumentField<'_>>],
         control: &OperationControl,
     ) -> Result<u64, DriverError> {
+        bookie_core::check_pre_dispatch(control)?;
         let prepared = prepare_text_documents(collection, documents)?;
         let inserted = run_controlled(
             async {
