@@ -1716,6 +1716,12 @@ class CiWorkflowTests(unittest.TestCase):
         for step in cache_steps:
             self.assertIn("save-if: ${{ github.event_name == 'schedule' }}", step)
 
+    def test_quality_workflow_checks_selected_revision_is_in_main_history(self):
+        workflow = (ROOT / ".github/workflows/linux-quality.yml").read_text()
+        resolver = workflow.split("  resolve-ref:", 1)[1].split("\n  mutation:", 1)[0]
+        self.assertIn("fetch-depth: 0", resolver)
+        self.assertIn("git merge-base --is-ancestor HEAD origin/main", resolver)
+
     def test_required_jobs_never_accept_failure_skip_cancel_or_missing(self):
         success = {name: {"result": "success"} for name in checker.REQUIRED}
         self.assertEqual(checker.assess(success, "push")[0], [])
