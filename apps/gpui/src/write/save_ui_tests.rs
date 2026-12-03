@@ -175,7 +175,8 @@ fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value
         !view.save.busy && view.save.banner.is_some()
     });
     view.read_with(cx, |view, _| {
-        assert!(view.save.banner.as_ref().is_some_and(|(_, is_error)| *is_error));
+        let (message, is_error) = view.save.banner.as_ref().expect("a save failure is shown");
+        assert!(*is_error && message.contains("row changed"), "{message}");
         assert!(!view.cell_edit.edits.is_empty(), "the failed edit remains available");
     });
     assert_eq!(saved_customer(&path, 1), "Other writer");
