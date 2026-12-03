@@ -62,7 +62,7 @@ pub(crate) struct PendingSave {
     draft: Option<uuid::Uuid>,
     diagram: Option<(u64, Option<Vec<bookie_core::ColumnInfo>>)>,
     pub plan: CellSavePlan,
-    typed_import: Option<crate::typed_import::TypedImport>,
+    typed_import: Option<crate::transfer::typed_import::TypedImport>,
     pub title: String,
     pub done: String,
     pub cancelled: &'static str,
@@ -448,7 +448,7 @@ impl GridView {
             labels,
             move |live, target| {
                 let source_columns = live.diagram_columns(target)?;
-                prepare_diagram_foreign_key(live, target, source_columns, key).map(|plan| (plan, None, None))
+                prepare_diagram_foreign_key(live, target, source_columns, key).map(|plan| (plan, None))
             },
             cx,
         );

@@ -139,7 +139,7 @@ pub(crate) fn plan(
         "mongodb" => {
             let marker = (!choices.null_marker.is_empty()).then_some(choices.null_marker.as_str());
             let plan = DocumentPlan::new(&sheet, marker).map_err(|error| error.to_string())?;
-            let rows = plan
+            let rows: Vec<Vec<(String, Option<String>)>> = plan
                 .rows()
                 .map(|fields| {
                     fields

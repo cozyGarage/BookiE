@@ -49,7 +49,7 @@ impl GridView {
         })
     }
 
-    fn import_session(&mut self) -> Option<std::sync::Arc<crate::live::LiveSession>> {
+    fn import_session(&mut self) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
         let model = self.live.as_ref().and_then(|live| {
             drivers_registry::default_registry()
                 .get(&live.driver_id)
