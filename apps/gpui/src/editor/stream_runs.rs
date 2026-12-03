@@ -75,8 +75,8 @@ impl GridView {
                             .find(|slot| Some(slot.run.number) == run.get())
                         {
                             slot.run.rows = rows;
+                            slot.messages.server_messages(&messages);
                         }
-                        this.panel.messages.server_messages(&messages);
                         if this.active_stream_run() == run.get() {
                             this.pager = this.pager.with_received_total(rows);
                             let visible = this.table.read(cx).delegate().stream_visible_indices();
@@ -183,8 +183,11 @@ impl GridView {
                     StreamTerminal::Failed(message) => message,
                     _ => "The server returned no result page".into(),
                 };
-                self.panel.messages.statement_failed(&submitted.0, &detail, elapsed);
-                self.append_failed_run(detail, elapsed);
+                if self.append_failed_run(detail.clone(), elapsed)
+                    && let Some(slot) = self.run_tabs.slots.last_mut()
+                {
+                    slot.messages.statement_failed(&submitted.0, &detail, elapsed);
+                }
             }
             return;
         };
@@ -196,14 +199,13 @@ impl GridView {
             self.status = slot.footer_label();
         }
         let rows = source.total();
+        let origin = source.origin();
         if cancelled {
-            self.panel.messages.statement_cancelled(&submitted.0, elapsed);
+            slot.messages.statement_cancelled(&submitted.0, elapsed);
         } else if partial {
-            self.panel
-                .messages
-                .statement_failed(&submitted.0, &source.origin(), elapsed);
+            slot.messages.statement_failed(&submitted.0, &origin, elapsed);
         } else {
-            self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
+            slot.messages.statement_ok(&submitted.0, rows, false, elapsed);
         }
         slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
     }

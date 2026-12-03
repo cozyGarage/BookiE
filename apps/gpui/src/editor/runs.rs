@@ -25,6 +25,8 @@ pub(crate) struct RunSlot {
     pub edits: grid_edit::Edits,
     pub source: Option<Source>,
     pub failure: Option<String>,
+    pub messages: bookie_gpui::messages::MessageLog,
+    pub error_location: Option<panel_state::ErrorLocation>,
     pub cancelled: bool,
     pub estimated_bytes: usize,
     pub cancel_process: bool,
@@ -50,6 +52,8 @@ impl RunSlot {
             edits: grid_edit::Edits::new(),
             source,
             failure: None,
+            messages: Default::default(),
+            error_location: None,
             cancelled: false,
             cancel_process: false,
             activity: false,
@@ -304,9 +308,10 @@ impl GridView {
                 for table in tables {
                     let rows = bookie_gpui::source::ResultSource::total(&table);
                     let truncated = bookie_gpui::source::ResultSource::is_partial(&table);
-                    self.panel.messages.statement_ok(&sql, rows, truncated, elapsed);
-                    self.panel.messages.server_messages(&table.messages);
+                    let messages = table.messages.clone();
                     if let Some(slot) = self.append_run(Some(std::sync::Arc::new(table)), cancel_process, false) {
+                        slot.messages.statement_ok(&sql, rows, truncated, elapsed);
+                        slot.messages.server_messages(&messages);
                         slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
                     } else {
                         retained = false;
@@ -319,24 +324,26 @@ impl GridView {
                     Some(hint) if !hint.is_empty() => format!("{} · Hint: {hint}", error.message),
                     _ => error.message.clone(),
                 };
-                self.panel.messages.statement_failed(&sql, &detail, elapsed);
-                let retained = self.append_failed_run(detail, elapsed);
-                self.report_failure("complete the query", &error.message);
-                if activate {
+                let retained = self.append_failed_run(detail.clone(), elapsed);
+                if retained && let Some(slot) = self.run_tabs.slots.last_mut() {
+                    slot.messages.statement_failed(&sql, &detail, elapsed);
                     let matches = &sql == submitted;
                     let (original, position) =
                         original_error_location(if matches { mapping.clone() } else { None }, &sql, error.position);
-                    self.panel.error_location =
-                        position
-                            .zip(self.panel.messages.entries().last())
-                            .map(|(position, message)| {
-                                (
-                                    original,
-                                    position,
-                                    message.id,
-                                    if matches { source.clone() } else { None },
-                                )
-                            });
+                    slot.error_location = position.zip(slot.messages.entries().last()).map(|(position, message)| {
+                        (
+                            original,
+                            position,
+                            message.id,
+                            if matches { source.clone() } else { None },
+                        )
+                    });
+                    if activate {
+                        self.panel.error_location = slot.error_location.clone();
+                    }
+                }
+                self.report_failure("complete the query", &error.message);
+                if activate {
                     self.show_sql_diagnostic(error.message.clone(), cx);
                 }
                 retained
@@ -345,13 +352,13 @@ impl GridView {
     }
 
     pub(crate) fn add_cancelled_run(&mut self, sql: &str, elapsed: Duration) -> bool {
-        self.panel.messages.statement_cancelled(sql, elapsed);
         let mut run = next_run(self.run_tabs.next_number);
         run.rows = 0;
         run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
         let source: Source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Cancelled query".into()));
         let mut slot = RunSlot::new(run, Some(source));
         slot.cancelled = true;
+        slot.messages.statement_cancelled(sql, elapsed);
         self.retain_result(slot)
     }
 
@@ -675,6 +682,24 @@ impl GridView {
             self.set_mode(Mode::All);
         }
         self.grid_is_query = query;
+    }
+
+    pub(crate) fn active_result_messages(&self) -> &bookie_gpui::messages::MessageLog {
+        if self.grid_is_query
+            && let Some(slot) = self.run_tabs.slots.get(self.run_tabs.active)
+        {
+            return &slot.messages;
+        }
+        &self.panel.messages
+    }
+
+    pub(crate) fn active_result_error_location(&self) -> Option<&panel_state::ErrorLocation> {
+        if self.grid_is_query
+            && let Some(slot) = self.run_tabs.slots.get(self.run_tabs.active)
+        {
+            return slot.error_location.as_ref();
+        }
+        self.panel.error_location.as_ref()
     }
 
     pub(crate) fn activate_run(&mut self, index: usize) {

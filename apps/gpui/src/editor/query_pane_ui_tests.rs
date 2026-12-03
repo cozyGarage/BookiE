@@ -383,7 +383,7 @@ fn selecting_a_result_restores_its_statement_messages(cx: &mut TestAppContext) {
     for (index, expected, other) in [(0, "SELECT 701", "SELECT 802"), (1, "SELECT 802", "SELECT 701")] {
         cx.update(|_, cx| view.update(cx, |view, _| view.select_run(index)));
         view.read_with(cx, |view, _| {
-            let entries = view.panel.messages.entries();
+            let entries = view.active_result_messages().entries();
             assert!(
                 entries.iter().any(|message| message.text.contains(expected)),
                 "{entries:?}"
