@@ -152,7 +152,7 @@ fn export_filename_collisions_keep_distinct_files_and_refuse_overwrite() {
     };
     let database = fixture(&[(names[0], 1), (names[1], 2)]);
     let write = |path: &Path, result: bookie_core::QueryResult| {
-        let mut rows = Some(result.rows.into_iter().collect());
+        let mut rows = Some(result.rows.iter().map(<[_]>::to_vec).collect());
         write_paged_file_no_replace(path, &result.columns, 0, &export, || Ok(rows.take()), || false, |_| {})
     };
     for (index, path) in paths.iter().enumerate() {
