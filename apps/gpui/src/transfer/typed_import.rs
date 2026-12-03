@@ -131,8 +131,12 @@ pub(crate) fn plan(
         .map_err(|error| error.to_string())?;
     if sheet.truncated || sheet.rows.len() > bookie_core::import::MAX_DOCUMENT_BATCH_ROWS {
         return Err(format!(
-            "Imports are limited to {} rows",
-            bookie_core::import::MAX_DOCUMENT_BATCH_ROWS
+            "Imports are limited to {}",
+            bookie_gpui::counts::count_noun(
+                u64::try_from(bookie_core::import::MAX_DOCUMENT_BATCH_ROWS).unwrap_or(u64::MAX),
+                "row",
+                "rows"
+            )
         ));
     }
     match data_model {

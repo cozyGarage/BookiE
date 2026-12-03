@@ -1179,20 +1179,21 @@ async fn text_document_import_preserves_missing_empty_and_null() {
     assert_eq!(row.get("empty"), Some(&Bson::String(String::new())));
     assert_eq!(row.get("null"), Some(&Bson::Null));
     assert!(!row.contains_key("missing"));
-    let recorded = audit.0.lock().unwrap();
-    assert!(
-        recorded
-            .iter()
-            .any(|event| event.phase == bookie_policy::AuditRecordPhase::Intent)
-    );
-    assert!(
-        recorded
-            .iter()
-            .any(|event| event.phase == bookie_policy::AuditRecordPhase::Outcome
-                && event.terminal_status == bookie_policy::AuditTerminalStatus::Succeeded)
-    );
-    assert!(!format!("{recorded:?}").contains("\"empty\""));
-    drop(recorded);
+    {
+        let recorded = audit.0.lock().unwrap();
+        assert!(
+            recorded
+                .iter()
+                .any(|event| event.phase == bookie_policy::AuditRecordPhase::Intent)
+        );
+        assert!(
+            recorded
+                .iter()
+                .any(|event| event.phase == bookie_policy::AuditRecordPhase::Outcome
+                    && event.terminal_status == bookie_policy::AuditTerminalStatus::Succeeded)
+        );
+        assert!(!format!("{recorded:?}").contains("\"empty\""));
+    }
     let cancellation = tokio_util::sync::CancellationToken::new();
     cancellation.cancel();
     let stopped = bookie_core::OperationControl::new(cancellation, None);

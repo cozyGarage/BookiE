@@ -1281,7 +1281,7 @@ fn save_outcome_is_unknown(
 
 pub struct WriteSession {
     runtime: tokio::runtime::Runtime,
-    sessions: ReadSessionStore,
+    sessions: Arc<ReadSessionStore>,
     session_id: SessionId,
     profile: Option<(uuid::Uuid, String)>,
 }
@@ -1354,7 +1354,7 @@ impl WriteSession {
     ) -> WriteSession {
         WriteSession {
             runtime,
-            sessions,
+            sessions: Arc::new(sessions),
             session_id,
             profile: None,
         }
@@ -1388,7 +1388,7 @@ impl WriteSession {
             .map_err(|error| error.to_string())?;
         Ok(WriteSession {
             runtime,
-            sessions,
+            sessions: Arc::new(sessions),
             session_id: opened.session_id,
             profile: Some((connection_id, stamp)),
         })
@@ -1532,7 +1532,7 @@ impl WriteSession {
     ) -> WriteSession {
         WriteSession {
             runtime,
-            sessions,
+            sessions: Arc::new(sessions),
             session_id,
             profile: None,
         }
@@ -1576,37 +1576,68 @@ impl WriteSession {
             })
     }
 
-    pub fn import_documents(
+    pub async fn import_documents(
         &self,
-        database: &str,
-        collection: &str,
-        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
-        cancellation: &CancellationToken,
+        database: String,
+        collection: String,
+        rows: Vec<Vec<(String, Option<String>)>>,
+        cancellation: CancellationToken,
     ) -> Result<u64, SaveFailure> {
-        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        let sessions = Arc::clone(&self.sessions);
+        let session_id = self.session_id;
+        let control = OperationControl::new(cancellation, Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
         self.runtime
-            .block_on(
-                self.sessions
-                    .import_documents(self.session_id, database, collection, documents, &control),
-            )
+            .spawn(async move {
+                let documents = rows
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .map(|(name, value)| bookie_core::import::DocumentField {
+                                name,
+                                value: value.as_deref(),
+                            })
+                            .collect()
+                    })
+                    .collect::<Vec<Vec<_>>>();
+                sessions
+                    .import_documents(session_id, &database, &collection, &documents, &control)
+                    .await
+            })
+            .await
+            .map_err(|_| SaveFailure {
+                message: "The import task ended unexpectedly; its write outcome is unknown".into(),
+                outcome_unknown: true,
+            })?
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),
                 outcome_unknown: save_outcome_is_unknown(&failure),
             })
     }
 
-    pub fn import_key_values(
+    pub async fn import_key_values(
         &self,
-        database: &str,
-        items: &[bookie_core::import::KeyValueItem<'_>],
-        cancellation: &CancellationToken,
+        database: String,
+        items: Vec<(Vec<u8>, Vec<u8>)>,
+        cancellation: CancellationToken,
     ) -> Result<u64, SaveFailure> {
-        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        let sessions = Arc::clone(&self.sessions);
+        let session_id = self.session_id;
+        let control = OperationControl::new(cancellation, Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
         self.runtime
-            .block_on(
-                self.sessions
-                    .import_key_values(self.session_id, database, items, &control),
-            )
+            .spawn(async move {
+                let items = items
+                    .iter()
+                    .map(|(key, value)| bookie_core::import::KeyValueItem { key, value })
+                    .collect::<Vec<_>>();
+                sessions
+                    .import_key_values(session_id, &database, &items, &control)
+                    .await
+            })
+            .await
+            .map_err(|_| SaveFailure {
+                message: "The import task ended unexpectedly; its write outcome is unknown".into(),
+                outcome_unknown: true,
+            })?
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),
                 outcome_unknown: save_outcome_is_unknown(&failure),

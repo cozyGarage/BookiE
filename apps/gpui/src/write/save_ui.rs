@@ -307,8 +307,8 @@ impl GridView {
                             crate::transfer::typed_import::plan(&file, data_model, &database, &table.name, choices)?;
                         let rows = typed.rows();
                         let preview = format!(
-                            "{} rows\n\n{}",
-                            bookie_gpui::counts::count_noun(rows as u64, "row", "rows"),
+                            "{}\n\n{}",
+                            bookie_gpui::counts::count_noun(u64::try_from(rows).unwrap_or(u64::MAX), "row", "rows"),
                             typed.preview()
                         );
                         return Ok((
@@ -730,25 +730,10 @@ impl GridView {
                         Ok(()) => {
                             match typed_import {
                                 Some(crate::transfer::typed_import::TypedImport::Documents { database, collection, rows }) => {
-                                    let documents = rows
-                                        .iter()
-                                        .map(|row| {
-                                            row.iter()
-                                                .map(|(name, value)| bookie_core::import::DocumentField {
-                                                    name,
-                                                    value: value.as_deref(),
-                                                })
-                                                .collect()
-                                        })
-                                        .collect::<Vec<Vec<_>>>();
-                                    write.import_documents(&database, &collection, &documents, &cancellation).map(|count| vec![count])
+                                    write.import_documents(database, collection, rows, cancellation.clone()).await.map(|count| vec![count])
                                 }
                                 Some(crate::transfer::typed_import::TypedImport::Redis { database, items }) => {
-                                    let items = items
-                                        .iter()
-                                        .map(|(key, value)| bookie_core::import::KeyValueItem { key, value })
-                                        .collect::<Vec<_>>();
-                                    write.import_key_values(&database, &items, &cancellation).map(|count| vec![count])
+                                    write.import_key_values(database, items, cancellation.clone()).await.map(|count| vec![count])
                                 }
                                 None => write.apply(&statements, &expect_one, &cancellation),
                             }
