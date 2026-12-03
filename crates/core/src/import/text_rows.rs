@@ -240,6 +240,9 @@ mod tests {
         assert_eq!(rows.get(0).unwrap().iter().collect::<Vec<_>>(), ["a", "b", ""]);
         assert_eq!(rows.get(1).unwrap().iter().collect::<Vec<_>>(), ["pre", &large, "post"]);
         assert_eq!(rows.get(2).unwrap().iter().collect::<Vec<_>>(), ["next", "", ""]);
+        assert_eq!(rows.get(1).unwrap().get_unpadded(1), Some(large.as_str()));
+        assert_eq!(rows.get(1).unwrap().get_unpadded(3), None);
+        assert_eq!(rows.get(2).unwrap().get_unpadded(1), None);
 
         rows.truncate(1);
         rows.push(["reused"]).unwrap();
