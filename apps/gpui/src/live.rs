@@ -1575,6 +1575,43 @@ impl WriteSession {
                 outcome_unknown: save_outcome_is_unknown(&failure),
             })
     }
+
+    pub fn import_documents(
+        &self,
+        database: &str,
+        collection: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        cancellation: &CancellationToken,
+    ) -> Result<u64, SaveFailure> {
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        self.runtime
+            .block_on(
+                self.sessions
+                    .import_documents(self.session_id, database, collection, documents, &control),
+            )
+            .map_err(|failure| SaveFailure {
+                message: driver_failure_message(&failure),
+                outcome_unknown: save_outcome_is_unknown(&failure),
+            })
+    }
+
+    pub fn import_key_values(
+        &self,
+        database: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        cancellation: &CancellationToken,
+    ) -> Result<u64, SaveFailure> {
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        self.runtime
+            .block_on(
+                self.sessions
+                    .import_key_values(self.session_id, database, items, &control),
+            )
+            .map_err(|failure| SaveFailure {
+                message: driver_failure_message(&failure),
+                outcome_unknown: save_outcome_is_unknown(&failure),
+            })
+    }
 }
 
 struct RegistrySubscriptionSampler;

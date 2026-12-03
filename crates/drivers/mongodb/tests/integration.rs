@@ -16,7 +16,7 @@ mod tls_roots;
 #[path = "support/value_refetch_and_server_info.rs"]
 mod value_refetch_and_server_info;
 
-use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, TlsConfig, Value};
+use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, OperationControl, TlsConfig, Value};
 use drivers_mongodb::MongodbDriver;
 use std::time::Duration;
 use testcontainers::core::IntoContainerPort;
@@ -41,6 +41,66 @@ async fn start_mongo() -> (ContainerAsync<Mongo>, String, u16) {
     let host = container.get_host().await.expect("host").to_string();
     let port = container.get_host_port_ipv4(27017).await.expect("port");
     (container, host, port)
+}
+
+#[tokio::test]
+async fn mongodb_document_import_reports_the_confirmed_prefix_before_a_duplicate_id() {
+    use mongodb::bson::{Document, doc};
+    let (_container, host, port) = start_mongo().await;
+    let connection = MongodbDriver
+        .connect(opts(&host, port, "appdb"))
+        .await
+        .expect("connect");
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}/appdb"))
+        .await
+        .expect("native MongoDB client");
+    let collection = client.database("appdb").collection::<Document>("import_prefix");
+    collection
+        .insert_one(doc! {"_id": "taken", "value": "original"})
+        .await
+        .expect("seed existing document");
+    let documents = [
+        vec![
+            bookie_core::import::DocumentField {
+                name: "_id",
+                value: Some("inserted"),
+            },
+            bookie_core::import::DocumentField {
+                name: "value",
+                value: Some("first"),
+            },
+        ],
+        vec![
+            bookie_core::import::DocumentField {
+                name: "_id",
+                value: Some("taken"),
+            },
+            bookie_core::import::DocumentField {
+                name: "value",
+                value: Some("replacement"),
+            },
+        ],
+        vec![bookie_core::import::DocumentField {
+            name: "_id",
+            value: Some("after"),
+        }],
+    ];
+    let error = connection
+        .insert_text_documents_controlled(
+            "import_prefix",
+            &documents,
+            &OperationControl::with_timeout(Duration::from_secs(30)),
+        )
+        .await
+        .expect_err("the existing id stops ordered import");
+    assert!(
+        matches!(&error, DriverError::PartiallyApplied { statement_index: 1, .. }),
+        "{error:?}"
+    );
+    assert!(collection.find_one(doc! {"_id": "inserted"}).await.unwrap().is_some());
+    assert!(collection.find_one(doc! {"_id": "after"}).await.unwrap().is_none());
+    let existing = collection.find_one(doc! {"_id": "taken"}).await.unwrap().unwrap();
+    assert_eq!(existing.get_str("value").unwrap(), "original");
 }
 
 fn opts(host: &str, port: u16, database: &str) -> ConnectOptions {

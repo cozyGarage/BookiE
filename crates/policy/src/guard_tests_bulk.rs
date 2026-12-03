@@ -1226,7 +1226,7 @@ async fn document_import_requires_approval_and_records_terminal_audit() {
     }]];
     assert!(matches!(
         denied
-            .insert_text_documents_controlled("items", &rows, &control())
+            .insert_documents_for_target("accounts", "items", &rows, &control())
             .await,
         Err(DriverError::PolicyDenied(_))
     ));
@@ -1235,7 +1235,7 @@ async fn document_import_requires_approval_and_records_terminal_audit() {
     let allowed = PolicyGuard::new(connection, ctx);
     assert_eq!(
         allowed
-            .insert_text_documents_controlled("items", &rows, &control())
+            .insert_documents_for_target("accounts", "items", &rows, &control())
             .await
             .unwrap(),
         1
@@ -1246,9 +1246,57 @@ async fn document_import_requires_approval_and_records_terminal_audit() {
     assert!(
         recorded
             .iter()
+            .all(|event| event.targets.len() == 1 && event.targets[0] == "accounts.items")
+    );
+    assert!(
+        recorded
+            .iter()
             .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Succeeded)
     );
     assert!(!format!("{recorded:?}").contains("private"));
+}
+
+#[tokio::test]
+async fn document_import_audits_the_confirmed_prefix_on_partial_failure() {
+    use bookie_core::import::DocumentField;
+    let (connection, _) = BulkConn::open_failing_with(1, || DriverError::PartiallyApplied {
+        statement_index: 1,
+        source: Box::new(query_error()),
+    });
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "mongodb".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let rows = [
+        vec![DocumentField {
+            name: "value",
+            value: Some("first"),
+        }],
+        vec![DocumentField {
+            name: "value",
+            value: Some("second"),
+        }],
+    ];
+    assert!(matches!(
+        guard
+            .insert_documents_for_target("accounts", "items", &rows, &control())
+            .await,
+        Err(DriverError::PartiallyApplied { statement_index: 1, .. })
+    ));
+    let outcome = events(&audit)
+        .into_iter()
+        .find(|event| event.phase == AuditRecordPhase::Outcome)
+        .expect("terminal audit outcome");
+    assert_eq!(outcome.terminal_status, AuditTerminalStatus::Failed);
+    assert_eq!(outcome.rows_affected, Some(1));
+    assert!(outcome.targets.len() == 1 && outcome.targets[0] == "accounts.items");
 }
 
 #[tokio::test]

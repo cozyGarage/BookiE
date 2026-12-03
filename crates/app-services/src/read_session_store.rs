@@ -168,12 +168,13 @@ impl ReadSessionStore {
     pub async fn import_documents(
         &self,
         id: SessionId,
+        database: &str,
         collection: &str,
         documents: &[Vec<bookie_core::import::DocumentField<'_>>],
         control: &OperationControl,
     ) -> Result<u64, DriverFailurePresentation> {
         let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
-        session.import_documents(collection, documents, control).await
+        session.import_documents(database, collection, documents, control).await
     }
 
     pub async fn import_key_values(
@@ -583,7 +584,7 @@ mod tests {
         let keys = [KeyValueItem { key: b"a", value: b"b" }];
         assert!(matches!(
             store
-                .import_documents(opened.session_id, "items", &documents, &control)
+                .import_documents(opened.session_id, "test", "items", &documents, &control)
                 .await,
             Err(DriverFailurePresentation::Unsupported(_))
         ));

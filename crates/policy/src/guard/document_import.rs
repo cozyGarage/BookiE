@@ -64,6 +64,17 @@ impl PolicyGuard {
         documents: &[Vec<DocumentField<'_>>],
         control: &OperationControl,
     ) -> Result<u64, DriverError> {
+        self.insert_documents_for_target("", collection, documents, control)
+            .await
+    }
+
+    pub async fn insert_documents_for_target(
+        &self,
+        database: &str,
+        collection: &str,
+        documents: &[Vec<DocumentField<'_>>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverError> {
         bookie_core::import::validate_document_batch(collection, documents)
             .map_err(|error| DriverError::Unsupported(error.to_string()))?;
         if self.ctx.driver_id != "mongodb" {
@@ -71,7 +82,12 @@ impl PolicyGuard {
         }
         self.require_governed_write_available()?;
         check_pre_dispatch(control)?;
-        let facts = document_facts(collection);
+        let target = if database.is_empty() {
+            collection.to_owned()
+        } else {
+            format!("{database}.{collection}")
+        };
+        let facts = document_facts(&target);
         let env_policy = self
             .ctx
             .policy
@@ -85,14 +101,14 @@ impl PolicyGuard {
             Some(documents.len() as u64),
         );
         let outcome = self
-            .document_approval(collection, documents, control, &facts, &decision)
+            .document_approval(&target, documents, control, &facts, &decision)
             .await?;
         let operation = AuditOperation {
             operation_id: Uuid::new_v4(),
             batch_id: None,
             sql: DOCUMENT_OPERATION,
             class: AuditOperationClass::Mutation,
-            targets: vec![collection.to_owned()],
+            targets: vec![target.clone()],
             decision_rule: decision.rule_name().to_owned(),
             approval_outcome: outcome,
             preview_state: AuditPreviewState::NotRequested,
@@ -121,7 +137,14 @@ impl PolicyGuard {
                     })
                 }
             });
-        self.audit_write_result(&operation, started, &result, result.as_ref().ok().copied())
+        let rows_affected = match &result {
+            Ok(count) => Some(*count),
+            Err(DriverError::PartiallyApplied { statement_index, .. }) if *statement_index <= documents.len() => {
+                Some(*statement_index as u64)
+            }
+            _ => None,
+        };
+        self.audit_write_result(&operation, started, &result, rows_affected)
             .await?;
         pending.disarm();
         result
@@ -129,7 +152,7 @@ impl PolicyGuard {
 
     async fn document_approval(
         &self,
-        collection: &str,
+        target: &str,
         documents: &[Vec<DocumentField<'_>>],
         control: &OperationControl,
         facts: &StatementFacts,
@@ -149,7 +172,7 @@ impl PolicyGuard {
                     sql: DOCUMENT_OPERATION.into(),
                     facts: facts.clone(),
                     rule: rule.clone(),
-                    reason: format!("{reason}; collection {collection:?}"),
+                    reason: format!("{reason}; collection {target}"),
                     preview: Some(preview(documents, &patterns)),
                     estimated_rows: Some(documents.len() as u64),
                     cancellation: Some(approval_cancel.clone()),
@@ -176,7 +199,7 @@ impl PolicyGuard {
                 batch_id: None,
                 sql: DOCUMENT_OPERATION,
                 class: AuditOperationClass::Mutation,
-                targets: vec![collection.to_owned()],
+                targets: vec![target.to_owned()],
                 decision_rule: rule.clone(),
                 approval_outcome: match error {
                     DriverError::Cancelled => AuditApprovalOutcome::Cancelled,

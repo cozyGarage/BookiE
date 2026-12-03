@@ -265,6 +265,31 @@ fn prepare_text_documents(
         .collect())
 }
 
+fn map_document_import_error(error: mongodb::error::Error, row_count: usize) -> DriverError {
+    let index = match &*error.kind {
+        mongodb::error::ErrorKind::InsertMany(failure) if failure.write_concern_error.is_none() => failure
+            .write_errors
+            .as_deref()
+            .filter(|errors| errors.len() == 1)
+            .map(|errors| errors[0].index),
+        _ => None,
+    };
+    let Some(index) = index.filter(|index| *index < row_count) else {
+        return DriverError::OperationOutcomeUnknown {
+            source: Box::new(DriverError::Internal("document import failed after dispatch".into())),
+        };
+    };
+    let error = DriverError::query("MongoDB rejected a document during import");
+    if index == 0 {
+        error
+    } else {
+        DriverError::PartiallyApplied {
+            statement_index: index,
+            source: Box::new(error),
+        }
+    }
+}
+
 impl MongodbConnection {
     fn db(&self) -> Database {
         self.client.database(&self.database_name)
@@ -486,9 +511,7 @@ impl Connection for MongodbConnection {
                     .collection::<Document>(collection)
                     .insert_many(prepared)
                     .await
-                    .map_err(|_| DriverError::OperationOutcomeUnknown {
-                        source: Box::new(DriverError::Internal("document import failed after dispatch".into())),
-                    })
+                    .map_err(|error| map_document_import_error(error, documents.len()))
             },
             control,
         )

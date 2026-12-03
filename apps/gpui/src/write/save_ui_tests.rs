@@ -3736,6 +3736,18 @@ fn the_import_dialog_offers_a_separator_and_null_text(cx: &mut TestAppContext) {
         assert_eq!(cx.debug_bounds("import-separator").is_some(), separator, "{file}");
         assert_eq!(cx.debug_bounds("import-encoding").is_some(), separator, "{file}");
     }
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.live = view.live.as_ref().map(|live| live.with_driver_id("redis"));
+            cx.notify();
+        })
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.debug_bounds("import-null").is_none(),
+        "Redis cannot import null markers"
+    );
+    assert_eq!(view.read_with(cx, |view, cx| view.import_choices(cx).null_marker), "");
 }
 
 #[gpui::test]

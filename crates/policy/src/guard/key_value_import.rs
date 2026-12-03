@@ -8,7 +8,10 @@ fn key_preview(items: &[KeyValueItem<'_>]) -> String {
     for item in items.iter().take(2) {
         let key = hex::encode(&item.key[..item.key.len().min(64)]);
         let more = if item.key.len() > 64 { "…" } else { "" };
-        output.push_str(&format!("key hex: {key}{more}; value: [redacted, {} bytes]\n", item.value.len()));
+        output.push_str(&format!(
+            "key hex: {key}{more}; value: [redacted, {} bytes]\n",
+            item.value.len()
+        ));
     }
     if items.len() > 2 {
         output.push_str("Additional keys and values are not shown.\n");
@@ -56,32 +59,34 @@ impl PolicyGuard {
                 .await?;
             return Err(error);
         }
-        let token = control.cancellation_token().child_token();
-        let request = ApprovalRequest {
-            principal: self.ctx.principal.clone(),
-            environment: self.ctx.environment,
-            connection_id: self.ctx.connection_id,
-            connection_name: self.ctx.connection_name.clone(),
-            sql: OPERATION.into(),
-            facts,
-            rule: decision.rule_name().into(),
-            reason: format!(
-                "Insert {} keys into {database}; existing keys are never replaced",
-                items.len()
-            ),
-            preview: Some(key_preview(items)),
-            estimated_rows: Some(items.len() as u64),
-            cancellation: Some(token.clone()),
-            row_count: None,
-            allow_remember: false,
+        let approval_outcome = if let Decision::RequireApproval { rule, reason, .. } = &decision {
+            let token = control.cancellation_token().child_token();
+            let request = ApprovalRequest {
+                principal: self.ctx.principal.clone(),
+                environment: self.ctx.environment,
+                connection_id: self.ctx.connection_id,
+                connection_name: self.ctx.connection_name.clone(),
+                sql: OPERATION.into(),
+                facts,
+                rule: rule.clone(),
+                reason: format!("{reason}; existing keys in {database} are never replaced"),
+                preview: Some(key_preview(items)),
+                estimated_rows: Some(items.len() as u64),
+                cancellation: Some(token.clone()),
+                row_count: None,
+                allow_remember: false,
+            };
+            let approved = tokio::select! { biased; _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled), _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => Err(DriverError::TimedOut), answer = self.ctx.approval.request(request) => if answer == ApprovalOutcome::AllowOnce { Ok(()) } else { Err(DriverError::PolicyDenied("key import requires one-time approval".into())) } };
+            token.cancel();
+            if let Err(error) = approved {
+                self.audit_key_refusal(database, decision.rule_name(), control, &error)
+                    .await?;
+                return Err(error);
+            }
+            AuditApprovalOutcome::Approved
+        } else {
+            AuditApprovalOutcome::NotRequired
         };
-        let approved = tokio::select! { biased; _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled), _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => Err(DriverError::TimedOut), answer = self.ctx.approval.request(request) => if answer == ApprovalOutcome::AllowOnce { Ok(()) } else { Err(DriverError::PolicyDenied("key import requires one-time approval".into())) } };
-        token.cancel();
-        if let Err(error) = approved {
-            self.audit_key_refusal(database, decision.rule_name(), control, &error)
-                .await?;
-            return Err(error);
-        }
         let operation = AuditOperation {
             operation_id: Uuid::new_v4(),
             batch_id: None,
@@ -89,7 +94,7 @@ impl PolicyGuard {
             class: AuditOperationClass::Mutation,
             targets: vec![database.into()],
             decision_rule: decision.rule_name().into(),
-            approval_outcome: AuditApprovalOutcome::Approved,
+            approval_outcome,
             preview_state: AuditPreviewState::NotRequested,
             correlation_id: control.correlation(),
         };
