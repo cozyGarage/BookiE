@@ -10,6 +10,7 @@ pub enum StructureChangeKind {
     AddColumn,
     RenameColumn,
     AlterColumn,
+    EditColumnComment,
     DropColumn,
     AddIndex,
     DropIndex,
@@ -40,6 +41,7 @@ impl StructureChangeKind {
             Self::AddColumn => "Add column",
             Self::RenameColumn => "Rename column",
             Self::AlterColumn => "Change column",
+            Self::EditColumnComment => "Edit column comment",
             Self::DropColumn => "Drop column",
             Self::AddIndex => "Create index",
             Self::DropIndex => "Drop index",
@@ -60,6 +62,7 @@ impl StructureChangeKind {
             Self::AddColumn => "name type, for example: note TEXT",
             Self::RenameColumn => "old_name new_name",
             Self::AlterColumn => "column type [not null] [default value], for example: qty INTEGER not null default 0",
+            Self::EditColumnComment => "column = comment (leave the comment empty to remove it)",
             Self::DropColumn => "name of the column to drop",
             Self::DropIndex => "name of the index to drop",
             Self::AddForeignKey => "name column[, column…] -> other_table column[, column…]",
@@ -70,6 +73,12 @@ impl StructureChangeKind {
             Self::AddIndex => "[unique] index_name column[, column…], for example: unique by_name customer",
         }
     }
+}
+
+pub fn supports_edit_column_comment(driver_id: &str) -> bool {
+    use bookie_core::sql_ddl::{CommentPlacement, column_comment_placement};
+
+    column_comment_placement(driver_id) == CommentPlacement::Separate
 }
 
 pub fn plan_structure_change(
@@ -265,6 +274,7 @@ fn build_op(
         StructureChangeKind::AddColumn => add_column(target.columns, schema, table, text),
         StructureChangeKind::RenameColumn => rename_column(target.columns, schema, table, text),
         StructureChangeKind::AlterColumn => alter_column(target.columns, schema, table, text),
+        StructureChangeKind::EditColumnComment => edit_column_comment(target, schema, table, text),
         StructureChangeKind::AddIndex => add_index(target.columns, schema, table, text),
         StructureChangeKind::RenameTable => rename_table(schema, table, text),
         StructureChangeKind::TruncateTable | StructureChangeKind::DropTable => Err(StructureChangeError::Input(
@@ -339,6 +349,35 @@ fn rename_column(
         old_name,
         new_name: new_name.to_string(),
     })
+}
+
+fn edit_column_comment(
+    target: &SaveTarget<'_>,
+    schema: Option<String>,
+    table: String,
+    text: &str,
+) -> Result<StructureOp, StructureChangeError> {
+    if !supports_edit_column_comment(target.driver_id) {
+        return Err(StructureChangeError::Input(
+            "This database cannot change a column comment independently of its definition".into(),
+        ));
+    }
+    let (name, comment) = text
+        .split_once('=')
+        .ok_or_else(|| StructureChangeError::Input("Type a column name followed by = and the comment".into()))?;
+    let name = name.trim();
+    let original = target
+        .columns
+        .iter()
+        .find(|column| column.name == name)
+        .ok_or_else(|| StructureChangeError::Input(format!("The table has no column named {name}")))?;
+    let mut column = DraftColumn::from_info(original.clone());
+    let comment = comment.trim();
+    column.comment = (!comment.is_empty()).then(|| comment.to_string());
+    if !column.differs_beyond_name() {
+        return Err(StructureChangeError::Input("The comment is already the same".into()));
+    }
+    Ok(StructureOp::AlterColumn { schema, table, column })
 }
 
 fn alter_column(
@@ -672,6 +711,40 @@ mod tests {
             text,
             &TableStructure::default(),
         )
+    }
+
+    #[test]
+    fn editing_a_column_comment_leaves_the_column_definition_alone() {
+        let mut original = column("Order item");
+        original.comment = Some("old note".into());
+        original.default_value = Some("'draft'".into());
+        let columns = [original];
+        let target = |driver_id| SaveTarget {
+            driver_id,
+            schema: Some("public"),
+            table: "orders",
+            columns: &columns,
+        };
+        let plan = |driver_id, text| {
+            plan_structure_change(
+                target(driver_id),
+                StructureChangeKind::EditColumnComment,
+                text,
+                &TableStructure::default(),
+            )
+        };
+
+        assert_eq!(
+            plan("postgres", "Order item = Owner's note").unwrap().preview,
+            r#"COMMENT ON COLUMN "public"."orders"."Order item" IS 'Owner''s note'"#
+        );
+        assert_eq!(
+            plan("postgres", "Order item =").unwrap().preview,
+            r#"COMMENT ON COLUMN "public"."orders"."Order item" IS NULL"#
+        );
+        assert!(plan("mysql", "Order item = new").is_err());
+        assert!(plan("postgres", "order item = new").is_err());
+        assert!(plan("postgres", "Order item = old note").is_err());
     }
 
     #[test]

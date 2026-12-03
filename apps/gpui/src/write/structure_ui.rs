@@ -187,6 +187,8 @@ impl GridView {
         let unique = kind == StructureChangeKind::AddIndex && first.eq_ignore_ascii_case("unique");
         let name = if unique {
             words.next().unwrap_or_default()
+        } else if kind == StructureChangeKind::EditColumnComment {
+            text.split_once('=').map_or(text.as_str(), |(name, _)| name.trim())
         } else {
             first
         }
