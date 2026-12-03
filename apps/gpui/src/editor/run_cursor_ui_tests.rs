@@ -343,6 +343,18 @@ fn clicking_go_to_error_selects_the_second_line_token(cx: &mut TestAppContext) {
     view.read_with(cx, |view, cx| {
         assert_eq!(view.sql_input.read(cx).selected_value().as_ref(), "missing")
     });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input.update(cx, |editor, cx| {
+                editor.set_value("SELECT 1;\nSELECT x FROM t", window, cx)
+            });
+        });
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.view, bookie_gpui::shell::ResultView::Messages);
+    });
+    assert!(cx.debug_bounds("go-to-query-error").is_none());
 }
 
 #[gpui::test]

@@ -48,6 +48,13 @@ struct WorkbookCell {
     value: WorkbookValue,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CsvField<'a> {
+    Present(&'a str),
+    Missing,
+    Unavailable,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct TextRow<'a> {
     text: &'a str,
@@ -186,9 +193,18 @@ impl<'a> TextRow<'a> {
         if index >= self.width {
             return None;
         }
-        let Some(end) = self.cell_ends.get(index) else {
-            return Some("");
-        };
+        Some(self.get_unpadded(index).unwrap_or_default())
+    }
+
+    pub fn csv_field(self, index: usize) -> CsvField<'a> {
+        if self.workbook {
+            return CsvField::Unavailable;
+        }
+        self.get_unpadded(index).map_or(CsvField::Missing, CsvField::Present)
+    }
+
+    fn get_unpadded(self, index: usize) -> Option<&'a str> {
+        let end = self.cell_ends.get(index)?;
         let start = index
             .checked_sub(1)
             .and_then(|prev| self.cell_ends.get(prev))
@@ -238,6 +254,9 @@ mod tests {
         assert_eq!(rows.get(0).unwrap().iter().collect::<Vec<_>>(), ["a", "b", ""]);
         assert_eq!(rows.get(1).unwrap().iter().collect::<Vec<_>>(), ["pre", &large, "post"]);
         assert_eq!(rows.get(2).unwrap().iter().collect::<Vec<_>>(), ["next", "", ""]);
+        assert_eq!(rows.get(1).unwrap().get_unpadded(1), Some(large.as_str()));
+        assert_eq!(rows.get(1).unwrap().get_unpadded(3), None);
+        assert_eq!(rows.get(2).unwrap().get_unpadded(1), None);
 
         rows.truncate(1);
         rows.push(["reused"]).unwrap();

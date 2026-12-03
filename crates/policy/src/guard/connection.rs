@@ -14,6 +14,24 @@ impl Connection for PolicyGuard {
         .unwrap_or(false)
     }
 
+    async fn insert_text_documents_controlled(
+        &self,
+        collection: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        self.insert_documents(collection, documents, control).await
+    }
+
+    async fn insert_key_values_controlled(
+        &self,
+        database: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        self.insert_keys(database, items, control).await
+    }
+
     async fn list_collations(&self) -> Result<Vec<bookie_core::CollationInfo>, DriverError> {
         self.governed_list_collations().await
     }
