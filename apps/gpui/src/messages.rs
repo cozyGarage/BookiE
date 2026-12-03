@@ -34,6 +34,9 @@ impl MessageLog {
             let end = text.floor_char_boundary(MAX_MESSAGE_BYTES - '…'.len_utf8());
             text = format!("{}…", &text[..end]);
         }
+        if text.capacity() > MAX_MESSAGE_BYTES {
+            text = text.into_boxed_str().into_string();
+        }
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
         self.entries.push(Message { kind, text, id });
@@ -133,6 +136,12 @@ mod tests {
         assert!(message.len() <= MAX_MESSAGE_BYTES);
         assert!(message.ends_with('…'));
         assert!(message.strip_suffix('…').unwrap().chars().all(|ch| ch == '🦀'));
+        let mut short = String::with_capacity(MAX_MESSAGE_BYTES * 2);
+        short.push_str("short notice");
+        log.push(MessageKind::Info, short);
+        let short = &log.entries()[1].text;
+        assert_eq!(short, "short notice");
+        assert!(short.capacity() <= MAX_MESSAGE_BYTES);
     }
 
     #[test]
