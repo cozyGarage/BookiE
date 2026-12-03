@@ -357,3 +357,26 @@ fn a_file_database_has_no_connection_url() {
     connection.driver_id = "sqlite".into();
     assert_eq!(connection_url(&connection), None);
 }
+
+#[test]
+fn a_password_with_a_slash_or_question_mark_is_refused_without_leaking_into_fields() {
+    for url in [
+        "postgres://admin:12/34@db.example.com",
+        "postgres://admin:pa?ss@db.example.com/app",
+        "mysql://root:9/x@db.example.com:3306/app",
+    ] {
+        let Err(error) = parse_connection_url(url) else {
+            panic!("{url} must be refused");
+        };
+        let error = error.to_string();
+        assert!(error.contains("percent-encode"), "{url}: {error}");
+        assert!(
+            !error.contains("34") && !error.contains("pa?ss") && !error.contains("9/x"),
+            "{error}"
+        );
+    }
+    let parsed = parse_connection_url("postgres://admin:12%2F34@db.example.com/app").unwrap();
+    assert_eq!(parsed.connection.host, "db.example.com");
+    assert_eq!(parsed.connection.database, "app");
+    assert_eq!(parsed.password.unwrap().expose_secret(), "12/34");
+}

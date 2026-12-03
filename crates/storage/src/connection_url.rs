@@ -126,6 +126,12 @@ pub fn parse_connection_url(input: &str) -> Result<ParsedConnectionUrl, StorageE
     if remainder.contains('#') {
         return Err(invalid("connection URL fragments are not supported"));
     }
+    let authority_end = remainder.find(['/', '?']).unwrap_or(remainder.len());
+    if !remainder[..authority_end].contains('@') && remainder[authority_end..].contains('@') {
+        return Err(invalid(
+            "percent-encode /, ? and @ in the user name, password or database of a connection URL",
+        ));
+    }
     let (remainder, query) = remainder.split_once('?').unwrap_or((remainder, ""));
     let option = query_option(driver_id, query)?;
     let explicit_tls = match &option {
