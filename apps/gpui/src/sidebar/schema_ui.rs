@@ -179,8 +179,7 @@ impl GridView {
 
     pub(crate) fn show_hidden_schemas(&mut self, cx: &mut Context<Self>) {
         let count = self.sidebar.hidden_schemas.len();
-        self.sidebar.hidden_schemas.clear();
-        self.queue_workspace_save(cx);
+        self.clear_workspace_hidden_schemas(cx);
         self.status = match count {
             0 => "No schemas are hidden".into(),
             1 => "Showing the hidden schema".into(),

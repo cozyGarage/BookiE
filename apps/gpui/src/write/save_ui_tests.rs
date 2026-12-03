@@ -2161,7 +2161,38 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
             vec!["range".to_string(), "range copy".to_string()]
         );
     });
-    std::fs::remove_file(&store).ok();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let rules = bookie_app_services::simple_filter::simple_filter_set(
+                "customer",
+                bookie_app_services::simple_filter::SimpleOp::Eq,
+                "Grace",
+            );
+            view.apply_filter_set(rules, cx);
+        })
+    });
+    until(&view, cx, "applying the server equality rule", |view| {
+        view.table_where(&view.catalog.grid_table).contains("Grace")
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.save_current_filter_as("server grace", cx);
+            view.clear_where(cx);
+        })
+    });
+    until(&view, cx, "clearing the server filter", |view| {
+        view.table_where(&view.catalog.grid_table).is_empty()
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.apply_saved_filter("server grace", cx);
+        })
+    });
+    until(&view, cx, "restoring the rule on the server", |view| {
+        view.table_where(&view.catalog.grid_table).contains("Grace")
+    });
+    view.read_with(cx, |view, cx| assert!(view.current_filter_text(cx).is_empty()));
 }
 
 #[gpui::test]
