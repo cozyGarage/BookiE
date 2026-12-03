@@ -193,3 +193,26 @@ fn the_full_value_editor_offers_apply_before_cancel(cx: &mut TestAppContext) {
     );
     assert_eq!(apply.size.width, cancel.size.width, "paired buttons share a width");
 }
+
+#[gpui::test]
+fn escape_closes_the_full_value_editor_without_staging_what_was_typed(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let previous = Cell::Text("staged\nvalue".into());
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.cell_edit.edits.insert((2, 1), previous.clone());
+            view.start_edit(2, 1, window, cx);
+            view.cell_edit
+                .value_editor
+                .update(cx, |editor, cx| editor.set_value("typed\nand dropped", window, cx));
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("full-value-editor-dialog").is_none());
+    view.read_with(cx, |view, _| {
+        assert!(view.cell_edit.active.is_none());
+        assert_eq!(view.cell_edit.edits.get(&(2, 1)), Some(&previous));
+    });
+}

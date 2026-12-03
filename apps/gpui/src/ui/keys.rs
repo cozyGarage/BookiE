@@ -24,6 +24,11 @@ impl GridView {
             }
             return;
         }
+        if key == "escape" && self.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value) {
+            self.cancel_active_cell_edit(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.record_shortcut_key(&event.keystroke, cx) {
             cx.stop_propagation();
             return;
