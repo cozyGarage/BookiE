@@ -3,6 +3,23 @@ use std::time::Duration;
 
 use super::*;
 
+#[tokio::test(start_paused = true)]
+async fn setup_with_caller_deadline_preserves_timeout_and_cancellation() {
+    let control = OperationControl::new(CancellationToken::new(), Some(Instant::now() + Duration::from_secs(5)));
+    let task = tokio::spawn(async move { run_cancellable_setup(pending::<()>(), &control).await });
+    tokio::time::advance(Duration::from_secs(3)).await;
+    assert!(!task.is_finished());
+    tokio::time::advance(Duration::from_secs(3)).await;
+    assert!(matches!(task.await.unwrap(), Err(DriverError::TimedOut)));
+
+    let token = CancellationToken::new();
+    let control = OperationControl::new(token.clone(), None);
+    let task = tokio::spawn(async move { run_cancellable_setup(pending::<()>(), &control).await });
+    tokio::task::yield_now().await;
+    token.cancel();
+    assert!(matches!(task.await.unwrap(), Err(DriverError::Cancelled)));
+}
+
 #[tokio::test]
 async fn a_finished_call_leaves_the_callers_token_usable_for_the_next_call() {
     let token = CancellationToken::new();
