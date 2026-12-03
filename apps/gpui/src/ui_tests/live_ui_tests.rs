@@ -352,7 +352,7 @@ fn a_table_count_cannot_replace_status_after_the_filter_changes(cx: &mut TestApp
         view.search
             .server
             .applied
-            .push((view.catalog.grid_table.clone(), "id = 1".into()));
+            .push((view.catalog.grid_table.clone(), "id = 1".into(), None));
         view.status = "Filtered table".into();
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
