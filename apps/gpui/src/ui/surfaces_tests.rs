@@ -461,3 +461,25 @@ fn a_group_draws_its_rows_in_order_inside_one_frame(cx: &mut TestAppContext) {
         Some(px(size::SURFACE_RADIUS).into())
     );
 }
+
+struct MultipleListStatesProbe;
+
+impl Render for MultipleListStatesProbe {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .child(list_state(ListState::Failed("First failure"), Theme::light()))
+            .child(list_state(ListState::Failed("Second failure"), Theme::light()))
+    }
+}
+
+#[gpui::test]
+fn multiple_list_messages_remain_individually_accessible(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (_, cx) = cx.add_window_view(|_, _| MultipleListStatesProbe);
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find_by_label("First failure").is_some());
+        assert!(window.try_find_by_label("Second failure").is_some());
+    });
+}
