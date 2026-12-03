@@ -7,6 +7,7 @@ use super::*;
 async fn setup_with_caller_deadline_preserves_timeout_and_cancellation() {
     let control = OperationControl::new(CancellationToken::new(), Some(Instant::now() + Duration::from_secs(5)));
     let task = tokio::spawn(async move { run_cancellable_setup(pending::<()>(), &control).await });
+    tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_secs(3)).await;
     assert!(!task.is_finished());
     tokio::time::advance(Duration::from_secs(3)).await;
