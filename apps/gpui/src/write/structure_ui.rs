@@ -187,6 +187,8 @@ impl GridView {
         let unique = kind == StructureChangeKind::AddIndex && first.eq_ignore_ascii_case("unique");
         let name = if unique {
             words.next().unwrap_or_default()
+        } else if kind == StructureChangeKind::EditTableComment {
+            ""
         } else if kind == StructureChangeKind::EditColumnComment {
             text.split_once('=').map_or(text.as_str(), |(name, _)| name.trim())
         } else {
@@ -195,8 +197,16 @@ impl GridView {
         .to_string();
         let confirm = if unique { "Create unique index" } else { kind.title() };
         let labels = ReviewLabels {
-            title: format!("{confirm} {name} on {}?", self.catalog.grid_table.name),
-            done: format!("{confirm} {name}: done"),
+            title: if kind == StructureChangeKind::EditTableComment {
+                format!("{confirm} on {}?", self.catalog.grid_table.name)
+            } else {
+                format!("{confirm} {name} on {}?", self.catalog.grid_table.name)
+            },
+            done: if kind == StructureChangeKind::EditTableComment {
+                "Table comment updated".into()
+            } else {
+                format!("{confirm} {name}: done")
+            },
             cancelled: "Canceled the change; no database changes were made",
             review: "Review the change, then apply or cancel".into(),
             confirm,

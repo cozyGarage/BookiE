@@ -5,12 +5,18 @@ use crate::save_ui::ReviewLabels;
 use crate::surfaces::{ButtonKind, compact_button, segment, segmented};
 use crate::*;
 
+pub(crate) enum DiagramDdlKind {
+    CreateTable { comment: Option<String> },
+    AddColumns,
+}
+
 const MAX_DRAFT_COLUMNS: usize = 32;
 
 pub(crate) struct DiagramDdl {
     table: Option<TableInfo>,
     schema: Entity<TextInput>,
     name: Entity<TextInput>,
+    table_comment: Option<Entity<TextInput>>,
     columns: Vec<DraftFields>,
 }
 
@@ -87,6 +93,12 @@ impl GridView {
             .live
             .as_ref()
             .is_some_and(|live| column_comment_capability(&live.driver_id) != ColumnCommentCapability::Unsupported);
+        let table_comment = (table.is_none()
+            && self
+                .live
+                .as_ref()
+                .is_some_and(|live| bookie_core::sql_ddl::supports_table_comment(&live.driver_id)))
+        .then(|| cx.new(|cx| TextInput::new("Table comment (optional)", cx)));
         let columns = vec![DraftFields::new(comments_supported, cx)];
         let field = if table.is_some() { &columns[0].name } else { &name };
         self.search.diagram.draft_focus = Some(field.clone());
@@ -95,6 +107,7 @@ impl GridView {
             table,
             schema,
             name,
+            table_comment,
             columns,
         });
         cx.notify();
@@ -140,7 +153,17 @@ impl GridView {
             note: Some(crate::structure_ui::STRUCTURE_CHANGE_NOTE),
             reconnect: create.then(|| table.clone()),
         };
-        self.prepare_diagram_ddl(live, table, create, columns, labels, cx);
+        let kind = if create {
+            DiagramDdlKind::CreateTable {
+                comment: draft
+                    .table_comment
+                    .as_ref()
+                    .map(|input| input.read(cx).content().to_owned()),
+            }
+        } else {
+            DiagramDdlKind::AddColumns
+        };
+        self.prepare_diagram_ddl(live, table, kind, columns, labels, cx);
     }
 
     pub(crate) fn focus_diagram_draft_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -187,7 +210,9 @@ impl GridView {
                     theme,
                 ))
                 .when(draft.table.is_none(), |form| {
-                    form.child(draft.schema.clone()).child(draft.name.clone())
+                    form.child(draft.schema.clone())
+                        .child(draft.name.clone())
+                        .children(draft.table_comment.clone())
                 })
                 .children(draft.table.as_ref().map(|table| {
                     crate::surfaces::truncated(
@@ -333,6 +358,7 @@ mod tests {
                     Some("public"),
                     "items",
                     vec![fields.column(cx)],
+                    None,
                 )
                 .unwrap();
                 assert!(plan.preview.contains("IS 'Owner''s note'"));

@@ -66,9 +66,15 @@ pub(crate) fn new_table_text(driver_id: &str, schema: &str) -> Result<String, St
         comment: None,
         collation: None,
     };
-    bookie_app_services::structure_change_plan::plan_create_table(driver_id, Some(schema), NEW_TABLE_NAME, vec![id])
-        .map(|plan| format!("{};", plan.preview.trim_end_matches(';')))
-        .map_err(|error| error.to_string())
+    bookie_app_services::structure_change_plan::plan_create_table(
+        driver_id,
+        Some(schema),
+        NEW_TABLE_NAME,
+        vec![id],
+        None,
+    )
+    .map(|plan| format!("{};", plan.preview.trim_end_matches(';')))
+    .map_err(|error| error.to_string())
 }
 
 fn available(driver_id: &str, item: SchemaMenuItem, schema: &str) -> bool {
