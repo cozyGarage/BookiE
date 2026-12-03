@@ -359,6 +359,16 @@ fn button_frame(
         .when(outlined, |button| button.border_1().border_color(rgb(theme.border)))
 }
 
+pub(crate) fn shortcut_button(id: impl Into<ElementId>, label: &'static str, theme: Theme) -> Button {
+    Button::new(id)
+        .ghost()
+        .accessibility_label(label)
+        .h(px(size::SMALL_CONTROL))
+        .px_2()
+        .rounded(px(theme.radius))
+        .text_color(rgb(theme.foreground))
+}
+
 pub(crate) fn segment(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,

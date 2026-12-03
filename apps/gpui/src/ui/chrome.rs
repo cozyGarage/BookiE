@@ -1032,15 +1032,6 @@ impl GridView {
             .p_6()
             .bg(rgb(theme.background))
             .child(
-                gpui::svg()
-                    .path("backdrop/contours.svg")
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .text_color(rgb(theme.border)),
-            )
-            .child(
                 crate::surfaces::card(theme)
                     .relative()
                     .debug_selector(|| "settings-card".into())
@@ -1215,16 +1206,6 @@ impl GridView {
             .justify_center()
             .p_6()
             .bg(rgb(theme.background))
-            .child(
-                gpui::svg()
-                    .path("backdrop/contours.svg")
-                    .debug_selector(|| "home-backdrop".into())
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .text_color(rgb(theme.border)),
-            )
             .child(
                 div()
                     .size_full()
