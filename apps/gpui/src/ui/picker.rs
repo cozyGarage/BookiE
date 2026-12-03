@@ -84,9 +84,17 @@ impl GridView {
     }
 
     fn table_items(&self, needle: &str) -> Vec<PickerItem> {
-        search_tables(&self.catalog.tables, needle, |table, needle| {
-            self.live.as_ref()?.matching_cached_column(table, needle)
-        })
+        search_tables(
+            &self.catalog.tables,
+            needle,
+            |table, needle| self.live.as_ref()?.matching_cached_column(table, needle),
+            |table, needle| {
+                self.table_sizes
+                    .stats(table.schema.as_deref(), &table.name)
+                    .and_then(|stats| stats.comment.as_deref())
+                    .is_some_and(|comment| comment.to_lowercase().contains(needle))
+            },
+        )
         .into_iter()
         .map(|(table, subtitle)| PickerItem {
             title: match &table.schema {

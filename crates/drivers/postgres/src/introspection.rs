@@ -178,7 +178,8 @@ pub(crate) const TABLE_SIZES_SQL: &str = "SELECT n.nspname, c.relname,
                      JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
                      WHERE x.indrelid = c.oid), 0))
         * current_setting('block_size')::bigint,
-        CASE WHEN c.reltuples >= 0 THEN c.reltuples::bigint END
+        CASE WHEN c.reltuples >= 0 THEN c.reltuples::bigint END,
+        left(pg_catalog.obj_description(c.oid, 'pg_class'), 512)
      FROM pg_catalog.pg_class c
      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
      LEFT JOIN pg_catalog.pg_class t ON t.oid = c.reltoastrelid
@@ -205,6 +206,7 @@ pub(crate) async fn read_table_sizes(
         .map(|row| bookie_core::TableSize {
             schema: Some(row.get::<String, _>(0)),
             name: row.get::<String, _>(1),
+            comment: row.get(4),
             estimated_rows: row.get::<Option<i64>, _>(3).and_then(|rows| u64::try_from(rows).ok()),
             bytes: u64::try_from(row.get::<Option<i64>, _>(2).unwrap_or(0)).unwrap_or(0),
         })
