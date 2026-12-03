@@ -255,6 +255,9 @@ impl LiveSession {
         rows: Option<i64>,
         error: Option<String>,
     ) {
+        if sql.len() > bookie_app_services::statement_history::MAX_QUERY_BYTES {
+            return;
+        }
         let Some((connection_id, connection_name)) = self.saved.clone() else {
             return;
         };
