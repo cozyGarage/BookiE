@@ -226,6 +226,49 @@ impl Connection for RedisConnection {
         Ok(redis_value_to_result(value))
     }
 
+    async fn insert_key_values_controlled(
+        &self,
+        database: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        control: &bookie_core::OperationControl,
+    ) -> Result<u64, DriverError> {
+        let database = bookie_core::import::validate_key_value_batch(database, items)
+            .map_err(|error| DriverError::Unsupported(error.to_string()))?;
+        let mut connection =
+            bookie_core::run_controlled_setup(value::browse_connection(self, database), control).await??;
+        for (index, item) in items.iter().enumerate() {
+            let response = bookie_core::run_controlled(
+                async {
+                    redis::cmd("SET")
+                        .arg(item.key)
+                        .arg(item.value)
+                        .arg("NX")
+                        .query_async::<Option<String>>(&mut connection)
+                        .await
+                        .map_err(|_| DriverError::OperationOutcomeUnknown {
+                            source: Box::new(DriverError::Internal("key-value import failed after dispatch".into())),
+                        })
+                },
+                control,
+            )
+            .await;
+            let error = match response {
+                Ok(Some(_)) => continue,
+                Ok(None) => DriverError::query("an import key already exists"),
+                Err(error) => error,
+            };
+            return if index == 0 {
+                Err(error)
+            } else {
+                Err(DriverError::PartiallyApplied {
+                    statement_index: index,
+                    source: Box::new(error),
+                })
+            };
+        }
+        Ok(items.len() as u64)
+    }
+
     async fn execute(&self, sql: &str) -> Result<ExecResult, DriverError> {
         let result = self.query(sql).await?;
         Ok(ExecResult {
