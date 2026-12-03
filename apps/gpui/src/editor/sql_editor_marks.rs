@@ -15,6 +15,7 @@ use gpui_component::input::{
 };
 
 use crate::GridView;
+use crate::ui_theme::ThemeExt;
 
 const MARK_DOCUMENT_BYTES: usize = 256 * 1024;
 const MAX_OCCURRENCES: usize = 100;
@@ -395,9 +396,15 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             state.decorations_cleared.set(false);
             if !Arc::ptr_eq(&state.revision.statement_ranges.borrow(), &statements) {
                 *state.revision.statement_ranges.borrow_mut() = Arc::clone(&statements);
-                state
-                    .gutter
-                    .set(statements.iter().cloned().map(GutterDecoration::new).collect(), cx);
+                let bar = gpui::Hsla::from(gpui::rgb(bookie_gpui::theme::Theme::current(cx).success));
+                state.gutter.set(
+                    statements
+                        .iter()
+                        .cloned()
+                        .map(|range| GutterDecoration::new(range).with_color(bar))
+                        .collect(),
+                    cx,
+                );
             }
             state
                 .ranges

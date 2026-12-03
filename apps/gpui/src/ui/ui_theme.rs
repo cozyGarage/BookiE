@@ -98,6 +98,22 @@ pub fn bundled_theme_names(cx: &App) -> Vec<SharedString> {
         .collect()
 }
 
+pub fn preview_colors(name: &str, cx: &App) -> Option<[u32; 4]> {
+    let parse = |value: &Option<SharedString>| {
+        value
+            .as_ref()
+            .and_then(|text| u32::from_str_radix(text.trim_start_matches('#').get(..6)?, 16).ok())
+    };
+    let config = ThemeRegistry::global(cx).themes().get(name)?.clone();
+    let colors = &config.colors;
+    Some([
+        parse(&colors.background)?,
+        parse(&colors.foreground)?,
+        parse(&colors.accent).or_else(|| parse(&colors.primary))?,
+        parse(&colors.success)?,
+    ])
+}
+
 pub fn install_named(name: &str, cx: &mut App) -> bool {
     let Some(config) = ThemeRegistry::global(cx).themes().get(name).cloned() else {
         return false;

@@ -412,7 +412,7 @@ impl GridView {
                         .items_center()
                         .justify_center()
                         .text_size(px(size::SQL_STATEMENT_MARKER_GLYPH))
-                        .text_color(rgb(theme.muted_foreground))
+                        .text_color(rgb(theme.success))
                         .cursor_pointer()
                         .hover(move |style| style.text_color(rgb(theme.foreground)))
                         .on_click(cx.listener(move |this, _, window, cx| {
