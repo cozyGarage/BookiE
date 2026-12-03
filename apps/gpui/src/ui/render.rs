@@ -1,3 +1,4 @@
+use super::palette_actions::CommandPaletteRow;
 use crate::chrome::{STATUS_HEIGHT, TAB_HEIGHT, TOOLBAR_HEIGHT};
 use crate::palette_state::PaletteMode;
 use crate::surfaces::{
@@ -873,49 +874,64 @@ impl GridView {
     fn command_rows(
         &self,
         actions: &[Action],
-        (shown, query): (&[usize], &str),
+        rows: &[CommandPaletteRow],
+        query: &str,
         range: std::ops::Range<usize>,
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::Stateful<Div>> {
-        let selected = self.palette.index.min(shown.len().saturating_sub(1));
-        shown[range.clone()]
+        let last_selection = rows.iter().rev().find_map(|row| match row {
+            CommandPaletteRow::Command { selection_index, .. } => Some(*selection_index),
+            CommandPaletteRow::Group(_) => None,
+        });
+        let selected = self.palette.index.min(last_selection.unwrap_or(0));
+        rows[range]
             .iter()
-            .zip(range)
-            .map(|(index, position)| {
-                let action = &actions[*index];
-                let keys = self.action_shortcut(action.id);
-                list_row(
-                    ("palette-command-row", position),
-                    action.label.clone(),
-                    position == selected,
-                    *theme,
-                )
-                .debug_selector(move || format!("palette-command-row-{position}"))
-                .justify_between()
-                .cursor_pointer()
-                .child(
-                    truncated_with(
-                        ("palette-command-label", position),
-                        action.label.clone(),
-                        matched_label(query, &action.label),
-                    )
-                    .flex_1(),
-                )
-                .child(
+            .copied()
+            .map(|row| match row {
+                CommandPaletteRow::Group(group) => {
+                    let selector = format!("palette-group-header-{group}");
                     div()
+                        .id(group)
+                        .debug_selector(move || selector.clone())
+                        .role(gpui::Role::Heading)
+                        .aria_level(2)
+                        .h(px(size::SMALL_CONTROL))
                         .flex()
-                        .flex_none()
                         .items_center()
-                        .gap_2()
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(bookie_gpui::palette::group(action.id))
-                        .children(shortcut(keys, *theme)),
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.palette.index = position;
-                    this.run_palette(window, cx);
-                }))
+                        .px_2()
+                        .child(crate::surfaces::section_header(group, *theme))
+                }
+                CommandPaletteRow::Command {
+                    action_index,
+                    selection_index,
+                } => {
+                    let action = &actions[action_index];
+                    let keys = self.action_shortcut(action.id);
+                    list_row(
+                        ("palette-command-row", selection_index),
+                        action.label.clone(),
+                        selection_index == selected,
+                        *theme,
+                    )
+                    .debug_selector(move || format!("palette-command-row-{selection_index}"))
+                    .h(px(size::SMALL_CONTROL))
+                    .justify_between()
+                    .cursor_pointer()
+                    .child(
+                        truncated_with(
+                            ("palette-command-label", selection_index),
+                            action.label.clone(),
+                            matched_label(query, &action.label),
+                        )
+                        .flex_1(),
+                    )
+                    .children(shortcut(keys, *theme))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.palette.index = selection_index;
+                        this.run_palette(window, cx);
+                    }))
+                }
             })
             .collect()
     }
@@ -983,13 +999,12 @@ impl GridView {
             PaletteMode::CompareTarget => "No other table to compare with",
         };
         let (count, list) = if self.palette.mode == PaletteMode::Commands {
-            let actions = self.palette_actions();
+            let (actions, rows_for_palette, _) = self.palette_command_display(cx);
             let query = self.palette.input.read(cx).content().to_string();
-            let shown = palette_matches(&query, &actions, &self.palette.recent);
-            let count = shown.len();
+            let count = rows_for_palette.len();
             let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                 let theme = Theme::current(cx);
-                this.command_rows(&actions, (&shown, &query), range, &theme, cx)
+                this.command_rows(&actions, &rows_for_palette, &query, range, &theme, cx)
             });
             (count, uniform_list("palette-results", count, rows))
         } else {

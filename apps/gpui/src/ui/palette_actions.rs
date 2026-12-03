@@ -2,6 +2,43 @@ use crate::palette_state::PaletteMode;
 use crate::*;
 use bookie_app_services::structure_change_plan::StructureChangeKind;
 
+#[derive(Clone, Copy)]
+pub(crate) enum CommandPaletteRow {
+    Group(&'static str),
+    Command {
+        action_index: usize,
+        selection_index: usize,
+    },
+}
+
+pub(crate) fn command_palette_rows(
+    shown: &[usize],
+    actions: &[bookie_gpui::palette::Action],
+) -> Vec<CommandPaletteRow> {
+    let mut rows = Vec::with_capacity(shown.len() + bookie_gpui::palette::GROUPS.len());
+    let mut previous_group = None;
+    for (selection_index, action_index) in shown.iter().copied().enumerate() {
+        let group = bookie_gpui::palette::group(actions[action_index].id);
+        if previous_group != Some(group) {
+            rows.push(CommandPaletteRow::Group(group));
+            previous_group = Some(group);
+        }
+        rows.push(CommandPaletteRow::Command {
+            action_index,
+            selection_index,
+        });
+    }
+    rows
+}
+
+pub(crate) fn command_palette_row_for_selection(rows: &[CommandPaletteRow], selection_index: usize) -> usize {
+    rows.iter()
+        .position(|row| {
+            matches!(row, CommandPaletteRow::Command { selection_index: row_index, .. } if *row_index == selection_index)
+        })
+        .unwrap_or(0)
+}
+
 impl GridView {
     pub(crate) fn palette_actions(&self) -> Vec<Action> {
         if self.palette.fonts {
@@ -659,6 +696,14 @@ impl GridView {
             &self.palette_actions(),
             &self.palette.recent,
         )
+    }
+
+    pub(crate) fn palette_command_display(&self, cx: &App) -> (Vec<Action>, Vec<CommandPaletteRow>, usize) {
+        let actions = self.palette_actions();
+        let shown = palette_matches(self.palette.input.read(cx).content(), &actions, &self.palette.recent);
+        let count = shown.len();
+        let rows = command_palette_rows(&shown, &actions);
+        (actions, rows, count)
     }
 
     pub(crate) fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {

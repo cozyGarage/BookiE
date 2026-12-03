@@ -28,6 +28,87 @@ fn clicking_a_palette_action_executes_it_and_closes_the_palette(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let all_groups = view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions();
+        view.palette_shown(cx)
+            .iter()
+            .map(|index| bookie_gpui::palette::group(actions[*index].id))
+            .fold(Vec::new(), |mut groups, group| {
+                if groups.last() != Some(&group) {
+                    groups.push(group);
+                }
+                groups
+            })
+    });
+    assert_eq!(all_groups, bookie_gpui::palette::GROUPS);
+
+    cx.simulate_input("new");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let groups = view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions();
+        view.palette_shown(cx)
+            .iter()
+            .map(|index| bookie_gpui::palette::group(actions[*index].id))
+            .fold(Vec::new(), |mut groups, group| {
+                if groups.last() != Some(&group) {
+                    groups.push(group);
+                }
+                groups
+            })
+    });
+    let expected_groups: Vec<_> = bookie_gpui::palette::GROUPS
+        .into_iter()
+        .filter(|group| groups.contains(group))
+        .collect();
+    assert_eq!(groups, expected_groups);
+    assert!(groups.contains(&"Query"));
+    assert!(groups.contains(&"Connection"));
+    assert!(groups.len() < bookie_gpui::palette::GROUPS.len());
+    for group in bookie_gpui::palette::GROUPS {
+        let selector: &'static str = Box::leak(format!("palette-group-header-{group}").into_boxed_str());
+        assert_eq!(cx.debug_bounds(selector).is_some(), groups.contains(&group));
+    }
+    let first_group_header: &'static str = Box::leak(format!("palette-group-header-{}", groups[0]).into_boxed_str());
+    let header = cx
+        .debug_bounds(first_group_header)
+        .expect("matching group heading is visible");
+    let first = cx
+        .debug_bounds("palette-command-row-0")
+        .expect("first command is visible");
+    assert!(header.bottom() <= first.origin.y, "heading precedes its commands");
+
+    let next_group_selection = view.read_with(cx, |view, cx| {
+        let shown = view.palette_shown(cx);
+        let actions = view.palette_actions();
+        let first_group = bookie_gpui::palette::group(actions[shown[0]].id);
+        shown
+            .iter()
+            .position(|index| bookie_gpui::palette::group(actions[*index].id) != first_group)
+            .expect("filtered results include a later group")
+    });
+    for _ in 0..next_group_selection {
+        cx.simulate_keystrokes("down");
+    }
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.palette.index, next_group_selection);
+        let shown = view.palette_shown(cx);
+        let actions = view.palette_actions();
+        assert_eq!(
+            bookie_gpui::palette::group(actions[shown[view.palette.index]].id),
+            groups[1]
+        );
+    });
+}
+
+#[gpui::test]
 fn palette_outside_click_dismisses_without_opening_the_covered_dropdown(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
     cx.simulate_resize(size(px(900.0), px(760.0)));
