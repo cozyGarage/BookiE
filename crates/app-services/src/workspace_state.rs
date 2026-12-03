@@ -527,7 +527,31 @@ impl WorkspaceStore {
     }
 
     pub fn connection_save_token(&self, id: Uuid) -> WorkspaceSaveToken {
-        let generation = self.connection_generation(id).unwrap_or_default();
+        loop {
+            let generation = self.connection_generation(id).unwrap_or_default();
+            let token = self.register_save_token(id, generation);
+            let current = self
+                .inner
+                .memory
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .generations
+                .get(&id)
+                .copied();
+            if current.is_none_or(|current| current == token.generation) {
+                return token;
+            }
+            self.inner
+                .writer
+                .queue
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .save_tokens
+                .remove(&id);
+        }
+    }
+
+    fn register_save_token(&self, id: Uuid, generation: Uuid) -> WorkspaceSaveToken {
         let mut queue = self
             .inner
             .writer

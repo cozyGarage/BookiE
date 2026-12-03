@@ -1,0 +1,1 @@
+Copying a result as CSV, JSON or another whole-result format refuses an over-large selection before building it, and a workspace save token no longer keeps a generation that a forget and re-allow replaced while it was being created.

@@ -6,6 +6,7 @@ use crate::StorageError;
 
 const RENAMED_DIRECTORIES: [(&str, &str); 2] = [("tablepro", "bookie"), ("tablepro-devel", "bookie-devel")];
 
+#[cfg(any(test, not(target_os = "macos")))]
 pub fn legacy_secret_schema(current: &str) -> String {
     current.replacen("com.bookie.linux", "com.tablepro.linux", 1)
 }

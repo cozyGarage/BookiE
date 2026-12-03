@@ -100,6 +100,7 @@ impl DatabaseDriver for SqliteDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let in_memory = opts.database.is_empty() || opts.database == ":memory:";
         let base = if in_memory {
             SqliteConnectOptions::from_str("sqlite::memory:").map_err(map_sqlx_error)?

@@ -64,9 +64,6 @@ pub struct TlsConfig {
     pub client_cert: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client_key: Option<PathBuf>,
-    /// Reserved, not honoured by any driver yet: a certificate that fails
-    /// chain verification is refused even when a fingerprint is set here.
-    /// Planned as a lowercase hex SHA-256 pin, like SSH known_hosts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pinned_fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -74,6 +71,15 @@ pub struct TlsConfig {
 }
 
 impl TlsConfig {
+    pub fn reject_unsupported_fingerprint(&self) -> Result<(), crate::DriverError> {
+        if self.pinned_fingerprint.is_some() {
+            return Err(crate::DriverError::Tls(
+                "certificate fingerprint pinning is not supported".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn disabled() -> Self {
         Self {
             mode: TlsMode::Disabled,

@@ -196,9 +196,7 @@ impl Session for PolicySession {
             .await;
         self.note_disconnect(&result);
         let rows = result.as_ref().ok().map(|tables| tables.len() as u64);
-        self.guard
-            .audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.guard.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -477,9 +475,7 @@ impl Session for PolicySession {
             .await;
         self.note_disconnect(&result);
         let rows = result.as_ref().ok().map(|columns| columns.len() as u64);
-        self.guard
-            .audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.guard.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -731,9 +727,7 @@ impl PolicySession {
             self.batch = Some(OpenBatch::new(true));
         }
         let rows = result.as_ref().ok().map(|value| value.rows.len() as u64);
-        self.guard
-            .audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.guard.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -973,9 +967,7 @@ impl PolicySession {
                     .mask_result_for_analysis(Some(&authorization.analysis), value)
             });
         let rows = result.as_ref().ok().map(|value| rows_in(value, &self.extra.sets));
-        self.guard
-            .audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.guard.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 }
