@@ -476,10 +476,12 @@ fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut T
     };
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            view.tabs.open_table(&table);
             view.catalog.grid_table = table.clone();
             view.open_export_file_bar(cx);
         });
     });
+    view.read_with(cx, |view, _| assert!(view.export.file.open));
     for privacy in [false, true, false] {
         view.update(cx, |view, cx| {
             view.privacy_mode = privacy;
@@ -488,12 +490,13 @@ fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut T
         cx.run_until_parked();
         cx.update(|window, cx| {
             window.render_frame(cx);
-            let heading = if privacy {
-                "Export table items"
-            } else {
-                "Export table private_export_schema.items"
-            };
-            assert!(window.try_find_by_label(heading).is_some());
+            assert_eq!(window.try_find_by_label("Export table items").is_some(), privacy);
+            assert_eq!(
+                window
+                    .try_find_by_label("Export table private_export_schema.items")
+                    .is_some(),
+                !privacy
+            );
         });
         view.read_with(cx, |view, _| assert_eq!(view.catalog.grid_table, table));
     }
