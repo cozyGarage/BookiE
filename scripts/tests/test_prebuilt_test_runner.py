@@ -96,6 +96,18 @@ class PrebuiltTestRunnerTests(unittest.TestCase):
              self.assertRaisesRegex(ValueError, 'no prebuilt tests executed'):
             runner.main()
 
+    def test_driver_invocation_refuses_an_empty_target_even_when_another_passes(self):
+        self.index['package_directories']['sample'] = '.'
+        (self.root / 'index.json').write_text(json.dumps(self.index))
+        command = [str(self.binary)]
+        passed = FakeProcess('test result: ok. 1 passed; 0 failed;\n')
+        empty = FakeProcess('test result: ok. 0 passed; 0 failed;\n')
+        with patch.object(runner, 'ROOT', self.root), patch.object(runner, 'commands', return_value=[command, command]), \
+             patch.object(runner.subprocess, 'Popen', side_effect=[passed, empty]), \
+             patch.dict(os.environ, {'BOOKIE_TEST_BUNDLE': str(self.root), 'BOOKIE_REQUIRE_EACH_TEST_TARGET': '1'}), \
+             self.assertRaisesRegex(ValueError, 'no tests executed in prebuilt target'):
+            runner.main()
+
     def test_invocation_matches_executable_paths_through_symlinked_temp_directories(self):
         self.index['package_directories']['sample'] = '.'
         (self.root / 'index.json').write_text(json.dumps(self.index))
