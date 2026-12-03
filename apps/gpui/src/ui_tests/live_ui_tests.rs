@@ -3250,6 +3250,8 @@ fn privacy_mode_hides_the_approval_sql_but_keeps_the_statement_kind(cx: &mut Tes
     let (view, cx) = open(cx);
     let mut request = sample_request("DELETE FROM orders WHERE email = 'ada@example.com'");
     request.preview = Some("row preview with ada@example.com".into());
+    request.facts.class = bookie_app_services::approval_prompt::StatementClass::Delete;
+    request.facts.tables = vec!["orders".into()];
     let shown = view.read_with(cx, |view, _| view.approval_texts(&request));
     assert!(shown.1.contains("ada@example.com"));
     view.update(cx, |view, cx| view.toggle_privacy(cx));
@@ -3258,7 +3260,7 @@ fn privacy_mode_hides_the_approval_sql_but_keeps_the_statement_kind(cx: &mut Tes
         !sql.contains("ada@example.com") && !body.contains("ada@example.com"),
         "{sql} {body}"
     );
-    assert!(sql.starts_with("Delete statement"), "{sql}");
+    assert!(sql.starts_with("Delete statement on orders"), "{sql}");
     assert!(!body.contains(&request.connection_name) || request.connection_name == "Connection hidden");
 }
 

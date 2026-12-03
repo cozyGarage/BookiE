@@ -168,11 +168,10 @@ impl GridView {
             let mut hidden = request.clone();
             hidden.connection_name = "Connection hidden".into();
             hidden.preview = None;
-            let kind = format!(
-                "{:?} statement on {}",
-                request.facts.class,
-                request.facts.tables.join(", ")
-            );
+            let kind = match request.facts.tables.as_slice() {
+                [] => format!("{:?} statement", request.facts.class),
+                tables => format!("{:?} statement on {}", request.facts.class, tables.join(", ")),
+            };
             (
                 approval_detail(&hidden, self.approval.position, self.approval.total),
                 format!("{kind}. The SQL is hidden while privacy mode is on."),
