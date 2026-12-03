@@ -241,6 +241,12 @@ fn statement_marker_is_centred_on_its_editor_line(cx: &mut TestAppContext) {
         marker.center().y,
         line_centre
     );
+    assert!(
+        marker.right() + gpui::px(bookie_gpui::theme::size::GUTTER_MARKER_WIDTH) <= text.origin.x,
+        "the marker {:?} stays left of the gutter bar and the text at {:?}",
+        marker,
+        text.origin.x
+    );
 }
 
 #[gpui::test]
