@@ -13,7 +13,12 @@ github_status_repo="${FORGEJO_GATE_GITHUB_REPO-cozyGarage/BookiE}"
 web="${FORGEJO_WEB_URL:-${api/\/api\/v1\/repos\//\/}}"
 
 export GIT_ASKPASS="${GIT_ASKPASS:-$HOME/.config/forgejo/askpass.sh}"
+checkout_sha="$(git rev-parse HEAD)"
 sha="$(git rev-parse "$branch")"
+if [ "$sha" != "$checkout_sha" ]; then
+  echo "refusing to gate $branch ($sha): checkout HEAD is $checkout_sha; switch to the exact revision first" >&2
+  exit 1
+fi
 token="$(cat "$token_file")"
 
 api_get() {
@@ -79,11 +84,13 @@ if ! try_acquire_slot; then
   until try_acquire_slot; do sleep 1; done
 fi
 latest_run_id() {
-  api_get "$api/actions/runs?page=1&limit=1" | python3 -c '
+  local runs
+  runs="$(api_get "$api/actions/runs?page=1&limit=1")" || return 1
+  python3 -c '
 import json, sys
 runs = json.load(sys.stdin)["workflow_runs"]
 print(runs[0]["id"] if runs else 0)
-'
+' <<< "$runs"
 }
 cancel_superseded() {
   [ "$target" != main ] || return 0
@@ -107,7 +114,10 @@ for run in json.load(sys.stdin)["workflow_runs"]:
       done; } || true
   done
 }
-after="$(latest_run_id)"
+if ! after="$(latest_run_id)"; then
+  echo "Forgejo verdict unknown; could not read the latest run marker, so no gate was dispatched" >&2
+  exit 2
+fi
 remote_sha="$(git ls-remote "$remote" "refs/heads/$target" | cut -f1)"
 if [ "$remote_sha" != "$sha" ]; then
   if [ "$target" = main ]; then
@@ -130,7 +140,9 @@ observed_run_number=0
 timeout_reported=0
 
 summarize() {
-  api_get "$api/actions/runs?page=1&limit=50" | python3 -c '
+  local runs
+  runs="$(api_get "$api/actions/runs?page=1&limit=50")" || return 1
+  python3 -c '
 import json, sys
 sha, after = sys.argv[1], int(sys.argv[2])
 runs = [
@@ -142,24 +154,43 @@ if not runs:
 else:
     run = max(runs, key=lambda item: item["id"])
     print(run["status"], run["id"], run["index_in_repo"])
-' "$sha" "$after"
+' "$sha" "$after" <<< "$runs"
 }
 
 while true; do
-  read -r status run_id run_number <<<"$(summarize)"
-  if [ "$status" = running ]; then
+  if ! summary="$(summarize)"; then
+    if [ "$observed_run_id" -gt 0 ]; then
+      echo "Forgejo verdict unknown; run $observed_run_number (API id $observed_run_id) was last observed as $observed_run_status, but the API lookup failed" >&2
+    else
+      echo "Forgejo verdict unknown; no run status was observed because the API lookup failed" >&2
+    fi
+    exit 2
+  fi
+  read -r status run_id run_number <<<"$summary"
+  if [ "$status" = running ] || [ "$status" = waiting ]; then
     observed_run_id="$run_id"
     observed_run_number="$run_number"
+    observed_run_status="$status"
   fi
   case "$status" in
     success)
-      echo "forgejo run $run_number (API id $run_id) passed for $sha"
+      echo "forgejo run $run_number (API id $run_id) passed for $sha: $web/actions/runs/$run_number"
       report_github_status success "Forgejo run $run_number passed" "$run_number"
       exit 0 ;;
     failure|cancelled)
-      report="$(api_get "$api/actions/runs/$run_id/jobs" | python3 -c '
+      if ! jobs_json="$(api_get "$api/actions/runs/$run_id/jobs" 2>/dev/null)"; then
+        echo "Forgejo verdict unknown; run $run_number (API id $run_id) is $status, but its job details could not be fetched: $web/actions/runs/$run_number" >&2
+        exit 2
+      fi
+      if ! report="$(python3 -c '
 import json, sys
-jobs = json.load(sys.stdin)
+try:
+    jobs = json.load(sys.stdin)
+    if not isinstance(jobs, list):
+        raise ValueError
+except (json.JSONDecodeError, ValueError):
+    print("invalid Forgejo job response", file=sys.stderr)
+    raise SystemExit(1)
 by_name = {}
 for job in jobs:
     for name in (job["name"], job["name"].split(" (", 1)[0]):
@@ -178,9 +209,12 @@ else:
     for job in jobs:
         if job["status"] not in ("success", "skipped", "blocked") and job.get("id") not in blocked:
             print(job["status"], job["id"], job["name"], sep="\t")
-')"
+' <<< "$jobs_json")"; then
+        echo "Forgejo verdict unknown; run $run_number (API id $run_id) is $status, but its job response was invalid: $web/actions/runs/$run_number" >&2
+        exit 2
+      fi
       if [ "$report" != "RUNNING" ]; then
-        echo "forgejo run $run_number (API id $run_id) $status for $sha"
+        echo "forgejo run $run_number (API id $run_id) $status for $sha: $web/actions/runs/$run_number"
         while IFS=$'\t' read -r job_status job_id job_name; do
           [ -n "$job_id" ] || continue
           echo "$job_status $job_name (job $job_id)"
@@ -196,7 +230,7 @@ else:
   esac
   if [ "$SECONDS" -ge "$deadline" ] && [ "$timeout_reported" -eq 0 ]; then
     if [ "$observed_run_id" -gt 0 ]; then
-      echo "Forgejo run $observed_run_number (API id $observed_run_id) exceeded $timeout_minutes minutes; keeping the gate slot until Forgejo reports a terminal status" >&2
+      echo "Forgejo run $observed_run_number (API id $observed_run_id) exceeded $timeout_minutes minutes; last observed as $observed_run_status; keeping the gate slot until Forgejo reports a terminal status: $web/actions/runs/$observed_run_number" >&2
       timeout_reported=1
     else
       echo "Forgejo did not start a run for $sha within $timeout_minutes minutes" >&2
