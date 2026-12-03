@@ -366,6 +366,7 @@ impl GridView {
         self.sidebar.fields.clear();
         self.sidebar.collapsed_schemas = Default::default();
         self.sidebar.hidden_schemas.clear();
+        self.sidebar.hidden_schemas_edited = false;
         self.run_tabs.slots.clear();
         self.run_tabs.active = 0;
         self.run_tabs.next_number = 1;

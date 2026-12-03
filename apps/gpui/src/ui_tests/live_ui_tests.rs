@@ -3295,10 +3295,13 @@ fn privacy_mode_hides_the_sql_of_a_lapsed_approval(cx: &mut TestAppContext) {
 fn toggling_dark_mode_recolours_the_statement_bars(cx: &mut TestAppContext) {
     use crate::ui_theme::ThemeExt as _;
     let (view, cx) = open(cx);
-    let before = view.read_with(cx, |view, _| view.sql_mark_revision.recolours());
+    let before = cx.update(|_, cx| bookie_gpui::theme::Theme::current(cx).success);
     cx.update(|_, cx| bookie_gpui::theme::Theme::current(cx).toggled().install(cx));
     cx.run_until_parked();
-    assert!(view.read_with(cx, |view, _| view.sql_mark_revision.recolours()) > before);
+    let after = cx.update(|_, cx| bookie_gpui::theme::Theme::current(cx).success);
+    assert_ne!(before, after, "the light and dark themes use different success colours");
+    let bar = view.read_with(cx, |view, _| view.sql_mark_revision.recoloured_bar());
+    assert_eq!(bar, Some(gpui::Hsla::from(gpui::rgb(after))));
 }
 
 #[gpui::test]

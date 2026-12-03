@@ -31,7 +31,7 @@ pub(crate) struct SqlMarkRevision {
     #[cfg(test)]
     plan_builds: Cell<usize>,
     #[cfg(test)]
-    recolours: Cell<usize>,
+    bar: Cell<Option<gpui::Hsla>>,
     #[cfg(test)]
     full_materialized_bytes: Cell<usize>,
     #[cfg(test)]
@@ -89,8 +89,8 @@ impl SqlMarkRevision {
     }
 
     #[cfg(test)]
-    pub(crate) fn recolours(&self) -> usize {
-        self.recolours.get()
+    pub(crate) fn recoloured_bar(&self) -> Option<gpui::Hsla> {
+        self.bar.get()
     }
 
     #[cfg(test)]
@@ -241,8 +241,11 @@ fn trimmed_rope_range(rope: &Rope, range: Range<usize>) -> Option<Range<usize>> 
     Some(start..end)
 }
 
-fn statement_bars(statements: &[Range<usize>], cx: &App) -> Vec<GutterDecoration> {
-    let bar = gpui::Hsla::from(gpui::rgb(bookie_gpui::theme::Theme::current(cx).success));
+fn bar_colour(cx: &App) -> gpui::Hsla {
+    gpui::Hsla::from(gpui::rgb(bookie_gpui::theme::Theme::current(cx).success))
+}
+
+fn statement_bars(statements: &[Range<usize>], bar: gpui::Hsla) -> Vec<GutterDecoration> {
     statements
         .iter()
         .cloned()
@@ -254,10 +257,11 @@ impl GridView {
     pub(crate) fn recolour_statement_bars(&self, cx: &mut App) {
         let revision = &self.sql_mark_revision;
         if let Some(gutter) = revision.gutter.borrow().as_ref() {
-            gutter.set(statement_bars(&revision.statement_ranges(), cx), cx);
+            let bar = bar_colour(cx);
+            gutter.set(statement_bars(&revision.statement_ranges(), bar), cx);
+            #[cfg(test)]
+            revision.bar.set(Some(bar));
         }
-        #[cfg(test)]
-        revision.recolours.set(revision.recolours.get() + 1);
     }
 
     pub(crate) fn observe_sql_marks(input: &Entity<EditorState>, cx: &mut Context<Self>) -> Rc<SqlMarkRevision> {
@@ -425,7 +429,7 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             state.decorations_cleared.set(false);
             if !Arc::ptr_eq(&state.revision.statement_ranges.borrow(), &statements) {
                 *state.revision.statement_ranges.borrow_mut() = Arc::clone(&statements);
-                state.gutter.set(statement_bars(&statements, cx), cx);
+                state.gutter.set(statement_bars(&statements, bar_colour(cx)), cx);
             }
             state
                 .ranges
