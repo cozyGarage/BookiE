@@ -54,6 +54,11 @@ pub(crate) struct MySqlConnectionInner {
 }
 
 impl MySqlConnection {
+    /// The server's thread id for this connection, as reported in its handshake.
+    pub fn server_connection_id(&self) -> u32 {
+        self.inner.stream.connection_id
+    }
+
     pub fn take_warning_count(&mut self) -> u32 {
         std::mem::take(&mut self.inner.warning_count)
     }

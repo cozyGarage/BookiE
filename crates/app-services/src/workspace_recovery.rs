@@ -13,7 +13,11 @@ pub fn read_default_saved_sql(connection: Uuid) -> Result<Vec<ClosedDraft>, Stri
 }
 
 pub fn read_saved_sql(metadata: &Path, drafts: &Path, connection: Uuid) -> std::io::Result<Vec<ClosedDraft>> {
-    let mut state = crate::workspace_disk::load_metadata(metadata)?;
+    crate::workspace_disk::with_process_lock(metadata, || read_saved_sql_locked(metadata, drafts, connection))
+}
+
+fn read_saved_sql_locked(metadata: &Path, drafts: &Path, connection: Uuid) -> std::io::Result<Vec<ClosedDraft>> {
+    let mut state = crate::workspace_disk::load_metadata_unlocked(metadata)?;
     let Some(mut workspace) = state.connections.remove(&connection.to_string()) else {
         return Ok(Vec::new());
     };

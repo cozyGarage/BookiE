@@ -315,6 +315,22 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn a_table_count_cannot_replace_status_after_the_filter_changes(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.update(cx, |view, cx| {
+        view.count_table_rows(cx);
+        view.search
+            .server
+            .applied
+            .push((view.catalog.grid_table.clone(), "id = 1".into()));
+        view.status = "Filtered table".into();
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.status, "Filtered table"));
+}
+
+#[gpui::test]
 fn hidden_query_results_do_not_shrink_the_connection_sidebar(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(800.0)));
@@ -3811,6 +3827,39 @@ fn the_top_bar_menu_is_for_connections_and_the_editor_has_the_file_menu(cx: &mut
         cx.debug_bounds("query-file-menu").is_some(),
         "the editor toolbar has Import / Export"
     );
+}
+
+#[gpui::test]
+fn import_is_not_offered_for_engines_that_cannot_bind_row_values(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    for driver in ["redis", "mongodb"] {
+        view.update(cx, |view, cx| {
+            view.live = Some(view.live.as_ref().unwrap().with_driver_id(driver));
+            assert!(!view.driver_imports_rows(), "{driver}");
+            let import = view
+                .palette_actions()
+                .into_iter()
+                .find(|action| action.id == "import-csv");
+            assert!(import.is_some_and(|action| !action.enabled), "{driver}");
+            view.open_import_bar(cx);
+            assert!(!view.import.open, "{driver}");
+            assert_eq!(view.status, "Import is not available for this database type");
+        });
+    }
+    view.update(cx, |view, _| {
+        view.live = Some(view.live.as_ref().unwrap().with_driver_id("postgres"));
+        assert!(view.driver_imports_rows());
+    });
+}
+
+#[gpui::test]
+fn compare_results_is_not_offered_for_a_live_table(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.shows_live_table());
+        let compare = view.palette_actions().into_iter().find(|action| action.id == "compare");
+        assert!(compare.is_some_and(|action| !action.enabled));
+    });
 }
 
 #[gpui::test]

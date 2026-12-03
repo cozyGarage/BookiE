@@ -1,3 +1,6 @@
+use std::ffi::OsString;
+use std::fs::{File, OpenOptions};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 use uuid::Uuid;
@@ -5,13 +8,16 @@ use uuid::Uuid;
 use super::config_io::{atomic_write_bytes, atomic_write_json};
 use super::workspace_state::{ConnectionWorkspaceState, WorkspaceState, WorkspaceTabRecord};
 
+#[cfg(test)]
 pub fn load(path: &Path, drafts: &Path) -> std::io::Result<WorkspaceState> {
-    let mut state = load_metadata(path)?;
-    for (connection, workspace) in &mut state.connections {
-        let connection = Uuid::parse_str(connection).map_err(std::io::Error::other)?;
-        load_connection_drafts(connection, workspace, drafts)?;
-    }
-    Ok(state)
+    with_process_lock(path, || {
+        let mut state = load_metadata_unlocked(path)?;
+        for (connection, workspace) in &mut state.connections {
+            let connection = Uuid::parse_str(connection).map_err(std::io::Error::other)?;
+            load_connection_drafts(connection, workspace, drafts)?;
+        }
+        Ok(state)
+    })
 }
 
 pub fn load_connection(
@@ -19,15 +25,32 @@ pub fn load_connection(
     drafts: &Path,
     connection: Uuid,
 ) -> std::io::Result<Option<ConnectionWorkspaceState>> {
-    let mut state = load_metadata(path)?;
-    let Some(mut workspace) = state.connections.remove(&connection.to_string()) else {
-        return Ok(None);
-    };
-    load_connection_drafts(connection, &mut workspace, drafts)?;
-    Ok(Some(workspace))
+    with_process_lock(path, || {
+        let mut state = load_metadata_unlocked(path)?;
+        let Some(mut workspace) = state.connections.remove(&connection.to_string()) else {
+            return Ok(None);
+        };
+        load_connection_drafts(connection, &mut workspace, drafts)?;
+        Ok(Some(workspace))
+    })
 }
 
+#[cfg(test)]
 pub fn load_metadata(path: &Path) -> std::io::Result<WorkspaceState> {
+    with_process_lock(path, || load_metadata_unlocked(path))
+}
+
+pub fn connection_generation(path: &Path, connection: Uuid) -> std::io::Result<Uuid> {
+    with_process_lock(path, || {
+        Ok(load_metadata_unlocked(path)?
+            .connection_generations
+            .get(&connection.to_string())
+            .copied()
+            .unwrap_or_default())
+    })
+}
+
+pub(super) fn load_metadata_unlocked(path: &Path) -> std::io::Result<WorkspaceState> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(WorkspaceState::default()),
@@ -36,7 +59,27 @@ pub fn load_metadata(path: &Path) -> std::io::Result<WorkspaceState> {
     serde_json::from_slice(&bytes).map_err(std::io::Error::other)
 }
 
-pub fn save(path: &Path, drafts: &Path, mut state: WorkspaceState) -> std::io::Result<()> {
+#[cfg(test)]
+pub fn save(path: &Path, drafts: &Path, state: WorkspaceState) -> std::io::Result<()> {
+    with_process_lock(path, || save_unlocked(path, drafts, state))
+}
+
+pub fn update(path: &Path, drafts: &Path, update: impl FnOnce(&mut WorkspaceState) -> bool) -> std::io::Result<bool> {
+    with_process_lock(path, || {
+        let mut state = load_metadata_unlocked(path)?;
+        for (connection, workspace) in &mut state.connections {
+            let connection = Uuid::parse_str(connection).map_err(std::io::Error::other)?;
+            load_connection_drafts(connection, workspace, drafts)?;
+        }
+        if !update(&mut state) {
+            return Ok(false);
+        }
+        save_unlocked(path, drafts, state)?;
+        Ok(true)
+    })
+}
+
+fn save_unlocked(path: &Path, drafts: &Path, mut state: WorkspaceState) -> std::io::Result<()> {
     super::config_io::prepare_private_file(path)?;
     let existing = read_existing(path)?;
     let mut previous: WorkspaceState = existing
@@ -44,6 +87,18 @@ pub fn save(path: &Path, drafts: &Path, mut state: WorkspaceState) -> std::io::R
         .map(|bytes| serde_json::from_slice(bytes).map_err(std::io::Error::other))
         .transpose()?
         .unwrap_or_default();
+    for (connection, generation) in previous.connection_generations.drain() {
+        if state
+            .connection_generations
+            .get(&connection)
+            .copied()
+            .unwrap_or_default()
+            != generation
+        {
+            state.connections.remove(&connection);
+        }
+        state.connection_generations.insert(connection, generation);
+    }
     if let Some(bytes) = &existing
         && has_legacy_draft(&previous)
     {
@@ -69,18 +124,33 @@ pub fn save(path: &Path, drafts: &Path, mut state: WorkspaceState) -> std::io::R
     Ok(())
 }
 
-pub fn forget_connection(path: &Path, connection: Uuid) -> std::io::Result<()> {
-    let mut state = load_metadata(path)?;
-    if state.connections.remove(&connection.to_string()).is_some() {
+pub fn forget_connection(path: &Path, drafts: &Path, connection: Uuid) -> std::io::Result<Uuid> {
+    with_process_lock(path, || {
+        let mut state = load_metadata_unlocked(path)?;
+        state.connections.remove(&connection.to_string());
+        let generation = Uuid::new_v4();
+        state.connection_generations.insert(connection.to_string(), generation);
         atomic_write_json(path, &state)?;
-    }
-    Ok(())
+        match std::fs::remove_dir_all(drafts.join(connection.to_string())) {
+            Ok(()) => Ok(generation),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(generation),
+            Err(error) => Err(error),
+        }
+    })
 }
 
 pub fn save_connections(
     path: &Path,
     drafts: &Path,
-    updates: Vec<(Uuid, ConnectionWorkspaceState)>,
+    updates: Vec<(Uuid, Uuid, ConnectionWorkspaceState)>,
+) -> std::io::Result<()> {
+    with_process_lock(path, || save_connections_unlocked(path, drafts, updates))
+}
+
+fn save_connections_unlocked(
+    path: &Path,
+    drafts: &Path,
+    updates: Vec<(Uuid, Uuid, ConnectionWorkspaceState)>,
 ) -> std::io::Result<()> {
     super::config_io::prepare_private_file(path)?;
     let existing = read_existing(path)?;
@@ -98,9 +168,20 @@ pub fn save_connections(
     }
     let mut previous = state.clone();
     super::workspace_state::clamp(&mut state);
-    let updated: Vec<Uuid> = updates.iter().map(|(connection, _)| *connection).collect();
+    let updates: Vec<_> = updates
+        .into_iter()
+        .filter(|(connection, generation, _)| {
+            state
+                .connection_generations
+                .get(&connection.to_string())
+                .copied()
+                .unwrap_or_default()
+                == *generation
+        })
+        .collect();
+    let updated: Vec<Uuid> = updates.iter().map(|(connection, _, _)| *connection).collect();
     let mut batch = staged_drafts::DraftBatch::new(drafts, &mut previous);
-    for (connection, mut workspace) in updates {
+    for (connection, _, mut workspace) in updates {
         super::workspace_state::clamp_connection(&mut workspace);
         clean_previous_drafts(drafts, connection, &mut previous)?;
         batch.stage(connection, &mut workspace, drafts)?;
@@ -113,6 +194,39 @@ pub fn save_connections(
         }
     }
     Ok(())
+}
+
+pub(super) fn with_process_lock<T>(path: &Path, operation: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+    let _lock = acquire_process_lock(path)?;
+    operation()
+}
+
+fn acquire_process_lock(path: &Path) -> std::io::Result<File> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))?;
+    let mut name = OsString::from(
+        path.file_name()
+            .ok_or_else(|| std::io::Error::other("workspace path has no file name"))?,
+    );
+    name.push(".lock");
+    let lock_path = path.with_file_name(name);
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&lock_path)?;
+    let metadata = file.metadata()?;
+    if !metadata.file_type().is_file() || metadata.uid() != unsafe { libc::geteuid() } {
+        return Err(std::io::Error::other(
+            "workspace lock must be a regular file owned by the current user",
+        ));
+    }
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.lock()?;
+    Ok(file)
 }
 
 fn read_existing(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
@@ -192,6 +306,55 @@ mod staged_drafts;
 mod tests {
     use super::super::workspace_state::ConnectionWorkspaceState;
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_workspace_write_creates_a_private_process_lock_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspace.json");
+        let drafts = dir.path().join("drafts");
+        save_connections(
+            &path,
+            &drafts,
+            vec![(Uuid::new_v4(), Uuid::nil(), ConnectionWorkspaceState::default())],
+        )
+        .unwrap();
+        let metadata = std::fs::symlink_metadata(dir.path().join("workspace.json.lock")).unwrap();
+        assert!(metadata.file_type().is_file());
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn workspace_lock_is_exclusive_across_processes() {
+        const CHILD_LOCK: &str = "BOOKIE_WORKSPACE_TEST_CHILD_LOCK";
+        const TEST: &str = "workspace_disk::tests::workspace_lock_is_exclusive_across_processes";
+
+        if let Some(path) = std::env::var_os(CHILD_LOCK) {
+            let file = OpenOptions::new().read(true).write(true).open(path).unwrap();
+            let locked = file.try_lock().is_err();
+            assert_eq!(
+                locked,
+                std::env::var_os("BOOKIE_WORKSPACE_TEST_EXPECT_LOCKED").unwrap() == "1"
+            );
+            return;
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let first = acquire_process_lock(&dir.path().join("workspace.json")).unwrap();
+        let check = |expected: &str| {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST])
+                .env(CHILD_LOCK, dir.path().join("workspace.json.lock"))
+                .env("BOOKIE_WORKSPACE_TEST_EXPECT_LOCKED", expected)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stdout));
+            assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
+        };
+        check("1");
+        drop(first);
+        check("0");
+    }
 
     #[test]
     fn a_draft_larger_than_the_editor_limit_is_refused_and_left_on_disk() {

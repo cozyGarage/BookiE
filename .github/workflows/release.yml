@@ -275,7 +275,7 @@ jobs:
           cat > "dist/${name}/INSTALL.txt" <<'EOF'
           Unsupported BookiE GPUI Linux x86_64 preview.
 
-          Extract this archive, change into the extracted directory, and run ./bookie-gpui from a graphical X11 or Wayland session.
+          Extract this archive, change into the extracted directory, and run ./bookie from a graphical X11 or Wayland session.
           Requires glibc 2.39 or newer, a Vulkan-capable graphics driver, and the host runtime
           libraries: fontconfig, freetype, Wayland client, xkbcommon, Vulkan loader and MIT Kerberos GSSAPI.
           Table writes go through review, policy and audit on writable saved connections. Keyboard and screen-reader accessibility are unverified;
@@ -295,7 +295,7 @@ jobs:
           mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
           env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
             XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
-            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$archive/bookie-gpui"
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$archive/bookie"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: package-gpui-linux

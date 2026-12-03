@@ -21,6 +21,7 @@ use bookie_core::{
     QueryRows, TableInfo, Value, check_pre_dispatch, run_controlled_setup, run_server_cancellable,
 };
 
+mod browse;
 mod drop_guard;
 mod interrupt;
 mod session;
@@ -364,9 +365,8 @@ impl Connection for SqliteConnection {
         offset: u64,
         limit: u64,
     ) -> Result<QueryResult, DriverError> {
-        let sql = rows_page_sql(schema, table, offset, limit);
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
-        stream_into_result(&mut connection, &sql, limit as usize).await
+        browse::fetch_offset_page(&mut connection, schema, table, offset, limit, limit as usize).await
     }
 
     async fn fetch_rows_controlled(
@@ -377,8 +377,17 @@ impl Connection for SqliteConnection {
         limit: u64,
         control: &OperationControl,
     ) -> Result<QueryResult, DriverError> {
-        self.query_controlled(&rows_page_sql(schema, table, offset, limit), control)
-            .await
+        let mut connection = acquire_controlled(&self.pool, control).await?;
+        let handle = InterruptHandle::of(&mut connection).await?;
+        let result = run_server_cancellable(
+            browse::fetch_offset_page(&mut connection, schema, table, offset, limit, MAX_QUERY_ROWS),
+            request_interrupt(&handle),
+            confirms_cancellation,
+            control,
+        )
+        .await;
+        release_connection(connection, &result).await;
+        result
     }
 
     async fn query(&self, sql: &str) -> Result<QueryResult, DriverError> {
@@ -1142,10 +1151,6 @@ async fn refresh_schema(connection: &mut SqlxSqliteConnection, schema: &str) -> 
         .await
         .map_err(map_sqlx_error)?;
     Ok(())
-}
-
-fn rows_page_sql(schema: Option<&str>, table: &str, offset: u64, limit: u64) -> String {
-    bookie_core::sql_dialect::rows_page_sql("sqlite", schema, table, offset, limit)
 }
 
 fn quote_ident(name: &str) -> String {

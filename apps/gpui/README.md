@@ -124,7 +124,7 @@ To measure scrolling, build the release binary and run `measure.mjs` from a desk
 
 ```bash
 cargo build --release --locked -p bookie-gpui
-node apps/gpui/measure.mjs --binary target/release/bookie-gpui --rows=150000 --steps=120 --runs=3
+node apps/gpui/measure.mjs --binary target/release/bookie --rows=150000 --steps=120 --runs=3
 ```
 
 The script starts the release binary on the current display, waits for the application to report its first frame, scrolls the first 5,000-row page from top to bottom in the requested number of steps, samples resident and proportional memory of the process every 400 ms, and prints one JSON line per run. It steps, then waits briefly so total elapsed time is comparable.

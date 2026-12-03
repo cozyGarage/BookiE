@@ -17,7 +17,7 @@ def fields():
 
 class GpuiDesktopEntryTests(unittest.TestCase):
     def test_the_entry_launches_the_gpui_binary_with_the_files_and_urls_it_is_given(self):
-        self.assertEqual(fields()["Exec"], "bookie-gpui %U")
+        self.assertEqual(fields()["Exec"], "bookie %U")
 
     def test_the_entry_names_the_window_class_the_app_sets(self):
         source = (ROOT / "apps/gpui/src/main.rs").read_text(encoding="utf-8")
