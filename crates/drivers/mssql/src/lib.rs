@@ -489,7 +489,9 @@ impl Connection for MssqlConnection {
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
         let sql = "SELECT TOP (10000) s.name, t.name, COALESCE(SUM(CONVERT(bigint, a.used_pages)), 0) * 8192,
                 (SELECT SUM(r.rows) FROM sys.partitions r
-                 WHERE r.object_id = t.object_id AND r.index_id IN (0, 1))
+                 WHERE r.object_id = t.object_id AND r.index_id IN (0, 1)),
+                (SELECT CONVERT(nvarchar(512), e.value) FROM sys.extended_properties e
+                 WHERE e.class = 1 AND e.major_id = t.object_id AND e.minor_id = 0 AND e.name = N'MS_Description')
              FROM sys.tables t
              JOIN sys.schemas s ON s.schema_id = t.schema_id
              JOIN sys.partitions p ON p.object_id = t.object_id
@@ -509,6 +511,7 @@ impl Connection for MssqlConnection {
             .iter()
             .filter_map(|row| {
                 Some(bookie_core::TableSize {
+                    comment: as_text(row.get(4)),
                     estimated_rows: match row.get(3) {
                         Some(Value::Int(rows)) => u64::try_from(*rows).ok(),
                         _ => None,

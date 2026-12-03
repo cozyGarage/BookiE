@@ -75,6 +75,7 @@ pub fn search_tables<'a>(
     tables: &'a [TableInfo],
     needle: &str,
     matching_column: impl Fn(&TableInfo, &str) -> Option<String>,
+    matches_comment: impl Fn(&TableInfo, &str) -> bool,
 ) -> Vec<(&'a TableInfo, String)> {
     let needle = needle.trim().to_lowercase();
     if needle.starts_with('>') {
@@ -89,6 +90,8 @@ pub fn search_tables<'a>(
             ranked.push((rank, table, item.subtitle));
         } else if let Some(column) = matching_column(table, &needle) {
             ranked.push((10, table, format!("Column: {column}")));
+        } else if matches_comment(table, &needle) {
+            ranked.push((5, table, "Table comment".into()));
         }
     }
     ranked.sort_by_key(|(rank, _, _)| std::cmp::Reverse(*rank));
@@ -273,14 +276,31 @@ mod tests {
             relation(Some("sales"), "orders"),
             relation(Some("audit"), "customer_id"),
         ];
-        let matches = search_tables(&tables, " CUSTOMER_ID ", |table, needle| {
-            assert_eq!(needle, "customer_id");
-            (table.name == "orders").then(|| "customer_id".into())
-        });
+        let matches = search_tables(
+            &tables,
+            " CUSTOMER_ID ",
+            |table, needle| {
+                assert_eq!(needle, "customer_id");
+                (table.name == "orders").then(|| "customer_id".into())
+            },
+            |_, _| false,
+        );
         assert_eq!(
             matches,
             vec![(&tables[1], "Table".into()), (&tables[0], "Column: customer_id".into())]
         );
+    }
+
+    #[test]
+    fn table_comment_matches_show_the_reason() {
+        let tables = [relation(None, "warehouse"), relation(None, "archive")];
+        let matches = search_tables(
+            &tables,
+            "retention",
+            |_, _| None,
+            |table, needle| table.name == "archive" && "retention policy".contains(needle),
+        );
+        assert_eq!(matches, vec![(&tables[1], "Table comment".into())]);
     }
 
     #[test]
