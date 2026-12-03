@@ -240,3 +240,56 @@ async fn explicit_import_values_advance_identity_and_serial_sequences() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn value_contract_postgres_catalog_defaults_survive_generated_create_table() {
+    use bookie_core::sql_ddl::{DraftColumn, build_create_table};
+
+    let (_container, options) = start_pg().await;
+    let connection = connect(options).await;
+    connection
+        .execute("CREATE SEQUENCE default_demo_seq START 41")
+        .await
+        .unwrap();
+    connection
+        .execute(
+            "CREATE TABLE default_source (
+                escaped text DEFAULT 'a''b',
+                cast_text text DEFAULT 'x'::text,
+                created_at timestamptz DEFAULT (now()),
+                seq_id bigint DEFAULT nextval('default_demo_seq')
+            )",
+        )
+        .await
+        .unwrap();
+    let columns = connection
+        .fetch_columns(Some("public"), "default_source")
+        .await
+        .unwrap();
+    assert_eq!(columns.len(), 4);
+    assert!(columns.iter().all(|column| column.default_value.is_some()));
+    let drafts: Vec<_> = columns.into_iter().map(DraftColumn::from_info).collect();
+    for sql in build_create_table("postgres", Some("public"), "default_copy", &drafts, &[], &[]).unwrap() {
+        connection.execute(&sql).await.unwrap();
+    }
+
+    connection
+        .execute("INSERT INTO default_copy DEFAULT VALUES")
+        .await
+        .unwrap();
+    let rows = connection
+        .query("SELECT escaped, cast_text, created_at IS NOT NULL, seq_id FROM default_copy")
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(
+        rows,
+        vec![vec![
+            Value::Text("a'b".into()),
+            Value::Text("x".into()),
+            Value::Bool(true),
+            Value::Int(41)
+        ]],
+    );
+}
