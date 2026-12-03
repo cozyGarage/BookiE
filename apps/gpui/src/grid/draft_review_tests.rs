@@ -249,3 +249,36 @@ fn discarding_a_draft_asks_first_and_keep_leaves_it_queued(cx: &mut TestAppConte
         assert!(view.discard_draft_confirm.is_none());
     });
 }
+
+#[gpui::test]
+fn a_draft_apply_goes_through_review_and_is_verified_by_re_reading_the_row(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+    use crate::write::save_ui_tests::write_session;
+    let path = orders();
+    let (view, cx) = draft_view(cx);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+    edit_first_cell(&view, cx, "Draft verified");
+    assert_eq!(saved_customer(&path, 1), "Ada", "a queued draft writes nothing");
+    let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.review_grid_draft(id, window, cx)));
+    until(&view, cx, "the draft review opens", |view| view.save.pending.is_some());
+    assert_eq!(saved_customer(&path, 1), "Ada", "review alone writes nothing");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "the draft is verified", |view| {
+        view.status.contains("verified") || view.status.contains("Could not")
+    });
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status.contains("verified by re-reading the rows"),
+            "{}",
+            view.status
+        )
+    });
+    assert_eq!(saved_customer(&path, 1), "Draft verified");
+}
