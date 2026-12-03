@@ -582,6 +582,22 @@ impl ConnectionProvider for DaemonProvider {
         load_connections().await.map_err(|e| e.to_string())
     }
 
+    fn effective_policy(&self, connection: &SavedConnection) -> Option<serde_json::Value> {
+        let policy = self
+            .policy
+            .for_connection(&connection.id.to_string(), connection.environment);
+        Some(serde_json::json!({
+            "agent_writes": policy.agent_writes,
+            "agent_allow_ddl": policy.agent_allow_ddl,
+            "agent_allow_multi_statement": policy.agent_allow_multi_statement,
+            "human_approval_for_writes": policy.human_approve_writes,
+            "human_approval_for_ddl": policy.human_approve_ddl,
+            "blast_radius_max_rows": policy.blast_radius_max_rows,
+            "masks_agent_results": policy.mask_agent_results,
+            "connection_read_only": connection.read_only,
+        }))
+    }
+
     async fn connection(&self, connection_id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String> {
         let saved = load_connections()
             .await
