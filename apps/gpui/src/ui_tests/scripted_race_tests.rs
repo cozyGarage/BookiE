@@ -132,7 +132,7 @@ fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut 
 }
 
 #[gpui::test]
-fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
+async fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let script = Script::new();
     script.on("SELECT N", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
@@ -141,7 +141,13 @@ fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     start_query(&view, cx, &session, "SELECT N");
     cx.update(|window, cx| view.update(cx, |view, cx| view.select_tab(0, window, cx)));
     gate.notify_one();
-    tick_until_idle(&view, cx);
+    cx.wait_for(
+        &view,
+        |view| view.panel.running.is_none(),
+        std::time::Duration::from_secs(10),
+    )
+    .await
+    .expect("the released query finishes");
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.active, 0, "completion must not switch tabs");
         let slot = view.run_tabs.slots.last().expect("query result remains available");
