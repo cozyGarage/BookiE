@@ -109,9 +109,9 @@ pub fn plan_row_insert(
     )
 }
 
-fn plan_row_insert_fields(
+fn plan_row_insert_fields<'a>(
     target: SaveTarget<'_>,
-    values: impl IntoIterator<Item = (usize, Option<&str>)>,
+    values: impl IntoIterator<Item = (usize, Option<&'a str>)>,
     hooks: &ParseHooks,
 ) -> Result<CellSavePlan, CellSaveError> {
     let mut tracker = TabChangeTracker::new();
@@ -611,6 +611,7 @@ mod tests {
         let mut columns = insertable();
         columns[1].nullable = true;
         columns[1].default_value = Some("'anonymous'".into());
+        columns[2].default_value = Some("0".into());
         for (input, expected) in [(None, Value::Null), (Some("NULL".into()), Value::Text("NULL".into()))] {
             let plan = plan_row_insert_named(target(&columns), &[("customer".into(), input)], &hooks(false)).unwrap();
             assert_eq!(plan.statements[0].1, vec![expected]);
