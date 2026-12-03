@@ -75,7 +75,7 @@ async fn reconnect_does_not_unblock_a_write_with_an_unresolved_journal_outcome()
         .await
         .expect_err("reconnect must not authorize another write while the earlier outcome is unresolved");
     assert!(
-        matches!(error, bookie_core::DriverError::PolicyDenied(message) if message.contains("unresolved write outcome")),
+        matches!(&error, bookie_core::DriverError::PolicyDenied(message) if message.contains("unresolved write outcome")),
         "the journal must deny the replacement write before driver dispatch, got {error:?}"
     );
 }
