@@ -2357,6 +2357,30 @@ fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut Test
 }
 
 #[gpui::test]
+fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let customers = TableInfo {
+        schema: None,
+        name: "customers".into(),
+    };
+    cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&customers, window, cx)));
+    queue_edit(&view, cx, "edited while loading");
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.tabs.active = 0;
+            view.sync_grid_owner();
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.catalog.grid_table.name, "orders");
+        assert_eq!(view.cell_edit.edits.len(), 1);
+        assert!(!view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
+    });
+}
+
+#[gpui::test]
 fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
