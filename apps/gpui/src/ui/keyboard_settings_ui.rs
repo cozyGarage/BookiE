@@ -174,7 +174,7 @@ impl GridView {
             .into_iter()
             .fold(SettingGroup::new().title("Keyboard shortcuts"), |group, command| {
                 let view = view.clone();
-                group.item(SettingItem::new(
+                let item = SettingItem::new(
                     command.title(),
                     SettingField::render(move |_, _, cx| {
                         let current = view.read(cx);
@@ -193,6 +193,7 @@ impl GridView {
                             return div()
                                 .flex()
                                 .items_center()
+                                .flex_wrap()
                                 .gap_2()
                                 .child(
                                     div()
@@ -221,6 +222,7 @@ impl GridView {
                         div()
                             .flex()
                             .items_center()
+                            .flex_wrap()
                             .gap_2()
                             .child(
                                 div()
@@ -262,22 +264,27 @@ impl GridView {
                                     theme,
                                 )
                             })
-                            .child(if is_default {
-                                unavailable_button(
-                                    ButtonKind::Ghost,
-                                    ("reset-shortcut", command as usize),
-                                    "Reset",
-                                    "Already the default",
-                                    theme,
-                                )
-                            } else {
-                                button(ButtonKind::Ghost, ("reset-shortcut", command as usize), "Reset", theme)
-                                    .on_click(move |_, _, cx| {
-                                        reset.update(cx, |this, cx| this.reset_shortcut(command, cx))
-                                    })
-                            })
+                            .child(
+                                div()
+                                    .debug_selector(move || format!("shortcut-reset-{}", command.name()))
+                                    .child(if is_default {
+                                        unavailable_button(
+                                            ButtonKind::Ghost,
+                                            ("reset-shortcut", command as usize),
+                                            "Reset",
+                                            "Already the default",
+                                            theme,
+                                        )
+                                    } else {
+                                        button(ButtonKind::Ghost, ("reset-shortcut", command as usize), "Reset", theme)
+                                            .on_click(move |_, _, cx| {
+                                                reset.update(cx, |this, cx| this.reset_shortcut(command, cx))
+                                            })
+                                    }),
+                            )
                     }),
-                ))
+                );
+                group.item(item.layout(gpui::Axis::Vertical))
             });
         if ignored.is_empty() {
             return group;
