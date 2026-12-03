@@ -721,16 +721,27 @@ impl Connection for PolicyGuard {
         expect_one: &[usize],
         control: &OperationControl,
     ) -> Result<Vec<u64>, DriverError> {
-        if expect_one.is_empty() {
-            return self.execute_in_transaction_controlled(statements, control).await;
-        }
+        self.execute_in_transaction_checked_with_messages_controlled(statements, expect_one, control)
+            .await
+            .map(|result| result.rows_affected)
+    }
+
+    async fn execute_in_transaction_checked_with_messages_controlled(
+        &self,
+        statements: &[(String, Vec<Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<TransactionExecResult, DriverError> {
         check_pre_dispatch(control)?;
         let combined = batch_text(statements);
-        let analysis = self.analyze_statement(&combined);
-        let enforced_rows = self.enforced_batch_rows(&analysis, expect_one);
-        let authorization = self
-            .authorize_analysis(&combined, analysis, enforced_rows, Some(control))
-            .await?;
+        let authorization = if expect_one.is_empty() {
+            self.authorize(&combined, Some(control)).await?
+        } else {
+            let analysis = self.analyze_statement(&combined);
+            let enforced_rows = self.enforced_batch_rows(&analysis, expect_one);
+            self.authorize_analysis(&combined, analysis, enforced_rows, Some(control))
+                .await?
+        };
         let control = &authorization.rearm(control);
         self.require_governed_write_available()?;
         let operation = self.operation(
@@ -744,18 +755,26 @@ impl Connection for PolicyGuard {
         self.handle_intent_failure(self.record_intent(&operation).await)?;
         let mut pending_write = self.ctx.audit_state.pending_write();
         let start = Instant::now();
+        let action = if expect_one.is_empty() {
+            "EXECUTE IN TRANSACTION"
+        } else {
+            "EXECUTE CHECKED TRANSACTION"
+        };
         let result = self
             .caught_write(
-                "EXECUTE CHECKED TRANSACTION",
+                action,
                 self.inner
-                    .execute_in_transaction_checked_controlled(statements, expect_one, control),
+                    .execute_in_transaction_checked_with_messages_controlled(statements, expect_one, control),
             )
             .await;
-        let rows = result.as_ref().ok().map(|values| values.iter().sum());
+        let rows = result.as_ref().ok().map(|result| result.rows_affected.iter().sum());
         self.audit_transaction_result(&operation, start, &result, rows, TransactionAuditMode::AtomicBatch)
             .await?;
         pending_write.disarm();
-        result
+        result.map(|mut result| {
+            result.messages = self.releasable_messages(result.messages);
+            result
+        })
     }
 
     async fn fetch_indexes(&self, schema: Option<&str>, table: &str) -> Result<Vec<IndexInfo>, DriverError> {

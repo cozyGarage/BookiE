@@ -135,6 +135,54 @@ async fn the_next_statement_never_sees_the_previous_statements_notices() {
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn successful_checked_transaction_returns_its_notices_and_does_not_leak_them() {
+    let (_c, opts) = start_pg().await;
+    let conn = connect(opts).await;
+    conn.execute("CREATE TABLE message_save(value integer)").await.unwrap();
+    conn.execute(
+        "CREATE FUNCTION message_save_notice() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN RAISE NOTICE 'saved row %', NEW.value; RETURN NEW; END $$",
+    )
+    .await
+    .unwrap();
+    conn.execute(
+        "CREATE TRIGGER message_save_notice BEFORE INSERT ON message_save \
+         FOR EACH ROW EXECUTE FUNCTION message_save_notice()",
+    )
+    .await
+    .unwrap();
+
+    let saved = conn
+        .execute_in_transaction_checked_with_messages_controlled(
+            &[("INSERT INTO message_save VALUES ($1)".into(), vec![Value::Int(7)])],
+            &[],
+            &control(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.rows_affected, [1]);
+    assert_eq!(
+        saved
+            .messages
+            .iter()
+            .map(|message| message.text.as_str())
+            .collect::<Vec<_>>(),
+        ["saved row 7"]
+    );
+
+    let next = conn
+        .execute_in_transaction_checked_with_messages_controlled(
+            &[("INSERT INTO message_save VALUES ($1)".into(), vec![Value::Int(8)])],
+            &[],
+            &control(),
+        )
+        .await
+        .unwrap();
+    assert!(next.messages.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn a_session_reads_its_own_notices_and_not_the_previous_statements() {
     let (_c, opts) = start_pg().await;
     let conn = connect(opts).await;

@@ -553,6 +553,27 @@ fn check_open_cancellation(cancellation: &CancellationToken) -> Result<(), OpenF
 }
 
 impl ReadSession {
+    fn validate_write_batch(
+        &self,
+        statements: &[(String, Vec<bookie_core::Value>)],
+    ) -> Result<(), DriverFailurePresentation> {
+        if !self.writable {
+            return Err(DriverFailurePresentation::Unsupported(
+                "this session was opened for reading and cannot save changes".into(),
+            ));
+        }
+        if let Some(index) = statements
+            .iter()
+            .position(|(sql, _)| bookie_core::sql_lex::split_statements(sql, &self.driver_id).len() != 1)
+        {
+            return Err(DriverFailurePresentation::Unsupported(format!(
+                "change {} is not a single statement",
+                index + 1
+            )));
+        }
+        Ok(())
+    }
+
     fn refuse_free_form_on_a_writable_session(&self) -> Result<(), DriverFailurePresentation> {
         if self.writable {
             return Err(DriverFailurePresentation::Unsupported(
@@ -568,23 +589,24 @@ impl ReadSession {
         expect_one: &[usize],
         control: &OperationControl,
     ) -> Result<Vec<u64>, DriverFailurePresentation> {
-        if !self.writable {
-            return Err(DriverFailurePresentation::Unsupported(
-                "this session was opened for reading and cannot save changes".into(),
-            ));
-        }
-        if let Some(index) = statements
-            .iter()
-            .position(|(sql, _)| bookie_core::sql_lex::split_statements(sql, &self.driver_id).len() != 1)
-        {
-            return Err(DriverFailurePresentation::Unsupported(format!(
-                "change {} is not a single statement",
-                index + 1
-            )));
-        }
+        self.validate_write_batch(statements)?;
         let guard = self.guard()?;
         guard
             .execute_in_transaction_checked_controlled(statements, expect_one, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
+    pub async fn apply_changes_with_messages(
+        &self,
+        statements: &[(String, Vec<bookie_core::Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverFailurePresentation> {
+        self.validate_write_batch(statements)?;
+        let guard = self.guard()?;
+        guard
+            .execute_in_transaction_checked_with_messages_controlled(statements, expect_one, control)
             .await
             .map_err(|error| classify(&error))
     }

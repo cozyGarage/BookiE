@@ -283,6 +283,31 @@ async fn cursor_masks_every_page_and_keeps_one_audit_operation_id() {
 }
 
 #[tokio::test]
+async fn cursor_server_messages_are_suppressed_for_agent_principals() {
+    let mut result = page("secret", false);
+    result.messages.push(bookie_core::ServerMessage::new(
+        bookie_core::MessageSeverity::Notice,
+        None,
+        "server message can contain row data",
+    ));
+    let (guard, _, _) = make_guard(vec![result], None, false);
+    let mut session = guard.open_session().await.expect("open guarded session");
+    begin_read_snapshot(&mut session).await;
+    let control = OperationControl::new(CancellationToken::new(), None);
+    let cursor = session
+        .open_query_cursor_controlled("SELECT password FROM accounts", &[], &control)
+        .await
+        .expect("open guarded cursor");
+
+    let result = session
+        .fetch_query_cursor_page_controlled(cursor, &control)
+        .await
+        .expect("fetch guarded page");
+
+    assert!(result.messages.is_empty());
+}
+
+#[tokio::test]
 async fn a_page_error_closes_the_cursor_and_records_failure_after_prior_pages() {
     let (guard, script, audit) = make_guard(vec![page("first-secret", true)], Some(2), false);
     let mut session = guard.open_session().await.expect("open guarded session");

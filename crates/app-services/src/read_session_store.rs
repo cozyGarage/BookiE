@@ -165,6 +165,19 @@ impl ReadSessionStore {
         session.apply_changes(statements, expect_one, control).await
     }
 
+    pub async fn apply_changes_with_messages(
+        &self,
+        id: SessionId,
+        statements: &[(String, Vec<bookie_core::Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverFailurePresentation> {
+        let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
+        session
+            .apply_changes_with_messages(statements, expect_one, control)
+            .await
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open_file_writable_for_tests(
         &self,

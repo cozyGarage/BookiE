@@ -40,6 +40,21 @@ impl Connection for ProjectionResultConnection {
         })
     }
 
+    async fn query_result_sets_controlled(
+        &self,
+        _: &str,
+        _: &[Value],
+        _: &OperationControl,
+    ) -> Result<bookie_core::QueryResultBatch, DriverError> {
+        let mut messages = bookie_core::ServerMessages::default();
+        messages.push(bookie_core::ServerMessage::new(
+            bookie_core::MessageSeverity::Notice,
+            None,
+            "possibly sensitive server text",
+        ));
+        Ok(bookie_core::QueryResultBatch::single(empty_result()).with_messages(messages))
+    }
+
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         Ok(ExecResult { rows_affected: 0 })
     }
@@ -92,6 +107,27 @@ fn agent() -> Principal {
         client: None,
         model: None,
     }
+}
+
+#[tokio::test]
+async fn agent_server_messages_are_suppressed_even_without_result_masking() {
+    let guard = PolicyGuard::new(
+        Arc::new(ProjectionResultConnection),
+        context(
+            agent(),
+            Environment::Local,
+            PolicyConfig::default(),
+            Arc::new(AutoApproveSink),
+            Arc::new(SequenceAuditSink::new(vec![])),
+            Arc::new(AuditState::new()),
+        ),
+    );
+    let result = guard
+        .query_result_sets_controlled("SELECT 1", &[], &OperationControl::new(CancellationToken::new(), None))
+        .await
+        .expect("authorized read");
+
+    assert!(result.messages.is_empty());
 }
 
 fn statements() -> Vec<(String, Vec<Value>)> {
