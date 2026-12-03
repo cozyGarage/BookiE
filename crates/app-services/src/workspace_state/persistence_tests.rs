@@ -719,3 +719,34 @@ fn a_failed_generation_read_is_not_remembered() {
     std::fs::remove_dir(&lock).unwrap();
     assert_ne!(second.connection_save_token(id).generation, blind);
 }
+
+#[test]
+fn a_token_made_after_a_failed_state_read_can_still_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace_state.json");
+    let id = Uuid::new_v4();
+    let store = WorkspaceStore::new(Some(path.clone()), dir.path().join("drafts"));
+    let lock = dir.path().join("workspace_state.json.lock");
+    std::fs::remove_file(&lock).ok();
+    std::fs::create_dir(&lock).unwrap();
+    let token = store.connection_save_token(id);
+    std::fs::remove_dir(&lock).unwrap();
+    store.save_database_for_session(
+        id,
+        "main",
+        &token,
+        ConnectionWorkspaceState {
+            tabs: vec![WorkspaceTabRecord::Editor {
+                mark: Default::default(),
+                query: "SELECT kept".into(),
+                draft_id: None,
+                file: None,
+            }],
+            ..Default::default()
+        },
+    );
+    assert_eq!(flush(&store), Ok(()));
+    let restored = WorkspaceStore::new(Some(path), dir.path().join("drafts"));
+    restored.prefetch_connections(&[id]).unwrap();
+    assert!(restored.load_database(id, "main").is_some());
+}
