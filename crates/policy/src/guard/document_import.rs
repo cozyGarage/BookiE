@@ -40,7 +40,7 @@ fn preview(documents: &[Vec<DocumentField<'_>>], patterns: &SensitivePatterns) -
                 let shown: String = characters.by_ref().take(80).collect();
                 result.push_str(&serde_json::to_string(&shown).unwrap_or_default());
                 if characters.next().is_some() {
-                    result.push_str("…");
+                    result.push('…');
                 }
             } else {
                 result.push_str("null");

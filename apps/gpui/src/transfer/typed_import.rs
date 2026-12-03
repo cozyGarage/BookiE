@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use bookie_app_services::csv_import_plan::ImportChoices;
+use bookie_core::DataModel;
 use bookie_core::import::{CsvImportOptions, DocumentPlan, detect_format, is_xlsx, read_csv, read_import_file};
 
 pub(crate) enum TypedImport {
@@ -101,7 +102,7 @@ fn key_label(bytes: &[u8]) -> String {
 
 pub(crate) fn plan(
     path: &Path,
-    driver_id: &str,
+    data_model: DataModel,
     database: &str,
     collection: &str,
     choices: &ImportChoices,
@@ -134,8 +135,8 @@ pub(crate) fn plan(
             bookie_core::import::MAX_DOCUMENT_BATCH_ROWS
         ));
     }
-    match driver_id {
-        "mongodb" => {
+    match data_model {
+        DataModel::Document => {
             let marker = (!choices.null_marker.is_empty()).then_some(choices.null_marker.as_str());
             let plan = DocumentPlan::new(&sheet, marker).map_err(|error| error.to_string())?;
             let rows: Vec<Vec<(String, Option<String>)>> = plan
@@ -164,9 +165,9 @@ pub(crate) fn plan(
                 rows,
             })
         }
-        "redis" => {
+        DataModel::KeyValue => {
             if !choices.null_marker.is_empty() {
-                return Err("Redis imports cannot use a null marker".into());
+                return Err("Key/value imports cannot use a null marker".into());
             }
             let selected = database.strip_prefix("db").unwrap_or(database);
             let selected = format!("db{selected}");
@@ -181,7 +182,7 @@ pub(crate) fn plan(
                 items,
             })
         }
-        _ => Err("Typed imports are only available for Redis and MongoDB".into()),
+        DataModel::Relational => Err("Typed imports are only available for document and key/value databases".into()),
     }
 }
 
@@ -198,7 +199,8 @@ mod tests {
             null_marker: "NULL".into(),
             ..Default::default()
         };
-        let TypedImport::Documents { rows, .. } = plan(&path, "mongodb", "test", "items", &choices).unwrap() else {
+        let TypedImport::Documents { rows, .. } = plan(&path, DataModel::Document, "test", "items", &choices).unwrap()
+        else {
             panic!("expected document import")
         };
         assert_eq!(
@@ -217,7 +219,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("keys.csv");
         std::fs::write(&path, "Key,Value\nname,BookiE\n").unwrap();
-        let import = plan(&path, "redis", "db3", "db3", &ImportChoices::default()).unwrap();
+        let import = plan(&path, DataModel::KeyValue, "db3", "db3", &ImportChoices::default()).unwrap();
         assert!(import.preview().contains("\"name\""));
         assert!(!import.preview().contains("BookiE"));
         let TypedImport::Redis { database, items } = import else {
@@ -230,8 +232,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            plan(&path, "redis", "db3", "db3", &choices).unwrap_err(),
-            "Redis imports cannot use a null marker"
+            plan(&path, DataModel::KeyValue, "db3", "db3", &choices).unwrap_err(),
+            "Key/value imports cannot use a null marker"
         );
     }
 }

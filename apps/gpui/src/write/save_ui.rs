@@ -277,28 +277,34 @@ impl GridView {
             let planned = cx
                 .background_executor()
                 .spawn(async move {
+                    let data_model = drivers_registry::default_registry()
+                        .get(&live.driver_id)
+                        .map(|driver| driver.capabilities().data_model);
+                    let typed_model = data_model.filter(|model| {
+                        matches!(
+                            model,
+                            bookie_core::DataModel::KeyValue | bookie_core::DataModel::Document
+                        )
+                    });
                     if let SaveRequest::Import(file, choices) = &request
-                        && matches!(live.driver_id.as_str(), "redis" | "mongodb")
+                        && let Some(data_model) = typed_model
                     {
                         if live.writable.is_none() {
                             return Err("Import needs a writable saved connection".into());
                         }
-                        let database = if live.driver_id == "redis" {
-                            table.name.clone()
-                        } else {
-                            table
+                        let database = match data_model {
+                            bookie_core::DataModel::KeyValue => table.name.clone(),
+                            bookie_core::DataModel::Document => table
                                 .schema
                                 .clone()
-                                .ok_or_else(|| "The MongoDB target database is unavailable".to_string())?
+                                .ok_or_else(|| "The document database target is unavailable".to_string())?,
+                            bookie_core::DataModel::Relational => {
+                                return Err("Typed imports require a document or key/value database".into());
+                            }
                         };
                         let file = bookie_core::user_path::expand_tilde(file);
-                        let typed = crate::transfer::typed_import::plan(
-                            &file,
-                            &live.driver_id,
-                            &database,
-                            &table.name,
-                            choices,
-                        )?;
+                        let typed =
+                            crate::transfer::typed_import::plan(&file, data_model, &database, &table.name, choices)?;
                         let rows = typed.rows();
                         let preview = format!(
                             "{} rows\n\n{}",

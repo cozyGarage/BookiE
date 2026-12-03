@@ -34,28 +34,28 @@ impl GridView {
         self.insert.open || self.import.open || self.structure.open
     }
 
-    pub(crate) fn driver_imports_rows(&self) -> bool {
-        self.live.as_ref().is_none_or(|live| {
-            drivers_registry::default_registry()
-                .get(&live.driver_id)
-                .is_some_and(|driver| {
-                    matches!(
-                        driver.capabilities().data_model,
-                        bookie_core::DataModel::Relational
-                            | bookie_core::DataModel::KeyValue
-                            | bookie_core::DataModel::Document
-                    )
-                })
-        })
-    }
-
-    fn import_session(&mut self) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
-        let model = self.live.as_ref().and_then(|live| {
+    pub(crate) fn import_data_model(&self) -> Option<bookie_core::DataModel> {
+        self.live.as_ref().and_then(|live| {
             drivers_registry::default_registry()
                 .get(&live.driver_id)
                 .map(|driver| driver.capabilities().data_model)
-        });
-        if model == Some(bookie_core::DataModel::Relational) {
+        })
+    }
+
+    pub(crate) fn driver_imports_rows(&self) -> bool {
+        self.live.is_none()
+            || matches!(
+                self.import_data_model(),
+                Some(
+                    bookie_core::DataModel::Relational
+                        | bookie_core::DataModel::KeyValue
+                        | bookie_core::DataModel::Document
+                )
+            )
+    }
+
+    fn import_session(&mut self) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
+        if self.import_data_model() == Some(bookie_core::DataModel::Relational) {
             return self.save_session();
         }
         if self.transaction_open() {
@@ -165,11 +165,8 @@ impl GridView {
     pub(crate) fn import_choices(&self, cx: &App) -> bookie_app_services::csv_import_plan::ImportChoices {
         bookie_app_services::csv_import_plan::ImportChoices {
             delimiter: self.import.delimiter,
-            null_marker: self
-                .live
-                .as_ref()
-                .filter(|live| live.driver_id == "redis")
-                .map(|_| String::new())
+            null_marker: (self.import_data_model() == Some(bookie_core::DataModel::KeyValue))
+                .then_some(String::new())
                 .or_else(|| {
                     self.import
                         .null_input
@@ -335,16 +332,13 @@ impl GridView {
                     )
                 })
                 .children(
-                    self.live
+                    self.import
+                        .null_input
                         .as_ref()
-                        .is_none_or(|live| live.driver_id != "redis")
-                        .then(|| {
-                            self.import
-                                .null_input
-                                .as_ref()
-                                .map(|null| field(theme, "NULL as", null).debug_selector(|| "import-null".into()))
-                        })
-                        .flatten(),
+                        .filter(|_| self.import_data_model() != Some(bookie_core::DataModel::KeyValue))
+                        .map(|null| {
+                            field(theme, "NULL as", null).debug_selector(|| "import-null".into())
+                        }),
                 )
                 .child(
                     div()
