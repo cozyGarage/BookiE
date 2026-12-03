@@ -3,7 +3,6 @@ use gpui::{AnyElement, Div, ElementId, Role, SharedString, Stateful, div, prelud
 pub(crate) use gpui_component::button::Button;
 use gpui_component::button::ButtonVariants as _;
 use gpui_component::{Disableable as _, Selectable as _};
-use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::Sizable as _;
 
 use crate::assets::icon;
@@ -571,7 +570,6 @@ impl ListState<'_> {
 
 pub(crate) fn list_state(state: ListState<'_>, theme: Theme) -> Div {
     let colour = state.colour(theme);
-    let text = state.text();
     div()
         .flex()
         .items_center()
@@ -579,13 +577,7 @@ pub(crate) fn list_state(state: ListState<'_>, theme: Theme) -> Div {
         .p_4()
         .text_color(rgb(colour))
         .child(icon(state.icon(), colour))
-        .child(
-            div()
-                .id("list-state-message")
-                .aria_label(text.clone())
-                .test_support()
-                .child(text),
-        )
+        .child(state.text())
 }
 
 pub(crate) fn badge(text: impl Into<SharedString>, colour: u32) -> Div {
