@@ -109,7 +109,6 @@ pub fn plan_row_insert(
     )
 }
 
-/// None explicitly binds SQL NULL. An empty string keeps the existing omission behavior.
 fn plan_row_insert_fields(
     target: SaveTarget<'_>,
     values: impl IntoIterator<Item = (usize, Option<&str>)>,
