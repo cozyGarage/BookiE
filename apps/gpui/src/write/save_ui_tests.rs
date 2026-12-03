@@ -2326,6 +2326,28 @@ fn selection_stats_drop_edits_cleared_by_a_reload_after_save(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let before = view.read_with(cx, |view, _| view.table_source.clone());
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.reload_after_save("Saved".into(), cx);
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.cell_edit
+                .edits
+                .insert((0, 0), bookie_gpui::model::Cell::Text("query edit".into()));
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(!std::sync::Arc::ptr_eq(&before, &view.table_source), "{}", view.status);
+        assert_eq!(view.cell_edit.edits.len(), 1, "the query edit is kept");
+    });
+}
+
+#[gpui::test]
 fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
@@ -2404,6 +2426,7 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
         assert_eq!(view.catalog.grid_table.name, "orders");
         assert_eq!(view.cell_edit.edits.len(), 1);
         assert!(!view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
+        assert!(view.status.starts_with("customers was not opened"), "{}", view.status);
     });
 }
 

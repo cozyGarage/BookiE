@@ -471,6 +471,13 @@ impl GridView {
             || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
+    fn has_table_edits(&self) -> bool {
+        if self.grid_is_query {
+            return !self.cell_edit.table.is_empty();
+        }
+        self.save.busy || self.cell_edit.active.is_some() || !self.cell_edit.edits.is_empty()
+    }
+
     pub(crate) fn reject_view_edits(&mut self) -> bool {
         if self.save.busy {
             self.status = "A save is running; wait for it to finish first".into();
@@ -689,7 +696,11 @@ impl GridView {
     }
 
     fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
-        if self.reject_view_edits() {
+        if identity != self.catalog.grid_table && self.has_table_edits() {
+            self.status = format!(
+                "{} was not opened because the current table has pending edits; save or discard them first",
+                table_label(&identity)
+            );
             return false;
         }
         self.cancel_fk_labels();
