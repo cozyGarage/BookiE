@@ -4,8 +4,8 @@ use bookie_core::export::{
 };
 use bookie_core::sql_dialect::qualified_table;
 use bookie_core::sql_literal::{
-    build_delete_literal, build_insert_literal, build_update_literal, build_upsert_literal, primary_key_predicate,
-    render_sql_literal,
+    build_delete_literal, build_insert_literal, build_update_literal, build_upsert_literal, primary_key_is_unique,
+    primary_key_predicate, render_sql_literal,
 };
 use bookie_core::{ColumnInfo, QueryRowSet, TableInfo};
 
@@ -47,7 +47,29 @@ pub fn render<R: QueryRowSet + ?Sized>(
     render_with(format, context, rows, &CsvOptions::default())
 }
 
+pub const MAX_COPY_BYTES: usize = 16 * 1024 * 1024;
+
+fn too_large() -> String {
+    format!(
+        "The copy would be over {} MiB. Select fewer rows",
+        MAX_COPY_BYTES / (1024 * 1024)
+    )
+}
+
 pub fn render_with<R: QueryRowSet + ?Sized>(
+    format: CopyFormat,
+    context: &CopyContext<'_>,
+    rows: &R,
+    csv: &CsvOptions,
+) -> Result<Copied, String> {
+    let copied = render_unbounded(format, context, rows, csv)?;
+    if copied.text.len() > MAX_COPY_BYTES {
+        return Err(too_large());
+    }
+    Ok(copied)
+}
+
+fn render_unbounded<R: QueryRowSet + ?Sized>(
     format: CopyFormat,
     context: &CopyContext<'_>,
     rows: &R,
@@ -75,6 +97,7 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
         CopyFormat::Insert | CopyFormat::Upsert => {
             let target = context.target.as_ref().ok_or("no table target is available")?;
             let mut statements = Vec::with_capacity(rows.row_count());
+            let mut bytes = 0;
             for index in 0..rows.row_count() {
                 let row = rows.row(index).ok_or("a selected row is no longer available")?;
                 let schema = target.schema.as_deref();
@@ -85,6 +108,10 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
                     build_insert_literal(context.driver_id, schema, &target.name, infos, row)
                         .map_err(|error| error.to_string())?
                 };
+                bytes += statement.len() + 1;
+                if bytes > MAX_COPY_BYTES {
+                    return Err(too_large());
+                }
                 statements.push(statement);
             }
             Ok(plain(statements.join("\n")))
@@ -101,7 +128,13 @@ fn keyed_statements<R: QueryRowSet + ?Sized>(
     if !context.columns.iter().any(|column| column.primary_key) {
         return Err("this table has no primary key to identify the rows".into());
     }
+    if !primary_key_is_unique(context.driver_id) {
+        return Err(
+            "this engine's primary key does not make rows unique, so a keyed statement could match other rows".into(),
+        );
+    }
     let mut statements = Vec::with_capacity(rows.row_count());
+    let mut bytes = 0;
     for index in 0..rows.row_count() {
         let row = rows.row(index).ok_or("a selected row is no longer available")?;
         let built = match format {
@@ -125,7 +158,12 @@ fn keyed_statements<R: QueryRowSet + ?Sized>(
             }),
             _ => return Err("this copy format does not produce keyed statements".into()),
         };
-        statements.push(built.map_err(|error| error.to_string())?);
+        let statement = built.map_err(|error| error.to_string())?;
+        bytes += statement.len() + 1;
+        if bytes > MAX_COPY_BYTES {
+            return Err(too_large());
+        }
+        statements.push(statement);
     }
     Ok(Copied {
         text: statements.join("\n"),
@@ -283,6 +321,47 @@ mod tests {
             "SELECT * FROM \"public\".\"people\" WHERE \"id\" = 1 AND \"name\" = 'O''Brien, Pat';"
         );
         assert!(render(CopyFormat::Select, &context(&columns), &data).is_err());
+    }
+
+    #[test]
+    fn select_quotes_names_for_the_engine_and_refuses_a_null_key() {
+        let mut columns = columns();
+        columns[0].primary_key = true;
+        let data = rows();
+        for (driver, table, key) in [("mysql", "`people`", "`id` = 1"), ("mssql", "[people]", "[id] = 1")] {
+            let mut context = context(&columns);
+            context.driver_id = driver;
+            let sql = render(CopyFormat::Select, &context, &data[..1]).unwrap().text;
+            assert!(sql.contains(table) && sql.contains(key), "{driver}: {sql}");
+        }
+        columns[0].primary_key = false;
+        columns[1].primary_key = true;
+        assert!(render(CopyFormat::Select, &context(&columns), &data[1..]).is_err());
+    }
+
+    #[test]
+    fn keyed_statements_are_refused_where_the_primary_key_is_not_unique() {
+        let mut columns = columns();
+        columns[0].primary_key = true;
+        for format in [CopyFormat::Select, CopyFormat::Update, CopyFormat::Delete] {
+            let mut context = context(&columns);
+            context.driver_id = "clickhouse";
+            let refused = render(format, &context, &rows()).unwrap_err();
+            assert!(refused.contains("does not make rows unique"), "{format:?}: {refused}");
+        }
+    }
+
+    #[test]
+    fn a_copy_over_the_byte_limit_is_refused_instead_of_built() {
+        let columns = columns();
+        let big = "x".repeat(MAX_COPY_BYTES / 4);
+        let data: Vec<Vec<Value>> = (0..8).map(|i| vec![Value::Int(i), Value::Text(big.clone())]).collect();
+        for format in [CopyFormat::Csv, CopyFormat::Insert, CopyFormat::Values] {
+            let refused = render(format, &context(&columns), &data).unwrap_err();
+            assert!(refused.contains("Select fewer rows"), "{format:?}: {refused}");
+        }
+        let small: Vec<Vec<Value>> = data[..2].to_vec();
+        assert!(render(CopyFormat::Csv, &context(&columns), &small).is_ok());
     }
 
     #[test]

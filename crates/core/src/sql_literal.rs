@@ -287,6 +287,10 @@ pub enum UpsertLiteralError {
     Build(#[from] BuildSqlError),
 }
 
+pub fn primary_key_is_unique(driver_id: &str) -> bool {
+    driver_id != "clickhouse"
+}
+
 pub fn supports_keyed_upsert(driver_id: &str) -> bool {
     matches!(driver_id, "postgres" | "sqlite")
 }
