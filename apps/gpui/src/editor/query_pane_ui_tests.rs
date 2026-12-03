@@ -369,6 +369,34 @@ fn replacement_load_does_not_inherit_explain_cancellation(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn selecting_a_result_restores_its_statement_messages(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+    for sql in ["SELECT 701", "SELECT 802"] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+                view.run_query(cx);
+            });
+        });
+        cx.run_until_parked();
+    }
+    for (index, expected, other) in [(0, "SELECT 701", "SELECT 802"), (1, "SELECT 802", "SELECT 701")] {
+        cx.update(|_, cx| view.update(cx, |view, _| view.select_run(index)));
+        view.read_with(cx, |view, _| {
+            let entries = view.panel.messages.entries();
+            assert!(
+                entries.iter().any(|message| message.text.contains(expected)),
+                "{entries:?}"
+            );
+            assert!(
+                !entries.iter().any(|message| message.text.contains(other)),
+                "{entries:?}"
+            );
+        });
+    }
+}
+
+#[gpui::test]
 fn selecting_an_older_result_leaves_the_query_running(cx: &mut TestAppContext) {
     let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
     let selected = cx.update(|window, cx| {
