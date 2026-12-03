@@ -3,6 +3,7 @@ use bookie_gpui::keymap::{Chord, Command};
 use bookie_results::grid_cursor::{Cursor, move_cursor};
 use gpui::{App, Context, Focusable, KeyDownEvent, KeystrokeEvent, ScrollStrategy, Window};
 
+use super::palette_actions::command_palette_row_for_selection;
 use crate::palette_state::PaletteMode;
 use crate::{GridView, Tab, palette_step};
 
@@ -222,7 +223,12 @@ impl GridView {
     }
 
     fn move_palette_selection(&mut self, key: &str, cx: &mut Context<Self>) {
-        let count = self.palette_len(cx);
+        let (count, command_rows) = if self.palette.mode == PaletteMode::Commands {
+            let (_, rows, count) = self.palette_command_display(cx);
+            (count, Some(rows))
+        } else {
+            (self.palette_len(cx), None)
+        };
         self.palette.index = self.palette.index.min(count.saturating_sub(1));
         self.palette.index = match key {
             "home" => 0,
@@ -232,9 +238,10 @@ impl GridView {
             _ => palette_step(self.palette.index, count, key == "down"),
         };
         if count > 0 {
-            self.palette
-                .scroll
-                .scroll_to_item(self.palette.index, ScrollStrategy::Nearest);
+            let row = command_rows.as_deref().map_or(self.palette.index, |rows| {
+                command_palette_row_for_selection(rows, self.palette.index)
+            });
+            self.palette.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
         }
     }
 
@@ -358,20 +365,7 @@ impl GridView {
         if self.palette.open {
             match key {
                 key if palette_navigation_key(key, modifiers) => {
-                    let count = self.palette_len(cx);
-                    self.palette.index = self.palette.index.min(count.saturating_sub(1));
-                    self.palette.index = match key {
-                        "home" => 0,
-                        "end" => count.saturating_sub(1),
-                        "pageup" => self.palette.index.saturating_sub(10),
-                        "pagedown" => self.palette.index.saturating_add(10).min(count.saturating_sub(1)),
-                        _ => palette_step(self.palette.index, count, key == "down"),
-                    };
-                    if count > 0 {
-                        self.palette
-                            .scroll
-                            .scroll_to_item(self.palette.index, ScrollStrategy::Nearest);
-                    }
+                    self.move_palette_selection(key, cx);
                     cx.stop_propagation();
                     cx.notify();
                 }

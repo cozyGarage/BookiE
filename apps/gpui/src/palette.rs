@@ -358,7 +358,7 @@ pub fn fuzzy_score(query: &str, text: &str) -> u32 {
 }
 
 pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<usize> {
-    if query.trim().is_empty() {
+    let matched: Vec<usize> = if query.trim().is_empty() {
         let enabled = |index: &usize| actions[*index].enabled;
         let first: Vec<usize> = recent
             .iter()
@@ -368,17 +368,28 @@ pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<
         let rest = (0..actions.len())
             .filter(enabled)
             .filter(|index| !first.contains(index));
-        return first.iter().copied().chain(rest).collect();
-    }
-    let mut scored: Vec<(usize, u32)> = actions
-        .iter()
-        .enumerate()
-        .filter(|(_, action)| action.enabled)
-        .map(|(order, action)| (order, fuzzy_score(query, &action.label)))
-        .filter(|(_, score)| *score > 0)
-        .collect();
-    scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    scored.into_iter().map(|(order, _)| order).collect()
+        first.iter().copied().chain(rest).collect()
+    } else {
+        let mut scored: Vec<(usize, u32)> = actions
+            .iter()
+            .enumerate()
+            .filter(|(_, action)| action.enabled)
+            .map(|(order, action)| (order, fuzzy_score(query, &action.label)))
+            .filter(|(_, score)| *score > 0)
+            .collect();
+        scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        scored.into_iter().map(|(order, _)| order).collect()
+    };
+
+    GROUPS
+        .into_iter()
+        .flat_map(|group_name| {
+            matched
+                .iter()
+                .copied()
+                .filter(move |index| group(actions[*index].id) == group_name)
+        })
+        .collect()
 }
 
 pub fn match_ranges(query: &str, text: &str) -> Vec<std::ops::Range<usize>> {
@@ -456,7 +467,7 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_query_lists_recent_commands_first_and_skips_disabled_ones() {
+    fn an_empty_query_lists_recent_commands_first_within_a_group_and_skips_disabled_ones() {
         let list = actions();
         assert_eq!(
             ids(matches("", &list, &["copy", "clear", "last"]), &list),
@@ -465,6 +476,43 @@ mod tests {
         assert_eq!(
             ids(matches("fi", &list, &["copy"]), &list),
             ids(matches("fi", &list, &[]), &list)
+        );
+    }
+
+    #[test]
+    fn matches_are_grouped_without_losing_recent_order_within_a_group() {
+        let list = [
+            Action {
+                id: "settings",
+                label: "Settings".into(),
+                enabled: true,
+            },
+            Action {
+                id: "new-connection",
+                label: "New connection".into(),
+                enabled: true,
+            },
+            Action {
+                id: "query",
+                label: "New query".into(),
+                enabled: true,
+            },
+            Action {
+                id: "copy",
+                label: "Copy rows".into(),
+                enabled: true,
+            },
+            Action {
+                id: "filter",
+                label: "Filter rows".into(),
+                enabled: true,
+            },
+        ];
+
+        assert_eq!(ids(matches("new", &list, &[]), &list), ["query", "new-connection"]);
+        assert_eq!(
+            ids(matches("", &list, &["settings", "filter", "copy", "query"]), &list),
+            ["filter", "copy", "query", "new-connection", "settings"]
         );
     }
 
