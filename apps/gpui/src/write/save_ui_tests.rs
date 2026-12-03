@@ -2796,6 +2796,8 @@ fn the_add_row_footer_is_clickable_with_many_fields(cx: &mut TestAppContext) {
             view.insert.open = true;
             view.insert.fields = (0..60)
                 .map(|column| crate::grid::insert_ui::InsertField {
+                    nullable: false,
+                    explicit_null: false,
                     name: format!("Column {column}"),
                     input: cx.new(|cx| crate::TextInput::new("", cx)),
                 })

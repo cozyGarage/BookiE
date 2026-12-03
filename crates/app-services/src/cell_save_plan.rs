@@ -82,7 +82,7 @@ pub fn plan_cell_saves(
 
 pub fn plan_row_insert_named(
     target: SaveTarget<'_>,
-    named: &[(String, String)],
+    named: &[(String, Option<String>)],
     hooks: &ParseHooks,
 ) -> Result<CellSavePlan, CellSaveError> {
     let mut values = Vec::with_capacity(named.len());
@@ -92,14 +92,27 @@ pub fn plan_row_insert_named(
             .iter()
             .position(|column| &column.name == name)
             .ok_or_else(|| CellSaveError::UnknownColumnName(name.clone()))?;
-        values.push((at, text.clone()));
+        values.push((at, text.as_deref()));
     }
-    plan_row_insert(target, &values, hooks)
+    plan_row_insert_fields(target, values, hooks)
 }
 
 pub fn plan_row_insert(
     target: SaveTarget<'_>,
     values: &[(usize, String)],
+    hooks: &ParseHooks,
+) -> Result<CellSavePlan, CellSaveError> {
+    plan_row_insert_fields(
+        target,
+        values.iter().map(|(index, text)| (*index, Some(text.as_str()))),
+        hooks,
+    )
+}
+
+/// None explicitly binds SQL NULL. An empty string keeps the existing omission behavior.
+fn plan_row_insert_fields(
+    target: SaveTarget<'_>,
+    values: impl IntoIterator<Item = (usize, Option<&str>)>,
     hooks: &ParseHooks,
 ) -> Result<CellSavePlan, CellSaveError> {
     let mut tracker = TabChangeTracker::new();
@@ -109,15 +122,23 @@ pub fn plan_row_insert(
     };
     let mut touched = 0;
     for (column, text) in values {
-        if text.is_empty() {
+        if text == Some("") {
             continue;
         }
-        let info = target
-            .columns
-            .get(*column)
-            .ok_or(CellSaveError::UnknownColumn(*column))?;
+        let info = target.columns.get(column).ok_or(CellSaveError::UnknownColumn(column))?;
+        let Some(text) = text else {
+            if !info.nullable {
+                return Err(CellSaveError::InvalidValue {
+                    column: info.name.clone(),
+                    reason: "this column does not accept NULL".into(),
+                });
+            }
+            tracker.track_draft_cell_edit(draft_id, column, Value::Null);
+            touched += 1;
+            continue;
+        };
         let parsed = if preserves_temporal_text(Some(info), hooks) {
-            Ok(Value::Text(text.clone()))
+            Ok(Value::Text(text.into()))
         } else if hooks.capabilities.bit_string_input && info.data_type.trim().eq_ignore_ascii_case("bit") {
             parse_bit_string(text.trim())
         } else {
@@ -127,7 +148,7 @@ pub fn plan_row_insert(
             column: info.name.clone(),
             reason: readable(&error),
         })?;
-        tracker.track_draft_cell_edit(draft_id, *column, value);
+        tracker.track_draft_cell_edit(draft_id, column, value);
         touched += 1;
     }
     if touched == 0 {
@@ -573,13 +594,28 @@ mod tests {
         let columns = insertable();
         let result = plan_row_insert_named(
             target(&columns),
-            &[("customer".into(), "zed".into()), ("gone".into(), "x".into())],
+            &[
+                ("customer".into(), Some("zed".into())),
+                ("gone".into(), Some("x".into())),
+            ],
             &hooks(false),
         );
         assert_eq!(result, Err(CellSaveError::UnknownColumnName("gone".into())));
 
-        let named = plan_row_insert_named(target(&columns), &[("total".into(), "2".into())], &hooks(false)).unwrap();
+        let named =
+            plan_row_insert_named(target(&columns), &[("total".into(), Some("2".into()))], &hooks(false)).unwrap();
         assert_eq!(named.statements.len(), 1);
+    }
+
+    #[test]
+    fn explicit_null_and_text_null_bind_distinct_values_on_a_defaulted_column() {
+        let mut columns = insertable();
+        columns[1].nullable = true;
+        columns[1].default_value = Some("'anonymous'".into());
+        for (input, expected) in [(None, Value::Null), (Some("NULL".into()), Value::Text("NULL".into()))] {
+            let plan = plan_row_insert_named(target(&columns), &[("customer".into(), input)], &hooks(false)).unwrap();
+            assert_eq!(plan.statements[0].1, vec![expected]);
+        }
     }
 
     #[test]

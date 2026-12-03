@@ -73,7 +73,7 @@ pub(crate) enum SaveRequest {
     Edits(Vec<CellChange>),
     Draft(Arc<GridDraft>),
     Deletes(Vec<Vec<bookie_core::Value>>),
-    Insert(Vec<(String, String)>),
+    Insert(Vec<(String, Option<String>)>),
     Import(std::path::PathBuf, bookie_app_services::csv_import_plan::ImportChoices),
     Structure(bookie_app_services::structure_change_plan::StructureChangeKind, String),
 }
