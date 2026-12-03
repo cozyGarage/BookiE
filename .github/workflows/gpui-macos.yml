@@ -93,6 +93,21 @@ jobs:
         env:
           BOOKIE_TEST_MACOS_KEYCHAIN: "1"
         run: cargo test --locked -p bookie-storage --lib secrets::secret_service::tests
+      - name: Verify export filenames on case-insensitive APFS
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          mountpoint="$scratch/volume"
+          mkdir "$mountpoint"
+          cleanup() {
+            if hdiutil detach "$mountpoint"; then
+              rm -rf -- "$scratch"
+            fi
+          }
+          hdiutil create -quiet -size 128m -fs APFS -type SPARSE -volname BookieExportTest "$scratch/export.sparseimage"
+          hdiutil attach -quiet -nobrowse -mountpoint "$mountpoint" "$scratch/export.sparseimage"
+          trap cleanup EXIT
+          BOOKIE_TEST_EXPORT_VOLUME="$mountpoint" cargo test --locked -p bookie-app-services --lib export_filename_collisions_keep_distinct_files_and_refuse_overwrite
       - name: Run GPUI tests
         run: cargo nextest run --locked -p bookie-gpui --profile gpui-ci
       - name: Upload GPUI test report

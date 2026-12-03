@@ -120,6 +120,47 @@ fn long_unicode_names_produce_usable_distinct_export_paths() {
 }
 
 #[test]
+fn export_filename_collisions_keep_distinct_files_and_refuse_overwrite() {
+    let directory = if let Some(volume) = std::env::var_os("BOOKIE_TEST_EXPORT_VOLUME") {
+        let directory = tempfile::tempdir_in(volume).unwrap();
+        let lower = directory.path().join("probe");
+        std::fs::write(&lower, "").unwrap();
+        assert!(
+            directory.path().join("PROBE").exists(),
+            "expected case-insensitive lookup"
+        );
+        std::fs::remove_file(lower).unwrap();
+        let composed = directory.path().join("caf\u{e9}");
+        std::fs::write(&composed, "").unwrap();
+        assert!(
+            directory.path().join("cafe\u{301}").exists(),
+            "expected normalization-insensitive lookup"
+        );
+        std::fs::remove_file(composed).unwrap();
+        directory
+    } else {
+        tempfile::tempdir().unwrap()
+    };
+    let names = ["가", "가", "Orders", "orders"];
+    let mut used = HashSet::new();
+    let paths = names.map(|name| directory.path().join(format!("{}.csv", file_stem(name, &mut used))));
+    let csv = CsvOptions::default();
+    let export = ResultExport {
+        format: ResultFormat::Csv,
+        csv: &csv,
+        sql: None,
+    };
+    let write = |path: &Path| write_paged_file_no_replace(path, &[], 0, &export, || Ok(None), || false, |_| {});
+    for path in &paths {
+        write(path).unwrap();
+    }
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), paths.len());
+    std::fs::write(&paths[0], b"existing contents").unwrap();
+    assert!(write(&paths[0]).is_err());
+    assert_eq!(std::fs::read(&paths[0]).unwrap(), b"existing contents");
+}
+
+#[test]
 fn file_names_are_safe_and_unique() {
     let mut used = HashSet::new();
     assert_eq!(file_stem("public.orders", &mut used), "public.orders");
