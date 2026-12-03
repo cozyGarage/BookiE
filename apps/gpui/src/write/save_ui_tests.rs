@@ -2121,6 +2121,15 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     let reloaded = bookie_app_services::named_filter_presets::NamedFilterPresetsStore::load_at(store.clone());
     assert_eq!(reloaded.load(id, None, "orders", "range copy"), Some(between));
 
+    cx.update(|_, cx| view.update(cx, |view, cx| view.load_where("id = 1".into(), cx)));
+    until(&view, cx, "replacing the rule with raw SQL", |view| {
+        view.table_where(&view.catalog.grid_table) == "id = 1"
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("stale range", cx)));
+    view.read_with(cx, |view, _| {
+        assert!(!view.search.saved.names.iter().any(|name| name == "stale range"));
+    });
+
     cx.update(|_, cx| view.update(cx, |view, cx| view.delete_saved_filter("only ada", cx)));
     view.read_with(cx, |view, _| {
         assert!(view.status.contains("Deleted the filter"), "{}", view.status);
