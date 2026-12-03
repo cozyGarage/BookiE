@@ -1292,6 +1292,7 @@ mod audit_receipt;
 mod bulk;
 mod bulk_multirow;
 mod connection;
+mod document_import;
 mod excluded_catalog;
 mod governed_listing;
 mod governed_routine;

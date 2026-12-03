@@ -1,0 +1,186 @@
+use super::*;
+use bookie_core::import::{DocumentField, validate_document_batch};
+
+const DOCUMENT_OPERATION: &str = "MongoDB text document import";
+
+fn document_facts(collection: &str) -> StatementFacts {
+    StatementFacts {
+        class: StatementClass::Insert,
+        effects: Effects::WRITES_ROWS,
+        tables: vec![collection.to_owned()],
+        has_where: false,
+        contains_unscoped_dml: false,
+        is_multi_statement: false,
+        parse_error: None,
+    }
+}
+
+fn preview(documents: &[Vec<DocumentField<'_>>], patterns: &SensitivePatterns) -> String {
+    let mut result = format!(
+        "{} documents. Existing documents with the same _id are not replaced. Earlier documents may remain if a later insert fails. MongoDB generates an _id when one is absent.\n",
+        documents.len()
+    );
+    for row in documents.iter().take(2) {
+        result.push('{');
+        for (index, field) in row.iter().take(20).enumerate() {
+            if index > 0 {
+                result.push_str(", ");
+            }
+            let name: String = field.name.chars().take(80).collect();
+            result.push_str(&serde_json::to_string(&name).unwrap_or_default());
+            result.push_str(": ");
+            if patterns.matches(field.name) && field.value.is_some() {
+                result.push_str("[redacted]");
+            } else if let Some(value) = field.value {
+                let shown: String = value.chars().take(80).collect();
+                result.push_str(&serde_json::to_string(&shown).unwrap_or_default());
+                if value.chars().count() > 80 {
+                    result.push_str("…");
+                }
+            } else {
+                result.push_str("null");
+            }
+        }
+        if row.len() > 20 {
+            result.push_str(", …");
+        }
+        result.push_str("}\n");
+    }
+    if documents.len() > 2 {
+        result.push_str("Additional documents are not shown.\n");
+    }
+    result
+}
+
+impl PolicyGuard {
+    pub(super) async fn insert_documents(
+        &self,
+        collection: &str,
+        documents: &[Vec<DocumentField<'_>>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        bookie_core::import::validate_document_batch(collection, documents)
+            .map_err(|error| DriverError::Unsupported(error.to_string()))?;
+        if self.ctx.driver_id != "mongodb" {
+            return Err(DriverError::Unsupported("typed document import for this driver".into()));
+        }
+        self.require_governed_write_available()?;
+        check_pre_dispatch(control)?;
+        let facts = document_facts(collection);
+        let env_policy = self
+            .ctx
+            .policy
+            .for_connection(&self.ctx.connection_id.to_string(), self.ctx.environment);
+        let decision = evaluate_with_effects(
+            &self.ctx.principal,
+            self.ctx.environment,
+            &facts,
+            self.ctx.read_only,
+            &env_policy,
+            Some(documents.len() as u64),
+        );
+        let outcome = self
+            .document_approval(collection, documents, control, &facts, &decision)
+            .await?;
+        let operation = AuditOperation {
+            operation_id: Uuid::new_v4(),
+            batch_id: None,
+            sql: DOCUMENT_OPERATION,
+            class: AuditOperationClass::Mutation,
+            targets: vec![collection.to_owned()],
+            decision_rule: decision.rule_name().to_owned(),
+            approval_outcome: outcome,
+            preview_state: AuditPreviewState::NotRequested,
+            correlation_id: control.correlation(),
+        };
+        self.require_governed_write_available()?;
+        check_pre_dispatch(control)?;
+        self.handle_intent_failure(self.record_intent(&operation).await)?;
+        let mut pending = self.ctx.audit_state.pending_write();
+        let started = Instant::now();
+        let result = self
+            .caught_write(
+                DOCUMENT_OPERATION,
+                self.inner
+                    .insert_text_documents_controlled(collection, documents, control),
+            )
+            .await;
+        self.audit_write_result(&operation, started, &result, result.as_ref().ok().copied())
+            .await?;
+        pending.disarm();
+        result
+    }
+
+    async fn document_approval(
+        &self,
+        collection: &str,
+        documents: &[Vec<DocumentField<'_>>],
+        control: &OperationControl,
+        facts: &StatementFacts,
+        decision: &Decision,
+    ) -> Result<AuditApprovalOutcome, DriverError> {
+        let (rule, result) = match decision {
+            Decision::Allow { .. } => return Ok(AuditApprovalOutcome::NotRequired),
+            Decision::Deny { rule, message } => (rule, Err(DriverError::PolicyDenied(message.clone()))),
+            Decision::RequireApproval { rule, reason, .. } => {
+                let patterns = SensitivePatterns::new(&self.ctx.policy.effective_mask_patterns());
+                let request = ApprovalRequest {
+                    principal: self.ctx.principal.clone(),
+                    environment: self.ctx.environment,
+                    connection_id: self.ctx.connection_id,
+                    connection_name: self.ctx.connection_name.clone(),
+                    sql: DOCUMENT_OPERATION.into(),
+                    facts: facts.clone(),
+                    rule: rule.clone(),
+                    reason: format!("{reason}; collection {collection:?}"),
+                    preview: Some(preview(documents, &patterns)),
+                    estimated_rows: Some(documents.len() as u64),
+                    cancellation: Some(control.cancellation_token().child_token()),
+                    row_count: None,
+                };
+                let response = tokio::select! {
+                    biased;
+                    _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+                    _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => Err(DriverError::TimedOut),
+                    outcome = self.ctx.approval.request(request) => match outcome {
+                        ApprovalOutcome::Deny => Err(DriverError::PolicyDenied("document import was not approved".into())),
+                        other => Ok(approved_audit_outcome(other)),
+                    },
+                };
+                (rule, response)
+            }
+        };
+        if let Err(error) = &result {
+            let operation = AuditOperation {
+                operation_id: Uuid::new_v4(),
+                batch_id: None,
+                sql: DOCUMENT_OPERATION,
+                class: AuditOperationClass::Mutation,
+                targets: vec![collection.to_owned()],
+                decision_rule: rule.clone(),
+                approval_outcome: AuditApprovalOutcome::Denied,
+                preview_state: AuditPreviewState::NotRequested,
+                correlation_id: control.correlation(),
+            };
+            let status = match error {
+                DriverError::Cancelled => AuditTerminalStatus::Cancelled,
+                DriverError::TimedOut => AuditTerminalStatus::TimedOut,
+                _ => AuditTerminalStatus::Denied,
+            };
+            self.handle_non_execution_audit_failure(
+                self.record_outcome(
+                    &operation,
+                    AuditOutcome {
+                        terminal_status: status,
+                        transaction_outcome: AuditTransactionOutcome::NotApplicable,
+                        rows_affected: None,
+                        error_category: Some(error_category(error)),
+                        duration_ms: 0,
+                    },
+                )
+                .await,
+            )?;
+        }
+        result
+    }
+}
