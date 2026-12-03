@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 pub const MAX_MESSAGES: usize = 200;
+const MAX_MESSAGE_BYTES: usize = 4096;
 pub const MAX_STATEMENT_CHARS: usize = 120;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,13 +29,17 @@ impl MessageLog {
         if self.entries.len() == MAX_MESSAGES {
             self.entries.remove(0);
         }
+        let mut text = text.into();
+        if text.len() > MAX_MESSAGE_BYTES {
+            let end = text.floor_char_boundary(MAX_MESSAGE_BYTES - '…'.len_utf8());
+            text = format!("{}…", &text[..end]);
+        }
+        if text.capacity() > MAX_MESSAGE_BYTES {
+            text = text.into_boxed_str().into_string();
+        }
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
-        self.entries.push(Message {
-            kind,
-            text: text.into(),
-            id,
-        });
+        self.entries.push(Message { kind, text, id });
     }
 
     pub fn server_messages(&mut self, messages: &bookie_core::ServerMessages) {
@@ -122,6 +127,22 @@ pub fn one_line_sql(sql: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_messages_are_visibly_truncated_at_a_character_boundary() {
+        let mut log = MessageLog::default();
+        log.push(MessageKind::Error, "🦀".repeat(MAX_MESSAGE_BYTES));
+        let message = &log.entries()[0].text;
+        assert!(message.len() <= MAX_MESSAGE_BYTES);
+        assert!(message.ends_with('…'));
+        assert!(message.strip_suffix('…').unwrap().chars().all(|ch| ch == '🦀'));
+        let mut short = String::with_capacity(MAX_MESSAGE_BYTES * 2);
+        short.push_str("short notice");
+        log.push(MessageKind::Info, short);
+        let short = &log.entries()[1].text;
+        assert_eq!(short, "short notice");
+        assert!(short.capacity() <= MAX_MESSAGE_BYTES);
+    }
 
     #[test]
     fn a_count_takes_the_singular_only_for_one() {

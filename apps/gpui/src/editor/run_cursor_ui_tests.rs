@@ -147,7 +147,7 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
             view.status
         );
         assert_eq!(
-            view.panel.messages.entries().len(),
+            view.active_result_messages().entries().len(),
             1,
             "the refusal is recorded in query output"
         );
@@ -332,11 +332,11 @@ fn clicking_go_to_error_selects_the_second_line_token(cx: &mut TestAppContext) {
             let sql = "SELECT 1;\nSELECT missing FROM t";
             view.sql_input
                 .update(cx, |editor, cx| editor.set_value(sql, window, cx));
-            view.panel
-                .messages
+            let slot = &mut view.run_tabs.slots[view.run_tabs.active];
+            slot.messages
                 .push(bookie_gpui::messages::MessageKind::Error, "missing column");
-            let id = view.panel.messages.entries().last().unwrap().id;
-            view.panel.error_location = Some((sql.into(), 18, id, None));
+            let id = slot.messages.entries().last().unwrap().id;
+            slot.error_location = Some((sql.into(), 18, id, None));
             view.panel.view = bookie_gpui::shell::ResultView::Messages;
             view.panel.open = true;
             cx.notify();

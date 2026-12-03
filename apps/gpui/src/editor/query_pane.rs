@@ -682,6 +682,12 @@ impl GridView {
     }
 
     pub(crate) fn result_messages_body(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let result_messages = self.active_result_messages();
+        let other_messages = if std::ptr::eq(result_messages, &self.panel.messages) {
+            &[][..]
+        } else {
+            self.panel.messages.entries()
+        };
         div().flex_1().min_h_0().flex().flex_col().child(
             div()
                 .id("messages")
@@ -692,14 +698,11 @@ impl GridView {
                 .p_4()
                 .overflow_y_scroll()
                 .children(
-                    self.panel
-                        .error_location
-                        .as_ref()
+                    self.active_result_error_location()
                         .filter(|(_, _, id, _)| {
                             matches!(self.tabs.current(), Tab::Query)
                                 && self
-                                    .panel
-                                    .messages
+                                    .active_result_messages()
                                     .entries()
                                     .last()
                                     .is_some_and(|message| message.id == *id)
@@ -741,13 +744,13 @@ impl GridView {
                             })
                         }),
                 )
-                .children(if self.panel.messages.entries().is_empty() {
+                .children(if result_messages.entries().is_empty() && other_messages.is_empty() {
                     vec![div().text_color(rgb(theme.muted_foreground)).child("No messages yet")]
                 } else {
-                    self.panel
-                        .messages
+                    result_messages
                         .entries()
                         .iter()
+                        .chain(other_messages)
                         .rev()
                         .map(|message| {
                             let summary = match message.kind {

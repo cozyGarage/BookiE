@@ -75,8 +75,8 @@ impl GridView {
                             .find(|slot| Some(slot.run.number) == run.get())
                         {
                             slot.run.rows = rows;
+                            slot.messages.server_messages(&messages);
                         }
-                        this.panel.messages.server_messages(&messages);
                         if this.active_stream_run() == run.get() {
                             this.pager = this.pager.with_received_total(rows);
                             let visible = this.table.read(cx).delegate().stream_visible_indices();
@@ -144,6 +144,9 @@ impl GridView {
     ) {
         self.panel.running = None;
         self.panel.long_running_notice_sent = false;
+        if number.is_some_and(|number| !self.run_tabs.slots.iter().any(|slot| slot.run.number == number)) {
+            return;
+        }
         let terminal = match result {
             Ok(CursorStreamTerminal::Complete) => StreamTerminal::Complete,
             Ok(CursorStreamTerminal::TimedOut) => StreamTerminal::TimedOut,
@@ -183,8 +186,11 @@ impl GridView {
                     StreamTerminal::Failed(message) => message,
                     _ => "The server returned no result page".into(),
                 };
-                self.panel.messages.statement_failed(&submitted.0, &detail, elapsed);
-                self.append_failed_run(detail, elapsed);
+                if self.append_failed_run(detail.clone(), elapsed)
+                    && let Some(slot) = self.run_tabs.slots.last_mut()
+                {
+                    slot.messages.statement_failed(&submitted.0, &detail, elapsed);
+                }
             }
             return;
         };
@@ -196,14 +202,13 @@ impl GridView {
             self.status = slot.footer_label();
         }
         let rows = source.total();
+        let origin = source.origin();
         if cancelled {
-            self.panel.messages.statement_cancelled(&submitted.0, elapsed);
+            slot.messages.statement_cancelled(&submitted.0, elapsed);
         } else if partial {
-            self.panel
-                .messages
-                .statement_failed(&submitted.0, &source.origin(), elapsed);
+            slot.messages.statement_failed(&submitted.0, &origin, elapsed);
         } else {
-            self.panel.messages.statement_ok(&submitted.0, rows, false, elapsed);
+            slot.messages.statement_ok(&submitted.0, rows, false, elapsed);
         }
         slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
     }
@@ -212,6 +217,24 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn completion_does_not_reopen_a_closed_stream_result(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        view.update(cx, |view, cx| {
+            let count = view.run_tabs.slots.len();
+            let status = view.status.clone();
+            view.finish_stream_run(
+                Some(usize::MAX),
+                ("SELECT 1".into(), None, None),
+                Duration::ZERO,
+                Ok(CursorStreamTerminal::Cancelled),
+                cx,
+            );
+            assert_eq!(view.run_tabs.slots.len(), count);
+            assert_eq!(view.status, status);
+        });
+    }
 
     #[gpui::test]
     fn stream_footer_preserves_terminal_status_without_repeating_success_counts(cx: &mut gpui::TestAppContext) {
