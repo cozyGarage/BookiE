@@ -359,10 +359,17 @@ jobs:
       - name: Collect release files
         env:
           LEGACY_RELEASE: ${{ needs.prepare.outputs.legacy }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           mkdir release
           cd artifacts
-          cp -- bookie-gpui-linux-x86_64-*.tar.gz bookie-gpui-linux-x86_64-*.tar.gz.sha256 ../release/
+          archive="bookie-gpui-linux-x86_64-${VERSION}.tar.gz"
+          checksum="$(sha256sum -- "$archive")"
+          if ! printf '%s\n' "$checksum" | cmp -s -- - "$archive.sha256"; then
+            echo "Missing or mismatched checksum for $archive" >&2
+            exit 1
+          fi
+          cp -- "$archive" "$archive.sha256" ../release/
           if [[ "$LEGACY_RELEASE" == true ]]; then
             cp -- *.AppImage *.pkg.tar.zst translations/bookie.pot ../release/
           fi
