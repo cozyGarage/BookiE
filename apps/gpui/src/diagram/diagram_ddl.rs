@@ -490,7 +490,7 @@ mod tests {
             assert!(review.note.is_some(), "the review explains the structure change");
         });
         let current = || LiveSession::open(&Origin::File(path.to_path_buf())).expect("open current database");
-        assert!(!current().tables.iter().any(|table| table.name == "draft table"));
+        assert!(!current().tables().iter().any(|table| table.name == "draft table"));
 
         cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
         let listed = |view: &GridView| {
@@ -513,7 +513,7 @@ mod tests {
                 view.status
             );
         });
-        assert!(current().tables.iter().any(|table| table.name == "draft table"));
+        assert!(current().tables().iter().any(|table| table.name == "draft table"));
     }
 
     #[gpui::test]
