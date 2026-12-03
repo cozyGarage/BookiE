@@ -116,7 +116,7 @@ The GitHub macOS check builds the GPUI package in the root workspace on a macOS 
 
 ## Desktop entry
 
-The Linux archive carries `share/applications/com.bookie.linux.desktop` and the icon under `share/icons/hicolor/scalable/apps/`. The entry runs `bookie %U`, so a file manager or browser can open SQLite files, `.sql` scripts and `postgres://`, `mysql://` and `sqlite://` links in the app. It uses the same app id and MIME types as the GTK entry, so installing one replaces the other. The source is `apps/gpui/packaging/com.bookie.linux.desktop`.
+The Linux archive carries `share/applications/com.bookie.linux.desktop` and the icon under `share/icons/hicolor/scalable/apps/`. The entry runs `bookie %U`, so a file manager or browser can open SQLite and DuckDB files, `.sql` scripts and `postgres://`, `mysql://` and `sqlite://` links in the app. It shares the GTK app id. The GPUI archive also carries the DuckDB MIME definition in `share/mime/packages/`. The source is `apps/gpui/packaging/com.bookie.linux.desktop`.
 
 ## Scroll and memory measurement
 
