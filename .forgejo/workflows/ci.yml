@@ -17,8 +17,6 @@ on:
       - "!**.md"
       - ".github/workflows/build-linux.yml"
       - ".github/actions/dockerhub-login/**"
-  schedule:
-    - cron: "13 * * * *"
   workflow_dispatch:
     inputs:
       ref:
