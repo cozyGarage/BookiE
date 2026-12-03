@@ -525,7 +525,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     use bookie_gpui::model::CellText;
     let path = orders();
     let staged = format!("draft {}\r\nlast line", "🧪".repeat(160));
-    let replacement = "first\tsecond\r\nthird 💾".to_string();
+    let replacement = format!("first\tsecond\r\n{}\r\nlast 💾", "é".repeat(12_000));
     let table = writable_table(&path);
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
