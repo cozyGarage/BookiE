@@ -22,10 +22,20 @@ pub enum DocumentPlanError {
     WorkbookPresenceUnavailable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct DocumentField<'a> {
     pub name: &'a str,
     pub value: Option<&'a str>,
+}
+
+impl std::fmt::Debug for DocumentField<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DocumentField")
+            .field("name", &"[redacted]")
+            .field("value", &"[redacted]")
+            .finish()
+    }
 }
 
 pub const MAX_DOCUMENT_BATCH_ROWS: usize = 500;
