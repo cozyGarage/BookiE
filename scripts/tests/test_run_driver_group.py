@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import re
 import shutil
@@ -24,6 +25,24 @@ def single_drivers():
 
 
 class RunDriverGroupTests(unittest.TestCase):
+    def test_cargo_driver_fallback_requires_every_target_to_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "test result: ok. 1 passed; 0 failed;" "$SUMMARY"\nexit "$CARGO_EXIT"\n'
+            )
+            cargo.chmod(0o755)
+            env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"],
+                       BOOKIE_TEST_BUNDLE="", BOOKIE_REQUIRE_PREBUILT="0", BOOKIE_REQUIRE_EACH_TEST_TARGET="1")
+            for passed, cargo_exit, expected in ((2, 0, 0), (0, 0, 1), (2, 101, 101)):
+                with self.subTest(passed=passed, cargo_exit=cargo_exit):
+                    result = subprocess.run(
+                        ["bash", str(ROOT / "scripts" / "run-rust-tests.sh")],
+                        env=dict(env, SUMMARY=f"test result: ok. {passed} passed; 0 failed;", CARGO_EXIT=str(cargo_exit)),
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+
     def test_every_driver_of_a_group_can_also_be_run_alone(self):
         arms = group_arms()
         grouped = {driver for drivers in arms.values() for driver in drivers}
