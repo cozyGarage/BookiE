@@ -144,6 +144,8 @@ class GpuiCutoverCiTests(unittest.TestCase):
         self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", gpui_build.group(1))
         github_gpui_clippy = (ROOT / ".github/workflows/gpui-clippy.yml").read_text()
         self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", github_gpui_clippy)
+        macos = (ROOT / ".github/workflows/gpui-macos.yml").read_text()
+        self.assertIn("cargo clippy --locked -p bookie-gpui --all-targets -- -D warnings", macos)
 
         image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
         for package in ("libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev",
