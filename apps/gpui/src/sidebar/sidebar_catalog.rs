@@ -173,17 +173,6 @@ fn catalog_error(message: &str, privacy: bool) -> &str {
     }
 }
 
-#[cfg(test)]
-mod privacy_tests {
-    #[test]
-    fn catalog_failure_hides_connection_details_only_in_privacy_mode() {
-        let error = "fixture-user@private-db.example:56789 catalog failure";
-        assert_eq!(super::catalog_error(error, false), error);
-        assert_eq!(super::catalog_error(error, true), "Could not load catalog");
-        assert_eq!(super::catalog_error("", true), "");
-    }
-}
-
 fn tree_line(
     theme: Theme,
     id: gpui::ElementId,
@@ -247,4 +236,15 @@ fn catalog_note(state: ListState<'_>, theme: Theme) -> gpui::AnyElement {
         .pl(px(crate::chrome::tree_indent(2.0) + size::CHEVRON))
         .text_size(px(size::TEXT_SMALL))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod privacy_tests {
+    #[test]
+    fn catalog_failure_hides_connection_details_only_in_privacy_mode() {
+        let error = "fixture-user@private-db.example:56789 catalog failure";
+        assert_eq!(super::catalog_error(error, false), error);
+        assert_eq!(super::catalog_error(error, true), "Could not load catalog");
+        assert_eq!(super::catalog_error("", true), "");
+    }
 }
