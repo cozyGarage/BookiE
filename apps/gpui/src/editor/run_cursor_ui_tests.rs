@@ -343,6 +343,16 @@ fn clicking_go_to_error_selects_the_second_line_token(cx: &mut TestAppContext) {
     view.read_with(cx, |view, cx| {
         assert_eq!(view.sql_input.read(cx).selected_value().as_ref(), "missing")
     });
+    cx.simulate_input("replacement");
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(
+            view.sql_input.read(cx).value().as_ref(),
+            "SELECT 1;\nSELECT replacement FROM t"
+        );
+        assert_eq!(view.panel.view, bookie_gpui::shell::ResultView::Messages);
+    });
+    assert!(cx.debug_bounds("go-to-query-error").is_none());
 }
 
 #[gpui::test]
