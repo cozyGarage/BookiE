@@ -1110,6 +1110,7 @@ impl GridView {
                 },
             )
         };
+        let write_messages = view.clone();
         let messages_size = SettingField::number_input(
             NumberFieldOptions {
                 min: 0.0,
@@ -1120,7 +1121,7 @@ impl GridView {
                 move |cx| f64::from(view.read(cx).fonts.settings.messages_size.unwrap_or_default())
             },
             move |value: f64, cx| {
-                view.update(cx, |this, cx| {
+                write_messages.update(cx, |this, cx| {
                     this.edit_fonts(
                         |fonts| {
                             fonts.messages_size = (value > 0.0).then(|| font_settings::clamp_size(value));
