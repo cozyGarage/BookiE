@@ -134,6 +134,18 @@ fn file_names_are_safe_and_unique() {
 }
 
 #[test]
+fn names_that_differ_only_by_normalization_get_different_files() {
+    let mut used = HashSet::new();
+    let composed = file_stem("caf\u{e9}", &mut used);
+    let decomposed = file_stem("cafe\u{301}", &mut used);
+    assert_ne!(composed, decomposed);
+    assert!(
+        !decomposed.ends_with("-2"),
+        "a distinct name is not a numbered duplicate"
+    );
+}
+
+#[test]
 fn a_request_with_a_zero_cap_no_table_or_no_folder_is_refused_before_anything_runs() {
     let fixture = fixture(&[("t", 1)]);
     let tables = targets(&fixture, &["t"]);
