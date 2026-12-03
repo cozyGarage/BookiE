@@ -45,10 +45,25 @@ pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, 
     if inputs.next().is_some() {
         return Some(Err("Open one file or connection URL at a time".into()));
     }
-    if let Some(text) = arg.to_str().filter(|text| is_connection_url(text)) {
-        return Some(Ok(LaunchRequest::ConnectionUrl(text.to_string())));
-    }
-    Some(match classify_openable(Path::new(arg)) {
+    let path = match arg
+        .to_str()
+        .and_then(|text| text.split_once(':').map(|(scheme, _)| (scheme, text)))
+    {
+        Some((scheme, text)) if scheme.eq_ignore_ascii_case("file") => {
+            let Some(path) = url::Url::parse(text).ok().and_then(|url| {
+                if url.host_str().is_some() || url.query().is_some() || url.fragment().is_some() {
+                    return None;
+                }
+                url.to_file_path().ok()
+            }) else {
+                return Some(Err("Open a local file URL without a query or fragment".into()));
+            };
+            path
+        }
+        Some((_, text)) if is_connection_url(text) => return Some(Ok(LaunchRequest::ConnectionUrl(text.into()))),
+        _ => PathBuf::from(arg),
+    };
+    Some(match classify_openable(&path) {
         Ok(OpenablePath::Database(file)) => Ok(LaunchRequest::Database(file.path().to_path_buf())),
         Ok(OpenablePath::SqlScript(path)) => Ok(LaunchRequest::SqlScript(path)),
         Err(rejection) => Err(refusal(rejection)),
@@ -209,6 +224,27 @@ mod tests {
     fn a_batch_is_reported_before_any_item_is_opened() {
         let items = args(&["postgres://alice@db.example.com/app", "report.sql"]);
         assert!(matches!(launch_request(&items), Some(Err(message)) if message.contains("one file")));
+    }
+
+    #[test]
+    fn file_urls_use_the_local_file_classifier() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("sales #1.sql");
+        std::fs::write(&script, "SELECT 1;").expect("write script");
+        let url = url::Url::from_file_path(&script).expect("absolute file path");
+        assert_eq!(
+            launch_request(&args(&[url.as_str()])),
+            Some(Ok(LaunchRequest::SqlScript(script)))
+        );
+        for invalid in [
+            "file://other.example/report.sql",
+            "file:///report.sql?query=1",
+            "file:///report.sql#part",
+        ] {
+            assert!(
+                matches!(launch_request(&args(&[invalid])), Some(Err(message)) if message.contains("local file URL"))
+            );
+        }
     }
 
     #[test]
