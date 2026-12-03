@@ -147,6 +147,13 @@ fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value
     use bookie_core::ConnectOptions;
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
     queue_edit(&view, cx, "My edit");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -525,7 +532,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     use bookie_gpui::model::CellText;
     let path = orders();
     let staged = format!("draft {}\r\nlast line", "🧪".repeat(160));
-    let replacement = "first\tsecond\r\nthird 💾".to_string();
+    let replacement = format!("first\tsecond\r\n{}\r\nlast 💾", "é".repeat(12_000));
     let table = writable_table(&path);
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
@@ -2529,9 +2536,9 @@ fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &m
     let before = view.read_with(cx, |view, _| view.table_source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.reload_after_save("Saved".into(), cx);
             view.tabs.open_query();
             view.sync_grid_owner();
+            view.reload_after_save("Saved".into(), cx);
             view.cell_edit
                 .edits
                 .insert((0, 0), bookie_gpui::model::Cell::Text("query edit".into()));
@@ -2623,7 +2630,10 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
         assert_eq!(view.catalog.grid_table.name, "orders");
         assert_eq!(view.cell_edit.edits.len(), 1);
         assert!(!view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
-        assert!(view.status.starts_with("customers was not opened"), "{}", view.status);
+        assert_eq!(
+            view.status, "Loading customers…",
+            "an off-tab load must not rewrite the status"
+        );
     });
 }
 
