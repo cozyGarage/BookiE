@@ -2936,6 +2936,29 @@ fn settings_font_inputs_keep_editable_values_and_show_defaults(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn result_grid_font_size_expands_rows_and_headers_and_resets(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(600.0)));
+    let mut heights = |size| {
+        view.update(cx, |view, cx| view.edit_fonts(|fonts| fonts.grid_size = size, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            (
+                window.find(("col-header", 0usize)).bounds().size.height,
+                window.find(table_cell_id(0, 0)).bounds().size.height,
+            )
+        })
+    };
+    let default = heights(None);
+    let enlarged = heights(Some(36.0));
+    assert!(enlarged.0 > default.0);
+    assert!(enlarged.1 > default.1);
+    assert_eq!(heights(None), default);
+}
+
+#[gpui::test]
 fn the_palette_opens_the_history_tab_and_a_status_chip_narrows_the_list(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-shift-p");
