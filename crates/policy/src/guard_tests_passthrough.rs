@@ -197,6 +197,23 @@ impl Connection for CatalogConn {
     ) -> Result<Vec<u64>, DriverError> {
         self.transaction_answer(Vec::new())
     }
+    async fn execute_in_transaction_checked_with_messages_controlled(
+        &self,
+        _: &[(String, Vec<Value>)],
+        _: &[usize],
+        _: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverError> {
+        let mut messages = bookie_core::ServerMessages::default();
+        messages.push(bookie_core::ServerMessage::new(
+            bookie_core::MessageSeverity::Notice,
+            None,
+            "saved",
+        ));
+        self.transaction_answer(bookie_core::TransactionExecResult {
+            rows_affected: vec![1],
+            messages,
+        })
+    }
     async fn execute_params(&self, _: &str, _: &[Value]) -> Result<ExecResult, DriverError> {
         self.answer(ExecResult { rows_affected: 0 })
     }
@@ -581,6 +598,12 @@ async fn transaction_batches_run_through_the_guard_in_every_form() {
         .execute_in_transaction_checked_controlled(&batch, &[], &control)
         .await
         .unwrap();
+    let result = guard
+        .execute_in_transaction_checked_with_messages_controlled(&batch, &[], &control)
+        .await
+        .unwrap();
+    assert_eq!(result.rows_affected, [1]);
+    assert_eq!(result.messages.iter().next().unwrap().text, "saved");
     assert!(calls.load(Ordering::SeqCst) >= 6);
     assert!(!audit.events.lock().expect("events").is_empty());
 }

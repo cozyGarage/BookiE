@@ -143,6 +143,46 @@ fn queue_edit(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext, t
 }
 
 #[gpui::test]
+fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value(cx: &mut TestAppContext) {
+    use bookie_core::ConnectOptions;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    queue_edit(&view, cx, "My edit");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let registry = drivers_registry::default_registry();
+        let connection = registry
+            .get("sqlite")
+            .unwrap()
+            .connect(ConnectOptions {
+                database: path.to_string_lossy().to_string(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        connection
+            .execute("UPDATE orders SET customer = 'Other writer' WHERE id = 1")
+            .await
+            .unwrap();
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
+    until(&view, cx, "save review", |view| view.save.pending.is_some());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "save conflict", |view| {
+        !view.save.busy && view.save.banner.is_some()
+    });
+    view.read_with(cx, |view, _| {
+        let (message, is_error) = view.save.banner.as_ref().expect("a save failure is shown");
+        assert!(*is_error && message.contains("row changed"), "{message}");
+        assert!(!view.cell_edit.edits.is_empty(), "the failed edit remains available");
+    });
+    assert_eq!(saved_customer(&path, 1), "Other writer");
+}
+
+#[gpui::test]
 fn a_write_the_guard_denies_leaves_the_database_unchanged_and_keeps_the_edit(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
@@ -186,8 +226,11 @@ fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut Tes
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).unwrap();
+            let generation = view.save.generation;
+            view.save.active_generation = Some(generation);
             view.finish_save(
                 id,
+                generation,
                 "Saved".into(),
                 Ok((
                     write,
@@ -1322,8 +1365,12 @@ fn an_excel_file_is_reviewed_like_a_csv_file(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_the_rows(cx: &mut TestAppContext) {
+    use bookie_core::Value;
+    use bookie_gpui::live::{LiveSession, Origin};
+    use bookie_gpui::source::ResultSource;
+
     let path = orders();
-    let file = csv_file("rows", "customer,total,ignored\nCsvOne,1.5,x\nCsvTwo,2.5,y\n");
+    let file = csv_file("rows", "total,ignored,customer\n1.5,x,CsvOne\n2.5,y,CsvTwo\n");
     let (view, cx) = saving_view(cx, &path);
     let write = write_session(&path, false);
     cx.update(|_, cx| {
@@ -1366,6 +1413,16 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
         assert_eq!(view.source.total(), 8);
     });
     assert_eq!(order_count(&path), "8");
+    let stored = LiveSession::open(&Origin::File(path.to_path_buf()))
+        .unwrap()
+        .run_query(
+            "SELECT customer, total FROM orders WHERE customer IN ('CsvOne', 'CsvTwo') ORDER BY customer",
+            10,
+        )
+        .unwrap();
+    assert_eq!(stored.total(), 2);
+    assert_eq!(stored.row(0), vec![Value::Text("CsvOne".into()), Value::Float(1.5)]);
+    assert_eq!(stored.row(1), vec![Value::Text("CsvTwo".into()), Value::Float(2.5)]);
     std::fs::remove_file(&file).ok();
 }
 
@@ -1574,8 +1631,22 @@ fn a_save_that_finishes_after_the_reload_was_cancelled_still_frees_every_write_f
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            let generation = view.save.generation;
             view.save.busy = true;
-            view.finish_save(id, "Saved".into(), Ok((write, Ok(vec![1]))), cx);
+            view.save.active_generation = Some(generation);
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages: bookie_core::ServerMessages::default(),
+                    }),
+                )),
+                cx,
+            );
             view.invalidate_background();
         })
     });
@@ -1585,6 +1656,101 @@ fn a_save_that_finishes_after_the_reload_was_cancelled_still_frees_every_write_f
             !view.save.busy,
             "the write is done, so the save is no longer running: {}",
             view.status
+        );
+    });
+}
+
+#[gpui::test]
+fn a_successful_save_shows_its_server_messages_in_the_message_log(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    let mut messages = bookie_core::ServerMessages::default();
+    messages.push(bookie_core::ServerMessage::new(
+        bookie_core::MessageSeverity::Notice,
+        Some("00000".into()),
+        "saved row 7",
+    ));
+
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            let generation = view.save.generation;
+            view.save.busy = true;
+            view.save.active_generation = Some(generation);
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages,
+                    }),
+                )),
+                cx,
+            );
+        })
+    });
+    settle_saving(cx);
+
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.panel
+                .messages
+                .entries()
+                .iter()
+                .any(|message| message.text.contains("saved row 7")),
+            "the successful save's server notice should be visible"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_stale_save_completion_does_not_attach_messages_to_newer_editor_state(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    let mut messages = bookie_core::ServerMessages::default();
+    messages.push(bookie_core::ServerMessage::new(
+        bookie_core::MessageSeverity::Notice,
+        None,
+        "stale save notice 404",
+    ));
+
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.busy = true;
+            let generation = view.save.generation;
+            view.save.active_generation = Some(generation);
+            view.edits_changed();
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages,
+                    }),
+                )),
+                cx,
+            );
+        })
+    });
+
+    view.read_with(cx, |view, _| {
+        assert!(!view.save.busy, "the obsolete save no longer owns the busy state");
+        assert!(
+            view.panel
+                .messages
+                .entries()
+                .iter()
+                .all(|message| !message.text.contains("stale save notice 404")),
+            "a stale save notice must not appear in the newer editor state"
         );
     });
 }
@@ -2147,7 +2313,38 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
             vec!["range".to_string(), "range copy".to_string()]
         );
     });
-    std::fs::remove_file(&store).ok();
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let rules = bookie_app_services::simple_filter::simple_filter_set(
+                "customer",
+                bookie_app_services::simple_filter::SimpleOp::Eq,
+                "Grace",
+            );
+            view.apply_filter_set(rules, cx);
+        })
+    });
+    until(&view, cx, "applying the server equality rule", |view| {
+        view.table_where(&view.catalog.grid_table).contains("Grace")
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.save_current_filter_as("server grace", cx);
+            view.clear_where(cx);
+        })
+    });
+    until(&view, cx, "clearing the server filter", |view| {
+        view.table_where(&view.catalog.grid_table).is_empty()
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.apply_saved_filter("server grace", cx);
+        })
+    });
+    until(&view, cx, "restoring the rule on the server", |view| {
+        view.table_where(&view.catalog.grid_table).contains("Grace")
+    });
+    view.read_with(cx, |view, cx| assert!(view.current_filter_text(cx).is_empty()));
 }
 
 #[gpui::test]
@@ -2897,6 +3094,8 @@ fn the_add_row_footer_is_clickable_with_many_fields(cx: &mut TestAppContext) {
             view.insert.open = true;
             view.insert.fields = (0..60)
                 .map(|column| crate::grid::insert_ui::InsertField {
+                    nullable: false,
+                    explicit_null: false,
                     name: format!("Column {column}"),
                     input: cx.new(|cx| crate::TextInput::new("", cx)),
                 })
@@ -3702,8 +3901,22 @@ fn cells_stay_locked_until_the_table_reloads_after_a_save(cx: &mut TestAppContex
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            let generation = view.save.generation;
             view.save.busy = true;
-            view.finish_save(id, "Saved".into(), Ok((write, Ok(vec![1]))), cx);
+            view.save.active_generation = Some(generation);
+            view.finish_save(
+                id,
+                generation,
+                "Saved".into(),
+                Ok((
+                    write,
+                    Ok(bookie_core::TransactionExecResult {
+                        rows_affected: vec![1],
+                        messages: bookie_core::ServerMessages::default(),
+                    }),
+                )),
+                cx,
+            );
             assert!(view.save.busy, "the reload after the save is still running");
             view.start_edit(0, 1, window, cx);
             assert!(view.cell_edit.active.is_none(), "{}", view.status);
@@ -3725,7 +3938,14 @@ fn failed_save_and_discard_clear_verification_records(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.save.checks = vec![check.clone()];
-            view.finish_save(uuid::Uuid::new_v4(), "Saved".into(), Err("offline".into()), cx);
+            let generation = view.save.generation;
+            view.finish_save(
+                uuid::Uuid::new_v4(),
+                generation,
+                "Saved".into(),
+                Err("offline".into()),
+                cx,
+            );
         });
     });
     view.read_with(cx, |view, _| assert!(view.save.checks.is_empty()));

@@ -66,9 +66,15 @@ pub(crate) fn new_table_text(driver_id: &str, schema: &str) -> Result<String, St
         comment: None,
         collation: None,
     };
-    bookie_app_services::structure_change_plan::plan_create_table(driver_id, Some(schema), NEW_TABLE_NAME, vec![id])
-        .map(|plan| format!("{};", plan.preview.trim_end_matches(';')))
-        .map_err(|error| error.to_string())
+    bookie_app_services::structure_change_plan::plan_create_table(
+        driver_id,
+        Some(schema),
+        NEW_TABLE_NAME,
+        vec![id],
+        None,
+    )
+    .map(|plan| format!("{};", plan.preview.trim_end_matches(';')))
+    .map_err(|error| error.to_string())
 }
 
 fn available(driver_id: &str, item: SchemaMenuItem, schema: &str) -> bool {
@@ -179,8 +185,7 @@ impl GridView {
 
     pub(crate) fn show_hidden_schemas(&mut self, cx: &mut Context<Self>) {
         let count = self.sidebar.hidden_schemas.len();
-        self.sidebar.hidden_schemas.clear();
-        self.queue_workspace_save(cx);
+        self.clear_workspace_hidden_schemas(cx);
         self.status = match count {
             0 => "No schemas are hidden".into(),
             1 => "Showing the hidden schema".into(),

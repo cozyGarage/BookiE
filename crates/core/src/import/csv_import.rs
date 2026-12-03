@@ -409,7 +409,7 @@ pub fn detect_format(bytes: &[u8]) -> CsvFormat {
 
 fn detect_delimiter(bytes: &[u8]) -> CsvDelimiter {
     let mut best = CsvDelimiter::Comma;
-    let mut best_score = 0;
+    let mut best_score = (0, 0);
     for delimiter in CsvDelimiter::ALL {
         let score = delimiter_score(bytes, delimiter);
         if score > best_score {
@@ -420,20 +420,16 @@ fn detect_delimiter(bytes: &[u8]) -> CsvDelimiter {
     best
 }
 
-/// A delimiter scores by how many fields it finds across the sample. A
-/// character that is not the delimiter yields one field per record, which
-/// scores zero and leaves the default in place.
-fn delimiter_score(bytes: &[u8], delimiter: CsvDelimiter) -> usize {
+fn delimiter_score(bytes: &[u8], delimiter: CsvDelimiter) -> (usize, usize) {
     let records = sample_records(bytes, delimiter);
-    let Some(width) = records.get(0).map(super::text_rows::TextRow::len) else {
-        return 0;
+    let Some(width) = records.get(0).map(super::text_rows::TextRow::unpadded_len) else {
+        return (0, 0);
     };
     if width < 2 {
-        return 0;
+        return (0, 0);
     }
-    // Every delimiter candidate sees the same CSV record boundaries; compare
-    // sampled width directly instead of scaling each candidate by that count.
-    width
+    let matching_records = records.iter().filter(|row| row.unpadded_len() == width).count();
+    (matching_records, width)
 }
 
 fn sample_records(bytes: &[u8], delimiter: CsvDelimiter) -> TextRows {

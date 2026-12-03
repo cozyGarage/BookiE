@@ -1297,7 +1297,7 @@ fn mssql_object_names_travel_as_unicode_literals() {
         "{drop_default}"
     );
 
-    let comment = super::types::mssql_set_column_comment("mssql", Some("lược_đồ"), "bảng", "cột", Some("ghi chú"));
+    let comment = super::types::mssql_set_comment("mssql", Some("lược_đồ"), "bảng", Some("cột"), Some("ghi chú"));
     assert!(comment.contains("COALESCE(N'lược_đồ', SCHEMA_NAME())"), "{comment}");
     assert!(comment.contains("@level1name = N'bảng', "), "{comment}");
     assert!(comment.contains("@level2name = N'cột'"), "{comment}");

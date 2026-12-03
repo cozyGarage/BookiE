@@ -455,7 +455,19 @@ impl Connection for PgConnection {
         expect_one: &[usize],
         control: &OperationControl,
     ) -> Result<Vec<u64>, DriverError> {
+        self.execute_in_transaction_checked_with_messages_controlled(statements, expect_one, control)
+            .await
+            .map(|result| result.rows_affected)
+    }
+
+    async fn execute_in_transaction_checked_with_messages_controlled(
+        &self,
+        statements: &[(String, Vec<Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverError> {
         let mut connection = acquire_controlled(&self.pool, control).await?;
+        notices::discard(&mut connection);
         let cancel_token = connection.cancel_token();
         let result = run_server_cancellable_preserving_transaction_rollback(
             transaction::begin_and_run_checked(&mut connection, statements, expect_one),
@@ -464,7 +476,21 @@ impl Connection for PgConnection {
             control,
         )
         .await;
-        finish_connection(connection, result).await.1
+        let (mut connection, result) = finish_connection(connection, result).await;
+        let result = match result {
+            Ok(rows_affected) => Ok(bookie_core::TransactionExecResult {
+                rows_affected,
+                messages: connection.as_mut().map(notices::drain).unwrap_or_default(),
+            }),
+            Err(error) => {
+                if let Some(connection) = &mut connection {
+                    notices::discard(connection);
+                }
+                Err(error)
+            }
+        };
+        drop(connection);
+        result
     }
 
     async fn fetch_indexes(&self, schema: Option<&str>, table: &str) -> Result<Vec<IndexInfo>, DriverError> {

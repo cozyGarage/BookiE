@@ -1120,8 +1120,8 @@ impl bookie_policy::AuditSink for DocumentImportAudit {
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn text_document_import_preserves_missing_empty_and_null() {
-    use bookie_core::import::DocumentField;
+async fn csv_document_import_preserves_text_empty_null_and_missing_fields() {
+    use bookie_core::import::{CsvImportOptions, DocumentPlan, read_csv};
     use mongodb::bson::{Bson, Document, doc};
     let (_container, host, port) = start_mongo().await;
     let raw: std::sync::Arc<dyn bookie_core::Connection> =
@@ -1140,16 +1140,14 @@ async fn text_document_import_preserves_missing_empty_and_null() {
         audit_state: std::sync::Arc::new(bookie_policy::AuditState::new()),
     };
     let denied = bookie_policy::PolicyGuard::new(raw.clone(), context.clone());
-    let documents = vec![vec![
-        DocumentField {
-            name: "empty",
-            value: Some(""),
-        },
-        DocumentField {
-            name: "null",
-            value: None,
-        },
-    ]];
+    let sheet = read_csv(
+        b"_id,reference,empty,null,missing\n507f1f77bcf86cd799439011,507f1f77bcf86cd799439011,,NULL\n",
+        &CsvImportOptions::default(),
+        None,
+    )
+    .unwrap();
+    let plan = DocumentPlan::new(&sheet, Some("NULL")).unwrap();
+    let documents: Vec<Vec<_>> = plan.rows().map(Iterator::collect).collect();
     let control = bookie_core::OperationControl::with_timeout(Duration::from_secs(10));
     assert!(matches!(
         denied
@@ -1176,6 +1174,8 @@ async fn text_document_import_preserves_missing_empty_and_null() {
         .await
         .unwrap()
         .unwrap();
+    assert_eq!(row.get_str("_id").unwrap(), "507f1f77bcf86cd799439011");
+    assert_eq!(row.get_str("reference").unwrap(), "507f1f77bcf86cd799439011");
     assert_eq!(row.get("empty"), Some(&Bson::String(String::new())));
     assert_eq!(row.get("null"), Some(&Bson::Null));
     assert!(!row.contains_key("missing"));

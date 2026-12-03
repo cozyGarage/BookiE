@@ -178,6 +178,13 @@ impl TextRows {
 }
 
 impl<'a> TextRow<'a> {
+    pub(super) fn unpadded_len(self) -> usize {
+        match self.cell_ends {
+            CellEnds::Short(ends) => ends.len(),
+            CellEnds::Wide(ends) => ends.len(),
+        }
+    }
+
     pub(super) fn is_workbook(self) -> bool {
         self.workbook
     }

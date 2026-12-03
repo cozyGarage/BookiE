@@ -2,7 +2,7 @@ use thiserror::Error;
 
 use crate::query::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 use crate::sql_dialect::quote_ident;
-use crate::sql_literal::quote_literal;
+use crate::sql_literal::{quote_literal, string_literal};
 
 #[derive(Debug, Error)]
 pub enum BuildDdlError {
@@ -520,11 +520,11 @@ pub(crate) fn column_comment_statement(
     }
     let comment = validated_comment(column.comment.as_deref())?;
     if driver_id == "mssql" {
-        return Ok(Some(mssql_set_column_comment(
+        return Ok(Some(mssql_set_comment(
             driver_id,
             schema,
             table,
-            &column.name,
+            Some(&column.name),
             comment,
         )));
     }
@@ -536,44 +536,49 @@ pub(crate) fn column_comment_statement(
     // Postgres deletes the pg_description row for `IS NULL`; `IS ''`
     // would store an empty comment instead of removing it.
     let value = match comment {
-        Some(comment) => quote_literal(driver_id, comment),
+        Some(comment) => string_literal(driver_id, comment),
         None => "NULL".to_string(),
     };
     Ok(Some(format!("COMMENT ON COLUMN {target} IS {value}")))
 }
 
 /// Write, update or drop the `MS_Description` extended property that
-/// SQL Server uses for a column comment. `sp_addextendedproperty`
+/// SQL Server uses for table and column comments. `sp_addextendedproperty`
 /// fails when the property exists and `sp_updateextendedproperty`
 /// fails when it does not, so the branch is resolved in the batch.
 /// `@level0name` must be a bare schema name, hence the `sysname`
 /// variable with a `SCHEMA_NAME()` fallback, and `@value` is passed as
 /// `N'...'` so a non-ASCII comment survives a non-Unicode collation.
-pub(crate) fn mssql_set_column_comment(
+pub(crate) fn mssql_set_comment(
     driver_id: &str,
     schema: Option<&str>,
     table: &str,
-    column: &str,
+    column: Option<&str>,
     comment: Option<&str>,
 ) -> String {
     let qualified = qualified_table(driver_id, schema, table);
     let object_literal = sql_literal(&qualified);
     let table_literal = sql_literal(table.trim());
-    let column_literal = sql_literal(column.trim());
     let schema_literal = match schema.map(str::trim).filter(|s| !s.is_empty()) {
         Some(schema) => format!("N'{}'", sql_literal(schema)),
         None => "NULL".to_string(),
     };
-    let levels = format!(
+    let mut levels = format!(
         "@level0type = N'SCHEMA', @level0name = @schema, \
-@level1type = N'TABLE', @level1name = N'{table_literal}', \
-@level2type = N'COLUMN', @level2name = N'{column_literal}'"
+@level1type = N'TABLE', @level1name = N'{table_literal}'"
     );
+    let minor_id = match column {
+        Some(column) => {
+            let column_literal = sql_literal(column.trim());
+            levels.push_str(&format!(", @level2type = N'COLUMN', @level2name = N'{column_literal}'"));
+            format!("COLUMNPROPERTY(OBJECT_ID(N'{object_literal}'), N'{column_literal}', 'ColumnId')")
+        }
+        None => "0".into(),
+    };
     let exists = format!(
         "EXISTS (SELECT 1 FROM sys.extended_properties \
 WHERE class = 1 AND major_id = OBJECT_ID(N'{object_literal}') \
-AND minor_id = COLUMNPROPERTY(OBJECT_ID(N'{object_literal}'), N'{column_literal}', 'ColumnId') \
-AND name = 'MS_Description')"
+AND minor_id = {minor_id} AND name = 'MS_Description')"
     );
     let declare = format!("DECLARE @schema sysname = COALESCE({schema_literal}, SCHEMA_NAME()); ");
     let Some(comment) = comment else {

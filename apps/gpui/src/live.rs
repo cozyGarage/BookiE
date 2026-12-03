@@ -1560,7 +1560,7 @@ impl WriteSession {
         statements: &[(String, Vec<bookie_core::Value>)],
         expect_one: &[usize],
         cancellation: &CancellationToken,
-    ) -> Result<Vec<u64>, SaveFailure> {
+    ) -> Result<bookie_core::TransactionExecResult, SaveFailure> {
         let control = OperationControl::new(
             cancellation.clone(),
             Some(tokio::time::Instant::now() + Duration::from_secs(60)),
@@ -1568,7 +1568,7 @@ impl WriteSession {
         self.runtime
             .block_on(
                 self.sessions
-                    .apply_changes(self.session_id, statements, expect_one, &control),
+                    .apply_changes_with_messages(self.session_id, statements, expect_one, &control),
             )
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),

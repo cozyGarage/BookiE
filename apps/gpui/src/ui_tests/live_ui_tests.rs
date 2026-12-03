@@ -1130,7 +1130,7 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
     run(cx, "SELECT id\n  FROM orders");
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.view, ResultView::Table, "a good run keeps the table view");
-        let entries = view.panel.messages.entries();
+        let entries = view.active_result_messages().entries();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].kind, MessageKind::Success);
         assert!(
@@ -1142,7 +1142,7 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
     run(cx, "DELETE FROM orders");
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.view, ResultView::Messages, "a refused statement shows why");
-        let entries = view.panel.messages.entries();
+        let entries = view.active_result_messages().entries();
         assert_eq!(entries.len(), 1, "a new run starts a fresh log");
         assert_eq!(entries[0].kind, MessageKind::Error);
         assert!(

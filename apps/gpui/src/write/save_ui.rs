@@ -39,7 +39,13 @@ impl ForeignKeyReview {
     }
 }
 
-type SaveOutcome = Result<(Arc<WriteSession>, Result<Vec<u64>, SaveFailure>), String>;
+type SaveOutcome = Result<
+    (
+        Arc<WriteSession>,
+        Result<bookie_core::TransactionExecResult, SaveFailure>,
+    ),
+    String,
+>;
 
 #[derive(Default)]
 pub(crate) struct SaveState {
@@ -48,6 +54,7 @@ pub(crate) struct SaveState {
     pub busy: bool,
     cancellation: Option<tokio_util::sync::CancellationToken>,
     pub generation: u64,
+    pub active_generation: Option<u64>,
     pub banner: Option<(String, bool)>,
     pub banner_serial: u64,
     refresh_diagram: Option<Option<String>>,
@@ -79,7 +86,7 @@ pub(crate) enum SaveRequest {
     Edits(Vec<CellChange>),
     Draft(Arc<GridDraft>),
     Deletes(Vec<Vec<bookie_core::Value>>),
-    Insert(Vec<(String, String)>),
+    Insert(Vec<(String, Option<String>)>),
     Import(std::path::PathBuf, bookie_app_services::csv_import_plan::ImportChoices),
     Structure(bookie_app_services::structure_change_plan::StructureChangeKind, String),
 }
@@ -380,7 +387,7 @@ impl GridView {
         &mut self,
         live: Arc<LiveSession>,
         table: bookie_core::TableInfo,
-        create: bool,
+        kind: crate::diagram_ddl::DiagramDdlKind,
         drafts: Vec<bookie_core::sql_ddl::DraftColumn>,
         labels: ReviewLabels,
         cx: &mut Context<Self>,
@@ -392,8 +399,11 @@ impl GridView {
             move |live, target| {
                 let driver_id = live.driver_id.as_str();
                 let schema = target.schema.as_deref();
-                let (planned, columns) = if create {
-                    (plan_create_table(driver_id, schema, &target.name, drafts), None)
+                let (planned, columns) = if let crate::diagram_ddl::DiagramDdlKind::CreateTable { comment } = kind {
+                    (
+                        plan_create_table(driver_id, schema, &target.name, drafts, comment.as_deref()),
+                        None,
+                    )
                 } else {
                     let columns = live.diagram_columns(target)?;
                     let existing = SaveTarget {
@@ -657,6 +667,7 @@ impl GridView {
             return;
         }
         self.save.busy = true;
+        self.save.active_generation = Some(pending.generation);
         let cancellation = tokio_util::sync::CancellationToken::new();
         self.save.applying_draft = pending.draft;
         self.save.reconnect_after = pending.reconnect.clone();
@@ -674,6 +685,7 @@ impl GridView {
         ));
         let opened_with = live.stamp.clone();
         let done = pending.done;
+        let generation = pending.generation;
         self.save.refresh_diagram = pending.diagram.as_ref().map(|(_, columns)| {
             if columns.is_none() && pending.relationship.is_none() {
                 pending.table.schema.clone()
@@ -730,10 +742,10 @@ impl GridView {
                         Ok(()) => {
                             match typed_import {
                                 Some(crate::transfer::typed_import::TypedImport::Documents { database, collection, rows }) => {
-                                    write.import_documents(database, collection, rows, cancellation.clone()).await.map(|count| vec![count])
+                                    write.import_documents(database, collection, rows, cancellation.clone()).await.map(|count| bookie_core::TransactionExecResult { rows_affected: vec![count], messages: Default::default() })
                                 }
                                 Some(crate::transfer::typed_import::TypedImport::Redis { database, items }) => {
-                                    write.import_key_values(database, items, cancellation.clone()).await.map(|count| vec![count])
+                                    write.import_key_values(database, items, cancellation.clone()).await.map(|count| bookie_core::TransactionExecResult { rows_affected: vec![count], messages: Default::default() })
                                 }
                                 None => write.apply(&statements, &expect_one, &cancellation),
                             }
@@ -747,7 +759,7 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.finish_save(connection_id, done, result, cx);
+                this.finish_save(connection_id, generation, done, result, cx);
                 cx.notify();
             })
             .ok();
@@ -792,10 +804,25 @@ impl GridView {
     pub(crate) fn finish_save(
         &mut self,
         connection_id: uuid::Uuid,
+        generation: u64,
         done: String,
         result: SaveOutcome,
         cx: &mut Context<Self>,
     ) {
+        if self.save.generation != generation {
+            if self.save.active_generation == Some(generation) {
+                self.save.active_generation = None;
+                self.save.cancellation = None;
+                self.save.busy = false;
+                self.save.applying_draft = None;
+                self.save.checks.clear();
+            }
+            return;
+        }
+        if self.save.active_generation.is_some_and(|active| active != generation) {
+            return;
+        }
+        self.save.active_generation = None;
         self.save.cancellation = None;
         let reconnect = self.save.reconnect_after.take();
         let draft = self.save.applying_draft.take();
@@ -812,7 +839,8 @@ impl GridView {
         };
         self.save.write = applied.is_ok().then_some((connection_id, write));
         match applied {
-            Ok(_) => {
+            Ok(result) => {
+                self.panel.messages.server_messages(&result.messages);
                 self.remove_grid_draft(draft);
                 self.save.busy = false;
                 self.close_insert_form();

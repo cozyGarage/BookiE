@@ -39,6 +39,25 @@ fn presets_round_trip_and_remain_scoped_to_connection_schema_and_table() {
 }
 
 #[test]
+fn server_filter_scope_survives_rename_and_reload() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("presets.json");
+    let store = NamedFilterPresetsStore::load_at(path.clone());
+    let connection = Uuid::new_v4();
+    store
+        .save_with_scope(connection, None, "jobs", "Failed", filter("failed"), true)
+        .unwrap();
+    store
+        .rename(connection, None, "jobs", "Failed", "Server failures")
+        .unwrap();
+    store.flush().unwrap();
+    assert_eq!(
+        NamedFilterPresetsStore::load_at(path).load_with_scope(connection, None, "jobs", "Server failures"),
+        Some((filter("failed"), true))
+    );
+}
+
+#[test]
 fn names_are_trimmed_and_case_insensitive_collisions_replace_the_existing_preset() {
     let directory = tempfile::tempdir().unwrap();
     let store = NamedFilterPresetsStore::load_at(directory.path().join("presets.json"));
@@ -99,6 +118,7 @@ fn raw_sql_is_refused_and_hostile_saved_filters_are_not_offered() {
                     StoredPreset {
                         name: "Unsafe".into(),
                         filter: raw,
+                        server_side: false,
                     },
                 );
         })
