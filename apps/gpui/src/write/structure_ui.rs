@@ -103,20 +103,26 @@ impl GridView {
                 .spawn(async move {
                     let columns = live.table_columns(&table)?;
                     let structure = live.table_structure(&table)?;
+                    let indexes = structure.indexes_supported.then_some(structure.indexes.as_slice());
+                    let keys = structure
+                        .foreign_keys_supported
+                        .then_some(structure.foreign_keys.as_slice());
                     if as_script {
                         bookie_app_services::structure_summary::create_table_script(
                             &live.driver_id,
                             table.schema.as_deref(),
                             &table.name,
                             &columns,
-                            &structure.indexes,
-                            &structure.foreign_keys,
+                            indexes,
+                            keys,
                         )
                     } else {
                         Ok(bookie_app_services::structure_summary::structure_summary(
                             &columns,
-                            &structure.indexes,
-                            &structure.foreign_keys,
+                            structure.indexes_supported.then_some(structure.indexes.as_slice()),
+                            structure
+                                .foreign_keys_supported
+                                .then_some(structure.foreign_keys.as_slice()),
                         ))
                     }
                 })

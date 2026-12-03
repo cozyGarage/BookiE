@@ -905,6 +905,8 @@ mod tests {
             columns: &columns,
         };
         let structure = TableStructure {
+            indexes_supported: true,
+            foreign_keys_supported: true,
             indexes: vec![stored_index("by_note"), key_index()],
             foreign_keys: vec![stored_key("fk_owner")],
             referenced_by: vec![bookie_core::InboundForeignKeyInfo {
