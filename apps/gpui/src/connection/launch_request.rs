@@ -32,6 +32,8 @@ fn refusal(rejection: OpenRejection) -> String {
     }
 }
 
+const LAUNCH_PASSWORD_NOTICE: &str = "The launch URL contained a password. It was not used, because other local users can read command-line arguments. Enter the password here, then save";
+
 pub(crate) fn launch_request(args: &[OsString]) -> Option<Result<LaunchRequest, String>> {
     let mut before_separator = true;
     let mut inputs = args.iter().filter(|arg| {
@@ -91,6 +93,12 @@ impl GridView {
             Ok(LaunchRequest::ConnectionUrl(url)) => {
                 self.open_connection_dialog(cx);
                 self.fill_from_connection_url(&url, cx);
+                if !self.connection_form.password.read(cx).content().is_empty() {
+                    self.connection_form
+                        .password
+                        .update(cx, |input, cx| input.set_content("", cx));
+                    self.connection_form.status = LAUNCH_PASSWORD_NOTICE.into();
+                }
             }
             Err(message) => {
                 self.status = message;
