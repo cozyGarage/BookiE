@@ -395,9 +395,11 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             state.decorations_cleared.set(false);
             if !Arc::ptr_eq(&state.revision.statement_ranges.borrow(), &statements) {
                 *state.revision.statement_ranges.borrow_mut() = Arc::clone(&statements);
-                state
-                    .gutter
-                    .set(statements.iter().cloned().map(GutterDecoration::new).collect(), cx);
+                let bar = gpui::Hsla::from(gpui::rgb(crate::ui_theme::ThemeExt::current(cx).success));
+                state.gutter.set(
+                    statements.iter().cloned().map(|range| GutterDecoration::new(range).with_color(bar)).collect(),
+                    cx,
+                );
             }
             state
                 .ranges
