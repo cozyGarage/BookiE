@@ -186,9 +186,11 @@ impl<'a> TextRow<'a> {
         if index >= self.width {
             return None;
         }
-        let Some(end) = self.cell_ends.get(index) else {
-            return Some("");
-        };
+        Some(self.get_unpadded(index).unwrap_or_default())
+    }
+
+    pub fn get_unpadded(self, index: usize) -> Option<&'a str> {
+        let end = self.cell_ends.get(index)?;
         let start = index
             .checked_sub(1)
             .and_then(|prev| self.cell_ends.get(prev))

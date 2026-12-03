@@ -166,6 +166,19 @@ fn a_short_row_is_padded_rather_than_refused() {
 }
 
 #[test]
+fn present_fields_remain_distinct_from_padding() {
+    let sheet = read_csv("a,b,c\n東京,\n1\n".as_bytes(), &options(), None).expect("read");
+    let first = sheet.rows.get(0).expect("first row");
+    assert_eq!(first.get_unpadded(0), Some("東京"));
+    assert_eq!(first.get_unpadded(1), Some(""));
+    assert_eq!(first.get_unpadded(2), None);
+    assert_eq!(first.get(2), Some(""));
+    let second = sheet.rows.get(1).expect("second row");
+    assert_eq!(second.get_unpadded(1), None);
+    assert_eq!(second.get(1), Some(""));
+}
+
+#[test]
 fn a_long_row_keeps_the_fields_the_header_did_not_name() {
     let sheet = read_csv(b"a,b\n1,2,3\n", &options(), None).expect("read");
 
