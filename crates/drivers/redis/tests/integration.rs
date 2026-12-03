@@ -868,6 +868,29 @@ async fn typed_key_import_preserves_bytes_and_reports_nonatomic_conflicts() {
         .query_async::<()>(&mut native)
         .await
         .unwrap();
+    let duplicate = [
+        KeyValueItem {
+            key: b"duplicate",
+            value: b"first",
+        },
+        KeyValueItem {
+            key: b"duplicate",
+            value: b"second",
+        },
+    ];
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    assert!(matches!(
+        connection
+            .insert_key_values_controlled("db1", &duplicate, &control)
+            .await,
+        Err(DriverError::Unsupported(_))
+    ));
+    let missing: Option<Vec<u8>> = redis::cmd("GET")
+        .arg(b"duplicate")
+        .query_async(&mut native)
+        .await
+        .unwrap();
+    assert!(missing.is_none());
     let items = [
         KeyValueItem {
             key: b"\xfffirst",
