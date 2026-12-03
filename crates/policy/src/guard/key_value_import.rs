@@ -106,6 +106,18 @@ impl PolicyGuard {
                 self.inner.insert_key_values_controlled(database, items, control),
             )
             .await
+            .map_err(|error| match error {
+                DriverError::PartiallyApplied { statement_index, .. }
+                    if statement_index == 0 || statement_index >= items.len() =>
+                {
+                    DriverError::OperationOutcomeUnknown {
+                        source: Box::new(DriverError::Internal(
+                            "key import returned an invalid partial count".into(),
+                        )),
+                    }
+                }
+                other => other,
+            })
             .and_then(|count| {
                 if count == items.len() as u64 {
                     Ok(count)
