@@ -23,6 +23,7 @@ pub(crate) struct ExportFileState {
     pub csv_header: bool,
     pub csv_safe_text: bool,
     pub csv_plain_numbers: bool,
+    pub csv_restore_types: bool,
     pub error: Option<String>,
     generation: u64,
     cancel: Option<CancellationToken>,
@@ -50,6 +51,7 @@ impl Default for ExportFileState {
             csv_header: true,
             csv_safe_text: true,
             csv_plain_numbers: false,
+            csv_restore_types: true,
             error: None,
             generation: 0,
             cancel: None,
@@ -139,9 +141,13 @@ impl GridView {
             spare_plain_numbers: file.csv_plain_numbers,
             null_to_empty: null_text.is_empty(),
             null_marker: (!null_text.is_empty()).then_some(null_text),
-            preserve_sqlite_result_types: self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite"),
+            preserve_sqlite_result_types: file.csv_restore_types && self.exporting_sqlite(),
             ..self.csv_options()
         }
+    }
+
+    fn exporting_sqlite(&self) -> bool {
+        self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite")
     }
 
     fn export_scope_options(&self) -> Vec<(ExportScope, String)> {
@@ -616,6 +622,19 @@ impl GridView {
                 cx.notify();
             }))
         });
+        let restore_types = [(true, "On"), (false, "Off")].map(|(on, label)| {
+            segment(
+                ("csv-restore-types", usize::from(on)),
+                label,
+                file.csv_restore_types == on,
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.export.file.csv_restore_types = on;
+                cx.notify();
+            }))
+        });
+        let is_sqlite = self.exporting_sqlite();
         div()
             .flex()
             .flex_col()
@@ -644,6 +663,16 @@ impl GridView {
                 labelled_row(theme, "Plain numbers", segmented(plain_numbers, theme))
                     .debug_selector(|| "csv-plain-numbers".into()),
             )
+            .children(is_sqlite.then(|| {
+                labelled_row(theme, "Restore types on import", segmented(restore_types, theme))
+                    .debug_selector(|| "csv-restore-types".into())
+            }))
+            .when(is_sqlite && !file.csv_restore_types, |options| {
+                options.child(crate::surfaces::note(
+                    "Plain values may import with different types or text. Keep type tags for a BookiE round trip.",
+                    theme,
+                ))
+            })
     }
 
     fn export_count(&self, scope: ExportScope) -> u64 {

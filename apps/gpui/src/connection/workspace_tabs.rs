@@ -180,19 +180,22 @@ impl GridView {
         };
         let generation = self.workspace.restore_generation;
         let database = self.catalog.database.clone();
-        self.workspace.token = Some(store.connection_save_token(id));
         self.workspace.restoring = true;
         let connected = self.tabs.clone();
         cx.spawn(async move |this, cx| {
-            let read = cx
+            let (token, read) = cx
                 .background_executor()
-                .spawn(async move { store.prefetch_connections(&[id]).is_ok() })
+                .spawn(async move {
+                    let token = store.connection_save_token(id);
+                    (token, store.prefetch_connections(&[id]).is_ok())
+                })
                 .await;
             this.update(cx, |this, cx| {
                 if this.workspace.restore_generation == generation
                     && this.saved_connection_id() == Some(id)
                     && this.catalog.database == database
                 {
+                    this.workspace.token = Some(token);
                     this.finish_workspace_restore(id, connected, read, cx);
                 }
             })

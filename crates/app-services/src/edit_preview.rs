@@ -24,7 +24,8 @@ pub fn preview_text(driver_id: &str, statements: &[EditStatement]) -> String {
 const MAX_VALUE_CHARS: usize = 200;
 
 fn value_text(driver_id: &str, value: &Value) -> String {
-    let text = bookie_core::sql_literal::render_sql_literal(driver_id, value).unwrap_or_else(|_| format!("{value:?}"));
+    let text = bookie_core::sql_literal::render_sql_literal(driver_id, value)
+        .unwrap_or_else(|_| bookie_core::export::value_to_text(value).unwrap_or_else(|| "NULL".into()));
     let total = text.chars().count();
     if total <= MAX_VALUE_CHARS {
         return text;
@@ -76,6 +77,17 @@ mod tests {
     #[test]
     fn a_value_the_driver_cannot_render_as_a_literal_still_appears() {
         let statements: Vec<EditStatement> = vec![("UPDATE t SET x = ?".into(), vec![Value::Float(f64::NAN)])];
-        assert!(preview_text("sqlite", &statements).contains("1: Float(NaN)"));
+        assert!(preview_text("sqlite", &statements).contains("1: NaN"));
+    }
+
+    #[test]
+    fn values_for_an_engine_without_sql_literals_show_as_plain_text() {
+        let statements: Vec<EditStatement> = vec![(
+            "INSERT INTO \"db0\" (\"Key\", \"Value\") VALUES (?, ?, ?)".into(),
+            vec![Value::Int(2), Value::Text("Mongo Two".into()), Value::Null],
+        )];
+        let text = preview_text("redis", &statements);
+        assert!(text.contains("  1: 2\n  2: Mongo Two\n  3: NULL"), "{text}");
+        assert!(!text.contains("Text("), "{text}");
     }
 }

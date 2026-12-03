@@ -23,7 +23,7 @@ fn save_update(
     incremental: bool,
 ) -> std::io::Result<()> {
     if incremental {
-        return save_connections(path, drafts, vec![(id, workspace)]);
+        return save_connections(path, drafts, vec![(id, Uuid::nil(), workspace)]);
     }
     let mut state = WorkspaceState::default();
     state.connections.insert(id.to_string(), workspace);
@@ -74,12 +74,12 @@ fn drafts_in_another_database_and_connection_survive_cleanup() {
     let retained = Uuid::new_v4();
     let closed = Uuid::new_v4();
     let nested = Uuid::new_v4();
-    save_connections(&path, &drafts, vec![(other, workspace(&[retained]))]).unwrap();
+    save_connections(&path, &drafts, vec![(other, Uuid::nil(), workspace(&[retained]))]).unwrap();
     let mut current = workspace(&[retained, closed]);
     current.other_databases.insert("other".into(), workspace(&[nested]));
-    save_connections(&path, &drafts, vec![(id, current.clone())]).unwrap();
+    save_connections(&path, &drafts, vec![(id, Uuid::nil(), current.clone())]).unwrap();
     current.tabs.pop();
-    save_connections(&path, &drafts, vec![(id, current)]).unwrap();
+    save_connections(&path, &drafts, vec![(id, Uuid::nil(), current)]).unwrap();
     assert!(!drafts.join(id.to_string()).join(format!("{closed}.sql")).exists());
     for (connection, draft) in [(id, retained), (id, nested), (other, retained)] {
         assert_eq!(
@@ -122,7 +122,7 @@ fn a_symlinked_connection_directory_is_not_cleaned() {
     let draft = outside.join(format!("{}.sql", Uuid::new_v4()));
     std::fs::write(&draft, "outside draft").unwrap();
     std::os::unix::fs::symlink(&outside, drafts.join(id.to_string())).unwrap();
-    assert!(save_connections(&path, &drafts, vec![(id, workspace(&[]))]).is_err());
+    assert!(save_connections(&path, &drafts, vec![(id, Uuid::nil(), workspace(&[]))]).is_err());
     assert_eq!(std::fs::read_to_string(draft).unwrap(), "outside draft");
 }
 

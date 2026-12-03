@@ -2,7 +2,7 @@
 Name=BookiE
 GenericName=Database Client
 Comment=Native database client
-Exec=bookie-gpui %U
+Exec=bookie %U
 MimeType=application/vnd.sqlite3;application/x-sqlite3;application/sql;text/x-sql;application/x-sql;x-scheme-handler/postgres;x-scheme-handler/postgresql;x-scheme-handler/mysql;x-scheme-handler/sqlite;x-scheme-handler/sqlserver;
 Icon=com.bookie.linux
 Terminal=false

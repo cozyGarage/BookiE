@@ -7,8 +7,8 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 ### Product and system identifiers
 
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
-- **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie-app`, `bookie-gpui`, `bookie-agentd`, `bookie-askpass` and `bookie-audit`.
-- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Latest-line layout: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie-gpui`.
+- **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie-app`, `bookie` (the `bookie-gpui` package), `bookie-agentd`, `bookie-askpass` and `bookie-audit`.
+- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Latest-line layout: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie`.
 - **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
 - **Secret Service schema**: `com.bookie.linux.Password`
@@ -199,7 +199,7 @@ flowchart TB
 | Crate | Role |
 |---|---|
 | `bookie-app` | Composition root for the published Latest package line. Cargo binary `bookie-app`; installed as `bookie`. |
-| `bookie-gpui` | Primary GPUI composition root (`apps/gpui`). Cargo binary `bookie-gpui`. Depends on `core`, `results`, `app-services` and `driver-registry` only. |
+| `bookie-gpui` | Primary GPUI composition root (`apps/gpui`). Cargo binary `bookie`. Depends on `core`, `results`, `app-services` and `driver-registry` only. |
 | `bookie-agentd` | Headless MCP composition root. Cargo binary `bookie-agentd`; installed as `bookie-agentd`. |
 | `bookie-audit` | Local, non-MCP command that lists unknown write outcomes in the audit journal and records a person's decision on one ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). It is the only route for a global (all-connection) block when no GUI is running. Depends on `app-services`; starts no server. |
 | `bookie-core` | Domain types, driver traits, values, filters, transactions and the `DriverRegistry` type. No workspace dependency. Drivers are registered in `bookie-driver-registry`. |

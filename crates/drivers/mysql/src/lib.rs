@@ -1074,6 +1074,10 @@ async fn connection_id_controlled(
 }
 
 async fn connection_id(connection: &mut PoolConnection<MySql>) -> Result<u64, DriverError> {
+    let handshake_id = connection.server_connection_id();
+    if handshake_id != 0 {
+        return Ok(u64::from(handshake_id));
+    }
     let row = sqlx::raw_sql("SELECT CONNECTION_ID()")
         .fetch_one(&mut **connection)
         .await

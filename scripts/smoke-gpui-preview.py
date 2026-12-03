@@ -64,7 +64,7 @@ def smoke(binary, home, log):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("usage: smoke-gpui-preview.py /path/to/bookie-gpui")
+        raise SystemExit("usage: smoke-gpui-preview.py /path/to/bookie")
     with tempfile.TemporaryDirectory(prefix="bookie-gpui-smoke-") as directory, tempfile.TemporaryFile() as log:
         try:
             smoke(Path(sys.argv[1]).resolve(), Path(directory), log)
