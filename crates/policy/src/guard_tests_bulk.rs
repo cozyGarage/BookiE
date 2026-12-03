@@ -1307,3 +1307,20 @@ async fn document_import_unknown_outcome_blocks_later_writes() {
             .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Unknown)
     );
 }
+
+#[tokio::test]
+async fn unimplemented_key_value_import_is_refused_by_guard() {
+    use bookie_core::import::KeyValueItem;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let (guard, audit, _) = approved_guard(connection, Uuid::new_v4());
+    let items = [KeyValueItem {
+        key: b"key",
+        value: b"value",
+    }];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::Unsupported(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(events(&audit).is_empty());
+}
