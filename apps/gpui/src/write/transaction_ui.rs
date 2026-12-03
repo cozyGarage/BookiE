@@ -227,6 +227,7 @@ impl GridView {
                     self.status = "Ran in the transaction (not committed yet)".into();
                 } else {
                     self.status = "Statement ran in the transaction (not committed yet), but its result could not be kept. Close unused result tabs.".into();
+                    self.push_notice(self.status.clone(), crate::notifications::NoticeKind::Warning, cx);
                 }
             }
             Err(message) if cancelled.is_some() => {
