@@ -102,6 +102,20 @@ impl Connection for BulkConn {
         Ok(empty_result())
     }
 
+    async fn insert_text_documents_controlled(
+        &self,
+        _: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        _: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        let mut batches = self.batches.lock().expect("batch lock");
+        if batches.len() + 1 >= self.fails_from_batch {
+            return Err((self.failure)());
+        }
+        batches.push(documents.len());
+        Ok(documents.len() as u64)
+    }
+
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         Ok(ExecResult { rows_affected: 1 })
     }
@@ -1175,4 +1189,50 @@ async fn an_import_batch_does_not_get_the_read_deadline() {
         matches!(outcome, Err(DriverError::Cancelled)),
         "Stop still cancels an import batch: {outcome:?}"
     );
+}
+
+#[tokio::test]
+async fn document_import_requires_approval_and_records_terminal_audit() {
+    use bookie_core::import::DocumentField;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(DenyApprovalSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "mongodb".into();
+    let denied = PolicyGuard::new(connection.clone(), ctx.clone());
+    let rows = vec![vec![DocumentField {
+        name: "value",
+        value: Some("private"),
+    }]];
+    assert!(matches!(
+        denied
+            .insert_text_documents_controlled("items", &rows, &control())
+            .await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+    ctx.approval = Arc::new(AutoApproveSink);
+    let allowed = PolicyGuard::new(connection, ctx);
+    assert_eq!(
+        allowed
+            .insert_text_documents_controlled("items", &rows, &control())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(*calls.lock().unwrap(), vec![1]);
+    let recorded = events(&audit);
+    assert!(recorded.iter().any(|e| e.phase == AuditRecordPhase::Intent));
+    assert!(
+        recorded
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Succeeded)
+    );
+    assert!(!format!("{recorded:?}").contains("private"));
 }
