@@ -229,11 +229,7 @@ impl GridView {
             .as_ref()
             .and_then(|store| store.load_database(id, &database));
         if let Some(state) = saved.filter(|_| read) {
-            if self.sidebar.hidden_schemas_edited {
-                self.queue_workspace_save(cx);
-            } else {
-                self.sidebar.hidden_schemas = state.hidden_schemas.iter().cloned().collect();
-            }
+            self.sidebar.hidden_schemas = state.hidden_schemas.iter().cloned().collect();
             if self.tabs != connected {
                 cx.notify();
                 return;
@@ -525,7 +521,7 @@ mod tests {
             )
         });
         let view_store = store(directory.path());
-        cx.update(|_, cx| {
+        cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.workspace = WorkspaceSync::with_store(Some(view_store.clone()));
                 view.begin_workspace_restore(cx);
@@ -550,7 +546,6 @@ mod tests {
             view.update(cx, |view, cx| {
                 view.workspace = WorkspaceSync::with_store(Some(store(directory.path())));
                 view.sidebar.hidden_schemas.clear();
-                view.sidebar.hidden_schemas_edited = false;
                 view.begin_workspace_restore(cx);
             })
         });
@@ -559,40 +554,6 @@ mod tests {
             assert!(
                 view.sidebar.hidden_schemas.contains("private"),
                 "the hidden schema came back"
-            );
-        });
-    }
-
-    #[gpui::test]
-    fn a_schema_hidden_while_the_workspace_is_restoring_stays_hidden(cx: &mut gpui::TestAppContext) {
-        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
-        let directory = tempfile::tempdir().unwrap();
-        let (id, database) = view.read_with(cx, |view, _| {
-            (
-                view.saved_connection_id().expect("a saved id"),
-                view.catalog.database.clone(),
-            )
-        });
-        let writer = store(directory.path());
-        let saved = ConnectionWorkspaceState {
-            hidden_schemas: vec!["old".into()],
-            ..Default::default()
-        };
-        writer.save_database_for_session(id, &database, &writer.connection_save_token(id), saved);
-        writer.flush().recv().unwrap().unwrap();
-        cx.update(|window, cx| {
-            view.update(cx, |view, cx| {
-                view.workspace = WorkspaceSync::with_store(Some(store(directory.path())));
-                view.begin_workspace_restore(cx);
-                view.run_schema_menu_item(crate::sidebar::schema_ui::SchemaMenuItem::Hide, "private", window, cx);
-            })
-        });
-        cx.run_until_parked();
-        view.read_with(cx, |view, _| {
-            assert!(view.sidebar.hidden_schemas.contains("private"));
-            assert!(
-                !view.sidebar.hidden_schemas.contains("old"),
-                "the disk copy does not undo the user's choice"
             );
         });
     }
