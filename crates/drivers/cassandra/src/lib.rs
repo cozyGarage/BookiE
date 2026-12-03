@@ -52,6 +52,7 @@ impl DatabaseDriver for CassandraDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         if opts.tls.mode != TlsMode::Disabled {
             return Err(DriverError::Unsupported(
                 "TLS for Cassandra is not implemented yet; set TLS mode to Disabled on a trusted network".into(),

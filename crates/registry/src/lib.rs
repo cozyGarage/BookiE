@@ -28,6 +28,32 @@ pub fn default_registry() -> DriverRegistry {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn every_driver_refuses_a_configured_tls_fingerprint() {
+        let registry = default_registry();
+        for id in [
+            "cassandra",
+            "clickhouse",
+            "duckdb",
+            "mongodb",
+            "mssql",
+            "mysql",
+            "oracle",
+            "postgres",
+            "redis",
+            "sqlite",
+        ] {
+            let driver = registry.get(id).unwrap_or_else(|| panic!("{id} is not registered"));
+            let mut options = bookie_core::ConnectOptions::default();
+            options.tls.pinned_fingerprint = Some("00".into());
+            let result = driver.connect(options).await;
+            assert!(
+                matches!(result, Err(bookie_core::DriverError::Tls(_))),
+                "{id} did not reject the pin"
+            );
+        }
+    }
+
     #[test]
     fn every_shipped_engine_is_registered_under_its_own_id() {
         let registry = default_registry();

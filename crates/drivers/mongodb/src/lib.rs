@@ -87,6 +87,7 @@ impl DatabaseDriver for MongodbDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let verifies_cert = opts.tls.mode.verifies_cert();
         let client_opts = build_client_options(&opts).await?;
         let client = Client::with_options(client_opts).map_err(|err| map_mongo_connect_error(err, verifies_cert))?;
