@@ -118,10 +118,10 @@ impl TextRows {
             presence.truncate(presence_start);
         }
         self.workbook_presence = presence;
-        if result.is_ok() {
-            if let Some(end) = self.row_ends.last_mut() {
-                end.presence_words = self.workbook_presence.len();
-            }
+        if result.is_ok()
+            && let Some(end) = self.row_ends.last_mut()
+        {
+            end.presence_words = self.workbook_presence.len();
         }
         result
     }
