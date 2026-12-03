@@ -8,6 +8,8 @@ use crate::*;
 pub(crate) struct InsertField {
     pub name: String,
     pub input: Entity<TextInput>,
+    pub nullable: bool,
+    pub explicit_null: bool,
 }
 
 #[derive(Default)]
@@ -132,6 +134,8 @@ impl GridView {
                 InsertField {
                     name: column.name.clone(),
                     input,
+                    nullable: column.nullable,
+                    explicit_null: false,
                 }
             })
             .collect();
@@ -167,11 +171,16 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
-        let values: Vec<(String, String)> = self
+        let values: Vec<(String, Option<String>)> = self
             .insert
             .fields
             .iter()
-            .map(|field| (field.name.clone(), field.input.read(cx).content().to_string()))
+            .map(|field| {
+                (
+                    field.name.clone(),
+                    (!field.explicit_null).then(|| field.input.read(cx).content().to_string()),
+                )
+            })
             .collect();
         let labels = ReviewLabels {
             title: format!("Insert 1 row into {}?", self.catalog.grid_table.name),
@@ -190,13 +199,28 @@ impl GridView {
         if !self.insert.open || self.save.pending.is_some() || self.save.busy {
             return None;
         }
-        let fields = self.insert.fields.iter().map(|field| {
+        let fields = self.insert.fields.iter().enumerate().map(|(index, field)| {
             div()
                 .flex()
                 .items_center()
                 .gap_1()
                 .child(div().text_color(rgb(theme.muted_foreground)).child(field.name.clone()))
-                .child(div().w(px(size::FORM_CONTROL * 4.0)).child(field.input.clone()))
+                .child(if field.explicit_null {
+                    div().w(px(size::FORM_CONTROL * 4.0)).child("SQL NULL")
+                } else {
+                    div().w(px(size::FORM_CONTROL * 4.0)).child(field.input.clone())
+                })
+                .children(field.nullable.then(|| {
+                    let label = if field.explicit_null { "Use input" } else { "Set NULL" };
+                    button(ButtonKind::Ghost, ("insert-null", index), label, theme).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            if let Some(field) = this.insert.fields.get_mut(index) {
+                                field.explicit_null = !field.explicit_null;
+                                cx.notify();
+                            }
+                        },
+                    ))
+                }))
         });
         Some(
             div()
