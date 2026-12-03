@@ -293,6 +293,19 @@ fn a_comma_file_is_detected_as_comma_delimited() {
 }
 
 #[test]
+fn delimiter_detection_prefers_a_width_repeated_in_the_data() {
+    for (input, expected) in [
+        ("a;b;c;d,value\n1,2\n3,4\n", CsvDelimiter::Comma),
+        ("a,b,c,d;value\n1;2\n3;4\n", CsvDelimiter::Semicolon),
+        ("id;value\n1;2\n3\n", CsvDelimiter::Semicolon),
+    ] {
+        let format = detect_format(input.as_bytes());
+        assert_eq!(format.delimiter, expected, "{input:?}");
+        assert!(format.has_header, "{input:?}");
+    }
+}
+
+#[test]
 fn a_tab_file_is_detected_as_tab_delimited() {
     let format = detect_format(b"id\tname\n1\tada\n");
 
