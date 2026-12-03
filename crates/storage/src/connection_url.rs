@@ -127,7 +127,7 @@ pub fn parse_connection_url(input: &str) -> Result<ParsedConnectionUrl, StorageE
         return Err(invalid("connection URL fragments are not supported"));
     }
     let authority_end = remainder.find(['/', '?']).unwrap_or(remainder.len());
-    if !remainder[..authority_end].contains('@') && remainder[authority_end..].contains('@') {
+    if remainder[authority_end..].contains('@') {
         return Err(invalid(
             "percent-encode /, ? and @ in the user name, password or database of a connection URL",
         ));

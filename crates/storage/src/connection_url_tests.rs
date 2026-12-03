@@ -364,6 +364,8 @@ fn a_password_with_a_slash_or_question_mark_is_refused_without_leaking_into_fiel
         "postgres://admin:12/34@db.example.com",
         "postgres://admin:pa?ss@db.example.com/app",
         "mysql://root:9/x@db.example.com:3306/app",
+        "postgres://admin:p@ss/word@db.example.com",
+        "postgres://admin:p@ss?word@db.example.com/app",
     ] {
         let Err(error) = parse_connection_url(url) else {
             panic!("{url} must be refused");
@@ -371,7 +373,7 @@ fn a_password_with_a_slash_or_question_mark_is_refused_without_leaking_into_fiel
         let error = error.to_string();
         assert!(error.contains("percent-encode"), "{url}: {error}");
         assert!(
-            !error.contains("34") && !error.contains("pa?ss") && !error.contains("9/x"),
+            !error.contains("34") && !error.contains("pa?ss") && !error.contains("9/x") && !error.contains("word"),
             "{error}"
         );
     }
