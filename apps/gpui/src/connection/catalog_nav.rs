@@ -120,6 +120,7 @@ impl GridView {
         let where_sql = self.table_where(&table);
         let sorting_status = format!("Sorting {label}…");
         self.status.clone_from(&sorting_status);
+        let owner = (table.clone(), sorting_status.clone());
         self.begin_background_with_context(
             Work::Load,
             cx,
@@ -153,6 +154,7 @@ impl GridView {
                 }
             },
         );
+        self.table_load_owner = Some(owner);
     }
 
     fn sort_current_result(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
