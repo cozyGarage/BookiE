@@ -3127,11 +3127,19 @@ fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppCo
         }];
         cx.notify();
     });
-    cx.run_until_parked();
-    cx.update(|window, cx| {
-        window.render_frame(cx);
-        assert!(window.try_find_by_label("PROD").is_some());
-    });
+    for width in [760.0, 1500.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let badge = cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find_by_label("PROD").bounds()
+        });
+        let row = cx.debug_bounds("home-connection-0").expect("saved connection row");
+        assert!(
+            row.contains(&badge.center()),
+            "production badge is outside the row at {width}px"
+        );
+    }
 }
 
 #[gpui::test]
