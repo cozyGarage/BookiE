@@ -928,7 +928,7 @@ fn find_and_filter_answer_from_the_loaded_rows() {
 fn one_session_loads_each_of_its_tables() {
     let session = LiveSession::open(&fixture()).expect("open");
     assert_eq!(
-        session.tables,
+        session.tables().as_slice(),
         [
             TableInfo {
                 schema: None,
@@ -1064,7 +1064,7 @@ fn reading_a_tables_columns_does_not_supersede_the_running_request() {
     std::fs::copy(source, &path).unwrap();
     let file = FixtureFile(path);
     let live = LiveSession::open(&Origin::File(file.0.clone())).unwrap();
-    let table = live.tables[0].clone();
+    let table = live.tables()[0].clone();
     let running = live.epoch.load(Ordering::Relaxed);
     let metadata = live.metadata_epoch.load(Ordering::Relaxed);
     live.next_epoch();
@@ -1163,7 +1163,7 @@ fn completion_reuses_columns_it_has_read_until_they_are_forgotten() {
     std::fs::copy(source, &path).unwrap();
     let file = FixtureFile(path);
     let live = LiveSession::open(&Origin::File(file.0.clone())).unwrap();
-    let table = live.tables[0].clone();
+    let table = live.tables()[0].clone();
     assert!(live.cached_columns(&table).is_none());
 
     let reads = live.column_read_count();
@@ -1189,7 +1189,7 @@ fn completion_reuses_columns_it_has_read_until_they_are_forgotten() {
 #[test]
 fn cancelled_column_metadata_read_does_not_dispatch() {
     let live = LiveSession::open(&fixture()).unwrap();
-    let table = live.tables[0].clone();
+    let table = live.tables()[0].clone();
     let reads = live.column_read_count();
     let cancellation = tokio_util::sync::CancellationToken::new();
     cancellation.cancel();

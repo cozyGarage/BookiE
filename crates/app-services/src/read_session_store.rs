@@ -252,6 +252,16 @@ impl ReadSessionStore {
         self.open(saved, label, control, SessionAccess::ReadOnly).await
     }
 
+    pub async fn read_table_inventory(
+        &self,
+        id: SessionId,
+        control: &OperationControl,
+    ) -> Result<Vec<bookie_core::TableInfo>, DriverError> {
+        let session = self.get(id).ok_or(DriverError::Disconnected)?;
+        let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
+        crate::catalog::list_tables_excluding(&guard, &[], control).await
+    }
+
     pub async fn read_schema_diagram(
         &self,
         id: SessionId,

@@ -80,7 +80,7 @@ impl Drop for SchemaDiagramState {
 
 impl GridView {
     pub(crate) fn schema_diagram_actions(&self) -> Vec<Action> {
-        let enabled = self.live.as_ref().is_some_and(|session| !session.tables.is_empty());
+        let enabled = self.live.as_ref().is_some_and(|session| !session.tables().is_empty());
         vec![Action {
             id: "export-schema-diagram",
             label: "Export schema diagram as Mermaid or DBML…".to_string(),

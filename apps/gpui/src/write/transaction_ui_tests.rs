@@ -27,6 +27,45 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
 }
 
 #[gpui::test]
+fn editor_ddl_refreshes_the_catalog_only_after_commit(cx: &mut TestAppContext) {
+    use bookie_gpui::live::{LiveSession, Origin};
+    use bookie_gpui::source::ResultSource;
+
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let observer = LiveSession::open(&Origin::File(path.to_path_buf())).expect("open independent reader");
+    for (name, commit) in [("rolled_back_table", false), ("committed_table", true)] {
+        open_transaction(&view, cx, &path);
+        view.update(cx, |view, cx| {
+            view.run_in_transaction(format!("CREATE TABLE {name} (id INTEGER PRIMARY KEY)"), cx);
+        });
+        until(&view, cx, "DDL finishes inside the transaction", |view| {
+            view.status.starts_with("Ran in the transaction")
+        });
+        view.read_with(cx, |view, _| {
+            assert!(view.catalog.tables.iter().all(|table| table.name != name));
+        });
+
+        view.update(cx, |view, cx| view.end_transaction(commit, cx));
+        until(&view, cx, "the transaction ends", |view| view.transaction.is_none());
+
+        let stored = observer
+            .run_query(&format!("SELECT name FROM sqlite_master WHERE name = '{name}'"), 2)
+            .expect("read committed SQLite schema");
+        assert_eq!(stored.total(), u64::from(commit));
+        if commit {
+            until(&view, cx, "the committed table appears in the catalog", |view| {
+                view.catalog.tables.iter().any(|table| table.name == name)
+            });
+        } else {
+            view.read_with(cx, |view, _| {
+                assert!(view.catalog.tables.iter().all(|table| table.name != name));
+            });
+        }
+    }
+}
+
+#[gpui::test]
 fn transaction_result_retention_failure_leaves_a_warning(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
