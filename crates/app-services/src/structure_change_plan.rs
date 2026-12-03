@@ -1,4 +1,5 @@
 use bookie_core::sql_ddl::{BuildDdlError, DraftColumn, StructureOp, build_table_comment, materialize_ops};
+use bookie_core::sql_dialect::quote_ident;
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 
 use crate::cell_save_plan::SaveTarget;
@@ -64,7 +65,9 @@ impl StructureChangeKind {
             Self::AddColumn => "name type, for example: note TEXT",
             Self::RenameColumn => "old_name new_name",
             Self::AlterColumn => "column type [not null] [default value], for example: qty INTEGER not null default 0",
-            Self::EditColumnComment => "column = comment (leave the comment empty to remove it)",
+            Self::EditColumnComment => {
+                "column = comment (quote names containing = and leave the comment empty to clear)"
+            }
             Self::EditTableComment => "New table comment (leave empty to remove it)",
             Self::DropColumn => "name of the column to drop",
             Self::DropIndex => "name of the index to drop",
@@ -380,15 +383,35 @@ fn edit_column_comment(
             "This database cannot change a column comment independently of its definition".into(),
         ));
     }
-    let (name, comment) = text
-        .split_once('=')
-        .ok_or_else(|| StructureChangeError::Input("Type a column name followed by = and the comment".into()))?;
-    let name = name.trim();
-    let original = target
-        .columns
-        .iter()
-        .find(|column| column.name == name)
-        .ok_or_else(|| StructureChangeError::Input(format!("The table has no column named {name}")))?;
+    let text = text.trim_start();
+    let (original, comment) = if let Some(quoted) = target.columns.iter().find_map(|column| {
+        let name = quote_ident(target.driver_id, &column.name);
+        let comment = text.strip_prefix(&name)?.trim_start().strip_prefix('=')?;
+        Some((column, comment))
+    }) {
+        quoted
+    } else {
+        let (name, comment) = text
+            .split_once('=')
+            .ok_or_else(|| StructureChangeError::Input("Type a column name followed by = and the comment".into()))?;
+        if target.columns.iter().any(|column| {
+            column.name.contains('=')
+                && text
+                    .strip_prefix(&column.name)
+                    .is_some_and(|rest| rest.trim_start().starts_with('='))
+        }) {
+            return Err(StructureChangeError::Input(
+                "Quote the column name to disambiguate =".into(),
+            ));
+        }
+        let name = name.trim();
+        let column = target
+            .columns
+            .iter()
+            .find(|column| column.name == name)
+            .ok_or_else(|| StructureChangeError::Input(format!("The table has no column named {name}")))?;
+        (column, comment)
+    };
     let mut column = DraftColumn::from_info(original.clone());
     let comment = comment.trim();
     column.comment = (!comment.is_empty()).then(|| comment.to_string());
@@ -801,6 +824,37 @@ mod tests {
         assert!(plan("mysql", "Order item = new").is_err());
         assert!(plan("postgres", "order item = new").is_err());
         assert!(plan("postgres", "Order item = old note").is_err());
+    }
+
+    #[test]
+    fn a_quoted_column_with_an_equals_sign_keeps_its_identity() {
+        let columns = [column("tax"), column("tax=rate")];
+        let target = SaveTarget {
+            driver_id: "postgres",
+            schema: Some("sales"),
+            table: "orders",
+            columns: &columns,
+        };
+        let plan = plan_structure_change(
+            target,
+            StructureChangeKind::EditColumnComment,
+            r#""tax=rate" = a=b"#,
+            &TableStructure::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            plan.preview,
+            r#"COMMENT ON COLUMN "sales"."orders"."tax=rate" IS 'a=b'"#
+        );
+        assert!(
+            plan_structure_change(
+                target,
+                StructureChangeKind::EditColumnComment,
+                "tax=rate = a=b",
+                &TableStructure::default(),
+            )
+            .is_err()
+        );
     }
 
     #[test]

@@ -580,7 +580,7 @@ pub(crate) fn mssql_set_comment(
 WHERE class = 1 AND major_id = OBJECT_ID(N'{object_literal}') \
 AND minor_id = {minor_id} AND name = 'MS_Description')"
     );
-    let declare = format!("DECLARE @schema sysname = COALESCE({schema_literal}, SCHEMA_NAME()); ");
+    let declare = format!("DECLARE @schema sysname = COALESCE({schema_literal}, SCHEMA_NAME())\n");
     let Some(comment) = comment else {
         return format!("{declare}IF {exists} EXEC sp_dropextendedproperty @name = N'MS_Description', {levels}");
     };
