@@ -2245,6 +2245,9 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     });
     view.read_with(cx, |view, _| {
         assert!(view.status.contains("Saved the filter"), "{}", view.status);
+        let notice = &view.notices.items[0];
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Success);
+        assert_eq!(notice.text, view.status);
         assert_eq!(view.search.saved.names, vec!["only ada".to_string()]);
     });
 
@@ -2315,6 +2318,9 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     cx.update(|_, cx| view.update(cx, |view, cx| view.delete_saved_filter("only ada", cx)));
     view.read_with(cx, |view, _| {
         assert!(view.status.contains("Deleted the filter"), "{}", view.status);
+        let notice = &view.notices.items[0];
+        assert_eq!(notice.kind, crate::notifications::NoticeKind::Success);
+        assert_eq!(notice.text, view.status);
         assert_eq!(
             view.search.saved.names,
             vec!["range".to_string(), "range copy".to_string()]

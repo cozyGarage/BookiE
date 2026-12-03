@@ -129,7 +129,7 @@ impl GridView {
                 .and_then(|()| store.flush())
         });
         match saved {
-            Some(Ok(())) => self.status = format!("Saved the filter \u{201c}{}\u{201d}", name.trim()),
+            Some(Ok(())) => self.report_success(format!("Saved the filter \u{201c}{}\u{201d}", name.trim())),
             Some(Err(message)) => self.report_failure("save the filter", &message),
             None => self.status = "Saved filters are unavailable on this system".into(),
         }
@@ -189,7 +189,7 @@ impl GridView {
                 .and_then(|gone| store.flush().map(|()| gone))
         });
         match removed {
-            Some(Ok(true)) => self.status = format!("Deleted the filter \u{201c}{name}\u{201d}"),
+            Some(Ok(true)) => self.report_success(format!("Deleted the filter \u{201c}{name}\u{201d}")),
             Some(Ok(false)) => self.status = "That filter no longer exists".into(),
             Some(Err(message)) => self.report_failure("delete the filter", &message),
             None => self.status = "Saved filters are unavailable on this system".into(),
