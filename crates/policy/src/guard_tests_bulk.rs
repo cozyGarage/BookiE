@@ -1358,6 +1358,11 @@ async fn key_value_import_requires_approval_and_records_confirmed_partial_count(
         Err(DriverError::PolicyDenied(_))
     ));
     assert!(calls.lock().unwrap().is_empty());
+    assert!(
+        events(&audit)
+            .iter()
+            .any(|e| e.phase == AuditRecordPhase::Outcome && e.terminal_status == AuditTerminalStatus::Denied)
+    );
     ctx.approval = Arc::new(AutoApproveSink);
     let allowed = PolicyGuard::new(connection, ctx);
     assert!(matches!(
