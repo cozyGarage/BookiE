@@ -34,12 +34,43 @@ impl GridView {
         self.insert.open || self.import.open || self.structure.open
     }
 
-    pub(crate) fn driver_imports_rows(&self) -> bool {
-        self.live.as_ref().is_none_or(|live| {
+    pub(crate) fn import_data_model(&self) -> Option<bookie_core::DataModel> {
+        self.live.as_ref().and_then(|live| {
             drivers_registry::default_registry()
                 .get(&live.driver_id)
-                .is_none_or(|driver| driver.capabilities().data_model == bookie_core::DataModel::Relational)
+                .map(|driver| driver.capabilities().data_model)
         })
+    }
+
+    pub(crate) fn driver_imports_rows(&self) -> bool {
+        self.live.is_none()
+            || matches!(
+                self.import_data_model(),
+                Some(
+                    bookie_core::DataModel::Relational
+                        | bookie_core::DataModel::KeyValue
+                        | bookie_core::DataModel::Document
+                )
+            )
+    }
+
+    fn import_session(&mut self) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
+        if self.import_data_model() == Some(bookie_core::DataModel::Relational) {
+            return self.save_session();
+        }
+        if self.transaction_open() {
+            self.status = crate::save_ui::TRANSACTION_BLOCKS_SAVE.into();
+            return None;
+        }
+        if self.save.busy || self.save.pending.is_some() {
+            self.status = "A save is already running or waiting for your review".into();
+            return None;
+        }
+        let live = self.live.clone().filter(|live| live.writable.is_some());
+        if live.is_none() {
+            self.status = "Import needs a writable saved connection".into();
+        }
+        live
     }
 
     pub(crate) fn open_import_bar(&mut self, cx: &mut Context<Self>) {
@@ -59,7 +90,7 @@ impl GridView {
         if self.form_open() || self.insert.loading {
             return;
         }
-        if self.save_session().is_none() {
+        if self.import_session().is_none() {
             return;
         }
         let input = self.import.input.get_or_insert_with(|| {
@@ -74,7 +105,7 @@ impl GridView {
         });
         input.update(cx, |input, cx| input.set_content("", cx));
         if self.import.null_input.is_none() {
-            self.import.null_input = Some(cx.new(|cx| TextInput::new("Leave empty: an empty field is NULL", cx)));
+            self.import.null_input = Some(cx.new(|cx| TextInput::new("Optional text marker to import as NULL", cx)));
         }
         self.import.encoding = None;
         self.import.quote = None;
@@ -111,7 +142,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.import_session() else {
             return;
         };
         let labels = ReviewLabels {
@@ -122,9 +153,8 @@ impl GridView {
             confirm: "Import",
             destructive: false,
             note: Some(
-                "Fields are matched to columns by name; unmatched fields are ignored. Only the first 1,000 rows \
-                 are imported per run, all in one transaction. Importing the same file again would add those \
-                 rows a second time, so split a larger file instead.",
+                "Review the target, field mapping, values and conflict behavior before confirming. Relational imports \
+                 run in one transaction; Redis and MongoDB may retain earlier writes if a later row fails.",
             ),
             reconnect: None,
         };
@@ -135,11 +165,14 @@ impl GridView {
     pub(crate) fn import_choices(&self, cx: &App) -> bookie_app_services::csv_import_plan::ImportChoices {
         bookie_app_services::csv_import_plan::ImportChoices {
             delimiter: self.import.delimiter,
-            null_marker: self
-                .import
-                .null_input
-                .as_ref()
-                .map(|input| input.read(cx).content().to_string())
+            null_marker: (self.import_data_model() == Some(bookie_core::DataModel::KeyValue))
+                .then_some(String::new())
+                .or_else(|| {
+                    self.import
+                        .null_input
+                        .as_ref()
+                        .map(|input| input.read(cx).content().to_string())
+                })
                 .unwrap_or_default(),
             encoding: self.import.encoding,
             quote: self.import.quote,
@@ -302,7 +335,10 @@ impl GridView {
                     self.import
                         .null_input
                         .as_ref()
-                        .map(|null| field(theme, "NULL as", null).debug_selector(|| "import-null".into())),
+                        .filter(|_| self.import_data_model() != Some(bookie_core::DataModel::KeyValue))
+                        .map(|null| {
+                            field(theme, "NULL as", null).debug_selector(|| "import-null".into())
+                        }),
                 )
                 .child(
                     div()

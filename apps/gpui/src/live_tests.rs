@@ -26,6 +26,23 @@ fn a_timeout_before_write_dispatch_is_not_reported_as_an_unknown_outcome() {
 }
 
 #[test]
+fn a_partial_write_with_an_unconfirmed_next_item_is_unknown() {
+    use bookie_app_services::driver_error_presentation::{DriverFailurePresentation as Failure, SaveFailure};
+    let partial = |source| {
+        Failure::Save(SaveFailure::PartiallyApplied {
+            statement_index: 1,
+            source: Box::new(source),
+        })
+    };
+    assert!(super::save_outcome_is_unknown(&partial(
+        Failure::OperationOutcomeUnknown(Box::new(Failure::TimedOut))
+    )));
+    assert!(!super::save_outcome_is_unknown(&partial(Failure::PolicyDenied(
+        "denied".into()
+    ))));
+}
+
+#[test]
 fn saved_write_with_a_lost_ack_is_audited_as_unknown_not_success() {
     if std::env::var_os("BOOKIE_SAVED_WRITE_UNKNOWN_CHILD").is_some() {
         run_saved_write_with_lost_ack();

@@ -3917,25 +3917,26 @@ fn the_top_bar_menu_is_for_connections_and_the_editor_has_the_file_menu(cx: &mut
 }
 
 #[gpui::test]
-fn import_is_not_offered_for_engines_that_cannot_bind_row_values(cx: &mut TestAppContext) {
+fn import_support_uses_driver_data_models_and_refuses_unknown_engines(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    for driver in ["redis", "mongodb"] {
-        view.update(cx, |view, cx| {
+    for (driver, model) in [
+        ("redis", bookie_core::DataModel::KeyValue),
+        ("mongodb", bookie_core::DataModel::Document),
+        ("postgres", bookie_core::DataModel::Relational),
+    ] {
+        view.update(cx, |view, _| {
             view.live = Some(view.live.as_ref().unwrap().with_driver_id(driver));
-            assert!(!view.driver_imports_rows(), "{driver}");
-            let import = view
-                .palette_actions()
-                .into_iter()
-                .find(|action| action.id == "import-csv");
-            assert!(import.is_some_and(|action| !action.enabled), "{driver}");
-            view.open_import_bar(cx);
-            assert!(!view.import.open, "{driver}");
-            assert_eq!(view.status, "Import is not available for this database type");
+            assert_eq!(view.import_data_model(), Some(model), "{driver}");
+            assert!(view.driver_imports_rows(), "{driver}");
         });
     }
-    view.update(cx, |view, _| {
-        view.live = Some(view.live.as_ref().unwrap().with_driver_id("postgres"));
-        assert!(view.driver_imports_rows());
+    view.update(cx, |view, cx| {
+        view.live = Some(view.live.as_ref().unwrap().with_driver_id("unknown"));
+        assert_eq!(view.import_data_model(), None);
+        assert!(!view.driver_imports_rows());
+        view.open_import_bar(cx);
+        assert!(!view.import.open);
+        assert_eq!(view.status, "Import is not available for this database type");
     });
 }
 

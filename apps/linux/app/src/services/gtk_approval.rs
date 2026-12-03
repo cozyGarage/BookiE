@@ -282,6 +282,7 @@ mod tests {
             estimated_rows: Some(3),
             cancellation: None,
             row_count: None,
+            allow_remember: true,
         };
         let body = approval_body(&req);
         assert!(body.contains("Targets: (none detected)"));
