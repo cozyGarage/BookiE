@@ -73,6 +73,26 @@ pub fn check_pre_dispatch(control: &OperationControl) -> Result<(), DriverError>
     Ok(())
 }
 
+pub async fn run_cancellable_setup<T>(
+    operation: impl Future<Output = T>,
+    control: &OperationControl,
+) -> Result<T, DriverError> {
+    check_pre_dispatch(control)?;
+    match control.deadline {
+        Some(deadline) => tokio::select! {
+            biased;
+            _ = control.cancellation_token.cancelled() => Err(DriverError::Cancelled),
+            _ = tokio::time::sleep_until(deadline) => Err(DriverError::TimedOut),
+            result = operation => Ok(result),
+        },
+        None => tokio::select! {
+            biased;
+            _ = control.cancellation_token.cancelled() => Err(DriverError::Cancelled),
+            result = operation => Ok(result),
+        },
+    }
+}
+
 pub async fn run_controlled_setup<T, F>(operation: F, control: &OperationControl) -> Result<T, DriverError>
 where
     F: Future<Output = T>,
