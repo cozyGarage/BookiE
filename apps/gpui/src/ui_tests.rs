@@ -3136,6 +3136,38 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_home_new_query_button_can_be_reached_and_activated_by_keyboard(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(800.0)));
+    cx.update(|window, _| window.activate_window());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for _ in 0..60 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let focused = cx.update(|window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find_by_label("New query")
+                .is_some_and(|item| item.focused() == Some(true))
+        });
+        if focused {
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query)
+            });
+            return;
+        }
+    }
+    panic!("Tab never reached the Home New query button");
+}
+
+#[gpui::test]
 fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestAppContext) {
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
     let (view, cx) = open(cx);
