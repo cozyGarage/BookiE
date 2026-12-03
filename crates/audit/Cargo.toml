@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 bookie-app-services = { path = "../app-services" }
 tokio.workspace = true
+rustix = { version = "1", features = ["process"] }
 uuid.workspace = true
 
 [dev-dependencies]
