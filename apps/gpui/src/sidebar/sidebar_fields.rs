@@ -97,7 +97,9 @@ impl GridView {
         };
         match state {
             FieldState::Loading(_) => Some(note(ListState::Loading("Loading fields…"))),
-            FieldState::Failed(message) => Some(note(ListState::Failed(message))),
+            FieldState::Failed(message) => Some(note(ListState::Failed(
+                self.privacy_text(message, "Could not load fields"),
+            ))),
             FieldState::Loaded(fields) => fields.get(index).map(|field| {
                 line(
                     field.primary_key.then_some("key-round"),
