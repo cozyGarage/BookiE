@@ -144,6 +144,9 @@ impl GridView {
     ) {
         self.panel.running = None;
         self.panel.long_running_notice_sent = false;
+        if number.is_some_and(|number| !self.run_tabs.slots.iter().any(|slot| slot.run.number == number)) {
+            return;
+        }
         let terminal = match result {
             Ok(CursorStreamTerminal::Complete) => StreamTerminal::Complete,
             Ok(CursorStreamTerminal::TimedOut) => StreamTerminal::TimedOut,
@@ -214,6 +217,24 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[gpui::test]
+    fn completion_does_not_reopen_a_closed_stream_result(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        view.update(cx, |view, cx| {
+            let count = view.run_tabs.slots.len();
+            let status = view.status.clone();
+            view.finish_stream_run(
+                Some(usize::MAX),
+                ("SELECT 1".into(), None, None),
+                Duration::ZERO,
+                Ok(CursorStreamTerminal::Cancelled),
+                cx,
+            );
+            assert_eq!(view.run_tabs.slots.len(), count);
+            assert_eq!(view.status, status);
+        });
+    }
 
     #[gpui::test]
     fn stream_footer_preserves_terminal_status_without_repeating_success_counts(cx: &mut gpui::TestAppContext) {
