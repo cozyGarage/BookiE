@@ -17,7 +17,6 @@ use super::text_rows::WorkbookValue;
 struct WorksheetCell {
     text: String,
     native: Option<WorkbookValue>,
-    present: bool,
 }
 
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
@@ -45,7 +44,7 @@ pub fn read_xlsx(bytes: &[u8], row_limit: usize) -> Result<CsvSheet, ImportError
         if headers.is_none() {
             headers = Some(row.drain(..).map(|cell| cell.text).collect());
         } else if rows.len() < row_limit {
-            rows.push_workbook_row(row.iter().map(|cell| (cell.text.as_str(), cell.native, cell.present)))?;
+            rows.push_workbook_row(row.iter().map(|cell| (cell.text.as_str(), cell.native)))?;
         } else {
             truncated = true;
         }
@@ -155,7 +154,6 @@ fn set_cell(
     row[column] = WorksheetCell {
         text: text.into_owned(),
         native: native_value(value),
-        present: true,
     };
     Ok(())
 }
@@ -399,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn workbook_fields_distinguish_gaps_from_present_values() {
+    fn workbook_fields_do_not_claim_csv_presence() {
         let mut workbook = rust_xlsxwriter::Workbook::new();
         let sheet = workbook.add_worksheet();
         sheet.write_string(0, 0, "first").unwrap();
@@ -410,9 +408,8 @@ mod tests {
         let rows = read_xlsx(&bytes, 10).unwrap().rows;
         let row = rows.get(0).unwrap();
         assert_eq!(row.get(1), Some(""));
-        assert_eq!(row.field(0), super::super::ImportField::Present("a"));
-        assert_eq!(row.field(1), super::super::ImportField::Missing);
-        assert_eq!(row.field(2), super::super::ImportField::Present("c"));
+        assert_eq!(row.csv_field(1), super::super::CsvField::Unavailable);
+        assert_eq!(row.csv_field(2), super::super::CsvField::Unavailable);
     }
 
     #[test]

@@ -117,8 +117,8 @@ fn xlsx_boolean_cells_round_trip_through_mysql_tinyint_one() {
 
     let mut rows = crate::import::TextRows::default();
     rows.push_workbook_row([
-        ("true", Some(WorkbookValue::Bool(true)), true),
-        ("false", Some(WorkbookValue::Bool(false)), true),
+        ("true", Some(WorkbookValue::Bool(true))),
+        ("false", Some(WorkbookValue::Bool(false))),
     ])
     .expect("small workbook row fits");
     let row = rows.get(0).expect("one workbook row");
