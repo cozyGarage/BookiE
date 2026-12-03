@@ -809,6 +809,7 @@ impl GridView {
         if self.save.generation != generation {
             if self.save.active_generation == Some(generation) {
                 self.save.active_generation = None;
+                self.save.cancellation = None;
                 self.save.busy = false;
                 self.save.applying_draft = None;
                 self.save.checks.clear();
