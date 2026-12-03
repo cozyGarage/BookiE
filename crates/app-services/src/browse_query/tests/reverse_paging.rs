@@ -261,9 +261,8 @@ fn keyset_cursor_is_ignored_when_the_table_has_no_primary_key() {
     else {
         panic!("PostgreSQL unkeyed browse pages require ordered SQL")
     };
-    assert!(
-        page.sql
-            .ends_with(&format!("ORDER BY ctid ASC LIMIT 25 OFFSET {KEYSET_OFFSET_THRESHOLD}"))
-    );
+    assert!(page.sql.ends_with(&format!(
+        "ORDER BY tableoid ASC, ctid ASC LIMIT 25 OFFSET {KEYSET_OFFSET_THRESHOLD}"
+    )));
     assert!(page.params.is_empty());
 }
