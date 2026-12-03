@@ -1110,6 +1110,26 @@ impl GridView {
                 },
             )
         };
+        let messages_size = SettingField::number_input(
+            NumberFieldOptions {
+                min: 0.0,
+                ..size_options()
+            },
+            {
+                let view = view.clone();
+                move |cx| f64::from(view.read(cx).fonts.settings.messages_size.unwrap_or_default())
+            },
+            move |value: f64, cx| {
+                view.update(cx, |this, cx| {
+                    this.edit_fonts(
+                        |fonts| {
+                            fonts.messages_size = (value > 0.0).then(|| font_settings::clamp_size(value));
+                        },
+                        cx,
+                    );
+                });
+            },
+        );
         SettingGroup::new()
             .item(
                 SettingItem::new("UI font", family(0, ui_default.clone()))
@@ -1127,6 +1147,7 @@ impl GridView {
                 "Editor font size",
                 size(|f| f.editor_size, |f, v| f.editor_size = v),
             ))
+            .item(SettingItem::new("Messages font size", messages_size).description("Use 0 to follow the UI font size"))
     }
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {

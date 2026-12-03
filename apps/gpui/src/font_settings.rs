@@ -16,6 +16,7 @@ pub struct FontSettings {
     pub ui_size: f32,
     pub editor_family: String,
     pub editor_size: f32,
+    pub messages_size: Option<f32>,
     pub theme: String,
     pub approval_attention: bool,
     pub foreign_key_labels: bool,
@@ -31,6 +32,7 @@ impl Default for FontSettings {
             ui_size: DEFAULT_SIZE,
             editor_family: String::new(),
             editor_size: DEFAULT_SIZE,
+            messages_size: None,
             theme: String::new(),
             approval_attention: true,
             foreign_key_labels: false,
@@ -85,6 +87,11 @@ pub fn parse(text: &str) -> FontSettings {
         ui_size: size(value.get("ui_font_size")),
         editor_family: family(value.get("buffer_font_family")),
         editor_size: size(value.get("buffer_font_size")),
+        messages_size: value
+            .get("messages_font_size")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|size| *size > 0.0)
+            .map(clamp_size),
         theme: family(value.get("theme")),
         approval_attention: flag(value.get("approval_attention"), true),
         foreign_key_labels: flag(value.get("foreign_key_labels"), false),
@@ -103,6 +110,7 @@ pub fn to_json(settings: &FontSettings) -> String {
         "ui_font_size": settings.ui_size,
         "buffer_font_family": settings.editor_family,
         "buffer_font_size": settings.editor_size,
+        "messages_font_size": settings.messages_size,
         "theme": settings.theme,
         "approval_attention": settings.approval_attention,
         "foreign_key_labels": settings.foreign_key_labels,
@@ -277,12 +285,21 @@ mod tests {
     }
 
     #[test]
+    fn messages_size_inherits_for_old_settings_and_clamps_overrides() {
+        assert_eq!(parse(r#"{"ui_font_size":20}"#).messages_size, None);
+        assert_eq!(parse(r#"{"messages_font_size":0}"#).messages_size, None);
+        assert_eq!(parse(r#"{"messages_font_size":1}"#).messages_size, Some(MIN_SIZE));
+        assert_eq!(parse(r#"{"messages_font_size":400}"#).messages_size, Some(MAX_SIZE));
+    }
+
+    #[test]
     fn settings_survive_a_round_trip() {
         let settings = FontSettings {
             ui_family: "Fira Sans".into(),
             ui_size: 15.0,
             editor_family: "Fira Code".into(),
             editor_size: 13.5,
+            messages_size: Some(19.0),
             theme: "Nord".into(),
             approval_attention: false,
             foreign_key_labels: true,
