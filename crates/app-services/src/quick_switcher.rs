@@ -71,6 +71,30 @@ pub fn relation_items(
         .collect()
 }
 
+pub fn search_tables<'a>(
+    tables: &'a [TableInfo],
+    needle: &str,
+    matching_column: impl Fn(&TableInfo, &str) -> Option<String>,
+) -> Vec<(&'a TableInfo, String)> {
+    let needle = needle.trim().to_lowercase();
+    if needle.starts_with('>') {
+        return Vec::new();
+    }
+    let items = relation_items(tables, &[], "Table", "View");
+    let mut ranked = Vec::new();
+    for (table, item) in tables.iter().zip(items) {
+        if needle.is_empty() {
+            ranked.push((0, table, item.subtitle));
+        } else if let Some(rank) = score(&item, &needle) {
+            ranked.push((rank, table, item.subtitle));
+        } else if let Some(column) = matching_column(table, &needle) {
+            ranked.push((10, table, format!("Column: {column}")));
+        }
+    }
+    ranked.sort_by_key(|(rank, _, _)| std::cmp::Reverse(*rank));
+    ranked.into_iter().map(|(_, table, reason)| (table, reason)).collect()
+}
+
 fn is_command(item: &QuickItem) -> bool {
     matches!(item.target, QuickTarget::Command(_))
 }
@@ -240,6 +264,22 @@ mod tests {
                 schema: Some("reporting".into()),
                 name: "orders".into()
             }
+        );
+    }
+
+    #[test]
+    fn relation_names_rank_before_cached_column_matches_with_a_reason() {
+        let tables = [
+            relation(Some("sales"), "orders"),
+            relation(Some("audit"), "customer_id"),
+        ];
+        let matches = search_tables(&tables, " CUSTOMER_ID ", |table, needle| {
+            assert_eq!(needle, "customer_id");
+            (table.name == "orders").then(|| "customer_id".into())
+        });
+        assert_eq!(
+            matches,
+            vec![(&tables[1], "Table".into()), (&tables[0], "Column: customer_id".into())]
         );
     }
 
