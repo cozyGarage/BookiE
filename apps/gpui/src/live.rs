@@ -1270,7 +1270,13 @@ fn save_outcome_is_unknown(
     failure: &bookie_app_services::driver_error_presentation::DriverFailurePresentation,
 ) -> bool {
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation as Failure;
-    matches!(failure, Failure::OperationOutcomeUnknown(_))
+    match failure {
+        Failure::OperationOutcomeUnknown(_) => true,
+        Failure::Save(bookie_app_services::driver_error_presentation::SaveFailure::PartiallyApplied {
+            source, ..
+        }) => save_outcome_is_unknown(source),
+        _ => false,
+    }
 }
 
 pub struct WriteSession {
