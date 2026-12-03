@@ -1156,6 +1156,10 @@ impl GridView {
     }
 
     pub(crate) fn edit_connection(&mut self, id: uuid::Uuid, cx: &mut Context<Self>) {
+        self.edit_connection_then(id, false, cx);
+    }
+
+    pub(crate) fn edit_connection_then(&mut self, id: uuid::Uuid, ask_delete: bool, cx: &mut Context<Self>) {
         let generation = self.connection_form.next_request_generation();
         cx.spawn(async move |this, cx| {
             let draft = cx
@@ -1173,6 +1177,9 @@ impl GridView {
                     Ok(Some(draft)) => {
                         this.fill_connection_form(draft, cx);
                         this.open_connection_dialog(cx);
+                        if ask_delete {
+                            this.ask_delete_connection(cx);
+                        }
                     }
                     Ok(None) => {
                         this.status = "That connection no longer exists".into();

@@ -36,6 +36,7 @@ pub(crate) struct SidebarState {
     pub collapsed_schemas: bookie_results::sidebar_tree::CollapseState,
     pub hidden_schemas: std::collections::HashSet<String>,
     pub narrow_handled: bool,
+    pub failed_connect: Option<(bookie_gpui::live::Origin, String)>,
     pub scroll: gpui::UniformListScrollHandle,
     pub reveal: std::cell::RefCell<Option<bookie_core::TableInfo>>,
 }
@@ -108,6 +109,7 @@ impl SidebarState {
             collapsed_schemas: Default::default(),
             hidden_schemas: Default::default(),
             narrow_handled: false,
+            failed_connect: None,
             scroll: gpui::UniformListScrollHandle::new(),
             reveal: std::cell::RefCell::new(None),
         }

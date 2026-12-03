@@ -31,6 +31,7 @@ class GpuiDesktopEntryTests(unittest.TestCase):
         for expected in (
             "application/vnd.sqlite3",
             "application/x-sqlite3",
+            "application/vnd.duckdb",
             "text/x-sql",
             "x-scheme-handler/postgres",
             "x-scheme-handler/postgresql",
@@ -40,10 +41,10 @@ class GpuiDesktopEntryTests(unittest.TestCase):
             self.assertIn(expected, types)
         self.assertTrue(fields()["MimeType"].endswith(";"), "a desktop list ends with a semicolon")
 
-    def test_the_gpui_entry_claims_the_same_types_as_the_gtk_entry(self):
+    def test_the_gpui_entry_preserves_gtk_types(self):
         gtk = (ROOT / "apps/linux/flatpak/com.bookie.linux.desktop").read_text(encoding="utf-8")
         gtk_types = re.search(r"^MimeType=(.*)$", gtk, re.M).group(1)
-        self.assertEqual(fields()["MimeType"], gtk_types)
+        self.assertEqual(set(fields()["MimeType"].split(";")) - {"application/vnd.duckdb"}, set(gtk_types.split(";")))
 
     def test_the_staging_script_installs_the_entry_and_the_icon(self):
         script = (ROOT / "scripts/stage-gpui-linux.sh").read_text(encoding="utf-8")
