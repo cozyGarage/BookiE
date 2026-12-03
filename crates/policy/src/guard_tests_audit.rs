@@ -1,6 +1,32 @@
 use super::*;
 
 #[tokio::test]
+async fn read_timeout_has_the_same_audit_outcome_on_both_paths() {
+    for controlled in [false, true] {
+        let audit = Arc::new(SequenceAuditSink::new(vec![]));
+        let guard = gui_guard(
+            Arc::new(ErrorConn(|| DriverError::TimedOut)),
+            audit.clone(),
+            Arc::new(AuditState::new()),
+        );
+
+        let result = if controlled {
+            guard
+                .query_controlled("SELECT 1", &OperationControl::new(Default::default(), None))
+                .await
+        } else {
+            guard.query("SELECT 1").await
+        };
+
+        assert!(matches!(result, Err(DriverError::TimedOut)));
+        let events = audit.events.lock().unwrap();
+        let event = events.last().expect("read outcome");
+        assert_eq!(event.terminal_status, AuditTerminalStatus::TimedOut);
+        assert_eq!(event.error_category, Some(AuditErrorCategory::Timeout));
+    }
+}
+
+#[tokio::test]
 async fn query_audit_uses_a_keyed_hash_and_identifies_the_key() {
     use sha2::Digest;
 

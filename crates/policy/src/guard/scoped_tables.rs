@@ -14,8 +14,7 @@ impl PolicyGuard {
             .caught_read("LIST TABLES", self.inner.list_tables_in(schemas, control))
             .await;
         let rows = result.as_ref().ok().map(|tables| tables.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 }
