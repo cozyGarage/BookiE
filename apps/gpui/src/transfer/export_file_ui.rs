@@ -458,7 +458,7 @@ impl GridView {
         let source_label = if self.grid_is_query {
             "query result".to_string()
         } else {
-            format!("table {}", table_label(&self.catalog.grid_table))
+            format!("table {}", self.table_name_for_display(&self.catalog.grid_table))
         };
         let rows = self.export_count(self.export.file.scope);
         let columns = self.source.columns().len();
