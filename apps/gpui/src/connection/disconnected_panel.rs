@@ -66,3 +66,50 @@ impl GridView {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bookie_gpui::live::Origin;
+    use gpui::TestAppContext;
+
+    use crate::ui_tests::open;
+
+    #[gpui::test]
+    fn a_failed_connection_explains_itself_and_offers_a_retry(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        cx.update(|window, cx| window.render_frame(cx));
+        assert!(cx.debug_bounds("sidebar-disconnected").is_some(), "idle panel");
+        assert!(
+            cx.debug_bounds("sidebar-retry-connection").is_none(),
+            "nothing to retry yet"
+        );
+
+        let missing = std::path::PathBuf::from("/nonexistent/bookie-test.sqlite");
+        view.update(cx, |view, cx| view.connect(Origin::File(missing.clone()), cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        view.read_with(cx, |view, _| {
+            let (origin, message) = view.sidebar.failed_connect.as_ref().expect("the failure is kept");
+            assert_eq!(origin, &Origin::File(missing.clone()));
+            assert!(!message.is_empty());
+        });
+        let retry = cx.debug_bounds("sidebar-retry-connection").expect("retry button");
+        assert!(
+            cx.debug_bounds("sidebar-edit-connection").is_none(),
+            "a file has no saved entry to edit"
+        );
+
+        view.update(cx, |view, _| view.status.clear());
+        cx.simulate_click(retry.center(), Default::default());
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| assert!(view.sidebar.failed_connect.is_some()));
+    }
+
+    #[gpui::test]
+    fn the_panel_is_gone_once_a_connection_is_open(cx: &mut TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        view.update(cx, |view, _| view.sidebar.failed_connect = None);
+        cx.update(|window, cx| window.render_frame(cx));
+        assert!(cx.debug_bounds("sidebar-disconnected").is_none());
+    }
+}
