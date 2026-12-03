@@ -153,32 +153,24 @@ impl GridView {
 
     fn export_scope_options(&self) -> Vec<(ExportScope, String)> {
         let mut options = Vec::new();
+        let partial = self.source.is_partial();
         if let Some(range) = self.export_range(ExportScope::Selected) {
             options.push((
                 ExportScope::Selected,
-                row_scope_label("Selected rows", range_count(&range), false, self.export.limit),
+                row_scope_label("Selected rows", range_count(&range), partial, self.export.limit),
             ));
         }
         let page = self.export_range(ExportScope::CurrentPage);
         if let Some(range) = &page {
             options.push((
                 ExportScope::CurrentPage,
-                row_scope_label("Current page", range_count(range), false, self.export.limit),
+                row_scope_label("Current page", range_count(range), partial, self.export.limit),
             ));
         }
         let loaded = self.dataset_count();
         let loaded_range = 0..loaded;
-        let loaded_label = row_scope_label(
-            "Filtered / loaded rows",
-            loaded,
-            self.source.is_partial(),
-            self.export.limit,
-        );
-        let full_available = full_result_available(
-            self.grid_is_query,
-            self.source.is_partial(),
-            self.source.snapshot_consistent(),
-        );
+        let loaded_label = row_scope_label("Filtered / loaded rows", loaded, partial, self.export.limit);
+        let full_available = full_result_available(self.grid_is_query, partial, self.source.snapshot_consistent());
         let same_as_full = full_available
             && matches!(self.mode, crate::Mode::All)
             && loaded == self.source.total()
@@ -909,6 +901,38 @@ mod tests {
             "Filtered / loaded rows (first 2 of 3 rows; more may exist)"
         );
         assert!(!full_result_available(true, true, true));
+    }
+
+    #[gpui::test]
+    fn one_page_of_a_capped_result_keeps_its_export_warning(cx: &mut gpui::TestAppContext) {
+        use bookie_gpui::live::{LiveTable, Origin};
+
+        let orders = crate::ui_tests::test_kit::orders();
+        let table = TableInfo {
+            schema: None,
+            name: "orders".into(),
+        };
+        let source = Arc::new(LiveTable::load(&Origin::File(orders.to_path_buf()), &table, 1).unwrap());
+        assert!(source.is_partial());
+        cx.update(crate::text_input::bind_keys);
+        let (view, cx) =
+            cx.add_window_view(|window, cx| GridView::with_source(source, std::time::Instant::now(), window, cx));
+        cx.update(|_, cx| {
+            view.update(cx, |view, _| {
+                view.continuous = false;
+                view.selection = Some(crate::Selection { anchor: 0, focus: 0 });
+                assert_eq!(
+                    view.export_scope_options()
+                        .into_iter()
+                        .map(|(_, label)| label)
+                        .collect::<Vec<_>>(),
+                    [
+                        "Selected rows (1 row; more may exist)",
+                        "Current page (1 row; more may exist)"
+                    ]
+                );
+            });
+        });
     }
 
     #[test]
