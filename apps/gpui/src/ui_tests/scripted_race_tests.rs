@@ -140,7 +140,7 @@ fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
     start_query(&view, cx, &session, "SELECT N");
     cx.update(|window, cx| view.update(cx, |view, cx| view.select_tab(0, window, cx)));
-    from_another_thread_once_the_driver_is_called(&script, "SELECT N", move || gate.notify_one());
+    gate.notify_one();
     tick_until_idle(&view, cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.active, 0, "completion must not switch tabs");

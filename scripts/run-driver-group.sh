@@ -51,6 +51,7 @@ for driver in "${drivers[@]}"; do
   check_driver_suites "$driver"
 done
 
+export BOOKIE_REQUIRE_EACH_TEST_TARGET=1
 base_run_id=${BOOKIE_TEST_RUN_ID:-ci-$$}
 current_run_id=
 mkdir -p "${TMPDIR:-/tmp}"
