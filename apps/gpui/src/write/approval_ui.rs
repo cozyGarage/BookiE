@@ -222,6 +222,15 @@ fn approval_actions(deny_leads: bool, theme: Theme, cx: &mut Context<GridView>) 
     ]
 }
 
+const PRIVATE_SQL: &str = "The SQL is hidden while privacy mode is on.";
+
+fn private_statement_kind(request: &ApprovalRequest) -> String {
+    match request.facts.tables.as_slice() {
+        [] => format!("{:?} statement", request.facts.class),
+        tables => format!("{:?} statement on {}", request.facts.class, tables.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,14 +241,5 @@ mod tests {
         assert!(!should_request_attention(true, true));
         assert!(!should_request_attention(false, false));
         assert!(!should_request_attention(false, true));
-    }
-}
-
-const PRIVATE_SQL: &str = "The SQL is hidden while privacy mode is on.";
-
-fn private_statement_kind(request: &ApprovalRequest) -> String {
-    match request.facts.tables.as_slice() {
-        [] => format!("{:?} statement", request.facts.class),
-        tables => format!("{:?} statement on {}", request.facts.class, tables.join(", ")),
     }
 }

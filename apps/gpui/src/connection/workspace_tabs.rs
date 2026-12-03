@@ -525,7 +525,7 @@ mod tests {
             )
         });
         let view_store = store(directory.path());
-        cx.update(|window, cx| {
+        cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.workspace = WorkspaceSync::with_store(Some(view_store.clone()));
                 view.begin_workspace_restore(cx);
