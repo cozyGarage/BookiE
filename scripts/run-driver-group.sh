@@ -3,7 +3,7 @@ set -euo pipefail
 
 group=${1:?usage: run-driver-group.sh <core|analytics|extended|check|DRIVER>}
 all_drivers=(mssql mysql postgres clickhouse mongodb redis cassandra duckdb oracle)
-conformance_drivers=" mssql mysql postgres clickhouse redis "
+conformance_drivers=" mssql mysql postgres clickhouse redis duckdb "
 integrity_drivers=" mysql postgres clickhouse redis "
 
 check_suite() {
@@ -20,9 +20,9 @@ check_suite() {
 
 check_driver_suites() {
   local driver=$1 declared failed=0
-  [[ "$driver" == duckdb ]] && return 0
   declared=no; [[ "$conformance_drivers" == *" $driver "* ]] && declared=yes
   check_suite "crates/drivers/$driver/tests/conformance.rs" "$declared" || failed=1
+  [[ "$driver" == duckdb ]] && return "$failed"
   declared=no; [[ "$integrity_drivers" == *" $driver "* ]] && declared=yes
   check_suite "tests/data-integrity/tests/$driver.rs" "$declared" || failed=1
   return "$failed"
@@ -78,7 +78,7 @@ for driver in "${drivers[@]}"; do
   fi
   if [[ "$driver" == duckdb ]]; then
     bash scripts/run-rust-tests.sh --locked -p bookie-driver-duckdb \
-      --test integration --test read_only --test missing_file -- --include-ignored --test-threads=1
+      --test integration --test read_only --test missing_file --test conformance -- --include-ignored --test-threads=1
   else
     test_targets=(--test integration)
     if [[ "$conformance_drivers" == *" $driver "* ]]; then
