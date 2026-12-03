@@ -722,7 +722,6 @@ impl GridView {
                 "{} was not opened because the current table has pending edits; save or discard them first",
                 table_label(&identity)
             );
-            // An off-tab load has its status restored, so the refusal also needs a notice.
             self.notices
                 .push(text.clone(), crate::notifications::NoticeKind::Warning);
             self.status = text;
