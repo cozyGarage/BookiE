@@ -72,7 +72,7 @@ pub(crate) fn environment_tint(environment: Environment, theme: Theme) -> u32 {
     environment_color(environment, theme).map_or(theme.background, |color| mix(theme.background, color, 0.18))
 }
 
-fn environment_chip(environment: Environment, theme: Theme) -> Option<Div> {
+pub(crate) fn environment_chip(environment: Environment, theme: Theme) -> Option<Div> {
     environment_color(environment, theme).map(|color| {
         badge(environment.display_name().to_uppercase(), color).debug_selector(|| "environment-chip".into())
     })

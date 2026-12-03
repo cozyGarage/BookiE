@@ -201,6 +201,7 @@ impl GridView {
                                             },
                                         )),
                                     )
+                                    .children(crate::chrome::environment_chip(saved.environment, theme))
                                     .when(!self.privacy_mode, |row| {
                                         row.child(
                                             crate::surfaces::truncated(
