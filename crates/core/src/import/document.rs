@@ -8,6 +8,10 @@ pub enum DocumentPlanError {
     Empty,
     #[error("the import has no fields")]
     NoFields,
+    #[error("the import exceeds the supported field limit")]
+    TooManyFields,
+    #[error("the import exceeds the supported row limit")]
+    TooManyRows,
     #[error("document field names must be nonempty and contain no NUL")]
     InvalidField,
     #[error("document field names must be unique")]
@@ -37,6 +41,12 @@ impl<'a> DocumentPlan<'a> {
         if sheet.headers.is_empty() {
             return Err(DocumentPlanError::NoFields);
         }
+        if sheet.headers.len() > super::MAX_COLUMNS {
+            return Err(DocumentPlanError::TooManyFields);
+        }
+        if sheet.rows.len() > super::MAX_IMPORT_ROWS {
+            return Err(DocumentPlanError::TooManyRows);
+        }
         let mut names = HashSet::with_capacity(sheet.headers.len());
         for name in &sheet.headers {
             if name.is_empty() || name.contains('\0') {
@@ -55,6 +65,10 @@ impl<'a> DocumentPlan<'a> {
             }
         }
         Ok(Self { sheet, null_marker })
+    }
+
+    pub fn is_truncated(&self) -> bool {
+        self.sheet.truncated
     }
 
     pub fn rows(&self) -> impl ExactSizeIterator<Item = impl Iterator<Item = DocumentField<'a>> + 'a> + 'a {
