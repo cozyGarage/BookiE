@@ -513,8 +513,6 @@ impl WorkspaceStore {
         if let Some(known) = lock().generations.get(&id) {
             return Some(*known);
         }
-        // Read outside the memory lock: it waits on the cross-process lock.
-        // A failed read is not cached, so a later call can still learn the real value.
         let read = self
             .inner
             .paths
@@ -530,7 +528,6 @@ impl WorkspaceStore {
 
     pub fn connection_save_token(&self, id: Uuid) -> WorkspaceSaveToken {
         let Some(generation) = self.connection_generation(id) else {
-            // Unknown generation: hand out a token that is not cached, so the next call can read it again.
             return WorkspaceSaveToken {
                 enabled: Arc::new(AtomicBool::new(true)),
                 generation: Uuid::default(),

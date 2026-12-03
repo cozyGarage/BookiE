@@ -141,7 +141,6 @@ impl GridView {
             spare_plain_numbers: file.csv_plain_numbers,
             null_to_empty: null_text.is_empty(),
             null_marker: (!null_text.is_empty()).then_some(null_text),
-            // The switch is only shown for CSV, so other formats keep the tags.
             preserve_sqlite_result_types: (file.csv_restore_types || !matches!(file.format, ResultFormat::Csv))
                 && self.exporting_sqlite(),
             ..self.csv_options()
