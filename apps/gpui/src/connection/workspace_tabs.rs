@@ -18,6 +18,7 @@ pub(crate) enum Remembered {
 pub(crate) struct TabSnapshot {
     pub tabs: Vec<Remembered>,
     pub active: Option<usize>,
+    pub hidden_schemas: Vec<String>,
 }
 
 pub(crate) fn snapshot(tabs: &Tabs) -> TabSnapshot {
@@ -37,6 +38,7 @@ pub(crate) fn snapshot(tabs: &Tabs) -> TabSnapshot {
     TabSnapshot {
         tabs: remembered,
         active,
+        hidden_schemas: Vec::new(),
     }
 }
 
@@ -67,6 +69,7 @@ pub(crate) fn to_state(snapshot: &TabSnapshot) -> ConnectionWorkspaceState {
     ConnectionWorkspaceState {
         tabs,
         active_idx: snapshot.active.and_then(|index| u32::try_from(index).ok()).unwrap_or(0),
+        hidden_schemas: snapshot.hidden_schemas.clone(),
         ..Default::default()
     }
 }
@@ -96,7 +99,11 @@ pub(crate) fn restore_plan(state: &ConnectionWorkspaceState, catalog: &[TableInf
         }
         tabs.push(item);
     }
-    TabSnapshot { tabs, active }
+    TabSnapshot {
+        tabs,
+        active,
+        hidden_schemas: state.hidden_schemas.clone(),
+    }
 }
 
 pub(crate) fn apply(tabs: &mut Tabs, plan: &TabSnapshot) -> Option<TableInfo> {
@@ -221,7 +228,12 @@ impl GridView {
             .store
             .as_ref()
             .and_then(|store| store.load_database(id, &database));
-        if let Some(state) = saved.filter(|_| read && self.tabs == connected) {
+        if let Some(state) = saved.filter(|_| read) {
+            self.sidebar.hidden_schemas = state.hidden_schemas.iter().cloned().collect();
+            if self.tabs != connected {
+                cx.notify();
+                return;
+            }
             let plan = restore_plan(&state, &self.catalog.tables);
             let restore_query = matches!(
                 plan.active.and_then(|index| plan.tabs.get(index)),
@@ -252,7 +264,9 @@ impl GridView {
         ) else {
             return;
         };
-        let current = snapshot(&self.tabs);
+        let mut current = snapshot(&self.tabs);
+        current.hidden_schemas = self.sidebar.hidden_schemas.iter().cloned().collect();
+        current.hidden_schemas.sort();
         let database = &self.catalog.database;
         if self
             .workspace
@@ -389,6 +403,7 @@ mod tests {
                 Remembered::Query,
             ],
             active: Some(1),
+            ..Default::default()
         };
         let mut current = tabs(vec![Tab::Home, Tab::Table(table("a"))], 1);
         let to_load = apply(&mut current, &plan);
@@ -406,6 +421,7 @@ mod tests {
         let plan = TabSnapshot {
             tabs: vec![Remembered::Table(table("a")), Remembered::Query],
             active: Some(1),
+            ..Default::default()
         };
         let mut current = tabs(vec![Tab::Home, Tab::Table(table("a"))], 1);
         assert_eq!(apply(&mut current, &plan), None);
@@ -430,6 +446,7 @@ mod tests {
         let remembered = TabSnapshot {
             tabs: vec![Remembered::Table(tables[0].clone()), Remembered::Query],
             active: Some(1),
+            ..Default::default()
         };
         assert!(view.read_with(cx, |view, _| view.table_source.total()) > 0);
         let writer = store(directory.path());
@@ -491,5 +508,53 @@ mod tests {
             [Remembered::Table(tables[0].clone())],
             "the closed editor tab is gone from disk"
         );
+    }
+
+    #[gpui::test]
+    fn hidden_schemas_are_saved_with_the_connection_and_restored_when_it_opens(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        let directory = tempfile::tempdir().unwrap();
+        let (id, database) = view.read_with(cx, |view, _| {
+            (
+                view.saved_connection_id().expect("a saved id"),
+                view.catalog.database.clone(),
+            )
+        });
+        let view_store = store(directory.path());
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.workspace = WorkspaceSync::with_store(Some(view_store.clone()));
+                view.begin_workspace_restore(cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.run_schema_menu_item(crate::sidebar::schema_ui::SchemaMenuItem::Hide, "private", window, cx);
+            })
+        });
+        cx.run_until_parked();
+        view_store.flush().recv().unwrap().unwrap();
+        let reader = store(directory.path());
+        reader.prefetch_connections(&[id]).unwrap();
+        let saved = reader
+            .load_database(id, &database)
+            .expect("the hidden schema was saved");
+        assert_eq!(saved.hidden_schemas, ["private"]);
+
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.workspace = WorkspaceSync::with_store(Some(store(directory.path())));
+                view.sidebar.hidden_schemas.clear();
+                view.begin_workspace_restore(cx);
+            })
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| {
+            assert!(
+                view.sidebar.hidden_schemas.contains("private"),
+                "the hidden schema came back"
+            );
+        });
     }
 }
