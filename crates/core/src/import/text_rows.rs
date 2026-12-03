@@ -287,6 +287,23 @@ mod tests {
     }
 
     #[test]
+    fn workbook_presence_survives_word_boundaries_and_truncation() {
+        let mut rows = TextRows::default();
+        rows.push_workbook_row((0..130).map(|column| ("", None, column == 0 || column == 65 || column == 129)))
+            .unwrap();
+        rows.push_workbook_row([("other", None, true)]).unwrap();
+        let row = rows.get(0).unwrap();
+        assert_eq!(row.field(0), ImportField::Present(""));
+        assert_eq!(row.field(64), ImportField::Missing);
+        assert_eq!(row.field(65), ImportField::Present(""));
+        assert_eq!(row.field(129), ImportField::Present(""));
+        rows.truncate(1);
+        rows.push_workbook_row([("replacement", None, true)]).unwrap();
+        assert_eq!(rows.get(1).unwrap().field(0), ImportField::Present("replacement"));
+        assert_eq!(rows.get(1).unwrap().field(65), ImportField::Missing);
+    }
+
+    #[test]
     fn sparse_rows_pad_without_allocating_cells_and_keep_unicode_offsets() {
         let mut rows = TextRows::default();
         rows.push([""]).unwrap();
