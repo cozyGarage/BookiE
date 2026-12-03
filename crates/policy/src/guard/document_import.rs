@@ -204,3 +204,27 @@ impl PolicyGuard {
         result
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_masks_sensitive_values_and_escapes_control_characters() {
+        let fields = vec![vec![
+            DocumentField {
+                name: "password",
+                value: Some("secret-value"),
+            },
+            DocumentField {
+                name: "line",
+                value: Some("first\nsecond"),
+            },
+        ]];
+        let patterns = SensitivePatterns::new(&["*password*".into()]);
+        let shown = preview(&fields, &patterns);
+        assert!(!shown.contains("secret-value"));
+        assert!(shown.contains("[redacted]"));
+        assert!(shown.contains("first\\nsecond"));
+    }
+}
