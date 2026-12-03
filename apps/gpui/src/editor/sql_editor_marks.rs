@@ -19,6 +19,7 @@ use crate::ui_theme::ThemeExt;
 
 const MARK_DOCUMENT_BYTES: usize = 256 * 1024;
 const MAX_OCCURRENCES: usize = 100;
+const MAX_CARET_WORD_BYTES: usize = 200;
 const EDIT_DEBOUNCE: Duration = Duration::from_millis(80);
 const CURSOR_DEBOUNCE: Duration = Duration::from_millis(16);
 
@@ -559,6 +560,9 @@ fn caret_word_occurrences(rope: &Rope, cursor: usize, plan: &ScriptPlan) -> Vec<
     else {
         return Vec::new();
     };
+    if word.len() > MAX_CARET_WORD_BYTES {
+        return Vec::new();
+    }
     let text = rope.slice(word.clone()).to_string();
     plan.tokens(0..rope.len())
         .filter(|token| {
@@ -602,7 +606,11 @@ mod tests {
             SqlGrammar::PostgreSql,
             LexicalSettings::default_for(SqlGrammar::PostgreSql),
         );
-        assert_eq!(matching_ranges(&rope, 8, &(8..8), &plan), vec![15..17]);
+        for cursor in [7, 8, 9] {
+            assert_eq!(matching_ranges(&rope, cursor, &(cursor..cursor), &plan), vec![15..17]);
+        }
+        let literal = sql.find("'id'").unwrap() + 2;
+        assert!(matching_ranges(&rope, literal, &(literal..literal), &plan).is_empty());
     }
 
     #[test]
