@@ -119,24 +119,15 @@ fn home_shortcut(
     label: &'static str,
     theme: Theme,
 ) -> crate::surfaces::Button {
-    use gpui_component::button::ButtonVariants as _;
-
-    crate::surfaces::Button::new(id)
-        .ghost()
-        .accessibility_label(label)
-        .h(px(size::SMALL_CONTROL))
-        .px_2()
-        .rounded(px(theme.radius))
-        .text_color(rgb(theme.foreground))
-        .child(
-            div()
-                .w_full()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(icon(icon_name, theme.muted_foreground))
-                .child(label),
-        )
+    crate::surfaces::shortcut_button(id, label, theme).child(
+        div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(icon(icon_name, theme.muted_foreground))
+            .child(label),
+    )
 }
 
 impl GridView {
