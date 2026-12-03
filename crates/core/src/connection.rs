@@ -736,6 +736,24 @@ mod controlled_default_tests {
         result_batch: Option<QueryResultBatch>,
     }
 
+    #[tokio::test]
+    async fn default_typed_imports_refuse_without_dispatch() {
+        let connection = SlowConnection::default();
+        let control = OperationControl::with_timeout(Duration::from_secs(1));
+        let results = [
+            connection
+                .insert_text_documents_controlled("documents", &[], &control)
+                .await,
+            connection.insert_key_values_controlled("0", &[], &control).await,
+        ];
+        assert!(
+            results
+                .into_iter()
+                .all(|result| matches!(result, Err(DriverError::Unsupported(_))))
+        );
+        assert_eq!(connection.dispatched.load(Ordering::SeqCst), 0);
+    }
+
     #[async_trait]
     impl Connection for SlowConnection {
         async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
