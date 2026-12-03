@@ -26,10 +26,13 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 0
           ref: ${{ inputs.ref || (github.event_name == 'schedule' && 'main') || github.sha }}
       - name: Resolve the tested commit once
         id: revision
-        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   mutation:
     needs: resolve-ref
