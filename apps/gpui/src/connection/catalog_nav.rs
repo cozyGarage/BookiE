@@ -602,6 +602,7 @@ impl GridView {
                 }
             },
         );
+        self.table_load_owner = Some((table.clone(), self.status.clone()));
     }
 
     fn complete_table_open(&mut self, action: TableOpenAction, cx: &mut Context<Self>) {
@@ -633,6 +634,7 @@ impl GridView {
         self.invalidate_load();
         let generation = self.loads.generation;
         let active_tab = Tab::Table(wanted.clone());
+        self.table_load_owner = Some((wanted.clone(), self.status.clone()));
         let cancel = CancellationToken::new();
         self.loads.cancel = cancel.clone();
         cx.spawn(async move |this, cx| {
@@ -658,6 +660,9 @@ impl GridView {
             this.update(cx, |this, cx| {
                 this.save.busy = false;
                 let current_load = this.loads.generation == generation;
+                if current_load {
+                    this.table_load_owner = None;
+                }
                 if current_load && this.tabs.current() == &active_tab {
                     this.show_reload_after_save(done, checked, loaded);
                     this.start_fk_labels(cx);
