@@ -4,8 +4,11 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use bookie_app_services::er_diagram::SchemaDiagram;
 use bookie_app_services::er_diagram::export::{dbml, mermaid};
+use bookie_gpui::theme::size;
+use gpui::{px, rgb};
 
-use crate::surfaces::{ButtonKind, button, task_bar};
+use crate::connection_form::field;
+use crate::surfaces::{ButtonKind, button};
 use crate::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,19 +223,47 @@ impl GridView {
             return None;
         }
         Some(
-            task_bar("Export schema diagram", theme)
-                .child(div().flex_1().min_w_0().child(input))
+            div()
+                .debug_selector(|| "schema-diagram-export-form".into())
+                .flex()
+                .flex_col()
+                .gap_3()
+                .p_4()
                 .child(
-                    button(ButtonKind::Primary, "write-schema-diagram", "Export", theme)
-                        .on_click(cx.listener(|this, _, _, cx| this.write_schema_diagram(cx))),
+                    div()
+                        .debug_selector(|| "schema-diagram-export-title".into())
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child("Export schema diagram"),
                 )
                 .child(
-                    button(ButtonKind::Ghost, "cancel-schema-diagram", "Cancel", theme).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.close_schema_diagram_export();
-                            cx.notify();
-                        },
-                    )),
+                    div()
+                        .debug_selector(|| "schema-diagram-export-format-help".into())
+                        .text_size(px(size::TEXT_SMALL))
+                        .text_color(rgb(theme.muted_foreground))
+                        .child("The file extension selects Mermaid (.mmd or .mermaid) or DBML (.dbml). A new file will be created."),
+                )
+                .child(
+                    field(theme, "File", &input)
+                        .debug_selector(|| "schema-diagram-export-file".into()),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "schema-diagram-export-actions".into())
+                        .flex()
+                        .justify_end()
+                        .gap_2()
+                        .child(
+                            button(ButtonKind::Primary, "write-schema-diagram", "Export", theme)
+                                .on_click(cx.listener(|this, _, _, cx| this.write_schema_diagram(cx))),
+                        )
+                        .child(
+                            button(ButtonKind::Ghost, "cancel-schema-diagram", "Cancel", theme).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.close_schema_diagram_export();
+                                    cx.notify();
+                                },
+                            )),
+                        ),
                 ),
         )
     }
