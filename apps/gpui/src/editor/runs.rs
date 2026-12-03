@@ -245,6 +245,15 @@ impl GridView {
                         }
                         return;
                     }
+                    if outcomes.iter().any(|outcome| {
+                        outcome.result.is_ok()
+                            && bookie_app_services::statement_plan::changes_schema(
+                                &outcome.sql,
+                                &current_session.driver_id,
+                            )
+                    }) {
+                        this.refresh_editor_catalog(current_session.clone(), cx);
+                    }
                     this.panel.running = None;
                     this.panel.long_running_notice_sent = false;
                     this.panel.explaining = false;

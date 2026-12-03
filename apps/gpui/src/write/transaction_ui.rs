@@ -329,10 +329,10 @@ impl GridView {
         transaction.finishing = true;
         let (write, shared) = (transaction.write.clone(), transaction.shared.clone());
         let live = self.live.clone();
-        let refresh = live.clone().filter(|_| transaction.statements > 0);
+        let refresh = transaction.statements > 0;
         self.status = if commit { "Committing…" } else { "Rolling back…" }.into();
         cx.spawn(async move |this, cx| {
-            let (result, open, cleanup, inventory) = cx
+            let (result, open, cleanup) = cx
                 .background_executor()
                 .spawn(async move {
                     let result = if commit {
@@ -359,15 +359,7 @@ impl GridView {
                     } else {
                         None
                     };
-                    let inventory = match refresh {
-                        Some(session)
-                            if matches!(&result, Ok((Some(bookie_core::SessionCommitOutcome::Committed), _))) =>
-                        {
-                            Some(session.read_table_inventory().await)
-                        }
-                        _ => None,
-                    };
-                    (result, open, cleanup, inventory)
+                    (result, open, cleanup)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -378,8 +370,11 @@ impl GridView {
                         if let Some(live) = live.as_ref().filter(|live| this.is_current_session(live))
                             && outcome.is_some()
                         {
-                            live.forget_columns();
-                            this.apply_table_inventory(live, inventory, cx);
+                            if refresh && outcome == Some(bookie_core::SessionCommitOutcome::Committed) {
+                                this.refresh_editor_catalog(live.clone(), cx);
+                            } else {
+                                live.forget_columns();
+                            }
                         }
                         let message = match outcome {
                             Some(bookie_core::SessionCommitOutcome::Committed) => "Transaction committed",
