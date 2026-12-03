@@ -336,7 +336,7 @@ fn text_import_prepares_nulls_and_refuses_duplicate_or_oversized_fields() {
         },
     ]];
     assert!(super::prepare_text_documents("items", &duplicate).is_err());
-    let large = "x".repeat(super::MAX_DOCUMENT_IMPORT_BATCH_BYTES);
+    let large = "x".repeat(bookie_core::import::MAX_DOCUMENT_BATCH_BYTES);
     let oversized = vec![vec![DocumentField {
         name: "value",
         value: Some(&large),

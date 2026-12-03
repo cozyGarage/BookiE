@@ -242,48 +242,26 @@ fn observe_sample_field(
     Ok(())
 }
 
-const MAX_DOCUMENT_IMPORT_BATCH_ROWS: usize = 500;
-const MAX_DOCUMENT_IMPORT_BATCH_BYTES: usize = 8 * 1024 * 1024;
-
 fn prepare_text_documents(
     collection: &str,
     documents: &[Vec<bookie_core::import::DocumentField<'_>>],
 ) -> Result<Vec<Document>, DriverError> {
-    let invalid = || DriverError::Unsupported("invalid or oversized document import batch".into());
-    if collection.is_empty()
-        || collection.len() > 255
-        || collection.contains('\0')
-        || documents.is_empty()
-        || documents.len() > MAX_DOCUMENT_IMPORT_BATCH_ROWS
-    {
-        return Err(invalid());
-    }
-    let mut total = 0usize;
-    let mut prepared = Vec::with_capacity(documents.len());
-    for fields in documents {
-        if fields.len() > bookie_core::import::MAX_COLUMNS {
-            return Err(invalid());
-        }
-        let mut document = Document::new();
-        for field in fields {
-            if field.name.is_empty() || field.name.contains('\0') || document.contains_key(field.name) {
-                return Err(invalid());
-            }
-            total = total
-                .saturating_add(field.name.len())
-                .saturating_add(field.value.map_or(0, str::len))
-                .saturating_add(16);
-            if total > MAX_DOCUMENT_IMPORT_BATCH_BYTES {
-                return Err(invalid());
-            }
-            let value = field.value.map_or(mongodb::bson::Bson::Null, |value| {
-                mongodb::bson::Bson::String(value.to_owned())
-            });
-            document.insert(field.name, value);
-        }
-        prepared.push(document);
-    }
-    Ok(prepared)
+    bookie_core::import::validate_document_batch(collection, documents)
+        .map_err(|error| DriverError::Unsupported(error.to_string()))?;
+    Ok(documents
+        .iter()
+        .map(|fields| {
+            fields
+                .iter()
+                .map(|field| {
+                    let value = field.value.map_or(mongodb::bson::Bson::Null, |value| {
+                        mongodb::bson::Bson::String(value.to_owned())
+                    });
+                    (field.name.to_owned(), value)
+                })
+                .collect()
+        })
+        .collect())
 }
 
 impl MongodbConnection {

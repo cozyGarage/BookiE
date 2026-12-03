@@ -25,7 +25,10 @@ pub use csv_import::{
     detect_header_with_custom_delimiter, read_csv, read_csv_file, read_import_file, suggest_mapping,
 };
 pub use custom_detect::detect_custom_delimiter;
-pub use document::{DocumentField, DocumentPlan, DocumentPlanError};
+pub use document::{
+    DocumentBatchError, DocumentField, DocumentPlan, DocumentPlanError, MAX_DOCUMENT_BATCH_BYTES,
+    MAX_DOCUMENT_BATCH_ROWS, validate_document_batch,
+};
 pub use extended_temporal::duckdb_extended_timestamptz_nanos;
 pub use infer::{INFER_SAMPLE_ROWS, infer_columns, supports_table_creation, type_name};
 pub use plan::{

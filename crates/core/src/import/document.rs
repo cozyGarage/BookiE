@@ -28,6 +28,61 @@ pub struct DocumentField<'a> {
     pub value: Option<&'a str>,
 }
 
+pub const MAX_DOCUMENT_BATCH_ROWS: usize = 500;
+pub const MAX_DOCUMENT_BATCH_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum DocumentBatchError {
+    #[error("invalid document collection")]
+    InvalidCollection,
+    #[error("invalid document batch size")]
+    InvalidRowCount,
+    #[error("too many document fields")]
+    TooManyFields,
+    #[error("invalid document field")]
+    InvalidField,
+    #[error("duplicate document field")]
+    DuplicateField,
+    #[error("document batch is too large")]
+    TooLarge,
+}
+
+pub fn validate_document_batch(
+    collection: &str,
+    documents: &[Vec<DocumentField<'_>>],
+) -> Result<(), DocumentBatchError> {
+    if collection.is_empty() || collection.len() > 255 || collection.contains('\0') {
+        return Err(DocumentBatchError::InvalidCollection);
+    }
+    if documents.is_empty() || documents.len() > MAX_DOCUMENT_BATCH_ROWS {
+        return Err(DocumentBatchError::InvalidRowCount);
+    }
+    let mut total = 0usize;
+    for fields in documents {
+        if fields.len() > super::MAX_COLUMNS {
+            return Err(DocumentBatchError::TooManyFields);
+        }
+        total = total.saturating_add(5);
+        let mut names = HashSet::with_capacity(fields.len());
+        for field in fields {
+            if field.name.is_empty() || field.name.contains('\0') {
+                return Err(DocumentBatchError::InvalidField);
+            }
+            if !names.insert(field.name) {
+                return Err(DocumentBatchError::DuplicateField);
+            }
+            total = total
+                .saturating_add(field.name.len())
+                .saturating_add(field.value.map_or(0, str::len))
+                .saturating_add(16);
+            if total > MAX_DOCUMENT_BATCH_BYTES {
+                return Err(DocumentBatchError::TooLarge);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub struct DocumentPlan<'a> {
     sheet: &'a CsvSheet,
     null_marker: Option<&'a str>,
@@ -147,6 +202,46 @@ mod tests {
             DocumentPlan::new(&sheet, None),
             Err(DocumentPlanError::TooManyFields)
         ));
+    }
+
+    #[test]
+    fn document_batches_enforce_target_identity_and_limits() {
+        let fields = vec![vec![DocumentField {
+            name: "value",
+            value: Some("private"),
+        }]];
+        assert_eq!(
+            validate_document_batch("", &fields),
+            Err(DocumentBatchError::InvalidCollection)
+        );
+        assert_eq!(
+            validate_document_batch("a\0b", &fields),
+            Err(DocumentBatchError::InvalidCollection)
+        );
+        assert_eq!(
+            validate_document_batch("items", &[]),
+            Err(DocumentBatchError::InvalidRowCount)
+        );
+        let many = vec![Vec::new(); MAX_DOCUMENT_BATCH_ROWS + 1];
+        assert_eq!(
+            validate_document_batch("items", &many),
+            Err(DocumentBatchError::InvalidRowCount)
+        );
+        let duplicate = vec![vec![fields[0][0], fields[0][0]]];
+        assert_eq!(
+            validate_document_batch("items", &duplicate),
+            Err(DocumentBatchError::DuplicateField)
+        );
+        let too_large = "x".repeat(MAX_DOCUMENT_BATCH_BYTES);
+        let large = vec![vec![DocumentField {
+            name: "value",
+            value: Some(&too_large),
+        }]];
+        assert_eq!(
+            validate_document_batch("items", &large),
+            Err(DocumentBatchError::TooLarge)
+        );
+        assert_eq!(validate_document_batch("items", &fields), Ok(()));
     }
 
     #[test]
