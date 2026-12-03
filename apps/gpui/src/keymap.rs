@@ -31,10 +31,19 @@ pub enum Command {
     ToggleBookmark,
     NextBookmark,
     PreviousBookmark,
+    GoToTab1,
+    GoToTab2,
+    GoToTab3,
+    GoToTab4,
+    GoToTab5,
+    GoToTab6,
+    GoToTab7,
+    GoToTab8,
+    GoToLastTab,
 }
 
 impl Command {
-    pub const ALL: [Command; 29] = [
+    pub const ALL: [Command; 38] = [
         Command::Palette,
         Command::QuickSwitcher,
         Command::JumpColumn,
@@ -64,6 +73,15 @@ impl Command {
         Command::ToggleBookmark,
         Command::NextBookmark,
         Command::PreviousBookmark,
+        Command::GoToTab1,
+        Command::GoToTab2,
+        Command::GoToTab3,
+        Command::GoToTab4,
+        Command::GoToTab5,
+        Command::GoToTab6,
+        Command::GoToTab7,
+        Command::GoToTab8,
+        Command::GoToLastTab,
     ];
 
     pub fn name(self) -> &'static str {
@@ -97,6 +115,15 @@ impl Command {
             Command::ToggleBookmark => "toggle-bookmark",
             Command::NextBookmark => "next-bookmark",
             Command::PreviousBookmark => "previous-bookmark",
+            Command::GoToTab1 => "go-to-tab-1",
+            Command::GoToTab2 => "go-to-tab-2",
+            Command::GoToTab3 => "go-to-tab-3",
+            Command::GoToTab4 => "go-to-tab-4",
+            Command::GoToTab5 => "go-to-tab-5",
+            Command::GoToTab6 => "go-to-tab-6",
+            Command::GoToTab7 => "go-to-tab-7",
+            Command::GoToTab8 => "go-to-tab-8",
+            Command::GoToLastTab => "go-to-last-tab",
         }
     }
 
@@ -131,6 +158,30 @@ impl Command {
             Command::ToggleBookmark => "Toggle bookmark on the current line",
             Command::NextBookmark => "Go to next bookmark",
             Command::PreviousBookmark => "Go to previous bookmark",
+            Command::GoToTab1 => "Go to tab 1",
+            Command::GoToTab2 => "Go to tab 2",
+            Command::GoToTab3 => "Go to tab 3",
+            Command::GoToTab4 => "Go to tab 4",
+            Command::GoToTab5 => "Go to tab 5",
+            Command::GoToTab6 => "Go to tab 6",
+            Command::GoToTab7 => "Go to tab 7",
+            Command::GoToTab8 => "Go to tab 8",
+            Command::GoToLastTab => "Go to the last tab",
+        }
+    }
+
+    pub fn tab_position(self) -> Option<Option<usize>> {
+        match self {
+            Command::GoToTab1 => Some(Some(0)),
+            Command::GoToTab2 => Some(Some(1)),
+            Command::GoToTab3 => Some(Some(2)),
+            Command::GoToTab4 => Some(Some(3)),
+            Command::GoToTab5 => Some(Some(4)),
+            Command::GoToTab6 => Some(Some(5)),
+            Command::GoToTab7 => Some(Some(6)),
+            Command::GoToTab8 => Some(Some(7)),
+            Command::GoToLastTab => Some(None),
+            _ => None,
         }
     }
 
@@ -305,6 +356,15 @@ impl Default for Keymap {
                 (Command::ToggleBookmark, chord(true, false, "f2")),
                 (Command::NextBookmark, chord(true, true, "down")),
                 (Command::PreviousBookmark, chord(true, true, "up")),
+                (Command::GoToTab1, chord(true, false, "1")),
+                (Command::GoToTab2, chord(true, false, "2")),
+                (Command::GoToTab3, chord(true, false, "3")),
+                (Command::GoToTab4, chord(true, false, "4")),
+                (Command::GoToTab5, chord(true, false, "5")),
+                (Command::GoToTab6, chord(true, false, "6")),
+                (Command::GoToTab7, chord(true, false, "7")),
+                (Command::GoToTab8, chord(true, false, "8")),
+                (Command::GoToLastTab, chord(true, false, "9")),
             ]),
         }
     }
@@ -416,6 +476,22 @@ impl Keymap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ctrl_digits_are_the_default_tab_shortcuts() {
+        let keymap = Keymap::default();
+        for (digit, command) in (1..=8).map(|n| n.to_string()).zip(&Command::ALL[29..37]) {
+            assert_eq!(keymap.resolve(&Chord::new(true, false, false, &digit)), Some(*command));
+            assert_eq!(command.name(), format!("go-to-tab-{digit}"));
+        }
+        assert_eq!(
+            keymap.resolve(&Chord::new(true, false, false, "9")),
+            Some(Command::GoToLastTab)
+        );
+        assert_eq!(Command::GoToTab3.tab_position(), Some(Some(2)));
+        assert_eq!(Command::GoToLastTab.tab_position(), Some(None));
+        assert_eq!(Command::CloseTab.tab_position(), None);
+    }
 
     #[test]
     fn the_default_map_resolves_every_command_to_a_distinct_chord() {

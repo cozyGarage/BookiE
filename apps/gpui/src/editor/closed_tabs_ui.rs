@@ -52,6 +52,25 @@ impl GridView {
         self.search.recent.observe(&tab);
     }
 
+    pub(crate) fn go_to_strip_tab(&mut self, position: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let strip: Vec<usize> = (0..self.tabs.items.len())
+            .filter(|index| self.tabs.items[*index] != Tab::Home)
+            .collect();
+        let wanted = match position {
+            Some(position) => strip.get(position),
+            None => strip.last(),
+        };
+        let Some(&index) = wanted else {
+            self.status = match position {
+                Some(position) => format!("There is no tab {}", position + 1),
+                None => "There are no open tabs".into(),
+            };
+            return;
+        };
+        self.select_tab(index, window, cx);
+        cx.notify();
+    }
+
     pub(crate) fn switch_to_previous_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = self
             .search

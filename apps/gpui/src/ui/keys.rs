@@ -486,6 +486,15 @@ impl GridView {
             Command::ToggleBookmark => self.toggle_bookmark(cx),
             Command::NextBookmark => self.jump_bookmark(true, window, cx),
             Command::PreviousBookmark => self.jump_bookmark(false, window, cx),
+            Command::GoToTab1
+            | Command::GoToTab2
+            | Command::GoToTab3
+            | Command::GoToTab4
+            | Command::GoToTab5
+            | Command::GoToTab6
+            | Command::GoToTab7
+            | Command::GoToTab8
+            | Command::GoToLastTab => self.go_to_strip_tab(command.tab_position().flatten(), window, cx),
         }
     }
 
