@@ -143,6 +143,45 @@ fn queue_edit(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext, t
 }
 
 #[gpui::test]
+fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value(cx: &mut TestAppContext) {
+    use bookie_core::ConnectOptions;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    queue_edit(&view, cx, "My edit");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let registry = drivers_registry::default_registry();
+        let connection = registry
+            .get("sqlite")
+            .unwrap()
+            .connect(ConnectOptions {
+                database: path.to_string_lossy().to_string(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        connection
+            .execute("UPDATE orders SET customer = 'Other writer' WHERE id = 1")
+            .await
+            .unwrap();
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
+    settle_saving(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "save conflict", |view| {
+        !view.save.busy && view.save.banner.is_some()
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.save.banner.as_ref().is_some_and(|(_, is_error)| *is_error));
+        assert!(!view.cell_edit.edits.is_empty(), "the failed edit remains available");
+    });
+    assert_eq!(saved_customer(&path, 1), "Other writer");
+}
+
+#[gpui::test]
 fn a_write_the_guard_denies_leaves_the_database_unchanged_and_keeps_the_edit(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
