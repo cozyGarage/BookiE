@@ -397,6 +397,22 @@ mod tests {
     }
 
     #[test]
+    fn workbook_fields_do_not_claim_csv_presence() {
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.write_string(0, 0, "first").unwrap();
+        sheet.write_string(0, 2, "third").unwrap();
+        sheet.write_string(1, 0, "a").unwrap();
+        sheet.write_string(1, 2, "c").unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+        let rows = read_xlsx(&bytes, 10).unwrap().rows;
+        let row = rows.get(0).unwrap();
+        assert_eq!(row.get(1), Some(""));
+        assert_eq!(row.csv_field(1), super::super::CsvField::Unavailable);
+        assert_eq!(row.csv_field(2), super::super::CsvField::Unavailable);
+    }
+
+    #[test]
     fn time_only_cells_do_not_gain_the_excel_epoch_date() {
         let mut workbook = rust_xlsxwriter::Workbook::new();
         let sheet = workbook.add_worksheet();

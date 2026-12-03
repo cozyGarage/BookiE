@@ -329,7 +329,17 @@ fn block_after<'a>(source: &'a str, start_marker: &str) -> &'a str {
 
 #[test]
 fn the_session_wrapper_forwards_every_connection_method_except_the_documented_ones() {
-    const NOT_FORWARDED: [&str; 1] = ["attach_fault_notify"];
+    const NOT_FORWARDED: [(&str, &str); 3] = [
+        ("attach_fault_notify", "the agent has no subscription sampler"),
+        (
+            "insert_key_values_controlled",
+            "typed imports require GUI review and approval",
+        ),
+        (
+            "insert_text_documents_controlled",
+            "typed imports require GUI review and approval",
+        ),
+    ];
     let declared = method_names(block_after(
         include_str!("../../core/src/connection.rs"),
         "pub trait Connection",
@@ -341,8 +351,9 @@ fn the_session_wrapper_forwards_every_connection_method_except_the_documented_on
 
     let missing: Vec<_> = declared
         .iter()
-        .filter(|name| !forwarded.contains(*name) && !NOT_FORWARDED.contains(&name.as_str()))
+        .filter(|name| !forwarded.contains(*name) && !NOT_FORWARDED.iter().any(|(method, _)| *method == name.as_str()))
         .collect();
+    assert!(NOT_FORWARDED.iter().all(|(_, reason)| !reason.is_empty()));
     assert!(
         missing.is_empty(),
         "SessionConnection falls back to the trait default for {missing:?}; forward them or list them in NOT_FORWARDED with a reason"

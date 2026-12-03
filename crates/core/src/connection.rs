@@ -500,6 +500,22 @@ pub trait Connection: Send + Sync {
         }
         Ok(batch)
     }
+    async fn insert_text_documents_controlled(
+        &self,
+        _collection: &str,
+        _documents: &[Vec<crate::import::DocumentField<'_>>],
+        _control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        Err(DriverError::Unsupported("typed document import".into()))
+    }
+    async fn insert_key_values_controlled(
+        &self,
+        _database: &str,
+        _items: &[crate::import::KeyValueItem<'_>],
+        _control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        Err(DriverError::Unsupported("typed key-value import".into()))
+    }
     async fn execute(&self, sql: &str) -> Result<ExecResult, DriverError>;
     async fn execute_controlled(&self, sql: &str, control: &OperationControl) -> Result<ExecResult, DriverError> {
         run_controlled(self.execute(sql), control).await
@@ -718,6 +734,24 @@ mod controlled_default_tests {
         listed_views: Vec<TableInfo>,
         listed_objects: Vec<CatalogObject>,
         result_batch: Option<QueryResultBatch>,
+    }
+
+    #[tokio::test]
+    async fn default_typed_imports_refuse_without_dispatch() {
+        let connection = SlowConnection::default();
+        let control = OperationControl::with_timeout(Duration::from_secs(1));
+        let results = [
+            connection
+                .insert_text_documents_controlled("documents", &[], &control)
+                .await,
+            connection.insert_key_values_controlled("0", &[], &control).await,
+        ];
+        assert!(
+            results
+                .into_iter()
+                .all(|result| matches!(result, Err(DriverError::Unsupported(_))))
+        );
+        assert_eq!(connection.dispatched.load(Ordering::SeqCst), 0);
     }
 
     #[async_trait]
