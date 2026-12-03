@@ -1755,6 +1755,7 @@ version = "0.3.0"
 dependencies = [
  "async-trait",
  "bookie-core",
+ "bookie-policy",
  "chrono",
  "csv",
  "futures",
@@ -1770,6 +1771,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
+ "uuid",
  "zip",
 ]
 

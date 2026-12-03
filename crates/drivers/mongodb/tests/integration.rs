@@ -16,7 +16,7 @@ mod tls_roots;
 #[path = "support/value_refetch_and_server_info.rs"]
 mod value_refetch_and_server_info;
 
-use bookie_core::{ConnectOptions, DatabaseDriver, DriverError, TlsConfig, Value};
+use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, TlsConfig, Value};
 use drivers_mongodb::MongodbDriver;
 use std::time::Duration;
 use testcontainers::core::IntoContainerPort;
@@ -1048,13 +1048,38 @@ mod stale_grid_delete_contract;
 #[path = "support/scalar_grid_keys.rs"]
 mod scalar_grid_keys;
 
+struct DocumentImportAudit(std::sync::Mutex<Vec<bookie_policy::AuditEvent>>);
+
+#[async_trait::async_trait]
+impl bookie_policy::AuditSink for DocumentImportAudit {
+    async fn record(&self, event: bookie_policy::AuditEvent) -> Result<(), bookie_policy::AuditError> {
+        self.0.lock().unwrap().push(event);
+        Ok(())
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn text_document_import_preserves_missing_empty_and_null() {
     use bookie_core::import::DocumentField;
     use mongodb::bson::{Bson, Document, doc};
     let (_container, host, port) = start_mongo().await;
-    let connection = MongodbDriver.connect(opts(&host, port, "appdb")).await.unwrap();
+    let raw: std::sync::Arc<dyn bookie_core::Connection> =
+        MongodbDriver.connect(opts(&host, port, "appdb")).await.unwrap().into();
+    let audit = std::sync::Arc::new(DocumentImportAudit(std::sync::Mutex::new(Vec::new())));
+    let mut context = bookie_policy::GuardContext {
+        connection_id: uuid::Uuid::new_v4(),
+        connection_name: "fixture".into(),
+        driver_id: "mongodb".into(),
+        environment: bookie_core::Environment::Prod,
+        read_only: false,
+        principal: bookie_policy::Principal::human_gui(),
+        policy: std::sync::Arc::new(bookie_policy::PolicyConfig::default()),
+        approval: std::sync::Arc::new(bookie_policy::DenyApprovalSink),
+        audit: audit.clone(),
+        audit_state: std::sync::Arc::new(bookie_policy::AuditState::new()),
+    };
+    let denied = bookie_policy::PolicyGuard::new(raw.clone(), context.clone());
     let documents = vec![vec![
         DocumentField {
             name: "empty",
@@ -1066,6 +1091,14 @@ async fn text_document_import_preserves_missing_empty_and_null() {
         },
     ]];
     let control = bookie_core::OperationControl::with_timeout(Duration::from_secs(10));
+    assert!(matches!(
+        denied
+            .insert_text_documents_controlled("text_import", &documents, &control)
+            .await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    context.approval = std::sync::Arc::new(bookie_policy::AutoApproveSink);
+    let connection = bookie_policy::PolicyGuard::new(raw, context);
     assert_eq!(
         connection
             .insert_text_documents_controlled("text_import", &documents, &control)
@@ -1086,6 +1119,20 @@ async fn text_document_import_preserves_missing_empty_and_null() {
     assert_eq!(row.get("empty"), Some(&Bson::String(String::new())));
     assert_eq!(row.get("null"), Some(&Bson::Null));
     assert!(!row.contains_key("missing"));
+    let recorded = audit.0.lock().unwrap();
+    assert!(
+        recorded
+            .iter()
+            .any(|event| event.phase == bookie_policy::AuditRecordPhase::Intent)
+    );
+    assert!(
+        recorded
+            .iter()
+            .any(|event| event.phase == bookie_policy::AuditRecordPhase::Outcome
+                && event.terminal_status == bookie_policy::AuditTerminalStatus::Succeeded)
+    );
+    assert!(!format!("{recorded:?}").contains("\"empty\""));
+    drop(recorded);
     let cancellation = tokio_util::sync::CancellationToken::new();
     cancellation.cancel();
     let stopped = bookie_core::OperationControl::new(cancellation, None);
