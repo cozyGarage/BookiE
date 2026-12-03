@@ -332,9 +332,9 @@ impl GridView {
     fn diagram_scope_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_component::menu::DropdownMenu as _;
         let schemas: BTreeSet<_> = self
-            .live
+            .catalog
+            .tables
             .iter()
-            .flat_map(|session| &session.tables)
             .filter_map(|table| table.schema.clone())
             .collect();
         let selected = self.search.diagram.scope.clone();

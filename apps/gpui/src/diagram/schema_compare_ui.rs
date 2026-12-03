@@ -7,7 +7,7 @@ use crate::{GridView, Work};
 
 impl GridView {
     pub(crate) fn schema_compare_actions(&self) -> Vec<Action> {
-        let enabled = self.live.as_ref().is_some_and(|s| !s.tables.is_empty());
+        let enabled = self.live.as_ref().is_some_and(|s| !s.tables().is_empty());
         vec![Action {
             id: "schema-compare",
             label: "Compare schemas and generate migration script…".to_string(),
@@ -27,7 +27,7 @@ impl GridView {
             cx,
             move |cancel| {
                 let mut all_tables = Vec::new();
-                for table in &live.tables {
+                for table in live.tables().iter() {
                     if cancel.is_cancelled() {
                         return Err("Canceled the schema comparison".to_string());
                     }

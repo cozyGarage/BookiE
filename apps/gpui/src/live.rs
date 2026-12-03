@@ -109,7 +109,7 @@ pub struct LiveSession {
     metadata_epoch: AtomicU64,
     pub driver_id: String,
     pub label: String,
-    pub tables: Vec<TableInfo>,
+    tables: std::sync::Mutex<Arc<Vec<TableInfo>>>,
     pub saved: Option<(uuid::Uuid, String)>,
     pub writable: Option<uuid::Uuid>,
     pub stamp: Option<String>,
@@ -214,7 +214,7 @@ impl LiveSession {
             metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
-            tables: opened.tables,
+            tables: std::sync::Mutex::new(Arc::new(opened.tables)),
             saved,
             writable,
             stamp,
@@ -238,7 +238,7 @@ impl LiveSession {
             metadata_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
-            tables: opened.tables,
+            tables: std::sync::Mutex::new(Arc::new(opened.tables)),
             saved: None,
             writable: None,
             stamp: None,
@@ -298,7 +298,7 @@ impl LiveSession {
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             driver_id: driver_id.to_string(),
             label: self.label.clone(),
-            tables: self.tables.clone(),
+            tables: std::sync::Mutex::new(self.tables()),
             saved: self.saved.clone(),
             writable: self.writable,
             stamp: self.stamp.clone(),
@@ -684,6 +684,27 @@ impl LiveSession {
         self.read_columns(table, true, Duration::from_secs(1), &CancellationToken::new())
     }
 
+    pub fn tables(&self) -> Arc<Vec<TableInfo>> {
+        self.tables
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn read_table_inventory(&self) -> Result<Vec<TableInfo>, String> {
+        let control = OperationControl::with_timeout(Duration::from_secs(10));
+        self.runtime
+            .block_on(self.sessions.read_table_inventory(self.session_id, &control))
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn publish_table_inventory(&self, tables: Vec<TableInfo>) {
+        let mut current = self.tables.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if **current != tables {
+            *current = Arc::new(tables);
+        }
+    }
+
     pub fn cached_columns(&self, table: &TableInfo) -> Option<Vec<ColumnInfo>> {
         let cache = self.column_cache.lock().ok()?;
         cache.get(&(table.schema.clone(), table.name.clone())).cloned()
@@ -886,7 +907,7 @@ impl LiveSession {
             return Err("Canceled the operation".into());
         }
         let sort = sort.filter(|sort| !sort.is_empty());
-        let table = find_table(&self.tables, table)?.clone();
+        let table = find_table(&self.tables(), table)?.clone();
         let editability = self.view_editability(&table, cancellation);
         let (key, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation) {
             Ok(columns) => {
@@ -953,7 +974,8 @@ impl LiveSession {
         if sort.is_some_and(|sort| !sort.is_empty()) && !self.supports_snapshot_cursor {
             return Err("Server-side table sorting is not available for this connection".into());
         }
-        let table = find_table(&self.tables, table)?;
+        let tables = self.tables();
+        let table = find_table(&tables, table)?;
         let (columns, view_access) = self.edit_columns(&table)?;
         let order = sort_order(&columns, sort)?;
         let filter = where_filter(where_sql);
@@ -985,10 +1007,12 @@ impl LiveSession {
             timeout_secs: 600,
         };
         self.runtime
-            .block_on(
-                self.sessions
-                    .export_tables_to_folder(self.session_id, self.tables.clone(), job, cancellation),
-            )
+            .block_on(self.sessions.export_tables_to_folder(
+                self.session_id,
+                self.tables().as_ref().clone(),
+                job,
+                cancellation,
+            ))
             .map_err(|error| error.to_string())
     }
 
@@ -1052,7 +1076,7 @@ impl LiveSession {
         cancellation: &CancellationToken,
     ) -> Result<SearchReport, String> {
         let tables = self
-            .tables
+            .tables()
             .iter()
             .map(|table| TableTarget {
                 schema: table.schema.clone(),

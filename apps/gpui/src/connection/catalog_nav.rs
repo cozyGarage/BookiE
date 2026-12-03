@@ -299,6 +299,27 @@ impl GridView {
         self.start_fk_labels(cx);
     }
 
+    pub(crate) fn apply_table_inventory(
+        &mut self,
+        live: &LiveSession,
+        inventory: Option<Result<Vec<TableInfo>, String>>,
+        cx: &mut Context<Self>,
+    ) {
+        match inventory {
+            Some(Ok(tables)) => {
+                self.catalog.tables.clone_from(&tables);
+                live.publish_table_inventory(tables);
+                self.sidebar.fields.clear();
+            }
+            Some(Err(_)) => self.push_notice(
+                "Could not refresh the table list after commit".into(),
+                crate::notifications::NoticeKind::Warning,
+                cx,
+            ),
+            None => (),
+        }
+    }
+
     pub(crate) fn is_current_session(&self, session: &Arc<LiveSession>) -> bool {
         self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, session))
     }
@@ -357,7 +378,7 @@ impl GridView {
         self.catalog = Catalog {
             connection: format!("{} · {}", session.driver_id, session.label),
             database: session.database_label().into(),
-            tables: session.tables.clone(),
+            tables: session.tables().as_ref().clone(),
             grid_table: table,
         };
         self.live = Some(session);
@@ -759,9 +780,10 @@ fn open_first_table(
     if cancellation.is_cancelled() {
         return Err("Canceled the operation".into());
     }
+    let tables = session.tables();
     match prefer
-        .and_then(|wanted| session.tables.iter().find(|table| *table == wanted))
-        .or(session.tables.first())
+        .and_then(|wanted| tables.iter().find(|table| *table == wanted))
+        .or(tables.first())
     {
         Some(first) => Ok(Opened::Table(Arc::new(session.load_table_controlled(
             first,

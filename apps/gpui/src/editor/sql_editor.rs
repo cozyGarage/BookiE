@@ -115,22 +115,24 @@ impl SqlSnippetSession {
 #[derive(Default)]
 struct CompletionIndex {
     session: Weak<LiveSession>,
+    tables: Option<Arc<Vec<bookie_core::TableInfo>>>,
     index: SchemaIndex,
 }
 
 impl CompletionIndex {
     fn prepare(&mut self, session: &Arc<LiveSession>, grammar: bookie_core::sql_syntax::SqlGrammar) {
         let identity = Arc::downgrade(session);
-        if !self.session.ptr_eq(&identity) {
+        let tables = session.tables();
+        if !self.session.ptr_eq(&identity) || self.tables.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &tables)) {
             self.session = identity;
             self.index.grammar = Some(grammar);
             self.index.set_tables(
-                session
-                    .tables
+                tables
                     .iter()
                     .map(|table| qualified_table(&session.driver_id, table.schema.as_deref(), &table.name))
                     .collect(),
             );
+            self.tables = Some(tables);
         }
         self.index.invalidate_columns();
     }
@@ -218,6 +220,7 @@ fn completion_items(
         return Vec::new();
     };
     let sql = text.to_string();
+    let tables = session.tables();
     let columns = referenced_tables(&sql, offset, Some(grammar))
         .into_iter()
         .take(MAX_METADATA_TABLES)
@@ -225,7 +228,7 @@ fn completion_items(
             let (explicit_schema, name) =
                 bookie_app_services::completion_identifiers::split_table_reference(&reference, Some(grammar))?;
             let requested = explicit_schema.as_deref().or(schema);
-            let mut matches = session.tables.iter().filter(|table| {
+            let mut matches = tables.iter().filter(|table| {
                 table.name == name && requested.is_none_or(|schema| table.schema.as_deref() == Some(schema))
             });
             let table = matches.next()?;

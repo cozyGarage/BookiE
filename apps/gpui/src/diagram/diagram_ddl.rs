@@ -431,7 +431,7 @@ mod tests {
                 && view
                     .live
                     .as_ref()
-                    .is_some_and(|live| live.tables.iter().any(|table| table.name == "draft table"))
+                    .is_some_and(|live| live.tables().iter().any(|table| table.name == "draft table"))
         };
         until(&view, cx, "the new table is listed", |view| {
             !view.save.busy && !view.search.diagram.loading && listed(view)

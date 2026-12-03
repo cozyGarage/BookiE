@@ -328,9 +328,11 @@ impl GridView {
         }
         transaction.finishing = true;
         let (write, shared) = (transaction.write.clone(), transaction.shared.clone());
+        let live = self.live.clone();
+        let refresh = live.clone().filter(|_| transaction.statements > 0);
         self.status = if commit { "Committing…" } else { "Rolling back…" }.into();
         cx.spawn(async move |this, cx| {
-            let (result, open, cleanup) = cx
+            let (result, open, cleanup, inventory) = cx
                 .background_executor()
                 .spawn(async move {
                     let result = if commit {
@@ -357,7 +359,10 @@ impl GridView {
                     } else {
                         None
                     };
-                    (result, open, cleanup)
+                    let inventory = refresh
+                        .filter(|_| matches!(&result, Ok((Some(bookie_core::SessionCommitOutcome::Committed), _))))
+                        .map(|session| session.read_table_inventory());
+                    (result, open, cleanup, inventory)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -365,8 +370,11 @@ impl GridView {
                     Ok((outcome, close)) => {
                         this.transaction = None;
                         this.sync_idle_notice(cx);
-                        if let Some(live) = this.live.as_ref().filter(|_| outcome.is_some()) {
+                        if let Some(live) = live.as_ref().filter(|live| this.is_current_session(live))
+                            && outcome.is_some()
+                        {
                             live.forget_columns();
+                            this.apply_table_inventory(live, inventory, cx);
                         }
                         let message = match outcome {
                             Some(bookie_core::SessionCommitOutcome::Committed) => "Transaction committed",
