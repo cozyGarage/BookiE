@@ -38,7 +38,10 @@ impl PolicyGuard {
             Some(items.len() as u64),
         );
         if let Decision::Deny { message, .. } = &decision {
-            return Err(DriverError::PolicyDenied(message.clone()));
+            let error = DriverError::PolicyDenied(message.clone());
+            self.audit_key_refusal(database, decision.rule_name(), control, &error)
+                .await?;
+            return Err(error);
         }
         let token = control.cancellation_token().child_token();
         let sample = items
@@ -76,7 +79,11 @@ impl PolicyGuard {
         };
         let approved = tokio::select! { biased; _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled), _ = tokio::time::sleep(APPROVAL_WAIT_LIMIT) => Err(DriverError::TimedOut), answer = self.ctx.approval.request(request) => if answer == ApprovalOutcome::AllowOnce { Ok(()) } else { Err(DriverError::PolicyDenied("key import requires one-time approval".into())) } };
         token.cancel();
-        approved?;
+        if let Err(error) = approved {
+            self.audit_key_refusal(database, decision.rule_name(), control, &error)
+                .await?;
+            return Err(error);
+        }
         let operation = AuditOperation {
             operation_id: Uuid::new_v4(),
             batch_id: None,
@@ -139,5 +146,46 @@ impl PolicyGuard {
         )?;
         pending.disarm();
         result
+    }
+    async fn audit_key_refusal(
+        &self,
+        database: &str,
+        rule: &str,
+        control: &OperationControl,
+        error: &DriverError,
+    ) -> Result<(), DriverError> {
+        let operation = AuditOperation {
+            operation_id: Uuid::new_v4(),
+            batch_id: None,
+            sql: OPERATION,
+            class: AuditOperationClass::Mutation,
+            targets: vec![database.into()],
+            decision_rule: rule.into(),
+            approval_outcome: match error {
+                DriverError::Cancelled => AuditApprovalOutcome::Cancelled,
+                DriverError::TimedOut => AuditApprovalOutcome::TimedOut,
+                _ => AuditApprovalOutcome::Denied,
+            },
+            preview_state: AuditPreviewState::NotRequested,
+            correlation_id: control.correlation(),
+        };
+        let status = match error {
+            DriverError::Cancelled => AuditTerminalStatus::Cancelled,
+            DriverError::TimedOut => AuditTerminalStatus::TimedOut,
+            _ => AuditTerminalStatus::Denied,
+        };
+        self.handle_non_execution_audit_failure(
+            self.record_outcome(
+                &operation,
+                AuditOutcome {
+                    terminal_status: status,
+                    transaction_outcome: AuditTransactionOutcome::NotApplicable,
+                    rows_affected: None,
+                    error_category: Some(error_category(error)),
+                    duration_ms: 0,
+                },
+            )
+            .await,
+        )
     }
 }
