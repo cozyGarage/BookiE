@@ -1419,3 +1419,29 @@ async fn key_value_import_unknown_after_partial_write_locks_out_writes() {
         && e.terminal_status == AuditTerminalStatus::Unknown
         && e.rows_affected == Some(1)));
 }
+
+#[tokio::test]
+async fn key_value_import_stops_if_audit_intent_fails() {
+    use bookie_core::import::KeyValueItem;
+    let (connection, calls) = BulkConn::open(usize::MAX);
+    let audit = Arc::new(SequenceAuditSink::new(vec![AuditRecordPhase::Intent]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit,
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let items = [KeyValueItem {
+        key: b"one",
+        value: b"first",
+    }];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PolicyDenied(_))
+    ));
+    assert!(calls.lock().unwrap().is_empty());
+}
