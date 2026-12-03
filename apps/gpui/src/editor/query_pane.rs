@@ -475,11 +475,22 @@ impl GridView {
                             .min_w_0()
                             .relative()
                             .pl(px(size::SQL_STATEMENT_MARKER_WIDTH))
-                            .when(!self.fonts.settings.editor_family.is_empty(), |pane| {
-                                pane.font_family(self.fonts.settings.editor_family.clone())
-                            })
-                            .text_size(px(self.fonts.settings.editor_size))
-                            .child(gpui_kit::component::input::Editor::new(&self.sql_input).h(gpui::relative(1.0)))
+                            .child(
+                                gpui_kit::component::input::Editor::new(&self.sql_input)
+                                    .h(gpui::relative(1.0))
+                                    .when(!self.fonts.settings.editor_family.is_empty(), |editor| {
+                                        editor.font_family(self.fonts.settings.editor_family.clone())
+                                    })
+                                    .text_size(px(self.fonts.settings.editor_size))
+                                    .when_some(
+                                        self.fonts.settings.editor_weight.or(self
+                                            .fonts
+                                            .settings
+                                            .ui_weight
+                                            .map(|_| 400)),
+                                        |editor, weight| editor.font_weight(gpui::FontWeight(f32::from(weight))),
+                                    ),
+                            )
                             .children(self.statement_marker_buttons(theme, cx))
                     })),
             )

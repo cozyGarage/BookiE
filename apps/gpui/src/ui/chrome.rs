@@ -1126,11 +1126,12 @@ impl GridView {
                 },
             )
         };
-        let optional_weight = |get: fn(&font_settings::FontSettings) -> Option<u16>,
+        let optional_weight = |default_label: &'static str,
+                               get: fn(&font_settings::FontSettings) -> Option<u16>,
                                set: fn(&mut font_settings::FontSettings, Option<u16>)| {
             SettingField::dropdown(
                 [
-                    ("0", "Follow UI"),
+                    ("0", default_label),
                     ("400", "Regular"),
                     ("500", "Medium"),
                     ("600", "Semibold"),
@@ -1178,6 +1179,10 @@ impl GridView {
                 "UI font size",
                 size(|f| f.ui_size, |f, v| f.ui_size = v),
             ))
+            .item(SettingItem::new(
+                "UI font weight",
+                optional_weight("Default", |f| f.ui_weight, |f, v| f.ui_weight = v),
+            ))
             .item(
                 SettingItem::new("Editor font", family(1, editor_default.clone()))
                     .description(format!("Default: {editor_default}")),
@@ -1185,6 +1190,10 @@ impl GridView {
             .item(SettingItem::new(
                 "Editor font size",
                 size(|f| f.editor_size, |f, v| f.editor_size = v),
+            ))
+            .item(SettingItem::new(
+                "Editor font weight",
+                optional_weight("Default", |f| f.editor_weight, |f, v| f.editor_weight = v),
             ))
             .item(SettingItem::new("Messages font", family(2, "Follow UI font".into())))
             .item(
@@ -1196,7 +1205,7 @@ impl GridView {
             )
             .item(SettingItem::new(
                 "Messages font weight",
-                optional_weight(|f| f.messages_weight, |f, v| f.messages_weight = v),
+                optional_weight("Follow UI", |f| f.messages_weight, |f, v| f.messages_weight = v),
             ))
             .item(SettingItem::new("Result grid font", family(3, "Follow UI font".into())))
             .item(
@@ -1208,7 +1217,7 @@ impl GridView {
             )
             .item(SettingItem::new(
                 "Result grid font weight",
-                optional_weight(|f| f.grid_weight, |f, v| f.grid_weight = v),
+                optional_weight("Follow UI", |f| f.grid_weight, |f, v| f.grid_weight = v),
             ))
     }
 
