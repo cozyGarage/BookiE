@@ -71,6 +71,7 @@ impl GridView {
 mod tests {
     use bookie_gpui::live::Origin;
     use gpui::TestAppContext;
+    use gpui_kit::test::TestWindowExt;
 
     use crate::ui_tests::open;
 
