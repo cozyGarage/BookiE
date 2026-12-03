@@ -1097,7 +1097,7 @@ impl PolicyGuard {
                     AuditOutcome {
                         terminal_status,
                         transaction_outcome: AuditTransactionOutcome::NotApplicable,
-                        rows_affected: None,
+                        rows_affected: rows,
                         error_category: Some(error_category(error)),
                         duration_ms: start.elapsed().as_millis() as u64,
                     },
