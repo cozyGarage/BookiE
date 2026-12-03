@@ -387,7 +387,12 @@ mod tests {
     fn keyed_statements_are_refused_where_the_primary_key_is_not_unique() {
         let mut columns = columns();
         columns[0].primary_key = true;
-        for format in [CopyFormat::Select, CopyFormat::Update, CopyFormat::Delete] {
+        for format in [
+            CopyFormat::Select,
+            CopyFormat::Update,
+            CopyFormat::Delete,
+            CopyFormat::WhereClause,
+        ] {
             let mut context = context(&columns);
             context.driver_id = "clickhouse";
             let refused = render(format, &context, &rows()).unwrap_err();
