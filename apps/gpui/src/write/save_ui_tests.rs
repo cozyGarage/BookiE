@@ -1322,8 +1322,12 @@ fn an_excel_file_is_reviewed_like_a_csv_file(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_the_rows(cx: &mut TestAppContext) {
+    use bookie_core::Value;
+    use bookie_gpui::live::{LiveSession, Origin};
+    use bookie_gpui::source::ResultSource;
+
     let path = orders();
-    let file = csv_file("rows", "customer,total,ignored\nCsvOne,1.5,x\nCsvTwo,2.5,y\n");
+    let file = csv_file("rows", "total,ignored,customer\n1.5,x,CsvOne\n2.5,y,CsvTwo\n");
     let (view, cx) = saving_view(cx, &path);
     let write = write_session(&path, false);
     cx.update(|_, cx| {
@@ -1366,6 +1370,16 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
         assert_eq!(view.source.total(), 8);
     });
     assert_eq!(order_count(&path), "8");
+    let stored = LiveSession::open(&Origin::File(path.to_path_buf()))
+        .unwrap()
+        .run_query(
+            "SELECT customer, total FROM orders WHERE customer IN ('CsvOne', 'CsvTwo') ORDER BY customer",
+            10,
+        )
+        .unwrap();
+    assert_eq!(stored.total(), 2);
+    assert_eq!(stored.row(0), vec![Value::Text("CsvOne".into()), Value::Float(1.5)]);
+    assert_eq!(stored.row(1), vec![Value::Text("CsvTwo".into()), Value::Float(2.5)]);
     std::fs::remove_file(&file).ok();
 }
 
