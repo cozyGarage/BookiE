@@ -403,6 +403,7 @@ impl GridView {
                         && this.search.origin.as_ref() != Some(&origin)
                         && !this.sql_input.read(cx).value().trim().is_empty();
                     if this.connect_live(table, cx) {
+                        this.sidebar.failed_connect = None;
                         this.search.origin = Some(origin);
                         if retained_query {
                             let warning =
@@ -419,6 +420,7 @@ impl GridView {
                 }
                 Err(message) => {
                     this.save.diagram_after_reconnect = None;
+                    this.sidebar.failed_connect = Some((origin, message.clone()));
                     this.notices
                         .push(message.clone(), crate::notifications::NoticeKind::Error);
                     this.status = message;

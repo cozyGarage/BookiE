@@ -763,6 +763,7 @@ impl GridView {
             .border_r_1()
             .border_color(rgb(theme.border))
             .child(self.sidebar_header(theme, cx))
+            .children(self.disconnected_panel(theme, cx))
             .child(self.sidebar_search_bar(theme, cx))
             .child(self.sidebar_tree_view(theme, &search, cx))
             .child(self.sidebar_resize_handle(theme, cx))
