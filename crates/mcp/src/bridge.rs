@@ -191,7 +191,7 @@ impl McpBridge {
         if token.connection_allowlist.is_empty() {
             return Ok(Vec::new());
         }
-        let mut list = run_bounded(self.provider.list_saved_connections(), &control)
+        let mut list = bookie_core::run_cancellable_setup(self.provider.list_saved_connections(), &control)
             .await
             .map_err(|error| error.to_string())??;
         list.retain(|connection| token.connection_allowlist.contains(&connection.id));
@@ -247,7 +247,7 @@ impl McpBridge {
             client: Some(token.name.clone()),
             model: None,
         };
-        let conn = run_bounded(self.provider.connection(connection_id, principal), &control)
+        let conn = bookie_core::run_cancellable_setup(self.provider.connection(connection_id, principal), &control)
             .await
             .map_err(|error| error.to_string())??;
         f(conn, control).await
@@ -258,7 +258,7 @@ impl McpBridge {
         connection_id: Uuid,
         control: &OperationControl,
     ) -> Result<String, String> {
-        run_bounded(self.provider.list_saved_connections(), control)
+        bookie_core::run_cancellable_setup(self.provider.list_saved_connections(), control)
             .await
             .map_err(|error| error.to_string())??
             .into_iter()
@@ -553,10 +553,11 @@ impl McpBridge {
         {
             return Err(McpToolError::preview_binding_refused());
         }
-        let connection = run_bounded(self.provider.connection(connection_id, principal), &control)
-            .await
-            .map_err(|_| McpToolError::request_failed())?
-            .map_err(McpToolError::from)?;
+        let connection =
+            bookie_core::run_cancellable_setup(self.provider.connection(connection_id, principal), &control)
+                .await
+                .map_err(|_| McpToolError::request_failed())?
+                .map_err(McpToolError::from)?;
         let sql = sql.to_string();
         let epoch = self.provider.session_epoch(connection_id).await;
         let binding = PreviewBinding::new(&sql, connection_id, token.id, token.permissions, epoch);
@@ -794,30 +795,6 @@ fn count_from_value(value: &Value) -> Result<u64, String> {
             .parse::<u64>()
             .map_err(|_| "the engine returned a count this tool cannot read".to_string()),
         _ => Err("the engine returned a count this tool cannot read".into()),
-    }
-}
-
-async fn run_bounded<T, F>(operation: F, control: &OperationControl) -> Result<T, DriverError>
-where
-    F: Future<Output = T>,
-{
-    check_pre_dispatch(control)?;
-    match control.deadline() {
-        Some(deadline) => {
-            tokio::select! {
-                biased;
-                _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
-                _ = tokio::time::sleep_until(deadline) => Err(DriverError::TimedOut),
-                result = operation => Ok(result),
-            }
-        }
-        None => {
-            tokio::select! {
-                biased;
-                _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
-                result = operation => Ok(result),
-            }
-        }
     }
 }
 

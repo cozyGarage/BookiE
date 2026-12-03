@@ -23,8 +23,7 @@ impl PolicyGuard {
             .caught_read("LIST TABLES", self.inner.list_tables_controlled(control))
             .await;
         let rows = result.as_ref().ok().map(|tables| tables.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -50,8 +49,7 @@ impl PolicyGuard {
             .caught_read("LIST VIEWS", self.inner.list_views_controlled(control))
             .await;
         let rows = result.as_ref().ok().map(|views| views.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -88,8 +86,7 @@ impl PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|objects| objects.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -124,8 +121,7 @@ impl PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|items| items.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -160,8 +156,7 @@ impl PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|items| items.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -204,8 +199,7 @@ impl PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|items| items.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 }

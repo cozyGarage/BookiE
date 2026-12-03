@@ -23,8 +23,7 @@ impl PolicyGuard {
             .caught_read("LIST COLLATIONS", self.inner.list_collations_controlled(control))
             .await;
         let rows = result.as_ref().ok().map(|collations| collations.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -54,8 +53,7 @@ impl PolicyGuard {
             .caught_read("TABLE SIZES", self.inner.table_sizes_controlled(schema, control))
             .await;
         let rows = result.as_ref().ok().map(|sizes| sizes.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -81,8 +79,7 @@ impl PolicyGuard {
             .caught_read("LIST DATABASES", self.inner.list_databases_controlled(control))
             .await;
         let rows = result.as_ref().ok().map(|databases| databases.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 }

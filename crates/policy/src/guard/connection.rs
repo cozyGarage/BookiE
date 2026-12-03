@@ -180,8 +180,7 @@ impl Connection for PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|columns| columns.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -258,12 +257,11 @@ impl Connection for PolicyGuard {
             } else {
                 let audit_result: Result<(), DriverError> =
                     Err(DriverError::query("one or more schema metadata reads failed"));
-                self.audit_controlled_read_result(&operation, start, &audit_result, Some(rows))
+                self.audit_read_result(&operation, start, &audit_result, Some(rows))
                     .await?;
             }
         } else {
-            self.audit_controlled_read_result(&operation, start, &result, Some(rows))
-                .await?;
+            self.audit_read_result(&operation, start, &result, Some(rows)).await?;
         }
         result
     }
@@ -307,8 +305,7 @@ impl Connection for PolicyGuard {
             .await
             .map(|rows| self.mask_result(rows));
         let row_count = result.as_ref().ok().map(|rows| rows.rows.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, row_count)
-            .await?;
+        self.audit_read_result(&operation, start, &result, row_count).await?;
         result
     }
 
@@ -358,8 +355,7 @@ impl Connection for PolicyGuard {
             .await
             .map(|rows| self.mask_result(rows));
         let row_count = result.as_ref().ok().map(|rows| rows.rows.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, row_count)
-            .await?;
+        self.audit_read_result(&operation, start, &result, row_count).await?;
         result
     }
 
@@ -412,8 +408,7 @@ impl Connection for PolicyGuard {
             .await
             .map(|value| self.mask_result_for_analysis(Some(&authorization.analysis), value));
         let rows = result.as_ref().ok().map(|value| value.rows.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -473,8 +468,7 @@ impl Connection for PolicyGuard {
             .await
             .map(|value| self.mask_result_for_analysis(Some(&authorization.analysis), value));
         let rows = result.as_ref().ok().map(|value| value.rows.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -521,8 +515,7 @@ impl Connection for PolicyGuard {
             .await
             .map(|batch| self.mask_result_batch_for_analysis(&authorization.analysis, batch));
         let rows = result.as_ref().ok().map(QueryResultBatch::retained_rows);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -549,8 +542,7 @@ impl Connection for PolicyGuard {
             let result: Result<QueryResultBatch, DriverError> = Err(DriverError::PolicyDenied(
                 "bounded query results require a read-only statement".into(),
             ));
-            self.audit_controlled_read_result(&operation, start, &result, None)
-                .await?;
+            self.audit_read_result(&operation, start, &result, None).await?;
             return result;
         }
         self.prepare_governed_read(&operation).await?;
@@ -563,8 +555,7 @@ impl Connection for PolicyGuard {
             .await
             .map(|batch| self.mask_result_batch_for_analysis(&authorization.analysis, batch));
         let rows = result.as_ref().ok().map(QueryResultBatch::retained_rows);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -805,8 +796,7 @@ impl Connection for PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|indexes| indexes.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -875,8 +865,7 @@ impl Connection for PolicyGuard {
                 self.inner.fetch_view_editability_controlled(schema, table, control),
             )
             .await;
-        self.audit_controlled_read_result(&operation, start, &result, None)
-            .await?;
+        self.audit_read_result(&operation, start, &result, None).await?;
         result
     }
 
@@ -909,8 +898,7 @@ impl Connection for PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|labels| labels.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -931,8 +919,7 @@ impl Connection for PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|keys| keys.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -953,8 +940,7 @@ impl Connection for PolicyGuard {
             )
             .await;
         let rows = result.as_ref().ok().map(|keys| keys.len() as u64);
-        self.audit_controlled_read_result(&operation, start, &result, rows)
-            .await?;
+        self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
 
@@ -990,8 +976,7 @@ impl Connection for PolicyGuard {
         let result = self
             .caught_read("SERVER VERSION", self.inner.server_version_controlled(control))
             .await;
-        self.audit_controlled_read_result(&operation, start, &result, None)
-            .await?;
+        self.audit_read_result(&operation, start, &result, None).await?;
         result
     }
 

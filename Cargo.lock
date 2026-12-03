@@ -1894,6 +1894,7 @@ dependencies = [
  "bookie-driver-postgres",
  "bookie-driver-redis",
  "bookie-driver-sqlite",
+ "tokio",
 ]
 
 [[package]]

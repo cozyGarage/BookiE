@@ -999,44 +999,6 @@ impl PolicyGuard {
                 .await
             }
             Err(error) => {
-                self.record_outcome(
-                    operation,
-                    AuditOutcome {
-                        terminal_status: AuditTerminalStatus::Failed,
-                        transaction_outcome: AuditTransactionOutcome::NotApplicable,
-                        rows_affected: None,
-                        error_category: Some(error_category(error)),
-                        duration_ms: start.elapsed().as_millis() as u64,
-                    },
-                )
-                .await
-            }
-        };
-        self.handle_read_audit_failure(audit_result)
-    }
-
-    async fn audit_controlled_read_result<T>(
-        &self,
-        operation: &AuditOperation<'_>,
-        start: Instant,
-        result: &Result<T, DriverError>,
-        rows: Option<u64>,
-    ) -> Result<(), DriverError> {
-        let audit_result = match result {
-            Ok(_) => {
-                self.record_outcome(
-                    operation,
-                    AuditOutcome {
-                        terminal_status: AuditTerminalStatus::Succeeded,
-                        transaction_outcome: AuditTransactionOutcome::NotApplicable,
-                        rows_affected: rows,
-                        error_category: None,
-                        duration_ms: start.elapsed().as_millis() as u64,
-                    },
-                )
-                .await
-            }
-            Err(error) => {
                 let terminal_status = controlled_error_terminal_status(error);
                 self.record_outcome(
                     operation,

@@ -132,6 +132,7 @@ impl DatabaseDriver for MysqlDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        opts.tls.reject_unsupported_fingerprint()?;
         let mysql_opts = mysql_connect_options(&opts);
         let cancellation_options = mysql_opts.clone();
         let session_options = mysql_opts.clone();
