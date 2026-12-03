@@ -2937,7 +2937,7 @@ fn settings_font_inputs_keep_editable_values_and_show_defaults(cx: &mut TestAppC
 
 #[gpui::test]
 fn result_grid_font_size_expands_rows_and_headers_and_resets(cx: &mut TestAppContext) {
-    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    use gpui_kit::test::TestWindowExt;
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(600.0)));
     let mut heights = |size| {
