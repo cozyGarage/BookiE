@@ -238,5 +238,8 @@ mod tests {
         assert!(preview.contains("[redacted, 6 bytes]"));
         assert!(!preview.contains(&hex::encode(b"secret")));
         assert!(preview.contains("Additional keys and values are not shown"));
+        let binary = key_preview(&items[2..], &SensitivePatterns::new(&[]));
+        assert!(binary.contains("[redacted, 6 bytes]"));
+        assert!(!binary.contains(&hex::encode(b"hidden")));
     }
 }
