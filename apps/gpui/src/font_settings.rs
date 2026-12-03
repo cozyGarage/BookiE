@@ -157,9 +157,7 @@ fn parse_legacy_fonts(text: &str) -> FontSettings {
 }
 
 pub fn save(settings: &FontSettings) -> std::io::Result<()> {
-    let Some(path) = path() else {
-        return Ok(());
-    };
+    let path = bookie_app_services::gpui_config_path("settings.json").map_err(std::io::Error::other)?;
     save_to(&path, settings)
 }
 
@@ -180,6 +178,28 @@ pub fn clamp_size(size: f64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_requires_a_configuration_directory() {
+        const CHILD: &str = "BOOKIE_TEST_MISSING_FONT_CONFIG";
+        if std::env::var_os(CHILD).is_some() {
+            assert!(save(&FontSettings::default()).is_err());
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "font_settings::tests::saving_requires_a_configuration_directory",
+            ])
+            .env(CHILD, "1")
+            .env("BOOKIE_SECRET_DBUS_ACTIVE", "1")
+            .env_remove("HOME")
+            .env_remove("XDG_CONFIG_HOME")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && log.contains("1 passed"), "{log}");
+    }
 
     #[cfg(unix)]
     #[test]

@@ -76,13 +76,18 @@ impl ConnectionForm {
     pub fn new(cx: &mut Context<GridView>) -> Self {
         let input = |placeholder: &str, cx: &mut Context<GridView>| {
             let input = cx.new(|cx| TextInput::new(placeholder, cx));
-            cx.subscribe(&input, |this, _, event: &crate::text_input::InputEvent, cx| {
-                if matches!(event, crate::text_input::InputEvent::Changed) {
-                    this.clear_resolved_connection_error(cx);
-                    this.drop_stale_test_outcome(cx);
-                    cx.notify();
-                }
-            })
+            cx.subscribe(
+                &input,
+                |this, _, event: &crate::text_input::InputEvent, cx| match event {
+                    crate::text_input::InputEvent::Changed => {
+                        this.clear_resolved_connection_error(cx);
+                        this.drop_stale_test_outcome(cx);
+                        cx.notify();
+                    }
+                    crate::text_input::InputEvent::Submit => this.save_connection_with_open(true, cx),
+                    crate::text_input::InputEvent::Cancel => {}
+                },
+            )
             .detach();
             input
         };

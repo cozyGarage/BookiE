@@ -108,15 +108,13 @@ jobs:
             [[ "$REF" == "refs/tags/$expected_tag" ]] || { echo "tag $REF does not match source version $version" >&2; exit 1; }
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tagged commit $GITHUB_SHA is not on main" >&2; exit 1; }
             python3 scripts/release-notes.py notes "$version" > release-notes.md
-            if [[ "$legacy" == true ]]; then
-              cat >> release-notes.md <<'EOF'
-
-          ### Linux frontend assets
-
-          - GTK frontend: Arch package and AppImage.
-          - GPUI frontend: unsupported Linux x86_64 preview tarball; glibc 2.39 or newer; accessibility is unverified.
-          EOF
-            fi
+            {
+              printf '\n### Linux frontend assets\n\n'
+              if [[ "$legacy" == true ]]; then
+                echo '- GTK frontend: Arch package and AppImage.'
+              fi
+              echo '- GPUI frontend: unsupported Linux x86_64 preview tarball; glibc 2.39 or newer; accessibility is unverified.'
+            } >> release-notes.md
             publish=true
           fi
           {
@@ -277,7 +275,7 @@ jobs:
           cat > "dist/${name}/INSTALL.txt" <<'EOF'
           Unsupported BookiE GPUI Linux x86_64 preview.
 
-          Extract this archive, change into the extracted directory, and run ./bookie-gpui from a graphical X11 or Wayland session.
+          Extract this archive, change into the extracted directory, and run ./bookie from a graphical X11 or Wayland session.
           Requires glibc 2.39 or newer, a Vulkan-capable graphics driver, and the host runtime
           libraries: fontconfig, freetype, Wayland client, xkbcommon, Vulkan loader and MIT Kerberos GSSAPI.
           Table writes go through review, policy and audit on writable saved connections. Keyboard and screen-reader accessibility are unverified;
@@ -297,7 +295,7 @@ jobs:
           mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
           env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
             XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
-            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$archive/bookie-gpui"
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$archive/bookie"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: package-gpui-linux

@@ -149,7 +149,7 @@ impl GridView {
             action("find", "Find in loaded rows", !filtering),
             action("filter", "Filter rows", true),
             action("clear-filter", "Clear filter", filtering),
-            action("compare", "Compare results", true),
+            action("compare", "Compare results", !self.shows_live_table()),
             action(
                 "toggle-column",
                 "Show or hide a column…",
@@ -411,7 +411,11 @@ impl GridView {
                 "Save changes…",
                 self.can_save_edits() && !self.cell_edit.edits.is_empty(),
             ),
-            action("import-csv", "Import file…", self.row_change_enabled()),
+            action(
+                "import-csv",
+                "Import file…",
+                self.row_change_enabled() && self.driver_imports_rows(),
+            ),
             action(
                 "resolve-outcome",
                 "Resolve unknown write outcome…",

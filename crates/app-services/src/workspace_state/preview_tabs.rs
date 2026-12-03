@@ -1,4 +1,4 @@
-use super::{WorkspaceState, WorkspaceStore, WorkspaceTabRecord, load_locked, save_locked};
+use super::{WorkspaceState, WorkspaceStore, WorkspaceTabRecord};
 
 impl WorkspaceStore {
     pub fn discard_preview_tabs(&self) {
@@ -7,10 +7,10 @@ impl WorkspaceStore {
             .file_lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Ok(mut state) = load_locked(&self.inner.paths) else {
+        let Some(path) = self.inner.paths.state.as_deref() else {
             return;
         };
-        if drop_preview_tabs(&mut state) && save_locked(&self.inner.paths, state).is_err() {
+        if super::workspace_disk::update(path, &self.inner.paths.drafts, drop_preview_tabs).is_err() {
             tracing::warn!("preview tabs could not be discarded from the saved workspace");
         }
     }

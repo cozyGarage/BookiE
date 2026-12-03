@@ -740,6 +740,21 @@ fn tools_list_is_refused_without_a_token() {
 }
 
 #[test]
+fn tools_list_states_the_limits_of_the_token_without_secrets() {
+    let (_dir, bridge, token) = bridge_with_token();
+    let listed = handle_tools_list(&bridge, &json!({"token": token})).unwrap();
+    let limits = &listed["_meta"]["bookie/token_limits"];
+    assert_eq!(limits["token"], "test");
+    assert_eq!(limits["permissions"], "read_only");
+    assert_eq!(limits["scopes"], json!(["tools_read"]));
+    assert_eq!(limits["connections"], json!({"restricted": false, "count": 0}));
+    assert_eq!(limits["tools"]["restricted"], false);
+    assert_eq!(limits["tools"]["count"], listed["tools"].as_array().unwrap().len());
+    let text = limits.to_string();
+    assert!(!text.contains(&token) && !text.contains("token_hash"), "{text}");
+}
+
+#[test]
 fn tools_list_is_refused_with_a_bad_token() {
     let (_dir, bridge, _) = bridge_with_token();
     let error = handle_tools_list(&bridge, &json!({"token": "not-a-real-token"})).unwrap_err();

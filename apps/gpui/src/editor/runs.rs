@@ -716,11 +716,7 @@ impl GridView {
             if self.panel.view == ResultView::Messages {
                 self.panel.view = ResultView::Table;
             }
-            self.status = format!(
-                "{} · {}",
-                run.label(),
-                bookie_gpui::counts::count_noun(run.rows, "row", "rows")
-            );
+            self.status = run.label();
         }
     }
 

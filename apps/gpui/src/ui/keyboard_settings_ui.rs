@@ -156,8 +156,12 @@ impl GridView {
         let Some(path) = bookie_app_services::config_io::xdg_config_path("gpui-keymap.json") else {
             return;
         };
+        self.persist_keymap(&path);
+    }
+
+    fn persist_keymap(&mut self, path: &std::path::Path) {
         if let Err(error) =
-            bookie_app_services::config_io::atomic_write_bytes(&path, self.keymap.overrides_json().as_bytes())
+            bookie_app_services::config_io::atomic_write_bytes(path, self.keymap.overrides_json().as_bytes())
         {
             tracing::warn!(%error, "could not save keyboard shortcuts");
             self.report_failure("save keyboard shortcuts", &error.to_string());
@@ -286,5 +290,25 @@ impl GridView {
                     .child(ignored.join("; "))
             }),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[gpui::test]
+    fn shortcut_persistence_failure_leaves_one_unread_error(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("gpui-keymap.json");
+        std::fs::create_dir(&path).unwrap();
+        view.update(cx, |view, _| {
+            let count = view.notices.items.len();
+            view.persist_keymap(&path);
+            assert_eq!(view.notices.items.len(), count + 1);
+            let notice = view.notices.items.first().unwrap();
+            assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
+            assert!(!notice.read);
+            assert_eq!(notice.text, view.status);
+        });
     }
 }

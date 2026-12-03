@@ -27,6 +27,7 @@ bookie-checks = { path = "../checks" }
 bookie-kafka-browser = { path = "../kafka-browser" }
 bookie-mcp = { path = "../mcp" }
 chrono.workspace = true
+libc.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 tracing.workspace = true
