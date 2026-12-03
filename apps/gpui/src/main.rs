@@ -107,6 +107,7 @@ enum ToolKind {
     Health,
     Replace,
     ServerProcess,
+    ClipboardCopy,
 }
 
 struct Ticket {

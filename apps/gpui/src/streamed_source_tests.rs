@@ -30,6 +30,22 @@ fn source() -> StreamedSource {
 }
 
 #[tokio::test]
+async fn row_snapshot_keeps_selected_page_alive_after_source_is_dropped() {
+    let source = source();
+    let expected = vec![crate::model::row_at(0), crate::model::row_at(1)];
+    append(&source, 0, expected.clone(), false).await;
+
+    let snapshot = source.snapshot_rows(&[1, 0]).unwrap();
+    source.state().cache.release_spooled_pages();
+    assert!(source.available_row(0).is_none());
+    drop(source);
+
+    assert_eq!(snapshot.row_count(), 2);
+    assert_eq!(snapshot.row(0), Some(expected[1].as_slice()));
+    assert_eq!(snapshot.row(1), Some(expected[0].as_slice()));
+}
+
+#[tokio::test]
 async fn first_page_is_readable_while_result_is_receiving_and_evicted_rows_reload() {
     let source = source();
     let row = crate::model::row_at(0);

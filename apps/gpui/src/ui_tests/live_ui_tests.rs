@@ -653,25 +653,31 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection(false, cx)));
     assert!(copied(cx).is_some_and(|text| text.starts_with("1\tAda\t10.5\t1\tfirst")));
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Csv, cx)));
+    cx.run_until_parked();
     assert!(copied(cx).is_some_and(|text| {
         text.lines()
             .nth(1)
             .is_some_and(|row| row.starts_with("1,Ada,10.5,1,first"))
     }));
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Json, cx)));
+    cx.run_until_parked();
     let json: serde_json::Value = serde_json::from_str(&copied(cx).expect("JSON clipboard")).expect("valid JSON");
     assert_eq!(json[0]["customer"], "Ada");
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Insert, cx)));
+    cx.run_until_parked();
     assert!(
         copied(cx).is_some_and(|text| text.starts_with("INSERT INTO \"orders\"") && !text.contains("generated_total"))
     );
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Update, cx)));
+    cx.run_until_parked();
     assert!(copied(cx).is_some_and(|text| text.starts_with("UPDATE \"orders\"") && text.contains("WHERE \"id\" = 1")));
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Delete, cx)));
+    cx.run_until_parked();
     assert!(
         copied(cx).is_some_and(|text| text.starts_with("DELETE FROM \"orders\"") && text.contains("WHERE \"id\" = 1"))
     );
     cx.update(|window, cx| view.update(cx, |view, cx| view.run_palette_id("copy-select", window, cx)));
+    cx.run_until_parked();
     let sql = copied(cx).expect("SELECT copied to clipboard");
     assert_eq!(sql, "SELECT * FROM \"orders\" WHERE \"id\" = 1;");
     let live = view.read_with(cx, |view, _| view.live.clone().expect("SQLite session"));
@@ -680,12 +686,14 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     assert_eq!(selected.row(0)[1], Cell::Text("Ada".into()));
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::WhereClause, cx)));
+    cx.run_until_parked();
     assert_eq!(
         copied(cx).as_deref(),
         Some("\"id\" = 1"),
         "the key comes from the catalog, not the grid"
     );
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::TextTable, cx)));
+    cx.run_until_parked();
     assert!(copied(cx).is_some_and(|text| text.contains("| Ada") && text.starts_with('+')));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -733,6 +741,8 @@ fn csv_clipboard_keeps_two_rows_and_a_multiline_cell(cx: &mut TestAppContext) {
             view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::Csv, cx);
         });
     });
+    view.read_with(cx, |view, _| assert_eq!(view.status, "Preparing clipboard copy…"));
+    cx.run_until_parked();
     let text = cx
         .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
         .expect("CSV clipboard");
@@ -751,6 +761,7 @@ fn copied_upsert_inserts_and_updates_the_selected_sqlite_row(cx: &mut TestAppCon
             view.run_palette_id("copy-upsert", window, cx);
         });
     });
+    cx.run_until_parked();
     let sql = cx
         .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
         .expect("copy the upsert SQL");
@@ -1042,6 +1053,7 @@ fn copy_as_uses_the_live_tables_columns_driver_and_name(cx: &mut TestAppContext)
             view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::Insert, cx);
         })
     });
+    cx.run_until_parked();
     let insert = copied(cx).expect("clipboard text");
     let first = insert.lines().next().unwrap();
     assert!(
@@ -1061,6 +1073,7 @@ fn copy_as_uses_the_live_tables_columns_driver_and_name(cx: &mut TestAppContext)
             view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::InList, cx);
         })
     });
+    cx.run_until_parked();
     assert_eq!(copied(cx).as_deref(), Some("('Ada', 'Grace')"));
 }
 
@@ -2826,6 +2839,7 @@ fn export_selection_or_page_copies_csv_to_clipboard(cx: &mut TestAppContext) {
             view.export_selection_or_page(cx);
         });
     });
+    cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         assert_eq!(view.status, "Exported 6 rows as CSV to clipboard");
         let clipboard = cx.read_from_clipboard().expect("clipboard text");
@@ -2841,6 +2855,7 @@ fn export_selection_or_page_copies_csv_to_clipboard(cx: &mut TestAppContext) {
             view.export_selection_or_page(cx);
         });
     });
+    cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         assert_eq!(view.status, "Exported 2 rows as CSV to clipboard");
         let clipboard = cx.read_from_clipboard().expect("clipboard text");
@@ -2868,6 +2883,7 @@ fn the_csv_delimiter_command_changes_exports_until_it_is_reset(cx: &mut TestAppC
         assert_eq!(view.status, "CSV delimiter set to \"||\"");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
+    cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         let text = cx.read_from_clipboard().expect("clipboard text").text().expect("text");
         assert!(
@@ -2897,6 +2913,7 @@ fn the_csv_delimiter_command_changes_exports_until_it_is_reset(cx: &mut TestAppC
         assert_eq!(view.status, "CSV delimiter reset to the comma");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
+    cx.run_until_parked();
     view.read_with(cx, |_, cx| {
         let text = cx.read_from_clipboard().expect("clipboard text").text().expect("text");
         assert!(
@@ -2924,6 +2941,7 @@ fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut Te
         assert_eq!(view.status, "Export limit set to 1 row");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
+    cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         let text = cx.read_from_clipboard().expect("clipboard text").text().expect("text");
         assert_eq!(text.lines().count(), 2, "1 header line + 1 data row: {text}");
@@ -2943,6 +2961,7 @@ fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut Te
         assert_eq!(view.status, "Export limit removed");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
+    cx.run_until_parked();
     view.read_with(cx, |_, cx| {
         let text = cx.read_from_clipboard().expect("clipboard text").text().expect("text");
         assert!(text.lines().count() > 2, "{text}");
@@ -2953,6 +2972,7 @@ fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut Te
 fn exporting_the_page_writes_every_row_of_the_page_from_the_first(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.export_selection_or_page(cx)));
+    cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         let text = cx.read_from_clipboard().expect("clipboard text").text().expect("text");
         let lines: Vec<&str> = text.lines().collect();
