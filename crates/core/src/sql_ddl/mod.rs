@@ -61,7 +61,7 @@ pub use review::{DestructiveChange, review_changes};
 pub use sequence::build_restart_sequence;
 pub use table::{
     build_create_table, build_create_table_with_default_collation, build_drop_table, build_rename_table,
-    build_truncate_table,
+    build_table_comment, build_truncate_table, supports_table_comment,
 };
 pub use types::{
     BuildDdlError, ColumnCommentCapability, CommentPlacement, DraftColumn, StructureOp, column_comment_capability,

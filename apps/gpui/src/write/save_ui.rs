@@ -387,7 +387,7 @@ impl GridView {
         &mut self,
         live: Arc<LiveSession>,
         table: bookie_core::TableInfo,
-        create: bool,
+        kind: crate::diagram_ddl::DiagramDdlKind,
         drafts: Vec<bookie_core::sql_ddl::DraftColumn>,
         labels: ReviewLabels,
         cx: &mut Context<Self>,
@@ -399,8 +399,11 @@ impl GridView {
             move |live, target| {
                 let driver_id = live.driver_id.as_str();
                 let schema = target.schema.as_deref();
-                let (planned, columns) = if create {
-                    (plan_create_table(driver_id, schema, &target.name, drafts), None)
+                let (planned, columns) = if let crate::diagram_ddl::DiagramDdlKind::CreateTable { comment } = kind {
+                    (
+                        plan_create_table(driver_id, schema, &target.name, drafts, comment.as_deref()),
+                        None,
+                    )
                 } else {
                     let columns = live.diagram_columns(target)?;
                     let existing = SaveTarget {

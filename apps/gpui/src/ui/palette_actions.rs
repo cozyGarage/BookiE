@@ -543,10 +543,27 @@ impl GridView {
             action("add-column", "Add a column…", self.row_change_enabled()),
             action("rename-column", "Rename a column…", self.row_change_enabled()),
             action("alter-column", "Change a column…", self.row_change_enabled()),
+            action(
+                "edit-column-comment",
+                "Edit a column comment…",
+                self.row_change_enabled()
+                    && self.live.as_ref().is_some_and(|live| {
+                        bookie_app_services::structure_change_plan::supports_edit_column_comment(&live.driver_id)
+                    }),
+            ),
             action("drop-column", "Drop a column…", self.row_change_enabled()),
             action("add-index", "Create an index…", self.row_change_enabled()),
             action("drop-index", "Drop an index…", self.row_change_enabled()),
             action("rename-table", "Rename the table…", self.row_change_enabled()),
+            action(
+                "edit-table-comment",
+                "Edit the table comment…",
+                self.row_change_enabled()
+                    && self
+                        .live
+                        .as_ref()
+                        .is_some_and(|live| bookie_core::sql_ddl::supports_table_comment(&live.driver_id)),
+            ),
             action(
                 "add-foreign-key",
                 "Add a foreign key…",
@@ -907,6 +924,8 @@ impl GridView {
             "add-column" => self.open_structure_bar(StructureChangeKind::AddColumn, cx),
             "rename-column" => self.open_structure_bar(StructureChangeKind::RenameColumn, cx),
             "alter-column" => self.open_structure_bar(StructureChangeKind::AlterColumn, cx),
+            "edit-column-comment" => self.open_structure_bar(StructureChangeKind::EditColumnComment, cx),
+            "edit-table-comment" => self.open_structure_bar(StructureChangeKind::EditTableComment, cx),
             "drop-column" => self.open_structure_bar(StructureChangeKind::DropColumn, cx),
             "add-index" => self.open_structure_bar(StructureChangeKind::AddIndex, cx),
             "drop-index" => self.open_structure_bar(StructureChangeKind::DropIndex, cx),

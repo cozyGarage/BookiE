@@ -1,4 +1,4 @@
-use bookie_core::sql_ddl::{BuildDdlError, DraftColumn, StructureOp, materialize_ops};
+use bookie_core::sql_ddl::{BuildDdlError, DraftColumn, StructureOp, build_table_comment, materialize_ops};
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 
 use crate::cell_save_plan::SaveTarget;
@@ -10,6 +10,8 @@ pub enum StructureChangeKind {
     AddColumn,
     RenameColumn,
     AlterColumn,
+    EditColumnComment,
+    EditTableComment,
     DropColumn,
     AddIndex,
     DropIndex,
@@ -40,6 +42,8 @@ impl StructureChangeKind {
             Self::AddColumn => "Add column",
             Self::RenameColumn => "Rename column",
             Self::AlterColumn => "Change column",
+            Self::EditColumnComment => "Edit column comment",
+            Self::EditTableComment => "Edit table comment",
             Self::DropColumn => "Drop column",
             Self::AddIndex => "Create index",
             Self::DropIndex => "Drop index",
@@ -60,6 +64,8 @@ impl StructureChangeKind {
             Self::AddColumn => "name type, for example: note TEXT",
             Self::RenameColumn => "old_name new_name",
             Self::AlterColumn => "column type [not null] [default value], for example: qty INTEGER not null default 0",
+            Self::EditColumnComment => "column = comment (leave the comment empty to remove it)",
+            Self::EditTableComment => "New table comment (leave empty to remove it)",
             Self::DropColumn => "name of the column to drop",
             Self::DropIndex => "name of the index to drop",
             Self::AddForeignKey => "name column[, column…] -> other_table column[, column…]",
@@ -70,6 +76,12 @@ impl StructureChangeKind {
             Self::AddIndex => "[unique] index_name column[, column…], for example: unique by_name customer",
         }
     }
+}
+
+pub fn supports_edit_column_comment(driver_id: &str) -> bool {
+    use bookie_core::sql_ddl::{CommentPlacement, column_comment_placement};
+
+    column_comment_placement(driver_id) == CommentPlacement::Separate
 }
 
 pub fn plan_structure_change(
@@ -92,6 +104,10 @@ pub fn plan_structure_change(
         return Err(StructureChangeError::Input(
             "This database cannot add or drop a foreign key on an existing table".into(),
         ));
+    }
+    if kind == StructureChangeKind::EditTableComment {
+        let sql = build_table_comment(target.driver_id, target.schema, target.table, Some(text)).map_err(describe)?;
+        return Ok(plan_from_sql(vec![sql]));
     }
     let op = build_op(&target, kind, text, structure)?;
     let op_name = match &op {
@@ -134,6 +150,7 @@ pub fn plan_create_table(
     schema: Option<&str>,
     table: &str,
     columns: Vec<DraftColumn>,
+    table_comment: Option<&str>,
 ) -> Result<StructureChangePlan, StructureChangeError> {
     check_draft_columns(&columns)?;
     let op = StructureOp::CreateTable {
@@ -144,7 +161,11 @@ pub fn plan_create_table(
         fks: Vec::new(),
         default_collation: None,
     };
-    draft_plan(&[op], driver_id)
+    let mut sql = materialize_ops(&[op], driver_id).map_err(describe)?;
+    if let Some(comment) = table_comment.filter(|text| !text.is_empty()) {
+        sql.push(build_table_comment(driver_id, schema, table, Some(comment)).map_err(describe)?);
+    }
+    Ok(plan_from_sql(sql))
 }
 
 fn check_draft_columns(columns: &[DraftColumn]) -> Result<(), StructureChangeError> {
@@ -172,10 +193,14 @@ fn check_draft_columns(columns: &[DraftColumn]) -> Result<(), StructureChangeErr
 
 fn draft_plan(ops: &[StructureOp], driver_id: &str) -> Result<StructureChangePlan, StructureChangeError> {
     let sql = materialize_ops(ops, driver_id).map_err(describe)?;
-    Ok(StructureChangePlan {
+    Ok(plan_from_sql(sql))
+}
+
+fn plan_from_sql(sql: Vec<String>) -> StructureChangePlan {
+    StructureChangePlan {
         preview: sql.join(";\n"),
         statements: sql.into_iter().map(|statement| (statement, Vec::new())).collect(),
-    })
+    }
 }
 
 pub fn plan_foreign_key(
@@ -265,11 +290,14 @@ fn build_op(
         StructureChangeKind::AddColumn => add_column(target.columns, schema, table, text),
         StructureChangeKind::RenameColumn => rename_column(target.columns, schema, table, text),
         StructureChangeKind::AlterColumn => alter_column(target.columns, schema, table, text),
+        StructureChangeKind::EditColumnComment => edit_column_comment(target, schema, table, text),
         StructureChangeKind::AddIndex => add_index(target.columns, schema, table, text),
         StructureChangeKind::RenameTable => rename_table(schema, table, text),
-        StructureChangeKind::TruncateTable | StructureChangeKind::DropTable => Err(StructureChangeError::Input(
-            "Emptying or dropping a table is planned separately".into(),
-        )),
+        StructureChangeKind::TruncateTable | StructureChangeKind::DropTable | StructureChangeKind::EditTableComment => {
+            Err(StructureChangeError::Input(
+                "This table change is planned separately".into(),
+            ))
+        }
         StructureChangeKind::DropIndex => drop_index(&structure.indexes, schema, table, text),
         StructureChangeKind::AddForeignKey => add_foreign_key(target.columns, schema, table, text),
         StructureChangeKind::DropForeignKey => drop_foreign_key(&structure.foreign_keys, schema, table, text),
@@ -339,6 +367,35 @@ fn rename_column(
         old_name,
         new_name: new_name.to_string(),
     })
+}
+
+fn edit_column_comment(
+    target: &SaveTarget<'_>,
+    schema: Option<String>,
+    table: String,
+    text: &str,
+) -> Result<StructureOp, StructureChangeError> {
+    if !supports_edit_column_comment(target.driver_id) {
+        return Err(StructureChangeError::Input(
+            "This database cannot change a column comment independently of its definition".into(),
+        ));
+    }
+    let (name, comment) = text
+        .split_once('=')
+        .ok_or_else(|| StructureChangeError::Input("Type a column name followed by = and the comment".into()))?;
+    let name = name.trim();
+    let original = target
+        .columns
+        .iter()
+        .find(|column| column.name == name)
+        .ok_or_else(|| StructureChangeError::Input(format!("The table has no column named {name}")))?;
+    let mut column = DraftColumn::from_info(original.clone());
+    let comment = comment.trim();
+    column.comment = (!comment.is_empty()).then(|| comment.to_string());
+    if !column.differs_beyond_name() {
+        return Err(StructureChangeError::Input("The comment is already the same".into()));
+    }
+    Ok(StructureOp::AlterColumn { schema, table, column })
 }
 
 fn alter_column(
@@ -675,6 +732,73 @@ mod tests {
     }
 
     #[test]
+    fn postgres_table_comments_are_qualified_and_reviewed_after_create() {
+        let plan = plan_create_table(
+            "postgres",
+            Some("Sales"),
+            "Order Items",
+            vec![DraftColumn::from_info(column("note"))],
+            Some("Owner's notes"),
+        )
+        .unwrap();
+        assert_eq!(plan.statements.len(), 2);
+        assert!(plan.statements[0].0.starts_with("CREATE TABLE"));
+        assert_eq!(
+            plan.statements[1].0,
+            r#"COMMENT ON TABLE "Sales"."Order Items" IS 'Owner''s notes'"#
+        );
+        assert!(plan.preview.ends_with(plan.statements[1].0.as_str()));
+        let clear = plan_structure_change(
+            SaveTarget {
+                driver_id: "postgres",
+                schema: Some("Sales"),
+                table: "Order Items",
+                columns: &[],
+            },
+            StructureChangeKind::EditTableComment,
+            "",
+            &TableStructure::default(),
+        )
+        .unwrap();
+        assert_eq!(clear.preview, r#"COMMENT ON TABLE "Sales"."Order Items" IS NULL"#);
+        assert!(build_table_comment("sqlite", None, "items", Some("note")).is_err());
+    }
+
+    #[test]
+    fn editing_a_column_comment_leaves_the_column_definition_alone() {
+        let mut original = column("Order item");
+        original.comment = Some("old note".into());
+        original.default_value = Some("'draft'".into());
+        let columns = [original];
+        let target = |driver_id| SaveTarget {
+            driver_id,
+            schema: Some("public"),
+            table: "orders",
+            columns: &columns,
+        };
+        let plan = |driver_id, text| {
+            plan_structure_change(
+                target(driver_id),
+                StructureChangeKind::EditColumnComment,
+                text,
+                &TableStructure::default(),
+            )
+        };
+
+        assert_eq!(
+            plan("postgres", "Order item = Owner's note").unwrap().preview,
+            r#"COMMENT ON COLUMN "public"."orders"."Order item" IS 'Owner''s note'"#
+        );
+        assert_eq!(
+            plan("postgres", "Order item =").unwrap().preview,
+            r#"COMMENT ON COLUMN "public"."orders"."Order item" IS NULL"#
+        );
+        assert!(plan("mysql", "Order item = new").is_err());
+        assert!(plan("postgres", "order item = new").is_err());
+        assert!(plan("postgres", "Order item = old note").is_err());
+    }
+
+    #[test]
     fn changing_a_column_writes_one_alter_per_changed_attribute() {
         let plan = alter_plan("postgres", "qty INTEGER not null default 0").unwrap();
         assert!(
@@ -826,13 +950,27 @@ mod tests {
         ] {
             assert!(plan_add_columns(target, refused).is_err());
         }
-        let created = plan_create_table("sqlite", None, "Order Items", vec![draft("Line Number", "integer")]).unwrap();
+        let created = plan_create_table(
+            "sqlite",
+            None,
+            "Order Items",
+            vec![draft("Line Number", "integer")],
+            None,
+        )
+        .unwrap();
         assert!(created.preview.contains("\"Order Items\""), "{}", created.preview);
         assert!(
-            plan_create_table("sqlite", None, "t", vec![draft("a", "int); DROP TABLE users; --")]).is_err(),
+            plan_create_table(
+                "sqlite",
+                None,
+                "t",
+                vec![draft("a", "int); DROP TABLE users; --")],
+                None
+            )
+            .is_err(),
             "SQL in a type is refused"
         );
-        assert!(plan_create_table("sqlite", None, "t", vec![draft("a", "int"), draft("A", "int")]).is_err());
+        assert!(plan_create_table("sqlite", None, "t", vec![draft("a", "int"), draft("A", "int")], None).is_err());
     }
 
     #[test]
