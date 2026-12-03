@@ -109,9 +109,9 @@ pub fn plan_row_insert(
     )
 }
 
-fn plan_row_insert_fields(
+fn plan_row_insert_fields<'a>(
     target: SaveTarget<'_>,
-    values: impl IntoIterator<Item = (usize, Option<&str>)>,
+    values: impl IntoIterator<Item = (usize, Option<&'a str>)>,
     hooks: &ParseHooks,
 ) -> Result<CellSavePlan, CellSaveError> {
     let mut tracker = TabChangeTracker::new();
