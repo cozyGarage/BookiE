@@ -1375,3 +1375,47 @@ async fn key_value_import_requires_approval_and_records_confirmed_partial_count(
         && e.rows_affected == Some(1)));
     assert!(!format!("{recorded:?}").contains("private"));
 }
+
+#[tokio::test]
+async fn key_value_import_unknown_after_partial_write_locks_out_writes() {
+    use bookie_core::import::KeyValueItem;
+    fn partial_unknown() -> DriverError {
+        DriverError::PartiallyApplied {
+            statement_index: 1,
+            source: Box::new(DriverError::OperationOutcomeUnknown {
+                source: Box::new(DriverError::TimedOut),
+            }),
+        }
+    }
+    let (connection, _) = BulkConn::open_failing_with(1, partial_unknown);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let state = Arc::new(AuditState::new());
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        state.clone(),
+    );
+    ctx.driver_id = "redis".into();
+    let guard = PolicyGuard::new(connection, ctx);
+    let items = [
+        KeyValueItem {
+            key: b"one",
+            value: b"first",
+        },
+        KeyValueItem {
+            key: b"two",
+            value: b"second",
+        },
+    ];
+    assert!(matches!(
+        guard.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PartiallyApplied { .. })
+    ));
+    assert!(state.governed_writes_disabled());
+    assert!(events(&audit).iter().any(|e| e.phase == AuditRecordPhase::Outcome
+        && e.terminal_status == AuditTerminalStatus::Unknown
+        && e.rows_affected == Some(1)));
+}
