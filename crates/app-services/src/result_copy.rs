@@ -1,6 +1,8 @@
+use std::io::{self, Write};
+
 use bookie_core::export::{
     CsvOptions, render_csv, render_in_clause, render_json, render_json_lines, render_markdown, render_text_table,
-    render_tsv,
+    render_tsv, write_tsv,
 };
 use bookie_core::sql_dialect::qualified_table;
 use bookie_core::sql_literal::{
@@ -212,10 +214,47 @@ pub fn tsv<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R, with_heade
     render_tsv(columns, rows, with_headers)
 }
 
+pub fn clipboard_tsv<R: QueryRowSet + ?Sized>(
+    columns: &[ColumnInfo],
+    rows: &R,
+    with_headers: bool,
+) -> Result<String, String> {
+    let mut output = ClipboardBytes::default();
+    write_tsv(&mut output, columns, rows, with_headers).map_err(|error| error.to_string())?;
+    String::from_utf8(output.0).map_err(|error| error.to_string())
+}
+
+#[derive(Default)]
+struct ClipboardBytes(Vec<u8>);
+
+impl Write for ClipboardBytes {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if data.len() > MAX_COPY_BYTES - self.0.len() {
+            return Err(io::Error::other(too_large()));
+        }
+        self.0.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use bookie_core::Value;
+
+    #[test]
+    fn clipboard_tsv_counts_exact_encoded_bytes_including_header_and_escape() {
+        let columns = [info("x")];
+        let exact = vec![vec![Value::Text("é".repeat((MAX_COPY_BYTES - 2) / 2))]];
+        assert_eq!(clipboard_tsv(&columns, &exact, true).unwrap().len(), MAX_COPY_BYTES);
+
+        let escaped = vec![vec![Value::Text("\"".repeat(MAX_COPY_BYTES / 2))]];
+        assert!(clipboard_tsv(&columns, &escaped, false).is_err());
+    }
 
     fn columns() -> Vec<ColumnInfo> {
         ["id", "name"].into_iter().map(info).collect()
