@@ -175,6 +175,23 @@ async fn a_column_collation_is_read_and_survives_a_type_change() {
     assert_eq!(columns[0].collation.as_deref(), Some(custom));
     assert_eq!(columns[1].collation.as_deref(), Some(r#""pg_catalog"."C""#));
     assert_eq!(columns[2].collation, None);
+    let table = bookie_core::TableInfo {
+        schema: Some("public".into()),
+        name: "collated".into(),
+    };
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let mut batch = None;
+    conn.fetch_schema_table_metadata_controlled(&[table], false, &control, &mut |index, metadata| {
+        assert_eq!(index, 0);
+        batch = Some(metadata.unwrap().0);
+        true
+    })
+    .await
+    .unwrap();
+    let batch = batch.expect("the bulk metadata reader visited the table");
+    assert_eq!(batch[0].collation.as_deref(), Some(custom));
+    assert_eq!(batch[1].collation.as_deref(), Some(r#""pg_catalog"."C""#));
+    assert_eq!(batch[2].collation, None);
     let collation_oid =
         "SELECT attcollation::bigint FROM pg_attribute WHERE attrelid = 'collated'::regclass AND attname = 'label'";
     let original = conn.query(collation_oid).await.unwrap().rows;
