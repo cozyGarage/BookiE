@@ -1,5 +1,5 @@
 use bookie_core::TableInfo;
-use bookie_core::sql_ddl::DraftColumn;
+use bookie_core::sql_ddl::{ColumnCommentCapability, DraftColumn, column_comment_capability};
 
 use crate::save_ui::ReviewLabels;
 use crate::surfaces::{ButtonKind, compact_button, segment, segmented};
@@ -17,15 +17,17 @@ pub(crate) struct DiagramDdl {
 struct DraftFields {
     name: Entity<TextInput>,
     data_type: Entity<TextInput>,
+    comment: Option<Entity<TextInput>>,
     nullable: bool,
     primary_key: bool,
 }
 
 impl DraftFields {
-    fn new(cx: &mut Context<GridView>) -> Self {
+    fn new(comments_supported: bool, cx: &mut Context<GridView>) -> Self {
         Self {
             name: cx.new(|cx| TextInput::new("Column name", cx)),
             data_type: cx.new(|cx| TextInput::new("SQL data type", cx)),
+            comment: comments_supported.then(|| cx.new(|cx| TextInput::new("Column comment (optional)", cx))),
             nullable: true,
             primary_key: false,
         }
@@ -33,6 +35,10 @@ impl DraftFields {
 
     fn column(&self, cx: &App) -> DraftColumn {
         let mut column = column(self.name.read(cx).content(), self.data_type.read(cx).content());
+        column.comment = self.comment.as_ref().and_then(|input| {
+            let text = input.read(cx).content();
+            (!text.is_empty()).then(|| text.to_owned())
+        });
         column.primary_key = self.primary_key;
         column.nullable = self.nullable && !self.primary_key;
         column
@@ -77,7 +83,11 @@ impl GridView {
             input
         });
         let name = cx.new(|cx| TextInput::new("Table name", cx));
-        let columns = vec![DraftFields::new(cx)];
+        let comments_supported = self
+            .live
+            .as_ref()
+            .is_some_and(|live| column_comment_capability(&live.driver_id) != ColumnCommentCapability::Unsupported);
+        let columns = vec![DraftFields::new(comments_supported, cx)];
         let field = if table.is_some() { &columns[0].name } else { &name };
         self.search.diagram.draft_focus = Some(field.clone());
         self.search.diagram.relationship = None;
@@ -198,6 +208,12 @@ impl GridView {
                             .child(div().flex_1().min_w_0().child(fields.name.clone()))
                             .child(div().flex_1().min_w_0().child(fields.data_type.clone()))
                             .children(
+                                fields
+                                    .comment
+                                    .clone()
+                                    .map(|input| div().flex_1().min_w_0().child(input)),
+                            )
+                            .children(
                                 draft
                                     .table
                                     .is_none()
@@ -274,7 +290,8 @@ impl GridView {
                         if let Some(draft) = &mut this.search.diagram.ddl
                             && draft.columns.len() < MAX_DRAFT_COLUMNS
                         {
-                            let fields = DraftFields::new(cx);
+                            let comments_supported = draft.columns.iter().any(|field| field.comment.is_some());
+                            let fields = DraftFields::new(comments_supported, cx);
                             window.focus(&fields.name.read(cx).focus_handle(cx), cx);
                             draft.columns.push(fields);
                             cx.notify();
