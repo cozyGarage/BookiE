@@ -772,8 +772,8 @@ mod tests {
         let fixture = composite_foreign_key_fixture();
         let origin = bookie_gpui::live::Origin::File(fixture.path().to_path_buf());
         let session = std::sync::Arc::new(bookie_gpui::live::LiveSession::open(&origin).expect("open fixture"));
-        let table = session
-            .tables
+        let tables = session.tables();
+        let table = tables
             .iter()
             .find(|table| table.name == "child")
             .cloned()

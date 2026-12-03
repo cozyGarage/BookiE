@@ -147,6 +147,8 @@ fn structure_dialog(id: &str) -> bool {
             | "add-index"
             | "drop-index"
             | "rename-table"
+            | "edit-table-comment"
+            | "edit-column-comment"
             | "add-foreign-key"
             | "drop-foreign-key"
     )
@@ -325,6 +327,8 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "add-index"
             | "drop-index"
             | "rename-table"
+            | "edit-table-comment"
+            | "edit-column-comment"
             | "add-foreign-key"
             | "drop-foreign-key"
             | "empty-table"
