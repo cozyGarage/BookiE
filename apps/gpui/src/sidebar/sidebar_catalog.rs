@@ -117,7 +117,7 @@ impl GridView {
                 .into_any_element()
             }
             CatalogLine::Entry(kind, entry) => {
-                let row = state_row(self.catalog_state(kind), kind, entry, theme);
+                let row = state_row(self.catalog_state(kind), kind, entry, theme, self.privacy_mode);
                 let sequence = match self.catalog_state(kind) {
                     Some(ObjectState::Loaded(objects)) if kind == CatalogObjectKind::Sequence => {
                         objects.get(entry).cloned()
@@ -148,14 +148,28 @@ pub(crate) enum CatalogLine {
     Entry(CatalogObjectKind, usize),
 }
 
-fn state_row(state: Option<&ObjectState>, kind: CatalogObjectKind, entry: usize, theme: Theme) -> gpui::AnyElement {
+fn state_row(
+    state: Option<&ObjectState>,
+    kind: CatalogObjectKind,
+    entry: usize,
+    theme: Theme,
+    privacy: bool,
+) -> gpui::AnyElement {
     match state {
         Some(ObjectState::Loading(_)) | None => catalog_note(ListState::Loading("Loading…"), theme),
-        Some(ObjectState::Failed(message)) => catalog_note(ListState::Failed(message), theme),
+        Some(ObjectState::Failed(message)) => catalog_note(ListState::Failed(catalog_error(message, privacy)), theme),
         Some(ObjectState::Loaded(objects)) => match objects.get(entry) {
             Some(object) => object_row(object, format!("catalog-object-{kind:?}-{entry}"), theme),
             None => catalog_note(ListState::Empty("Nothing of this kind was found"), theme),
         },
+    }
+}
+
+fn catalog_error(message: &str, privacy: bool) -> &str {
+    if privacy && !message.is_empty() {
+        "Could not load catalog"
+    } else {
+        message
     }
 }
 
@@ -222,4 +236,15 @@ fn catalog_note(state: ListState<'_>, theme: Theme) -> gpui::AnyElement {
         .pl(px(crate::chrome::tree_indent(2.0) + size::CHEVRON))
         .text_size(px(size::TEXT_SMALL))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod privacy_tests {
+    #[test]
+    fn catalog_failure_hides_connection_details_only_in_privacy_mode() {
+        let error = "fixture-user@private-db.example:56789 catalog failure";
+        assert_eq!(super::catalog_error(error, false), error);
+        assert_eq!(super::catalog_error(error, true), "Could not load catalog");
+        assert_eq!(super::catalog_error("", true), "");
+    }
 }

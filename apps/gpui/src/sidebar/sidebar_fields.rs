@@ -1,5 +1,6 @@
 use bookie_core::TableInfo;
 use gpui::{Context, Div, div, prelude::*, px, rgb};
+use gpui_kit::TestSupportExt as _;
 
 use crate::GridView;
 use crate::assets::icon;
@@ -97,7 +98,17 @@ impl GridView {
         };
         match state {
             FieldState::Loading(_) => Some(note(ListState::Loading("Loading fields…"))),
-            FieldState::Failed(message) => Some(note(ListState::Failed(message))),
+            FieldState::Failed(message) => {
+                let text = self.privacy_text(message, "Could not load fields");
+                Some(
+                    div().child(
+                        note(ListState::Failed(text))
+                            .id(id)
+                            .aria_label(text.to_string())
+                            .test_support(),
+                    ),
+                )
+            }
             FieldState::Loaded(fields) => fields.get(index).map(|field| {
                 line(
                     field.primary_key.then_some("key-round"),

@@ -5,6 +5,57 @@ use crate::live_ui_tests::open_live;
 use crate::ui_tests::test_kit::{NARROW, WIDE};
 
 #[gpui::test]
+fn privacy_hides_sidebar_field_failure_and_restores_it(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestQueryExt as _;
+
+    let (view, cx, _orders) = open_live(cx);
+    let error = "fixture-user@private-db.example:56789 field failure";
+    view.update(cx, |view, cx| {
+        view.catalog.tables = vec![
+            bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            bookie_core::TableInfo {
+                schema: None,
+                name: "products".into(),
+            },
+        ];
+        view.sidebar.fields.push((
+            bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            crate::sidebar_state::FieldState::Failed(error.into()),
+        ));
+        view.sidebar.fields.push((
+            bookie_core::TableInfo {
+                schema: None,
+                name: "products".into(),
+            },
+            crate::sidebar_state::FieldState::Failed("second private failure".into()),
+        ));
+        cx.notify();
+    });
+    for privacy in [false, true, false] {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = privacy;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.try_find_by_label(error).is_some(), !privacy);
+            assert_eq!(window.try_find_by_label("second private failure").is_some(), !privacy);
+            assert_eq!(
+                window.find_all_by_label("Could not load fields").len(),
+                if privacy { 2 } else { 0 }
+            );
+        });
+    }
+}
+
+#[gpui::test]
 fn sidebar_header_only_shows_available_actions(cx: &mut TestAppContext) {
     let (_, cx, _orders) = open_live(cx);
     cx.run_until_parked();
