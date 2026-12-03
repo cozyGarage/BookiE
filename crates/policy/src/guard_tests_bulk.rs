@@ -116,6 +116,20 @@ impl Connection for BulkConn {
         Ok(documents.len() as u64)
     }
 
+    async fn insert_key_values_controlled(
+        &self,
+        _: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        _: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        let mut batches = self.batches.lock().expect("batch lock");
+        if batches.len() + 1 >= self.fails_from_batch {
+            return Err((self.failure)());
+        }
+        batches.push(items.len());
+        Ok(items.len() as u64)
+    }
+
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         Ok(ExecResult { rows_affected: 1 })
     }
@@ -1309,18 +1323,50 @@ async fn document_import_unknown_outcome_blocks_later_writes() {
 }
 
 #[tokio::test]
-async fn unimplemented_key_value_import_is_refused_by_guard() {
+async fn key_value_import_requires_approval_and_records_confirmed_partial_count() {
     use bookie_core::import::KeyValueItem;
-    let (connection, calls) = BulkConn::open(usize::MAX);
-    let (guard, audit, _) = approved_guard(connection, Uuid::new_v4());
-    let items = [KeyValueItem {
-        key: b"key",
-        value: b"value",
-    }];
+    fn partial() -> DriverError {
+        DriverError::PartiallyApplied {
+            statement_index: 1,
+            source: Box::new(DriverError::query("already exists")),
+        }
+    }
+    let (connection, calls) = BulkConn::open_failing_with(1, partial);
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let mut ctx = context(
+        Principal::human_gui(),
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(DenyApprovalSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    ctx.driver_id = "redis".into();
+    let items = [
+        KeyValueItem {
+            key: b"one",
+            value: b"private",
+        },
+        KeyValueItem {
+            key: b"two",
+            value: b"private",
+        },
+    ];
+    let denied = PolicyGuard::new(connection.clone(), ctx.clone());
     assert!(matches!(
-        guard.insert_key_values_controlled("db0", &items, &control()).await,
-        Err(DriverError::Unsupported(_))
+        denied.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PolicyDenied(_))
     ));
     assert!(calls.lock().unwrap().is_empty());
-    assert!(events(&audit).is_empty());
+    ctx.approval = Arc::new(AutoApproveSink);
+    let allowed = PolicyGuard::new(connection, ctx);
+    assert!(matches!(
+        allowed.insert_key_values_controlled("db0", &items, &control()).await,
+        Err(DriverError::PartiallyApplied { statement_index: 1, .. })
+    ));
+    let recorded = events(&audit);
+    assert!(recorded.iter().any(|e| e.phase == AuditRecordPhase::Outcome
+        && e.terminal_status == AuditTerminalStatus::Failed
+        && e.rows_affected == Some(1)));
+    assert!(!format!("{recorded:?}").contains("private"));
 }
