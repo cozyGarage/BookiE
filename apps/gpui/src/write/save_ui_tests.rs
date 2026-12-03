@@ -2760,6 +2760,33 @@ fn diagram_selection_opens_structure_and_can_open_export_in_place(cx: &mut TestA
 }
 
 #[gpui::test]
+fn the_add_row_footer_is_clickable_with_many_fields(cx: &mut TestAppContext) {
+    use gpui::AppContext;
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(600.0)));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.insert.open = true;
+            view.insert.fields = (0..60)
+                .map(|column| crate::grid::insert_ui::InsertField {
+                    name: format!("Column {column}"),
+                    input: cx.new(|cx| crate::TextInput::new("", cx)),
+                })
+                .collect();
+            cx.notify();
+        })
+    });
+    settle_saving(cx);
+    let cancel = cx
+        .debug_bounds("cancel-insert")
+        .expect("Cancel is visible with many fields");
+    cx.simulate_click(cancel.center(), Default::default());
+    settle_saving(cx);
+    view.read_with(cx, |view, _| assert!(!view.insert.open));
+}
+
+#[gpui::test]
 fn backups_are_offered_only_on_postgres_and_a_refused_bar_stays_closed(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
