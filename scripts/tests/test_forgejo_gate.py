@@ -11,7 +11,12 @@ HEAD = "a" * 40
 GIT = """#!/usr/bin/env bash
 case "$1" in
   remote) echo https://example.invalid/fixture/repo.git ;;
-  rev-parse) printf '%s\\n' "$GATE_TEST_HEAD" ;;
+  rev-parse)
+    case "${2:-}" in
+      HEAD) printf '%s\\n' "$GATE_TEST_HEAD" ;;
+      --show-toplevel) pwd ;;
+      *) printf '%s\\n' "${GATE_TEST_BRANCH_SHA:-$GATE_TEST_HEAD}" ;;
+    esac ;;
   ls-remote) printf '%s\\n' "${GATE_TEST_REMOTE_SHA:-$GATE_TEST_HEAD}" ;;
   diff) echo Cargo.toml ;;
   fetch) exit 0 ;;
@@ -48,6 +53,10 @@ config = pathlib.Path(sys.argv[sys.argv.index('--config') + 1]).read_text()
 if 'header = "Authorization: token fixture-token"' not in config:
     raise SystemExit('gate authorization header missing from curl config')
 url = sys.argv[-1]
+if '/actions/runs?page=1&limit=50' in url and os.environ.get('GATE_TEST_SUMMARY_ERROR') == '1':
+    raise SystemExit(22)
+if '/actions/runs/' in url and url.endswith('/jobs') and os.environ.get('GATE_TEST_JOBS_ERROR') == '1':
+    raise SystemExit(22)
 if url.endswith('/cancel'):
     with open(os.environ['GATE_TEST_CANCEL_FILE'], 'a') as stream:
         stream.write(url + '\\n')
@@ -107,7 +116,7 @@ raise SystemExit(92)
 
 def gate(tasks, initial_status='failure', dispatch_capture=None, target='subject', remote_sha=None,
          timeout_minutes='1', main_push_runs=None, stale_runs=None, cancel_capture=None,
-         terminal_status=None, gh_calls=None, gh_env=None):
+         terminal_status=None, gh_calls=None, gh_env=None, branch_sha=None, summary_error=False, jobs_error=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         tools = root / 'bin'
@@ -137,6 +146,12 @@ def gate(tasks, initial_status='failure', dispatch_capture=None, target='subject
                    FORGEJO_GATE_TIMEOUT_MINUTES=timeout_minutes, FORGEJO_GATE_GITHUB_REPO='cozyGarage/BookiE',
                    GATE_TEST_GH_FILE=str(root / 'gh.jsonl'))
         env.update(gh_env or {})
+        if branch_sha is not None:
+            env['GATE_TEST_BRANCH_SHA'] = branch_sha
+        if summary_error:
+            env['GATE_TEST_SUMMARY_ERROR'] = '1'
+        if jobs_error:
+            env['GATE_TEST_JOBS_ERROR'] = '1'
         if remote_sha is not None:
             env['GATE_TEST_REMOTE_SHA'] = remote_sha
         result = subprocess.run(['bash', str(ROOT / 'scripts/forgejo-gate.sh'), 'subject', target],
@@ -187,6 +202,33 @@ class ForgejoGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(dispatch, {'ref': 'subject', 'inputs': {'ref': HEAD}, 'dispatched': True})
         self.assertIn('passed for ' + HEAD, result.stdout)
+        self.assertIn('https://example.invalid/fixture/repo/actions/runs/928', result.stdout)
+
+    def test_gate_refuses_a_local_ref_that_does_not_match_checkout_head(self):
+        dispatch = {}
+        result = gate([], initial_status='success', dispatch_capture=dispatch, branch_sha='b' * 40)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('checkout HEAD', result.stderr)
+        self.assertFalse(dispatch['dispatched'])
+
+    def test_run_status_api_error_reports_unknown_instead_of_waiting_for_a_false_verdict(self):
+        result = gate([], timeout_minutes='0', summary_error=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Forgejo verdict unknown', result.stderr)
+        self.assertNotIn('JSONDecodeError', result.stderr)
+
+    def test_job_status_api_error_reports_unknown_for_the_run(self):
+        result = gate([{'id': 101, 'status': 'failure', 'name': 'driver'}],
+                      terminal_status='failure', jobs_error=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Forgejo verdict unknown', result.stderr)
+        self.assertIn('run 928 (API id 929)', result.stderr)
+        self.assertNotIn('JSONDecodeError', result.stderr)
+
+    def test_validation_docs_warn_about_shared_gate_refs_and_piped_exit_status(self):
+        docs = (ROOT / 'docs/validation-playbook.md').read_text()
+        self.assertIn('one gating owner', docs)
+        self.assertIn('Do not pipe', docs)
 
     def test_gate_cancels_earlier_runs_of_the_same_branch_only(self):
         def run(run_id, branch, sha, state):
