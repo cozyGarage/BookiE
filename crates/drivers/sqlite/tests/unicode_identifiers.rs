@@ -46,6 +46,10 @@ async fn names_that_differ_only_by_normalization_stay_separate_tables() {
         );
         let rows = conn.fetch_rows(None, name, 0, 10).await.unwrap();
         assert_eq!(rows.rows.len(), 1);
-        assert_eq!(rows.rows[0][1].to_string(), label, "{name:?} reads its own row");
+        assert_eq!(
+            rows.rows[0][1],
+            bookie_core::Value::Text(label.into()),
+            "{name:?} reads its own row"
+        );
     }
 }
