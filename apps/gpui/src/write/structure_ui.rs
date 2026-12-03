@@ -185,25 +185,27 @@ impl GridView {
         let mut words = text.split_whitespace();
         let first = words.next().unwrap_or_default();
         let unique = kind == StructureChangeKind::AddIndex && first.eq_ignore_ascii_case("unique");
+        let comment_change = matches!(
+            kind,
+            StructureChangeKind::EditTableComment | StructureChangeKind::EditColumnComment
+        );
         let name = if unique {
             words.next().unwrap_or_default()
-        } else if kind == StructureChangeKind::EditTableComment {
+        } else if comment_change {
             ""
-        } else if kind == StructureChangeKind::EditColumnComment {
-            text.split_once('=').map_or(text.as_str(), |(name, _)| name.trim())
         } else {
             first
         }
         .to_string();
         let confirm = if unique { "Create unique index" } else { kind.title() };
         let labels = ReviewLabels {
-            title: if kind == StructureChangeKind::EditTableComment {
+            title: if comment_change {
                 format!("{confirm} on {}?", self.catalog.grid_table.name)
             } else {
                 format!("{confirm} {name} on {}?", self.catalog.grid_table.name)
             },
-            done: if kind == StructureChangeKind::EditTableComment {
-                "Table comment updated".into()
+            done: if comment_change {
+                "Comment updated".into()
             } else {
                 format!("{confirm} {name}: done")
             },

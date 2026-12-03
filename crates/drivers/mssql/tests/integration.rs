@@ -464,6 +464,26 @@ async fn a_column_comment_round_trips_from_its_extended_property() {
     let label = columns.iter().find(|c| c.name == "label").unwrap();
     assert_eq!(label.comment.as_deref(), Some("what the row is called"));
     assert_eq!(id.comment, None);
+
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    for comment in [Some("Owner's notes"), Some("updated; notes"), None] {
+        let statement =
+            bookie_core::sql_ddl::build_table_comment("mssql", Some("dbo"), "comment_demo", comment).unwrap();
+        assert_eq!(bookie_core::sql_lex::split_statements(&statement, "mssql").len(), 1);
+        conn.execute_in_transaction_checked_controlled(&[(statement, Vec::new())], &[], &control)
+            .await
+            .unwrap();
+        let rows = conn
+            .query(
+                "SELECT CONVERT(nvarchar(4000), value) FROM sys.extended_properties \
+                 WHERE major_id = OBJECT_ID(N'dbo.comment_demo') AND minor_id = 0 AND name = N'MS_Description'",
+            )
+            .await
+            .unwrap()
+            .rows;
+        let expected = comment.map_or_else(Vec::new, |text| vec![vec![Value::Text(text.into())]]);
+        assert_eq!(rows, expected);
+    }
 }
 
 async fn session_value(session: &mut Box<dyn bookie_core::Session>, sql: &str) -> Value {
