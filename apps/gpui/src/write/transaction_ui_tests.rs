@@ -28,6 +28,7 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
 
 #[gpui::test]
 fn editor_ddl_refreshes_the_catalog_only_after_commit(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     use bookie_gpui::live::{LiveSession, Origin};
     use bookie_gpui::source::ResultSource;
 
@@ -319,6 +320,7 @@ fn an_in_flight_save_blocks_beginning_a_manual_transaction(cx: &mut TestAppConte
 
 #[gpui::test]
 fn a_transaction_rolls_back_or_commits_and_keeps_its_query_tab_open(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let original = saved_customer(&path, 1);
@@ -511,9 +513,14 @@ fn a_cancelled_transaction_statement_gets_a_cancelled_run_and_message(cx: &mut T
         let slot = view.run_tabs.slots.last().expect("the stopped run has a tab");
         assert!(slot.cancelled, "{}", view.status);
         assert!(slot.failure.is_none(), "a stop is not a failure");
-        let entries = view.panel.messages.entries();
-        assert_eq!(entries.len(), messages + 1);
-        assert_eq!(entries[messages].kind, bookie_gpui::messages::MessageKind::Info);
+        let entries = slot.messages.entries();
+        assert_eq!(entries.len(), 1, "the stopped run keeps its own cancellation message");
+        assert_eq!(entries[0].kind, bookie_gpui::messages::MessageKind::Info);
+        assert_eq!(
+            view.panel.messages.entries().len(),
+            messages,
+            "the shared log is untouched"
+        );
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.end_transaction(false, cx)));
     until(&view, cx, "the transaction is rolled back", |view| {
@@ -721,6 +728,7 @@ fn a_denied_commit_keeps_the_transaction_available_for_rollback(cx: &mut TestApp
 
 #[gpui::test]
 fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     use crate::notifications::NoticeKind;
     for (result, expected, notice) in [
         (

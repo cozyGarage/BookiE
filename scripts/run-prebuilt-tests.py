@@ -120,6 +120,8 @@ def main():
             return returncode
         if not has_summary:
             raise ValueError('prebuilt test execution evidence missing')
+        if os.environ.get('BOOKIE_REQUIRE_EACH_TEST_TARGET') == '1' and not passed_tests:
+            raise ValueError(f"no tests executed in prebuilt target {entry['package']}::{entry['name']}")
         passed += passed_tests
     if not passed:
         raise ValueError('no prebuilt tests executed')
