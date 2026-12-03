@@ -305,3 +305,41 @@ async fn connection_option_errors_never_carry_the_password() {
 fn mongodb_declares_a_document_data_model() {
     assert_eq!(MongodbDriver.capabilities().data_model, DataModel::Document);
 }
+
+#[test]
+fn text_import_prepares_nulls_and_refuses_duplicate_or_oversized_fields() {
+    use bookie_core::import::DocumentField;
+    use mongodb::bson::{Bson, doc};
+
+    let valid = vec![vec![
+        DocumentField {
+            name: "empty",
+            value: Some(""),
+        },
+        DocumentField {
+            name: "null",
+            value: None,
+        },
+    ]];
+    assert_eq!(
+        super::prepare_text_documents("items", &valid).unwrap(),
+        vec![doc! { "empty": "", "null": Bson::Null }]
+    );
+    let duplicate = vec![vec![
+        DocumentField {
+            name: "x",
+            value: Some("first"),
+        },
+        DocumentField {
+            name: "x",
+            value: Some("second"),
+        },
+    ]];
+    assert!(super::prepare_text_documents("items", &duplicate).is_err());
+    let large = "x".repeat(super::MAX_DOCUMENT_IMPORT_BATCH_BYTES);
+    let oversized = vec![vec![DocumentField {
+        name: "value",
+        value: Some(&large),
+    }]];
+    assert!(super::prepare_text_documents("items", &oversized).is_err());
+}

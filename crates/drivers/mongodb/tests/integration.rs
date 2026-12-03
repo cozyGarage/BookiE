@@ -1047,3 +1047,43 @@ mod stale_grid_delete_contract;
 
 #[path = "support/scalar_grid_keys.rs"]
 mod scalar_grid_keys;
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn text_document_import_preserves_missing_empty_and_null() {
+    use bookie_core::import::DocumentField;
+    use mongodb::bson::{Bson, Document, doc};
+    let (_container, host, port) = start_mongo().await;
+    let connection = MongodbDriver.connect(opts(&host, port, "appdb")).await.unwrap();
+    let documents = vec![vec![
+        DocumentField {
+            name: "empty",
+            value: Some(""),
+        },
+        DocumentField {
+            name: "null",
+            value: None,
+        },
+    ]];
+    let control = bookie_core::OperationControl::with_timeout(Duration::from_secs(10));
+    assert_eq!(
+        connection
+            .insert_text_documents_controlled("text_import", &documents, &control)
+            .await
+            .unwrap(),
+        1
+    );
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}/appdb"))
+        .await
+        .unwrap();
+    let row = client
+        .database("appdb")
+        .collection::<Document>("text_import")
+        .find_one(doc! {})
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.get("empty"), Some(&Bson::String(String::new())));
+    assert_eq!(row.get("null"), Some(&Bson::Null));
+    assert!(!row.contains_key("missing"));
+}

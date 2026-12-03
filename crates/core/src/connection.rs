@@ -500,6 +500,14 @@ pub trait Connection: Send + Sync {
         }
         Ok(batch)
     }
+    async fn insert_text_documents_controlled(
+        &self,
+        _collection: &str,
+        _documents: &[Vec<crate::import::DocumentField<'_>>],
+        _control: &OperationControl,
+    ) -> Result<u64, DriverError> {
+        Err(DriverError::Unsupported("typed document import".into()))
+    }
     async fn execute(&self, sql: &str) -> Result<ExecResult, DriverError>;
     async fn execute_controlled(&self, sql: &str, control: &OperationControl) -> Result<ExecResult, DriverError> {
         run_controlled(self.execute(sql), control).await
