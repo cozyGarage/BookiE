@@ -53,6 +53,11 @@ async fn table_sizes_come_from_catalog_statistics_for_one_schema() {
         .iter()
         .find(|size| size.name == "filled")
         .expect("filled is listed");
+    assert_eq!(filled.estimated_rows, Some(5000));
+    assert_eq!(
+        sizes.iter().find(|size| size.name == "empty").unwrap().estimated_rows,
+        None
+    );
     assert_eq!(filled.schema.as_deref(), Some(schema.as_str()));
     assert!(
         filled.bytes > 1_000_000,

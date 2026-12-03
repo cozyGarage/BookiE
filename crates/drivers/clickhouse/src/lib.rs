@@ -284,6 +284,7 @@ impl ClickhouseConnection {
         Ok(rows
             .into_iter()
             .map(|row| bookie_core::TableSize {
+                estimated_rows: None,
                 schema: Some(row.database),
                 name: row.table,
                 bytes: row.bytes,
