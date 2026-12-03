@@ -50,13 +50,19 @@ pub(crate) async fn dispatch_structured(
             let list = bridge.list_connections(token).await?;
             Ok(json!(
                 list.into_iter()
-                    .map(|c| json!({
-                        "id": c.id,
-                        "name": c.name,
-                        "driver_id": c.driver_id,
-                        "environment": c.environment,
-                        "read_only": c.read_only,
-                    }))
+                    .map(|c| {
+                        let mut entry = json!({
+                            "id": c.id,
+                            "name": c.name,
+                            "driver_id": c.driver_id,
+                            "environment": c.environment,
+                            "read_only": c.read_only,
+                        });
+                        if let Some(policy) = bridge.effective_policy(&c) {
+                            entry["policy"] = policy;
+                        }
+                        entry
+                    })
                     .collect::<Vec<_>>()
             ))
         }
