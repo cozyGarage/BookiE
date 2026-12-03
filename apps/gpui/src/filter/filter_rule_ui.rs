@@ -311,7 +311,7 @@ impl GridView {
                         if let Some(input) = this.search.server.input.clone() {
                             input.update(cx, |input, cx| input.set_content_quiet(&where_sql, cx));
                         }
-                        this.load_where(where_sql, cx);
+                        this.load_where_with_rules(where_sql, Some(fallback), cx);
                     }
                     Ok(None) => this.run_rule_as_query(fallback_session, fallback, cx),
                     Err(message) => this.report_failure("filter", &message),
