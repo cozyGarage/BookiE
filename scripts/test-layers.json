@@ -164,7 +164,7 @@
       ]
     },
     "driver-core-mssql": {
-      "purpose": "SQL Server integration and data-integrity tests",
+      "purpose": "SQL Server integration and conformance tests; no data-integrity corpus yet",
       "prerequisites": "Rust 1.100; Docker; source-pinned driver-core test bundle",
       "hosted_gate": "Build Linux / driver (driver-core-mssql); lab-ci / driver (driver-core-mssql)",
       "steps": [
