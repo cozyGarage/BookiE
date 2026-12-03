@@ -5,6 +5,81 @@ use bookie_core::{ConnectOptions, DatabaseDriver, DriverError, ExecResult, Query
 
 use super::*;
 
+#[tokio::test]
+async fn reconnect_does_not_unblock_a_write_with_an_unresolved_journal_outcome() {
+    use bookie_policy::{
+        AuditOperationClass, AuditRecordPhase, AuditSink, AuditTerminalStatus, GuardContext, PolicyConfig,
+    };
+
+    let dir = tempfile::tempdir().expect("audit directory");
+    let journal = Arc::new(bookie_storage::AuditJournal::open_validated(dir.path().join("audit.jsonl")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let mut intent = bookie_storage::sample_event(bookie_policy::Principal::human_gui());
+    intent.connection_id = connection_id;
+    intent.operation_class = AuditOperationClass::Mutation;
+    intent.phase = AuditRecordPhase::Intent;
+    intent.terminal_status = AuditTerminalStatus::Pending;
+    journal.record(intent.clone()).await.unwrap();
+    intent.phase = AuditRecordPhase::Outcome;
+    intent.terminal_status = AuditTerminalStatus::Unknown;
+    journal.record(intent).await.unwrap();
+
+    let original_state = Arc::new(AuditState::new());
+    let inner = Arc::new(Mutex::new(EntryInner {
+        connection: Arc::new(IdleConn {
+            attached: Arc::new(Mutex::new(None)),
+            pings: Arc::new(AtomicUsize::new(0)),
+        }),
+        tunnel: None,
+        health: ConnectionHealth::Healthy,
+        audit_state: original_state.clone(),
+    }));
+    let fault = Arc::new(Notify::new());
+    swap_connection(
+        &inner,
+        Box::new(IdleConn {
+            attached: Arc::new(Mutex::new(None)),
+            pings: Arc::new(AtomicUsize::new(0)),
+        }),
+        None,
+        &fault,
+    );
+
+    let (replacement, replacement_state) = {
+        let entry = inner.lock().expect("entry lock");
+        (entry.connection.clone(), entry.audit_state.clone())
+    };
+    assert!(!Arc::ptr_eq(&original_state, &replacement_state));
+    assert!(
+        !replacement_state.governed_writes_disabled(),
+        "the replacement generation starts clean; the durable journal must still enforce the unresolved outcome"
+    );
+
+    let guard = bookie_policy::PolicyGuard::new(
+        replacement,
+        GuardContext {
+            connection_id,
+            connection_name: "reconnected fixture".into(),
+            driver_id: "postgres".into(),
+            environment: bookie_core::Environment::Local,
+            read_only: false,
+            principal: bookie_policy::Principal::human_gui(),
+            policy: Arc::new(PolicyConfig::default()),
+            approval: Arc::new(bookie_policy::AutoApproveSink),
+            audit: journal,
+            audit_state: replacement_state,
+        },
+    );
+    let error = guard
+        .execute("INSERT INTO jobs(id) VALUES (1)")
+        .await
+        .expect_err("reconnect must not authorize another write while the earlier outcome is unresolved");
+    assert!(
+        matches!(error, bookie_core::DriverError::PolicyDenied(message) if message.contains("unresolved write outcome")),
+        "the journal must deny the replacement write before driver dispatch, got {error:?}"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_closed_tunnel_is_detected_within_one_poll_interval() {
     let closed = Arc::new(AtomicBool::new(false));
