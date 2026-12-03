@@ -128,7 +128,7 @@ Find, the loaded-row filter and compare run on loaded rows in GPUI (Find has a 1
 
 ### Sessions, explain plans and history
 
-- **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Dedicated **Session** mode, temporary-table sidebar entries, and Commit/Roll back & close session chrome are on the published Latest package ([gap inventory](archive/design/gpui-feature-gaps.md)).
+- **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Browse of session temporary tables in the GPUI sidebar is tracked in [#3783](https://github.com/cozyGarage/BookiE/issues/3783).
 - **Explain plans**: Use **Explain** where the chrome offers it. PostgreSQL can show a visual tree alongside raw text on the Latest package; GPUI surfaces plan output in the result views when available.
 - **Clear history**: **Clear history…** on the History tab asks first, then deletes every statement that is not pinned.
 - **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded.
