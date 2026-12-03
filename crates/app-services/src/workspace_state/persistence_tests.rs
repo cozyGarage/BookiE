@@ -747,5 +747,6 @@ fn a_token_made_after_a_failed_state_read_can_still_save() {
     );
     assert_eq!(flush(&store), Ok(()));
     let restored = WorkspaceStore::new(Some(path), dir.path().join("drafts"));
-    assert!(restored.load_connection(id).is_some());
+    restored.prefetch_connections(&[id]).unwrap();
+    assert!(restored.load_database(id, "main").is_some());
 }
