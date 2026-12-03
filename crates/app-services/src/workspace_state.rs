@@ -503,7 +503,7 @@ impl WorkspaceStore {
         }
     }
 
-    fn connection_generation(&self, id: Uuid) -> Uuid {
+    fn connection_generation(&self, id: Uuid) -> Option<Uuid> {
         let lock = || {
             self.inner
                 .memory
@@ -511,7 +511,7 @@ impl WorkspaceStore {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         };
         if let Some(known) = lock().generations.get(&id) {
-            return *known;
+            return Some(*known);
         }
         // Read outside the memory lock: it waits on the cross-process lock.
         // A failed read is not cached, so a later call can still learn the real value.
@@ -522,13 +522,20 @@ impl WorkspaceStore {
             .as_deref()
             .map(|path| workspace_disk::connection_generation(path, id));
         match read {
-            Some(Ok(generation)) => *lock().generations.entry(id).or_insert(generation),
-            _ => Uuid::default(),
+            Some(Ok(generation)) => Some(*lock().generations.entry(id).or_insert(generation)),
+            Some(Err(_)) => None,
+            None => Some(Uuid::default()),
         }
     }
 
     pub fn connection_save_token(&self, id: Uuid) -> WorkspaceSaveToken {
-        let generation = self.connection_generation(id);
+        let Some(generation) = self.connection_generation(id) else {
+            // Unknown generation: hand out a token that is not cached, so the next call can read it again.
+            return WorkspaceSaveToken {
+                enabled: Arc::new(AtomicBool::new(true)),
+                generation: Uuid::default(),
+            };
+        };
         let mut queue = self
             .inner
             .writer
