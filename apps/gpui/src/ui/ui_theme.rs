@@ -100,7 +100,9 @@ pub fn bundled_theme_names(cx: &App) -> Vec<SharedString> {
 
 pub fn preview_colors(name: &str, cx: &App) -> Option<[u32; 4]> {
     let parse = |value: &Option<SharedString>| {
-        value.as_ref().and_then(|text| u32::from_str_radix(text.trim_start_matches('#').get(..6)?, 16).ok())
+        value
+            .as_ref()
+            .and_then(|text| u32::from_str_radix(text.trim_start_matches('#').get(..6)?, 16).ok())
     };
     let config = ThemeRegistry::global(cx).themes().get(name)?.clone();
     let colors = &config.colors;

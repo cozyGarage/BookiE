@@ -51,9 +51,17 @@ impl GridView {
                     name,
                     SettingField::render(move |_, _, _| {
                         let selector = format!("theme-option-{option}");
-                        let strip = div().flex().gap_0p5().children(preview.into_iter().flatten().map(|color| {
-                            div().size_4().rounded_sm().border_1().border_color(rgb(theme.border)).bg(rgb(color))
-                        }));
+                        let strip = div()
+                            .flex()
+                            .gap_0p5()
+                            .children(preview.into_iter().flatten().map(|color| {
+                                div()
+                                    .size_4()
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(rgb(theme.border))
+                                    .bg(rgb(color))
+                            }));
                         let action = if in_use {
                             div()
                                 .debug_selector(move || selector.clone())
@@ -66,9 +74,14 @@ impl GridView {
                                 .child("In use")
                                 .into_any_element()
                         } else {
-                        let view = view.clone();
-                        let option = option.clone();
-                        crate::surfaces::button(crate::surfaces::ButtonKind::Ghost, ("use-theme", index), "Use", theme)
+                            let view = view.clone();
+                            let option = option.clone();
+                            crate::surfaces::button(
+                                crate::surfaces::ButtonKind::Ghost,
+                                ("use-theme", index),
+                                "Use",
+                                theme,
+                            )
                             .debug_selector(move || selector.clone())
                             .on_click(move |_, window, cx| {
                                 view.update(cx, |this, cx| {
@@ -78,7 +91,13 @@ impl GridView {
                             })
                             .into_any_element()
                         };
-                        div().flex().items_center().gap_3().child(strip).child(action).into_any_element()
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(strip)
+                            .child(action)
+                            .into_any_element()
                     }),
                 ))
             },
