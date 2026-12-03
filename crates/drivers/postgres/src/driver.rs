@@ -116,7 +116,6 @@ impl DatabaseDriver for PgDriver {
     }
 
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
-        opts.tls.reject_unsupported_fingerprint()?;
         let pg_opts = full_connect_options(&opts)?;
         let session_options = pg_opts.clone();
         let pool = pool::options(opts.pool_acquire_timeout())
@@ -128,6 +127,7 @@ impl DatabaseDriver for PgDriver {
 }
 
 pub(crate) fn full_connect_options(opts: &ConnectOptions) -> Result<PgConnectOptions, DriverError> {
+    opts.tls.reject_unsupported_fingerprint()?;
     use bookie_core::TlsMode;
     let mut pg_opts = postgres_connect_options(opts)?;
     pg_opts = pg_opts
