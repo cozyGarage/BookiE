@@ -992,6 +992,30 @@ fn a_query_becomes_a_grid_source_with_its_own_columns_and_cap() {
 }
 
 #[test]
+fn a_typo_on_a_read_only_connection_names_the_word_and_its_position() {
+    let session = LiveSession::open(&fixture()).expect("open");
+    let cancel = CancellationToken::new();
+    let failure = session
+        .run_query_bound_detailed("SELECCT id FROM orders", &[], 100, &cancel)
+        .err()
+        .expect("a typo does not run");
+    assert_eq!(
+        failure.message,
+        "Could not parse the statement near `SELECCT` (check it for a typo)"
+    );
+    assert_eq!(failure.position, Some(1));
+    let at_the_end = session
+        .run_query_bound_detailed("SELECT id FROM orders WHERE", &[], 100, &cancel)
+        .err()
+        .expect("an unfinished statement does not run");
+    assert_eq!(
+        at_the_end.message,
+        "Could not parse the statement (check it for a typo)"
+    );
+    assert_eq!(at_the_end.position, Some("SELECT id FROM orders WHERE".chars().count()));
+}
+
+#[test]
 fn the_row_cap_truncates_and_says_so() {
     let table = LiveTable::load(
         &fixture(),
