@@ -128,6 +128,7 @@ pub struct ReadSession {
     database: Arc<DatabaseService>,
     id: Uuid,
     generation: Uuid,
+    database_name: String,
     supports_snapshot_cursor: bool,
     single_result_set: bool,
     supports_updatable_views: bool,
@@ -338,6 +339,12 @@ impl ReadSession {
         if !writable {
             saved.read_only = true;
         }
+        let database_name = selected_database(
+            &saved.database,
+            registry
+                .get(&saved.driver_id)
+                .map_or("", |driver| driver.default_database()),
+        );
         let capabilities = registry.get(&saved.driver_id).map(|driver| driver.capabilities());
         let single_result_set = registry
             .get(&saved.driver_id)
@@ -366,6 +373,7 @@ impl ReadSession {
             database,
             id,
             generation,
+            database_name,
             supports_snapshot_cursor,
             single_result_set,
             supports_updatable_views,
@@ -553,6 +561,51 @@ fn check_open_cancellation(cancellation: &CancellationToken) -> Result<(), OpenF
 }
 
 impl ReadSession {
+    fn validate_mongodb_import_database(&self, requested: &str) -> Result<(), DriverFailurePresentation> {
+        if self.database_name != requested {
+            return Err(DriverFailurePresentation::Unsupported(
+                "the import target database differs from the active connection".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    pub async fn import_documents(
+        &self,
+        database: &str,
+        collection: &str,
+        documents: &[Vec<bookie_core::import::DocumentField<'_>>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverFailurePresentation> {
+        if !self.writable {
+            return Err(DriverFailurePresentation::Unsupported(
+                "this session was opened for reading and cannot save changes".into(),
+            ));
+        }
+        self.validate_mongodb_import_database(database)?;
+        self.guard()?
+            .insert_documents_for_target(database, collection, documents, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
+    pub async fn import_key_values(
+        &self,
+        database: &str,
+        items: &[bookie_core::import::KeyValueItem<'_>],
+        control: &OperationControl,
+    ) -> Result<u64, DriverFailurePresentation> {
+        if !self.writable {
+            return Err(DriverFailurePresentation::Unsupported(
+                "this session was opened for reading and cannot save changes".into(),
+            ));
+        }
+        self.guard()?
+            .insert_key_values_controlled(database, items, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
     fn refuse_free_form_on_a_writable_session(&self) -> Result<(), DriverFailurePresentation> {
         if self.writable {
             return Err(DriverFailurePresentation::Unsupported(
@@ -672,6 +725,25 @@ impl ReadSession {
             .query_params_controlled(sql, params, control)
             .await
             .map_err(|error| classify(&error))
+    }
+}
+
+fn selected_database(saved: &str, default: &str) -> String {
+    if saved.is_empty() {
+        default.to_owned()
+    } else {
+        saved.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::selected_database;
+
+    #[test]
+    fn an_empty_saved_database_uses_the_driver_default() {
+        assert_eq!(selected_database("", "test"), "test");
+        assert_eq!(selected_database("catalog", "test"), "catalog");
     }
 }
 

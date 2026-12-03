@@ -15,7 +15,11 @@ use crate::surfaces::tip;
 use crate::surfaces::{ButtonKind, button, compact_button, sql_preview, task_bar_frame, task_title};
 use crate::*;
 
-type PreparedSave = (CellSavePlan, Option<ForeignKeyReview>);
+type PreparedSave = (
+    CellSavePlan,
+    Option<ForeignKeyReview>,
+    Option<crate::transfer::typed_import::TypedImport>,
+);
 
 struct ForeignKeyReview {
     source: bookie_core::TableInfo,
@@ -42,6 +46,7 @@ pub(crate) struct SaveState {
     pub write: Option<(uuid::Uuid, Arc<WriteSession>)>,
     pub pending: Option<PendingSave>,
     pub busy: bool,
+    cancellation: Option<tokio_util::sync::CancellationToken>,
     pub generation: u64,
     pub banner: Option<(String, bool)>,
     pub banner_serial: u64,
@@ -57,6 +62,7 @@ pub(crate) struct PendingSave {
     draft: Option<uuid::Uuid>,
     diagram: Option<(u64, Option<Vec<bookie_core::ColumnInfo>>)>,
     pub plan: CellSavePlan,
+    typed_import: Option<crate::transfer::typed_import::TypedImport>,
     pub title: String,
     pub done: String,
     pub cancelled: &'static str,
@@ -271,6 +277,50 @@ impl GridView {
             let planned = cx
                 .background_executor()
                 .spawn(async move {
+                    let data_model = drivers_registry::default_registry()
+                        .get(&live.driver_id)
+                        .map(|driver| driver.capabilities().data_model);
+                    let typed_model = data_model.filter(|model| {
+                        matches!(
+                            model,
+                            bookie_core::DataModel::KeyValue | bookie_core::DataModel::Document
+                        )
+                    });
+                    if let SaveRequest::Import(file, choices) = &request
+                        && let Some(data_model) = typed_model
+                    {
+                        if live.writable.is_none() {
+                            return Err("Import needs a writable saved connection".into());
+                        }
+                        let database = match data_model {
+                            bookie_core::DataModel::KeyValue => table.name.clone(),
+                            bookie_core::DataModel::Document => table
+                                .schema
+                                .clone()
+                                .ok_or_else(|| "The document database target is unavailable".to_string())?,
+                            bookie_core::DataModel::Relational => {
+                                return Err("Typed imports require a document or key/value database".into());
+                            }
+                        };
+                        let file = bookie_core::user_path::expand_tilde(file);
+                        let typed =
+                            crate::transfer::typed_import::plan(&file, data_model, &database, &table.name, choices)?;
+                        let rows = typed.rows();
+                        let preview = format!(
+                            "{}\n\n{}",
+                            bookie_gpui::counts::count_noun(u64::try_from(rows).unwrap_or(u64::MAX), "row", "rows"),
+                            typed.preview()
+                        );
+                        return Ok((
+                            CellSavePlan {
+                                statements: Vec::new(),
+                                expect_one: Vec::new(),
+                                preview,
+                            },
+                            None,
+                            Some(typed),
+                        ));
+                    }
                     let (columns, access) = live.edit_columns(&table)?;
                     if let Some(refusal) = view_refusal(&request, &access) {
                         return Err(refusal);
@@ -314,7 +364,7 @@ impl GridView {
                             plan_structure(target, kind, &text, &structure)
                         }
                     };
-                    planned.map(|plan| (plan, None))
+                    planned.map(|plan| (plan, None, None))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -360,7 +410,7 @@ impl GridView {
                     statements: planned.statements,
                     expect_one: Vec::new(),
                 };
-                Ok(((plan, None), columns))
+                Ok(((plan, None, None), columns))
             },
             cx,
         );
@@ -471,20 +521,24 @@ impl GridView {
             return;
         }
         match planned {
-            Ok((plan, _)) if plan.statements.is_empty() => {
+            Ok((plan, _, None)) if plan.statements.is_empty() => {
                 self.remove_grid_draft(draft);
                 self.cell_edit.edits.clear();
                 self.reset_edit_history();
                 self.status = "Nothing changed, so there is nothing to save".into();
             }
-            Ok((plan, relationship)) => {
-                let rows = bookie_gpui::counts::count_noun(plan.statements.len() as u64, "row", "rows");
+            Ok((plan, relationship, typed_import)) => {
+                let count = typed_import
+                    .as_ref()
+                    .map_or(plan.statements.len(), crate::transfer::typed_import::TypedImport::rows);
+                let rows = bookie_gpui::counts::count_noun(count as u64, "row", "rows");
                 self.status = labels.review;
                 self.save.pending = Some(PendingSave {
                     relationship,
                     draft,
                     diagram: None,
                     plan,
+                    typed_import,
                     title: labels.title.replace("{rows}", &rows),
                     done: labels.done.replace("{rows}", &rows),
                     cancelled: labels.cancelled,
@@ -559,6 +613,12 @@ impl GridView {
     }
 
     pub(crate) fn cancel_save(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancellation) = &self.save.cancellation {
+            cancellation.cancel();
+            self.status = "Stopping the write; checking whether it was applied…".into();
+            cx.notify();
+            return;
+        }
         if let Some(pending) = self.save.pending.take() {
             self.status = pending.cancelled.into();
             cx.notify();
@@ -597,6 +657,7 @@ impl GridView {
             return;
         }
         self.save.busy = true;
+        let cancellation = tokio_util::sync::CancellationToken::new();
         self.save.applying_draft = pending.draft;
         self.save.reconnect_after = pending.reconnect.clone();
         self.save.checks = pending.checks;
@@ -624,6 +685,8 @@ impl GridView {
         let table = pending.table;
         let relationship = pending.relationship;
         let (statements, expect_one) = (pending.plan.statements, pending.plan.expect_one);
+        let typed_import = pending.typed_import;
+        self.save.cancellation = typed_import.as_ref().map(|_| cancellation.clone());
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -664,7 +727,17 @@ impl GridView {
                             Ok(())
                         });
                     let applied = match precheck {
-                        Ok(()) => write.apply(&statements, &expect_one, &tokio_util::sync::CancellationToken::new()),
+                        Ok(()) => {
+                            match typed_import {
+                                Some(crate::transfer::typed_import::TypedImport::Documents { database, collection, rows }) => {
+                                    write.import_documents(database, collection, rows, cancellation.clone()).await.map(|count| vec![count])
+                                }
+                                Some(crate::transfer::typed_import::TypedImport::Redis { database, items }) => {
+                                    write.import_key_values(database, items, cancellation.clone()).await.map(|count| vec![count])
+                                }
+                                None => write.apply(&statements, &expect_one, &cancellation),
+                            }
+                        }
                         Err(message) => Err(SaveFailure {
                             message,
                             outcome_unknown: false,
@@ -723,6 +796,7 @@ impl GridView {
         result: SaveOutcome,
         cx: &mut Context<Self>,
     ) {
+        self.save.cancellation = None;
         let reconnect = self.save.reconnect_after.take();
         let draft = self.save.applying_draft.take();
         let (write, applied) = match result {
@@ -828,10 +902,28 @@ impl GridView {
     }
 
     pub(crate) fn save_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
+        if self.save.busy && self.save.cancellation.is_some() {
+            return Some(
+                task_bar_frame(theme)
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(task_title("Applying changes…"))
+                    .child(
+                        button(ButtonKind::Ghost, "cancel-save", "Stop", theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_save(cx))),
+                    ),
+            );
+        }
         let pending = self.save.pending.as_ref()?;
         let shown_preview = self
             .privacy_text(&pending.plan.preview, "The SQL is hidden while privacy mode is on.")
             .to_owned();
+        let confirm_tip = if pending.typed_import.is_some() {
+            "Write the reviewed rows to the selected database target"
+        } else {
+            "Run these statements in one transaction"
+        };
         Some(
             task_bar_frame(theme)
                 .flex_col()
@@ -882,7 +974,7 @@ impl GridView {
                                 pending.confirm,
                                 theme,
                             )
-                            .tooltip("Run these statements in one transaction")
+                            .tooltip(confirm_tip)
                             .on_click(cx.listener(|this, _, _, cx| this.confirm_save(cx))),
                         ),
                 ),
@@ -933,6 +1025,7 @@ fn prepare_diagram_foreign_key(
             source_columns,
             target_columns,
         }),
+        None,
     ))
 }
 

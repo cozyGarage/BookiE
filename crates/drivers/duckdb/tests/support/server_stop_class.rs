@@ -97,6 +97,14 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "insert_key_values_controlled",
+        "The default refuses typed import without dispatch",
+    ),
+    (
+        "insert_text_documents_controlled",
+        "The default refuses typed import without dispatch",
+    ),
+    (
         "list_collations_controlled",
         "DuckDB has no collation list; the default answers at once",
     ),

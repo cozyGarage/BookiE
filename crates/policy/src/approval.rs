@@ -59,11 +59,19 @@ pub struct ApprovalRequest {
     pub cancellation: Option<CancellationToken>,
     #[serde(skip)]
     pub row_count: Option<tokio::sync::watch::Receiver<Option<u64>>>,
+    #[serde(default = "rememberable_default")]
+    pub allow_remember: bool,
+}
+
+fn rememberable_default() -> bool {
+    true
 }
 
 impl ApprovalRequest {
     pub fn may_be_remembered(&self) -> bool {
-        self.environment != Environment::Prod && matches!(self.principal, Principal::Human { .. })
+        self.allow_remember
+            && self.environment != Environment::Prod
+            && matches!(self.principal, Principal::Human { .. })
     }
 }
 
@@ -223,6 +231,7 @@ mod tests {
             estimated_rows: None,
             cancellation: None,
             row_count: None,
+            allow_remember: true,
         }
     }
 
@@ -261,6 +270,9 @@ mod tests {
         };
         assert!(request(Principal::human_gui(), Environment::Local).may_be_remembered());
         assert!(request(Principal::human_gui(), Environment::Staging).may_be_remembered());
+        let mut once = request(Principal::human_gui(), Environment::Local);
+        once.allow_remember = false;
+        assert!(!once.may_be_remembered());
         assert!(!request(Principal::human_gui(), Environment::Prod).may_be_remembered());
         assert!(!request(agent(), Environment::Local).may_be_remembered());
         assert!(!request(agent(), Environment::Prod).may_be_remembered());
