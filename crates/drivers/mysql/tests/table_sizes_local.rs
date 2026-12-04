@@ -34,6 +34,12 @@ async fn table_sizes_list_base_tables_of_the_current_or_named_schema() {
         .await
         .unwrap();
 
+    connection
+        .execute(&format!("INSERT INTO {table} VALUES (1, 'sample')"))
+        .await
+        .unwrap();
+    connection.query(&format!("ANALYZE TABLE {table}")).await.unwrap();
+
     let current = connection.table_sizes(None).await;
     let named = connection.table_sizes(Some(&schema)).await;
     let _ = connection.execute(&format!("DROP VIEW {table}_view")).await;
@@ -45,6 +51,7 @@ async fn table_sizes_list_base_tables_of_the_current_or_named_schema() {
             .find(|size| size.name == table)
             .expect("the new table is listed");
         assert_eq!(row.schema.as_deref(), Some(schema.as_str()));
+        assert!(row.estimated_rows.is_some_and(|rows| rows > 0), "{row:?}");
         assert!(row.bytes > 0, "{row:?}");
         assert!(
             sizes.iter().all(|size| size.name != format!("{table}_view")),

@@ -7,6 +7,7 @@ fn size(schema: Option<&str>, name: &str, bytes: u64) -> TableSize {
         schema: schema.map(str::to_string),
         name: name.into(),
         bytes,
+        estimated_rows: None,
     }
 }
 

@@ -16,18 +16,22 @@ async fn table_sizes_sum_used_pages_per_table_and_filter_by_schema() {
     )
     .await
     .unwrap();
+    conn.execute("CREATE INDEX filled_body ON sizes.filled (body)")
+        .await
+        .unwrap();
     conn.execute("CREATE TABLE dbo.other (id int)").await.unwrap();
 
     let scoped = conn.table_sizes(Some("sizes")).await.unwrap();
     assert_eq!(scoped.len(), 1, "{scoped:?}");
     assert_eq!(scoped[0].schema.as_deref(), Some("sizes"));
     assert_eq!(scoped[0].name, "filled");
+    assert_eq!(scoped[0].estimated_rows, Some(3000));
     assert!(scoped[0].bytes > 1_000_000, "3000 rows of 800 bytes: {:?}", scoped[0]);
 
     let everything = conn.table_sizes(None).await.unwrap();
     assert!(
-        everything
-            .iter()
-            .any(|size| size.name == "other" && size.schema.as_deref() == Some("dbo"))
+        everything.iter().any(|size| size.name == "other"
+            && size.schema.as_deref() == Some("dbo")
+            && size.estimated_rows == Some(0))
     );
 }

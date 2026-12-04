@@ -48,6 +48,10 @@ pub struct MysqlDriver;
 
 #[async_trait]
 impl DatabaseDriver for MysqlDriver {
+    fn supports_table_row_estimates(&self) -> bool {
+        true
+    }
+
     fn value_input_capabilities(&self) -> DriverValueInputCapabilities {
         DriverValueInputCapabilities {
             integer_range_validation: true,

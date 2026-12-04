@@ -58,6 +58,10 @@ pub struct MssqlDriver;
 
 #[async_trait]
 impl DatabaseDriver for MssqlDriver {
+    fn supports_table_row_estimates(&self) -> bool {
+        true
+    }
+
     fn value_input_capabilities(&self) -> DriverValueInputCapabilities {
         DriverValueInputCapabilities {
             datetimeoffset_input: true,
@@ -483,13 +487,17 @@ impl Connection for MssqlConnection {
     }
 
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
-        let sql = "SELECT TOP (10000) s.name, t.name, CAST(SUM(a.used_pages) AS bigint) * 8192
+        let sql = "SELECT TOP (10000) s.name, t.name, COALESCE(SUM(CONVERT(bigint, a.used_pages)), 0) * 8192,
+                (SELECT SUM(r.rows) FROM sys.partitions r
+                 WHERE r.object_id = t.object_id AND r.index_id IN (0, 1))
              FROM sys.tables t
              JOIN sys.schemas s ON s.schema_id = t.schema_id
              JOIN sys.partitions p ON p.object_id = t.object_id
-             JOIN sys.allocation_units a ON a.container_id = p.partition_id
+             LEFT JOIN sys.allocation_units a
+               ON (a.type IN (1, 3) AND a.container_id = p.hobt_id)
+               OR (a.type = 2 AND a.container_id = p.partition_id)
              WHERE (@P1 IS NULL OR s.name = @P1)
-             GROUP BY s.name, t.name
+             GROUP BY s.name, t.name, t.object_id
              ORDER BY s.name, t.name";
         let schema = schema.map_or(Value::Null, |schema| Value::Text(schema.to_string()));
         let mut client = self.client().await?;
@@ -501,6 +509,10 @@ impl Connection for MssqlConnection {
             .iter()
             .filter_map(|row| {
                 Some(bookie_core::TableSize {
+                    estimated_rows: match row.get(3) {
+                        Some(Value::Int(rows)) => u64::try_from(*rows).ok(),
+                        _ => None,
+                    },
                     schema: as_text(row.first()),
                     name: as_text(row.get(1))?,
                     bytes: match row.get(2) {

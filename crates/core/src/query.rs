@@ -59,6 +59,8 @@ pub struct TableSize {
     pub schema: Option<String>,
     pub name: String,
     pub bytes: u64,
+    #[serde(default)]
+    pub estimated_rows: Option<u64>,
 }
 
 pub const MAX_TABLE_SIZES: usize = 10_000;
