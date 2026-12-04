@@ -13,7 +13,10 @@ async fn refused_redis_authentication_does_not_expose_credentials() {
         fixture.redis_plaintext(),
         fixture.redis(TlsMode::VerifyFull, Some(fixture.ca_cert.clone())),
     ] {
-        RedisDriver.connect(options.clone()).await.expect("valid credentials connect");
+        RedisDriver
+            .connect(options.clone())
+            .await
+            .expect("valid credentials connect");
         let scheme = if options.tls.mode == TlsMode::Disabled {
             "redis"
         } else {
