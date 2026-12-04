@@ -120,12 +120,15 @@ class ReleasePublicationTests(unittest.TestCase):
                 "translations/bookie.pot",
             ):
                 (artifacts / name).write_text(name)
-            result = subprocess.run(["bash", "-e", "-c", "LEGACY_RELEASE=true\n" + script],
+            archive = "bookie-gpui-linux-x86_64-0.2.8.tar.gz"
+            checksum = subprocess.check_output(["sha256sum", "--", archive], cwd=artifacts, text=True)
+            (artifacts / f"{archive}.sha256").write_text(checksum)
+            result = subprocess.run(["bash", "-e", "-c", "LEGACY_RELEASE=true VERSION=0.2.8\n" + script],
                                     cwd=base, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((base / "release/bookie.pot").read_text(), "translations/bookie.pot")
-            for name in ("bookie-gpui-linux-x86_64-0.2.8.tar.gz", "bookie-gpui-linux-x86_64-0.2.8.tar.gz.sha256"):
-                self.assertEqual((base / "release" / name).read_text(), name)
+            self.assertEqual((base / "release" / archive).read_text(), archive)
+            self.assertEqual((base / "release" / f"{archive}.sha256").read_text(), checksum)
             subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=base / "release", check=True, capture_output=True)
 
     def test_platform_neutral_release_collects_only_gpui_assets(self):
@@ -139,10 +142,35 @@ class ReleasePublicationTests(unittest.TestCase):
             names = ("bookie-gpui-linux-x86_64-0.3.0.tar.gz", "bookie-gpui-linux-x86_64-0.3.0.tar.gz.sha256")
             for name in (*names, "bookie.AppImage", "release-notes.md"):
                 (assets / name).write_text(name)
-            result = subprocess.run(["bash", "-e", "-c", "LEGACY_RELEASE=false\n" + script],
+            checksum = subprocess.check_output(["sha256sum", "--", names[0]], cwd=assets, text=True)
+            (assets / names[1]).write_text(checksum)
+            result = subprocess.run(["bash", "-e", "-c", "LEGACY_RELEASE=false VERSION=0.3.0\n" + script],
                                     cwd=base, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual({path.name for path in (base / "release").iterdir()}, {*names, "SHA256SUMS"})
+
+    def test_gpui_release_rejects_wrong_version_or_checksum(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        block = workflow.split("      - name: Collect release files\n", 1)[1].split("      - uses:", 1)[0]
+        script = "\n".join(line[10:] for line in block.split("        run: |\n", 1)[1].splitlines())
+        for version, valid_checksum in [("0.3.1", True), ("0.3.0", False)]:
+            with self.subTest(version=version, valid_checksum=valid_checksum), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                assets = base / "artifacts"
+                assets.mkdir()
+                archive = f"bookie-gpui-linux-x86_64-{version}.tar.gz"
+                (assets / archive).write_bytes(b"fixture")
+                (assets / "release-notes.md").write_text("Notes")
+                checksum = subprocess.check_output(["sha256sum", "--", archive], cwd=assets, text=True)
+                if not valid_checksum:
+                    (assets / archive).write_bytes(b"changed")
+                (assets / f"{archive}.sha256").write_text(checksum)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", "LEGACY_RELEASE=false VERSION=0.3.0\n" + script],
+                    cwd=base, capture_output=True, text=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((base / "release/SHA256SUMS").exists())
 
     def test_gpui_preview_job_is_required_for_release_publication(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
@@ -160,7 +188,8 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertIn("needs: [prepare, appimage, arch, gpui-linux]", publish)
         self.assertIn("needs.gpui-linux.result == 'success'", publish)
         self.assertIn("needs.prepare.outputs.legacy == 'false'", publish)
-        self.assertIn("bookie-gpui-linux-x86_64-*.tar.gz.sha256", publish)
+        self.assertIn('archive="bookie-gpui-linux-x86_64-${VERSION}.tar.gz"', publish)
+        self.assertIn('cp -- "$archive" "$archive.sha256" ../release/', publish)
         self.assertIn("GTK frontend: Arch package and AppImage.", workflow)
         self.assertIn("GPUI frontend: unsupported Linux x86_64 preview tarball", workflow)
 
