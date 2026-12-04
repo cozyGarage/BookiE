@@ -84,11 +84,11 @@ impl GridView {
     }
 
     pub(crate) fn duplicate_active_row_enabled(&self) -> bool {
-        self.row_change_enabled() && self.cell_cursor.is_some() && !self.grid_is_query
+        self.row_change_enabled() && self.grid.cell_cursor.is_some() && !self.grid_is_query
     }
 
     pub(crate) fn duplicate_active_row(&mut self, cx: &mut Context<Self>) {
-        let Some(cursor) = self.cell_cursor.filter(|_| self.duplicate_active_row_enabled()) else {
+        let Some(cursor) = self.grid.cell_cursor.filter(|_| self.duplicate_active_row_enabled()) else {
             return;
         };
         let source_row = self.source_row(self.base() + cursor.row as u64);

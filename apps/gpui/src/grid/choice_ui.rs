@@ -87,7 +87,7 @@ impl GridView {
     }
 
     pub(crate) fn toggle_boolean_at_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(cursor) = self.cell_cursor else {
+        let Some(cursor) = self.grid.cell_cursor else {
             return false;
         };
         if self.live.is_none() || self.compare.is_some() || cursor.row >= self.visible_count() {

@@ -205,14 +205,14 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
-        let cursor_row = self.cell_cursor.map(|cursor| {
+        let cursor_row = self.grid.cell_cursor.map(|cursor| {
             let row = self.base() + cursor.row as u64;
             bookie_gpui::selection::Selection {
                 anchor: row,
                 focus: row,
             }
         });
-        let Some(selection) = self.selection.or(cursor_row) else {
+        let Some(selection) = self.grid.selection.or(cursor_row) else {
             self.status = "Select the rows to delete first".into();
             return;
         };

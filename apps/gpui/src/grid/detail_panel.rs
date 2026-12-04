@@ -33,7 +33,7 @@ impl GridView {
     }
 
     pub(crate) fn painted_cursor(&self) -> Option<bookie_results::grid_cursor::Cursor> {
-        self.cell_cursor.or_else(|| {
+        self.grid.cell_cursor.or_else(|| {
             (self.dataset_count() > 0 && !self.source.columns().is_empty())
                 .then_some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
         })

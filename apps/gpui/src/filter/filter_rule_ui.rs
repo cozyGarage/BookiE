@@ -161,6 +161,7 @@ impl GridView {
             self.search.rule.value = Some(value);
         }
         let active = self
+            .grid
             .cell_cursor
             .and_then(|cursor| self.source.columns().get(cursor.column))
             .map(|column| column.name.clone())

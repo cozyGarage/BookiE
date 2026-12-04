@@ -172,7 +172,7 @@ impl GridView {
         let loaded_label = row_scope_label("Filtered / loaded rows", loaded, partial, self.export.limit);
         let full_available = full_result_available(self.grid_is_query, partial, self.source.snapshot_consistent());
         let same_as_full = full_available
-            && matches!(self.mode, crate::Mode::All)
+            && matches!(self.grid.mode, crate::Mode::All)
             && loaded == self.source.total()
             && self.export.file.scope != ExportScope::Loaded;
         if should_offer_loaded_scope(page.as_ref(), &loaded_range, same_as_full) {
@@ -183,8 +183,8 @@ impl GridView {
                 page.as_ref(),
                 self.source.total(),
                 full_available,
-                matches!(self.mode, crate::Mode::All),
-                self.local_order.is_some(),
+                matches!(self.grid.mode, crate::Mode::All),
+                self.grid.local_order.is_some(),
             )
         {
             options.push((
@@ -258,7 +258,7 @@ impl GridView {
         let index_map = if scope == ExportScope::Full {
             None
         } else {
-            self.local_order.clone().or_else(|| match &self.mode {
+            self.grid.local_order.clone().or_else(|| match &self.grid.mode {
                 Mode::All => None,
                 Mode::Filtered { kept, .. } => Some(kept.clone()),
             })
@@ -359,7 +359,7 @@ impl GridView {
     }
 
     fn export_range(&self, scope: ExportScope) -> Option<Range<u64>> {
-        let selected = self.selection;
+        let selected = self.grid.selection;
         let full_allowed = full_result_available(
             self.grid_is_query,
             self.source.is_partial(),
@@ -886,10 +886,10 @@ mod tests {
         cx.update(|_, cx| {
             view.update(cx, |view, _| {
                 view.continuous = false;
-                view.selection = None;
-                view.pager = Pager::new(view.dataset_count()).resized(2);
-                view.pager.append = true;
-                view.pager.next();
+                view.grid.selection = None;
+                view.grid.pager = Pager::new(view.dataset_count()).resized(2);
+                view.grid.pager.append = true;
+                view.grid.pager.next();
 
                 assert_eq!(view.window(), 0..4);
                 assert_eq!(view.export_range(ExportScope::CurrentPage), Some(view.window()));
@@ -933,7 +933,7 @@ mod tests {
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.continuous = false;
-                view.selection = Some(crate::Selection { anchor: 0, focus: 0 });
+                view.grid.selection = Some(crate::Selection { anchor: 0, focus: 0 });
                 assert_eq!(
                     view.export_scope_options()
                         .into_iter()

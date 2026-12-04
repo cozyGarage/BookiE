@@ -73,11 +73,11 @@ pub(crate) fn stats_line(text: &str) -> String {
 
 impl GridView {
     pub(crate) fn selection_stats_enabled(&self) -> bool {
-        self.selection.is_some()
+        self.grid.selection.is_some()
     }
 
     pub(crate) fn selection_stat_items(&mut self) -> Vec<(&'static str, String)> {
-        let (Some(selection), Some(cursor)) = (self.selection, self.cell_cursor) else {
+        let (Some(selection), Some(cursor)) = (self.grid.selection, self.grid.cell_cursor) else {
             self.selection_stats_cache.clear();
             return Vec::new();
         };
@@ -146,7 +146,7 @@ impl GridView {
     }
 
     pub(crate) fn show_selection_stats(&mut self, cx: &mut Context<Self>) {
-        let Some(selection) = self.selection else { return };
+        let Some(selection) = self.grid.selection else { return };
         let stats = {
             let Some(rows) = self.selected_row_set(selection) else {
                 self.status = "Some selected rows are unavailable. Load their pages before summarising".into();

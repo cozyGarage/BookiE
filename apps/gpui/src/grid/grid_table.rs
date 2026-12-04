@@ -1126,12 +1126,13 @@ impl GridView {
         RowMap {
             base: self.base(),
             count: self.visible_count(),
-            kept: match &self.mode {
-                crate::Mode::All => self.local_order.clone(),
-                crate::Mode::Filtered { kept, .. } => self.local_order.clone().or_else(|| Some(kept.clone())),
+            kept: match &self.grid.mode {
+                crate::Mode::All => self.grid.local_order.clone(),
+                crate::Mode::Filtered { kept, .. } => self.grid.local_order.clone().or_else(|| Some(kept.clone())),
             },
             compare: None,
             selected: self
+                .grid
                 .selection
                 .filter(|selection| selection.count() > 1)
                 .map(|selection| (selection.first(), selection.last())),
@@ -1293,7 +1294,7 @@ impl GridView {
             })
         });
         self.table.update(cx, |table, cx| {
-            let cell = table_cell(self.cell_cursor)
+            let cell = table_cell(self.grid.cell_cursor)
                 .map(|(row, source_col)| (row, projection.visible_index(source_col).unwrap_or(0)))
                 .or((map.count > 0).then_some((0, 0)));
             if table.selected_cell() != cell {
@@ -1483,6 +1484,7 @@ impl GridView {
         });
         let compare_offset = usize::from(self.compare.is_some());
         if self
+            .grid
             .cell_cursor
             .is_some_and(|cursor| cursor.column + compare_offset == source_col)
         {
@@ -1494,7 +1496,7 @@ impl GridView {
                 .source_index(0)
                 .unwrap_or(compare_offset)
                 .saturating_sub(compare_offset);
-            if let Some(cursor) = &mut self.cell_cursor {
+            if let Some(cursor) = &mut self.grid.cell_cursor {
                 cursor.column = next_col;
             }
         }

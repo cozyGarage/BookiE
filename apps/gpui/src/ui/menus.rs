@@ -145,7 +145,7 @@ fn command_checked(view: &GridView, id: &str) -> bool {
         "toggle-privacy" => view.privacy_mode,
         "wrap-text" => view.wrap_text,
         "continuous" => view.continuous,
-        "append-pages" => view.pager.append,
+        "append-pages" => view.grid.pager.append,
         "show-row-vertically" => view.row_detail_open,
         _ => false,
     }

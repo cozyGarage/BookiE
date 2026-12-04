@@ -4,11 +4,11 @@ use crate::*;
 
 impl GridView {
     pub(crate) fn cell_filter_enabled(&self) -> bool {
-        self.cell_cursor.is_some() && self.compare.is_none() && self.status_shows_grid()
+        self.grid.cell_cursor.is_some() && self.compare.is_none() && self.status_shows_grid()
     }
 
     pub(crate) fn filter_by_active_cell(&mut self, exclude: bool, cx: &mut Context<Self>) {
-        let Some(cursor) = self.cell_cursor.filter(|_| self.cell_filter_enabled()) else {
+        let Some(cursor) = self.grid.cell_cursor.filter(|_| self.cell_filter_enabled()) else {
             return;
         };
         let names = self.column_names();

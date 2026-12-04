@@ -29,8 +29,8 @@ fn openers() -> Vec<(Surface, Opener)> {
             view.open_structure_bar(StructureChangeKind::DropColumn, cx)
         }),
         (Surface::SetCells, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 1 });
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_set_cells_bar(cx);
         }),
         (Surface::SqlFile, |view, cx| view.open_sql_file_bar(false, cx)),

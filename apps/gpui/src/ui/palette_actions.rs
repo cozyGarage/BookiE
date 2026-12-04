@@ -161,7 +161,7 @@ impl GridView {
     }
 
     fn grid_nav_actions(&self) -> Vec<Action> {
-        let filtering = matches!(self.mode, Mode::Filtered { .. });
+        let filtering = matches!(self.grid.mode, Mode::Filtered { .. });
         let paged = !self.continuous;
         let action = |id, label: &str, enabled| Action {
             id,
@@ -170,8 +170,12 @@ impl GridView {
         };
         vec![
             action("first", "Go to first page", paged),
-            action("previous", "Go to previous page", paged && self.pager.can_previous()),
-            action("next", "Go to next page", paged && self.pager.can_next()),
+            action(
+                "previous",
+                "Go to previous page",
+                paged && self.grid.pager.can_previous(),
+            ),
+            action("next", "Go to next page", paged && self.grid.pager.can_next()),
             action("last", "Go to last page", paged),
             action(
                 "fit-visible-columns",
@@ -213,7 +217,7 @@ impl GridView {
                 } else {
                     "Show row details"
                 },
-                self.cell_cursor.is_some() && self.compare.is_none(),
+                self.grid.cell_cursor.is_some() && self.compare.is_none(),
             ),
             action("keyboard-shortcuts", "Edit keyboard shortcuts", true),
             action("go-to-last-edit", "Go to last edit", self.last_edit.is_some()),
@@ -262,8 +266,8 @@ impl GridView {
                 "Exclude the active cell's value",
                 self.cell_filter_enabled(),
             ),
-            action("copy", "Copy selected rows as TSV", self.selection.is_some()),
-            action("copy-csv", "Copy selected rows as CSV", self.selection.is_some()),
+            action("copy", "Copy selected rows as TSV", self.grid.selection.is_some()),
+            action("copy-csv", "Copy selected rows as CSV", self.grid.selection.is_some()),
             action("set-cells", "Set selected cells to a value…", self.set_cells_enabled()),
             action(
                 "selection-stats",
@@ -272,51 +276,51 @@ impl GridView {
             ),
             action("export-file", "Export to a file…", self.export_file_enabled()),
             action("export-csv", "Copy current page or selection as CSV", true),
-            action("copy-json", "Copy selected rows as JSON", self.selection.is_some()),
+            action("copy-json", "Copy selected rows as JSON", self.grid.selection.is_some()),
             action(
                 "copy-markdown",
                 "Copy selected rows as a Markdown table",
-                self.selection.is_some(),
+                self.grid.selection.is_some(),
             ),
             action(
                 "copy-in-list",
                 "Copy the active column as an IN list",
-                self.selection.is_some(),
+                self.grid.selection.is_some(),
             ),
             action(
                 "copy-insert",
                 "Copy selected rows as INSERT statements",
-                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-json-lines",
                 "Copy selected rows as JSON Lines",
-                self.selection.is_some(),
+                self.grid.selection.is_some(),
             ),
             action(
                 "copy-values",
                 "Copy selected rows as a VALUES list",
-                self.selection.is_some(),
+                self.grid.selection.is_some(),
             ),
             action(
                 "copy-update",
                 "Copy selected rows as UPDATE statements",
-                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-delete",
                 "Copy selected rows as DELETE statements",
-                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-select",
                 "Copy selected rows as SELECT statements",
-                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-upsert",
                 "Copy selected rows as upsert statements",
-                self.selection.is_some()
+                self.grid.selection.is_some()
                     && !self.grid_is_query
                     && self
                         .live
@@ -326,15 +330,15 @@ impl GridView {
             action(
                 "copy-where",
                 "Copy selected rows as a WHERE clause",
-                self.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-text-table",
                 "Copy selected rows as a text table",
-                self.selection.is_some(),
+                self.grid.selection.is_some(),
             ),
-            action("clear-selection", "Clear row selection", self.selection.is_some()),
-            action("edit", "Edit the active cell", self.cell_cursor.is_some()),
+            action("clear-selection", "Clear row selection", self.grid.selection.is_some()),
+            action("edit", "Edit the active cell", self.grid.cell_cursor.is_some()),
             action(
                 "discard-view-edits",
                 "Discard all view-only edits",
@@ -482,7 +486,7 @@ impl GridView {
                 "delete-rows",
                 "Delete rows…",
                 self.can_save_edits()
-                    && (self.selection.is_some() || self.cell_cursor.is_some())
+                    && (self.grid.selection.is_some() || self.grid.cell_cursor.is_some())
                     && self.cell_edit.edits.is_empty()
                     && self.compare.is_none(),
             ),
@@ -498,7 +502,7 @@ impl GridView {
             action("sidebar-regex", "Filter the sidebar with a regular expression", true),
             action(
                 "append-pages",
-                if self.pager.append {
+                if self.grid.pager.append {
                     "Replace the page when paging"
                 } else {
                     "Append the next page when paging"
@@ -808,10 +812,10 @@ impl GridView {
             return true;
         }
         match id {
-            "first" => self.pager.first(),
-            "previous" => self.pager.previous(),
-            "next" => self.pager.next(),
-            "last" => self.pager.last(),
+            "first" => self.grid.pager.first(),
+            "previous" => self.grid.pager.previous(),
+            "next" => self.grid.pager.next(),
+            "last" => self.grid.pager.last(),
             "fit-visible-columns" => self.fit_visible_grid_columns(window, cx),
             "reset-grid-widths" => self.reset_grid_widths(window, cx),
             "find" => window.focus(&self.search.find.read(cx).focus_handle(cx), cx),
@@ -856,7 +860,7 @@ impl GridView {
             "copy-where" => self.copy_selection_as(CopyFormat::WhereClause, cx),
             "copy-text-table" => self.copy_selection_as(CopyFormat::TextTable, cx),
             "discard-view-edits" => self.discard_view_edits(),
-            "clear-selection" => self.selection = None,
+            "clear-selection" => self.grid.selection = None,
             "edit" => self.grid_key("enter", false, false, window, cx),
             _ => return false,
         }
@@ -968,7 +972,7 @@ impl GridView {
             "sidebar-active-only" => self.toggle_sidebar_active_only(),
             "notifications" => self.toggle_notifications(window, cx),
             "sidebar-regex" => self.toggle_sidebar_regex(cx),
-            "append-pages" => self.pager.append = !self.pager.append,
+            "append-pages" => self.grid.pager.append = !self.grid.pager.append,
             "import-connections" => self.pick_connection_import(cx),
             "export-connections" => self.pick_connection_export(cx),
             "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),

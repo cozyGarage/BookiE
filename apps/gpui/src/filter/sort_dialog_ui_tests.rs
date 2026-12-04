@@ -58,7 +58,7 @@ fn shift_click_adds_a_key_cycles_it_and_removes_it(cx: &mut TestAppContext) {
     click_header_sort(cx, "customer", Modifiers::shift());
     assert_eq!(keys(&view, cx), vec![key("paid", true), key("customer", false)]);
     view.read_with(cx, |view, _| {
-        assert_eq!(view.local_order.as_deref(), Some(&vec![1_u32, 5, 3, 4, 2, 0]));
+        assert_eq!(view.grid.local_order.as_deref(), Some(&vec![1_u32, 5, 3, 4, 2, 0]));
     });
     click_header_sort(cx, "customer", Modifiers::shift());
     assert_eq!(keys(&view, cx), vec![key("paid", true)]);

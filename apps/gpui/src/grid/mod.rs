@@ -19,6 +19,7 @@ pub(crate) mod fk_peek_ui;
 pub(crate) mod grid_edit;
 #[cfg(test)]
 pub(crate) mod grid_pin_tests;
+pub(crate) mod grid_state;
 pub(crate) mod grid_table;
 pub(crate) mod insert_ui;
 pub(crate) mod local_sort;

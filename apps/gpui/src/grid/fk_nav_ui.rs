@@ -12,7 +12,7 @@ enum Direction {
 
 impl GridView {
     pub(crate) fn fk_nav_enabled(&self) -> bool {
-        self.shows_live_table() && self.compare.is_none() && self.cell_cursor.is_some()
+        self.shows_live_table() && self.compare.is_none() && self.grid.cell_cursor.is_some()
     }
 
     pub(crate) fn go_to_referenced_row(&mut self, cx: &mut Context<Self>) {
@@ -122,7 +122,7 @@ impl GridView {
     }
 
     pub(crate) fn active_row_with_names(&self) -> Option<(Vec<(String, Value)>, String)> {
-        let cursor = self.cell_cursor?;
+        let cursor = self.grid.cell_cursor?;
         let names = self.column_names();
         let source = self.source_row(self.base() + cursor.row as u64);
         let cells = self.source.row(source);

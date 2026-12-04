@@ -37,7 +37,7 @@ fn row_details_count_the_rows_that_reference_the_active_row(cx: &mut TestAppCont
     add_notes(&path);
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         cx.notify();
     });
@@ -62,7 +62,7 @@ fn row_details_switch_to_a_json_view_of_the_row(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         view.row_inspector.json = true;
         cx.notify();
@@ -82,7 +82,7 @@ fn alt_enter_opens_the_full_value_editor_for_a_short_value(cx: &mut TestAppConte
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         cx.notify();
     });
     cx.simulate_keystrokes("alt-enter");
@@ -179,7 +179,7 @@ fn the_inspector_shows_the_keys_of_the_new_file_when_the_table_name_is_the_same(
     let without_child = orders();
     let (view, cx) = saving_view(cx, &with_child);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         cx.notify();
     });

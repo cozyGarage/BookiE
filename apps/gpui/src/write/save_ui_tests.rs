@@ -431,8 +431,8 @@ fn deleting_needs_a_selection_and_no_pending_edits(cx: &mut TestAppContext) {
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = None;
-            view.cell_cursor = None;
+            view.grid.selection = None;
+            view.grid.cell_cursor = None;
             view.request_delete(cx);
         })
     });
@@ -440,7 +440,7 @@ fn deleting_needs_a_selection_and_no_pending_edits(cx: &mut TestAppContext) {
 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.request_delete(cx);
         })
     });
@@ -724,7 +724,7 @@ fn open_review(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut gpui::V
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 0 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 0 });
             view.cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
@@ -783,11 +783,11 @@ fn an_edit_review_confirms_with_the_primary_button_and_enter_never_deletes(cx: &
 #[gpui::test]
 fn keys_do_not_reach_the_grid_behind_the_review(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_review(cx);
-    let selection = view.read_with(cx, |view, _| view.selection);
+    let selection = view.read_with(cx, |view, _| view.grid.selection);
     cx.simulate_keystrokes("shift-down delete");
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert_eq!(view.selection, selection);
+        assert_eq!(view.grid.selection, selection);
         assert_eq!(view.cell_edit.edits.len(), 1);
         assert!(view.save.pending.is_some(), "the review stays open");
     });
@@ -875,7 +875,7 @@ fn deleting_is_refused_in_compare_mode_where_rows_are_not_dataset_rows(cx: &mut 
                 rows: Vec::new(),
                 capped: false,
             }));
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.request_delete(cx);
         })
     });
@@ -1133,7 +1133,7 @@ fn replacing_in_active_column_requires_an_active_cell(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.open_replace_bar(cx);
-            view.cell_cursor = None;
+            view.grid.cell_cursor = None;
             view.replace.active_column_only = true;
             view.replace
                 .find
@@ -1181,7 +1181,7 @@ fn duplicating_a_row_opens_the_new_row_form_filled_with_that_rows_values(cx: &mu
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
             assert!(view.duplicate_active_row_enabled());
             view.duplicate_active_row(cx);
         })
@@ -2117,7 +2117,7 @@ fn export_uses_the_selected_scope_and_format_and_never_overwrites_a_file(cx: &mu
     std::fs::create_dir_all(&directory).unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.selection = Some(bookie_gpui::selection::Selection { anchor: 0, focus: 0 });
+            view.grid.selection = Some(bookie_gpui::selection::Selection { anchor: 0, focus: 0 });
         })
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
@@ -2407,8 +2407,8 @@ fn one_value_is_staged_on_every_selected_row_of_the_active_column(cx: &mut TestA
 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 2 });
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 2 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_set_cells_bar(cx);
             let input = view
                 .cell_edit
@@ -2442,7 +2442,7 @@ fn the_selected_rows_are_summarised_per_numeric_column(cx: &mut TestAppContext) 
 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 2 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 2 });
             view.show_selection_stats(cx);
         })
     });
@@ -2466,8 +2466,8 @@ fn the_status_bar_sums_the_cursor_column_of_the_selected_rows(cx: &mut TestAppCo
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 2 });
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 2 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             let items = view.selection_stat_items();
             assert_eq!(
                 items,
@@ -2493,15 +2493,15 @@ fn the_status_bar_sums_the_cursor_column_of_the_selected_rows(cx: &mut TestAppCo
 
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.selection_stat_items().is_empty(), "a text column has no stats");
         })
     });
 
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
-            view.selection = Some(crate::Selection { anchor: 0, focus: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
             let items = view.selection_stat_items();
             assert_eq!(items[1], ("Sum", "3".to_string()));
             assert_eq!(view.selection_stats_computations(), 3);
@@ -2512,7 +2512,7 @@ fn the_status_bar_sums_the_cursor_column_of_the_selected_rows(cx: &mut TestAppCo
             assert_eq!(edited_items[1], ("Sum", "12".to_string()));
             assert_eq!(view.selection_stats_computations(), 4);
 
-            view.selection = Some(crate::Selection { anchor: 1, focus: 1 });
+            view.grid.selection = Some(crate::Selection { anchor: 1, focus: 1 });
             assert!(view.selection_stat_items().is_empty(), "one row is not summarised");
         })
     });
@@ -2524,8 +2524,8 @@ fn selection_stats_drop_edits_cleared_by_a_reload_after_save(cx: &mut TestAppCon
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 1 });
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.cell_edit.edits.insert((0, 0), bookie_core::Value::Int(10));
             view.edits_changed();
             assert_eq!(view.selection_stat_items()[1], ("Sum", "12".to_string()));
@@ -2886,7 +2886,7 @@ fn pasting_an_original_value_clears_the_last_edit_and_reports_no_pending_changes
         cx.update(|_, cx| {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()));
             view.update(cx, |view, cx| {
-                view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+                view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
                 view.paste_cells(cx);
             });
         });
@@ -2904,7 +2904,7 @@ fn pasting_clipboard_rows_stages_them_down_the_column_from_the_active_cell(cx: &
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("Zed\nYan".into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.paste_cells(cx);
         })
     });
@@ -2938,7 +2938,7 @@ fn a_structured_rule_filters_the_table_in_place(cx: &mut TestAppContext) {
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             let column = view.search.rule.column.clone().expect("column field");
             assert_eq!(
@@ -2967,7 +2967,7 @@ fn a_refused_switch_to_the_query_grid_starts_no_filter_or_dictionary_read(cx: &m
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             let value = view.search.rule.value.clone().expect("value field");
             value.update(cx, |input, cx| input.set_content("Ad\\a", cx));
@@ -3615,7 +3615,7 @@ fn showing_referencing_rows_runs_the_child_query_and_a_plain_column_opens_nothin
 
     cx.update(|_, cx| {
         view.update(cx, |view, _cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         })
     });
     settle_saving(cx);
@@ -3627,7 +3627,7 @@ fn showing_referencing_rows_runs_the_child_query_and_a_plain_column_opens_nothin
     });
     cx.update(|_, cx| {
         view.update(cx, |view, _cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         })
     });
     settle_saving(cx);
@@ -3663,7 +3663,7 @@ fn paste_skips_a_hidden_middle_column(cx: &mut TestAppContext) {
                     .set_hidden_columns(count, std::collections::HashSet::from([2, 3]));
                 table.refresh(cx);
             });
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.paste_cells(cx);
         });
     });
@@ -3733,7 +3733,7 @@ fn paste_after_a_hidden_column_uses_the_clicked_pinned_scrolled_column(cx: &mut 
     cx.simulate_click(cell.center(), Default::default());
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_cursor.map(|cursor| cursor.column), Some(3));
+        assert_eq!(view.grid.cell_cursor.map(|cursor| cursor.column), Some(3));
     });
 
     let write = write_session(&path, false);
@@ -3774,7 +3774,7 @@ fn grid_paste_shortcut_stages_clipboard_values(cx: &mut TestAppContext) {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("Shortcut value".into()));
         view.update(cx, |view, _| {
             view.tabs.open_table(&view.catalog.grid_table);
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         });
     });
     cx.simulate_keystrokes("secondary-v");
@@ -3797,7 +3797,7 @@ fn paste_shortcut_in_filter_does_not_edit_grid(cx: &mut TestAppContext) {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("filter text".into()));
         view.update(cx, |view, cx| {
             view.tabs.open_table(&view.catalog.grid_table);
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.search.filter_visible = true;
             window.focus(&view.search.filter.read(cx).focus_handle(cx), cx);
         });
@@ -3852,7 +3852,7 @@ fn a_saved_edit_is_verified_even_when_it_leaves_the_filter(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
             view.save.write = Some((id, write));
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             let value = view.search.rule.value.clone().expect("filter value");
             value.update(cx, |input, cx| input.set_content("Ada", cx));
@@ -4000,7 +4000,7 @@ fn paste_into_a_read_only_query_result_does_not_stage_edits(cx: &mut TestAppCont
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("not editable".into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.paste_cells(cx);
         });
     });
@@ -4258,7 +4258,7 @@ fn rows_after_two_conditions(cx: &mut TestAppContext, any: bool) -> u64 {
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             view.search
                 .rule
@@ -4321,7 +4321,7 @@ fn a_rule_value_that_cannot_be_written_safely_still_runs_as_a_result(cx: &mut Te
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             view.search
                 .rule
@@ -4397,7 +4397,7 @@ fn a_rule_that_fails_keeps_the_dialog_and_the_typed_conditions(cx: &mut TestAppC
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
             view.search
                 .rule

@@ -243,7 +243,7 @@ fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |view, _| {
         assert_eq!(view.active_filter_count(), 0);
-        assert!(matches!(view.mode, crate::Mode::All));
+        assert!(matches!(view.grid.mode, crate::Mode::All));
         assert_eq!(
             view.source.total(),
             6,
@@ -266,7 +266,7 @@ fn clearing_only_a_loaded_row_filter_does_not_reload_the_table(cx: &mut TestAppC
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert!(matches!(view.mode, crate::Mode::All));
+        assert!(matches!(view.grid.mode, crate::Mode::All));
         assert!(
             view.status.is_empty(),
             "a server reload would set a status message: {}",

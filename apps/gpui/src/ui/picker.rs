@@ -432,7 +432,7 @@ impl GridView {
                 cx,
             ),
             Pick::Column(column) => {
-                let row = self.cell_cursor.map_or(0, |cursor| cursor.row);
+                let row = self.grid.cell_cursor.map_or(0, |cursor| cursor.row);
                 self.place_cursor(Some(Cursor { row, column }));
             }
         }

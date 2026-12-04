@@ -174,9 +174,9 @@ impl GridView {
                         .push((identity.clone(), where_sql.clone(), rules));
                 }
                 if let (true, Some(order), Some(sort)) = (sort_unchanged, order, keep_local_sort) {
-                    this.local_order = Some(std::sync::Arc::new(order));
+                    this.grid.local_order = Some(std::sync::Arc::new(order));
                     this.local_sort = Some(sort);
-                    this.pager = this.pager.with_total(this.dataset_count());
+                    this.grid.pager = this.grid.pager.with_total(this.dataset_count());
                 }
                 if this.tabs.current() == &active_tab {
                     this.status = if where_sql.is_empty() {
@@ -217,7 +217,7 @@ impl GridView {
 
     pub(crate) fn active_filter_count(&self) -> usize {
         let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table).is_empty();
-        let loaded = matches!(self.mode, crate::Mode::Filtered { .. });
+        let loaded = matches!(self.grid.mode, crate::Mode::Filtered { .. });
         usize::from(server) + usize::from(loaded)
     }
 

@@ -122,7 +122,7 @@ impl GridView {
         if !self.row_detail_open || self.grid_is_query || keys.referenced_by.is_empty() {
             return;
         }
-        let Some(cursor) = self.cell_cursor else {
+        let Some(cursor) = self.grid.cell_cursor else {
             return;
         };
         let source_row = self.source_row(self.base() + cursor.row as u64);
@@ -162,7 +162,7 @@ impl GridView {
     }
 
     pub(crate) fn row_detail_json_text(&self) -> Option<String> {
-        let cursor = self.cell_cursor?;
+        let cursor = self.grid.cell_cursor?;
         let source_row = self.source_row(self.base() + cursor.row as u64);
         let mut row = self.source.available_row(source_row)?.into_owned();
         for (column, value) in row.iter_mut().enumerate() {
