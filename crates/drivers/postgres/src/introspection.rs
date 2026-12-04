@@ -17,7 +17,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
          ), metadata AS (
             SELECT relations.ordinal, 1::smallint AS kind, a.attnum::integer AS row_order,
                    a.attname::text AS name,
-                   pg_catalog.format_type(a.atttypid, a.atttypmod)::text AS value_a,
+                   CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END::text AS value_a,
                    NOT a.attnotnull AS nullable,
                    EXISTS (
                        SELECT 1 FROM pg_catalog.pg_constraint p
@@ -243,7 +243,7 @@ pub(crate) async fn read_list_databases(connection: &mut sqlx::PgConnection) -> 
 //     here would give every column the table's comment.
 const COLUMN_CATALOG_SQL: &str = "SELECT
             a.attname,
-            pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
+            CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END AS data_type,
             NOT a.attnotnull AS nullable,
             EXISTS (
                 SELECT 1 FROM pg_catalog.pg_constraint c

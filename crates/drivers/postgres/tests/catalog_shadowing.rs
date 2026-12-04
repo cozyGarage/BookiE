@@ -38,6 +38,23 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
         source.execute(sql).await.unwrap();
     }
     let columns = source.fetch_columns(Some("public"), "source").await.unwrap();
+    let mut batch = None;
+    source
+        .fetch_schema_table_metadata_controlled(
+            &[bookie_core::TableInfo {
+                schema: Some("public".into()),
+                name: "source".into(),
+            }],
+            false,
+            &bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10)),
+            &mut |_, metadata| {
+                batch = Some(metadata.unwrap().0);
+                true
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(batch.unwrap()[0].data_type, columns[0].data_type);
     let drafts = columns.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
     admin
         .execute("ALTER DATABASE type_path_probe SET search_path = shadow, public")
