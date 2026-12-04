@@ -94,7 +94,7 @@ impl GridView {
             return;
         }
         let input = self.import.input.get_or_insert_with(|| {
-            let input = cx.new(|cx| TextInput::new("Path of a .csv or .xlsx file", cx));
+            let input = cx.new(|cx| TextInput::new("Path of a data file", cx));
             cx.subscribe(&input, |this, _, event: &InputEvent, cx| match event {
                 InputEvent::Submit => this.review_import(cx),
                 InputEvent::Cancel => this.cancel_import_bar(cx),
@@ -180,12 +180,44 @@ impl GridView {
         }
     }
 
+    fn browse_import_file(
+        &self,
+        input: &Entity<TextInput>,
+        extensions: &'static [&'static str],
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> crate::surfaces::Button {
+        let input = input.clone();
+        button(ButtonKind::Ghost, "browse-import-file", "Browse…", theme).on_click(cx.listener(move |_, _, _, cx| {
+            crate::transfer::path_picker::browse_into(
+                input.clone(),
+                crate::transfer::path_picker::PathPick::OpenFile {
+                    label: "Data files",
+                    extensions,
+                },
+                cx,
+            );
+        }))
+    }
+
     pub(crate) fn import_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         use bookie_core::export::CsvDelimiter;
         let input = self.import.input.clone()?;
         if !self.import.open || self.save.pending.is_some() || self.save.busy {
             return None;
         }
+        let relational = self.import_data_model() == Some(bookie_core::DataModel::Relational);
+        let (file_description, extensions): (_, &'static [&'static str]) = if relational {
+            (
+                "CSV or Excel (.xlsx). Fields are matched to columns by name; you review the rows before anything is written.",
+                &["csv", "tsv", "txt", "xlsx"],
+            )
+        } else {
+            (
+                "Delimited text (.csv, .tsv, .txt). Review the keys and values or document fields before importing.",
+                &["csv", "tsv", "txt"],
+            )
+        };
         let choices = [
             (None, "Auto-detect"),
             (Some(CsvDelimiter::Comma), "Comma"),
@@ -284,7 +316,7 @@ impl GridView {
                             div()
                                 .text_size(px(size::TEXT_SMALL))
                                 .text_color(rgb(theme.muted_foreground))
-                                .child("CSV or Excel (.xlsx). Fields are matched to columns by name; you review the rows before anything is written."),
+                                .child(file_description),
                         ),
                 )
                 .child(
@@ -293,23 +325,7 @@ impl GridView {
                         .items_center()
                         .gap_2()
                         .child(div().flex_1().min_w_0().child(field(theme, "File", &input)))
-                        .child(
-                            crate::surfaces::button(crate::surfaces::ButtonKind::Ghost, "browse-import-file", "Browse…", theme).on_click(
-                                cx.listener({
-                                    let input = input.clone();
-                                    move |_, _, _, cx| {
-                                        crate::transfer::path_picker::browse_into(
-                                            input.clone(),
-                                            crate::transfer::path_picker::PathPick::OpenFile {
-                                                label: "Data files",
-                                                extensions: &["csv", "tsv", "txt", "xlsx"],
-                                            },
-                                            cx,
-                                        )
-                                    }
-                                }),
-                            ),
-                        ),
+                        .child(self.browse_import_file(&input, extensions, theme, cx)),
                 )
                 .when(!spreadsheet_path(input.read(cx).content()), |form| {
                     form.child(
@@ -336,9 +352,7 @@ impl GridView {
                         .null_input
                         .as_ref()
                         .filter(|_| self.import_data_model() != Some(bookie_core::DataModel::KeyValue))
-                        .map(|null| {
-                            field(theme, "NULL as", null).debug_selector(|| "import-null".into())
-                        }),
+                        .map(|null| field(theme, "NULL as", null).debug_selector(|| "import-null".into())),
                 )
                 .child(
                     div()
