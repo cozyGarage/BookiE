@@ -134,7 +134,7 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 Some engine behavior is not a static driver fact and stays at its current boundary:
 
 - `Connection::supports_server_cancellation()` is connection-scoped. A live server or session can differ from the static driver's potential support.
-- Per-object write permission comes from database metadata. Unknown permission remains unknown and is not inferred from the engine profile.
+- `Connection::fetch_table_write_capabilities()` is query-time metadata for INSERT, UPDATE and DELETE, separate from row identity, view-shape editability and connection read-only mode. Its default is `Unknown`; PostgreSQL currently reports table grants and column-limited INSERT/UPDATE for ordinary and partitioned tables the current role can browse. Other engines, views, materialized views, missing or unreachable objects and unsupported relation kinds remain `Unknown`. A grant result does not promise a concrete statement will pass row-level security, constraints or other server checks; `PolicyGuard` and the database remain authoritative for writes.
 - `forwarded_socket_name(service_port)` is a parameterized transport resolver. Its output depends on the requested service port, so it remains a callable operation instead of a boolean profile field.
 - Default port, database and username are connection-form defaults, not engine capabilities.
 

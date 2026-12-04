@@ -43,6 +43,7 @@ mod test_rng;
 mod transaction;
 mod undecodable_counts;
 mod view_editability;
+mod write_capabilities;
 
 pub use driver::PgDriver;
 pub(crate) use driver::full_connect_options;

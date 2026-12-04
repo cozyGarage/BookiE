@@ -163,6 +163,14 @@ fn table_metadata_cases() -> Vec<StopCase> {
                     .await
             },
         ),
+        sends(
+            "fetch_table_write_capabilities_controlled",
+            b"has_table_privilege",
+            |c, control| async move {
+                c.fetch_table_write_capabilities_controlled(None, "stop_class_rows", &control)
+                    .await
+            },
+        ),
         sends("table_sizes_controlled", b"reltoastrelid", |c, control| async move {
             c.table_sizes_controlled(None, &control).await
         }),
