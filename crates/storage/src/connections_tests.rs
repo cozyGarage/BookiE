@@ -857,6 +857,7 @@ async fn rewriting_a_connection_strips_credential_fields_from_preserved_unknown_
         "has_password": true,
         "use_password": false,
         "numeric_password": 1234,
+        "nested_metadata": {"has_password": "secret-canary", "use_password": 1234},
         "nullable_pwd": null,
         "ssh_passphrase": false,
         "supported": true,
@@ -889,6 +890,7 @@ async fn rewriting_a_connection_strips_credential_fields_from_preserved_unknown_
     assert_eq!(record["future_auth"]["has_password"], true);
     assert_eq!(record["future_auth"]["use_password"], false);
     assert!(record["future_auth"].get("numeric_password").is_none());
+    assert_eq!(record["future_auth"]["nested_metadata"], serde_json::json!({}));
     assert!(record["future_auth"].get("nullable_pwd").is_none());
     assert!(record["future_auth"].get("ssh_passphrase").is_none());
     assert_eq!(record["future_auth"]["supported"], true);
