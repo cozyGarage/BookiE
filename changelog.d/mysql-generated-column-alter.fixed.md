@@ -1,1 +1,1 @@
-MySQL and MariaDB Structure edits preserve supported generated-column expressions containing quoted apostrophes. BookiE now refuses an ALTER when it cannot safely reconstruct the generated definition.
+Generated-column Structure edits preserve quoted apostrophe expressions on MySQL and MariaDB. ALTERs place collations before generation clauses so MariaDB accepts comment edits; BookiE refuses definitions it cannot reconstruct safely.

@@ -194,6 +194,12 @@ pub(super) fn is_mysql_generated_type(s: &str) -> bool {
     s.to_ascii_lowercase().contains("generated always as")
 }
 
+fn mysql_generated_type_parts(s: &str) -> Option<(&str, &str)> {
+    let lower = s.to_ascii_lowercase();
+    let clause_start = lower.find(" generated always as (")?;
+    Some((s[..clause_start].trim_end(), s[clause_start..].trim_start()))
+}
+
 fn validate_mysql_generated_type(s: &str) -> Result<(), BuildDdlError> {
     if s.len() > MAX_TYPE_LEN {
         return Err(BuildDdlError::UnsafeType(s.into()));
@@ -792,9 +798,21 @@ pub(crate) fn render_column_definition(
     validate_column_name(&column.name)?;
     validate_column_type(driver_id, &column.data_type)?;
     let comment_clause = inline_comment_clause(driver_id, column)?;
-    let mut parts = vec![quote_ident(driver_id, &column.name), column.data_type.clone()];
-    if let Some(collation) = collation_clause(driver_id, column)? {
-        parts.push(collation);
+    let mut parts = vec![quote_ident(driver_id, &column.name)];
+    let collation = collation_clause(driver_id, column)?;
+    if driver_id == "mysql"
+        && let Some((base_type, generated_clause)) = mysql_generated_type_parts(&column.data_type)
+    {
+        parts.push(base_type.into());
+        if let Some(collation) = collation {
+            parts.push(collation);
+        }
+        parts.push(generated_clause.into());
+    } else {
+        parts.push(column.data_type.clone());
+        if let Some(collation) = collation {
+            parts.push(collation);
+        }
     }
 
     // SQLite: INTEGER PRIMARY KEY (with optional AUTOINCREMENT) is
