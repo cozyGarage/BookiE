@@ -13,6 +13,8 @@ mod result_budget;
 mod round_trip_budget;
 #[path = "support/server_stop_class.rs"]
 mod server_stop_class;
+#[path = "support/text_export.rs"]
+mod text_export;
 
 #[path = "support/database_listing.rs"]
 mod database_listing;
