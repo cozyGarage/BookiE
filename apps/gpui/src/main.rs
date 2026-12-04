@@ -34,6 +34,8 @@ use transfer::{backup_ui, data_compare_ui, export_file_ui, import_ui, tables_exp
 use ui::keys::Surface;
 #[cfg(test)]
 use ui::render;
+#[cfg(test)]
+use ui::render_probe;
 use ui::{
     assets, audit_page, chrome, keyboard_settings_ui, measure, menus, notifications, palette_state, panel_state,
     picker, surfaces, text_input, ui_theme, update_ui, whats_new_ui,

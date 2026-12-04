@@ -726,6 +726,8 @@ impl GridView {
 
 impl GridView {
     fn grid_content(&mut self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        #[cfg(test)]
+        crate::render_probe::hit("grid");
         let strip = self.grid_control_strip(theme, cx);
         let filter_row = Some(
             div()
