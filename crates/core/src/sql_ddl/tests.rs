@@ -47,7 +47,7 @@ fn postgres_catalog_ddl_type_is_used_only_for_the_unchanged_type_and_is_validate
     original.ddl_data_type = Some("public.mood".into());
     let mut draft = DraftColumn::from_info(original);
     let sql = build_create_table("postgres", Some("public"), "copy", &[draft.clone()], &[], &[]).unwrap();
-    assert!(sql[0].contains("public.mood"), "{:?}", sql);
+    assert!(sql[0].contains("\"public\".\"mood\""), "{:?}", sql);
 
     draft.data_type = "text".into();
     let sql = build_create_table("postgres", Some("public"), "copy", &[draft.clone()], &[], &[]).unwrap();
@@ -95,6 +95,33 @@ fn postgres_catalog_ddl_type_cannot_inject_a_column_constraint() {
             build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err(),
             "catalog type metadata must not inject a column constraint: {candidate}"
         );
+    }
+}
+
+#[test]
+fn postgres_catalog_types_quote_identifiers_and_restrict_modifiers() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.ddl_data_type = Some("\"odd.schema\".\"mood\"\";drop\"[]".into());
+    let draft = DraftColumn::from_info(original.clone());
+    let sql = build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).unwrap();
+    assert!(sql[0].contains("\"odd.schema\".\"mood\"\";drop\"[]"), "{:?}", sql);
+    for (metadata, expected) in [
+        ("public.geometry(Point,4326)", true),
+        ("public.geometry(Point) NOT NULL", false),
+        ("public.geometry(1); DROP TABLE x", false),
+        ("public.geometry(SELECT 1)", false),
+    ] {
+        original.ddl_data_type = Some(metadata.into());
+        let result = build_create_table(
+            "postgres",
+            Some("public"),
+            "copy",
+            &[DraftColumn::from_info(original.clone())],
+            &[],
+            &[],
+        );
+        assert_eq!(result.is_ok(), expected, "{metadata}: {result:?}");
     }
 }
 

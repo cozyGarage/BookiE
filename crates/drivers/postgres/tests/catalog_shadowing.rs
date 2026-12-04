@@ -88,10 +88,6 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     let columns = source.fetch_columns(Some("public"), "source").await.unwrap();
     let quoted = source.fetch_columns(Some("public"), "quoted_source").await.unwrap();
     let quoted_drafts = quoted.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
-    assert!(
-        build_create_table("postgres", Some("public"), "quoted_copy", &quoted_drafts, &[], &[]).is_err(),
-        "quoted catalog types must be refused until safe quoted-type DDL is supported"
-    );
     let mut batch = None;
     source
         .fetch_schema_table_metadata_controlled(
@@ -118,6 +114,11 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
         .await
         .unwrap();
     let target = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
+    for sql in build_create_table("postgres", Some("public"), "quoted_copy", &quoted_drafts, &[], &[]).unwrap() {
+        target.execute(&sql).await.unwrap();
+    }
+    let quoted = target.query("SELECT t.typname::text FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid WHERE n.nspname = 'public' AND c.relname = 'quoted_copy' AND a.attname = 'value'").await.unwrap();
+    assert_eq!(quoted.rows, vec![vec![Value::Text("quoted type".into())]]);
     for sql in build_create_table("postgres", Some("public"), "copy", &drafts, &[], &[]).unwrap() {
         target.execute(&sql).await.unwrap();
     }

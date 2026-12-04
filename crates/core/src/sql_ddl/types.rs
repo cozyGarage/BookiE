@@ -782,26 +782,75 @@ pub(crate) fn validate_column_type(driver_id: &str, data_type: &str) -> Result<(
     Ok(())
 }
 
-fn validate_catalog_ddl_type(display_type: &str, ddl_type: &str) -> Result<(), BuildDdlError> {
-    if ddl_type == display_type && !ddl_type.contains('.') {
-        return validate_safe_type(ddl_type);
+fn catalog_identifier(input: &str) -> Option<(String, &str)> {
+    if input.starts_with('"') {
+        return quoted_collation_identifier(input);
     }
-    let base = ddl_type.strip_suffix("[]").unwrap_or(ddl_type);
-    let identifier = |part: &str| {
-        let mut bytes = part.bytes();
-        bytes
-            .next()
-            .is_some_and(|byte| byte.is_ascii_lowercase() || byte == b'_')
-            && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'$'))
+    let end = input
+        .find(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_' && c != '$')
+        .unwrap_or(input.len());
+    let (name, rest) = input.split_at(end);
+    let first = name.as_bytes().first()?;
+    (first.is_ascii_lowercase() || *first == b'_').then(|| (name.to_owned(), rest))
+}
+
+fn safe_catalog_modifier(value: &str) -> bool {
+    let names = [
+        "geometry",
+        "point",
+        "linestring",
+        "polygon",
+        "multipoint",
+        "multilinestring",
+        "multipolygon",
+        "geometrycollection",
+    ];
+    value.split(',').all(|part| {
+        let part = part.trim();
+        if part.is_empty() {
+            return false;
+        }
+        if part
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
+        {
+            return part.bytes().any(|b| b.is_ascii_digit());
+        }
+        let lower = part.to_ascii_lowercase();
+        names
+            .iter()
+            .any(|name| lower == *name || ["z", "m", "zm"].iter().any(|suffix| lower == format!("{name}{suffix}")))
+    })
+}
+
+fn render_catalog_ddl_type(input: &str) -> Result<String, BuildDdlError> {
+    let parsed = || -> Option<String> {
+        if input.len() > MAX_TYPE_LEN {
+            return None;
+        }
+        let (schema, rest) = catalog_identifier(input)?;
+        let (name, mut rest) = catalog_identifier(rest.strip_prefix('.')?)?;
+        crate::sql_dialect::validate_ident(&schema).ok()?;
+        crate::sql_dialect::validate_ident(&name).ok()?;
+        let mut modifier = "";
+        if rest.starts_with('(') {
+            let end = rest.find(')')?;
+            modifier = &rest[..=end];
+            if modifier.len() <= 2 || !safe_catalog_modifier(&modifier[1..end]) {
+                return None;
+            }
+            rest = &rest[end + 1..];
+        }
+        if !matches!(rest, "" | "[]") {
+            return None;
+        }
+        Some(format!(
+            "{}.{}{modifier}{rest}",
+            quote_ident("postgres", &schema),
+            quote_ident("postgres", &name)
+        ))
     };
-    if base
-        .split_once('.')
-        .is_some_and(|(schema, name)| identifier(schema) && identifier(name))
-    {
-        Ok(())
-    } else {
-        Err(BuildDdlError::UnsafeType(ddl_type.into()))
-    }
+    parsed().ok_or_else(|| BuildDdlError::UnsafeType(input.into()))
 }
 
 pub(crate) fn validated_default(default: Option<&str>) -> Result<Option<&str>, BuildDdlError> {
@@ -821,7 +870,6 @@ pub(crate) fn render_column_definition(
     inline_pk: bool,
 ) -> Result<String, BuildDdlError> {
     validate_column_name(&column.name)?;
-    validate_column_type(driver_id, &column.data_type)?;
     if driver_id == "postgres"
         && let Some(original) = &column.original
         && original.data_type == column.data_type
@@ -836,10 +884,18 @@ pub(crate) fn render_column_definition(
         .filter(|original| driver_id == "postgres" && original.data_type == column.data_type)
         .and_then(|original| original.ddl_data_type.as_deref())
         .unwrap_or(&column.data_type);
-    if driver_id == "postgres" && ddl_type != column.data_type {
-        validate_catalog_ddl_type(&column.data_type, ddl_type)?;
-    }
-    validate_column_type(driver_id, ddl_type)?;
+    let rendered_type = if driver_id == "postgres"
+        && column
+            .original
+            .as_ref()
+            .is_some_and(|original| original.data_type == column.data_type && original.ddl_data_type.is_some())
+        && (ddl_type != column.data_type || ddl_type.contains('.'))
+    {
+        render_catalog_ddl_type(ddl_type)?
+    } else {
+        validate_column_type(driver_id, ddl_type)?;
+        ddl_type.to_owned()
+    };
     let comment_clause = inline_comment_clause(driver_id, column)?;
     let mut parts = vec![quote_ident(driver_id, &column.name)];
     let collation = collation_clause(driver_id, column)?;
@@ -852,7 +908,7 @@ pub(crate) fn render_column_definition(
         }
         parts.push(generated_clause.into());
     } else {
-        parts.push(ddl_type.to_string());
+        parts.push(rendered_type);
         if let Some(collation) = collation {
             parts.push(collation);
         }
