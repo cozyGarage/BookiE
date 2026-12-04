@@ -835,17 +835,17 @@ impl Render for GridView {
 }
 
 fn bar_dialog(theme: Theme, bar: Div, scroll: bool, label: Option<gpui::SharedString>) -> Stateful<Div> {
-    let mut dialog = crate::surfaces::dialog_surface(size::FULL_VALUE_EDITOR_WIDTH, theme)
-        .id("bar-dialog")
+    let mut dialog = crate::surfaces::dialog_surface(size::FULL_VALUE_EDITOR_WIDTH, theme).id("bar-dialog");
+    if let Some(label) = label {
+        dialog = dialog.role(gpui::Role::Dialog).aria_label(label);
+    }
+    dialog = dialog
         .debug_selector(|| "bar-dialog".into())
         .max_h(gpui::relative(0.9))
         .when(scroll, |dialog| dialog.overflow_y_scroll())
         .when(!scroll, |dialog| dialog.flex().flex_col().overflow_hidden())
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(bar);
-    if let Some(label) = label {
-        dialog = dialog.role(gpui::Role::Dialog).aria_label(label);
-    }
     crate::surfaces::scrim(theme)
         .id("bar-dialog-scrim")
         .occlude()
