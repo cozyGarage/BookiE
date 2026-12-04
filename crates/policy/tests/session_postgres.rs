@@ -82,7 +82,7 @@ fn free_port() -> u16 {
 async fn start_pgbouncer(upstream: &ConnectOptions) -> (ContainerAsync<GenericImage>, ConnectOptions) {
     let port = free_port();
     let container = GenericImage::new("edoburu/pgbouncer", "v1.24.1-p1")
-        .with_wait_for(WaitFor::Nothing)
+        .with_wait_for(WaitFor::message_on_stdout("process up: PgBouncer"))
         .with_network("host")
         .with_env_var("DB_HOST", "127.0.0.1")
         .with_env_var("DB_PORT", upstream.port.to_string())
@@ -106,16 +106,32 @@ async fn start_pgbouncer(upstream: &ConnectOptions) -> (ContainerAsync<GenericIm
     (container, options)
 }
 
-async fn connect_pgbouncer_when_ready(options: &ConnectOptions) -> Box<dyn Connection> {
+async fn connect_pgbouncer_when_ready(
+    options: &ConnectOptions,
+    container: &ContainerAsync<GenericImage>,
+) -> Box<dyn Connection> {
+    let mut last_error = String::from("no connection attempt completed");
     for _ in 0..40 {
-        if let Ok(connection) = PgDriver.connect(options.clone()).await
-            && connection.query("SELECT 1").await.is_ok()
-        {
-            return connection;
+        match PgDriver.connect(options.clone()).await {
+            Ok(connection) => match connection.query("SELECT 1").await {
+                Ok(_) => return connection,
+                Err(error) => last_error = format!("health query: {error}"),
+            },
+            Err(error) => last_error = format!("connect: {error}"),
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    panic!("pgbouncer never accepted a connection");
+    let stdout = container
+        .stdout_to_vec()
+        .await
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_else(|error| format!("could not read stdout: {error}"));
+    let stderr = container
+        .stderr_to_vec()
+        .await
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_else(|error| format!("could not read stderr: {error}"));
+    panic!("PgBouncer did not accept a connection: {last_error}; stdout: {stdout}; stderr: {stderr}");
 }
 
 async fn wait_for_active_query(observer: &dyn Connection, marker: &str) {
@@ -371,8 +387,8 @@ async fn cancelling_a_governed_write_through_pgbouncer_is_audited_and_not_replay
         .await
         .expect("create write fixture");
     let observer = connect(upstream.clone()).await;
-    let (_pgbouncer, pooled_options) = start_pgbouncer(&upstream).await;
-    let raw = connect_pgbouncer_when_ready(&pooled_options).await;
+    let (pgbouncer, pooled_options) = start_pgbouncer(&upstream).await;
+    let raw = connect_pgbouncer_when_ready(&pooled_options, &pgbouncer).await;
     let audit = Arc::new(CapturingAudit::new());
     let guard = PolicyGuard::new(
         Arc::from(raw),
