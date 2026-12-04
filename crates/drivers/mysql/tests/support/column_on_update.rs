@@ -105,13 +105,14 @@ async fn a_structure_alter_keeps_the_expression_of_a_generated_column() {
     connection
         .execute(
             "CREATE TABLE totals (id INT PRIMARY KEY, a INT NOT NULL, b INT NOT NULL, \
-             stored_sum INT GENERATED ALWAYS AS (a + b) STORED, virtual_sum INT GENERATED ALWAYS AS (a * b) VIRTUAL)",
+             stored_sum INT GENERATED ALWAYS AS (a + b) STORED, virtual_sum INT GENERATED ALWAYS AS (a * b) VIRTUAL, \
+             quoted_label VARCHAR(80) GENERATED ALWAYS AS (CONCAT('customer''s ', a)) STORED)",
         )
         .await
         .unwrap();
     let columns = connection.fetch_columns(None, "totals").await.unwrap();
 
-    for name in ["stored_sum", "virtual_sum"] {
+    for name in ["stored_sum", "virtual_sum", "quoted_label"] {
         let mut draft = DraftColumn::from_info(columns.iter().find(|column| column.name == name).unwrap().clone());
         draft.comment = Some("derived".into());
         for statement in build_alter_column("mysql", None, "totals", &draft).unwrap() {
@@ -133,4 +134,16 @@ async fn a_structure_alter_keeps_the_expression_of_a_generated_column() {
     };
     assert!(text(0, 1).contains("stored generated") && text(0, 2).contains("a") && text(0, 2).contains('+'));
     assert!(text(1, 1).contains("virtual generated") && text(1, 2).contains('*'));
+    connection
+        .execute("INSERT INTO totals (id, a, b) VALUES (1, 7, 3)")
+        .await
+        .unwrap();
+    let result = connection
+        .query("SELECT stored_sum, virtual_sum, quoted_label FROM totals")
+        .await
+        .unwrap();
+    assert_eq!(
+        result.rows,
+        vec![vec![Value::Int(10), Value::Int(21), Value::Text("customer's 7".into())]],
+    );
 }
