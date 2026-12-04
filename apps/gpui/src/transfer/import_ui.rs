@@ -186,7 +186,7 @@ impl GridView {
         extensions: &'static [&'static str],
         theme: Theme,
         cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    ) -> crate::surfaces::Button {
         let input = input.clone();
         button(ButtonKind::Ghost, "browse-import-file", "Browse…", theme).on_click(cx.listener(move |_, _, _, cx| {
             crate::transfer::path_picker::browse_into(
