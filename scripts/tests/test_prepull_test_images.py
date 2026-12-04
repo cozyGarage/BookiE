@@ -100,6 +100,10 @@ case "$1 $2" in
     exit $?
     ;;
   "pull --quiet")
+    if [ -n "$STUB_PULL_LIMIT" ]; then
+      echo "$STUB_PULL_LIMIT" >&2
+      exit 1
+    fi
     count=$(grep -c "^pull --quiet $3$" "$STUB_LOG")
     [ "$count" -gt "$STUB_FAIL_FIRST" ]
     exit $?
@@ -109,7 +113,7 @@ exit 0
 """
 
 
-def run(group, fail_first=0, present=(), images=None):
+def run(group, fail_first=0, present=(), images=None, pull_limit=""):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         stub = tmp / "docker"
@@ -125,6 +129,7 @@ def run(group, fail_first=0, present=(), images=None):
             STUB_LOG=str(log),
             STUB_PRESENT=str(present_file),
             STUB_FAIL_FIRST=str(fail_first),
+            STUB_PULL_LIMIT=pull_limit,
             PREPULL_BACKOFF_SECONDS="0",
             PREPULL_IMAGE_LIST=str(images or IMAGES),
         )
@@ -154,6 +159,12 @@ class PrepullTestImagesTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("mongo:7", result.stderr)
         self.assertEqual(calls.count("pull --quiet mongo:7"), 3)
+
+    def test_registry_pull_quota_stops_retries_and_remaining_pulls(self):
+        result, calls = run("driver-tls", pull_limit="toomanyrequests: You have reached your pull rate limit")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stopping fixture pre-pull", result.stderr)
+        self.assertEqual(sum(call.startswith("pull --quiet ") for call in calls), 1)
 
     def test_an_unknown_group_is_an_error_not_a_silent_skip(self):
         result, calls = run("no-such-group")
