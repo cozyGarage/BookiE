@@ -23,6 +23,22 @@ fn dc(name: &str, ty: &str) -> DraftColumn {
     }
 }
 
+fn mysql_generated_info(data_type: &str) -> ColumnInfo {
+    ColumnInfo {
+        name: "label".into(),
+        data_type: data_type.into(),
+        nullable: true,
+        primary_key: false,
+        is_auto_increment: false,
+        default_value: None,
+        is_generated: true,
+        comment: None,
+        collation: None,
+        enum_type: None,
+        domain_type: None,
+    }
+}
+
 fn pk(mut col: DraftColumn) -> DraftColumn {
     col.primary_key = true;
     col.nullable = false;
@@ -486,6 +502,49 @@ fn alter_column_mysql_modify_full_def() {
         stmts[0],
         "ALTER TABLE `t` MODIFY COLUMN `status` VARCHAR(64) NOT NULL DEFAULT 'open'"
     );
+}
+
+#[test]
+fn alter_column_mysql_refuses_an_unrecoverable_generated_definition() {
+    let mut column = DraftColumn::from_info(mysql_generated_info("VARCHAR(80)"));
+    column.comment = Some("derived".into());
+
+    let error = build_alter_column("mysql", None, "totals", &column).unwrap_err();
+    assert!(matches!(error, BuildDdlError::GeneratedExpressionUnavailable));
+}
+
+#[test]
+fn alter_column_mysql_refuses_a_changed_generated_definition() {
+    let mut column = DraftColumn::from_info(mysql_generated_info("INT GENERATED ALWAYS AS ((`a` + 1)) STORED"));
+    column.data_type = "INT".into();
+
+    let error = build_alter_column("mysql", None, "totals", &column).unwrap_err();
+    assert!(matches!(error, BuildDdlError::GeneratedColumnDefinitionChanged));
+}
+
+#[test]
+fn alter_column_mysql_keeps_a_reconstructed_generated_definition() {
+    let generated_type = "VARCHAR(80) GENERATED ALWAYS AS ((CONCAT('customer''s `x` ',`order`))) STORED";
+    let mut column = DraftColumn::from_info(mysql_generated_info(generated_type));
+    column.comment = Some("derived".into());
+
+    let statements = build_alter_column("mysql", None, "totals", &column).unwrap();
+    assert_eq!(statements.len(), 1);
+    assert!(statements[0].contains(generated_type));
+    assert!(statements[0].contains("COMMENT 'derived'"));
+}
+
+#[test]
+fn alter_column_mysql_rejects_hostile_generated_metadata() {
+    for generated_type in [
+        "INT GENERATED ALWAYS AS (1) VIRTUAL, DROP COLUMN id, ADD COLUMN injected INT GENERATED ALWAYS AS (1) STORED",
+        "INT GENERATED ALWAYS AS (1, DROP COLUMN id) STORED",
+        "INT GENERATED ALWAYS AS (1 # comment\n) STORED",
+    ] {
+        let column = DraftColumn::from_info(mysql_generated_info(generated_type));
+        let error = build_alter_column("mysql", None, "totals", &column).unwrap_err();
+        assert!(matches!(error, BuildDdlError::UnsafeType(_)), "got {error:?}");
+    }
 }
 
 #[test]
