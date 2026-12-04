@@ -19,7 +19,7 @@ impl GridView {
         };
         match cell_filter_rule(column, value, exclude) {
             Some(rule) => {
-                self.search.rule.open = false;
+                self.grid.rule.open = false;
                 self.apply_filter_set(
                     FilterSet {
                         rules: vec![rule],

@@ -92,18 +92,7 @@ pub(crate) struct ExportState {
 }
 
 pub(crate) struct SearchState {
-    pub find: gpui::Entity<crate::text_input::TextInput>,
-    pub filter: gpui::Entity<crate::text_input::TextInput>,
-    pub filter_visible: bool,
-    pub cursor: crate::MatchCursor,
-    pub capped: bool,
-    pub reset: bool,
-    pub saved: crate::saved_filters_ui::SavedFilters,
-    pub values: crate::value_search_ui::ValueSearchState,
     pub diagram: crate::schema_diagram_ui::SchemaDiagramState,
-    pub rule: crate::filter_rule_ui::FilterRuleState,
-    pub server: crate::server_filter_ui::ServerFilterState,
-    pub sort: crate::sort_dialog_ui::SortDialogState,
     pub backup: crate::backup_ui::BackupState,
     pub sql_file: crate::sql_file_ui::SqlFileState,
     pub closed: crate::closed_tabs_ui::ClosedTabs,
@@ -114,23 +103,9 @@ pub(crate) struct SearchState {
 }
 
 impl SearchState {
-    pub fn new(
-        find: gpui::Entity<crate::text_input::TextInput>,
-        filter: gpui::Entity<crate::text_input::TextInput>,
-    ) -> Self {
+    pub fn new() -> Self {
         Self {
-            find,
-            filter,
-            filter_visible: false,
-            cursor: crate::MatchCursor::default(),
-            capped: false,
-            reset: false,
-            saved: crate::saved_filters_ui::SavedFilters::default(),
-            values: Default::default(),
             diagram: Default::default(),
-            rule: Default::default(),
-            server: Default::default(),
-            sort: Default::default(),
             backup: Default::default(),
             sql_file: Default::default(),
             closed: Default::default(),

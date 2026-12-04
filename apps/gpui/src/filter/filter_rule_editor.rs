@@ -56,7 +56,7 @@ impl GridView {
         });
         match text {
             Ok(text) => {
-                self.search.rule.open = false;
+                self.grid.rule.open = false;
                 self.tabs.open_query();
                 self.sync_grid_owner();
                 let current = self.sql_input.read(cx).value().to_string();

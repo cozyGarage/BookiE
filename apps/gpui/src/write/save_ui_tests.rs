@@ -2277,8 +2277,8 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     let store = directory.file("filters.json");
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
-            view.search
+            view.grid.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.grid
                 .filter
                 .update(cx, |input, cx| input.set_content("customer = Ada", cx));
             view.save_current_filter_as("only ada", cx);
@@ -2289,19 +2289,19 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
         let notice = &view.notices.items[0];
         assert_eq!(notice.kind, crate::notifications::NoticeKind::Success);
         assert_eq!(notice.text, view.status);
-        assert_eq!(view.search.saved.names, vec!["only ada".to_string()]);
+        assert_eq!(view.grid.saved.names, vec!["only ada".to_string()]);
     });
 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.search.filter.update(cx, |input, cx| input.set_content("", cx));
+            view.grid.filter.update(cx, |input, cx| input.set_content("", cx));
         })
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.apply_saved_filter("only ada", cx)));
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert_eq!(view.current_filter_text(cx), "customer = Ada");
-        assert!(view.search.filter_visible);
+        assert!(view.grid.filter_visible);
         assert_eq!(view.dataset_count(), 2, "only the two Ada rows remain: {}", view.status);
     });
 
@@ -2332,10 +2332,8 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     unshowable.flush().unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
-            view.search
-                .filter
-                .update(cx, |input, cx| input.set_content_quiet("", cx));
+            view.grid.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.grid.filter.update(cx, |input, cx| input.set_content_quiet("", cx));
             view.apply_saved_filter("range", cx);
         })
     });
@@ -2353,7 +2351,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("stale range", cx)));
     view.read_with(cx, |view, _| {
-        assert!(!view.search.saved.names.iter().any(|name| name == "stale range"));
+        assert!(!view.grid.saved.names.iter().any(|name| name == "stale range"));
     });
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.delete_saved_filter("only ada", cx)));
@@ -2363,7 +2361,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
         assert_eq!(notice.kind, crate::notifications::NoticeKind::Success);
         assert_eq!(notice.text, view.status);
         assert_eq!(
-            view.search.saved.names,
+            view.grid.saved.names,
             vec!["range".to_string(), "range copy".to_string()]
         );
     });
@@ -2391,7 +2389,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.grid.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
             view.apply_saved_filter("server grace", cx);
         })
     });
@@ -2423,7 +2421,7 @@ fn a_saved_filter_keeps_the_trailing_space_of_its_text(cx: &mut TestAppContext) 
     seeded.flush().unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.search.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
+            view.grid.saved = crate::saved_filters_ui::SavedFilters::at(store.clone());
             view.apply_saved_filter("padded", cx);
         })
     });
@@ -2812,7 +2810,7 @@ fn searching_every_table_for_a_value_reports_the_matching_rows_in_messages(cx: &
         view.update(cx, |view, cx| {
             view.open_value_search_bar(cx);
             let input = view
-                .search
+                .grid
                 .values
                 .input
                 .clone()
@@ -2836,7 +2834,7 @@ fn searching_every_table_for_a_value_reports_the_matching_rows_in_messages(cx: &
                 .any(|line| line.contains("orders") && line.contains("matching row")),
             "{lines:?}"
         );
-        assert!(!view.search.values.open);
+        assert!(!view.grid.values.open);
     });
 }
 
@@ -2986,20 +2984,20 @@ fn a_structured_rule_filters_the_table_in_place(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
-            let column = view.search.rule.column.clone().expect("column field");
+            let column = view.grid.rule.column.clone().expect("column field");
             assert_eq!(
                 column.read(cx).content().to_string(),
                 "customer",
                 "the active column is prefilled"
             );
-            let value = view.search.rule.value.clone().expect("value field");
+            let value = view.grid.rule.value.clone().expect("value field");
             value.update(cx, |input, cx| input.set_content("Ada", cx));
             view.run_filter_rule(cx);
         })
     });
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert!(!view.search.rule.open);
+        assert!(!view.grid.rule.open);
         assert!(view.run_tabs.slots.is_empty(), "no result tab: {}", view.status);
         assert!(!view.grid_is_query, "the table itself is filtered");
         assert_eq!(view.grid.source.total(), 2, "two orders belong to Ada: {}", view.status);
@@ -3015,7 +3013,7 @@ fn a_refused_switch_to_the_query_grid_starts_no_filter_or_dictionary_read(cx: &m
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
-            let value = view.search.rule.value.clone().expect("value field");
+            let value = view.grid.rule.value.clone().expect("value field");
             value.update(cx, |input, cx| input.set_content("Ad\\a", cx));
             view.structure.open = true;
             view.run_filter_rule(cx);
@@ -3850,14 +3848,14 @@ fn paste_shortcut_in_filter_does_not_edit_grid(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.tabs.open_table(&view.catalog.grid_table);
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
-            view.search.filter_visible = true;
-            window.focus(&view.search.filter.read(cx).focus_handle(cx), cx);
+            view.grid.filter_visible = true;
+            window.focus(&view.grid.filter.read(cx).focus_handle(cx), cx);
         });
     });
     cx.simulate_keystrokes("secondary-v");
     view.read_with(cx, |view, cx| {
         assert!(view.grid.cell_edit.edits.is_empty());
-        assert_eq!(view.search.filter.read(cx).content().to_string(), "filter text");
+        assert_eq!(view.grid.filter.read(cx).content().to_string(), "filter text");
     });
 }
 
@@ -3906,7 +3904,7 @@ fn a_saved_edit_is_verified_even_when_it_leaves_the_filter(cx: &mut TestAppConte
             view.save.write = Some((id, write));
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
-            let value = view.search.rule.value.clone().expect("filter value");
+            let value = view.grid.rule.value.clone().expect("filter value");
             value.update(cx, |input, cx| input.set_content("Ada", cx));
             view.run_filter_rule(cx);
         })
@@ -4319,7 +4317,7 @@ fn rows_after_two_conditions(cx: &mut TestAppContext, any: bool) -> u64 {
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
-            view.search
+            view.grid
                 .rule
                 .value
                 .clone()
@@ -4327,10 +4325,10 @@ fn rows_after_two_conditions(cx: &mut TestAppContext, any: bool) -> u64 {
                 .update(cx, |input, cx| input.set_content("Ada", cx));
             view.add_filter_condition(cx);
             view.set_condition_column(0, "customer");
-            view.search.rule.extra[0]
+            view.grid.rule.extra[0]
                 .value
                 .update(cx, |input, cx| input.set_content("nobody-has-this-name", cx));
-            view.search.rule.any = any;
+            view.grid.rule.any = any;
             view.run_filter_rule(cx);
         })
     });
@@ -4382,7 +4380,7 @@ fn a_rule_value_that_cannot_be_written_safely_still_runs_as_a_result(cx: &mut Te
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
-            view.search
+            view.grid
                 .rule
                 .value
                 .clone()
@@ -4443,7 +4441,7 @@ fn the_rule_dialog_counts_its_conditions_and_can_hand_over_to_sql(cx: &mut TestA
     let sql = cx.debug_bounds("rule-use-sql").expect("a table offers SQL as well");
     cx.simulate_click(sql.center(), Default::default());
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert!(!view.search.rule.open, "the dialog closes"));
+    view.read_with(cx, |view, _| assert!(!view.grid.rule.open, "the dialog closes"));
     assert!(
         cx.debug_bounds("server-filter-row").is_some(),
         "the WHERE row takes over"
@@ -4458,13 +4456,13 @@ fn a_rule_that_fails_keeps_the_dialog_and_the_typed_conditions(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_filter_rule_bar(cx);
-            view.search
+            view.grid
                 .rule
                 .column
                 .clone()
                 .expect("column field")
                 .update(cx, |input, cx| input.set_content("no_such_column", cx));
-            view.search
+            view.grid
                 .rule
                 .value
                 .clone()
@@ -4476,12 +4474,8 @@ fn a_rule_that_fails_keeps_the_dialog_and_the_typed_conditions(cx: &mut TestAppC
     });
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert!(
-            view.search.rule.open,
-            "an error leaves the dialog open: {}",
-            view.status
-        );
-        assert_eq!(view.search.rule.extra.len(), 1, "the typed conditions are kept");
+        assert!(view.grid.rule.open, "an error leaves the dialog open: {}", view.status);
+        assert_eq!(view.grid.rule.extra.len(), 1, "the typed conditions are kept");
     });
 }
 
@@ -4500,7 +4494,7 @@ fn a_rule_opened_for_one_table_is_not_applied_to_another(cx: &mut TestAppContext
         })
     });
     view.read_with(cx, |view, _| {
-        assert!(!view.search.rule.open);
+        assert!(!view.grid.rule.open);
         assert_eq!(view.status, "The table changed; open the filter again");
         assert!(view.table_where(&view.catalog.grid_table).is_empty());
     });

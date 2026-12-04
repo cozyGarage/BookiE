@@ -275,7 +275,7 @@ impl GridView {
     fn saved_filter_items(&self, needle: &str) -> Vec<PickerItem> {
         let delete = self.palette.mode == PaletteMode::DeleteSavedFilter;
         let mut scored: Vec<(u32, usize, PickerItem)> = self
-            .search
+            .grid
             .saved
             .names
             .iter()

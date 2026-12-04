@@ -9,7 +9,7 @@ impl GridView {
     fn pending_edit_count(&self) -> usize {
         self.queued_draft_edit_count()
             + self.grid.cell_edit.edits.len()
-            + self.grid.cell_edit.table.len()
+            + self.grid.parked_table_edit_count()
             + self.run_tabs.slots.iter().map(|slot| slot.edits.len()).sum::<usize>()
     }
 

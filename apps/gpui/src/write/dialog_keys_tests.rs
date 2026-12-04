@@ -459,14 +459,14 @@ fn enter_runs_the_value_search_dialog(cx: &mut TestAppContext) {
     open_surface(&view, cx, |view, cx| view.open_value_search_bar(cx));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let input = view.search.values.input.clone().expect("value search input");
+            let input = view.grid.values.input.clone().expect("value search input");
             input.update(cx, |input, cx| input.set_content("1", cx));
         })
     });
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert!(!view.search.values.open, "Enter runs the search and closes the dialog");
+        assert!(!view.grid.values.open, "Enter runs the search and closes the dialog");
     });
     std::fs::remove_file(&path).ok();
 }
@@ -481,8 +481,8 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             let column = view.grid.source.columns()[0].name.clone();
             let (column_input, value_input) = (
-                view.search.rule.column.clone().expect("column input"),
-                view.search.rule.value.clone().expect("value input"),
+                view.grid.rule.column.clone().expect("column input"),
+                view.grid.rule.value.clone().expect("value input"),
             );
             column_input.update(cx, |input, cx| input.set_content(&column, cx));
             value_input.update(cx, |input, cx| input.set_content("1", cx));
@@ -492,7 +492,7 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert!(
-            !view.search.rule.open,
+            !view.grid.rule.open,
             "Enter runs the rule and closes the dialog: {}",
             view.status
         );

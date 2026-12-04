@@ -84,7 +84,7 @@ fn ctrl_space_completes_a_column_name_in_the_where_row(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("ctrl-space");
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let input = view.search.server.input.as_ref().expect("filter input");
+        let input = view.grid.server.input.as_ref().expect("filter input");
         assert_eq!(input.read(cx).content(), "paid = 1 AND \"customer\"");
     });
 }
@@ -203,7 +203,7 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
 
     view.read_with(cx, |view, cx| {
         assert!(view.table_where(&view.catalog.grid_table).is_empty());
-        let input = view.search.server.input.as_ref().expect("filter input");
+        let input = view.grid.server.input.as_ref().expect("filter input");
         assert!(input.read(cx).content().is_empty());
     });
 }
@@ -212,8 +212,8 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
 fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.update(cx, |view, cx| {
-        view.search.filter_visible = true;
-        view.search
+        view.grid.filter_visible = true;
+        view.grid
             .filter
             .update(cx, |filter, cx| filter.set_content("label contains 7", cx));
         view.tabs.open_query();
@@ -222,8 +222,8 @@ fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAp
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert!(!view.search.filter_visible);
-        assert_eq!(view.search.filter.read(cx).content(), "");
+        assert!(!view.grid.filter_visible);
+        assert_eq!(view.grid.filter.read(cx).content(), "");
     });
 }
 
@@ -295,7 +295,7 @@ fn clear_all_is_available_while_a_filter_row_is_open_even_with_nothing_applied(c
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.read_with(cx, |view, _| assert!(!view.can_clear_filters(), "nothing to clear yet"));
     view.update(cx, |view, cx| {
-        view.search.filter_visible = true;
+        view.grid.filter_visible = true;
         cx.notify();
     });
     view.read_with(cx, |view, _| {

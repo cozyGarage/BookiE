@@ -75,20 +75,20 @@ impl GridView {
 
     pub(crate) fn refresh_saved_filter_names(&mut self) {
         let Some((id, schema, table)) = self.saved_filter_target() else {
-            self.search.saved.names.clear();
+            self.grid.saved.names.clear();
             return;
         };
         let names = self
-            .search
+            .grid
             .saved
             .store()
             .map(|store| store.list(id, schema.as_deref(), &table))
             .unwrap_or_default();
-        self.search.saved.names = names;
+        self.grid.saved.names = names;
     }
 
     pub(crate) fn current_filter_text(&self, cx: &App) -> String {
-        self.search.filter.read(cx).content().trim().to_string()
+        self.grid.filter.read(cx).content().trim().to_string()
     }
 
     pub(crate) fn save_current_filter_as(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -98,7 +98,7 @@ impl GridView {
         };
         let text = self.current_filter_text(cx);
         let active_rules = self
-            .search
+            .grid
             .server
             .applied
             .iter()
@@ -123,7 +123,7 @@ impl GridView {
             let column = &self.grid.source.columns()[predicate.column].name;
             simple_filter_set(column, simple_op(predicate.op), &predicate.text)
         };
-        let saved = self.search.saved.store().map(|store| {
+        let saved = self.grid.saved.store().map(|store| {
             store
                 .save_with_scope(id, schema.as_deref(), &table, name, set, server_side)
                 .and_then(|()| store.flush())
@@ -142,7 +142,7 @@ impl GridView {
             return;
         };
         let set = self
-            .search
+            .grid
             .saved
             .store()
             .and_then(|store| store.load_with_scope(id, schema.as_deref(), &table, name));
@@ -166,8 +166,8 @@ impl GridView {
             return;
         }
         let line = format!("{column} {} {text}", operator_word(op));
-        self.search.filter_visible = true;
-        self.search
+        self.grid.filter_visible = true;
+        self.grid
             .filter
             .update(cx, |input, cx| input.set_content_quiet(&line, cx));
         let predicate = Predicate {
@@ -183,7 +183,7 @@ impl GridView {
         let Some((id, schema, table)) = self.saved_filter_target() else {
             return;
         };
-        let removed = self.search.saved.store().map(|store| {
+        let removed = self.grid.saved.store().map(|store| {
             store
                 .delete(id, schema.as_deref(), &table, name)
                 .and_then(|gone| store.flush().map(|()| gone))
