@@ -94,6 +94,8 @@ fn run_saved_write_with_lost_ack() {
     let store = ReadSessionStore::new(Arc::new(registry), database);
     let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
     let session = super::WriteSession::open_saved_for_tests(connection_id, sender, None, store).unwrap();
+    let shared = bookie_app_services::service_runtime::runtime().unwrap();
+    assert!(Arc::ptr_eq(&session.runtime, &shared));
 
     let failure = session
         .apply(
@@ -211,6 +213,20 @@ fn table_pages_reject_schema_changes_and_wrong_row_widths() {
     };
     accept_page_schema(&mut empty_columns, &empty).unwrap();
     assert!(accept_page_schema(&mut empty_columns, &page("id", vec![bookie_core::Value::Int(4)])).is_err());
+}
+
+#[test]
+fn closing_one_live_session_leaves_the_shared_runtime_available_to_another() {
+    let first = LiveSession::open(&fixture()).unwrap();
+    let second = LiveSession::open(&fixture()).unwrap();
+    let shared = bookie_app_services::service_runtime::runtime().unwrap();
+    assert!(std::sync::Arc::ptr_eq(&first.runtime, &shared));
+    assert!(std::sync::Arc::ptr_eq(&second.runtime, &shared));
+
+    drop(first);
+    second
+        .run_query("SELECT 1", 1)
+        .expect("the other session can still query");
 }
 
 #[test]
