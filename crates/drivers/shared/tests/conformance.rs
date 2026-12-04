@@ -1,7 +1,8 @@
 use std::path::Path;
 
-use bookie_core::{ConnectOptions, Connection, DatabaseDriver, Value};
+use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, OperationControl, Value};
 use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
 
 #[allow(async_fn_in_trait)]
 pub trait ConformanceEngine {
@@ -133,6 +134,26 @@ pub async fn the_catalog_names_the_table_and_describes_its_columns<E: Conformanc
     assert!(columns[1].nullable);
 }
 
+pub async fn a_write_cancelled_before_dispatch_does_not_change_rows<E: ConformanceEngine>() {
+    let (_directory, path) = seeded::<E>().await;
+    let connection = open::<E>(&path, false).await;
+    let cancellation = CancellationToken::new();
+    cancellation.cancel();
+    let control = OperationControl::new(cancellation, None);
+
+    let error = connection
+        .execute_controlled("INSERT INTO conf_items VALUES (4, 'four', 4)", &control)
+        .await
+        .expect_err("a pre-dispatch cancellation must refuse the write");
+    assert!(matches!(error, DriverError::Cancelled), "unexpected error: {error:?}");
+
+    let result = connection
+        .query("SELECT count(*) FROM conf_items")
+        .await
+        .expect("count");
+    assert_eq!(result.rows, vec![vec![Value::Int(3)]], "no canceled row may be stored");
+}
+
 /// One runtime and one server for network engines, which cannot afford a container per case.
 #[allow(dead_code)] // used by network engines only
 pub async fn run_all<E: ConformanceEngine>() {
@@ -141,6 +162,7 @@ pub async fn run_all<E: ConformanceEngine>() {
     null_empty_text_and_wide_integers_round_trip_exactly::<E>().await;
     browse_pages_cover_every_row_once_and_the_last_page_is_short::<E>().await;
     the_catalog_names_the_table_and_describes_its_columns::<E>().await;
+    a_write_cancelled_before_dispatch_does_not_change_rows::<E>().await;
 }
 
 #[macro_export]
@@ -165,6 +187,10 @@ macro_rules! conformance_suite {
         #[tokio::test]
         async fn conformance_the_catalog_names_the_table_and_describes_its_columns() {
             conformance::the_catalog_names_the_table_and_describes_its_columns::<$engine>().await;
+        }
+        #[tokio::test]
+        async fn conformance_a_write_cancelled_before_dispatch_does_not_change_rows() {
+            conformance::a_write_cancelled_before_dispatch_does_not_change_rows::<$engine>().await;
         }
     };
 }
