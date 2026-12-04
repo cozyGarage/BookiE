@@ -255,6 +255,28 @@ mod tests {
             connection: super::super::guarded("sqlite", connection),
         };
         assert_native_contract(&engine).await;
+        let result = engine
+            .connection
+            .query("SELECT zeroblob(8192) AS payload")
+            .await
+            .unwrap();
+        let context = bookie_app_services::result_copy::CopyContext {
+            columns: &result.columns,
+            driver_id: "sqlite",
+            target: None,
+            column: 0,
+        };
+        let copied = bookie_app_services::result_copy::render(
+            bookie_app_services::result_copy::CopyFormat::Json,
+            &context,
+            &result.rows,
+        )
+        .unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&copied.text).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!([{"payload": format!("\\x{}", "00".repeat(8192))}])
+        );
     }
 
     #[tokio::test]
