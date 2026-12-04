@@ -19,6 +19,7 @@ pub enum Reply {
     Fail(String),
     Hold,
     AfterGate(Arc<Notify>, Box<Reply>),
+    Signal(Arc<Notify>, Box<Reply>),
 }
 
 #[derive(Default)]
@@ -100,6 +101,10 @@ async fn answer(mut reply: Reply) -> Result<QueryResult, DriverError> {
         reply = match reply {
             Reply::AfterGate(gate, next) => {
                 gate.notified().await;
+                *next
+            }
+            Reply::Signal(entered, next) => {
+                entered.notify_one();
                 *next
             }
             Reply::Hold => std::future::pending().await,
