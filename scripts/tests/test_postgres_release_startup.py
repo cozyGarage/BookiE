@@ -157,6 +157,14 @@ print(hosts[sys.argv[-1]], "STREAM", sys.argv[-1])
         self.assertIn("options: --add-host=host.docker.internal:host-gateway", job)
         self.assertIn("BOOKIE_FIXTURE_HOST: host.docker.internal", job)
 
+    def test_release_bastion_ssh_is_not_published_or_marked_exposed(self):
+        compose = (ROOT / "tests/fixtures/postgres-release/docker-compose.yml").read_text()
+        bastion = compose.split("  bastion:\n", 1)[1].split("\n  relay:\n", 1)[0]
+        self.assertNotIn("\n    ports:\n", bastion)
+
+        dockerfile = (ROOT / "tests/fixtures/postgres-release/bastion/Dockerfile").read_text()
+        self.assertNotIn("\nEXPOSE 22", dockerfile)
+
     def test_release_compose_project_is_named_per_run(self):
         script = (ROOT / "scripts/test-postgres-release.sh").read_text()
         self.assertIn('--project-name "${BOOKIE_TEST_RUN_ID:-bookie-postgres-release}"', script)
