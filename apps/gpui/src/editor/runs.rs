@@ -604,7 +604,8 @@ impl GridView {
             self.set_mode(Mode::All);
         }
         self.clear_result_plan();
-        self.run_tabs.slots.clear();
+        let released = std::mem::take(&mut self.run_tabs.slots);
+        cx.background_executor().spawn(async move { drop(released) }).detach();
         self.run_tabs.active = 0;
         self.run_tabs.next_number = 1;
     }
