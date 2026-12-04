@@ -9,7 +9,7 @@ use bookie_policy::{
     AuditTransactionOutcome, AutoApproveSink, GuardContext, PolicyConfig, PolicyGuard, Principal,
 };
 use drivers_postgres::PgDriver;
-use testcontainers::core::WaitFor;
+use testcontainers::core::{IntoContainerPort, WaitFor};
 use testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use testcontainers_modules::postgres::Postgres;
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
@@ -50,6 +50,7 @@ fn outcomes_of(audit: &CapturingAudit, class: AuditOperationClass) -> Vec<AuditE
 async fn start_pg() -> (ContainerAsync<Postgres>, ConnectOptions) {
     let container = Postgres::default()
         .with_tag("16-alpine")
+        .with_network("bridge")
         .start()
         .await
         .expect("start postgres container");
@@ -71,27 +72,26 @@ async fn connect(opts: ConnectOptions) -> Box<dyn Connection> {
     PgDriver.connect(opts).await.expect("connect")
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .expect("bind temporary port")
-        .local_addr()
-        .expect("read temporary port")
-        .port()
-}
-
-async fn start_pgbouncer(upstream: &ConnectOptions) -> (ContainerAsync<GenericImage>, ConnectOptions) {
-    let port = free_port();
+async fn start_pgbouncer(
+    upstream: &ConnectOptions,
+    postgres_container_ip: &std::net::IpAddr,
+) -> (ContainerAsync<GenericImage>, ConnectOptions) {
+    const PGBOUNCER_PORT: u16 = 6432;
     let container = GenericImage::new("edoburu/pgbouncer", "v1.24.1-p1")
         .with_wait_for(WaitFor::Nothing)
-        .with_network("host")
-        .with_env_var("DB_HOST", "127.0.0.1")
-        .with_env_var("DB_PORT", upstream.port.to_string())
+        // Use the default bridge for both services. PgBouncer reaches Postgres
+        // by container IP, and the test reaches PgBouncer by its mapped port;
+        // neither hop assumes that two containers share loopback.
+        .with_network("bridge")
+        .with_exposed_port(PGBOUNCER_PORT.tcp())
+        .with_env_var("DB_HOST", postgres_container_ip.to_string())
+        .with_env_var("DB_PORT", "5432")
         .with_env_var("DB_USER", "postgres")
         .with_env_var("DB_PASSWORD", "postgres")
         .with_env_var("DB_NAME", "*")
         .with_env_var("AUTH_TYPE", "scram-sha-256")
         .with_env_var("POOL_MODE", "transaction")
-        .with_env_var("LISTEN_PORT", port.to_string())
+        .with_env_var("LISTEN_PORT", PGBOUNCER_PORT.to_string())
         .with_env_var("MAX_PREPARED_STATEMENTS", "200")
         .with_env_var("ADMIN_USERS", "postgres")
         .with_env_var("DEFAULT_POOL_SIZE", "5")
@@ -99,8 +99,11 @@ async fn start_pgbouncer(upstream: &ConnectOptions) -> (ContainerAsync<GenericIm
         .await
         .expect("start pgbouncer");
     let options = ConnectOptions {
-        host: "127.0.0.1".into(),
-        port,
+        host: container.get_host().await.expect("pgbouncer host").to_string(),
+        port: container
+            .get_host_port_ipv4(PGBOUNCER_PORT.tcp())
+            .await
+            .expect("published pgbouncer port"),
         ..upstream.clone()
     };
     (container, options)
@@ -380,14 +383,15 @@ async fn a_read_scoped_agent_sleep_times_out_is_audited_and_keeps_its_session_us
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn cancelling_a_governed_write_through_pgbouncer_is_audited_and_not_replayed() {
-    let (_postgres, upstream) = start_pg().await;
+    let (postgres, upstream) = start_pg().await;
+    let postgres_container_ip = postgres.get_bridge_ip_address().await.expect("Postgres bridge IP");
     let admin = connect(upstream.clone()).await;
     admin
         .execute("CREATE TABLE governed_pool_write (id int PRIMARY KEY)")
         .await
         .expect("create write fixture");
     let observer = connect(upstream.clone()).await;
-    let (pgbouncer, pooled_options) = start_pgbouncer(&upstream).await;
+    let (pgbouncer, pooled_options) = start_pgbouncer(&upstream, &postgres_container_ip).await;
     let raw = connect_pgbouncer_when_ready(&pooled_options, &pgbouncer).await;
     let audit = Arc::new(CapturingAudit::new());
     let guard = PolicyGuard::new(
