@@ -46,6 +46,7 @@ pub(crate) struct SqlFileState {
     pub opened: Option<String>,
     pub shown: Option<String>,
     pub activity_sql: Option<String>,
+    pub launch_read_pending: bool,
 }
 
 impl GridView {

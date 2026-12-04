@@ -1960,6 +1960,7 @@ name = "bookie-gpui"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "async-trait",
  "base64 0.23.1",
  "bookie-app-services",
@@ -1971,6 +1972,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre",
  "gpui-pre-platform",
+ "libc",
  "lsp-types",
  "regex",
  "rfd",
