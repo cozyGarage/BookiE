@@ -197,10 +197,10 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
     });
 }
 
-fn draft_view(
-    cx: &mut TestAppContext,
+fn draft_view<'a>(
+    cx: &'a mut TestAppContext,
     path: &std::path::Path,
-) -> (gpui::Entity<crate::GridView>, &mut gpui::VisualTestContext) {
+) -> (gpui::Entity<crate::GridView>, &'a mut gpui::VisualTestContext) {
     let (view, cx) = saving_view(cx, path);
     cx.update(|window, cx| window.render_frame(cx));
     let mode = cx.debug_bounds("Draft").expect("draft mode");
