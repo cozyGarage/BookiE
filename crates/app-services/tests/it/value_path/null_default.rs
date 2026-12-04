@@ -38,6 +38,37 @@ pub async fn assert_native_contract(engine: &Engine<'_>) {
     reject_required_null(connection, target, &hooks).await;
     update_contract_rows(connection, target, &hooks).await;
     assert_stored_values(connection).await;
+    assert_json_copy(engine).await;
+}
+
+async fn assert_json_copy(engine: &Engine<'_>) {
+    let result = engine
+        .connection
+        .query(&format!("SELECT id, label, required_value FROM {TABLE} ORDER BY id"))
+        .await
+        .unwrap();
+    let context = bookie_app_services::result_copy::CopyContext {
+        columns: &result.columns,
+        driver_id: engine.id,
+        target: None,
+        column: 1,
+    };
+    let copied = bookie_app_services::result_copy::render(
+        bookie_app_services::result_copy::CopyFormat::Json,
+        &context,
+        &result.rows,
+    )
+    .unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&copied.text).unwrap();
+    assert_eq!(
+        parsed,
+        serde_json::json!([
+            {"id": 1, "label": null, "required_value": "required-default"},
+            {"id": 2, "label": null, "required_value": "required-default"},
+            {"id": 3, "label": "NULL", "required_value": "required-default"},
+            {"id": 4, "label": "", "required_value": "required-default"}
+        ])
+    );
 }
 
 fn assert_columns(columns: &[bookie_core::ColumnInfo]) {
@@ -224,6 +255,67 @@ mod tests {
             connection: super::super::guarded("sqlite", connection),
         };
         assert_native_contract(&engine).await;
+        engine
+            .connection
+            .execute("CREATE TABLE long_edit (id INTEGER PRIMARY KEY, body TEXT)")
+            .await
+            .unwrap();
+        engine
+            .connection
+            .execute("INSERT INTO long_edit VALUES (1, 'old')")
+            .await
+            .unwrap();
+        let columns = engine.connection.fetch_columns(None, "long_edit").await.unwrap();
+        let target = SaveTarget {
+            driver_id: "sqlite",
+            schema: None,
+            table: "long_edit",
+            columns: &columns,
+        };
+        let text = "long-é-".repeat(2_000);
+        let plan = plan_cell_saves(
+            target,
+            &["id".into(), "body".into()],
+            &[CellChange {
+                original_row: vec![Value::Int(1), Value::Text("old".into())],
+                column: 1,
+                new_value: Value::Text(text.clone()),
+            }],
+        )
+        .unwrap();
+        engine
+            .connection
+            .execute_in_transaction(&plan.statements)
+            .await
+            .unwrap();
+        let stored = engine
+            .connection
+            .query("SELECT body FROM long_edit WHERE id = 1")
+            .await
+            .unwrap();
+        assert_eq!(stored.rows, vec![vec![Value::Text(text)]]);
+        let result = engine
+            .connection
+            .query("SELECT zeroblob(8192) AS payload")
+            .await
+            .unwrap();
+        let context = bookie_app_services::result_copy::CopyContext {
+            columns: &result.columns,
+            driver_id: "sqlite",
+            target: None,
+            column: 0,
+        };
+        let copied = bookie_app_services::result_copy::render(
+            bookie_app_services::result_copy::CopyFormat::Json,
+            &context,
+            &result.rows,
+        )
+        .unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&copied.text).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!([{"payload": format!("\\x{}", "00".repeat(8192))}])
+        );
     }
 
     #[tokio::test]

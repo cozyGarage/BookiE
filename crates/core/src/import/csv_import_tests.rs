@@ -421,6 +421,37 @@ fn other_encodings_decode_before_parsing() {
 }
 
 #[test]
+fn csv_export_import_preserves_combinations_of_quoted_multiline_unicode_text() {
+    use crate::Value;
+    use crate::export::{CsvOptions, render_csv};
+
+    let columns = vec![crate::export::test_support::column("text")];
+    let fragments = [
+        "plain",
+        "comma,",
+        "quote\"",
+        "line\nnext",
+        "\r\n",
+        "é",
+        "\\path",
+        "\u{feff}data",
+    ];
+    let values: Vec<String> = fragments
+        .iter()
+        .flat_map(|left| fragments.iter().map(move |right| format!("{left}{right}")))
+        .collect();
+    let rows: Vec<Vec<Value>> = values.iter().map(|value| vec![Value::Text(value.clone())]).collect();
+    let export = CsvOptions {
+        sanitize_formulas: false,
+        ..CsvOptions::default()
+    };
+    let rendered = render_csv(&columns, &rows, &export);
+    let imported = read_csv(rendered.as_bytes(), &options(), None).unwrap();
+    let expected: Vec<Vec<String>> = values.into_iter().map(|value| vec![value]).collect();
+    assert_eq!(imported.rows.as_test_rows(), expected);
+}
+
+#[test]
 fn a_single_column_export_keeps_its_null_and_empty_rows_through_import() {
     use crate::Value;
     use crate::export::{CsvOptions, render_csv, write_csv_row};

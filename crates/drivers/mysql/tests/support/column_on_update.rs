@@ -6,6 +6,33 @@ use bookie_core::{ConnectOptions, Value};
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn a_structure_alter_preserves_a_quoted_string_default() {
+    let (_container, options) = start_mysql().await;
+    let connection = connect(options).await;
+    connection
+        .execute("CREATE TABLE default_probe (id INT PRIMARY KEY, label VARCHAR(40) DEFAULT 'it''s')")
+        .await
+        .unwrap();
+    let columns = connection.fetch_columns(None, "default_probe").await.unwrap();
+    let mut draft = DraftColumn::from_info(columns.into_iter().find(|column| column.name == "label").unwrap());
+    draft.comment = Some("changed".into());
+    for statement in build_alter_column("mysql", None, "default_probe", &draft).unwrap() {
+        connection.execute(&statement).await.unwrap();
+    }
+    connection
+        .execute("INSERT INTO default_probe (id) VALUES (1)")
+        .await
+        .unwrap();
+    let rows = connection
+        .query("SELECT label FROM default_probe WHERE id = 1")
+        .await
+        .unwrap()
+        .rows;
+    assert_eq!(rows, vec![vec![Value::Text("it's".into())]]);
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn a_structure_alter_keeps_on_update_current_timestamp() {
     let (_container, options) = start_mysql().await;
     let connection = connect(options).await;
