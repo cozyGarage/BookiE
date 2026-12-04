@@ -595,7 +595,7 @@ impl GridView {
         self.panel.error_location = None;
         if self.grid_is_query {
             self.invalidate_grid_work();
-            self.grid.cell_edit.edits = std::mem::take(&mut self.grid.cell_edit.table);
+            self.grid.restore_table_edits();
             self.grid.source = self.table_source.clone();
             self.grid_is_query = false;
             self.grid.cell_edit.active = None;
@@ -613,7 +613,7 @@ impl GridView {
     pub(crate) fn table_tab_has_view_edits(&self, tab: &Tab) -> bool {
         matches!(tab, Tab::Table(table) if *table == self.catalog.grid_table)
             && if self.grid_is_query {
-                !self.grid.cell_edit.table.is_empty()
+                self.grid.has_parked_table_edits()
             } else {
                 self.grid.cell_edit.active.is_some() || !self.grid.cell_edit.edits.is_empty()
             }
@@ -668,7 +668,7 @@ impl GridView {
         self.grid.cursor = MatchCursor::default();
         self.grid.reset = true;
         if query {
-            self.grid.cell_edit.table = std::mem::take(&mut self.grid.cell_edit.edits);
+            self.grid.park_table_edits();
             if let Some(run) = self.run_tabs.slots.get(self.run_tabs.active).map(|slot| slot.run) {
                 self.show_run(self.run_tabs.active, run);
             } else {
@@ -680,7 +680,7 @@ impl GridView {
             if let Some(slot) = self.run_tabs.slots.get_mut(self.run_tabs.active) {
                 slot.edits = std::mem::take(&mut self.grid.cell_edit.edits);
             }
-            self.grid.cell_edit.edits = std::mem::take(&mut self.grid.cell_edit.table);
+            self.grid.restore_table_edits();
             self.grid.source = self.table_source.clone();
             self.status.clear();
             self.set_mode(Mode::All);

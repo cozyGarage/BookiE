@@ -53,3 +53,26 @@ impl GridState {
         }
     }
 }
+
+impl GridState {
+    pub(crate) fn park_table_edits(&mut self) {
+        self.cell_edit.table = std::mem::take(&mut self.cell_edit.edits);
+    }
+
+    pub(crate) fn restore_table_edits(&mut self) {
+        self.cell_edit.edits = std::mem::take(&mut self.cell_edit.table);
+    }
+
+    pub(crate) fn clear_edits(&mut self) {
+        self.cell_edit.edits.clear();
+        self.cell_edit.table.clear();
+    }
+
+    pub(crate) fn has_parked_table_edits(&self) -> bool {
+        !self.cell_edit.table.is_empty()
+    }
+
+    pub(crate) fn parked_table_edit_count(&self) -> usize {
+        self.cell_edit.table.len()
+    }
+}
