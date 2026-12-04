@@ -27,6 +27,9 @@ pub trait ConnectionProvider: Send + Sync {
     async fn session_epoch(&self, _connection_id: Uuid) -> Option<String> {
         None
     }
+    fn effective_policy(&self, _connection: &SavedConnection) -> Option<serde_json::Value> {
+        None
+    }
 }
 
 const PREVIEW_CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
@@ -183,6 +186,10 @@ impl McpBridge {
         } else {
             Err("token is not allowed to access this connection".into())
         }
+    }
+
+    pub fn effective_policy(&self, connection: &SavedConnection) -> Option<serde_json::Value> {
+        self.provider.effective_policy(connection)
     }
 
     pub async fn list_connections(&self, token: &McpToken) -> Result<Vec<SavedConnection>, String> {

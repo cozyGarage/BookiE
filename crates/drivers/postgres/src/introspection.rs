@@ -27,8 +27,10 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                    a.attidentity <> '' AS is_identity,
                    a.attgenerated <> '' AS is_generated,
                    pg_catalog.col_description(a.attrelid, a.attnum)::text AS value_c,
-                   CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
-                       THEN co.collname::text END AS value_d,
+                   CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation THEN
+                       pg_catalog.format('\"%s\".\"%s\"', pg_catalog.replace(co_ns.nspname, '\"', '\"\"'),
+                                                   pg_catalog.replace(co.collname, '\"', '\"\"'))
+                       END AS value_d,
                    type_ns.nspname::text AS enum_schema,
                    enum_ty.typname::text AS enum_name,
                    CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname::text END AS domain_schema,
@@ -70,6 +72,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
             LEFT JOIN pg_catalog.pg_namespace type_ns ON type_ns.oid = enum_ty.typnamespace
             LEFT JOIN pg_catalog.pg_namespace domain_ns ON domain_ns.oid = ty.typnamespace
             LEFT JOIN pg_catalog.pg_collation co ON co.oid = a.attcollation
+            LEFT JOIN pg_catalog.pg_namespace co_ns ON co_ns.oid = co.collnamespace
             LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
             WHERE a.attnum > 0 AND NOT a.attisdropped
               AND pg_catalog.has_schema_privilege(relations.schema_id, 'USAGE')
@@ -243,8 +246,10 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
             a.attidentity <> '' AS is_identity,
             a.attgenerated <> '' AS is_generated,
             pg_catalog.col_description(a.attrelid, a.attnum) AS column_comment,
-            CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
-                THEN co.collname::text END AS collation,
+            CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation THEN
+                pg_catalog.format('\"%s\".\"%s\"', pg_catalog.replace(co_ns.nspname, '\"', '\"\"'),
+                                            pg_catalog.replace(co.collname, '\"', '\"\"'))
+                END AS collation,
             type_ns.nspname AS enum_schema,
             enum_ty.typname AS enum_name,
             CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname END AS domain_schema,
@@ -285,6 +290,7 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
          LEFT JOIN pg_catalog.pg_namespace type_ns ON type_ns.oid = enum_ty.typnamespace
          LEFT JOIN pg_catalog.pg_namespace domain_ns ON domain_ns.oid = ty.typnamespace
          LEFT JOIN pg_catalog.pg_collation co ON co.oid = a.attcollation
+         LEFT JOIN pg_catalog.pg_namespace co_ns ON co_ns.oid = co.collnamespace
          LEFT JOIN pg_catalog.pg_attrdef d
              ON d.adrelid = a.attrelid AND d.adnum = a.attnum
          WHERE (($2::text IS NULL AND t.relname = $1 AND pg_catalog.pg_table_is_visible(t.oid))
