@@ -93,7 +93,7 @@ impl GridView {
     pub(crate) fn replace_enabled(&self) -> bool {
         !self.replace.open
             && self.source.editable()
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && !self.grid_is_query
             && self.status_shows_grid()
     }
@@ -180,7 +180,7 @@ impl GridView {
             return;
         }
         let mut pending = ReplaceSnapshot::default();
-        for ((row, column), cell) in &self.cell_edit.edits {
+        for ((row, column), cell) in &self.grid.cell_edit.edits {
             let Ok(key) = i64::try_from(*row) else {
                 self.status = "Replacement row identity is invalid".into();
                 cx.notify();

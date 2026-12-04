@@ -58,7 +58,7 @@ impl GridView {
     }
 
     pub(crate) fn detail_image(&self) -> Option<(std::sync::Arc<gpui::Image>, String)> {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return None;
         }
         let cursor = self.painted_cursor()?;
@@ -100,7 +100,7 @@ impl GridView {
     }
 
     pub(crate) fn row_detail_target(&self, filter: &str, hide_null: bool) -> Option<Vec<(usize, String, String)>> {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return None;
         }
         let cursor = self.painted_cursor()?;
@@ -111,7 +111,7 @@ impl GridView {
         let source_row = self.source_row(dataset_index);
         let mut row = self.source.row(source_row);
         for (column, value) in row.iter_mut().enumerate() {
-            if let Some(edited_value) = self.cell_edit.edits.get(&(source_row, column)) {
+            if let Some(edited_value) = self.grid.cell_edit.edits.get(&(source_row, column)) {
                 *value = edited_value.clone();
             }
         }

@@ -69,7 +69,8 @@ fn a_join_view_offers_no_save_and_says_why(cx: &mut TestAppContext) {
     let (view, cx) = relation_view(cx, writable_relation(&fixture, "order_customers"));
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
             view.edits_changed();

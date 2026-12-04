@@ -194,7 +194,7 @@ impl GridView {
             action(
                 "toggle-column",
                 "Show or hide a column…",
-                !self.source.columns().is_empty() && self.compare.is_none(),
+                !self.source.columns().is_empty() && self.grid.compare.is_none(),
             ),
             action(
                 "show-hidden-columns",
@@ -217,7 +217,7 @@ impl GridView {
                 } else {
                     "Show row details"
                 },
-                self.grid.cell_cursor.is_some() && self.compare.is_none(),
+                self.grid.cell_cursor.is_some() && self.grid.compare.is_none(),
             ),
             action("keyboard-shortcuts", "Edit keyboard shortcuts", true),
             action("go-to-last-edit", "Go to last edit", self.last_edit.is_some()),
@@ -234,7 +234,7 @@ impl GridView {
                 "count-table-rows",
                 "Count rows in database table",
                 self.live.as_ref().is_some_and(|live| {
-                    live.supports_table_row_count() && !self.grid_is_query && self.compare.is_none()
+                    live.supports_table_row_count() && !self.grid_is_query && self.grid.compare.is_none()
                 }),
             ),
             action(
@@ -450,7 +450,7 @@ impl GridView {
             action(
                 "save-changes",
                 "Save changes…",
-                self.can_save_edits() && !self.cell_edit.edits.is_empty(),
+                self.can_save_edits() && !self.grid.cell_edit.edits.is_empty(),
             ),
             action(
                 "import-csv",
@@ -487,8 +487,8 @@ impl GridView {
                 "Delete rows…",
                 self.can_save_edits()
                     && (self.grid.selection.is_some() || self.grid.cell_cursor.is_some())
-                    && self.cell_edit.edits.is_empty()
-                    && self.compare.is_none(),
+                    && self.grid.cell_edit.edits.is_empty()
+                    && self.grid.compare.is_none(),
             ),
             action("delete-favorite", "Delete a favorite…", true),
             action(

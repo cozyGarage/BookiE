@@ -72,15 +72,16 @@ impl GridDraft {
 
 impl GridView {
     pub(crate) fn draft_mode_active(&self) -> bool {
-        self.cell_edit.send_mode == EditSendMode::Draft && self.edit_send_mode_available()
+        self.grid.cell_edit.send_mode == EditSendMode::Draft && self.edit_send_mode_available()
     }
 
     fn capture_draft_changes(&self) -> Result<Vec<CellChange>, String> {
-        if self.cell_edit.edits.len() > MAX_DRAFT_CHANGES {
+        if self.grid.cell_edit.edits.len() > MAX_DRAFT_CHANGES {
             return Err(format!("Queue at most {MAX_DRAFT_CHANGES} cell changes in a draft"));
         }
         let mut budget = QueryResultBudget::with_limits(2 * MAX_DRAFT_CHANGES, MAX_DRAFT_BYTES);
-        self.cell_edit
+        self.grid
+            .cell_edit
             .edits
             .iter()
             .map(|(&(row, column), new_value)| {
@@ -107,13 +108,14 @@ impl GridView {
         };
         let table = self.catalog.grid_table.clone();
         let problem = if self
+            .grid
             .cell_edit
             .drafts
             .iter()
             .any(|draft| draft.matches_session(live) && draft.table == table)
         {
             Some("Review or discard the queued draft for this table first")
-        } else if self.cell_edit.drafts.len() >= MAX_DRAFTS {
+        } else if self.grid.cell_edit.drafts.len() >= MAX_DRAFTS {
             Some("Review or discard a draft before adding another")
         } else if !self.source.columns().iter().any(|column| column.primary_key) {
             Some("Drafts require a primary key to identify the edited rows")
@@ -149,25 +151,26 @@ impl GridView {
             changes,
         };
         self.status = format!("Queued draft for {}", table_label(&draft.table));
-        self.cell_edit.drafts.push(Arc::new(draft));
-        self.cell_edit.edits.clear();
+        self.grid.cell_edit.drafts.push(Arc::new(draft));
+        self.grid.cell_edit.edits.clear();
         self.reset_edit_history();
         self.edits_changed();
         cx.notify();
     }
 
     pub(crate) fn queued_draft_edit_count(&self) -> usize {
-        self.cell_edit.drafts.iter().map(|draft| draft.changes.len()).sum()
+        self.grid.cell_edit.drafts.iter().map(|draft| draft.changes.len()).sum()
     }
 
     pub(crate) fn grid_draft(&self, id: Uuid) -> Option<&Arc<GridDraft>> {
-        self.cell_edit.drafts.iter().find(|draft| draft.id == id)
+        self.grid.cell_edit.drafts.iter().find(|draft| draft.id == id)
     }
 
     pub(crate) fn can_edit_draft_table(&mut self, cx: &mut Context<Self>) -> bool {
         if self.draft_mode_active()
             && self.live.as_ref().is_some_and(|live| {
-                self.cell_edit
+                self.grid
+                    .cell_edit
                     .drafts
                     .iter()
                     .any(|draft| draft.matches_session(live) && draft.table == self.catalog.grid_table)
@@ -236,7 +239,7 @@ impl GridView {
 
     pub(crate) fn remove_grid_draft(&mut self, id: Option<Uuid>) {
         if let Some(id) = id {
-            self.cell_edit.drafts.retain(|draft| draft.id != id);
+            self.grid.cell_edit.drafts.retain(|draft| draft.id != id);
             if self.discard_draft_confirm == Some(id) {
                 self.discard_draft_confirm = None;
             }
@@ -299,11 +302,12 @@ impl GridView {
     }
 
     pub(crate) fn draft_queue_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        if self.cell_edit.drafts.is_empty() {
+        if self.grid.cell_edit.drafts.is_empty() {
             return None;
         }
         let view = cx.entity().downgrade();
         let entries = self
+            .grid
             .cell_edit
             .drafts
             .iter()

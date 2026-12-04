@@ -16,17 +16,17 @@ impl GridView {
     pub(crate) fn edit_send_mode_available(&self) -> bool {
         matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table)
             && !self.grid_is_query
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && self.can_save_edits()
     }
 
     fn row_review_active(&self) -> bool {
-        self.cell_edit.send_mode == EditSendMode::Row && self.edit_send_mode_available()
+        self.grid.cell_edit.send_mode == EditSendMode::Row && self.edit_send_mode_available()
     }
 
     fn can_change_edit_send_mode(&self) -> bool {
-        self.cell_edit.active.is_none()
-            && self.cell_edit.edits.is_empty()
+        self.grid.cell_edit.active.is_none()
+            && self.grid.cell_edit.edits.is_empty()
             && self.save.pending.is_none()
             && !self.save.busy
             && !self.form_open()
@@ -47,7 +47,7 @@ impl GridView {
                 segment(
                     ("grid-edit-mode", mode as usize),
                     label,
-                    self.cell_edit.send_mode == mode,
+                    self.grid.cell_edit.send_mode == mode,
                     theme,
                 )
                 .tooltip(if enabled {
@@ -59,11 +59,11 @@ impl GridView {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.edit_send_mode_available()
                         && this.can_change_edit_send_mode()
-                        && this.cell_edit.send_mode != mode
+                        && this.grid.cell_edit.send_mode != mode
                     {
-                        this.cell_edit.send_mode = mode;
+                        this.grid.cell_edit.send_mode = mode;
                         this.reset_edit_history();
-                        this.cell_edit.choice_request = this.cell_edit.choice_request.wrapping_add(1);
+                        this.grid.cell_edit.choice_request = this.grid.cell_edit.choice_request.wrapping_add(1);
                         cx.notify();
                     }
                 }))
@@ -91,6 +91,7 @@ impl GridView {
     ) -> bool {
         if self.row_review_active()
             && self
+                .grid
                 .cell_edit
                 .active
                 .as_ref()
@@ -106,6 +107,7 @@ impl GridView {
             return false;
         }
         if self
+            .grid
             .cell_edit
             .active
             .as_ref()
@@ -114,13 +116,13 @@ impl GridView {
             cx.notify();
             return true;
         }
-        if !self.cell_edit.edits.keys().any(|&(row, _)| Some(row) != target) {
+        if !self.grid.cell_edit.edits.keys().any(|&(row, _)| Some(row) != target) {
             let previous = self
                 .grid
                 .cell_cursor
                 .map(|cursor| self.source_row(self.base() + cursor.row as u64));
             if previous != target {
-                self.cell_edit.choice_request = self.cell_edit.choice_request.wrapping_add(1);
+                self.grid.cell_edit.choice_request = self.grid.cell_edit.choice_request.wrapping_add(1);
             }
             return false;
         }
@@ -139,7 +141,7 @@ impl GridView {
             return true;
         }
         let mut rows = rows.into_iter();
-        let owner = self.cell_edit.edits.keys().next().map(|&(row, _)| row);
+        let owner = self.grid.cell_edit.edits.keys().next().map(|&(row, _)| row);
         if let Some(row) = owner.or_else(|| rows.next())
             && rows.any(|candidate| candidate != row)
         {

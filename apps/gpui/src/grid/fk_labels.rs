@@ -897,7 +897,11 @@ mod tests {
             view.update(cx, |view, cx| {
                 view.start_edit_mode(0, column, crate::grid_edit::EditMode::Full, window, cx);
                 assert_eq!(
-                    view.cell_edit.active.as_ref().map(|editing| editing.original.as_str()),
+                    view.grid
+                        .cell_edit
+                        .active
+                        .as_ref()
+                        .map(|editing| editing.original.as_str()),
                     Some(raw_text.as_str()),
                     "the editor starts from the typed source value, not its display label; status: {}",
                     view.status

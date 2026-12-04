@@ -26,15 +26,15 @@ impl ChoiceTarget {
     fn is_current(&self, view: &GridView) -> bool {
         self.tab == *view.tabs.current()
             && self.generation == view.save.generation
-            && self.request == view.cell_edit.choice_request
+            && self.request == view.grid.cell_edit.choice_request
             && self
                 .source
                 .upgrade()
                 .is_some_and(|source| Arc::ptr_eq(&source, &view.source))
             && view.source.editable()
-            && view.compare.is_none()
+            && view.grid.compare.is_none()
             && !view.form_open()
-            && view.cell_edit.active.is_none()
+            && view.grid.cell_edit.active.is_none()
             && self.row < view.source.total()
             && self.column < view.source.columns().len()
     }
@@ -64,7 +64,7 @@ impl GridView {
             source: Arc::downgrade(&self.source),
             tab: self.tabs.current().clone(),
             generation: self.save.generation,
-            request: self.cell_edit.choice_request,
+            request: self.grid.cell_edit.choice_request,
             row,
             column,
         };
@@ -90,7 +90,7 @@ impl GridView {
         let Some(cursor) = self.grid.cell_cursor else {
             return false;
         };
-        if self.live.is_none() || self.compare.is_some() || cursor.row >= self.visible_count() {
+        if self.live.is_none() || self.grid.compare.is_some() || cursor.row >= self.visible_count() {
             return false;
         }
         let row = self.source_row(self.base() + cursor.row as u64);

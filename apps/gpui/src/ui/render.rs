@@ -406,7 +406,7 @@ impl GridView {
     }
 
     fn grid_compare_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        self.compare.as_ref().map(|diff| {
+        self.grid.compare.as_ref().map(|diff| {
             let s = &diff.summary;
             let summary = if s.keyed {
                 format!(
@@ -452,7 +452,7 @@ impl GridView {
                 .child(
                     button(ButtonKind::Ghost, "close-compare", "Close", theme).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.compare = None;
+                            this.grid.compare = None;
                             cx.notify();
                         },
                     )),
@@ -513,7 +513,12 @@ impl GridView {
         if self.private_activity_result() {
             return None;
         }
-        let editing = self.cell_edit.active.as_ref().filter(|editing| editing.full_value)?;
+        let editing = self
+            .grid
+            .cell_edit
+            .active
+            .as_ref()
+            .filter(|editing| editing.full_value)?;
         let column = self
             .source
             .columns()
@@ -546,7 +551,7 @@ impl GridView {
                                 button(
                                     ButtonKind::Ghost,
                                     "wrap-full-value",
-                                    if self.cell_edit.value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
+                                    if self.grid.cell_edit.value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
                                     theme,
                                 )
                                 .tooltip("Wrap long lines. Values with a line over 4 KiB open unwrapped so editing stays fast")
@@ -561,7 +566,7 @@ impl GridView {
                             .border_1()
                             .border_color(rgb(theme.border))
                             .child(
-                                gpui_kit::component::input::Editor::new(&self.cell_edit.value_editor)
+                                gpui_kit::component::input::Editor::new(&self.grid.cell_edit.value_editor)
                                     .h(gpui::relative(1.0)),
                             ),
                     )

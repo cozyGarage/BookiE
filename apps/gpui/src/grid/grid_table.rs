@@ -906,7 +906,7 @@ impl GridDelegate {
 impl GridView {
     fn load_remembered_widths(&self, columns: &mut [(String, f32)], scope: Option<&PinScope>) -> HashMap<String, f32> {
         let mut saved_widths = HashMap::new();
-        if self.grid_is_query || self.compare.is_some() {
+        if self.grid_is_query || self.grid.compare.is_some() {
             return saved_widths;
         }
         let (Some(scope), Some((id, _)), Some(store)) = (scope, self.saved_connection(), self.column_widths.as_ref())
@@ -993,7 +993,7 @@ impl GridView {
             })
             .collect::<Vec<_>>();
         if !self.grid_is_query
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && let WidthScope::Table(table_scope) = &scope
             && let Some((id, _)) = self.saved_connection()
             && let Some(store) = &self.column_widths
@@ -1039,7 +1039,7 @@ impl GridView {
         mode: crate::binary_mode::BinaryMode,
         cx: &mut Context<Self>,
     ) {
-        let column = source_column.saturating_sub(usize::from(self.compare.is_some()));
+        let column = source_column.saturating_sub(usize::from(self.grid.compare.is_some()));
         let Some(meta) = self.source.columns().get(column) else {
             return;
         };
@@ -1089,7 +1089,7 @@ impl GridView {
     }
 
     fn width_scope(&self, delegate: &GridDelegate) -> Option<WidthScope> {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return None;
         }
         if !self.grid_is_query {
@@ -1114,7 +1114,7 @@ impl GridView {
     }
 
     fn row_map(&self) -> RowMap {
-        if let Some(diff) = &self.compare {
+        if let Some(diff) = &self.grid.compare {
             return RowMap {
                 base: 0,
                 count: diff.rows.len(),
@@ -1153,7 +1153,7 @@ impl GridView {
             .iter()
             .map(|column| (column.data_type.clone(), column.primary_key))
             .collect();
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             columns.insert(0, ("Change".into(), COMPARE_CHANGE_WIDTH));
             numeric.insert(0, false);
             kinds.insert(0, (String::new(), false));
@@ -1169,7 +1169,7 @@ impl GridView {
     ) -> (HashSet<usize>, ColumnProjection) {
         let persisted = self
             .saved_connection_id()
-            .filter(|_| !self.grid_is_query && self.compare.is_none())
+            .filter(|_| !self.grid_is_query && self.grid.compare.is_none())
             .and_then(|id| {
                 let scope = pin_scope.as_ref()?.width_key();
                 self.column_widths
@@ -1199,7 +1199,7 @@ impl GridView {
 
     pub(crate) fn sort_state(&self) -> (bool, Option<bookie_app_services::sort_keys::SortKeys>) {
         let server_sortable = !self.grid_is_query
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && self
                 .live
                 .as_ref()
@@ -1209,7 +1209,7 @@ impl GridView {
                 .live
                 .as_ref()
                 .is_some_and(|session| session.driver_id != "postgres"))
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && self.dataset_count() <= crate::local_sort::MAX_LOCAL_SORT_ROWS
             && !self.source.is_partial()
             && (self.dataset_count() == 0 || self.source.row_ref(0).is_some());
@@ -1227,7 +1227,7 @@ impl GridView {
 
     fn grid_binary_modes(&self, capacity: usize) -> Vec<crate::binary_mode::BinaryMode> {
         let mut binary_modes = Vec::with_capacity(capacity);
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             binary_modes.push(crate::binary_mode::BinaryMode::Hex);
         }
         binary_modes.extend((0..self.source.columns().len()).map(|column| self.binary_mode_for_column(column)));
@@ -1247,7 +1247,7 @@ impl GridView {
             .as_ref()
             .is_some_and(|source| Arc::ptr_eq(source, &self.source))
             && delegate.map == map
-            && delegate.edits == self.cell_edit.edits
+            && delegate.edits == self.grid.cell_edit.edits
             && delegate.content_widths.len() == columns.len();
         let content_widths = if widths_match {
             delegate.content_widths.clone()
@@ -1258,7 +1258,7 @@ impl GridView {
                 &map,
                 (&columns, 0..columns.len()),
                 &kinds,
-                &self.cell_edit.edits,
+                &self.grid.cell_edit.edits,
                 MeasureSample {
                     rows: viewport_sample(start, self.viewport_rows),
                     max_cells: MAX_MEASURE_CELLS,
@@ -1280,7 +1280,7 @@ impl GridView {
         let (sortable, sort) = self.sort_state();
         let cell_style = (self.link_columns(), self.wrap_text);
         let binary_modes = self.grid_binary_modes(kinds.len());
-        let editor = self.cell_edit.active.as_ref().and_then(|editing| {
+        let editor = self.grid.cell_edit.active.as_ref().and_then(|editing| {
             if editing.full_value {
                 return None;
             }
@@ -1289,7 +1289,7 @@ impl GridView {
                 (
                     dataset as usize,
                     editing.column,
-                    gpui::AnyView::from(self.cell_edit.editor.clone()),
+                    gpui::AnyView::from(self.grid.cell_edit.editor.clone()),
                 )
             })
         });
@@ -1323,7 +1323,7 @@ impl GridView {
                 numeric: &numeric,
                 kinds: &kinds,
                 map: &map,
-                edits: &self.cell_edit.edits,
+                edits: &self.grid.cell_edit.edits,
                 editor: &editor,
                 sortable,
                 sort: sort.as_ref(),
@@ -1348,7 +1348,7 @@ impl GridView {
             delegate.binary_modes = binary_modes;
             delegate.source = Some(self.source.clone());
             delegate.map = map;
-            delegate.edits = self.cell_edit.edits.clone();
+            delegate.edits = self.grid.cell_edit.edits.clone();
             delegate.editor = editor;
             delegate.pin_scope = pin_scope;
             delegate.width_scope = width_scope;
@@ -1466,7 +1466,7 @@ impl GridView {
         hidden.insert(source_col);
         let unique_name = columns.iter().filter(|(column, _)| column == name).count() == 1;
         if !self.grid_is_query
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && let Some((id, _)) = self.saved_connection()
             && let Some(scope_key) = &scope_key
             && let Some(store) = &self.column_widths
@@ -1482,7 +1482,7 @@ impl GridView {
             delegate.projection = projection;
             table.refresh(cx);
         });
-        let compare_offset = usize::from(self.compare.is_some());
+        let compare_offset = usize::from(self.grid.compare.is_some());
         if self
             .grid
             .cell_cursor
@@ -1521,7 +1521,7 @@ impl GridView {
             return;
         }
         if !self.grid_is_query
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && let Some((id, _)) = self.saved_connection()
             && let Some(scope_key) = &scope_key
             && let Some(store) = &self.column_widths
@@ -1557,7 +1557,7 @@ impl GridView {
             return;
         }
         if !self.grid_is_query
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
             && let Some((id, _)) = self.saved_connection()
             && let Some(scope_key) = &scope_key
             && let Some(store) = &self.column_widths

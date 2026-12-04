@@ -50,7 +50,11 @@ impl GridView {
             self.status = "There is no connection to disconnect".into();
             return;
         }
-        if self.save.busy || self.save.pending.is_some() || !self.cell_edit.edits.is_empty() || self.has_view_edits() {
+        if self.save.busy
+            || self.save.pending.is_some()
+            || !self.grid.cell_edit.edits.is_empty()
+            || self.has_view_edits()
+        {
             self.status = "Save or discard the pending edits before disconnecting".into();
             cx.notify();
             return;
