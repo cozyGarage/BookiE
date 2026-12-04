@@ -43,6 +43,10 @@ async fn table_sizes_come_from_catalog_statistics_for_one_schema() {
         .execute(&format!("CREATE TABLE {schema}.empty (id int)"))
         .await
         .unwrap();
+    connection
+        .execute(&format!("COMMENT ON TABLE {schema}.filled IS 'Retention policy'"))
+        .await
+        .unwrap();
     connection.execute(&format!("ANALYZE {schema}.filled")).await.unwrap();
 
     let sizes = connection.table_sizes(Some(&schema)).await.unwrap();
@@ -53,6 +57,7 @@ async fn table_sizes_come_from_catalog_statistics_for_one_schema() {
         .iter()
         .find(|size| size.name == "filled")
         .expect("filled is listed");
+    assert_eq!(filled.comment.as_deref(), Some("Retention policy"));
     assert_eq!(filled.estimated_rows, Some(5000));
     assert_eq!(
         sizes.iter().find(|size| size.name == "empty").unwrap().estimated_rows,

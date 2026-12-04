@@ -252,6 +252,7 @@ fn sidebar_tables_show_size_and_a_reported_zero_estimate(cx: &mut TestAppContext
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(900.0)));
     view.update(cx, |view, cx| {
         view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            comment: None,
             estimated_rows: Some(0),
             schema: None,
             name: "orders".into(),
