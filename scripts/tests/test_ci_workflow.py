@@ -1009,7 +1009,13 @@ class CiWorkflowTests(unittest.TestCase):
         ):
             with self.subTest(provider=provider):
                 self.assertRegex(job, r"(?m)^      - name: (?:Retain driver TLS diagnostics|Upload validation evidence)$")
-                self.assertIn("if: always()", job)
+                if provider == "github":
+                    self.assertIn("id: tls-fixture", job)
+                    self.assertIn("always() && (steps.tls-fixture.outcome == 'success' ||", job)
+                    self.assertIn("steps.tls-fixture.outcome == 'failure')", job)
+                    self.assertIn("if-no-files-found: error", job)
+                else:
+                    self.assertIn("if: always()", job)
                 self.assertIn(artifact_root, job)
 
 

@@ -931,12 +931,15 @@ jobs:
       - name: Pre-pull fixture images
         run: bash scripts/prepull-test-images.sh driver-tls
       - name: Driver TLS fixture
+        id: tls-fixture
         env:
           BOOKIE_TEST_BUNDLE: ${{ runner.temp }}/bookie-driver-tls-bundle
         run: python3 scripts/run-test-layer.py tls
 
       - name: Upload validation evidence
-        if: always()
+        if: >-
+          always() && (steps.tls-fixture.outcome == 'success' ||
+          steps.tls-fixture.outcome == 'failure')
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: regression-driver-tls-${{ github.run_id }}-${{ github.run_attempt }}
