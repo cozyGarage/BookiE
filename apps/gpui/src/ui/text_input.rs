@@ -896,6 +896,20 @@ mod completion_tests {
     }
 
     #[test]
+    fn completing_mid_word_replaces_the_whole_word() {
+        let (range, text) = complete_word("cust omer", 4, &names()).expect("mid word");
+        assert_eq!((range, text.as_str()), (0..4, "customer"));
+        let (range, text) = complete_word("tot_x", 3, &names()).expect("tail");
+        assert_eq!((range, text.as_str()), (0..5, "total"));
+    }
+
+    #[test]
+    fn nothing_is_completed_inside_a_string_literal() {
+        assert!(complete_word("status = 'tot", 13, &names()).is_none());
+        assert!(complete_word("name = 'it''s' AND tot", 22, &names()).is_some());
+    }
+
+    #[test]
     fn nothing_matching_or_no_word_changes_nothing() {
         assert!(complete_word("zzz", 3, &names()).is_none());
         assert!(complete_word("a = ", 4, &names()).is_none());
