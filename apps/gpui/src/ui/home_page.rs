@@ -664,11 +664,11 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        cx.update(|window, cx| {
-            let focus = view.read(cx).home_focus.rows[&ids[1]].connect.clone();
-            window.focus(&focus, cx);
-        });
-        cx.simulate_keystrokes("enter");
+        use gpui_kit::test::TestWindowExt as _;
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        let row = cx.debug_bounds("home-connection-1").expect("second saved row");
+        cx.simulate_click(gpui::point(row.origin.x + px(24.0), row.center().y), Default::default());
         let requested = bookie_gpui::live::Origin::Saved(ids[1].to_string());
         crate::ui_tests::test_kit::until(
             &view,
