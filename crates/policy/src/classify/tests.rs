@@ -671,3 +671,17 @@ fn clickhouse_scalar_with_is_a_read() {
         assert!(!facts.writes(), "{sql}: {facts:?}");
     }
 }
+
+#[test]
+fn clickhouse_scalar_with_still_sees_a_following_write_and_refuses_bad_text() {
+    let facts = classify("WITH 1 AS one SELECT one; DROP TABLE events", "clickhouse");
+    assert!(facts.writes(), "{facts:?}");
+    assert_eq!(
+        classify("WITH 1 AS one", "clickhouse").class,
+        StatementClass::Unparseable
+    );
+    assert_eq!(
+        classify("WITH 1 AS one SELECT one", "postgres").class,
+        StatementClass::Unparseable
+    );
+}
