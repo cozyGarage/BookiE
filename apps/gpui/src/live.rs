@@ -107,6 +107,7 @@ pub struct LiveSession {
     session_id: SessionId,
     epoch: AtomicU64,
     metadata_epoch: AtomicU64,
+    inventory_epoch: AtomicU64,
     pub driver_id: String,
     pub label: String,
     tables: std::sync::Mutex<Arc<Vec<TableInfo>>>,
@@ -212,6 +213,7 @@ impl LiveSession {
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
             metadata_epoch: AtomicU64::new(0),
+            inventory_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: std::sync::Mutex::new(Arc::new(opened.tables)),
@@ -236,6 +238,7 @@ impl LiveSession {
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
             metadata_epoch: AtomicU64::new(0),
+            inventory_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: std::sync::Mutex::new(Arc::new(opened.tables)),
@@ -295,6 +298,7 @@ impl LiveSession {
             session_id: self.session_id,
             epoch: AtomicU64::new(0),
             metadata_epoch: AtomicU64::new(0),
+            inventory_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             driver_id: driver_id.to_string(),
             label: self.label.clone(),
@@ -692,6 +696,14 @@ impl LiveSession {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    pub fn begin_inventory_refresh(&self) -> u64 {
+        self.inventory_epoch.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub fn is_current_inventory_refresh(&self, epoch: u64) -> bool {
+        self.inventory_epoch.load(Ordering::Relaxed) == epoch
     }
 
     pub async fn read_table_inventory(self: &Arc<Self>) -> Result<Vec<TableInfo>, String> {
