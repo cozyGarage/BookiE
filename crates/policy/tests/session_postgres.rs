@@ -79,11 +79,11 @@ async fn start_pgbouncer(
     const PGBOUNCER_PORT: u16 = 6432;
     let container = GenericImage::new("edoburu/pgbouncer", "v1.24.1-p1")
         .with_wait_for(WaitFor::Nothing)
+        .with_exposed_port(PGBOUNCER_PORT.tcp())
         // Use the default bridge for both services. PgBouncer reaches Postgres
         // by container IP, and the test reaches PgBouncer by its mapped port;
         // neither hop assumes that two containers share loopback.
         .with_network("bridge")
-        .with_exposed_port(PGBOUNCER_PORT.tcp())
         .with_env_var("DB_HOST", postgres_container_ip.to_string())
         .with_env_var("DB_PORT", "5432")
         .with_env_var("DB_USER", "postgres")
