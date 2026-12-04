@@ -31,7 +31,11 @@ pub(super) fn with_generation(column_type: String, expression: Option<&str>, ext
 }
 
 fn normalize_generation_expression(expression: &str) -> Option<String> {
-    let decoded = decode_catalog_escapes(expression)?;
+    let decoded = if has_escaped_quote_delimiter_at_first_quote(expression) {
+        decode_catalog_escapes(expression)?
+    } else {
+        expression.to_owned()
+    };
     let mut normalized = String::with_capacity(decoded.len());
     let mut chars = decoded.chars().peekable();
     let mut in_identifier = false;
@@ -62,13 +66,23 @@ fn normalize_generation_expression(expression: &str) -> Option<String> {
         let charset = trailing_charset(&normalized);
         let literal = read_catalog_string(&mut chars)?;
         if literal.contains('\'') {
-            let (prefix_start, charset) = charset?;
-            let bytes = encode_literal(charset, &literal)?;
-            normalized.truncate(prefix_start);
-            while normalized.ends_with(char::is_whitespace) {
-                normalized.pop();
+            if let Some((prefix_start, charset)) = charset {
+                let bytes = encode_literal(charset, &literal)?;
+                normalized.truncate(prefix_start);
+                while normalized.ends_with(char::is_whitespace) {
+                    normalized.pop();
+                }
+                append_charset_hex(&mut normalized, charset, &bytes);
+            } else {
+                normalized.push('\'');
+                for character in literal.chars() {
+                    normalized.push(character);
+                    if character == '\'' {
+                        normalized.push('\'');
+                    }
+                }
+                normalized.push('\'');
             }
-            append_charset_hex(&mut normalized, charset, &bytes);
         } else {
             normalized.push('\'');
             normalized.push_str(&literal);
@@ -79,6 +93,12 @@ fn normalize_generation_expression(expression: &str) -> Option<String> {
         return None;
     }
     Some(normalized)
+}
+
+fn has_escaped_quote_delimiter_at_first_quote(expression: &str) -> bool {
+    expression
+        .find('\'')
+        .is_some_and(|quote| quote > 0 && expression.as_bytes()[quote - 1] == b'\\')
 }
 
 fn read_catalog_string(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
@@ -182,7 +202,7 @@ mod tests {
                 Some(r"(concat(_latin1\'customer\\\'s \',`a`))"),
                 "stored generated",
             ),
-            "varchar(80) GENERATED ALWAYS AS ((concat(CONVERT(X'637573746f6d6572277320' USING latin1),`a`))) STORED"
+            "varchar(80) GENERATED ALWAYS AS ((concat(CONVERT(X'637573746F6D6572277320' USING latin1),`a`))) STORED"
         );
         assert_eq!(
             with_generation(
@@ -190,7 +210,15 @@ mod tests {
                 Some(r"(concat(_utf8mb4\'customer\\\'s \',`a`))"),
                 "stored generated",
             ),
-            "varchar(80) GENERATED ALWAYS AS ((concat(CONVERT(X'637573746f6d6572277320' USING utf8mb4),`a`))) STORED"
+            "varchar(80) GENERATED ALWAYS AS ((concat(CONVERT(X'637573746F6D6572277320' USING utf8mb4),`a`))) STORED"
+        );
+        assert_eq!(
+            with_generation(
+                "varchar(80)".into(),
+                Some(r"(concat('customer\'s ',`a`))"),
+                "stored generated",
+            ),
+            "varchar(80) GENERATED ALWAYS AS ((concat('customer''s ',`a`))) STORED"
         );
         assert_eq!(
             with_generation("int".into(), Some("(CONCAT('x`y',`order`))"), "virtual generated"),
