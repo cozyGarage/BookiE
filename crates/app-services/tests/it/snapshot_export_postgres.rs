@@ -733,7 +733,7 @@ async fn multi_table_export_does_not_publish_when_snapshot_audit_fails() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "requires Docker; run cargo test -p bookie-app-services --test snapshot_export_postgres -- --include-ignored"]
+#[ignore = "requires Docker"]
 async fn multi_table_export_preserves_normalization_distinct_names() {
     use bookie_app_services::export_tables::{TableExportRequest, TableOutcome, TableTarget, export_tables};
     let fixture = fixture().await;
@@ -759,7 +759,11 @@ async fn multi_table_export_preserves_normalization_distinct_names() {
             columns: fixture.admin.fetch_columns(Some("public"), name).await.unwrap(),
         });
     }
-    let directory = tempfile::tempdir().unwrap();
+    let directory = match std::env::var_os("BOOKIE_TEST_EXPORT_VOLUME") {
+        Some(volume) => tempfile::tempdir_in(volume),
+        None => tempfile::tempdir(),
+    }
+    .unwrap();
     let csv = CsvOptions::default();
     let request = TableExportRequest {
         driver_id: "postgres",
