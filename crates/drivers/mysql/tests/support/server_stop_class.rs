@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bookie_core::{
-    CatalogObjectKind, ConnectOptions, Connection, DriverError, OperationControl, RoutineRef, TableInfo, Value,
+    CatalogObjectKind, ConnectOptions, Connection, DatabaseDriver, DriverError, OperationControl, RoutineRef,
+    TableInfo, Value,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -388,18 +389,34 @@ fn every_controlled_call_of_the_contract_has_a_mysql_stop_case() {
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn a_stopped_call_asks_mysql_to_stop_and_retires_the_uncertain_connection() {
+    let started = std::time::Instant::now();
     let (_container, options) = start_mysql().await;
-    let observer = connect(options.clone()).await;
+    let fixture_ready = started.elapsed();
+    let observer = crate::MysqlDriver
+        .connect(options.clone())
+        .await
+        .unwrap_or_else(|error| {
+            panic!(
+                "direct observer connection failed at {:?} (fixture ready at {fixture_ready:?}): {error:?}",
+                started.elapsed()
+            )
+        });
     create_fixture(observer.as_ref()).await;
     let proxy = StallProxy::start(&options).await;
-    let connection: Arc<dyn Connection> = Arc::from(
-        connect(ConnectOptions {
+    let connection: Arc<dyn Connection> = crate::MysqlDriver
+        .connect(ConnectOptions {
             host: "127.0.0.1".into(),
             port: proxy.port,
             ..options
         })
-        .await,
-    );
+        .await
+        .unwrap_or_else(|error| {
+            panic!(
+                "proxied test connection failed at {:?} (direct observer connected): {error:?}",
+                started.elapsed()
+            )
+        })
+        .into();
 
     let mut failures = Vec::new();
     for case in stop_cases() {
