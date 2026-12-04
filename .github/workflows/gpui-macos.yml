@@ -100,7 +100,7 @@ jobs:
           mountpoint="$scratch/volume"
           mkdir "$mountpoint"
           cleanup() {
-            if hdiutil detach "$mountpoint"; then
+            if hdiutil detach "$mountpoint" || hdiutil detach -force "$mountpoint"; then
               rm -rf -- "$scratch"
             fi
           }
