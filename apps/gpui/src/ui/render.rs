@@ -808,6 +808,9 @@ impl Render for GridView {
             .bg(rgb(theme.background))
             .text_color(rgb(theme.foreground))
             .text_size(px(self.fonts.settings.ui_size))
+            .when_some(self.fonts.settings.ui_weight, |root, weight| {
+                root.font_weight(gpui::FontWeight(f32::from(weight)))
+            })
             .when(!self.fonts.current.is_empty(), |root| {
                 root.font_family(self.fonts.current.clone())
             })

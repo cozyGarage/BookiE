@@ -261,7 +261,7 @@ struct GridView {
     mcp: mcp_ui::McpState,
     panel: panel_state::PanelState,
     fonts: panel_state::FontState,
-    font_inputs: [Entity<TextInput>; 3],
+    font_inputs: [Entity<TextInput>; 4],
 
     export: panel_state::ExportState,
     measure: measure::Measure,
@@ -590,11 +590,16 @@ impl GridView {
         });
     }
 
-    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 3] {
+    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 4] {
         let inputs = std::array::from_fn(|_| cx.new(|cx| TextInput::new("", cx)));
         for (index, (input, value)) in inputs
             .iter()
-            .zip([&saved.ui_family, &saved.editor_family, &saved.messages_family])
+            .zip([
+                &saved.ui_family,
+                &saved.editor_family,
+                &saved.messages_family,
+                &saved.grid_family,
+            ])
             .enumerate()
         {
             input.update(cx, |input, cx| input.set_content_quiet(value, cx));
@@ -607,6 +612,7 @@ impl GridView {
                                 &mut fonts.ui_family,
                                 &mut fonts.editor_family,
                                 &mut fonts.messages_family,
+                                &mut fonts.grid_family,
                             ][index]
                                 .clone_from(&value);
                         },
