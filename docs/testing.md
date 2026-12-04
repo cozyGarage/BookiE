@@ -161,7 +161,7 @@ Run all configured Docker suites with:
 ./scripts/ci-local.sh integration
 ```
 
-This gate also runs the MCP MongoDB Extended JSON target and PostgreSQL policy session rollback/commit regressions. The app parser, typed grid-edit and mixed BSON metadata contracts need the workspace native build libraries as well as Docker:
+This gate also runs the MCP MongoDB Extended JSON target and PostgreSQL policy session rollback/commit regressions. The app parser, typed grid-edit and mixed BSON metadata contracts need the workspace native build libraries as well as Docker. The #1030 insert/edit contract runs the shared planners through SQLite, PostgreSQL, MySQL and MariaDB, then checks the stored distinction between a database default, SQL `NULL`, literal text `NULL` and pasted empty text:
 
 ```bash
 python3 scripts/run-test-layer.py app-server

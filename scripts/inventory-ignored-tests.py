@@ -178,6 +178,8 @@ for path in sorted(
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif relative == "crates/mcp/tests/mysql_preview_engines.rs":
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
+        elif relative == "crates/app-services/tests/it/value_path/null_default.rs":
+            tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif (
             relative == "crates/app-services/tests/it/browse_long_text_preview_engines.rs"
             and name == "mysql_previews_a_huge_longtext_cell"
