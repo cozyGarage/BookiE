@@ -467,3 +467,50 @@ fn privacy_hides_retained_failure_text_until_disabled(cx: &mut TestAppContext) {
         view.read_with(cx, |view, _| assert_eq!(view.notices.items[0].text, raw));
     }
 }
+
+#[gpui::test]
+fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestQueryExt as _;
+
+    let (view, cx) = crate::ui_tests::open(cx);
+    let table = bookie_core::TableInfo {
+        name: "items".into(),
+        schema: Some("private_export_schema".into()),
+    };
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_table(&table);
+            view.catalog.grid_table = table.clone();
+            view.grid_is_query = false;
+            view.open_export_file_bar(cx);
+        });
+    });
+    view.read_with(cx, |view, _| assert!(view.export.file.open));
+    for privacy in [false, true, false] {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = privacy;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let elements = window.elements();
+            let has_title = |title| {
+                elements
+                    .iter()
+                    .any(|element| element.role() == Some(gpui::Role::Label) && element.value() == Some(title))
+            };
+            assert!(has_title(if privacy {
+                "Export table items"
+            } else {
+                "Export table private_export_schema.items"
+            }));
+            assert!(!has_title(if privacy {
+                "Export table private_export_schema.items"
+            } else {
+                "Export table items"
+            }));
+        });
+        view.read_with(cx, |view, _| assert_eq!(view.catalog.grid_table, table));
+    }
+}
