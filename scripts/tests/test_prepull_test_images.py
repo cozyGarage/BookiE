@@ -173,6 +173,14 @@ class PrepullTestImagesTests(unittest.TestCase):
                 expected = set().union(*(started_images(source) for source in sources))
                 self.assertEqual(groups.get(group, set()), expected)
 
+    def test_rollback_pre_pull_skips_unrelated_driver_fixtures(self):
+        result, calls = run("b4-rollback")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            {call for call in calls if call.startswith("pull ")},
+            {"pull --quiet mysql:8.4.13", "pull --quiet mariadb:11", "pull --quiet postgres:16-alpine"},
+        )
+
     def test_the_tls_group_pulls_all_fixture_and_compose_images(self):
         self.assertEqual(listed_groups().get("driver-tls", set()), fixture_images())
 
