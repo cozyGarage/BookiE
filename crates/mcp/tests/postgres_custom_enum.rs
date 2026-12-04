@@ -156,6 +156,52 @@ async fn repeated_small_mcp_reads_reuse_a_postgres_backend() {
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn postgres_notices_reach_mcp_query_and_exports() {
+    let (_container, host, port) = start_postgres().await;
+    let connection = PgDriver
+        .connect(ConnectOptions {
+            host: host.clone(),
+            port,
+            database: "postgres".into(),
+            username: "postgres".into(),
+            password: secrecy::SecretString::new("postgres".to_string().into()),
+            tls: TlsConfig::disabled(),
+            ..Default::default()
+        })
+        .await
+        .expect("connect PostgreSQL driver");
+    connection.execute("CREATE FUNCTION public.mcp_notice() RETURNS integer LANGUAGE plpgsql AS $$ BEGIN RAISE NOTICE 'fixture notice'; RETURN 7; END $$")
+        .await.expect("create notice fixture");
+    let (id, bridge, token, _directory) = mcp_context(Arc::from(connection), host, port, McpLimits::default());
+    for (tool, format) in [
+        ("execute_query", "json"),
+        ("export_data", "json"),
+        ("export_data", "csv"),
+    ] {
+        let response = bookie_mcp::dispatch(
+            &bridge,
+            &token,
+            tool,
+            serde_json::json!({
+                "connection_id": id, "sql": "SELECT public.mcp_notice()", "format": format,
+            }),
+        )
+        .await
+        .expect("dispatch query");
+        assert_eq!(
+            response["server_messages"]["items"][0]["severity"], "notice",
+            "{tool} {format}"
+        );
+        assert_eq!(
+            response["server_messages"]["items"][0]["text"], "fixture notice",
+            "{tool} {format}"
+        );
+        assert_eq!(response["server_messages"]["omitted"], 0);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn postgres_custom_enum_labels_and_sql_null_survive_mcp_query_tool() {
     let (_container, host, port) = start_postgres().await;
     let connection = PgDriver
