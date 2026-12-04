@@ -128,7 +128,7 @@ impl GridView {
                 Ok(diff) => {
                     this.status.clear();
                     this.grid.selection = None;
-                    this.compare = Some(std::sync::Arc::new(diff));
+                    this.grid.compare = Some(std::sync::Arc::new(diff));
                     this.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
                 }
                 Err(message) => this.status = message.into(),

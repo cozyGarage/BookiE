@@ -263,7 +263,7 @@ impl GridView {
                 Mode::Filtered { kept, .. } => Some(kept.clone()),
             })
         };
-        let edits = self.cell_edit.edits.clone();
+        let edits = self.grid.cell_edit.edits.clone();
         let cancel = CancellationToken::new();
         self.export.file.generation = self.export.file.generation.wrapping_add(1);
         let generation = self.export.file.generation;

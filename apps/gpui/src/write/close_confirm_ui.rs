@@ -3,13 +3,13 @@ use crate::*;
 
 impl GridView {
     pub(crate) fn needs_close_confirmation(&self) -> bool {
-        self.has_view_edits() || !self.cell_edit.drafts.is_empty()
+        self.has_view_edits() || !self.grid.cell_edit.drafts.is_empty()
     }
 
     fn pending_edit_count(&self) -> usize {
         self.queued_draft_edit_count()
-            + self.cell_edit.edits.len()
-            + self.cell_edit.table.len()
+            + self.grid.cell_edit.edits.len()
+            + self.grid.cell_edit.table.len()
             + self.run_tabs.slots.iter().map(|slot| slot.edits.len()).sum::<usize>()
     }
 

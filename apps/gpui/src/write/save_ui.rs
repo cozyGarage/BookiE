@@ -135,7 +135,8 @@ impl GridView {
     }
 
     fn pending_changes(&self) -> Vec<CellChange> {
-        self.cell_edit
+        self.grid
+            .cell_edit
             .edits
             .iter()
             .map(|(&(row, column), cell)| CellChange {
@@ -161,7 +162,7 @@ impl GridView {
             self.status = "A save is already running or waiting for your review".into();
             return None;
         }
-        if self.cell_edit.active.is_some() {
+        if self.grid.cell_edit.active.is_some() {
             self.status = "Finish editing the cell first".into();
             return None;
         }
@@ -173,7 +174,7 @@ impl GridView {
             self.status = "Finish or cancel the open form first".into();
             return;
         }
-        if self.cell_edit.edits.is_empty() && self.is_writable() {
+        if self.grid.cell_edit.edits.is_empty() && self.is_writable() {
             self.status = "No changes to save".into();
             return;
         }
@@ -204,7 +205,7 @@ impl GridView {
             self.status = "Finish or cancel the open form first".into();
             return;
         }
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             self.status = "Leave compare mode before deleting rows".into();
             return;
         }
@@ -222,7 +223,7 @@ impl GridView {
             self.status = "Select the rows to delete first".into();
             return;
         };
-        if !self.cell_edit.edits.is_empty() {
+        if !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before deleting rows".into();
             return;
         }
@@ -539,7 +540,7 @@ impl GridView {
         match planned {
             Ok((plan, _, None)) if plan.statements.is_empty() => {
                 self.remove_grid_draft(draft);
-                self.cell_edit.edits.clear();
+                self.grid.cell_edit.edits.clear();
                 self.reset_edit_history();
                 self.status = "Nothing changed, so there is nothing to save".into();
             }
@@ -879,8 +880,8 @@ impl GridView {
     }
 
     pub(crate) fn pending_marker(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let count = self.cell_edit.edits.len();
-        if count == 0 || self.compare.is_some() || self.save.in_flight() {
+        let count = self.grid.cell_edit.edits.len();
+        if count == 0 || self.grid.compare.is_some() || self.save.in_flight() {
             return None;
         }
         let can_save = self.can_save_edits();

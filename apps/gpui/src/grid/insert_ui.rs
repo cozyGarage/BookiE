@@ -32,11 +32,11 @@ impl GridView {
     }
 
     pub(crate) fn open_insert_form(&mut self, cx: &mut Context<Self>) {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             self.status = "Leave compare mode before adding a row".into();
             return;
         }
-        if !self.cell_edit.edits.is_empty() {
+        if !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before adding a row".into();
             return;
         }

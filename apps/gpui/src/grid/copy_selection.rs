@@ -36,6 +36,7 @@ impl CopyRows {
             .transpose()?;
         let selected: HashSet<_> = indices.iter().copied().collect();
         let edits = view
+            .grid
             .cell_edit
             .edits
             .iter()
@@ -106,14 +107,14 @@ impl GridView {
     }
 
     fn row_set(&self, indices: impl Iterator<Item = u64>) -> Option<SelectedRows<'_>> {
-        let edited_rows: HashSet<_> = self.cell_edit.edits.keys().map(|(row, _)| *row).collect();
+        let edited_rows: HashSet<_> = self.grid.cell_edit.edits.keys().map(|(row, _)| *row).collect();
         let rows = indices
             .map(|index| {
                 let source_row = self.source_row(index);
                 let mut row = self.source.available_row(source_row)?;
                 if edited_rows.contains(&source_row) {
                     for (column, cell) in row.to_mut().iter_mut().enumerate() {
-                        if let Some(edited) = self.cell_edit.edits.get(&(source_row, column)) {
+                        if let Some(edited) = self.grid.cell_edit.edits.get(&(source_row, column)) {
                             *cell = edited.clone();
                         }
                     }
@@ -134,7 +135,7 @@ impl GridView {
                 let source = self.source_row(index);
                 let mut row = self.source.row(source);
                 for (column, cell) in row.iter_mut().enumerate() {
-                    if let Some(edited) = self.cell_edit.edits.get(&(source, column)) {
+                    if let Some(edited) = self.grid.cell_edit.edits.get(&(source, column)) {
                         *cell = edited.clone();
                     }
                 }
@@ -167,7 +168,7 @@ impl GridView {
     }
 
     pub(crate) fn copy_column_values(&mut self, source_col: usize, cx: &mut Context<Self>) {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return;
         }
         let page = self.page_window();
@@ -293,7 +294,7 @@ impl GridView {
             columns
                 .iter()
                 .enumerate()
-                .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
+                .any(|(column, info)| info.primary_key && self.grid.cell_edit.edits.contains_key(&(row, column)))
         }) {
             self.status = "Save or discard primary-key edits before copying SQL".into();
             return;

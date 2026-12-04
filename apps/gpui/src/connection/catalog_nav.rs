@@ -158,7 +158,7 @@ impl GridView {
     }
 
     fn sort_current_result(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             self.status = "Sorting is not available in a comparison view".into();
             cx.notify();
             return;
@@ -211,7 +211,7 @@ impl GridView {
             cx,
             move |cancel| crate::local_sort::sorted_source_indices(source.as_ref(), source_indices, &order, &cancel),
             move |this, result| {
-                if this.compare.is_some()
+                if this.grid.compare.is_some()
                     || !this.uses_local_sort()
                     || !std::sync::Arc::ptr_eq(&this.source, &source_for_apply)
                 {
@@ -240,7 +240,7 @@ impl GridView {
         let Some(session) = self
             .live
             .clone()
-            .filter(|_| !self.grid_is_query && self.compare.is_none() && !self.catalog.grid_table.name.is_empty())
+            .filter(|_| !self.grid_is_query && self.grid.compare.is_none() && !self.catalog.grid_table.name.is_empty())
         else {
             return;
         };
@@ -472,9 +472,9 @@ impl GridView {
         if self.transaction_open() || self.reject_view_edits() {
             return false;
         }
-        self.cell_edit.edits.clear();
-        self.cell_edit.table.clear();
-        self.compare = None;
+        self.grid.cell_edit.edits.clear();
+        self.grid.cell_edit.table.clear();
+        self.grid.compare = None;
         self.search.cursor = Default::default();
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
@@ -504,17 +504,17 @@ impl GridView {
     }
 
     pub(crate) fn has_view_edits(&self) -> bool {
-        self.cell_edit.active.is_some()
-            || !self.cell_edit.edits.is_empty()
-            || !self.cell_edit.table.is_empty()
+        self.grid.cell_edit.active.is_some()
+            || !self.grid.cell_edit.edits.is_empty()
+            || !self.grid.cell_edit.table.is_empty()
             || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
     fn has_table_edits(&self) -> bool {
         if self.grid_is_query {
-            return !self.cell_edit.table.is_empty();
+            return !self.grid.cell_edit.table.is_empty();
         }
-        self.save.busy || self.cell_edit.active.is_some() || !self.cell_edit.edits.is_empty()
+        self.save.busy || self.grid.cell_edit.active.is_some() || !self.grid.cell_edit.edits.is_empty()
     }
 
     pub(crate) fn reject_view_edits(&mut self) -> bool {
@@ -533,9 +533,9 @@ impl GridView {
         self.edits_changed();
         self.reset_edit_history();
         self.save.checks.clear();
-        self.cell_edit.active = None;
-        self.cell_edit.edits.clear();
-        self.cell_edit.table.clear();
+        self.grid.cell_edit.active = None;
+        self.grid.cell_edit.edits.clear();
+        self.grid.cell_edit.table.clear();
         for slot in &mut self.run_tabs.slots {
             slot.edits.clear();
         }
@@ -641,7 +641,7 @@ impl GridView {
             return;
         };
         self.save.busy = true;
-        self.cell_edit.edits.clear();
+        self.grid.cell_edit.edits.clear();
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
         let write = self.save.write.as_ref().map(|(_, session)| session.clone());
@@ -756,7 +756,7 @@ impl GridView {
         self.table_source = table.clone();
         if !self.grid_is_query {
             self.source = table;
-            self.compare = None;
+            self.grid.compare = None;
             self.search.cursor = Default::default();
             self.sidebar.fields.clear();
             self.set_mode(Mode::All);
@@ -783,9 +783,9 @@ impl GridView {
         self.catalog.grid_table = identity.clone();
         self.source = table.clone();
         self.table_source = table;
-        self.cell_edit.edits.clear();
-        self.cell_edit.table.clear();
-        self.compare = None;
+        self.grid.cell_edit.edits.clear();
+        self.grid.cell_edit.table.clear();
+        self.grid.compare = None;
         self.search.cursor = Default::default();
         self.set_mode(Mode::All);
         self.tabs.open_table(&identity);
