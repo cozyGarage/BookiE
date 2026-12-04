@@ -127,6 +127,7 @@ fn postgres_catalog_types_quote_identifiers_and_restrict_modifiers() {
     assert!(sql[0].contains("\"odd.schema\".\"mood\"\";drop\"[]"), "{:?}", sql);
     for (metadata, expected) in [
         ("public.geometry(Point,4326)", true),
+        ("public.custom_type(custom_modifier,2)", true),
         ("public.geometry(Point) NOT NULL", false),
         ("public.geometry(1); DROP TABLE x", false),
         ("public.geometry(SELECT 1)", false),

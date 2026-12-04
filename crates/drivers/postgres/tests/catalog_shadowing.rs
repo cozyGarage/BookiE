@@ -75,13 +75,14 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     let source = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
     for sql in [
         "CREATE SCHEMA shadow",
+        "CREATE DOMAIN shadow.text AS pg_catalog.text",
         "CREATE TYPE public.mood AS ENUM ('original')",
         "CREATE TYPE shadow.mood AS ENUM ('shadow')",
         "CREATE DOMAIN public.positive AS numeric(12,4) CHECK (VALUE > 0)",
         "CREATE DOMAIN shadow.positive AS text",
         "CREATE TYPE public.\"quoted type\" AS ENUM ('original')",
         "CREATE TABLE public.quoted_source (value public.\"quoted type\")",
-        "CREATE TABLE public.source (value public.mood, moods public.mood[], amount public.positive, exact numeric(12,4))",
+        "CREATE TABLE public.source (value public.mood, moods public.mood[], amount public.positive, exact numeric(12,4), label pg_catalog.text)",
     ] {
         source.execute(sql).await.unwrap();
     }
@@ -110,7 +111,7 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     );
     let drafts = columns.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
     admin
-        .execute("ALTER DATABASE type_path_probe SET search_path = shadow, public")
+        .execute("ALTER DATABASE type_path_probe SET search_path = shadow, pg_catalog, public")
         .await
         .unwrap();
     let target = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
@@ -122,7 +123,7 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     for sql in build_create_table("postgres", Some("public"), "copy", &drafts, &[], &[]).unwrap() {
         target.execute(&sql).await.unwrap();
     }
-    let result = target.query("SELECT a.attname::text, n.nspname::text, t.typname::text, a.atttypmod::bigint FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname IN ('value', 'moods', 'amount', 'exact') ORDER BY a.attnum").await.unwrap();
+    let result = target.query("SELECT a.attname::pg_catalog.text, n.nspname::pg_catalog.text, t.typname::pg_catalog.text, a.atttypmod::bigint FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname IN ('value', 'moods', 'amount', 'exact', 'label') ORDER BY a.attnum").await.unwrap();
     assert_eq!(
         result.rows,
         vec![
@@ -149,6 +150,12 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
                 Value::Text("pg_catalog".into()),
                 Value::Text("numeric".into()),
                 Value::Int(786440)
+            ],
+            vec![
+                Value::Text("label".into()),
+                Value::Text("pg_catalog".into()),
+                Value::Text("text".into()),
+                Value::Int(-1)
             ],
         ]
     );

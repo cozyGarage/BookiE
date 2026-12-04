@@ -795,16 +795,6 @@ fn catalog_identifier(input: &str) -> Option<(String, &str)> {
 }
 
 fn safe_catalog_modifier(value: &str) -> bool {
-    let names = [
-        "geometry",
-        "point",
-        "linestring",
-        "polygon",
-        "multipoint",
-        "multilinestring",
-        "multipolygon",
-        "geometrycollection",
-    ];
     value.split(',').all(|part| {
         let part = part.trim();
         if part.is_empty() {
@@ -816,10 +806,9 @@ fn safe_catalog_modifier(value: &str) -> bool {
         {
             return part.bytes().any(|b| b.is_ascii_digit());
         }
-        let lower = part.to_ascii_lowercase();
-        names
-            .iter()
-            .any(|name| lower == *name || ["z", "m", "zm"].iter().any(|suffix| lower == format!("{name}{suffix}")))
+        let mut bytes = part.bytes();
+        matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic() || b == b'_')
+            && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$'))
     })
 }
 
