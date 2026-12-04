@@ -170,7 +170,7 @@ impl LiveSession {
         self.sessions.database_service()
     }
 
-    pub(crate) fn query_timeout_secs(&self) -> Option<u32> {
+    pub fn query_timeout_secs(&self) -> Option<u32> {
         self.saved
             .as_ref()
             .and_then(|(id, _)| self.database_service().metadata(*id))
