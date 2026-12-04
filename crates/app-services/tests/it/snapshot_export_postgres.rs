@@ -737,7 +737,7 @@ async fn multi_table_export_does_not_publish_when_snapshot_audit_fails() {
 async fn multi_table_export_preserves_normalization_distinct_names() {
     use bookie_app_services::export_tables::{TableExportRequest, TableOutcome, TableTarget, export_tables};
     let fixture = fixture().await;
-    let names = ["caf\u{e9}", "cafe\u{301}"];
+    let names = ["가", "가", "Orders", "orders"];
     for (index, name) in names.iter().enumerate() {
         let quoted = bookie_core::sql_dialect::quote_ident("postgres", name);
         fixture
@@ -780,11 +780,22 @@ async fn multi_table_export_preserves_normalization_distinct_names() {
         |_, _| {},
     )
     .unwrap();
-    assert_eq!(results.len(), 2);
-    assert_ne!(results[0].path, results[1].path);
+    let expected_paths = [
+        "public.가.csv",
+        "public.가-2.csv",
+        "public.Orders.csv",
+        "public.orders-2.csv",
+    ];
+    assert_eq!(results.len(), expected_paths.len());
+    assert_eq!(
+        std::fs::read_dir(directory.path()).unwrap().count(),
+        expected_paths.len()
+    );
     for (index, result) in results.iter().enumerate() {
         assert_eq!(result.outcome, TableOutcome::Written { rows: 1, capped: false });
-        let contents = std::fs::read_to_string(result.path.as_ref().unwrap()).unwrap();
+        let path = result.path.as_ref().unwrap();
+        assert_eq!(path, &directory.path().join(expected_paths[index]));
+        let contents = std::fs::read_to_string(path).unwrap();
         assert!(contents.contains(names[index]), "{contents:?}");
         assert!(contents.lines().any(|line| line == index.to_string()), "{contents:?}");
     }
