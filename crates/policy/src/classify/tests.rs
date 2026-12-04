@@ -658,3 +658,30 @@ fn each_nested_query_is_classified_once() {
         assert_eq!(super::query_walks::count(), 13, "{template}");
     }
 }
+
+#[test]
+fn clickhouse_scalar_with_is_a_read() {
+    for sql in [
+        "WITH 1 AS one SELECT one",
+        "WITH now() - INTERVAL 1 DAY AS since SELECT count() FROM events WHERE ts > since",
+        "WITH (SELECT max(id) FROM events) AS top SELECT * FROM events WHERE id = top",
+    ] {
+        let facts = classify(sql, "clickhouse");
+        assert_eq!(facts.class, StatementClass::Select, "{sql}: {facts:?}");
+        assert!(!facts.writes(), "{sql}: {facts:?}");
+    }
+}
+
+#[test]
+fn clickhouse_scalar_with_still_sees_a_following_write_and_refuses_bad_text() {
+    let facts = classify("WITH 1 AS one SELECT one; DROP TABLE events", "clickhouse");
+    assert!(facts.writes(), "{facts:?}");
+    assert_eq!(
+        classify("WITH 1 AS one", "clickhouse").class,
+        StatementClass::Unparseable
+    );
+    assert_eq!(
+        classify("WITH 1 AS one SELECT one", "postgres").class,
+        StatementClass::Unparseable
+    );
+}

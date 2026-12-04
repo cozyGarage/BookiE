@@ -162,6 +162,9 @@ pub(crate) fn analyze_parsed(
             return (driver_id == "postgres")
                 .then(|| postgres_alter_sequence_analysis(trimmed, dialect))
                 .flatten()
+                .or_else(|| {
+                    clickhouse_scalar_with_analysis(trimmed, driver_id, dialect, mask_patterns, include_execution_plans)
+                })
                 .unwrap_or_else(|| failed_analysis(e.to_string()));
         }
     };
@@ -205,6 +208,27 @@ pub(crate) fn analyze_parsed(
         sensitive_positions,
         known_statement_rows,
     }
+}
+
+fn clickhouse_scalar_with_analysis(
+    sql: &str,
+    driver_id: &str,
+    dialect: &dyn Dialect,
+    mask_patterns: Option<&SensitivePatterns>,
+    include_execution_plans: bool,
+) -> Option<StatementAnalysis> {
+    if driver_id != "clickhouse" {
+        return None;
+    }
+    let rewritten = crate::clickhouse_scalar_with::as_standard_ctes(sql, dialect)?;
+    let parsed = ParsedSql::new(&rewritten, driver_id);
+    parsed.statements().ok()?;
+    Some(analyze_parsed(
+        &parsed,
+        driver_id,
+        mask_patterns,
+        include_execution_plans,
+    ))
 }
 
 fn postgres_alter_sequence_analysis(sql: &str, dialect: &dyn Dialect) -> Option<StatementAnalysis> {
