@@ -427,7 +427,7 @@ fn selected_rows_are_reviewed_then_deleted_and_the_table_reloads_without_them(cx
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.save.banner, Some(("Deleted 1 row".to_string(), false)));
-        assert_eq!(view.source.total(), 5, "the grid reloaded without the deleted row");
+        assert_eq!(view.grid.source.total(), 5, "the grid reloaded without the deleted row");
         assert!(!view.save.busy);
     });
     assert_eq!(order_count(&path), "5");
@@ -514,7 +514,7 @@ fn restoring_a_cell_before_save_does_not_open_a_write_review(cx: &mut TestAppCon
     use bookie_gpui::model::CellText;
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let original = view.read_with(cx, |view, _| view.source.row(0)[1].display());
+    let original = view.read_with(cx, |view, _| view.grid.source.row(0)[1].display());
     for text in ["changed by test", original.as_str()] {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
@@ -657,16 +657,20 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     settle(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.save.banner, Some(("Saved 2 changes".to_string(), false)));
-        assert!(view.source.origin().contains("editable"), "{}", view.source.origin());
+        assert!(
+            view.grid.source.origin().contains("editable"),
+            "{}",
+            view.grid.source.origin()
+        );
         assert!(view.grid.cell_edit.edits.is_empty());
         assert!(view.save.pending.is_none());
         assert_eq!(
-            view.source.row(0)[1].display(),
+            view.grid.source.row(0)[1].display(),
             replacement,
             "the grid shows the saved value"
         );
         assert_eq!(
-            view.source.row(1)[1].display(),
+            view.grid.source.row(1)[1].display(),
             "",
             "the empty clipboard value is saved"
         );
@@ -1041,7 +1045,7 @@ fn a_new_row_is_filled_in_reviewed_then_inserted_and_the_table_shows_it(cx: &mut
     view.read_with(cx, |view, _| {
         assert_eq!(view.save.banner, Some(("Inserted 1 row".to_string(), false)));
         assert!(!view.insert.open, "the form closes once the row is saved");
-        assert_eq!(view.source.total(), 7, "the grid reloaded with the new row");
+        assert_eq!(view.grid.source.total(), 7, "the grid reloaded with the new row");
     });
     assert_eq!(order_count(&path), "7");
     assert_eq!(saved_customer(&path, 7), "Zed");
@@ -1227,7 +1231,7 @@ fn duplicating_a_row_opens_the_new_row_form_filled_with_that_rows_values(cx: &mu
     view.read_with(cx, |view, cx| {
         assert!(view.insert.open, "{}", view.status);
         let source_row = view.source_row(view.base() + 1);
-        let expected = view.source.row(source_row);
+        let expected = view.grid.source.row(source_row);
         let names = view.column_names();
         for field in &view.insert.fields {
             let position = names.iter().position(|name| *name == field.name).expect("column");
@@ -1454,7 +1458,7 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
     view.read_with(cx, |view, _| {
         assert_eq!(view.save.banner, Some(("Imported 2 rows".to_string(), false)));
         assert!(!view.import.open, "the bar closes once the rows are saved");
-        assert_eq!(view.source.total(), 8);
+        assert_eq!(view.grid.source.total(), 8);
     });
     assert_eq!(order_count(&path), "8");
     let stored = LiveSession::open(&Origin::File(path.to_path_buf()))
@@ -1518,7 +1522,7 @@ fn keyboard_actions_target_the_import_review_before_the_path_form(cx: &mut TestA
             view.status
         );
         assert!(!view.import.open, "the path form closes after import");
-        assert_eq!(view.source.total(), 8);
+        assert_eq!(view.grid.source.total(), 8);
     });
     assert_eq!(order_count(&path), "8");
     std::fs::remove_file(&file).ok();
@@ -2644,7 +2648,7 @@ fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut Test
             view.sync_grid_owner();
         })
     });
-    let query_source = view.read_with(cx, |view, _| view.source.clone());
+    let query_source = view.read_with(cx, |view, _| view.grid.source.clone());
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Query);
@@ -2653,7 +2657,7 @@ fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut Test
         assert!(view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
         assert!(!std::sync::Arc::ptr_eq(&before_table_source, &view.table_source));
         assert!(bookie_gpui::source::ResultSource::total(view.table_source.as_ref()) > 0);
-        assert!(std::sync::Arc::ptr_eq(&query_source, &view.source));
+        assert!(std::sync::Arc::ptr_eq(&query_source, &view.grid.source));
     });
 }
 
@@ -2923,7 +2927,7 @@ fn pasting_an_original_value_clears_the_last_edit_and_reports_no_pending_changes
     use bookie_gpui::model::CellText;
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let original = view.read_with(cx, |view, _| view.source.row(0)[1].display());
+    let original = view.read_with(cx, |view, _| view.grid.source.row(0)[1].display());
     for text in ["changed by test", original.as_str()] {
         cx.update(|_, cx| {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()));
@@ -2998,7 +3002,7 @@ fn a_structured_rule_filters_the_table_in_place(cx: &mut TestAppContext) {
         assert!(!view.search.rule.open);
         assert!(view.run_tabs.slots.is_empty(), "no result tab: {}", view.status);
         assert!(!view.grid_is_query, "the table itself is filtered");
-        assert_eq!(view.source.total(), 2, "two orders belong to Ada: {}", view.status);
+        assert_eq!(view.grid.source.total(), 2, "two orders belong to Ada: {}", view.status);
         assert!(view.table_where(&view.catalog.grid_table).contains("Ada"));
     });
 }
@@ -3022,7 +3026,7 @@ fn a_refused_switch_to_the_query_grid_starts_no_filter_or_dictionary_read(cx: &m
     view.read_with(cx, |view, _| {
         assert!(!view.grid_is_query);
         assert!(view.run_tabs.slots.is_empty(), "{}", view.status);
-        assert!(std::sync::Arc::ptr_eq(&view.source, &view.table_source));
+        assert!(std::sync::Arc::ptr_eq(&view.grid.source, &view.table_source));
         assert_eq!(view.status, "Finish or cancel the save before switching grids");
     });
 }
@@ -3665,7 +3669,7 @@ fn showing_referencing_rows_runs_the_child_query_and_a_plain_column_opens_nothin
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert!(!view.grid_is_query, "a column that is no foreign key opens nothing");
-        assert_eq!(view.source.total(), 6);
+        assert_eq!(view.grid.source.total(), 6);
     });
     cx.update(|_, cx| {
         view.update(cx, |view, _cx| {
@@ -3675,11 +3679,11 @@ fn showing_referencing_rows_runs_the_child_query_and_a_plain_column_opens_nothin
     settle_saving(cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.show_referencing_rows(cx)));
     until(&view, cx, "the referencing rows open", |view| {
-        view.grid_is_query && view.source.total() == 2
+        view.grid_is_query && view.grid.source.total() == 2
     });
     view.read_with(cx, |view, _| {
         assert!(view.grid_is_query, "the result opens in the query grid");
-        assert_eq!(view.source.total(), 2, "the result contains both child rows");
+        assert_eq!(view.grid.source.total(), 2, "the result contains both child rows");
     });
 }
 
@@ -3698,7 +3702,7 @@ fn paste_skips_a_hidden_middle_column(cx: &mut TestAppContext) {
                 .and_then(|live| live.writable)
                 .expect("writable connection");
             view.save.write = Some((id, write));
-            let count = view.source.columns().len();
+            let count = view.grid.source.columns().len();
             view.table.update(cx, |table, cx| {
                 table
                     .delegate_mut()
@@ -3908,9 +3912,9 @@ fn a_saved_edit_is_verified_even_when_it_leaves_the_filter(cx: &mut TestAppConte
         })
     });
     until(&view, cx, "the table filter is applied", |view| {
-        view.source.total() == 2
+        view.grid.source.total() == 2
     });
-    view.read_with(cx, |view, _| assert_eq!(view.source.row(0)[0], Cell::Int(1)));
+    view.read_with(cx, |view, _| assert_eq!(view.grid.source.row(0)[0], Cell::Int(1)));
 
     queue_edit(&view, cx, "Verified");
     cx.simulate_keystrokes("secondary-s");
@@ -3920,7 +3924,7 @@ fn a_saved_edit_is_verified_even_when_it_leaves_the_filter(cx: &mut TestAppConte
 
     assert_eq!(saved_customer(&path, 1), "Verified");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.source.total(), 1);
+        assert_eq!(view.grid.source.total(), 1);
         assert!(view.status.contains("verified by re-reading"), "{}", view.status);
     });
 }
@@ -4045,7 +4049,7 @@ fn paste_into_a_read_only_query_result_does_not_stage_edits(cx: &mut TestAppCont
     let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(result.clone(), Instant::now(), window, cx));
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    view.read_with(cx, |view, _| assert!(!view.source.editable()));
+    view.read_with(cx, |view, _| assert!(!view.grid.source.editable()));
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("not editable".into()));
         view.update(cx, |view, cx| {
@@ -4331,7 +4335,7 @@ fn rows_after_two_conditions(cx: &mut TestAppContext, any: bool) -> u64 {
         })
     });
     settle_saving(cx);
-    view.read_with(cx, |view, _| view.source.total())
+    view.read_with(cx, |view, _| view.grid.source.total())
 }
 
 #[gpui::test]

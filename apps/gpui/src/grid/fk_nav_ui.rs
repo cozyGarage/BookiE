@@ -125,7 +125,7 @@ impl GridView {
         let cursor = self.grid.cell_cursor?;
         let names = self.column_names();
         let source = self.source_row(self.base() + cursor.row as u64);
-        let cells = self.source.row(source);
+        let cells = self.grid.source.row(source);
         let column = names.get(cursor.column)?.clone();
         Some((names.into_iter().zip(cells).collect(), column))
     }

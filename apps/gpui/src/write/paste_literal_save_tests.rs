@@ -91,7 +91,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
         &view,
         cx,
         "the save state settles",
-        |view| matches!(view.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text == value),
+        |view| matches!(view.grid.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text == value),
     );
     assert_eq!(saved_customer(&path, 1), value);
     cx.update(|window, cx| {
@@ -114,7 +114,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
         &view,
         cx,
         "the save state settles",
-        |view| matches!(view.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text.is_empty()),
+        |view| matches!(view.grid.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text.is_empty()),
     );
     assert_eq!(saved_customer(&path, 1), "");
 }

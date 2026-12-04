@@ -34,7 +34,7 @@ impl GridView {
 
     pub(crate) fn painted_cursor(&self) -> Option<bookie_results::grid_cursor::Cursor> {
         self.grid.cell_cursor.or_else(|| {
-            (self.dataset_count() > 0 && !self.source.columns().is_empty())
+            (self.dataset_count() > 0 && !self.grid.source.columns().is_empty())
                 .then_some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
         })
     }
@@ -46,7 +46,7 @@ impl GridView {
             return None;
         }
         let source = self.source_row(dataset_index);
-        let name = self.source.columns().get(cursor.column)?.name.clone();
+        let name = self.grid.source.columns().get(cursor.column)?.name.clone();
         let mode = self.binary_mode_for_column(cursor.column);
         let detail = if let Some(cell) = self.cell_ref_at(source, cursor.column) {
             detail_for_cell(cell, mode)
@@ -105,17 +105,17 @@ impl GridView {
         }
         let cursor = self.painted_cursor()?;
         let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
-        if dataset_index >= self.dataset_count() || cursor.column >= self.source.columns().len() {
+        if dataset_index >= self.dataset_count() || cursor.column >= self.grid.source.columns().len() {
             return None;
         }
         let source_row = self.source_row(dataset_index);
-        let mut row = self.source.row(source_row);
+        let mut row = self.grid.source.row(source_row);
         for (column, value) in row.iter_mut().enumerate() {
             if let Some(edited_value) = self.grid.cell_edit.edits.get(&(source_row, column)) {
                 *value = edited_value.clone();
             }
         }
-        Some(filtered_fields(self.source.columns(), &row, filter, hide_null))
+        Some(filtered_fields(self.grid.source.columns(), &row, filter, hide_null))
     }
 
     pub(crate) fn detail_sidebar_width(&self, available: f32) -> f32 {
@@ -205,7 +205,7 @@ impl GridView {
             |detail| detail_body(detail, theme),
         );
         let preview_note = truncated.then(|| {
-            let message = if self.source.editable() {
+            let message = if self.grid.source.editable() {
                 format!(
                     "Previewing first 512 characters · Copy the selected row for the full value · {} opens the editor (1 MiB limit)",
                     bookie_gpui::keymap::full_value_chord().label()

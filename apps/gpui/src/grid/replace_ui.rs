@@ -92,7 +92,7 @@ fn stage_snapshot(
 impl GridView {
     pub(crate) fn replace_enabled(&self) -> bool {
         !self.replace.open
-            && self.source.editable()
+            && self.grid.source.editable()
             && self.grid.compare.is_none()
             && !self.grid_is_query
             && self.status_shows_grid()
@@ -163,7 +163,7 @@ impl GridView {
                 .grid
                 .cell_cursor
                 .map(|cursor| cursor.column)
-                .filter(|column| *column < self.source.columns().len())
+                .filter(|column| *column < self.grid.source.columns().len())
             else {
                 self.status = "Select a cell to replace in its column".into();
                 cx.notify();
@@ -192,14 +192,20 @@ impl GridView {
                 return;
             }
         }
-        let editable: Vec<bool> = self.source.columns().iter().map(|meta| !meta.primary_key).collect();
+        let editable: Vec<bool> = self
+            .grid
+            .source
+            .columns()
+            .iter()
+            .map(|meta| !meta.primary_key)
+            .collect();
         let query = ReplaceQuery {
             needle: find.read(cx).content().to_string(),
             options: self.replace.options,
             column,
         };
         let replacement = with.read(cx).content().to_string();
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         let generation = self.save.generation;
         let owner = self.tabs.current().clone();
         let order = self.grid.local_order.clone();
@@ -273,7 +279,7 @@ impl GridView {
                     || this.save.busy
                     || this.tabs.current() != &owner
                     || this.save.generation != generation
-                    || !std::sync::Arc::ptr_eq(&this.source, &source)
+                    || !std::sync::Arc::ptr_eq(&this.grid.source, &source)
                     || !same_filter
                     || !same_order
                     || this.replace.options != options

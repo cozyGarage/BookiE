@@ -153,7 +153,7 @@ fn editing_a_boolean_cell_stages_the_next_value(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = connect_flags(cx);
     view.read_with(cx, |view, _| {
         assert!(view.live.is_some(), "{}", view.status);
-        assert_eq!(view.cell_at(0, 1), Cell::Bool(true), "{:?}", view.source.columns());
+        assert_eq!(view.cell_at(0, 1), Cell::Bool(true), "{:?}", view.grid.source.columns());
     });
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(false));
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(true));
@@ -194,7 +194,7 @@ fn a_choice_metadata_reply_cannot_edit_a_replacement_grid(cx: &mut TestAppContex
         view.update(cx, |view, cx| {
             view.live.as_ref().unwrap().forget_columns();
             view.start_edit(0, 1, window, cx);
-            view.source = std::sync::Arc::new(replacement);
+            view.grid.source = std::sync::Arc::new(replacement);
         })
     });
     cx.run_until_parked();

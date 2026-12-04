@@ -24,7 +24,7 @@ impl GridView {
 
     fn sort_dialog_columns(&self) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        for column in self.source.columns() {
+        for column in self.grid.source.columns() {
             if !names.contains(&column.name) {
                 names.push(column.name.clone());
             }
@@ -45,7 +45,13 @@ impl GridView {
             return;
         }
         let mut keys = self.current_sort().map(|sort| sort.keys().to_vec()).unwrap_or_default();
-        keys.retain(|key| self.source.columns().iter().any(|column| column.name == key.column));
+        keys.retain(|key| {
+            self.grid
+                .source
+                .columns()
+                .iter()
+                .any(|column| column.name == key.column)
+        });
         self.search.sort.keys = keys;
         if self.search.sort.keys.is_empty()
             && let Some(column) = self.next_unused_sort_column()

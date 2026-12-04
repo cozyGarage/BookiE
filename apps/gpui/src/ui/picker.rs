@@ -146,6 +146,7 @@ impl GridView {
 
     fn column_items(&self, needle: &str) -> Vec<PickerItem> {
         let mut scored: Vec<(u32, usize, PickerItem)> = self
+            .grid
             .source
             .columns()
             .iter()

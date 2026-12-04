@@ -186,18 +186,19 @@ impl GridView {
         let count = self.dataset_count();
         let range = (!self.continuous && self.grid.pager.pages() > 1).then(|| self.grid.pager.range());
         let label = if self.synced_width < PAGER_COMPACT_WIDTH {
-            compact_page_summary(count, self.source.is_partial(), range)
+            compact_page_summary(count, self.grid.source.is_partial(), range)
         } else {
-            page_summary(count, self.source.is_partial(), range)
+            page_summary(count, self.grid.source.is_partial(), range)
         };
         let retry =
-            self.source
+            self.grid
+                .source
                 .streamed()
                 .filter(|stream| stream.visible_pages_unavailable())
                 .map(|_| {
                     compact_icon_button("retry-stream-pages", "refresh-cw", "Retry loading saved pages", theme)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(stream) = this.source.streamed() {
+                            if let Some(stream) = this.grid.source.streamed() {
                                 stream.retry_visible_pages();
                                 let visible = this.table.read(cx).delegate().stream_visible_indices();
                                 this.request_stream_rows(&visible, cx);
@@ -520,6 +521,7 @@ impl GridView {
             .as_ref()
             .filter(|editing| editing.full_value)?;
         let column = self
+            .grid
             .source
             .columns()
             .get(editing.column)

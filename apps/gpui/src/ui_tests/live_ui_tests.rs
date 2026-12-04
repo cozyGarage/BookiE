@@ -243,9 +243,10 @@ fn clicking_another_table_of_a_live_connection_loads_it_into_the_grid(cx: &mut T
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, table_info("orders"));
         assert_eq!(view.catalog.tables, [table_info("customers"), table_info("orders")]);
-        assert_eq!(view.source.total(), 6);
+        assert_eq!(view.grid.source.total(), 6);
         assert!(
-            view.source
+            view.grid
+                .source
                 .origin()
                 .contains("page order may change; rows may be skipped or repeated")
         );
@@ -259,14 +260,15 @@ fn clicking_another_table_of_a_live_connection_loads_it_into_the_grid(cx: &mut T
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, table_info("customers"));
-        assert_eq!(view.source.total(), 2);
-        assert_eq!(view.source.columns().len(), 2);
+        assert_eq!(view.grid.source.total(), 2);
+        assert_eq!(view.grid.source.columns().len(), 2);
         assert_eq!(
             view.tabs.current(),
             &bookie_gpui::shell::Tab::Table(table_info("customers"))
         );
         assert!(
-            view.source
+            view.grid
+                .source
                 .origin()
                 .contains("page order may change; rows may be skipped or repeated")
         );
@@ -313,7 +315,7 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
                 view.row_detail_target("edited", false).expect("filtered row"),
                 [fields[1].clone()]
             );
-            assert_eq!(view.source.row(0)[1], bookie_gpui::model::Cell::Text("Ada".into()));
+            assert_eq!(view.grid.source.row(0)[1], bookie_gpui::model::Cell::Text("Ada".into()));
             assert_eq!(
                 view.grid.cell_edit.edits.get(&(0, 1)),
                 Some(&bookie_gpui::model::Cell::Text("edited Ada".into()))
@@ -860,12 +862,13 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     run(cx, "SELECT customer, total FROM orders WHERE paid = 1 ORDER BY id");
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
-        assert_eq!(view.source.total(), 3);
+        assert_eq!(view.grid.source.total(), 3);
         assert!(
             view.run_tabs.slots[0].run.measured().is_some(),
             "a run against a database records its real time"
         );
         let names: Vec<&str> = view
+            .grid
             .source
             .columns()
             .iter()
@@ -877,7 +880,7 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), 2, "a refused write has a failed result tab");
         assert!(view.run_tabs.slots[1].failure.is_some());
-        assert_eq!(view.source.total(), 0);
+        assert_eq!(view.grid.source.total(), 0);
         let failure = view.status.to_lowercase();
         assert!(
             failure.contains("read-only") || failure.contains("blocked by policy"),
@@ -888,7 +891,7 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     run(cx, "SELECT id FROM orders");
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), 3);
-        assert_eq!(view.source.total(), 6);
+        assert_eq!(view.grid.source.total(), 6);
     });
 }
 
@@ -1157,7 +1160,7 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
             "a refused statement has a failed result tab"
         );
         assert!(view.run_tabs.slots[1].failure.is_some());
-        assert_eq!(view.source.total(), 0);
+        assert_eq!(view.grid.source.total(), 0);
     });
 }
 
@@ -1180,7 +1183,7 @@ fn connecting_from_the_home_page_swaps_the_synthetic_grid_for_the_first_table(cx
         assert_eq!(view.catalog.connection, "sqlite · orders.sqlite");
         assert_eq!(view.catalog.database, "main");
         assert_eq!(view.catalog.grid_table, table_info("customers"));
-        assert_eq!(view.source.total(), 2);
+        assert_eq!(view.grid.source.total(), 2);
         assert_eq!(
             view.tabs.current(),
             &bookie_gpui::shell::Tab::Table(table_info("customers"))
@@ -1254,7 +1257,7 @@ fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContex
         assert!(view.catalog.tables.is_empty());
         assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
         assert_eq!(view.dataset_count(), 0);
-        assert!(!view.source.origin().contains("Synthetic"));
+        assert!(!view.grid.source.origin().contains("Synthetic"));
         assert!(
             !view
                 .palette_actions()
@@ -1272,8 +1275,8 @@ fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContex
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.source.total(), 1);
-        assert_eq!(view.source.row(0)[0], bookie_gpui::model::Cell::Int(1));
+        assert_eq!(view.grid.source.total(), 1);
+        assert_eq!(view.grid.source.row(0)[0], bookie_gpui::model::Cell::Int(1));
     });
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("unchanged".into()));
@@ -1455,8 +1458,8 @@ fn opening_normalization_distinct_tables_preserves_their_identity(cx: &mut TestA
         cx.run_until_parked();
         view.read_with(cx, |view, _| {
             assert_eq!(view.catalog.grid_table, table);
-            assert_eq!(view.source.total(), 1);
-            assert_eq!(view.source.row(0)[0], Cell::Int(value));
+            assert_eq!(view.grid.source.total(), 1);
+            assert_eq!(view.grid.source.row(0)[0], Cell::Int(value));
         });
     }
 }
@@ -1727,7 +1730,7 @@ fn the_sql_editor_takes_several_lines_and_ctrl_enter_runs_them(cx: &mut TestAppC
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
-        assert_eq!(view.source.total(), 6);
+        assert_eq!(view.grid.source.total(), 6);
     });
 }
 
@@ -2044,8 +2047,8 @@ fn an_unparsed_explain_switches_from_summary_to_its_raw_rows(cx: &mut TestAppCon
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(view.panel.plan.is_empty(), "SQLite bytecode has no plan tree");
-        assert_eq!(view.source.columns()[1].name, "opcode");
-        assert_eq!(view.source.row(0)[1].display(), "Init");
+        assert_eq!(view.grid.source.columns()[1].name, "opcode");
+        assert_eq!(view.grid.source.row(0)[1].display(), "Init");
         assert_eq!(view.panel.view, ResultView::Table);
     });
     cx.simulate_resize(gpui::size(gpui::px(1600.0), gpui::px(900.0)));
@@ -2549,7 +2552,11 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
-        assert_eq!(view.source.total(), 3, "the whole buffer ran, not one caret's line");
+        assert_eq!(
+            view.grid.source.total(),
+            3,
+            "the whole buffer ran, not one caret's line"
+        );
     });
 }
 
@@ -4040,7 +4047,10 @@ fn the_session_helpers_follow_the_live_table_and_its_saved_connection(cx: &mut T
             view.saved_connection_id().is_some(),
             "a file connection has a stable saved id"
         );
-        assert_eq!(view.row_change_enabled(), view.is_writable() && view.source.editable());
+        assert_eq!(
+            view.row_change_enabled(),
+            view.is_writable() && view.grid.source.editable()
+        );
         view.grid_is_query = true;
         assert!(!view.shows_live_table(), "a query result is not a table");
     });
@@ -4054,7 +4064,7 @@ fn foreign_key_labels_stop_retrying_a_result_whose_lookup_failed(cx: &mut TestAp
             view.fonts.settings.foreign_key_labels = true;
             view.grid_is_query = false;
             view.fk_label_requests.request = None;
-            view.fk_label_requests.failed = Some(view.source.clone());
+            view.fk_label_requests.failed = Some(view.grid.source.clone());
             view.start_fk_labels_for(vec![0, 1], cx);
             assert!(
                 view.fk_label_requests.request.is_none(),

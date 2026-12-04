@@ -113,7 +113,7 @@ impl GridView {
         }
         self.export.file.scope = if self.export_range(ExportScope::Selected).is_some() {
             ExportScope::Selected
-        } else if self.source.streamed().is_some() && self.export_range(ExportScope::Full).is_some() {
+        } else if self.grid.source.streamed().is_some() && self.export_range(ExportScope::Full).is_some() {
             ExportScope::Full
         } else if self.export_range(ExportScope::CurrentPage).is_some() {
             ExportScope::CurrentPage
@@ -153,7 +153,7 @@ impl GridView {
 
     fn export_scope_options(&self) -> Vec<(ExportScope, String)> {
         let mut options = Vec::new();
-        let partial = self.source.is_partial();
+        let partial = self.grid.source.is_partial();
         if let Some(range) = self.export_range(ExportScope::Selected) {
             options.push((
                 ExportScope::Selected,
@@ -170,18 +170,18 @@ impl GridView {
         let loaded = self.dataset_count();
         let loaded_range = 0..loaded;
         let loaded_label = row_scope_label("Filtered / loaded rows", loaded, partial, self.export.limit);
-        let full_available = full_result_available(self.grid_is_query, partial, self.source.snapshot_consistent());
+        let full_available = full_result_available(self.grid_is_query, partial, self.grid.source.snapshot_consistent());
         let same_as_full = full_available
             && matches!(self.grid.mode, crate::Mode::All)
-            && loaded == self.source.total()
+            && loaded == self.grid.source.total()
             && self.export.file.scope != ExportScope::Loaded;
         if should_offer_loaded_scope(page.as_ref(), &loaded_range, same_as_full) {
             options.push((ExportScope::Loaded, loaded_label));
         }
-        if (self.source.streamed().is_some() && full_available)
+        if (self.grid.source.streamed().is_some() && full_available)
             || should_offer_full_scope(
                 page.as_ref(),
-                self.source.total(),
+                self.grid.source.total(),
                 full_available,
                 matches!(self.grid.mode, crate::Mode::All),
                 self.grid.local_order.is_some(),
@@ -189,7 +189,7 @@ impl GridView {
         {
             options.push((
                 ExportScope::Full,
-                row_scope_label("Full result", self.source.total(), false, self.export.limit),
+                row_scope_label("Full result", self.grid.source.total(), false, self.export.limit),
             ));
         }
         options
@@ -240,7 +240,13 @@ impl GridView {
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let csv = self.export_csv_options(cx);
         let saved_schema = (scope == ExportScope::Full)
-            .then(|| self.source.streamed()?.complete_spool().map(|(_, schema, _)| schema))
+            .then(|| {
+                self.grid
+                    .source
+                    .streamed()?
+                    .complete_spool()
+                    .map(|(_, schema, _)| schema)
+            })
             .flatten();
         let columns = if let Some(schema) = saved_schema {
             schema.to_vec()
@@ -253,7 +259,7 @@ impl GridView {
                 }
             }
         };
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         let partial = source.is_partial();
         let index_map = if scope == ExportScope::Full {
             None
@@ -362,13 +368,13 @@ impl GridView {
         let selected = self.grid.selection;
         let full_allowed = full_result_available(
             self.grid_is_query,
-            self.source.is_partial(),
-            self.source.snapshot_consistent(),
+            self.grid.source.is_partial(),
+            self.grid.source.snapshot_consistent(),
         );
         scope_range(
             scope,
             self.dataset_count(),
-            self.source.total(),
+            self.grid.source.total(),
             (!self.continuous).then(|| self.page_window()),
             selected,
             full_allowed,
@@ -384,9 +390,9 @@ impl GridView {
         if format == ResultFormat::Sql {
             return self.table_sql_columns(target.ok_or("SQL export requires a table")?);
         }
-        let mut columns = column_infos_for(self.source.columns());
+        let mut columns = column_infos_for(self.grid.source.columns());
         if preserve_sqlite_types && !self.grid_is_query {
-            for (column, meta) in columns.iter_mut().zip(self.source.columns()) {
+            for (column, meta) in columns.iter_mut().zip(self.grid.source.columns()) {
                 column.data_type.clone_from(&meta.data_type);
             }
         }
@@ -469,7 +475,7 @@ impl GridView {
         };
         let title: gpui::SharedString = format!("Export {source_label}").into();
         let rows = self.export_count(self.export.file.scope);
-        let columns = self.source.columns().len();
+        let columns = self.grid.source.columns().len();
         let info = format!(
             "{} {} · {}",
             thousands(rows),
