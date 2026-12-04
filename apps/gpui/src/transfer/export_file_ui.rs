@@ -60,6 +60,15 @@ impl Default for ExportFileState {
 }
 
 impl GridView {
+    pub(crate) fn export_file_title(&self) -> gpui::SharedString {
+        let source_label = if self.grid_is_query {
+            "query result".to_string()
+        } else {
+            format!("table {}", self.table_name_for_display(&self.catalog.grid_table))
+        };
+        format!("Export {source_label}").into()
+    }
+
     pub(crate) fn focus_export_file_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !std::mem::take(&mut self.export.file.focus_input) {
             return;
@@ -455,12 +464,7 @@ impl GridView {
         let has_table = !self.grid_is_query;
         let formats = self.formats_for(self.export_count(self.export.file.scope), has_table);
         let format_label = self.export.file.format.label();
-        let source_label = if self.grid_is_query {
-            "query result".to_string()
-        } else {
-            format!("table {}", self.table_name_for_display(&self.catalog.grid_table))
-        };
-        let title: gpui::SharedString = format!("Export {source_label}").into();
+        let title = self.export_file_title();
         let rows = self.export_count(self.export.file.scope);
         let columns = self.source.columns().len();
         let info = format!(
@@ -508,14 +512,7 @@ impl GridView {
                     div()
                         .flex()
                         .flex_col()
-                        .child(
-                            div()
-                                .id("export-file-title")
-                                .role(gpui::Role::Label)
-                                .aria_label(title.clone())
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child(title),
-                        )
+                        .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(title))
                         .child(
                             div()
                                 .debug_selector(|| "export-info".into())

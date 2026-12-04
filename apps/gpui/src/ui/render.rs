@@ -615,7 +615,8 @@ impl GridView {
             .or_else(|| self.late_bars(theme, cx))
             .or_else(|| self.diagram_draft_bar(theme, cx))
             .map(|bar| {
-                let dialog = bar_dialog(theme, bar, self.top_surface() != Some(Surface::Insert));
+                let label = (self.top_surface() == Some(Surface::ExportFile)).then(|| self.export_file_title());
+                let dialog = bar_dialog(theme, bar, self.top_surface() != Some(Surface::Insert), label);
                 if let Some(surface) = self.top_surface() {
                     dialog
                         .focus_trap("bar-dialog-focus-trap", &self.surface_focus.handles[&surface])
@@ -833,17 +834,22 @@ impl Render for GridView {
     }
 }
 
-fn bar_dialog(theme: Theme, bar: Div, scroll: bool) -> Stateful<Div> {
-    crate::surfaces::scrim(theme).id("bar-dialog-scrim").occlude().child(
-        crate::surfaces::dialog_surface(size::FULL_VALUE_EDITOR_WIDTH, theme)
-            .id("bar-dialog")
-            .debug_selector(|| "bar-dialog".into())
-            .max_h(gpui::relative(0.9))
-            .when(scroll, |dialog| dialog.overflow_y_scroll())
-            .when(!scroll, |dialog| dialog.flex().flex_col().overflow_hidden())
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(bar),
-    )
+fn bar_dialog(theme: Theme, bar: Div, scroll: bool, label: Option<gpui::SharedString>) -> Stateful<Div> {
+    let mut dialog = crate::surfaces::dialog_surface(size::FULL_VALUE_EDITOR_WIDTH, theme)
+        .id("bar-dialog")
+        .debug_selector(|| "bar-dialog".into())
+        .max_h(gpui::relative(0.9))
+        .when(scroll, |dialog| dialog.overflow_y_scroll())
+        .when(!scroll, |dialog| dialog.flex().flex_col().overflow_hidden())
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(bar);
+    if let Some(label) = label {
+        dialog = dialog.role(gpui::Role::Dialog).aria_label(label);
+    }
+    crate::surfaces::scrim(theme)
+        .id("bar-dialog-scrim")
+        .occlude()
+        .child(dialog)
 }
 
 const PAGER_COMPACT_WIDTH: f32 = 640.0;
