@@ -169,6 +169,9 @@ pub fn build_order_and_pagination(driver_id: &str, order_by: Option<&str>, limit
         let order = order_by.unwrap_or("(SELECT NULL)");
         return format!(" ORDER BY {order} OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY");
     }
+    if driver_id == "cassandra" && offset == 0 && order_by.is_none() {
+        return format!(" LIMIT {limit}");
+    }
     if driver_id == "oracle" {
         let order = order_by.map(|order| format!(" ORDER BY {order}")).unwrap_or_default();
         return format!("{order} OFFSET {offset} ROWS FETCH NEXT {limit} ROWS ONLY");
