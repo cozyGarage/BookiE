@@ -203,6 +203,14 @@
           ],
           "timeout_seconds": 2400,
           "evidence": "rust-tests"
+        },
+        {
+          "argv": [
+            "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-app-services",
+            "--test", "it", "mysql_script_execution::", "--", "--include-ignored", "--test-threads=1"
+          ],
+          "timeout_seconds": 900,
+          "evidence": "rust-tests"
         }
       ]
     },
