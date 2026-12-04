@@ -773,6 +773,71 @@ mod import_tests {
     }
 }
 
+#[cfg(test)]
+mod cancel_process_tests {
+    use super::*;
+    use bookie_core::{DatabaseDriver, DriverError};
+    use bookie_policy::{ApprovalOutcome, ApprovalRequest, ApprovalSink};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct PostgresFixture(Arc<crate::scripted_driver::Script>);
+
+    #[async_trait::async_trait]
+    impl DatabaseDriver for PostgresFixture {
+        fn id(&self) -> &'static str {
+            "postgres"
+        }
+        fn display_name(&self) -> &'static str {
+            "PostgreSQL fixture"
+        }
+        fn default_port(&self) -> u16 {
+            5432
+        }
+        async fn connect(&self, options: bookie_core::ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+            crate::scripted_driver::ScriptedDriver(self.0.clone())
+                .connect(options)
+                .await
+        }
+    }
+
+    struct Approve(AtomicUsize);
+
+    #[async_trait::async_trait]
+    impl ApprovalSink for Approve {
+        async fn request(&self, _: ApprovalRequest) -> ApprovalOutcome {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            ApprovalOutcome::AllowOnce
+        }
+    }
+
+    #[tokio::test]
+    async fn approved_process_cancellation_reaches_the_guarded_connection() {
+        let script = crate::scripted_driver::Script::new();
+        let mut registry = DriverRegistry::new();
+        registry.register(Arc::new(PostgresFixture(script.clone())));
+        let database = Arc::new(DatabaseService::new_isolated());
+        let approval = Arc::new(Approve(AtomicUsize::new(0)));
+        database.set_approval_sink(approval.clone());
+        let mut saved = crate::scripted_driver::saved_connection();
+        saved.driver_id = "postgres".into();
+        saved.read_only = false;
+        saved.environment = bookie_core::Environment::Prod;
+        let session = ReadSession::open(
+            saved,
+            Arc::new(registry),
+            database,
+            CancellationToken::new(),
+            SessionAccess::Writable,
+        )
+        .await
+        .unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+        session.cancel_server_process(42, &control).await.unwrap();
+        assert_eq!(approval.0.load(Ordering::SeqCst), 1);
+        assert!(script.calls().iter().any(|sql| sql == "SELECT pg_cancel_backend(42);"));
+    }
+}
+
 impl ReadSession {
     pub async fn with_subscription<T, F, Fut>(
         &self,
