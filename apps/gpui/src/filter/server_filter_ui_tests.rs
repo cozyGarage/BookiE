@@ -76,6 +76,20 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn ctrl_space_completes_a_column_name_in_the_where_row(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
+    cx.run_until_parked();
+    cx.simulate_input("paid = 1 AND cust");
+    cx.simulate_keystrokes("ctrl-space");
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let input = view.search.server.input.as_ref().expect("filter input");
+        assert_eq!(input.read(cx).content(), "paid = 1 AND \"customer\"");
+    });
+}
+
+#[gpui::test]
 fn the_sort_chip_is_visible_while_the_server_filter_row_is_closed(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(800.0)));
@@ -300,4 +314,13 @@ fn clear_all_is_available_while_a_filter_row_is_open_even_with_nothing_applied(c
     view.read_with(cx, |view, _| {
         assert!(view.can_clear_filters(), "an open WHERE row can be cleared too")
     });
+}
+
+#[test]
+fn a_reserved_word_column_is_never_completed_bare() {
+    assert_eq!(
+        super::server_filter_ui::completion_name("postgres", "order"),
+        "\"order\""
+    );
+    assert_eq!(super::server_filter_ui::completion_name("mysql", "group"), "`group`");
 }

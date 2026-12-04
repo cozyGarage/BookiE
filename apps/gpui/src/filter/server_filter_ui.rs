@@ -3,6 +3,10 @@ use bookie_core::{FilterSet, TableInfo};
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
 
+pub(super) fn completion_name(driver_id: &str, column: &str) -> String {
+    bookie_core::sql_dialect::quote_ident(driver_id, column)
+}
+
 const PLACEHOLDER: &str = "e.g. status = 'open' AND total > 100";
 
 #[derive(Default)]
@@ -67,6 +71,14 @@ impl GridView {
                 input
             }
         };
+        let driver_id = self.live.as_ref().map_or("sqlite", |live| live.driver_id.as_str());
+        let names = self
+            .table_source
+            .columns()
+            .iter()
+            .map(|column| completion_name(driver_id, &column.name))
+            .collect();
+        input.update(cx, |input, _| input.set_completions(names));
         if self.search.server.shown_for.as_ref() != Some(&self.catalog.grid_table) {
             let text = self.table_where(&self.catalog.grid_table);
             input.update(cx, |input, cx| input.set_content_quiet(&text, cx));
