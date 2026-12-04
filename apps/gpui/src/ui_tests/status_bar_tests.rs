@@ -478,6 +478,7 @@ fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut T
         view.update(cx, |view, cx| {
             view.tabs.open_table(&table);
             view.catalog.grid_table = table.clone();
+            view.grid_is_query = false;
             view.open_export_file_bar(cx);
         });
     });
