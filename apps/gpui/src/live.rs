@@ -170,6 +170,13 @@ impl LiveSession {
         self.sessions.database_service()
     }
 
+    pub(crate) fn query_timeout_secs(&self) -> Option<u32> {
+        self.saved
+            .as_ref()
+            .and_then(|(id, _)| self.database_service().metadata(*id))
+            .and_then(|metadata| metadata.query_timeout_secs)
+    }
+
     pub fn supports_table_row_count(&self) -> bool {
         matches!(
             self.driver_id.as_str(),

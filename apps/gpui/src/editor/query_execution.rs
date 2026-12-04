@@ -73,7 +73,8 @@ impl Execution {
     }
 
     pub fn run(self, session: &Arc<LiveSession>, cancel: CancellationToken) -> Vec<Outcome> {
-        let control = statement_control(&cancel);
+        let query_timeout_secs = session.query_timeout_secs();
+        let control = statement_control(&cancel, query_timeout_secs);
         let mut outcomes = Vec::new();
         let mut budget = QueryResultBudget::default();
         let needs_session = self.schema.is_some() || self.statements.len() > 1;
@@ -86,8 +87,13 @@ impl Execution {
             None
         };
         if let Some(schema) = self.schema.as_deref()
-            && let Err(mut error) =
-                session.run_editor_batch(shared.as_ref(), schema, &[], &statement_control(&cancel), &mut budget)
+            && let Err(mut error) = session.run_editor_batch(
+                shared.as_ref(),
+                schema,
+                &[],
+                &statement_control(&cancel, query_timeout_secs),
+                &mut budget,
+            )
         {
             error.message = format!("Could not apply the selected schema or database: {}", error.message);
             error.position = None;
@@ -97,7 +103,7 @@ impl Execution {
         if outcomes.is_empty() {
             for (index, sql) in self.statements.into_iter().enumerate() {
                 let (started, clock) = (Instant::now(), SystemTime::now());
-                let control = statement_control(&cancel);
+                let control = statement_control(&cancel, query_timeout_secs);
                 let result = session.run_editor_batch(shared.as_ref(), &sql, &self.params, &control, &mut budget);
                 let elapsed = started.elapsed();
                 let rows = result
@@ -123,8 +129,10 @@ impl Execution {
     }
 }
 
-fn statement_control(cancel: &CancellationToken) -> bookie_core::OperationControl {
-    bounded_with(30, cancel.clone())
+fn statement_control(cancel: &CancellationToken, query_timeout_secs: Option<u32>) -> bookie_core::OperationControl {
+    let timeout_secs =
+        bookie_app_services::operation_control::effective_timeout(query_timeout_secs, QUERY_READ_DEADLINE_SECS);
+    bounded_with(timeout_secs, cancel.clone())
 }
 
 fn name_failed_statement(mut error: QueryFailure, sql: &str, index: usize, total: usize) -> QueryFailure {
@@ -152,13 +160,32 @@ mod tests {
     #[test]
     fn each_statement_gets_a_fresh_deadline_and_shares_cancellation() {
         let cancel = CancellationToken::new();
-        let first = statement_control(&cancel);
+        let first = statement_control(&cancel, None);
         std::thread::sleep(Duration::from_millis(5));
-        let second = statement_control(&cancel);
+        let second = statement_control(&cancel, None);
         assert!(second.deadline() > first.deadline());
         cancel.cancel();
         assert!(first.cancellation_token().is_cancelled());
         assert!(second.cancellation_token().is_cancelled());
+    }
+
+    #[test]
+    fn configured_connection_timeout_reaches_the_query_deadline() {
+        let cancel = CancellationToken::new();
+        let before = tokio::time::Instant::now();
+        let control = statement_control(&cancel, Some(2));
+        let deadline = control.deadline().expect("a configured timeout has a deadline");
+        assert!(deadline >= before + Duration::from_secs(2));
+        assert!(deadline <= before + Duration::from_secs(3));
+    }
+
+    #[test]
+    fn missing_connection_timeout_keeps_the_existing_default() {
+        let before = tokio::time::Instant::now();
+        let default = statement_control(&CancellationToken::new(), None);
+        let deadline = default.deadline().expect("the GPUI default has a deadline");
+        assert!(deadline >= before + Duration::from_secs(u64::from(QUERY_READ_DEADLINE_SECS)));
+        assert!(deadline <= before + Duration::from_secs(u64::from(QUERY_READ_DEADLINE_SECS) + 1));
     }
 
     #[test]
