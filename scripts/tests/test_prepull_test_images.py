@@ -40,6 +40,7 @@ DRIVER_TLS_FIXTURES = ROOT / "tests/fixtures/driver-tls"
 
 MODULE_START = re.compile(r"\b(" + "|".join(TESTCONTAINERS_MODULES_0_15_IMAGES) + r")::default\(\)")
 GENERIC_START = re.compile(r'GenericImage::new\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
+POSTGRES_EXTENSION_START = re.compile(r'start_extension_postgres\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
 TAG_ARGUMENT = re.compile(r"with_tag\(\s*([^)]+?)\s*\)")
 TAG_CONSTANT = re.compile(r"const ([A-Z_]+):\s*&(?:'static )?str\s*=\s*\"([^\"]+)\"")
 
@@ -81,7 +82,8 @@ def started_images(directory):
     images = set()
     for text in sources.values():
         images.update(module_image(text, match, constants) for match in MODULE_START.finditer(text))
-        images.update(f"{name}:{tag}" for name, tag in GENERIC_START.findall(text))
+        for pattern in (GENERIC_START, POSTGRES_EXTENSION_START):
+            images.update(f"{name}:{tag}" for name, tag in pattern.findall(text))
     return images
 
 
@@ -183,6 +185,14 @@ class PrepullTestImagesTests(unittest.TestCase):
                 sources = (directory, *GROUP_EXTRA_SOURCES.get(group, ()))
                 expected = set().union(*(started_images(source) for source in sources))
                 self.assertEqual(groups.get(group, set()), expected)
+
+    def test_rollback_pre_pull_skips_unrelated_driver_fixtures(self):
+        result, calls = run("b4-rollback")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            {call for call in calls if call.startswith("pull ")},
+            {"pull --quiet mysql:8.4.13", "pull --quiet mariadb:11", "pull --quiet postgres:16-alpine"},
+        )
 
     def test_the_tls_group_pulls_all_fixture_and_compose_images(self):
         self.assertEqual(listed_groups().get("driver-tls", set()), fixture_images())

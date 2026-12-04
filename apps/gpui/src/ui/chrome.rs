@@ -335,16 +335,25 @@ impl GridView {
                     .child(label),
             )
             .children(match &row {
-                TreeRow::Table(table) => self.table_sizes.get(table.schema.as_deref(), &table.name).map(|bytes| {
-                    let name = table.name.clone();
-                    div()
-                        .debug_selector(move || format!("sidebar-size-{name}"))
-                        .flex_none()
-                        .pr_1()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(bookie_app_services::table_sizes::size_label(bytes))
-                }),
+                TreeRow::Table(table) => self
+                    .table_sizes
+                    .stats(table.schema.as_deref(), &table.name)
+                    .map(|stats| {
+                        let name = table.name.clone();
+                        div()
+                            .debug_selector(move || format!("sidebar-size-{name}"))
+                            .flex_none()
+                            .pr_1()
+                            .text_size(px(size::TEXT_SMALL))
+                            .text_color(rgb(theme.muted_foreground))
+                            .child(bookie_app_services::table_sizes::size_label(stats.bytes))
+                            .children(stats.estimated_rows.map(|rows| {
+                                let name = table.name.clone();
+                                div()
+                                    .debug_selector(move || format!("sidebar-estimate-{name}"))
+                                    .child(format!(" · Est. rows: {rows}"))
+                            }))
+                    }),
                 _ => None,
             });
         let line = if current {

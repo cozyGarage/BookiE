@@ -719,8 +719,7 @@ jobs:
         run: bash src/scripts/docker-hub-login.sh
       - name: Pre-pull MySQL and PostgreSQL fixtures
         run: |
-          bash src/scripts/prepull-test-images.sh mysql
-          bash src/scripts/prepull-test-images.sh postgres
+          bash src/scripts/prepull-test-images.sh b4-rollback
       - name: Focused MySQL and PostgreSQL rollback cases
         run: cd src && python3 scripts/run-test-layer.py b4-rollback
 

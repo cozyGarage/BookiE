@@ -733,6 +733,15 @@ impl LiveSession {
         cache.get(&(table.schema.clone(), table.name.clone())).cloned()
     }
 
+    pub fn matching_cached_column(&self, table: &TableInfo, needle: &str) -> Option<String> {
+        let cache = self.column_cache.lock().ok()?;
+        cache
+            .get(&(table.schema.clone(), table.name.clone()))?
+            .iter()
+            .find(|column| column.name.to_lowercase().contains(needle))
+            .map(|column| column.name.clone())
+    }
+
     pub fn forget_columns(&self) {
         self.metadata_epoch.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut cache) = self.column_cache.lock() {

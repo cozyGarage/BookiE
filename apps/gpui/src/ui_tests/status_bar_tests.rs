@@ -247,11 +247,13 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn sidebar_tables_show_their_size_when_the_database_reports_one(cx: &mut TestAppContext) {
+fn sidebar_tables_show_size_and_a_reported_zero_estimate(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(900.0)));
     view.update(cx, |view, cx| {
         view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            comment: None,
+            estimated_rows: Some(0),
             schema: None,
             name: "orders".into(),
             bytes: 5 * 1024 * 1024,
@@ -264,6 +266,7 @@ fn sidebar_tables_show_their_size_when_the_database_reports_one(cx: &mut TestApp
         cx.debug_bounds("sidebar-size-orders").is_some(),
         "orders shows its size"
     );
+    assert!(cx.debug_bounds("sidebar-estimate-orders").is_some());
 }
 
 #[gpui::test]
