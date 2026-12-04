@@ -794,6 +794,35 @@ mod tests {
     }
 
     #[test]
+    fn mysql_table_comment_create_and_edit_use_reviewed_statements() {
+        let plan = plan_create_table(
+            "mysql",
+            Some("sales"),
+            "orders",
+            vec![DraftColumn::from_info(column("id"))],
+            Some("owner's note"),
+        )
+        .unwrap();
+        assert_eq!(
+            plan.statements.last().unwrap().0,
+            "ALTER TABLE `sales`.`orders` COMMENT = 'owner''s note'"
+        );
+        let edit = plan_structure_change(
+            SaveTarget {
+                driver_id: "mysql",
+                schema: Some("sales"),
+                table: "orders",
+                columns: &[],
+            },
+            StructureChangeKind::EditTableComment,
+            "",
+            &TableStructure::default(),
+        )
+        .unwrap();
+        assert_eq!(edit.preview, "ALTER TABLE `sales`.`orders` COMMENT = ''");
+    }
+
+    #[test]
     fn editing_a_column_comment_leaves_the_column_definition_alone() {
         let mut original = column("Order item");
         original.comment = Some("old note".into());
