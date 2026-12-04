@@ -166,7 +166,14 @@ pub fn plan_create_table(
     };
     let mut sql = materialize_ops(&[op], driver_id).map_err(describe)?;
     if let Some(comment) = table_comment.filter(|text| !text.is_empty()) {
-        sql.push(build_table_comment(driver_id, schema, table, Some(comment)).map_err(describe)?);
+        if driver_id == "mysql" {
+            let option = bookie_core::sql_ddl::mysql_table_comment_option(Some(comment)).map_err(describe)?;
+            sql.first_mut()
+                .ok_or_else(|| StructureChangeError::Input("Create table produced no statement".into()))?
+                .push_str(&format!(" {option}"));
+        } else {
+            sql.push(build_table_comment(driver_id, schema, table, Some(comment)).map_err(describe)?);
+        }
     }
     Ok(plan_from_sql(sql))
 }
@@ -803,10 +810,8 @@ mod tests {
             Some("owner's note"),
         )
         .unwrap();
-        assert_eq!(
-            plan.statements.last().unwrap().0,
-            "ALTER TABLE `sales`.`orders` COMMENT = 'owner''s note'"
-        );
+        assert_eq!(plan.statements.len(), 1);
+        assert!(plan.statements[0].0.ends_with("COMMENT = 'owner''s note'"));
         let edit = plan_structure_change(
             SaveTarget {
                 driver_id: "mysql",

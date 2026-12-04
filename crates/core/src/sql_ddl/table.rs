@@ -12,6 +12,17 @@ pub fn supports_table_comment(driver_id: &str) -> bool {
     matches!(driver_id, "postgres" | "mssql" | "mysql")
 }
 
+/// A mode-independent MySQL table comment option, for CREATE and ALTER TABLE.
+pub fn mysql_table_comment_option(comment: Option<&str>) -> Result<String, BuildDdlError> {
+    let comment = validated_comment(comment)?;
+    if comment.is_some_and(|text| text.contains('\\')) {
+        return Err(BuildDdlError::UnsafeComment(
+            "MySQL table comments with backslashes cannot be represented safely for every SQL mode".into(),
+        ));
+    }
+    Ok(format!("COMMENT = {}", string_literal("mysql", comment.unwrap_or(""))))
+}
+
 pub fn build_table_comment(
     driver_id: &str,
     schema: Option<&str>,
@@ -24,15 +35,10 @@ pub fn build_table_comment(
     validate_table(table)?;
     let comment = validated_comment(comment)?;
     if driver_id == "mysql" {
-        if comment.is_some_and(|text| text.contains('\\')) {
-            return Err(BuildDdlError::UnsafeComment(
-                "MySQL table comments with backslashes cannot be represented safely for every SQL mode".into(),
-            ));
-        }
-        let value = string_literal(driver_id, comment.unwrap_or(""));
         return Ok(format!(
-            "ALTER TABLE {} COMMENT = {value}",
-            qualified_table(driver_id, schema, table)
+            "ALTER TABLE {} {}",
+            qualified_table(driver_id, schema, table),
+            mysql_table_comment_option(comment)?
         ));
     }
     if driver_id == "mssql" {
