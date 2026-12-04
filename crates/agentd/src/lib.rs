@@ -377,6 +377,25 @@ impl Connection for SessionConnection {
             .await
     }
 
+    async fn fetch_table_write_capabilities(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        self.inner.fetch_table_write_capabilities(schema, table).await
+    }
+
+    async fn fetch_table_write_capabilities_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        self.inner
+            .fetch_table_write_capabilities_controlled(schema, table, control)
+            .await
+    }
+
     async fn fetch_inbound_foreign_keys(
         &self,
         schema: Option<&str>,

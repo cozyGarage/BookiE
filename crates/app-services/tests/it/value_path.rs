@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod accounting;
+mod null_default;
 mod runner;
 
 use std::collections::BTreeMap;
