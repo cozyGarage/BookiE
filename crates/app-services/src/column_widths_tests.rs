@@ -15,13 +15,13 @@ fn table_width_snapshot_matches_individual_reads_for_legacy_widths() {
     .unwrap();
     let store = store_in(&dir);
 
-    let widths = store.load_table_widths(id, "users");
+    let widths = store.load_table_widths(id, "users", ["id", "name", "notes", "missing"]);
     assert_eq!(widths.len(), 3);
     for column in ["id", "name", "notes"] {
         assert_eq!(widths.get(column).copied(), store.load(id, "users", column));
     }
-    assert!(store.load_table_widths(Uuid::new_v4(), "users").is_empty());
-    assert!(store.load_table_widths(id, "missing").is_empty());
+    assert!(store.load_table_widths(Uuid::new_v4(), "users", ["id"]).is_empty());
+    assert!(store.load_table_widths(id, "missing", ["id"]).is_empty());
 }
 
 #[test]
