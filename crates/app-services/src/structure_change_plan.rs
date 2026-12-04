@@ -820,6 +820,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(edit.preview, "ALTER TABLE `sales`.`orders` COMMENT = ''");
+        for statement in [&plan.statements.last().unwrap().0, &edit.preview] {
+            let facts = bookie_policy::classify(statement, "mysql");
+            assert!(
+                facts.writes(),
+                "comment changes must require write permission: {facts:?}"
+            );
+            assert!(
+                facts.contains_ddl(),
+                "comment changes must be governed as DDL: {facts:?}"
+            );
+        }
     }
 
     #[test]
