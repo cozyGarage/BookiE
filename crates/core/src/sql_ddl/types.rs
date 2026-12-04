@@ -873,7 +873,6 @@ pub(crate) fn render_column_definition(
     if driver_id == "postgres"
         && let Some(original) = &column.original
         && original.data_type == column.data_type
-        && (original.enum_type.is_some() || original.domain_type.is_some())
         && original.ddl_data_type.is_none()
     {
         return Err(BuildDdlError::CatalogTypeIdentityUnavailable);

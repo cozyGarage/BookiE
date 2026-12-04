@@ -79,6 +79,25 @@ fn postgres_missing_catalog_ddl_type_must_not_rebind_a_known_custom_type() {
 }
 
 #[test]
+fn postgres_legacy_metadata_without_type_identity_is_refused() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    let encoded = serde_json::to_string(&original).unwrap();
+    let legacy: ColumnInfo = serde_json::from_str(&encoded).unwrap();
+    assert!(matches!(
+        build_create_table(
+            "postgres",
+            Some("public"),
+            "copy",
+            &[DraftColumn::from_info(legacy)],
+            &[],
+            &[]
+        ),
+        Err(BuildDdlError::CatalogTypeIdentityUnavailable)
+    ));
+}
+
+#[test]
 fn postgres_catalog_ddl_type_cannot_inject_a_column_constraint() {
     for candidate in [
         "text NOT NULL DEFAULT 'injected'",
