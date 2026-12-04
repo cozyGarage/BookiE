@@ -11,17 +11,19 @@ fn parts(renders: usize) -> std::collections::BTreeMap<&'static str, usize> {
 }
 
 #[gpui::test]
-fn typing_in_the_sidebar_search_renders_every_window_part_twice(cx: &mut TestAppContext) {
+fn typing_in_the_sidebar_search_renders_every_window_part_once(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
         let handle = view.read(cx).sidebar.search.read(cx).focus_handle_for_tests();
         window.focus(&handle, cx);
     });
     cx.run_until_parked();
-    render_probe::take();
     cx.simulate_input("o");
     cx.run_until_parked();
-    assert_eq!(render_probe::take(), parts(2));
+    render_probe::take();
+    cx.simulate_input("r");
+    cx.run_until_parked();
+    assert_eq!(render_probe::take(), parts(1));
 }
 
 #[gpui::test]
