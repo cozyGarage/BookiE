@@ -1551,6 +1551,30 @@ fn the_sidebar_search_takes_typed_text_and_filters_the_tree(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn the_sidebar_says_no_matching_table_only_when_the_search_matches_nothing(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    let shows_empty_note = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.debug_bounds("sidebar-no-match").is_some()
+    };
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.sidebar.search.update(cx, |input, cx| input.set_content("aud", cx))
+        })
+    });
+    assert!(!shows_empty_note(cx), "a matching search shows its table, not the note");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.sidebar
+                .search
+                .update(cx, |input, cx| input.set_content("zzzz", cx))
+        })
+    });
+    assert!(shows_empty_note(cx), "a search that matches nothing says so");
+}
+
+#[gpui::test]
 fn the_sidebar_locate_regex_and_active_only_controls_filter_the_tree(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
