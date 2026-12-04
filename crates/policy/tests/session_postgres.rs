@@ -82,7 +82,7 @@ fn free_port() -> u16 {
 async fn start_pgbouncer(upstream: &ConnectOptions) -> (ContainerAsync<GenericImage>, ConnectOptions) {
     let port = free_port();
     let container = GenericImage::new("edoburu/pgbouncer", "v1.24.1-p1")
-        .with_wait_for(WaitFor::message_on_stdout("process up: PgBouncer"))
+        .with_wait_for(WaitFor::Nothing)
         .with_network("host")
         .with_env_var("DB_HOST", "127.0.0.1")
         .with_env_var("DB_PORT", upstream.port.to_string())
