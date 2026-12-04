@@ -1,4 +1,7 @@
-use bookie_core::sql_ddl::{BuildDdlError, DraftColumn, StructureOp, build_table_comment, materialize_ops};
+use bookie_core::sql_ddl::{
+    BuildDdlError, DraftColumn, StructureOp, build_create_table_with_table_comment, build_table_comment,
+    materialize_ops,
+};
 use bookie_core::sql_dialect::quote_ident;
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 
@@ -156,25 +159,8 @@ pub fn plan_create_table(
     table_comment: Option<&str>,
 ) -> Result<StructureChangePlan, StructureChangeError> {
     check_draft_columns(&columns)?;
-    let op = StructureOp::CreateTable {
-        schema: schema.map(str::to_string),
-        table: table.to_string(),
-        columns,
-        indexes: Vec::new(),
-        fks: Vec::new(),
-        default_collation: None,
-    };
-    let mut sql = materialize_ops(&[op], driver_id).map_err(describe)?;
-    if let Some(comment) = table_comment.filter(|text| !text.is_empty()) {
-        if driver_id == "mysql" {
-            let option = bookie_core::sql_ddl::mysql_table_comment_option(Some(comment)).map_err(describe)?;
-            sql.first_mut()
-                .ok_or_else(|| StructureChangeError::Input("Create table produced no statement".into()))?
-                .push_str(&format!(" {option}"));
-        } else {
-            sql.push(build_table_comment(driver_id, schema, table, Some(comment)).map_err(describe)?);
-        }
-    }
+    let sql = build_create_table_with_table_comment(driver_id, schema, table, &columns, &[], &[], None, table_comment)
+        .map_err(describe)?;
     Ok(plan_from_sql(sql))
 }
 

@@ -12,7 +12,6 @@ pub fn supports_table_comment(driver_id: &str) -> bool {
     matches!(driver_id, "postgres" | "mssql" | "mysql")
 }
 
-/// A mode-independent MySQL table comment option, for CREATE and ALTER TABLE.
 pub fn mysql_table_comment_option(comment: Option<&str>) -> Result<String, BuildDdlError> {
     let comment = validated_comment(comment)?;
     if comment.is_some_and(|text| text.contains('\\')) {
@@ -121,6 +120,33 @@ pub fn build_create_table_with_default_collation(
     }
 
     Ok(out)
+}
+
+pub fn build_create_table_with_table_comment(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    columns: &[DraftColumn],
+    indexes: &[IndexInfo],
+    fks: &[ForeignKeyInfo],
+    default_collation: Option<&str>,
+    table_comment: Option<&str>,
+) -> Result<Vec<String>, BuildDdlError> {
+    let mut statements =
+        build_create_table_with_default_collation(driver_id, schema, table, columns, indexes, fks, default_collation)?;
+    if let Some(comment) = table_comment.filter(|comment| !comment.is_empty()) {
+        if driver_id == "mysql" {
+            let option = mysql_table_comment_option(Some(comment))?;
+            let Some(create_statement) = statements.first_mut() else {
+                return Err(BuildDdlError::NoColumns);
+            };
+            create_statement.push(' ');
+            create_statement.push_str(&option);
+        } else {
+            statements.push(build_table_comment(driver_id, schema, table, Some(comment))?);
+        }
+    }
+    Ok(statements)
 }
 
 fn table_definitions(
