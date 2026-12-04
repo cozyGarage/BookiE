@@ -55,6 +55,21 @@ fn a_mysql_modify_restates_the_collation_even_when_only_nullability_changed() {
 }
 
 #[test]
+fn a_mysql_generated_column_places_collation_before_its_expression() {
+    let data_type = "varchar(80) GENERATED ALWAYS AS (CONCAT('customer''s ', a)) STORED";
+    let mut column = collated(data_type, Some("utf8mb4_uca1400_ai_ci"));
+    column.original.as_mut().unwrap().is_generated = true;
+    column.comment = Some("derived".into());
+
+    let statements = build_alter_column("mysql", None, "people", &column).unwrap();
+
+    assert_eq!(
+        statements,
+        vec!["ALTER TABLE `people` MODIFY COLUMN `label` varchar(80) COLLATE `utf8mb4_uca1400_ai_ci` GENERATED ALWAYS AS (CONCAT('customer''s ', a)) STORED COMMENT 'derived'".to_string()]
+    );
+}
+
+#[test]
 fn a_mssql_nullability_change_keeps_the_column_collation() {
     let mut column = collated("nvarchar(40)", Some("Latin1_General_100_BIN2"));
     column.nullable = false;

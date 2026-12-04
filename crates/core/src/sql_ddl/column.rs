@@ -1,7 +1,7 @@
 use crate::sql_dialect::quote_ident;
 
 use super::types::{
-    BuildDdlError, DraftColumn, collation_clause, column_comment_statement, comment_changed,
+    BuildDdlError, DraftColumn, collation_clause, column_comment_statement, comment_changed, is_mysql_generated_type,
     mssql_alter_column_keeping_mask, mssql_drop_default_constraint, qualified_table, render_column_definition,
     sql_literal, validate_column_name, validate_safe_type, validate_table, validated_default,
 };
@@ -146,6 +146,14 @@ fn alter_column_mysql(
     table: &str,
     column: &DraftColumn,
 ) -> Result<Vec<String>, BuildDdlError> {
+    if let Some(original) = column.original.as_ref().filter(|original| original.is_generated) {
+        if !is_mysql_generated_type(&original.data_type) {
+            return Err(BuildDdlError::GeneratedExpressionUnavailable);
+        }
+        if original.data_type != column.data_type {
+            return Err(BuildDdlError::GeneratedColumnDefinitionChanged);
+        }
+    }
     let column_def = render_column_definition(driver_id, column, false)?;
     Ok(vec![format!(
         "ALTER TABLE {} MODIFY COLUMN {}",
