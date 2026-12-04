@@ -62,7 +62,7 @@ impl GridView {
             self.status = crate::save_ui::TRANSACTION_BLOCKS_SAVE.into();
             return None;
         }
-        if self.save.busy || self.save.pending.is_some() {
+        if self.save.in_flight() {
             self.status = "A save is already running or waiting for your review".into();
             return None;
         }
@@ -203,7 +203,7 @@ impl GridView {
     pub(crate) fn import_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         use bookie_core::export::CsvDelimiter;
         let input = self.import.input.clone()?;
-        if !self.import.open || self.save.pending.is_some() || self.save.busy {
+        if !self.import.open || self.save.in_flight() {
             return None;
         }
         let relational = self.import_data_model() == Some(bookie_core::DataModel::Relational);

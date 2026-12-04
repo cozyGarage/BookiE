@@ -123,7 +123,7 @@ impl GridView {
             }
             return false;
         }
-        if !self.save.busy && self.save.pending.is_none() {
+        if !self.save.in_flight() {
             self.request_save(cx);
         }
         cx.notify();

@@ -4497,3 +4497,11 @@ fn csv_export_offers_spreadsheet_safe_text_and_plain_numbers(cx: &mut TestAppCon
     let changed = view.read_with(cx, |view, cx| view.export_csv_options(cx));
     assert!(!changed.sanitize_formulas && changed.spare_plain_numbers);
 }
+
+#[test]
+fn a_save_is_in_flight_while_busy() {
+    let mut save = crate::save_ui::SaveState::default();
+    assert!(!save.in_flight());
+    save.busy = true;
+    assert!(save.in_flight());
+}

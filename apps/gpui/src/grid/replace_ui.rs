@@ -115,7 +115,7 @@ impl GridView {
     }
 
     pub(crate) fn open_replace_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.replace_enabled() || self.form_open() || self.save.pending.is_some() || self.save.busy {
+        if !self.replace_enabled() || self.form_open() || self.save.in_flight() {
             return;
         }
         let find = self.replace.find.get_or_insert_with(|| {
@@ -150,7 +150,7 @@ impl GridView {
         let (Some(find), Some(with)) = (self.replace.find.clone(), self.replace.with.clone()) else {
             return;
         };
-        if !self.replace.open || self.save.pending.is_some() || self.save.busy {
+        if !self.replace.open || self.save.in_flight() {
             return;
         }
         if find.read(cx).content().is_empty() {

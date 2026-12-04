@@ -64,15 +64,15 @@ impl GridView {
     }
 
     pub(crate) fn can_undo_edit(&self) -> bool {
-        !self.cell_edit.undo.is_empty() && !self.save.busy && self.save.pending.is_none()
+        !self.cell_edit.undo.is_empty() && !self.save.in_flight()
     }
 
     pub(crate) fn can_redo_edit(&self) -> bool {
-        !self.cell_edit.redo.is_empty() && !self.save.busy && self.save.pending.is_none()
+        !self.cell_edit.redo.is_empty() && !self.save.in_flight()
     }
 
     pub(crate) fn undo_edit(&mut self, cx: &mut Context<Self>) {
-        if self.save.busy || self.save.pending.is_some() {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before undoing".into();
             return;
         }
@@ -93,7 +93,7 @@ impl GridView {
     }
 
     pub(crate) fn redo_edit(&mut self, cx: &mut Context<Self>) {
-        if self.save.busy || self.save.pending.is_some() {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before redoing".into();
             return;
         }

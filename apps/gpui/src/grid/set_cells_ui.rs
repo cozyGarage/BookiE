@@ -56,7 +56,7 @@ impl GridView {
     }
 
     pub(crate) fn open_set_cells_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.set_cells_enabled() || self.form_open() || self.save.pending.is_some() || self.save.busy {
+        if !self.set_cells_enabled() || self.form_open() || self.save.in_flight() {
             return;
         }
         let input = self.cell_edit.set.input.get_or_insert_with(|| {

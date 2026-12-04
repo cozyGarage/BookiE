@@ -174,7 +174,7 @@ impl GridView {
     }
 
     pub(crate) fn paste_cells(&mut self, cx: &mut Context<Self>) {
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
@@ -195,7 +195,7 @@ impl GridView {
     }
 
     pub(crate) fn paste_literal_cell(&mut self, cx: &mut Context<Self>) {
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
