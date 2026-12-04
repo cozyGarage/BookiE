@@ -1019,6 +1019,17 @@ class CiWorkflowTests(unittest.TestCase):
                 self.assertIn(artifact_root, job)
 
 
+    def test_github_fixture_uploads_require_a_completed_test_step(self):
+        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
+        for job_id, step_id in (("b4-rollback", "rollback-fixture"), ("pg-release", "release-fixture")):
+            with self.subTest(job=job_id):
+                job = re.search(rf"(?ms)^  {job_id}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
+                upload = job.split("      - name: Upload validation evidence\n", 1)[1]
+                self.assertIn(f"id: {step_id}", job)
+                self.assertIn(f"always() && (steps.{step_id}.outcome == 'success' ||", upload)
+                self.assertIn(f"steps.{step_id}.outcome == 'failure')", upload)
+                self.assertIn("if-no-files-found: error", upload)
+
     def test_containerized_preflight_marks_workspace_safe_before_git(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         job = re.search(r"(?ms)^  guards:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
