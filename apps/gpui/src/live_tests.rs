@@ -1298,7 +1298,10 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
     };
     script.on(
         "SELECT main",
-        Reply::Signal(entered, Box::new(Reply::AfterGate(gate.clone(), Box::new(rows.clone())))),
+        Reply::Signal(
+            entered,
+            Box::new(Reply::AfterGate(gate.clone(), Box::new(rows.clone()))),
+        ),
     );
     script.on("SELECT side", rows);
     let runtime = tokio::runtime::Builder::new_multi_thread()

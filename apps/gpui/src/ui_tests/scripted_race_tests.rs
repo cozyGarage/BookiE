@@ -164,7 +164,10 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
     let (entered, dispatch) = std::sync::mpsc::channel();
     first.on(
         "SELECT N",
-        Reply::Signal(entered, Box::new(Reply::AfterGate(gate.clone(), Box::new(numbers(111))))),
+        Reply::Signal(
+            entered,
+            Box::new(Reply::AfterGate(gate.clone(), Box::new(numbers(111)))),
+        ),
     );
     let second = Script::new();
     second.on("SELECT N", numbers(222));
