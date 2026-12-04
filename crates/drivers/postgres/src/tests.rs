@@ -468,7 +468,7 @@ fn postgres_offers_a_socket_directory() {
 #[test]
 fn a_serial_default_marks_the_column_auto_increment_and_is_hidden() {
     assert_eq!(
-        auto_increment_and_default(Some("nextval('people_id_seq'::regclass)".into()), false),
+        auto_increment_and_default(Some("nextval('people_id_seq'::regclass)".into()), true),
         (true, None)
     );
 }
