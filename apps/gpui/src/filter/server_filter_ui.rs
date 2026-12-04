@@ -3,16 +3,8 @@ use bookie_core::{FilterSet, TableInfo};
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
 
-fn completion_name(driver_id: &str, column: &str) -> String {
-    let plain = column.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
-        && column
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if plain {
-        column.to_owned()
-    } else {
-        bookie_core::sql_dialect::quote_ident(driver_id, column)
-    }
+pub(super) fn completion_name(driver_id: &str, column: &str) -> String {
+    bookie_core::sql_dialect::quote_ident(driver_id, column)
 }
 
 const PLACEHOLDER: &str = "e.g. status = 'open' AND total > 100";

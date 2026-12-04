@@ -85,7 +85,7 @@ fn ctrl_space_completes_a_column_name_in_the_where_row(cx: &mut TestAppContext) 
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         let input = view.search.server.input.as_ref().expect("filter input");
-        assert_eq!(input.read(cx).content(), "paid = 1 AND customer");
+        assert_eq!(input.read(cx).content(), "paid = 1 AND \"customer\"");
     });
 }
 
@@ -314,4 +314,10 @@ fn clear_all_is_available_while_a_filter_row_is_open_even_with_nothing_applied(c
     view.read_with(cx, |view, _| {
         assert!(view.can_clear_filters(), "an open WHERE row can be cleared too")
     });
+}
+
+#[test]
+fn a_reserved_word_column_is_never_completed_bare() {
+    assert_eq!(super::server_filter_ui::completion_name("postgres", "order"), "\"order\"");
+    assert_eq!(super::server_filter_ui::completion_name("mysql", "group"), "`group`");
 }
