@@ -76,6 +76,20 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn ctrl_space_completes_a_column_name_in_the_where_row(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
+    cx.run_until_parked();
+    cx.simulate_input("paid = 1 AND cust");
+    cx.simulate_keystrokes("ctrl-space");
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let input = view.search.server.input.as_ref().expect("filter input");
+        assert_eq!(input.read(cx).content(), "paid = 1 AND customer");
+    });
+}
+
+#[gpui::test]
 fn the_sort_chip_is_visible_while_the_server_filter_row_is_closed(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(800.0)));

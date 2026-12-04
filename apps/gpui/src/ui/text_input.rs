@@ -39,6 +39,7 @@ actions!(
         Cancel,
         FocusNext,
         FocusPrevious,
+        Complete,
     ]
 );
 
@@ -55,6 +56,7 @@ pub struct TextInput {
     is_selecting: bool,
     masked: bool,
     compact: bool,
+    completions: Vec<String>,
 }
 
 fn compute_x_offset(align: gpui::TextAlign, bounds: Bounds<Pixels>, line_width: Pixels) -> Pixels {
@@ -95,6 +97,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("escape", Cancel, Some("TextInput")),
         KeyBinding::new("tab", FocusNext, Some("TextInput")),
         KeyBinding::new("shift-tab", FocusPrevious, Some("TextInput")),
+        KeyBinding::new("ctrl-space", Complete, Some("TextInput")),
         KeyBinding::new("ctrl-enter", gpui::NoAction, Some("Input")),
     ]);
     if cfg!(target_os = "macos") {
@@ -135,6 +138,7 @@ impl TextInput {
             is_selecting: false,
             masked: false,
             compact: false,
+            completions: Vec::new(),
         }
     }
 
@@ -195,6 +199,23 @@ impl TextInput {
 
     pub fn set_content_quiet(&mut self, text: &str, cx: &mut Context<Self>) {
         self.replace_content(text);
+        cx.notify();
+    }
+
+    pub fn set_completions(&mut self, names: Vec<String>) {
+        self.completions = names;
+    }
+
+    fn complete(&mut self, _: &Complete, _: &mut Window, cx: &mut Context<Self>) {
+        let cursor = self.cursor_offset();
+        let Some((range, text)) = complete_word(&self.content, cursor, &self.completions) else {
+            return;
+        };
+        let mut content = self.content.to_string();
+        content.replace_range(range.clone(), &text);
+        self.replace_content(&content);
+        self.selected_range = range.start + text.len()..range.start + text.len();
+        cx.emit(InputEvent::Changed);
         cx.notify();
     }
 
@@ -671,6 +692,7 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::select_right))
             .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::home))
+            .on_action(cx.listener(Self::complete))
             .on_action(cx.listener(Self::end))
             .on_action(cx.listener(Self::select_home))
             .on_action(cx.listener(Self::select_end))
@@ -810,5 +832,73 @@ mod tests {
         assert_eq!(compute_x_offset(gpui::TextAlign::Right, bounds, px(40.0)), px(60.0));
         assert_eq!(compute_x_offset(gpui::TextAlign::Right, bounds, px(120.0)), px(0.0));
         assert_eq!(compute_x_offset(gpui::TextAlign::Left, bounds, px(40.0)), px(0.0));
+    }
+}
+
+fn complete_word(content: &str, cursor: usize, names: &[String]) -> Option<(Range<usize>, String)> {
+    let before = content.get(..cursor)?;
+    let start = before
+        .rfind(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$' | '"' | '`')))
+        .map_or(0, |i| i + before[i..].chars().next().map_or(1, char::len_utf8));
+    let word = &before[start..];
+    let bare = word.trim_start_matches(['"', '`']).to_lowercase();
+    if bare.is_empty() {
+        return None;
+    }
+    let matches: Vec<&String> = names
+        .iter()
+        .filter(|name| name.trim_matches(['"', '`']).to_lowercase().starts_with(&bare))
+        .collect();
+    let first = matches.first()?;
+    let mut common = first.to_string();
+    for name in &matches[1..] {
+        let shared = common
+            .chars()
+            .zip(name.chars())
+            .take_while(|(a, b)| a.to_lowercase().eq(b.to_lowercase()))
+            .count();
+        common = common.chars().take(shared).collect();
+    }
+    (common.chars().count() > word.chars().count() || matches.len() == 1 && common != word)
+        .then_some((start..cursor, common))
+}
+
+#[cfg(test)]
+mod completion_tests {
+    use super::complete_word;
+
+    fn names() -> Vec<String> {
+        ["customer", "created_at", "total", "\"Order Id\""]
+            .map(String::from)
+            .to_vec()
+    }
+
+    #[test]
+    fn a_unique_prefix_completes_to_the_whole_name() {
+        let (range, text) = complete_word("status = 1 AND tot", 18, &names()).expect("match");
+        assert_eq!((range, text.as_str()), (15..18, "total"));
+    }
+
+    #[test]
+    fn matches_complete_to_their_common_prefix_or_the_single_match() {
+        assert!(
+            complete_word("c", 1, &names()).is_none(),
+            "customer and created_at share only c"
+        );
+        let found = complete_word("cr", 2, &names()).expect("one");
+        assert_eq!(found.1, "created_at");
+    }
+
+    #[test]
+    fn a_quoted_name_is_matched_and_kept_quoted() {
+        let (range, text) = complete_word("\"Ord", 4, &names()).expect("quoted");
+        assert_eq!((range, text.as_str()), (0..4, "\"Order Id\""));
+    }
+
+    #[test]
+    fn nothing_matching_or_no_word_changes_nothing() {
+        assert!(complete_word("zzz", 3, &names()).is_none());
+        assert!(complete_word("a = ", 4, &names()).is_none());
+        assert!(complete_word("customer", 8, &names()).is_none(), "already complete");
     }
 }
