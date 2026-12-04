@@ -81,13 +81,18 @@ pub fn search_tables<'a>(
     if needle.starts_with('>') {
         return Vec::new();
     }
-    let items = relation_items(tables, &[], "Table", "View");
+    if needle.is_empty() {
+        return tables.iter().map(|table| (table, "Table".into())).collect();
+    }
     let mut ranked = Vec::new();
-    for (table, item) in tables.iter().zip(items) {
-        if needle.is_empty() {
-            ranked.push((0, table, item.subtitle));
-        } else if let Some(rank) = score(&item, &needle) {
-            ranked.push((rank, table, item.subtitle));
+    for table in tables {
+        let name = table.name.to_lowercase();
+        let qualified = table
+            .schema
+            .as_ref()
+            .map(|schema| format!("{schema}.{}", table.name).to_lowercase());
+        if let Some(rank) = score_text(qualified.as_deref().unwrap_or(&name), &name, "table", &needle) {
+            ranked.push((rank, table, "Table".into()));
         } else if let Some(column) = matching_column(table, &needle) {
             ranked.push((10, table, format!("Column: {column}")));
         } else if matches_comment(table, &needle) {
@@ -125,10 +130,19 @@ pub fn filter(items: &[QuickItem], needle: &str) -> Vec<QuickItem> {
 
 fn score(item: &QuickItem, needle: &str) -> Option<u32> {
     let title = item.title.to_lowercase();
-    let name = match &item.target {
-        QuickTarget::Relation { name, .. } => name.to_lowercase(),
-        _ => title.clone(),
+    let relation_name = match &item.target {
+        QuickTarget::Relation { name, .. } => Some(name.to_lowercase()),
+        _ => None,
     };
+    score_text(
+        &title,
+        relation_name.as_deref().unwrap_or(&title),
+        &item.subtitle,
+        needle,
+    )
+}
+
+fn score_text(title: &str, name: &str, subtitle: &str, needle: &str) -> Option<u32> {
     if title == needle || name == needle {
         return Some(100);
     }
@@ -138,10 +152,10 @@ fn score(item: &QuickItem, needle: &str) -> Option<u32> {
     if title.contains(needle) {
         return Some(60);
     }
-    if item.subtitle.to_lowercase().contains(needle) {
+    if subtitle.to_lowercase().contains(needle) {
         return Some(40);
     }
-    is_subsequence(&title, needle).then_some(20)
+    is_subsequence(title, needle).then_some(20)
 }
 
 fn is_subsequence(haystack: &str, needle: &str) -> bool {
@@ -289,6 +303,23 @@ mod tests {
             matches,
             vec![(&tables[1], "Table".into()), (&tables[0], "Column: customer_id".into())]
         );
+    }
+
+    #[test]
+    fn catalog_title_search_keeps_the_existing_ranking_and_empty_order() {
+        let tables = [relation(Some("sales"), "old_orders"), relation(None, "orders")];
+        let items = relation_items(&tables, &[]);
+        for needle in ["", "orders", "sales.old", "table", ">"] {
+            let expected: Vec<_> = filter(&items, needle).into_iter().map(|item| item.target).collect();
+            let matches: Vec<_> = search_tables(&tables, needle, |_, _| None, |_, _| false)
+                .into_iter()
+                .map(|(table, _)| QuickTarget::Relation {
+                    schema: table.schema.clone(),
+                    name: table.name.clone(),
+                })
+                .collect();
+            assert_eq!(matches, expected, "{needle}");
+        }
     }
 
     #[test]
