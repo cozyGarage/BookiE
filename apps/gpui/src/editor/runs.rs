@@ -578,6 +578,9 @@ impl GridView {
         if closing_query && !self.remember_query_draft(cx) {
             return;
         }
+        if let Some(Tab::Table(table)) = self.tabs.items.get(index).cloned() {
+            self.cancel_table_load(&table);
+        }
         self.remember_closed_tab(index);
         if matches!(self.tabs.items.get(index), Some(Tab::Diagram)) {
             self.reset_diagram();
