@@ -222,6 +222,18 @@ fn pagination_mssql_uses_offset_fetch() {
 }
 
 #[test]
+fn pagination_oracle_uses_offset_fetch_with_or_without_an_order() {
+    assert_eq!(
+        build_order_and_pagination("oracle", Some("\"ID\" ASC"), 50, 100),
+        " ORDER BY \"ID\" ASC OFFSET 100 ROWS FETCH NEXT 50 ROWS ONLY"
+    );
+    assert_eq!(
+        build_order_and_pagination("oracle", None, 50, 0),
+        " OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY"
+    );
+}
+
+#[test]
 fn pagination_mssql_synthesizes_order_by_when_unsorted() {
     // OFFSET / FETCH is a suffix of ORDER BY in T-SQL, so an
     // unsorted page still needs one to parse at all.

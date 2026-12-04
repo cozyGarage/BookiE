@@ -1,1 +1,1 @@
-GPUI: tables with a primary key on MySQL, MariaDB, DuckDB, SQL Server and ClickHouse now load in key order, so a table larger than one page no longer risks repeated or missing rows between pages.
+GPUI: tables with a primary key on MySQL, MariaDB, DuckDB, SQL Server, ClickHouse and Oracle now load in key order, so a table larger than one page no longer risks repeated or missing rows between pages. On Oracle, the WHERE filter and value search no longer fail with a LIMIT syntax error.

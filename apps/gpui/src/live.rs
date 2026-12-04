@@ -1833,7 +1833,7 @@ fn sort_order(
         .collect()
 }
 
-const KEYED_PAGE_ORDER_DRIVERS: [&str; 4] = ["mysql", "duckdb", "mssql", "clickhouse"];
+const KEYED_PAGE_ORDER_DRIVERS: [&str; 5] = ["mysql", "duckdb", "mssql", "clickhouse", "oracle"];
 
 #[derive(Clone, Copy)]
 struct PageReader<'a> {
