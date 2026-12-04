@@ -20,6 +20,7 @@ use bookie_gpui::theme::{Theme, size};
 pub(crate) struct HomeFocusState {
     pub scroll: ScrollHandle,
     rows: HashMap<uuid::Uuid, HomeRowFocus>,
+    pub search: Option<gpui::Entity<crate::TextInput>>,
 }
 
 struct HomeRowFocus {
@@ -45,6 +46,12 @@ fn reveal_home_row(scroll: &ScrollHandle, bounds: Bounds<Pixels>) {
 
 impl GridView {
     pub(crate) fn sync_home_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.home_focus.search.is_none() {
+            let input = cx.new(|cx| crate::TextInput::new("Search saved connections", cx));
+            cx.subscribe(&input, |_, _, _: &crate::InputEvent, cx| cx.notify())
+                .detach();
+            self.home_focus.search = Some(input);
+        }
         if self.home_focus.rows.len() == self.connections.len()
             && self
                 .connections
@@ -155,12 +162,31 @@ impl GridView {
     }
 
     pub(crate) fn home_quick_start_card(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let query = self
+            .home_focus
+            .search
+            .as_ref()
+            .map(|input| input.read(cx).content().trim().to_lowercase())
+            .unwrap_or_default();
+        let search = self
+            .home_focus
+            .search
+            .clone()
+            .filter(|_| self.connections.len() >= SEARCH_MIN_CONNECTIONS);
+        let query = if search.is_some() { query } else { String::new() };
         card(theme).flex_1().child(card_title("Quick start", theme)).child(
             div()
                 .p_2()
                 .flex()
                 .flex_col()
+                .children(search.map(|input| div().pb_2().debug_selector(|| "home-search".into()).child(input)))
                 .children(self.connections.iter().enumerate().filter_map(|(index, saved)| {
+                    if !query.is_empty() {
+                        let shown_name = self.connection_name_for_display(Some(saved.id), &saved.name);
+                        if !connection_matches(saved, &shown_name, !self.privacy_mode, &query) {
+                            return None;
+                        }
+                    }
                     let id = saved.id;
                     let focus = self.home_focus.rows.get(&id)?;
                     let bounds = focus.bounds.clone();
@@ -463,6 +489,24 @@ fn footer_status(banner: Option<&(String, bool)>, status: &str) -> String {
         Some((text, false)) => text.clone(),
         _ => status.to_owned(),
     }
+}
+
+const SEARCH_MIN_CONNECTIONS: usize = 4;
+
+fn connection_matches(
+    saved: &bookie_app_services::read_session::ConnectionSummary,
+    shown_name: &str,
+    include_place: bool,
+    query: &str,
+) -> bool {
+    let place = if include_place {
+        connection_place(saved)
+    } else {
+        String::new()
+    };
+    [shown_name, saved.driver_id.as_str(), place.as_str()]
+        .iter()
+        .any(|field| field.to_lowercase().contains(query))
 }
 
 pub(crate) fn connection_label(saved: &bookie_app_services::read_session::ConnectionSummary) -> String {
