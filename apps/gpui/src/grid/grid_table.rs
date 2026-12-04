@@ -914,12 +914,12 @@ impl GridView {
             return saved_widths;
         };
         let unique_columns = unique_column_indices(columns);
-        for (index, (name, width)) in columns.iter_mut().enumerate() {
-            if unique_columns.contains(&index)
-                && let Some(saved) = store.load(*id, &scope.width_key(), name)
-            {
+        let names = unique_columns.iter().map(|&index| columns[index].0.as_str());
+        let mut remembered = store.load_table_widths(*id, &scope.width_key(), names);
+        for (name, width) in columns {
+            if let Some((name, saved)) = remembered.remove_entry(name.as_str()) {
                 *width = saved as f32;
-                saved_widths.insert(name.clone(), *width);
+                saved_widths.insert(name, *width);
             }
         }
         saved_widths
@@ -1372,6 +1372,23 @@ impl GridView {
             )
         };
         let gutter = Scrollbar::width();
+        let fonts = &self.fonts.settings;
+        let size = bookie_gpui::theme::size::GRID_HEADER;
+        let header_height = fonts
+            .grid_size
+            .map_or(size, |font| size.max(font * 1.5 + bookie_gpui::theme::size::TEXT_SMALL));
+        let compact = gpui_component::Size::XSmall;
+        let row_height = if self.wrap_text {
+            let base = bookie_gpui::theme::size::WRAPPED_ROW_HEIGHT;
+            Some(fonts.grid_size.map_or(base, |font| {
+                base.max(font * 1.5 * bookie_gpui::theme::size::WRAP_LINES as f32)
+            }))
+        } else {
+            fonts
+                .grid_size
+                .map(|font| f32::from(compact.table_row_height()).max(font * 1.5))
+        };
+        let row_size = row_height.map_or(compact, |height| gpui_component::Size::Size(px(height)));
         div()
             .size_full()
             .min_w_0()
@@ -1391,16 +1408,19 @@ impl GridView {
                             .flex_1()
                             .min_w_0()
                             .min_h_0()
+                            .when(!fonts.grid_family.is_empty(), |grid| {
+                                grid.font_family(fonts.grid_family.clone())
+                            })
+                            .when_some(fonts.grid_size, |grid, size| grid.text_size(px(size)))
+                            .when_some(fonts.grid_weight, |grid, weight| {
+                                grid.font_weight(gpui::FontWeight(f32::from(weight)))
+                            })
                             .child(
                                 DataTable::new(&self.table)
                                     .scrollbar_visible(false, false)
                                     .stripe(true)
-                                    .with_size(if self.wrap_text {
-                                        gpui_component::Size::Size(px(bookie_gpui::theme::size::WRAPPED_ROW_HEIGHT))
-                                    } else {
-                                        gpui_component::Size::XSmall
-                                    })
-                                    .header_row_height(px(bookie_gpui::theme::size::GRID_HEADER)),
+                                    .with_size(row_size)
+                                    .header_row_height(px(header_height)),
                             ),
                     )
                     .child(

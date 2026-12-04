@@ -55,8 +55,12 @@ impl RowInspector {
 
 impl GridView {
     pub(crate) fn ensure_row_inspector(&mut self, cx: &mut Context<Self>) {
-        self.ensure_table_keys(cx);
-        self.ensure_row_references(cx);
+        if self.row_detail_open
+            && matches!(self.tabs.current(), crate::Tab::Table(table) if table == &self.catalog.grid_table)
+        {
+            self.ensure_table_keys(cx);
+            self.ensure_row_references(cx);
+        }
     }
 
     fn ensure_table_keys(&mut self, cx: &mut Context<Self>) {
