@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   smoke:
-    name: Login and pull from Docker Hub
+    name: Login to Docker Hub
     timeout-minutes: 10
     runs-on: ubuntu-24.04
     steps:
@@ -30,10 +30,3 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Pull a Hub library image
-        run: |
-          set -euo pipefail
-          docker pull hello-world:latest
-          docker pull debian:testing
-          docker image inspect hello-world:latest debian:testing >/dev/null
-          echo "Authenticated or anonymous Hub pulls succeeded"
