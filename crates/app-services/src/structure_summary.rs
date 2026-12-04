@@ -132,7 +132,7 @@ mod tests {
             is_generated: false,
             comment: None,
             collation: None,
-            ddl_data_type: None,
+            ddl_data_type: Some("INTEGER".into()),
             enum_type: None,
             domain_type: None,
         }
