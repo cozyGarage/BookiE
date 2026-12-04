@@ -806,7 +806,11 @@ fn map_redis_error_in_context(err: RedisError, connecting: bool, verifies_cert: 
         } else {
             DriverError::Disconnected
         }
-    } else if msg.contains("NOAUTH") || msg.contains("WRONGPASS") || msg.contains("invalid password") {
+    } else if err.kind() == redis::ErrorKind::AuthenticationFailed
+        || msg.contains("NOAUTH")
+        || msg.contains("WRONGPASS")
+        || msg.contains("invalid password")
+    {
         DriverError::AuthFailed
     } else if verifies_cert && err.is_connection_dropped() {
         DriverError::Tls("certificate hostname mismatch; connection closed during TLS verification".into())

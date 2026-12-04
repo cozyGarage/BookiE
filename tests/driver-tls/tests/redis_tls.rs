@@ -28,6 +28,7 @@ async fn refused_redis_authentication_does_not_expose_credentials() {
             Ok(_) => panic!("wrong credentials must be refused"),
             Err(error) => error,
         };
+        assert!(matches!(error, DriverError::AuthFailed), "{error:?}");
         for rendered in [error.to_string(), format!("{error:?}")] {
             assert!(!rendered.contains(marker));
             assert!(!rendered.contains(&uri));
