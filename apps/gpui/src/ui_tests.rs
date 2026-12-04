@@ -3262,30 +3262,41 @@ fn every_home_shortcut_is_reachable_by_tab(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
 
-    let mut status_activated = false;
     let mut remaining = vec!["New query", "Connection status", "Command palette"];
     for _ in 0..60 {
         cx.simulate_keystrokes("tab");
         cx.run_until_parked();
-        cx.update(|window, cx| {
+        let focused = cx.update(|window, cx| {
             window.render_frame(cx);
-            remaining.retain(|label| {
-                !window
+            remaining.iter().copied().find(|label| {
+                window
                     .try_find_by_label(label)
                     .is_some_and(|item| item.focused() == Some(true))
-            });
+            })
         });
-        if !status_activated && !remaining.contains(&"Connection status") {
-            let keystroke = gpui::Keystroke::parse("enter").unwrap();
-            cx.simulate_event(gpui::KeyDownEvent {
-                keystroke: keystroke.clone(),
-                is_held: false,
-                prefer_character_input: false,
-            });
-            cx.simulate_event(gpui::KeyUpEvent { keystroke });
-            cx.run_until_parked();
-            view.read_with(cx, |view, _| assert_eq!(view.status, "No active database connection"));
-            status_activated = true;
+        if let Some(label) = focused {
+            remaining.retain(|candidate| *candidate != label);
+            if label == "Connection status" || label == "Command palette" {
+                let keystroke = gpui::Keystroke::parse("enter").unwrap();
+                cx.simulate_event(gpui::KeyDownEvent {
+                    keystroke: keystroke.clone(),
+                    is_held: false,
+                    prefer_character_input: false,
+                });
+                cx.simulate_event(gpui::KeyUpEvent { keystroke });
+                cx.run_until_parked();
+                view.read_with(cx, |view, _| {
+                    if label == "Connection status" {
+                        assert_eq!(view.status, "No active database connection");
+                    } else {
+                        assert!(view.palette.open);
+                    }
+                });
+                if label == "Command palette" && !remaining.is_empty() {
+                    cx.simulate_keystrokes("escape");
+                    cx.run_until_parked();
+                }
+            }
         }
         if remaining.is_empty() {
             return;
