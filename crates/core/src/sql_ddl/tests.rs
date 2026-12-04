@@ -40,6 +40,28 @@ fn mysql_generated_info(data_type: &str) -> ColumnInfo {
     }
 }
 
+#[test]
+fn postgres_catalog_ddl_type_is_used_only_for_the_unchanged_type_and_is_validated() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.ddl_data_type = Some("public.mood".into());
+    let mut draft = DraftColumn::from_info(original);
+    let sql = build_create_table("postgres", Some("public"), "copy", &[draft.clone()], &[], &[]).unwrap();
+    assert!(sql[0].contains("public.mood"), "{:?}", sql);
+
+    draft.data_type = "text".into();
+    let sql = build_create_table("postgres", Some("public"), "copy", &[draft.clone()], &[], &[]).unwrap();
+    assert!(!sql[0].contains("public.mood"), "{:?}", sql);
+    assert!(sql[0].contains("text"), "{:?}", sql);
+
+    draft.data_type = "mood".into();
+    draft.original.as_mut().unwrap().ddl_data_type = Some("mood; DROP TABLE users".into());
+    assert!(matches!(
+        build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]),
+        Err(BuildDdlError::UnsafeType(_))
+    ));
+}
+
 fn pk(mut col: DraftColumn) -> DraftColumn {
     col.primary_key = true;
     col.nullable = false;

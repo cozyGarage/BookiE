@@ -35,6 +35,17 @@ fn result_cells_stay_within_four_machine_words() {
 }
 
 #[test]
+fn catalog_ddl_type_survives_column_metadata_serialization() {
+    let value = serde_json::json!({"name":"value", "data_type":"mood", "nullable":true,
+        "primary_key":false, "ddl_data_type":"public.mood"});
+    let column: ColumnInfo = serde_json::from_value(value).unwrap();
+    let encoded = serde_json::to_value(&column).unwrap();
+    let decoded: ColumnInfo = serde_json::from_value(encoded).unwrap();
+    assert_eq!(decoded.data_type, "mood");
+    assert_eq!(decoded.ddl_data_type.as_deref(), Some("public.mood"));
+}
+
+#[test]
 fn value_sort_contract_uses_native_families_and_keeps_null_last() {
     assert_eq!(Value::Int(1).sort_kind(), Some(ValueSortKind::Int));
     assert_eq!(Value::Json(serde_json::Value::Null.into()).sort_kind(), None);
