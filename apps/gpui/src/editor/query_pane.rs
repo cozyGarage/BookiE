@@ -111,46 +111,37 @@ impl GridView {
             } else {
                 size::QUERY_RUN_AREA_WIDTH
             }))
-            .when(running.is_none() && compact, |bar| {
+            .when(running.is_none(), |bar| {
+                let (label, tooltip) = if selected {
+                    (
+                        "Run selection",
+                        bookie_gpui::keymap::with_shortcut("Run selection", self.keymap.binding(Command::RunAtCursor)),
+                    )
+                } else {
+                    (
+                        if compact { "Run" } else { "Run statement" },
+                        self.command_tip(Command::RunAtCursor),
+                    )
+                };
                 bar.child(
-                    button(ButtonKind::Primary, "run-statement", "Run", theme)
-                        .tooltip(if selected {
-                            bookie_gpui::keymap::with_shortcut(
-                                "Run selection",
-                                self.keymap.binding(Command::RunAtCursor),
-                            )
-                        } else {
-                            self.command_tip(Command::RunAtCursor)
-                        })
+                    button(ButtonKind::Primary, "run-statement", label, theme)
+                        .tooltip(tooltip)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.run_at_cursor(cx);
                             cx.notify();
                         })),
                 )
-                .child(self.query_run_options(selected, theme, cx))
-            })
-            .when(running.is_none() && !compact, |bar| {
-                bar.child(
-                    button(
-                        ButtonKind::Primary,
-                        "run-statement",
-                        if selected { "Run selection" } else { "Run statement" },
-                        theme,
+                .when(compact, |bar| bar.child(self.query_run_options(selected, theme, cx)))
+                .when(!compact, |bar| {
+                    bar.child(
+                        button(ButtonKind::Ghost, "run-query", "Run all", theme)
+                            .tooltip(self.command_tip(Command::RunQuery))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.run_query(cx);
+                                cx.notify();
+                            })),
                     )
-                    .tooltip(self.command_tip(Command::RunAtCursor))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.run_at_cursor(cx);
-                        cx.notify();
-                    })),
-                )
-                .child(
-                    button(ButtonKind::Ghost, "run-query", "Run all", theme)
-                        .tooltip(self.command_tip(Command::RunQuery))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.run_query(cx);
-                            cx.notify();
-                        })),
-                )
+                })
             })
             .children(running.map(|seconds| {
                 div()
