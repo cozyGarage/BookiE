@@ -1,3 +1,5 @@
+import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -24,6 +26,30 @@ def single_drivers():
 
 
 class RunDriverGroupTests(unittest.TestCase):
+    def test_cargo_driver_fallback_requires_every_target_to_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cargo = Path(directory) / "cargo"
+            cargo.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "test result: ok. 1 passed; 0 failed;" "$SUMMARY"\nexit "$CARGO_EXIT"\n'
+            )
+            cargo.chmod(0o755)
+            env = dict(os.environ, PATH=directory + os.pathsep + os.environ["PATH"],
+                       BOOKIE_TEST_BUNDLE="", BOOKIE_REQUIRE_PREBUILT="0", BOOKIE_REQUIRE_EACH_TEST_TARGET="1")
+            for summary, cargo_exit, expected in (
+                ("test result: ok. 2 passed; 0 failed;", 0, 0),
+                ("test result: ok. 0 passed; 0 failed;", 0, 1),
+                ("", 0, 1),
+                ("", 101, 101),
+            ):
+                with self.subTest(summary=summary, cargo_exit=cargo_exit):
+                    result = subprocess.run(
+                        ["bash", str(ROOT / "scripts" / "run-rust-tests.sh"), "--test", "integration",
+                         "--test=conformance", "--", "--include-ignored"],
+                        env=dict(env, SUMMARY=summary, CARGO_EXIT=str(cargo_exit)),
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, expected, result.stderr)
+
     def test_every_driver_of_a_group_can_also_be_run_alone(self):
         arms = group_arms()
         grouped = {driver for drivers in arms.values() for driver in drivers}
@@ -48,17 +74,31 @@ class RunDriverGroupTests(unittest.TestCase):
 
 
 class ConformanceTargetTests(unittest.TestCase):
-    def scratch_result(self, driver, with_conformance, with_integrity):
+    def scratch_result(self, driver, with_conformance, with_integrity, declare_integrity=False):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
         (root / "scripts").mkdir()
         shutil.copy(SCRIPT, root / "scripts" / "run-driver-group.sh")
+        shutil.copy(ROOT / "scripts" / "test-layers.json", root / "scripts")
+        if declare_integrity:
+            catalog = root / "scripts" / "test-layers.json"
+            contents = json.loads(catalog.read_text())
+            contents["driver_suites"][driver]["integrity"] = True
+            catalog.write_text(json.dumps(contents))
         (root / "scripts" / "prepull-test-images.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
         (root / "scripts" / "cleanup-testcontainers.py").write_text("")
         (root / "scripts" / "run-rust-tests.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
         tests = root / "crates" / "drivers" / driver / "tests"
         tests.mkdir(parents=True)
+        (tests / "integration.rs").touch()
+        if driver == "duckdb":
+            (tests / "read_only.rs").touch()
+            (tests / "missing_file.rs").touch()
+        if driver == "oracle":
+            policy = root / "crates" / "policy" / "tests"
+            policy.mkdir(parents=True)
+            (policy / "oracle_stored_function.rs").touch()
         if with_conformance:
             (tests / "conformance.rs").write_text("")
         if with_integrity:
@@ -74,10 +114,20 @@ class ConformanceTargetTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("declared test suite is missing: tests/data-integrity/tests/mysql.rs", result.stderr)
 
+    def test_adding_a_manifest_declaration_requires_its_suite(self):
+        result = self.scratch_result("mssql", with_conformance=True, with_integrity=False, declare_integrity=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("declared test suite is missing: tests/data-integrity/tests/mssql.rs", result.stderr)
+
+    def test_duckdb_checks_integrity_when_declared_for_the_driver_lane(self):
+        result = self.scratch_result("duckdb", with_conformance=True, with_integrity=False, declare_integrity=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("declared test suite is missing: tests/data-integrity/tests/duckdb.rs", result.stderr)
+
     def test_an_undeclared_suite_fails(self):
         result = self.scratch_result("mssql", with_conformance=True, with_integrity=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not declared in scripts/run-driver-group.sh: tests/data-integrity/tests/mssql.rs", result.stderr)
+        self.assertIn("not declared in scripts/test-layers.json: tests/data-integrity/tests/mssql.rs", result.stderr)
 
     def test_the_repository_suites_match_the_declarations(self):
         result = subprocess.run(["bash", str(SCRIPT), "check"], cwd=ROOT, capture_output=True, text=True, check=False)
@@ -88,6 +138,7 @@ class ConformanceTargetTests(unittest.TestCase):
             root = Path(directory)
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run-driver-group.sh")
+            shutil.copy(ROOT / "scripts" / "test-layers.json", root / "scripts")
             log = root / "commands.log"
             (root / "scripts" / "prepull-test-images.sh").write_text("#!/usr/bin/env bash\nexit 0\n")
             (root / "scripts" / "cleanup-testcontainers.py").write_text("")
@@ -96,6 +147,11 @@ class ConformanceTargetTests(unittest.TestCase):
             )
             tests = root / "crates" / "drivers" / driver / "tests"
             tests.mkdir(parents=True)
+            (tests / "integration.rs").touch()
+            if driver == "oracle":
+                policy = root / "crates" / "policy" / "tests"
+                policy.mkdir(parents=True)
+                (policy / "oracle_stored_function.rs").touch()
             if with_conformance:
                 (tests / "conformance.rs").write_text("")
             if with_integrity:

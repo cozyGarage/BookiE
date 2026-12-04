@@ -239,7 +239,6 @@ class PrepullTestImagesTests(unittest.TestCase):
     def test_the_embedded_duckdb_driver_skips_container_image_setup(self):
         group = (ROOT / "scripts/run-driver-group.sh").read_text()
         self.assertIn('if [[ "$driver" != duckdb ]]; then\n    bash scripts/prepull-test-images.sh "$driver"', group)
-        self.assertIn('if [[ "$driver" == duckdb ]]; then', group)
 
     def test_distro_floor_package_builds_pre_pull_their_base_image(self):
         self.assertEqual(listed_groups().get("distro-floor"), {"debian:testing"})

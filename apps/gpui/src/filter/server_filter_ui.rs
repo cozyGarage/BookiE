@@ -192,6 +192,7 @@ impl GridView {
                 }
             },
         );
+        self.table_load_owner = Some((self.catalog.grid_table.clone(), self.status.clone()));
     }
 
     fn sort_chip(&self) -> Option<(String, String)> {

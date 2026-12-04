@@ -24,11 +24,18 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                        WHERE p.conrelid = a.attrelid AND p.contype = 'p' AND a.attnum = ANY(p.conkey)
                    ) AS primary_key,
                    pg_catalog.pg_get_expr(d.adbin, d.adrelid)::text AS value_b,
-                   a.attidentity <> '' AS is_identity,
+                   (a.attidentity <> '' OR COALESCE(
+                       pg_catalog.pg_get_expr(d.adbin, d.adrelid) = pg_catalog.format('nextval(%L::regclass)',
+                           pg_catalog.to_regclass(pg_catalog.pg_get_serial_sequence(
+                               pg_catalog.format('%I.%I', relations.schema_name, relations.table_name), a.attname))),
+                       false
+                   )) AS is_auto_increment,
                    a.attgenerated <> '' AS is_generated,
                    pg_catalog.col_description(a.attrelid, a.attnum)::text AS value_c,
-                   CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
-                       THEN co.collname::text END AS value_d,
+                   CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation THEN
+                       pg_catalog.format('\"%s\".\"%s\"', pg_catalog.replace(co_ns.nspname, '\"', '\"\"'),
+                                                   pg_catalog.replace(co.collname, '\"', '\"\"'))
+                       END AS value_d,
                    type_ns.nspname::text AS enum_schema,
                    enum_ty.typname::text AS enum_name,
                    CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname::text END AS domain_schema,
@@ -70,6 +77,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
             LEFT JOIN pg_catalog.pg_namespace type_ns ON type_ns.oid = enum_ty.typnamespace
             LEFT JOIN pg_catalog.pg_namespace domain_ns ON domain_ns.oid = ty.typnamespace
             LEFT JOIN pg_catalog.pg_collation co ON co.oid = a.attcollation
+            LEFT JOIN pg_catalog.pg_namespace co_ns ON co_ns.oid = co.collnamespace
             LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
             WHERE a.attnum > 0 AND NOT a.attisdropped
               AND pg_catalog.has_schema_privilege(relations.schema_id, 'USAGE')
@@ -102,7 +110,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
             GROUP BY relations.ordinal, c.conname, fn_class.relname, fn_ns.nspname, c.confdeltype, c.confupdtype
          )
          SELECT requested.ordinal, metadata.kind, metadata.row_order, metadata.name, metadata.value_a,
-                metadata.nullable, metadata.primary_key, metadata.value_b, metadata.is_identity,
+                metadata.nullable, metadata.primary_key, metadata.value_b, metadata.is_auto_increment,
                 metadata.is_generated, metadata.value_c, metadata.value_d, metadata.enum_schema,
                 metadata.enum_name, metadata.domain_schema, metadata.domain_name, metadata.value_e,
                 metadata.columns, metadata.ref_columns
@@ -240,11 +248,18 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
                   AND a.attnum = ANY(c.conkey)
             ) AS is_pk,
             pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default_value,
-            a.attidentity <> '' AS is_identity,
+            (a.attidentity <> '' OR COALESCE(
+                pg_catalog.pg_get_expr(d.adbin, d.adrelid) = pg_catalog.format('nextval(%L::regclass)',
+                    pg_catalog.to_regclass(pg_catalog.pg_get_serial_sequence(
+                        pg_catalog.format('%I.%I', n.nspname, t.relname), a.attname))),
+                false
+            )) AS is_auto_increment,
             a.attgenerated <> '' AS is_generated,
             pg_catalog.col_description(a.attrelid, a.attnum) AS column_comment,
-            CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation
-                THEN co.collname::text END AS collation,
+            CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation THEN
+                pg_catalog.format('\"%s\".\"%s\"', pg_catalog.replace(co_ns.nspname, '\"', '\"\"'),
+                                            pg_catalog.replace(co.collname, '\"', '\"\"'))
+                END AS collation,
             type_ns.nspname AS enum_schema,
             enum_ty.typname AS enum_name,
             CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname END AS domain_schema,
@@ -285,6 +300,7 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
          LEFT JOIN pg_catalog.pg_namespace type_ns ON type_ns.oid = enum_ty.typnamespace
          LEFT JOIN pg_catalog.pg_namespace domain_ns ON domain_ns.oid = ty.typnamespace
          LEFT JOIN pg_catalog.pg_collation co ON co.oid = a.attcollation
+         LEFT JOIN pg_catalog.pg_namespace co_ns ON co_ns.oid = co.collnamespace
          LEFT JOIN pg_catalog.pg_attrdef d
              ON d.adrelid = a.attrelid AND d.adnum = a.attnum
          WHERE (($2::text IS NULL AND t.relname = $1 AND pg_catalog.pg_table_is_visible(t.oid))
@@ -387,16 +403,10 @@ fn append_schema_metadata_row(
     Ok(())
 }
 
-pub(crate) fn auto_increment_and_default(raw_default: Option<String>, is_identity: bool) -> (bool, Option<String>) {
-    // SERIAL / BIGSERIAL columns aren't IDENTITY in PG's
-    // catalog terms but have a `nextval(...)` default; treat
-    // them as auto-increment for the inline-insert UI.
-    let is_serial = raw_default.as_deref().is_some_and(|d| d.starts_with("nextval("));
-    let is_auto_increment = is_identity || is_serial;
-    // For identity / serial columns the default expression
-    // is internal sequence machinery — suppress so the UI
-    // doesn't leak implementation details. Otherwise
-    // normalise the expression for display.
+pub(crate) fn auto_increment_and_default(
+    raw_default: Option<String>,
+    is_auto_increment: bool,
+) -> (bool, Option<String>) {
     let default_value = if is_auto_increment {
         None
     } else {
@@ -407,9 +417,9 @@ pub(crate) fn auto_increment_and_default(raw_default: Option<String>, is_identit
 
 fn column_from_row_at(r: &sqlx::postgres::PgRow, offset: usize) -> Result<ColumnInfo, DriverError> {
     let raw_default: Option<String> = r.try_get::<Option<String>, _>(offset + 4).unwrap_or(None);
-    let is_identity = r.try_get::<bool, _>(offset + 5).unwrap_or(false);
+    let is_auto_increment = r.try_get::<bool, _>(offset + 5).unwrap_or(false);
     let is_generated = r.try_get::<bool, _>(offset + 6).unwrap_or(false);
-    let (is_auto_increment, default_value) = auto_increment_and_default(raw_default, is_identity);
+    let (is_auto_increment, default_value) = auto_increment_and_default(raw_default, is_auto_increment);
     let enum_schema = r.try_get::<Option<String>, _>(offset + 9).map_err(map_sqlx_error)?;
     let enum_name = r.try_get::<Option<String>, _>(offset + 10).map_err(map_sqlx_error)?;
     let domain_schema = r.try_get::<Option<String>, _>(offset + 11).map_err(map_sqlx_error)?;
