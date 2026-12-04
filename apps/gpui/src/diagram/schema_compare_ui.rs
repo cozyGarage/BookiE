@@ -81,10 +81,7 @@ impl GridView {
                     this.panel
                         .messages
                         .push(bookie_gpui::messages::MessageKind::Success, summary);
-                    this.tabs.open_query();
-                    this.sync_grid_owner();
                     this.search.sql_file.opened = Some(diff.script);
-                    this.focus_editor = true;
                 }
                 Err(error) => {
                     this.status = error.clone();
