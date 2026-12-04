@@ -347,6 +347,8 @@ impl GridView {
     }
 
     pub fn status_bar(&mut self, theme: Theme, window_width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        #[cfg(test)]
+        crate::render_probe::hit("status_bar");
         let compact = window_width < size::STATUS_COMPACT_WIDTH;
         let grid = self.status_shows_grid();
         let rows = self.status_count_text(compact);

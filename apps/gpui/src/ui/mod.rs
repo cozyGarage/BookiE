@@ -18,6 +18,8 @@ pub(crate) mod picker;
 pub(crate) mod privacy_preference;
 pub(crate) mod privacy_ui;
 pub(crate) mod render;
+#[cfg(test)]
+pub(crate) mod render_probe;
 pub(crate) mod surfaces;
 pub(crate) mod tab_menu_ui;
 pub(crate) mod text_input;

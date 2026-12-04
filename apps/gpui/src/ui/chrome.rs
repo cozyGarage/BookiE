@@ -148,6 +148,8 @@ mod environment_tests {
 
 impl GridView {
     pub fn toolbar(&self, theme: Theme, window: &Window, cx: &mut Context<Self>) -> Div {
+        #[cfg(test)]
+        crate::render_probe::hit("toolbar");
         div()
             .debug_selector(|| "main-toolbar".into())
             .flex()
@@ -770,6 +772,8 @@ impl GridView {
     }
 
     pub fn sidebar(&self, width: f32, theme: Theme, cx: &mut Context<Self>) -> Div {
+        #[cfg(test)]
+        crate::render_probe::hit("sidebar");
         let search = self.sidebar.search.read(cx).content().to_string();
         div()
             .relative()
@@ -840,6 +844,8 @@ impl GridView {
     }
 
     pub fn tab_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        #[cfg(test)]
+        crate::render_probe::hit("tab_bar");
         let active = self.tabs.active;
         let tabs = self
             .tabs
