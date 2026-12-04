@@ -1,0 +1,54 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use bookie_core::{ConnectOptions, DatabaseDriver, TlsConfig, Value};
+use drivers_postgres::PgDriver;
+use testcontainers::ImageExt;
+use testcontainers_modules::postgres::Postgres as PostgresImage;
+use testcontainers_modules::testcontainers::runners::AsyncRunner;
+
+// This verifies the server constraint behind ADR 0015; it does not implement snapshots.
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn template_copy_does_not_preserve_database_owner_acl_or_settings() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let options = ConnectOptions {
+        host,
+        port,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: secrecy::SecretString::new("postgres".to_string().into()),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver.connect(options).await.unwrap();
+    for sql in [
+        "CREATE ROLE snapshot_owner LOGIN",
+        "CREATE ROLE snapshot_reader LOGIN",
+        "CREATE DATABASE snapshot_source OWNER snapshot_owner",
+        "GRANT CONNECT ON DATABASE snapshot_source TO snapshot_reader WITH GRANT OPTION",
+        "ALTER DATABASE snapshot_source SET statement_timeout = '17s'",
+        "CREATE DATABASE snapshot_copy TEMPLATE snapshot_source",
+    ] {
+        admin.execute(sql).await.unwrap();
+    }
+    let result = admin.query("SELECT d.datname::text, pg_catalog.pg_get_userbyid(d.datdba)::text, COALESCE(pg_catalog.has_database_privilege('snapshot_reader', d.oid, 'CONNECT WITH GRANT OPTION'), false), COALESCE(array_to_string(s.setconfig, ','), '')::text FROM pg_catalog.pg_database d LEFT JOIN pg_catalog.pg_db_role_setting s ON s.setdatabase = d.oid AND s.setrole = 0 WHERE d.datname IN ('snapshot_source', 'snapshot_copy') ORDER BY d.datname").await.unwrap();
+    assert_eq!(
+        result.rows,
+        vec![
+            vec![
+                Value::Text("snapshot_copy".into()),
+                Value::Text("postgres".into()),
+                Value::Bool(false),
+                Value::Text("".into())
+            ],
+            vec![
+                Value::Text("snapshot_source".into()),
+                Value::Text("snapshot_owner".into()),
+                Value::Bool(true),
+                Value::Text("statement_timeout=17s".into())
+            ],
+        ]
+    );
+}
