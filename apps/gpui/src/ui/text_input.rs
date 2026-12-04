@@ -835,11 +835,22 @@ mod tests {
     }
 }
 
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '$' | '"' | '`')
+}
+
 fn complete_word(content: &str, cursor: usize, names: &[String]) -> Option<(Range<usize>, String)> {
     let before = content.get(..cursor)?;
     let start = before
-        .rfind(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '$' | '"' | '`')))
+        .rfind(|c: char| !is_word_char(c))
         .map_or(0, |i| i + before[i..].chars().next().map_or(1, char::len_utf8));
+    if before[..start].matches('\'').count() % 2 == 1 {
+        return None;
+    }
+    let end = cursor
+        + content[cursor..]
+            .find(|c: char| !is_word_char(c))
+            .unwrap_or(content.len() - cursor);
     let word = &before[start..];
     let bare = word.trim_start_matches(['"', '`']).to_lowercase();
     if bare.is_empty() {
@@ -860,7 +871,7 @@ fn complete_word(content: &str, cursor: usize, names: &[String]) -> Option<(Rang
         common = common.chars().take(shared).collect();
     }
     (common.chars().count() > word.chars().count() || matches.len() == 1 && common != word)
-        .then_some((start..cursor, common))
+        .then_some((start..end, common))
 }
 
 #[cfg(test)]

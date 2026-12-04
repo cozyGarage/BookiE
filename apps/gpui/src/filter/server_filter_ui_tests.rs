@@ -318,6 +318,9 @@ fn clear_all_is_available_while_a_filter_row_is_open_even_with_nothing_applied(c
 
 #[test]
 fn a_reserved_word_column_is_never_completed_bare() {
-    assert_eq!(super::server_filter_ui::completion_name("postgres", "order"), "\"order\"");
+    assert_eq!(
+        super::server_filter_ui::completion_name("postgres", "order"),
+        "\"order\""
+    );
     assert_eq!(super::server_filter_ui::completion_name("mysql", "group"), "`group`");
 }
