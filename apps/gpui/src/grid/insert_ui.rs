@@ -32,11 +32,11 @@ impl GridView {
     }
 
     pub(crate) fn open_insert_form(&mut self, cx: &mut Context<Self>) {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             self.status = "Leave compare mode before adding a row".into();
             return;
         }
-        if !self.cell_edit.edits.is_empty() {
+        if !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before adding a row".into();
             return;
         }
@@ -46,7 +46,7 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
-        if let Some(refusal) = self.source.view_access().and_then(ViewAccess::insert_refusal) {
+        if let Some(refusal) = self.grid.source.view_access().and_then(ViewAccess::insert_refusal) {
             self.status = refusal;
             return;
         }
@@ -84,18 +84,18 @@ impl GridView {
     }
 
     pub(crate) fn duplicate_active_row_enabled(&self) -> bool {
-        self.row_change_enabled() && self.cell_cursor.is_some() && !self.grid_is_query
+        self.row_change_enabled() && self.grid.cell_cursor.is_some() && !self.grid_is_query
     }
 
     pub(crate) fn duplicate_active_row(&mut self, cx: &mut Context<Self>) {
-        let Some(cursor) = self.cell_cursor.filter(|_| self.duplicate_active_row_enabled()) else {
+        let Some(cursor) = self.grid.cell_cursor.filter(|_| self.duplicate_active_row_enabled()) else {
             return;
         };
         let source_row = self.source_row(self.base() + cursor.row as u64);
         let values = self
             .column_names()
             .into_iter()
-            .zip(self.source.row(source_row))
+            .zip(self.grid.source.row(source_row))
             .map(|(name, cell)| {
                 let text = match &cell {
                     Cell::Null | Cell::Bytes(_) | Cell::TextBytes(_) | Cell::Undecodable(_) => String::new(),
@@ -196,7 +196,7 @@ impl GridView {
     }
 
     pub(crate) fn insert_form(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.insert.open || self.save.pending.is_some() || self.save.busy {
+        if !self.insert.open || self.save.in_flight() {
             return None;
         }
         let fields = self.insert.fields.iter().enumerate().map(|(index, field)| {

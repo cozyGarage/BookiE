@@ -24,8 +24,8 @@ use editor::{
 };
 use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, sort_dialog_ui, value_search_ui};
 use grid::{
-    binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, grid_edit, grid_table, insert_ui,
-    local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
+    binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, grid_edit, grid_state, grid_table,
+    insert_ui, local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
 };
 #[cfg(test)]
 use sidebar::table_menu;
@@ -34,6 +34,8 @@ use transfer::{backup_ui, data_compare_ui, export_file_ui, import_ui, tables_exp
 use ui::keys::Surface;
 #[cfg(test)]
 use ui::render;
+#[cfg(test)]
+use ui::render_probe;
 use ui::{
     assets, audit_page, chrome, keyboard_settings_ui, measure, menus, notifications, palette_state, panel_state,
     picker, surfaces, text_input, ui_theme, update_ui, whats_new_ui,
@@ -179,15 +181,11 @@ struct GridView {
     keystroke_hook: Option<gpui::Subscription>,
     synced_width: f32,
     focus_editor: bool,
-    source: Source,
     table_source: Source,
-    mode: Mode,
-    pager: Pager,
+    grid: grid_state::GridState,
     continuous: bool,
     grid_is_query: bool,
     search: panel_state::SearchState,
-    cell_edit: panel_state::CellEditState,
-    cell_cursor: Option<Cursor>,
     viewport_rows: usize,
     detail_open: bool,
     image_cache: std::cell::RefCell<Option<grid::detail_panel::ImageCacheEntry>>,
@@ -215,7 +213,6 @@ struct GridView {
     row_detail_hide_null: bool,
     catalog: Catalog,
     table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::sort_keys::SortKeys)>,
-    local_order: Option<std::sync::Arc<Vec<u32>>>,
     local_sort: Option<bookie_app_services::sort_keys::SortKeys>,
     column_widths: Option<bookie_app_services::column_widths::ColumnWidthStore>,
     binary_modes: binary_mode::ColumnModes,
@@ -230,7 +227,7 @@ struct GridView {
     privacy_mode: bool,
     privacy_preference: ui::privacy_preference::PrivacyPreference,
     tabs: Tabs,
-    window_title_tab: Option<Tab>,
+    window_title_state: Option<(Tab, bool)>,
     tab_scroll: ScrollHandle,
     sql_input: Entity<EditorState>,
     sql_mark_revision: std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
@@ -263,7 +260,7 @@ struct GridView {
     mcp: mcp_ui::McpState,
     panel: panel_state::PanelState,
     fonts: panel_state::FontState,
-    font_inputs: [Entity<TextInput>; 3],
+    font_inputs: [Entity<TextInput>; 4],
 
     export: panel_state::ExportState,
     measure: measure::Measure,
@@ -281,10 +278,8 @@ struct GridView {
     transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     replace_query_confirm: Option<replace_query_confirm_ui::PendingReplace>,
     whats_new: Option<whats_new_ui::WhatsNew>,
-    compare: Option<std::sync::Arc<Diff>>,
     status: String,
     status_owner: Option<(Tab, String)>,
-    selection: Option<Selection>,
     selection_stats_cache: selection_stats_ui::SelectionStatsCache,
     scroll: UniformListScrollHandle,
     focus: FocusHandle,
@@ -506,12 +501,12 @@ impl GridView {
                         return;
                     }
                     let follow = this.follows_link(column, window.modifiers());
-                    if this.cell_cursor == Some(cursor) && !follow {
+                    if this.grid.cell_cursor == Some(cursor) && !follow {
                         return;
                     }
-                    this.cell_cursor = Some(cursor);
+                    this.grid.cell_cursor = Some(cursor);
                     let dataset = this.base() + *row as u64;
-                    this.status = match this.selection {
+                    this.status = match this.grid.selection {
                         Some(selection) if selection.focus == dataset => selection.label(),
                         _ => cursor.label(&this.column_names(), this.base()),
                     };
@@ -525,9 +520,9 @@ impl GridView {
                     if this.review_before_selecting(*row, window, cx) {
                         return;
                     }
-                    this.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column });
+                    this.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column });
                     let dataset = this.base() + *row as u64;
-                    if !this.selection.is_some_and(|selection| selection.contains(dataset)) {
+                    if !this.grid.selection.is_some_and(|selection| selection.contains(dataset)) {
                         this.click_row(dataset, false);
                     }
                     this.open_cell_menu(window, cx);
@@ -594,11 +589,16 @@ impl GridView {
         });
     }
 
-    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 3] {
+    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 4] {
         let inputs = std::array::from_fn(|_| cx.new(|cx| TextInput::new("", cx)));
         for (index, (input, value)) in inputs
             .iter()
-            .zip([&saved.ui_family, &saved.editor_family, &saved.messages_family])
+            .zip([
+                &saved.ui_family,
+                &saved.editor_family,
+                &saved.messages_family,
+                &saved.grid_family,
+            ])
             .enumerate()
         {
             input.update(cx, |input, cx| input.set_content_quiet(value, cx));
@@ -611,6 +611,7 @@ impl GridView {
                                 &mut fonts.ui_family,
                                 &mut fonts.editor_family,
                                 &mut fonts.messages_family,
+                                &mut fonts.grid_family,
                             ][index]
                                 .clone_from(&value);
                         },
@@ -669,9 +670,7 @@ impl GridView {
             focus: table_focus,
             surface_focus,
             table_source: source.clone(),
-            source,
-            mode: Mode::All,
-            pager,
+            grid: grid_state::GridState::new(pager, panel_state::CellEditState::new(editor, value_editor), source),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -704,16 +703,12 @@ impl GridView {
             measure: measure::Measure::new(started),
             keystroke_hook: None,
             synced_width: 0.0,
-            cell_cursor: None,
-            compare: None,
-            selection: None,
             selection_stats_cache: selection_stats_ui::SelectionStatsCache::default(),
             focus_editor: false,
             restore_grid_focus: false,
             continuous: false,
             grid_is_query: false,
             search: panel_state::SearchState::new(find, filter),
-            cell_edit: panel_state::CellEditState::new(editor, value_editor),
             detail_open: false,
             image_cache: Default::default(),
             row_detail_open: false,
@@ -740,7 +735,6 @@ impl GridView {
             row_detail_hide_null: false,
             catalog: Catalog::synthetic(),
             table_sorts: Vec::new(),
-            local_order: None,
             local_sort: None,
             live: None,
             schema_context: None,
@@ -748,7 +742,7 @@ impl GridView {
             keymap_ignored: Vec::new(),
             editor_hint: editor_placeholder(&Keymap::default()),
             tabs: Tabs::default(),
-            window_title_tab: None,
+            window_title_state: None,
             tab_scroll: ScrollHandle::new(),
             scroll: UniformListScrollHandle::new(),
             sql_snippets: cfg!(test).then(Vec::new),
@@ -861,11 +855,11 @@ impl GridView {
         if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
             return 0;
         }
-        if let Some(order) = &self.local_order {
+        if let Some(order) = &self.grid.local_order {
             return order.len() as u64;
         }
-        match &self.mode {
-            Mode::All => self.source.total(),
+        match &self.grid.mode {
+            Mode::All => self.grid.source.total(),
             Mode::Filtered { kept, .. } => kept.len() as u64,
         }
     }
@@ -879,7 +873,7 @@ impl GridView {
     }
 
     fn page_window(&self) -> std::ops::Range<u64> {
-        let window = self.pager.window();
+        let window = self.grid.pager.window();
         let total = self.dataset_count();
         window.start.min(total)..window.end.min(total)
     }
@@ -889,7 +883,7 @@ impl GridView {
     }
 
     fn visible_count(&self) -> usize {
-        if let Some(diff) = &self.compare {
+        if let Some(diff) = &self.grid.compare {
             return diff.rows.len();
         }
         let window = self.window();
@@ -897,12 +891,12 @@ impl GridView {
     }
 
     fn source_row(&self, dataset_index: u64) -> u64 {
-        if let Some(order) = &self.local_order {
+        if let Some(order) = &self.grid.local_order {
             return order
                 .get(dataset_index as usize)
                 .map_or(dataset_index, |index| u64::from(*index));
         }
-        match &self.mode {
+        match &self.grid.mode {
             Mode::All => dataset_index,
             Mode::Filtered { kept, .. } => kept
                 .get(dataset_index as usize)
@@ -911,30 +905,30 @@ impl GridView {
     }
 
     fn dataset_index_of(&self, source: u64) -> Option<u64> {
-        if let Some(order) = &self.local_order {
+        if let Some(order) = &self.grid.local_order {
             return order
                 .iter()
                 .position(|index| u64::from(*index) == source)
                 .map(|index| index as u64);
         }
-        match &self.mode {
+        match &self.grid.mode {
             Mode::All => Some(source),
             Mode::Filtered { kept, .. } => kept.binary_search(&(source as u32)).ok().map(|index| index as u64),
         }
     }
 
     fn click_row(&mut self, dataset_index: u64, shift: bool) {
-        self.selection = Some(Selection::after_click(self.selection, dataset_index, shift));
-        self.status = self.selection.map(Selection::label).unwrap_or_default();
+        self.grid.selection = Some(Selection::after_click(self.grid.selection, dataset_index, shift));
+        self.status = self.grid.selection.map(Selection::label).unwrap_or_default();
     }
 
     fn set_mode(&mut self, mode: Mode) {
-        self.mode = mode;
-        self.local_order = None;
+        self.grid.mode = mode;
+        self.grid.local_order = None;
         self.local_sort = None;
-        self.pager = self.pager.with_total(self.dataset_count());
-        self.selection = None;
-        self.cell_cursor = None;
+        self.grid.pager = self.grid.pager.with_total(self.dataset_count());
+        self.grid.selection = None;
+        self.grid.cell_cursor = None;
         self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
     }
 
@@ -1077,24 +1071,24 @@ impl GridView {
     }
 
     fn next_page(&mut self) -> bool {
-        let moved = !self.continuous && self.pager.can_next();
+        let moved = !self.continuous && self.grid.pager.can_next();
         if moved {
-            self.pager.next();
+            self.grid.pager.next();
         }
         moved
     }
 
     fn previous_page(&mut self) -> bool {
-        let moved = !self.continuous && self.pager.can_previous();
+        let moved = !self.continuous && self.grid.pager.can_previous();
         if moved {
-            self.pager.previous();
+            self.grid.pager.previous();
         }
         moved
     }
 
     fn place_cursor(&mut self, cursor: Option<Cursor>) {
-        let previous = self.cell_cursor.map_or(0, |c| c.row);
-        self.cell_cursor = cursor;
+        let previous = self.grid.cell_cursor.map_or(0, |c| c.row);
+        self.grid.cell_cursor = cursor;
         let Some(cursor) = cursor else { return };
         let strategy = if cursor.row < previous {
             ScrollStrategy::Top
@@ -1106,7 +1100,12 @@ impl GridView {
     }
 
     fn column_names(&self) -> Vec<String> {
-        self.source.columns().iter().map(|column| column.name.clone()).collect()
+        self.grid
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone())
+            .collect()
     }
 }
 

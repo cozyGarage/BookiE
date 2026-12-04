@@ -92,8 +92,8 @@ fn stage_snapshot(
 impl GridView {
     pub(crate) fn replace_enabled(&self) -> bool {
         !self.replace.open
-            && self.source.editable()
-            && self.compare.is_none()
+            && self.grid.source.editable()
+            && self.grid.compare.is_none()
             && !self.grid_is_query
             && self.status_shows_grid()
     }
@@ -115,7 +115,7 @@ impl GridView {
     }
 
     pub(crate) fn open_replace_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.replace_enabled() || self.form_open() || self.save.pending.is_some() || self.save.busy {
+        if !self.replace_enabled() || self.form_open() || self.save.in_flight() {
             return;
         }
         let find = self.replace.find.get_or_insert_with(|| {
@@ -150,7 +150,7 @@ impl GridView {
         let (Some(find), Some(with)) = (self.replace.find.clone(), self.replace.with.clone()) else {
             return;
         };
-        if !self.replace.open || self.save.pending.is_some() || self.save.busy {
+        if !self.replace.open || self.save.in_flight() {
             return;
         }
         if find.read(cx).content().is_empty() {
@@ -160,9 +160,10 @@ impl GridView {
         }
         let column = if self.replace.active_column_only {
             let Some(column) = self
+                .grid
                 .cell_cursor
                 .map(|cursor| cursor.column)
-                .filter(|column| *column < self.source.columns().len())
+                .filter(|column| *column < self.grid.source.columns().len())
             else {
                 self.status = "Select a cell to replace in its column".into();
                 cx.notify();
@@ -179,7 +180,7 @@ impl GridView {
             return;
         }
         let mut pending = ReplaceSnapshot::default();
-        for ((row, column), cell) in &self.cell_edit.edits {
+        for ((row, column), cell) in &self.grid.cell_edit.edits {
             let Ok(key) = i64::try_from(*row) else {
                 self.status = "Replacement row identity is invalid".into();
                 cx.notify();
@@ -191,18 +192,24 @@ impl GridView {
                 return;
             }
         }
-        let editable: Vec<bool> = self.source.columns().iter().map(|meta| !meta.primary_key).collect();
+        let editable: Vec<bool> = self
+            .grid
+            .source
+            .columns()
+            .iter()
+            .map(|meta| !meta.primary_key)
+            .collect();
         let query = ReplaceQuery {
             needle: find.read(cx).content().to_string(),
             options: self.replace.options,
             column,
         };
         let replacement = with.read(cx).content().to_string();
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         let generation = self.save.generation;
         let owner = self.tabs.current().clone();
-        let order = self.local_order.clone();
-        let filtered = match &self.mode {
+        let order = self.grid.local_order.clone();
+        let filtered = match &self.grid.mode {
             Mode::All => None,
             Mode::Filtered { kept } => Some(kept.clone()),
         };
@@ -210,7 +217,7 @@ impl GridView {
         let expected_replacement = replacement.clone();
         let options = query.options;
         let active_column_only = self.replace.active_column_only;
-        let selected_column = self.cell_cursor.map(|cursor| cursor.column);
+        let selected_column = self.grid.cell_cursor.map(|cursor| cursor.column);
         let worker_source = source.clone();
         let worker_order = order.clone();
         let worker_filter = filtered.clone();
@@ -257,12 +264,12 @@ impl GridView {
                 stage_snapshot(&snapshot, &editable, &query, &replacement, &cancel)
             },
             move |this, result, cx| {
-                let same_filter = match (&this.mode, &filtered) {
+                let same_filter = match (&this.grid.mode, &filtered) {
                     (Mode::All, None) => true,
                     (Mode::Filtered { kept }, Some(old)) => std::sync::Arc::ptr_eq(kept, old),
                     _ => false,
                 };
-                let same_order = match (&this.local_order, &order) {
+                let same_order = match (&this.grid.local_order, &order) {
                     (None, None) => true,
                     (Some(current), Some(old)) => std::sync::Arc::ptr_eq(current, old),
                     _ => false,
@@ -272,12 +279,12 @@ impl GridView {
                     || this.save.busy
                     || this.tabs.current() != &owner
                     || this.save.generation != generation
-                    || !std::sync::Arc::ptr_eq(&this.source, &source)
+                    || !std::sync::Arc::ptr_eq(&this.grid.source, &source)
                     || !same_filter
                     || !same_order
                     || this.replace.options != options
                     || this.replace.active_column_only != active_column_only
-                    || (active_column_only && this.cell_cursor.map(|cursor| cursor.column) != selected_column)
+                    || (active_column_only && this.grid.cell_cursor.map(|cursor| cursor.column) != selected_column)
                     || find.read(cx).content() != expected_find
                     || with.read(cx).content() != expected_replacement
                 {

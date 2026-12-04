@@ -79,6 +79,19 @@ class UiPatternTests(unittest.TestCase):
             found = checker.count(path)
         self.assertEqual(found.get("gpui-block-on"), 1)
 
+    def test_gpui_runtime_constructors_count_outside_test_items(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gpui" / "live.rs"
+            path.parent.mkdir()
+            path.write_text(
+                "let one = tokio::runtime::Runtime::new();\n"
+                "let two = Builder::new_current_thread();\n"
+                "let three = Builder::new_multi_thread\n    ();\n"
+                "let shared = service_runtime::runtime();\n"
+                "#[cfg(test)]\nfn fixture() { Runtime::new(); }\n"
+            )
+            self.assertEqual(checker.count(path), {"gpui-runtime-new": 3})
+
     def test_a_failure_without_a_notice_counts_even_when_the_message_is_dynamic(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "apps" / "gpui" / "src" / "view.rs"

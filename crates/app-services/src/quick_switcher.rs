@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use bookie_core::TableInfo;
 use bookie_storage::SavedQuery;
 use uuid::Uuid;
@@ -71,6 +73,63 @@ pub fn relation_items(
         .collect()
 }
 
+pub const TABLE_PICKER_LIMIT: usize = 100;
+
+pub fn search_tables<'a>(
+    tables: &'a [TableInfo],
+    needle: &str,
+    matching_column: impl Fn(&TableInfo, &str) -> Option<String>,
+    matches_comment: impl Fn(&TableInfo, &str) -> bool,
+) -> Vec<(&'a TableInfo, String)> {
+    let needle = needle.trim().to_lowercase();
+    if needle.starts_with('>') {
+        return Vec::new();
+    }
+    if needle.is_empty() {
+        return tables
+            .iter()
+            .take(TABLE_PICKER_LIMIT)
+            .map(|table| (table, "Table".into()))
+            .collect();
+    }
+    let mut ranked = BTreeMap::<u32, Vec<_>>::new();
+    for table in tables {
+        let name = table.name.to_lowercase();
+        let qualified = table
+            .schema
+            .as_ref()
+            .map(|schema| format!("{schema}.{}", table.name).to_lowercase());
+        let (rank, column) =
+            if let Some(rank) = score_text(qualified.as_deref().unwrap_or(&name), &name, "table", &needle) {
+                (rank, None)
+            } else if let Some(column) = matching_column(table, &needle) {
+                (10, Some(column))
+            } else if matches_comment(table, &needle) {
+                (5, None)
+            } else {
+                continue;
+            };
+        let bucket = ranked.entry(rank).or_default();
+        if bucket.len() < TABLE_PICKER_LIMIT {
+            bucket.push((table, rank, column));
+        }
+    }
+    ranked
+        .into_values()
+        .rev()
+        .flatten()
+        .take(TABLE_PICKER_LIMIT)
+        .map(|(table, rank, column)| {
+            let reason = match column {
+                Some(column) => format!("Column: {column}"),
+                None if rank == 5 => "Table comment".into(),
+                None => "Table".into(),
+            };
+            (table, reason)
+        })
+        .collect()
+}
+
 fn is_command(item: &QuickItem) -> bool {
     matches!(item.target, QuickTarget::Command(_))
 }
@@ -98,10 +157,19 @@ pub fn filter(items: &[QuickItem], needle: &str) -> Vec<QuickItem> {
 
 fn score(item: &QuickItem, needle: &str) -> Option<u32> {
     let title = item.title.to_lowercase();
-    let name = match &item.target {
-        QuickTarget::Relation { name, .. } => name.to_lowercase(),
-        _ => title.clone(),
+    let relation_name = match &item.target {
+        QuickTarget::Relation { name, .. } => Some(name.to_lowercase()),
+        _ => None,
     };
+    score_text(
+        &title,
+        relation_name.as_deref().unwrap_or(&title),
+        &item.subtitle,
+        needle,
+    )
+}
+
+fn score_text(title: &str, name: &str, subtitle: &str, needle: &str) -> Option<u32> {
     if title == needle || name == needle {
         return Some(100);
     }
@@ -111,10 +179,10 @@ fn score(item: &QuickItem, needle: &str) -> Option<u32> {
     if title.contains(needle) {
         return Some(60);
     }
-    if item.subtitle.to_lowercase().contains(needle) {
+    if subtitle.to_lowercase().contains(needle) {
         return Some(40);
     }
-    is_subsequence(&title, needle).then_some(20)
+    is_subsequence(title, needle).then_some(20)
 }
 
 fn is_subsequence(haystack: &str, needle: &str) -> bool {
@@ -241,6 +309,73 @@ mod tests {
                 name: "orders".into()
             }
         );
+    }
+
+    #[test]
+    fn relation_names_rank_before_cached_column_matches_with_a_reason() {
+        let tables = [
+            relation(Some("sales"), "orders"),
+            relation(Some("audit"), "customer_id"),
+        ];
+        let matches = search_tables(
+            &tables,
+            " CUSTOMER_ID ",
+            |table, needle| {
+                assert_eq!(needle, "customer_id");
+                (table.name == "orders").then(|| "customer_id".into())
+            },
+            |_, _| false,
+        );
+        assert_eq!(
+            matches,
+            vec![(&tables[1], "Table".into()), (&tables[0], "Column: customer_id".into())]
+        );
+    }
+
+    #[test]
+    fn catalog_title_search_keeps_the_existing_ranking_and_empty_order() {
+        let tables = [relation(Some("sales"), "old_orders"), relation(None, "orders")];
+        let items = relation_items(&tables, &[]);
+        for needle in ["", "orders", "sales.old", "table", ">"] {
+            let expected: Vec<_> = filter(&items, needle).into_iter().map(|item| item.target).collect();
+            let matches: Vec<_> = search_tables(&tables, needle, |_, _| None, |_, _| false)
+                .into_iter()
+                .map(|(table, _)| QuickTarget::Relation {
+                    schema: table.schema.clone(),
+                    name: table.name.clone(),
+                })
+                .collect();
+            assert_eq!(matches, expected, "{needle}");
+        }
+    }
+
+    #[test]
+    fn large_catalog_search_keeps_the_best_matches_within_the_picker_budget() {
+        let mut tables = (0..50_000)
+            .map(|index| relation(None, &format!("old_orders_{index}")))
+            .collect::<Vec<_>>();
+        tables.push(relation(None, "orders"));
+
+        let empty = search_tables(&tables, "", |_, _| None, |_, _| false);
+        assert_eq!(empty.len(), 100);
+        assert_eq!(empty[0].0, &tables[0]);
+
+        let matches = search_tables(&tables, "orders", |_, _| None, |_, _| false);
+        assert_eq!(matches.len(), 100);
+        assert_eq!(matches[0].0, tables.last().unwrap());
+        assert_eq!(matches[1].0, &tables[0]);
+    }
+
+    #[test]
+    fn table_comment_matches_show_the_reason() {
+        let tables = [relation(None, "warehouse"), relation(None, "archive")];
+        let matches = search_tables(
+            &tables,
+            "retention",
+            |_, _| None,
+            |table, needle| table.name == "archive" && "retention policy".contains(needle),
+        );
+        assert_eq!(matches, vec![(&tables[1], "Table comment".into())]);
     }
 
     #[test]

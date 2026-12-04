@@ -72,22 +72,24 @@ impl GridDraft {
 
 impl GridView {
     pub(crate) fn draft_mode_active(&self) -> bool {
-        self.cell_edit.send_mode == EditSendMode::Draft && self.edit_send_mode_available()
+        self.grid.cell_edit.send_mode == EditSendMode::Draft && self.edit_send_mode_available()
     }
 
     fn capture_draft_changes(&self) -> Result<Vec<CellChange>, String> {
-        if self.cell_edit.edits.len() > MAX_DRAFT_CHANGES {
+        if self.grid.cell_edit.edits.len() > MAX_DRAFT_CHANGES {
             return Err(format!("Queue at most {MAX_DRAFT_CHANGES} cell changes in a draft"));
         }
         let mut budget = QueryResultBudget::with_limits(2 * MAX_DRAFT_CHANGES, MAX_DRAFT_BYTES);
-        self.cell_edit
+        self.grid
+            .cell_edit
             .edits
             .iter()
             .map(|(&(row, column), new_value)| {
                 let original_row = self
+                    .grid
                     .source
                     .row_ref(row)
-                    .filter(|cells| cells.len() == self.source.columns().len() && column < cells.len())
+                    .filter(|cells| cells.len() == self.grid.source.columns().len() && column < cells.len())
                     .ok_or("The original row is unavailable. Refresh before making a new draft")?;
                 if !budget.admit(original_row) || !budget.admit(std::slice::from_ref(new_value)) {
                     return Err("Draft changes exceed the 2 MiB limit".into());
@@ -107,15 +109,16 @@ impl GridView {
         };
         let table = self.catalog.grid_table.clone();
         let problem = if self
+            .grid
             .cell_edit
             .drafts
             .iter()
             .any(|draft| draft.matches_session(live) && draft.table == table)
         {
             Some("Review or discard the queued draft for this table first")
-        } else if self.cell_edit.drafts.len() >= MAX_DRAFTS {
+        } else if self.grid.cell_edit.drafts.len() >= MAX_DRAFTS {
             Some("Review or discard a draft before adding another")
-        } else if !self.source.columns().iter().any(|column| column.primary_key) {
+        } else if !self.grid.source.columns().iter().any(|column| column.primary_key) {
             Some("Drafts require a primary key to identify the edited rows")
         } else {
             None
@@ -145,29 +148,30 @@ impl GridView {
                 .as_ref()
                 .map_or_else(|| live.label.clone(), |(_, label)| label.clone()),
             table,
-            columns: self.source.columns().to_vec(),
+            columns: self.grid.source.columns().to_vec(),
             changes,
         };
         self.status = format!("Queued draft for {}", table_label(&draft.table));
-        self.cell_edit.drafts.push(Arc::new(draft));
-        self.cell_edit.edits.clear();
+        self.grid.cell_edit.drafts.push(Arc::new(draft));
+        self.grid.cell_edit.edits.clear();
         self.reset_edit_history();
         self.edits_changed();
         cx.notify();
     }
 
     pub(crate) fn queued_draft_edit_count(&self) -> usize {
-        self.cell_edit.drafts.iter().map(|draft| draft.changes.len()).sum()
+        self.grid.cell_edit.drafts.iter().map(|draft| draft.changes.len()).sum()
     }
 
     pub(crate) fn grid_draft(&self, id: Uuid) -> Option<&Arc<GridDraft>> {
-        self.cell_edit.drafts.iter().find(|draft| draft.id == id)
+        self.grid.cell_edit.drafts.iter().find(|draft| draft.id == id)
     }
 
     pub(crate) fn can_edit_draft_table(&mut self, cx: &mut Context<Self>) -> bool {
         if self.draft_mode_active()
             && self.live.as_ref().is_some_and(|live| {
-                self.cell_edit
+                self.grid
+                    .cell_edit
                     .drafts
                     .iter()
                     .any(|draft| draft.matches_session(live) && draft.table == self.catalog.grid_table)
@@ -181,7 +185,7 @@ impl GridView {
     }
 
     pub(crate) fn ask_to_discard_draft(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        if self.save.busy || self.save.pending.is_some() || self.grid_draft(id).is_none() {
+        if self.save.in_flight() || self.grid_draft(id).is_none() {
             return;
         }
         self.discard_draft_confirm = Some(id);
@@ -236,7 +240,7 @@ impl GridView {
 
     pub(crate) fn remove_grid_draft(&mut self, id: Option<Uuid>) {
         if let Some(id) = id {
-            self.cell_edit.drafts.retain(|draft| draft.id != id);
+            self.grid.cell_edit.drafts.retain(|draft| draft.id != id);
             if self.discard_draft_confirm == Some(id) {
                 self.discard_draft_confirm = None;
             }
@@ -260,7 +264,7 @@ impl GridView {
         let draft = self.grid_draft(id)?.clone();
         if self.live.as_ref().is_none_or(|live| !draft.matches_session(live)) {
             self.status = "Open the draft's original connection to review it".into();
-        } else if self.form_open() || self.has_view_edits() || self.save.busy || self.save.pending.is_some() {
+        } else if self.form_open() || self.has_view_edits() || self.save.in_flight() {
             self.status = "Resolve active edits and reviews before opening a draft".into();
         } else {
             return Some(draft);
@@ -299,11 +303,12 @@ impl GridView {
     }
 
     pub(crate) fn draft_queue_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        if self.cell_edit.drafts.is_empty() {
+        if self.grid.cell_edit.drafts.is_empty() {
             return None;
         }
         let view = cx.entity().downgrade();
         let entries = self
+            .grid
             .cell_edit
             .drafts
             .iter()
@@ -319,7 +324,7 @@ impl GridView {
             })
             .collect::<Vec<_>>();
         let title = format!("Drafts ({})", entries.len());
-        let busy = self.save.busy || self.save.pending.is_some();
+        let busy = self.save.in_flight();
         Some(
             self.connection_popup_scope("grid-draft-queue-scope").child(
                 select_button(

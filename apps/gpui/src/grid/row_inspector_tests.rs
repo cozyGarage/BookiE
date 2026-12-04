@@ -32,12 +32,41 @@ fn add_notes(path: &std::path::Path) {
 }
 
 #[gpui::test]
+fn row_inspector_loads_keys_only_when_visible_on_its_table(cx: &mut TestAppContext) {
+    let path = orders();
+    add_notes(&path);
+    let (view, cx) = saving_view(cx, &path);
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(view.row_inspector.keys.is_none()));
+
+    let table = view.read_with(cx, |view, _| view.catalog.grid_table.clone());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.row_detail_open = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(view.row_inspector.keys.is_none()));
+
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&table);
+        cx.notify();
+    });
+    until(&view, cx, "the visible row inspector loads its keys", |view| {
+        view.row_inspector
+            .keys
+            .as_ref()
+            .is_some_and(|keys| !keys.referenced_by.is_empty())
+    });
+}
+
+#[gpui::test]
 fn row_details_count_the_rows_that_reference_the_active_row(cx: &mut TestAppContext) {
     let path = orders();
     add_notes(&path);
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         cx.notify();
     });
@@ -62,7 +91,7 @@ fn row_details_switch_to_a_json_view_of_the_row(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         view.row_inspector.json = true;
         cx.notify();
@@ -82,12 +111,12 @@ fn alt_enter_opens_the_full_value_editor_for_a_short_value(cx: &mut TestAppConte
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         cx.notify();
     });
     cx.simulate_keystrokes("alt-enter");
     view.read_with(cx, |view, _| {
-        let editing = view.cell_edit.active.as_ref().expect("an editor is open");
+        let editing = view.grid.cell_edit.active.as_ref().expect("an editor is open");
         assert!(editing.full_value, "Alt+Enter opens the full value editor");
         assert_eq!(editing.column, 1);
     });
@@ -104,7 +133,13 @@ fn wrap_text_toggles_from_the_palette_and_foreign_key_columns_are_links(cx: &mut
 
     view.update(cx, |view, _| {
         let table = view.catalog.grid_table.clone();
-        let names: Vec<String> = view.source.columns().iter().map(|column| column.name.clone()).collect();
+        let names: Vec<String> = view
+            .grid
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
         view.row_inspector.keys = Some(TableKeys {
             table,
             foreign_key_columns: vec![names[1].clone()],
@@ -179,7 +214,7 @@ fn the_inspector_shows_the_keys_of_the_new_file_when_the_table_name_is_the_same(
     let without_child = orders();
     let (view, cx) = saving_view(cx, &with_child);
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         cx.notify();
     });

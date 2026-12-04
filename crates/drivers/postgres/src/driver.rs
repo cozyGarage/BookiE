@@ -8,6 +8,10 @@ pub struct PgDriver;
 
 #[async_trait]
 impl DatabaseDriver for PgDriver {
+    fn supports_table_row_estimates(&self) -> bool {
+        true
+    }
+
     fn returns_at_most_one_result_set(&self) -> bool {
         true
     }

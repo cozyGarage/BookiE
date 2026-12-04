@@ -22,7 +22,7 @@ impl GridView {
             self.status = "Open a connection from Home first; there is nothing to reconnect".into();
             return;
         };
-        if self.save.busy || self.save.pending.is_some() || !self.cell_edit.edits.is_empty() {
+        if self.save.in_flight() || !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before reconnecting".into();
             cx.notify();
             return;
@@ -36,7 +36,7 @@ impl GridView {
             self.status = "Open a table from a connection to refresh it".into();
             return;
         }
-        if self.save.busy || self.save.pending.is_some() || !self.cell_edit.edits.is_empty() {
+        if self.save.in_flight() || !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before refreshing the table".into();
             cx.notify();
             return;

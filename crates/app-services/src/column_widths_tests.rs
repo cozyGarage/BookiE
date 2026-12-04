@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn table_width_snapshot_matches_individual_reads_for_legacy_widths() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = Uuid::new_v4();
+    std::fs::write(
+        dir.path().join("widths.json"),
+        serde_json::json!({id.to_string(): {
+            "users": {"id": 1, "name": 240, "notes": 10_000},
+            "orders": {"id": 120}
+        }})
+        .to_string(),
+    )
+    .unwrap();
+    let store = store_in(&dir);
+
+    let widths = store.load_table_widths(id, "users", ["id", "name", "notes", "missing"]);
+    assert_eq!(widths.len(), 3);
+    for column in ["id", "name", "notes"] {
+        assert_eq!(widths.get(column).copied(), store.load(id, "users", column));
+    }
+    assert!(store.load_table_widths(Uuid::new_v4(), "users", ["id"]).is_empty());
+    assert!(store.load_table_widths(id, "missing", ["id"]).is_empty());
+}
+
+#[test]
 fn forgetting_a_connection_drops_its_widths_hidden_columns_and_order_only() {
     let dir = tempfile::tempdir().unwrap();
     let store = ColumnWidthStore::load_in(dir.path());

@@ -113,14 +113,14 @@ impl GridView {
             }
             rules.clone()
         } else {
-            let predicate = match parse_predicate(&text, self.source.columns()) {
+            let predicate = match parse_predicate(&text, self.grid.source.columns()) {
                 Ok(predicate) => predicate,
                 Err(message) => {
                     self.status = message;
                     return;
                 }
             };
-            let column = &self.source.columns()[predicate.column].name;
+            let column = &self.grid.source.columns()[predicate.column].name;
             simple_filter_set(column, simple_op(predicate.op), &predicate.text)
         };
         let saved = self.search.saved.store().map(|store| {
@@ -155,7 +155,7 @@ impl GridView {
             self.apply_filter_set(set, cx);
             return;
         };
-        let columns = self.source.columns();
+        let columns = self.grid.source.columns();
         let Some(index) = columns.iter().position(|meta| meta.name == column) else {
             self.status =
                 format!("The filter \u{201c}{name}\u{201d} names the column {column}, which this table does not have");

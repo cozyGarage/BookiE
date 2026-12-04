@@ -28,15 +28,18 @@ pub(crate) fn is_destructive(kind: StructureChangeKind) -> bool {
 
 impl GridView {
     pub(crate) fn row_change_enabled(&self) -> bool {
-        self.can_save_edits() && self.cell_edit.edits.is_empty() && self.compare.is_none() && !self.form_open()
+        self.can_save_edits()
+            && self.grid.cell_edit.edits.is_empty()
+            && self.grid.compare.is_none()
+            && !self.form_open()
     }
 
     pub(crate) fn open_structure_bar(&mut self, kind: StructureChangeKind, cx: &mut Context<Self>) {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             self.status = "Leave compare mode before changing the structure".into();
             return;
         }
-        if !self.cell_edit.edits.is_empty() {
+        if !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before changing the structure".into();
             return;
         }
@@ -78,7 +81,7 @@ impl GridView {
     }
 
     pub(crate) fn structure_info_enabled(&self) -> bool {
-        self.shows_live_table() && self.compare.is_none() && self.structure.info.is_none()
+        self.shows_live_table() && self.grid.compare.is_none() && self.structure.info.is_none()
     }
 
     pub(crate) fn show_structure(&mut self, cx: &mut Context<Self>) {
@@ -249,7 +252,7 @@ impl GridView {
     pub(crate) fn structure_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         let input = self.structure.input.clone()?;
         let kind = self.structure.kind?;
-        if !self.structure.open || self.save.pending.is_some() || self.save.busy {
+        if !self.structure.open || self.save.in_flight() {
             return None;
         }
         Some(

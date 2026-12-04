@@ -35,31 +35,31 @@ pub(crate) fn staged_values(cells: &[(u64, Cell)], text: Option<&str>) -> Result
 
 impl GridView {
     pub(crate) fn set_cells_enabled(&self) -> bool {
-        !self.cell_edit.set.open
-            && self.selection.is_some()
-            && self.cell_cursor.is_some()
-            && self.source.editable()
-            && self.compare.is_none()
+        !self.grid.cell_edit.set.open
+            && self.grid.selection.is_some()
+            && self.grid.cell_cursor.is_some()
+            && self.grid.source.editable()
+            && self.grid.compare.is_none()
     }
 
     pub(crate) fn focus_set_cells_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.cell_edit.set.focus) {
+        if !std::mem::take(&mut self.grid.cell_edit.set.focus) {
             return;
         }
-        if let Some(input) = &self.cell_edit.set.input {
+        if let Some(input) = &self.grid.cell_edit.set.input {
             window.focus(&input.read(cx).focus_handle(cx), cx);
         }
     }
 
     pub(crate) fn close_set_cells_bar(&mut self) {
-        self.cell_edit.set.open = false;
+        self.grid.cell_edit.set.open = false;
     }
 
     pub(crate) fn open_set_cells_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.set_cells_enabled() || self.form_open() || self.save.pending.is_some() || self.save.busy {
+        if !self.set_cells_enabled() || self.form_open() || self.save.in_flight() {
             return;
         }
-        let input = self.cell_edit.set.input.get_or_insert_with(|| {
+        let input = self.grid.cell_edit.set.input.get_or_insert_with(|| {
             let input = cx.new(|cx| TextInput::new("Value for the active column of every selected row", cx));
             cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Submit) {
@@ -70,15 +70,15 @@ impl GridView {
             input
         });
         input.update(cx, |input, cx| input.set_content("", cx));
-        self.cell_edit.set.open = true;
-        self.cell_edit.set.focus = true;
+        self.grid.cell_edit.set.open = true;
+        self.grid.cell_edit.set.focus = true;
         self.status = "Type the value to set on the selected rows".into();
         cx.notify();
     }
 
     fn set_cells_targets(&self) -> Option<Vec<(u64, Cell)>> {
-        let selection = self.selection?;
-        let column = self.cell_cursor?.column;
+        let selection = self.grid.selection?;
+        let column = self.grid.cell_cursor?.column;
         let cells = (selection.first()..=selection.last())
             .map(|index| {
                 let source = self.source_row(index);
@@ -96,10 +96,17 @@ impl GridView {
     }
 
     pub(crate) fn apply_set_cells(&mut self, null: bool, cx: &mut Context<Self>) {
-        let Some(input) = self.cell_edit.set.input.clone().filter(|_| self.cell_edit.set.open) else {
+        let Some(input) = self
+            .grid
+            .cell_edit
+            .set
+            .input
+            .clone()
+            .filter(|_| self.grid.cell_edit.set.open)
+        else {
             return;
         };
-        let Some(column) = self.cell_cursor.map(|cursor| cursor.column) else {
+        let Some(column) = self.grid.cell_cursor.map(|cursor| cursor.column) else {
             return;
         };
         let Some(targets) = self.set_cells_targets() else {
@@ -120,7 +127,7 @@ impl GridView {
                 }
                 self.edits_changed();
                 self.close_set_cells_bar();
-                self.status = if self.cell_edit.edits.is_empty() {
+                self.status = if self.grid.cell_edit.edits.is_empty() {
                     "No pending changes".into()
                 } else {
                     format!(
@@ -135,11 +142,11 @@ impl GridView {
     }
 
     pub(crate) fn set_cells_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let input = self.cell_edit.set.input.clone()?;
-        if !self.cell_edit.set.open {
+        let input = self.grid.cell_edit.set.input.clone()?;
+        if !self.grid.cell_edit.set.open {
             return None;
         }
-        let rows = self.selection.map_or(0, |selection| selection.count());
+        let rows = self.grid.selection.map_or(0, |selection| selection.count());
         let title = format!(
             "Set {}",
             bookie_gpui::messages::plural(rows, "selected row", "selected rows")

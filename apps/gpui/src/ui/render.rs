@@ -1,4 +1,5 @@
 use super::palette_actions::CommandPaletteRow;
+use super::picker::Pick;
 use crate::chrome::{STATUS_HEIGHT, TAB_HEIGHT, TOOLBAR_HEIGHT};
 use crate::palette_state::PaletteMode;
 use crate::surfaces::{
@@ -58,12 +59,18 @@ impl GridView {
 
     fn sync_render_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.tabs.current();
-        if self.privacy_mode {
-            window.set_window_title("BookiE");
-        } else {
-            window.set_window_title(&format!("{} — BookiE", tab.title()));
+        if !self
+            .window_title_state
+            .as_ref()
+            .is_some_and(|(previous, private)| previous == tab && *private == self.privacy_mode)
+        {
+            if self.privacy_mode {
+                window.set_window_title("BookiE");
+            } else {
+                window.set_window_title(&format!("{} — BookiE", tab.title()));
+            }
+            self.window_title_state = Some((tab.clone(), self.privacy_mode));
         }
-        self.window_title_tab = Some(tab.clone());
         self.flush_approval_attention(window);
         if self.keystroke_hook.is_none() {
             let view = cx.entity();
@@ -71,8 +78,8 @@ impl GridView {
                 view.update(cx, |this, cx| this.intercept_key(event, window, cx));
             }));
         }
-        if self.pager.total() != self.dataset_count() {
-            self.pager = self.pager.with_total(self.dataset_count());
+        if self.grid.pager.total() != self.dataset_count() {
+            self.grid.pager = self.grid.pager.with_total(self.dataset_count());
         }
         self.clear_status_on_tab_change();
         if std::mem::take(&mut self.search.reset) {
@@ -142,7 +149,7 @@ impl GridView {
         use gpui_component::menu::DropdownMenu as _;
 
         let owner = cx.entity().downgrade();
-        let rows = self.pager.rows();
+        let rows = self.grid.pager.rows();
         let continuous = self.continuous;
         let groups = crate::menus::command_groups(self, crate::menus::PAGE_GROUPS);
         let modes = crate::menus::command_groups(self, &[&["continuous", "append-pages"]]);
@@ -169,7 +176,7 @@ impl GridView {
                     if this.review_before_leaving_table_row(None, window, cx) {
                         return;
                     }
-                    this.pager = this.pager.resized(size);
+                    this.grid.pager = this.grid.pager.resized(size);
                     this.continuous = false;
                     cx.notify();
                 });
@@ -184,20 +191,21 @@ impl GridView {
 
     fn grid_pager(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let count = self.dataset_count();
-        let range = (!self.continuous && self.pager.pages() > 1).then(|| self.pager.range());
+        let range = (!self.continuous && self.grid.pager.pages() > 1).then(|| self.grid.pager.range());
         let label = if self.synced_width < PAGER_COMPACT_WIDTH {
-            compact_page_summary(count, self.source.is_partial(), range)
+            compact_page_summary(count, self.grid.source.is_partial(), range)
         } else {
-            page_summary(count, self.source.is_partial(), range)
+            page_summary(count, self.grid.source.is_partial(), range)
         };
         let retry =
-            self.source
+            self.grid
+                .source
                 .streamed()
                 .filter(|stream| stream.visible_pages_unavailable())
                 .map(|_| {
                     compact_icon_button("retry-stream-pages", "refresh-cw", "Retry loading saved pages", theme)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(stream) = this.source.streamed() {
+                            if let Some(stream) = this.grid.source.streamed() {
                                 stream.retry_visible_pages();
                                 let visible = this.table.read(cx).delegate().stream_visible_indices();
                                 this.request_stream_rows(&visible, cx);
@@ -207,18 +215,18 @@ impl GridView {
                 });
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
-            .disabled(!self.pager.can_previous())
+            .disabled(!self.grid.pager.can_previous())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.pager.previous();
+                    this.grid.pager.previous();
                     cx.notify();
                 }
             }));
         let next = compact_icon_button("next", "chevron-right", "Next page", theme)
-            .disabled(!self.pager.can_next())
+            .disabled(!self.grid.pager.can_next())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.pager.next();
+                    this.grid.pager.next();
                     cx.notify();
                 }
             }));
@@ -406,7 +414,7 @@ impl GridView {
     }
 
     fn grid_compare_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        self.compare.as_ref().map(|diff| {
+        self.grid.compare.as_ref().map(|diff| {
             let s = &diff.summary;
             let summary = if s.keyed {
                 format!(
@@ -452,7 +460,7 @@ impl GridView {
                 .child(
                     button(ButtonKind::Ghost, "close-compare", "Close", theme).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.compare = None;
+                            this.grid.compare = None;
                             cx.notify();
                         },
                     )),
@@ -513,8 +521,14 @@ impl GridView {
         if self.private_activity_result() {
             return None;
         }
-        let editing = self.cell_edit.active.as_ref().filter(|editing| editing.full_value)?;
+        let editing = self
+            .grid
+            .cell_edit
+            .active
+            .as_ref()
+            .filter(|editing| editing.full_value)?;
         let column = self
+            .grid
             .source
             .columns()
             .get(editing.column)
@@ -546,7 +560,7 @@ impl GridView {
                                 button(
                                     ButtonKind::Ghost,
                                     "wrap-full-value",
-                                    if self.cell_edit.value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
+                                    if self.grid.cell_edit.value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
                                     theme,
                                 )
                                 .tooltip("Wrap long lines. Values with a line over 4 KiB open unwrapped so editing stays fast")
@@ -561,7 +575,7 @@ impl GridView {
                             .border_1()
                             .border_color(rgb(theme.border))
                             .child(
-                                gpui_kit::component::input::Editor::new(&self.cell_edit.value_editor)
+                                gpui_kit::component::input::Editor::new(&self.grid.cell_edit.value_editor)
                                     .h(gpui::relative(1.0)),
                             ),
                     )
@@ -726,6 +740,8 @@ impl GridView {
 
 impl GridView {
     fn grid_content(&mut self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        #[cfg(test)]
+        crate::render_probe::hit("grid");
         let strip = self.grid_control_strip(theme, cx);
         let filter_row = Some(
             div()
@@ -801,6 +817,9 @@ impl Render for GridView {
             .bg(rgb(theme.background))
             .text_color(rgb(theme.foreground))
             .text_size(px(self.fonts.settings.ui_size))
+            .when_some(self.fonts.settings.ui_weight, |root, weight| {
+                root.font_weight(gpui::FontWeight(f32::from(weight)))
+            })
             .when(!self.fonts.current.is_empty(), |root| {
                 root.font_family(self.fonts.current.clone())
             })
@@ -1007,7 +1026,7 @@ impl GridView {
             PaletteMode::Themes => "No matching theme",
             PaletteMode::CompareTarget => "No other table to compare with",
         };
-        let (count, list) = if self.palette.mode == PaletteMode::Commands {
+        let (count, list, table_limit_reached) = if self.palette.mode == PaletteMode::Commands {
             let (actions, rows_for_palette, _) = self.palette_command_display(cx);
             let query = self.palette.input.read(cx).content().to_string();
             let count = rows_for_palette.len();
@@ -1015,15 +1034,18 @@ impl GridView {
                 let theme = Theme::current(cx);
                 this.command_rows(&actions, &rows_for_palette, &query, range, &theme, cx)
             });
-            (count, uniform_list("palette-results", count, rows))
+            (count, uniform_list("palette-results", count, rows), false)
         } else {
             let shown = self.picker_items(cx);
             let count = shown.len();
+            let table_limit_reached = self.palette.mode == PaletteMode::Tables
+                && shown.iter().filter(|item| matches!(item.pick, Pick::Table(_))).count()
+                    == bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT;
             let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                 let theme = Theme::current(cx);
                 this.picker_rows(&shown, range, &theme, cx)
             });
-            (count, uniform_list("palette-results", count, rows))
+            (count, uniform_list("palette-results", count, rows), table_limit_reached)
         };
         let empty = (count == 0).then(|| list_state(ListState::Empty(empty_text), theme));
         let max_height = (window.viewport_size().height - px(size::PALETTE_TOP * 1.5 + STATUS_HEIGHT)).max(px(0.0));
@@ -1051,7 +1073,20 @@ impl GridView {
                             .min_h_0()
                             .track_scroll(&self.palette.scroll),
                     )
-                    .children(empty),
+                    .children(empty)
+                    .children(table_limit_reached.then(|| {
+                        div()
+                            .text_size(px(size::TEXT_SMALL))
+                            .text_color(rgb(theme.muted_foreground))
+                            .child(format!(
+                                "Showing up to {}. Type to narrow the results.",
+                                bookie_gpui::counts::count_noun(
+                                    bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
+                                    "table",
+                                    "tables",
+                                )
+                            ))
+                    })),
             )
     }
 }

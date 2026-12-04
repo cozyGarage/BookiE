@@ -95,6 +95,29 @@ impl ColumnWidthStore {
             .map(|width| width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH))
     }
 
+    pub fn load_table_widths<'a>(
+        &self,
+        connection_id: Uuid,
+        table: &str,
+        columns: impl IntoIterator<Item = &'a str>,
+    ) -> HashMap<String, i32> {
+        self.file
+            .read(|map| {
+                let widths = map.get(&connection_id.to_string())?.get(table)?;
+                Some(
+                    columns
+                        .into_iter()
+                        .filter_map(|name| {
+                            let width = widths.get(name).copied()?.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+                            Some((name.to_owned(), width))
+                        })
+                        .collect(),
+                )
+            })
+            .flatten()
+            .unwrap_or_default()
+    }
+
     pub fn save(&self, connection_id: Uuid, table: &str, column: &str, width: i32) -> Result<(), String> {
         self.file.update(|map| {
             map.entry(connection_id.to_string())

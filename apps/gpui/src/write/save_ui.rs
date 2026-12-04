@@ -64,6 +64,12 @@ pub(crate) struct SaveState {
     applying_draft: Option<uuid::Uuid>,
 }
 
+impl SaveState {
+    pub(crate) fn in_flight(&self) -> bool {
+        self.busy || self.pending.is_some()
+    }
+}
+
 pub(crate) struct PendingSave {
     relationship: Option<ForeignKeyReview>,
     draft: Option<uuid::Uuid>,
@@ -121,19 +127,20 @@ impl GridView {
     }
 
     pub(crate) fn can_save_edits(&self) -> bool {
-        self.is_writable() && self.source.editable()
+        self.is_writable() && self.grid.source.editable()
     }
 
     pub(crate) fn view_edit_refusal(&self) -> Option<String> {
-        self.source.view_access().and_then(ViewAccess::edit_refusal)
+        self.grid.source.view_access().and_then(ViewAccess::edit_refusal)
     }
 
     fn pending_changes(&self) -> Vec<CellChange> {
-        self.cell_edit
+        self.grid
+            .cell_edit
             .edits
             .iter()
             .map(|(&(row, column), cell)| CellChange {
-                original_row: self.source.row(row),
+                original_row: self.grid.source.row(row),
                 column,
                 new_value: cell.clone(),
             })
@@ -151,11 +158,11 @@ impl GridView {
                 .unwrap_or_else(|| "Saving needs a table from a saved connection that is not read-only".into());
             return None;
         };
-        if self.save.busy || self.save.pending.is_some() {
+        if self.save.in_flight() {
             self.status = "A save is already running or waiting for your review".into();
             return None;
         }
-        if self.cell_edit.active.is_some() {
+        if self.grid.cell_edit.active.is_some() {
             self.status = "Finish editing the cell first".into();
             return None;
         }
@@ -167,7 +174,7 @@ impl GridView {
             self.status = "Finish or cancel the open form first".into();
             return;
         }
-        if self.cell_edit.edits.is_empty() && self.is_writable() {
+        if self.grid.cell_edit.edits.is_empty() && self.is_writable() {
             self.status = "No changes to save".into();
             return;
         }
@@ -198,25 +205,25 @@ impl GridView {
             self.status = "Finish or cancel the open form first".into();
             return;
         }
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             self.status = "Leave compare mode before deleting rows".into();
             return;
         }
         let Some(live) = self.save_session() else {
             return;
         };
-        let cursor_row = self.cell_cursor.map(|cursor| {
+        let cursor_row = self.grid.cell_cursor.map(|cursor| {
             let row = self.base() + cursor.row as u64;
             bookie_gpui::selection::Selection {
                 anchor: row,
                 focus: row,
             }
         });
-        let Some(selection) = self.selection.or(cursor_row) else {
+        let Some(selection) = self.grid.selection.or(cursor_row) else {
             self.status = "Select the rows to delete first".into();
             return;
         };
-        if !self.cell_edit.edits.is_empty() {
+        if !self.grid.cell_edit.edits.is_empty() {
             self.status = "Save or discard the pending edits before deleting rows".into();
             return;
         }
@@ -271,7 +278,7 @@ impl GridView {
         let checks = match &request {
             SaveRequest::Draft(draft) => draft.checks(),
             SaveRequest::Edits(changes) => cell_checks(
-                self.source.columns(),
+                self.grid.source.columns(),
                 changes
                     .iter()
                     .map(|change| (&change.original_row[..], change.column, &change.new_value)),
@@ -533,7 +540,7 @@ impl GridView {
         match planned {
             Ok((plan, _, None)) if plan.statements.is_empty() => {
                 self.remove_grid_draft(draft);
-                self.cell_edit.edits.clear();
+                self.grid.cell_edit.edits.clear();
                 self.reset_edit_history();
                 self.status = "Nothing changed, so there is nothing to save".into();
             }
@@ -873,8 +880,8 @@ impl GridView {
     }
 
     pub(crate) fn pending_marker(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let count = self.cell_edit.edits.len();
-        if count == 0 || self.compare.is_some() || self.save.busy || self.save.pending.is_some() {
+        let count = self.grid.cell_edit.edits.len();
+        if count == 0 || self.grid.compare.is_some() || self.save.in_flight() {
             return None;
         }
         let can_save = self.can_save_edits();

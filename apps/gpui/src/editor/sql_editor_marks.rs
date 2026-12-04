@@ -19,6 +19,7 @@ use crate::ui_theme::ThemeExt;
 
 const MARK_DOCUMENT_BYTES: usize = 256 * 1024;
 const MAX_OCCURRENCES: usize = 100;
+const MAX_CARET_WORD_BYTES: usize = 200;
 const EDIT_DEBOUNCE: Duration = Duration::from_millis(80);
 const CURSOR_DEBOUNCE: Duration = Duration::from_millis(16);
 
@@ -509,8 +510,10 @@ async fn build_marks(
 fn matching_ranges(rope: &Rope, cursor: usize, selected: &Range<usize>, plan: &ScriptPlan) -> Vec<Range<usize>> {
     let tokens = || plan.tokens(0..rope.len());
     if !selected.is_empty() {
-        let Some(word) = tokens()
-            .find(|token| token.range == *selected && token.kind == ScriptTokenKind::Word)
+        let Some(word) = plan
+            .tokens(selected.clone())
+            .next()
+            .filter(|token| token.range == *selected && token.kind == ScriptTokenKind::Word)
             .map(|token| rope.slice(token.range).to_string())
         else {
             return Vec::new();
@@ -532,7 +535,7 @@ fn matching_ranges(rope: &Rope, cursor: usize, selected: &Range<usize>, plan: &S
                 && [token.range.start, token.range.end].contains(&cursor)
         })
     {
-        return Vec::new();
+        return caret_word_occurrences(rope, cursor, plan);
     }
     let mut open = Vec::new();
     for token in tokens() {
@@ -549,6 +552,30 @@ fn matching_ranges(rope: &Rope, cursor: usize, selected: &Range<usize>, plan: &S
         }
     }
     Vec::new()
+}
+
+fn caret_word_occurrences(rope: &Rope, cursor: usize, plan: &ScriptPlan) -> Vec<Range<usize>> {
+    let Some(word) = plan
+        .tokens(cursor.saturating_sub(1)..cursor.saturating_add(1).min(rope.len()))
+        .find(|token| token.kind == ScriptTokenKind::Word && token.range.start <= cursor && cursor <= token.range.end)
+        .map(|token| token.range)
+    else {
+        return Vec::new();
+    };
+    if word.len() > MAX_CARET_WORD_BYTES {
+        return Vec::new();
+    }
+    let text = rope.slice(word.clone()).to_string();
+    plan.tokens(0..rope.len())
+        .filter(|token| {
+            token.kind == ScriptTokenKind::Word
+                && token.range != word
+                && token.range.len() == text.len()
+                && rope.slice(token.range.clone()).chars().eq(text.chars())
+        })
+        .take(MAX_OCCURRENCES)
+        .map(|token| token.range)
+        .collect()
 }
 
 fn rope_word_matches(rope: &Rope, range: Range<usize>, word: &str) -> bool {
@@ -573,6 +600,22 @@ mod tests {
     use gpui::TestAppContext;
 
     #[test]
+    fn caret_marks_only_exact_case_word_occurrences_outside_literals_and_comments() {
+        let sql = "select id, ID, id, order_id, 'id' -- id";
+        let rope = Rope::from(sql);
+        let plan = ScriptPlan::build_incremental(
+            sql,
+            SqlGrammar::PostgreSql,
+            LexicalSettings::default_for(SqlGrammar::PostgreSql),
+        );
+        for cursor in [7, 8, 9] {
+            assert_eq!(matching_ranges(&rope, cursor, &(cursor..cursor), &plan), vec![15..17]);
+        }
+        let literal = sql.find("'id'").unwrap() + 2;
+        assert!(matching_ranges(&rope, literal, &(literal..literal), &plan).is_empty());
+    }
+
+    #[test]
     fn sql_marks_skip_matches_inside_literals_and_comments() {
         let sql = "select id, ID, 'id' -- id\nfrom items";
         let rope = Rope::from(sql);
@@ -594,6 +637,23 @@ mod tests {
             matching_ranges(&rope, sql.len(), &(sql.len()..sql.len()), &plan),
             vec![7..8, sql.len() - 1..sql.len()]
         );
+    }
+
+    #[test]
+    fn selected_word_near_the_end_matches_complete_words_only() {
+        let mut sql = "select ID, 'id', order_id; -- id\n".to_owned();
+        sql.push_str(&"select other;\n".repeat(10_000));
+        sql.push_str("select id");
+        let rope = Rope::from(sql.as_str());
+        let plan = ScriptPlan::build_incremental(
+            &sql,
+            SqlGrammar::PostgreSql,
+            LexicalSettings::default_for(SqlGrammar::PostgreSql),
+        );
+        let end = sql.len();
+        assert_eq!(matching_ranges(&rope, end, &(end - 2..end), &plan), vec![7..9]);
+        assert!(matching_ranges(&rope, end, &(end - 1..end), &plan).is_empty());
+        assert!(matching_ranges(&rope, end, &(0..end), &plan).is_empty());
     }
 
     fn key(revision: u64, length: usize, driver: &str) -> MarkKey {

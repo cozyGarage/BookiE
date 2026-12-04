@@ -568,7 +568,12 @@ fn scan_records(
                 file.sync_data()?;
                 break;
             }
-            Err(error) => return Err(error.into()),
+            Err(error) => {
+                return Err(StorageError::JournalCorrupt {
+                    seq: state.tail.seq.saturating_add(1),
+                    detail: error.to_string(),
+                });
+            }
         };
         state.tail = track_verified_record(&raw, &mut state, &mut recent, recent_limit)?;
 
@@ -611,9 +616,14 @@ fn track_verified_record(
         &state.tail,
         raw.event.get().as_bytes(),
     )?;
-    let event: AuditEvent = serde_json::from_str(raw.event.get())?;
-    check_reconciliation(&event, &state.pending, &state.unresolved)
-        .map_err(|error| StorageError::Schema(format!("audit journal is corrupt at record {}: {error}", raw.seq)))?;
+    let event: AuditEvent = serde_json::from_str(raw.event.get()).map_err(|error| StorageError::JournalCorrupt {
+        seq: raw.seq,
+        detail: error.to_string(),
+    })?;
+    check_reconciliation(&event, &state.pending, &state.unresolved).map_err(|error| StorageError::JournalCorrupt {
+        seq: raw.seq,
+        detail: error.to_string(),
+    })?;
     track_operation_state(&mut state.pending, &mut state.unresolved, &event);
     if let Some(limit) = recent_limit.filter(|limit| *limit > 0) {
         recent.push_back(event);
@@ -817,18 +827,23 @@ fn validate_chain_fields(
         .checked_add(1)
         .ok_or_else(|| StorageError::Schema("audit journal sequence exhausted".into()))?;
     if seq != expected_seq {
-        return Err(StorageError::Schema(format!(
-            "audit journal sequence mismatch: expected {expected_seq}, found {seq}"
-        )));
+        return Err(StorageError::JournalCorrupt {
+            seq: expected_seq,
+            detail: format!("sequence mismatch: found {seq}"),
+        });
     }
     if previous_hash != tail.hash {
-        return Err(StorageError::Schema(format!("audit journal chain break at seq {seq}")));
+        return Err(StorageError::JournalCorrupt {
+            seq,
+            detail: "chain break".into(),
+        });
     }
     let expected_hash = record_hash(&tail.hash, seq, payload);
     if expected_hash != hash {
-        return Err(StorageError::Schema(format!(
-            "audit journal hash mismatch at seq {seq}"
-        )));
+        return Err(StorageError::JournalCorrupt {
+            seq,
+            detail: "hash mismatch".into(),
+        });
     }
     Ok(())
 }

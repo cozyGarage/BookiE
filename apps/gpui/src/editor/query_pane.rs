@@ -111,46 +111,37 @@ impl GridView {
             } else {
                 size::QUERY_RUN_AREA_WIDTH
             }))
-            .when(running.is_none() && compact, |bar| {
+            .when(running.is_none(), |bar| {
+                let (label, tooltip) = if selected {
+                    (
+                        "Run selection",
+                        bookie_gpui::keymap::with_shortcut("Run selection", self.keymap.binding(Command::RunAtCursor)),
+                    )
+                } else {
+                    (
+                        if compact { "Run" } else { "Run statement" },
+                        self.command_tip(Command::RunAtCursor),
+                    )
+                };
                 bar.child(
-                    button(ButtonKind::Primary, "run-statement", "Run", theme)
-                        .tooltip(if selected {
-                            bookie_gpui::keymap::with_shortcut(
-                                "Run selection",
-                                self.keymap.binding(Command::RunAtCursor),
-                            )
-                        } else {
-                            self.command_tip(Command::RunAtCursor)
-                        })
+                    button(ButtonKind::Primary, "run-statement", label, theme)
+                        .tooltip(tooltip)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.run_at_cursor(cx);
                             cx.notify();
                         })),
                 )
-                .child(self.query_run_options(selected, theme, cx))
-            })
-            .when(running.is_none() && !compact, |bar| {
-                bar.child(
-                    button(
-                        ButtonKind::Primary,
-                        "run-statement",
-                        if selected { "Run selection" } else { "Run statement" },
-                        theme,
+                .when(compact, |bar| bar.child(self.query_run_options(selected, theme, cx)))
+                .when(!compact, |bar| {
+                    bar.child(
+                        button(ButtonKind::Ghost, "run-query", "Run all", theme)
+                            .tooltip(self.command_tip(Command::RunQuery))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.run_query(cx);
+                                cx.notify();
+                            })),
                     )
-                    .tooltip(self.command_tip(Command::RunAtCursor))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.run_at_cursor(cx);
-                        cx.notify();
-                    })),
-                )
-                .child(
-                    button(ButtonKind::Ghost, "run-query", "Run all", theme)
-                        .tooltip(self.command_tip(Command::RunQuery))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.run_query(cx);
-                            cx.notify();
-                        })),
-                )
+                })
             })
             .children(running.map(|seconds| {
                 div()
@@ -475,11 +466,22 @@ impl GridView {
                             .min_w_0()
                             .relative()
                             .pl(px(size::SQL_STATEMENT_MARKER_WIDTH))
-                            .when(!self.fonts.settings.editor_family.is_empty(), |pane| {
-                                pane.font_family(self.fonts.settings.editor_family.clone())
-                            })
-                            .text_size(px(self.fonts.settings.editor_size))
-                            .child(gpui_kit::component::input::Editor::new(&self.sql_input).h(gpui::relative(1.0)))
+                            .child(
+                                gpui_kit::component::input::Editor::new(&self.sql_input)
+                                    .h(gpui::relative(1.0))
+                                    .when(!self.fonts.settings.editor_family.is_empty(), |editor| {
+                                        editor.font_family(self.fonts.settings.editor_family.clone())
+                                    })
+                                    .text_size(px(self.fonts.settings.editor_size))
+                                    .when_some(
+                                        self.fonts.settings.editor_weight.or(self
+                                            .fonts
+                                            .settings
+                                            .ui_weight
+                                            .map(|_| 400)),
+                                        |editor, weight| editor.font_weight(gpui::FontWeight(f32::from(weight))),
+                                    ),
+                            )
                             .children(self.statement_marker_buttons(theme, cx))
                     })),
             )
@@ -575,7 +577,12 @@ impl GridView {
     }
 
     fn table_result_label(&self) -> &'static str {
-        if self.source.executed_sql().is_some_and(super::plan_view::typed_explain) {
+        if self
+            .grid
+            .source
+            .executed_sql()
+            .is_some_and(super::plan_view::typed_explain)
+        {
             "Raw plan"
         } else {
             "Table data"
@@ -787,9 +794,10 @@ impl GridView {
             .p_4()
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Execution summary"))
             .children(self.live.is_none().then(|| format!("Statement: {}", SQL.join(" "))))
-            .child(if self.source.streamed().is_some() {
-                self.privacy_text(&self.source.origin(), "Query results").to_owned()
-            } else if self.source.is_partial() {
+            .child(if self.grid.source.streamed().is_some() {
+                self.privacy_text(&self.grid.source.origin(), "Query results")
+                    .to_owned()
+            } else if self.grid.source.is_partial() {
                 format!(
                     "Rows returned: at least {} (the result was capped)",
                     thousands(run.rows)

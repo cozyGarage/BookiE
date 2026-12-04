@@ -143,7 +143,7 @@ fn toggle(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext, colum
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, column, window, cx)));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none(), "{}", view.status);
+        assert!(view.grid.cell_edit.active.is_none(), "{}", view.status);
         view.cell_at(0, column)
     })
 }
@@ -153,14 +153,14 @@ fn editing_a_boolean_cell_stages_the_next_value(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = connect_flags(cx);
     view.read_with(cx, |view, _| {
         assert!(view.live.is_some(), "{}", view.status);
-        assert_eq!(view.cell_at(0, 1), Cell::Bool(true), "{:?}", view.source.columns());
+        assert_eq!(view.cell_at(0, 1), Cell::Bool(true), "{:?}", view.grid.source.columns());
     });
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(false));
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(true));
     assert_eq!(toggle(&view, cx, 2), Cell::Bool(true));
     assert_eq!(toggle(&view, cx, 2), Cell::Bool(false));
     assert_eq!(toggle(&view, cx, 2), Cell::Null);
-    view.read_with(cx, |view, _| assert!(!view.cell_edit.undo.is_empty()));
+    view.read_with(cx, |view, _| assert!(!view.grid.cell_edit.undo.is_empty()));
 }
 
 #[gpui::test]
@@ -168,7 +168,7 @@ fn space_on_a_boolean_cell_toggles_it(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = connect_flags(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.grid_key("space", false, false, window, cx);
         });
     });
@@ -194,12 +194,12 @@ fn a_choice_metadata_reply_cannot_edit_a_replacement_grid(cx: &mut TestAppContex
         view.update(cx, |view, cx| {
             view.live.as_ref().unwrap().forget_columns();
             view.start_edit(0, 1, window, cx);
-            view.source = std::sync::Arc::new(replacement);
+            view.grid.source = std::sync::Arc::new(replacement);
         })
     });
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.grid.cell_edit.edits.is_empty());
         assert_eq!(view.cell_at(0, 1), Cell::Bool(true));
     });
 }
@@ -230,9 +230,9 @@ fn starting_another_cell_commits_the_active_text_edit_first(cx: &mut TestAppCont
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 4, window, cx)));
     view.read_with(cx, |view, cx| {
         assert_eq!(view.cell_at(0, 3), Cell::Text("updated".into()));
-        let editing = view.cell_edit.active.as_ref().expect("the requested cell is open");
+        let editing = view.grid.cell_edit.active.as_ref().expect("the requested cell is open");
         assert_eq!(editing.column, 4);
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "7");
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "7");
     });
 }
 
@@ -244,10 +244,15 @@ fn invalid_active_text_refuses_to_switch_cells_and_keeps_the_editor(cx: &mut Tes
     cx.simulate_input("not an integer");
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
     view.read_with(cx, |view, cx| {
-        let editing = view.cell_edit.active.as_ref().expect("invalid text keeps its editor");
+        let editing = view
+            .grid
+            .cell_edit
+            .active
+            .as_ref()
+            .expect("invalid text keeps its editor");
         assert_eq!(editing.column, 4);
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "not an integer");
-        assert!(view.cell_edit.edits.is_empty());
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "not an integer");
+        assert!(view.grid.cell_edit.edits.is_empty());
         assert!(view.status.contains("Not applied"), "{}", view.status);
     });
 }
@@ -260,9 +265,9 @@ fn reopening_the_same_cell_keeps_its_unstaged_text(cx: &mut TestAppContext) {
     cx.simulate_input("keep this draft");
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
     view.read_with(cx, |view, cx| {
-        let editing = view.cell_edit.active.as_ref().expect("the editor stays open");
+        let editing = view.grid.cell_edit.active.as_ref().expect("the editor stays open");
         assert_eq!(editing.column, 3);
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "keep this draft");
-        assert!(view.cell_edit.edits.is_empty());
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "keep this draft");
+        assert!(view.grid.cell_edit.edits.is_empty());
     });
 }

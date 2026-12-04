@@ -1,6 +1,6 @@
 # Secret storage
 
-**Spec tier:** buildable **Serves:** `Local DBA`, `MCP operator` **Specification:** draft **Success metric:** Keyring failure is never treated as a missing password; connection JSON never holds a secret.
+**Spec tier:** buildable **Serves:** `Local DBA`, `MCP operator` **Specification:** draft **Success metric:** Keyring failure is never treated as a missing password; BookiE does not serialize connection credentials into JSON or copy password/passphrase-named fields forward when rewriting a connection file.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ Distinguish "no item stored" from "keyring unavailable, locked or cancelled", an
 - Item schema and attributes (`secret_schema` in `crates/storage/src/paths.rs`).
 - Typed `KeyringFailure` (`crates/storage/src/error.rs`).
 - Transport refusing assembly on keyring failure (`secret_error` in `crates/transport/src/lib.rs`).
-- The invariant that `SavedConnection` JSON omits password fields.
+- The typed `SavedConnection` serializer omits credentials, and connection-file rewrites filter password/passphrase-named unknown fields.
 - GUI and `bookie-agentd` MCP token plaintext handling.
 
 ## Out of scope
@@ -123,7 +123,8 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 
 ## Invariants
 
-- Connection JSON MUST NOT contain password or passphrase fields.
+- BookiE's typed connection serializer MUST NOT emit password or passphrase fields.
+- When rewriting `connections.json`, unknown credential values MUST be removed recursively. Match credential suffixes case-insensitively (`password`, `passphrase`, `passwd`, `pwd`, and the explicit `password_hash`, `password_digest`, `password_verifier`, `password_token`, `password_ciphertext` and `password_encrypted` forms). Preserve unrelated metadata such as password policy, required-change flags, password-presence booleans and password-file paths.
 - A keyring failure MUST NOT be collapsed into `Ok(None)`.
 - Secret values MUST remain in `secrecy` wrappers until the driver or SSH boundary.
 
@@ -139,6 +140,7 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 
 - Opening the keyring with an unclassified error is reported as `Unavailable` (`open` in `secrets.rs`).
 - Per-hop secrets bind `connection-id`, `hop-id`, `credential-revision` and kind so a revision bump uses a different attribute set.
+- Forward-compatible unknown fields are preserved except non-scalar values whose keys end in the credential suffixes above (case-insensitive). Boolean, number and null metadata values remain intact. A pre-existing credential value is removed on the next successful rewrite; simply loading a file does not rewrite it.
 - Encrypted connection bundles may carry secrets; plaintext bundles must not. MCP tokens are not exported in bundles ([storage guide](../../docs/storage.md)).
 - The audit SQL hash key prefers the keyring (`kind` `audit_sql_hash_key`); on `Unavailable` it falls back to an owner-only file under the XDG data dir. That file is not a credential store for connection passwords.
 - GPUI PostgreSQL backup/restore and the default MCP unix socket resolve through `bookie-storage::paths` (`runtime_dir`, `mcp_socket_path`), with an owner-only `TMPDIR` fallback when `XDG_RUNTIME_DIR` is unset.
@@ -162,7 +164,7 @@ GUI-issued MCP token plaintext is returned once and best-effort stored here; iss
 
 ## Acceptance criteria
 
-- **No JSON password.** GIVEN a saved SQLite or DuckDB connection WHEN the record is serialized THEN it has no `password` field.
+- **No JSON credentials.** GIVEN a saved connection file containing legacy or unknown password/passphrase keys WHEN a connection record is rewritten THEN those keys are removed recursively AND unrelated unknown fields remain preserved.
 - **Absent vs failed.** GIVEN no matching keyring item WHEN `load_secret_with_attrs` finds none THEN the result is `Ok(None)`.
 - **Unavailable / locked / cancelled.** GIVEN those D-Bus errors WHEN `keyring_failure` runs THEN the variants are `Unavailable`, `Locked` and `UnlockCancelled`.
 - **Transport fail-closed.** GIVEN `StorageError::Keyring(_)` WHEN `secret_error` runs THEN the result is `TransportError::Keyring`.

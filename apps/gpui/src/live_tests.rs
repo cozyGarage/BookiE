@@ -94,6 +94,8 @@ fn run_saved_write_with_lost_ack() {
     let store = ReadSessionStore::new(Arc::new(registry), database);
     let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
     let session = super::WriteSession::open_saved_for_tests(connection_id, sender, None, store).unwrap();
+    let shared = bookie_app_services::service_runtime::runtime().unwrap();
+    assert!(Arc::ptr_eq(&session.runtime, &shared));
 
     let failure = session
         .apply(
@@ -211,6 +213,20 @@ fn table_pages_reject_schema_changes_and_wrong_row_widths() {
     };
     accept_page_schema(&mut empty_columns, &empty).unwrap();
     assert!(accept_page_schema(&mut empty_columns, &page("id", vec![bookie_core::Value::Int(4)])).is_err());
+}
+
+#[test]
+fn closing_one_live_session_leaves_the_shared_runtime_available_to_another() {
+    let first = LiveSession::open(&fixture()).unwrap();
+    let second = LiveSession::open(&fixture()).unwrap();
+    let shared = bookie_app_services::service_runtime::runtime().unwrap();
+    assert!(std::sync::Arc::ptr_eq(&first.runtime, &shared));
+    assert!(std::sync::Arc::ptr_eq(&second.runtime, &shared));
+
+    drop(first);
+    second
+        .run_query("SELECT 1", 1)
+        .expect("the other session can still query");
 }
 
 #[test]
@@ -992,6 +1008,30 @@ fn a_query_becomes_a_grid_source_with_its_own_columns_and_cap() {
 }
 
 #[test]
+fn a_typo_on_a_read_only_connection_names_the_word_and_its_position() {
+    let session = LiveSession::open(&fixture()).expect("open");
+    let cancel = CancellationToken::new();
+    let failure = session
+        .run_query_bound_detailed("SELECCT id FROM orders", &[], 100, &cancel)
+        .err()
+        .expect("a typo does not run");
+    assert_eq!(
+        failure.message,
+        "Could not parse the statement near `SELECCT` (check it for a typo)"
+    );
+    assert_eq!(failure.position, Some(1));
+    let at_the_end = session
+        .run_query_bound_detailed("SELECT id FROM orders WHERE", &[], 100, &cancel)
+        .err()
+        .expect("an unfinished statement does not run");
+    assert_eq!(
+        at_the_end.message,
+        "Could not parse the statement (check it for a typo)"
+    );
+    assert_eq!(at_the_end.position, Some("SELECT id FROM orders WHERE".chars().count()));
+}
+
+#[test]
 fn the_row_cap_truncates_and_says_so() {
     let table = LiveTable::load(
         &fixture(),
@@ -1291,11 +1331,18 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
     use std::sync::Arc;
     let script = Script::new();
     let gate = Arc::new(tokio::sync::Notify::new());
+    let (entered, dispatch) = std::sync::mpsc::channel();
     let rows = Reply::Rows {
         columns: vec!["n".into()],
         rows: vec![vec![bookie_core::Value::Int(1)]],
     };
-    script.on("SELECT main", Reply::AfterGate(gate.clone(), Box::new(rows.clone())));
+    script.on(
+        "SELECT main",
+        Reply::Signal(
+            entered,
+            Box::new(Reply::AfterGate(gate.clone(), Box::new(rows.clone()))),
+        ),
+    );
     script.on("SELECT side", rows);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -1320,9 +1367,9 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
             .run_query_bound("SELECT main", &[], 10, &tokio_util::sync::CancellationToken::new())
             .map(|_| ())
     });
-    while !script.calls().iter().any(|call| call.contains("SELECT main")) {
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    dispatch
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the main read must enter the driver");
     live.run_side_query_bound("SELECT side", &[], 10, &tokio_util::sync::CancellationToken::new())
         .expect("the side read succeeds");
     gate.notify_one();

@@ -16,7 +16,8 @@ fn draft_mode_queues_edits_without_opening_a_write_review(cx: &mut TestAppContex
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content("Queued customer", cx));
             view.apply_active_cell_edit(window, cx);
@@ -26,7 +27,7 @@ fn draft_mode_queues_edits_without_opening_a_write_review(cx: &mut TestAppContex
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert!(view.save.pending.is_none());
-        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.grid.cell_edit.edits.is_empty());
         assert!(view.needs_close_confirmation());
     });
     assert_eq!(saved_customer(&path, 1), "Ada");
@@ -47,7 +48,8 @@ fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContex
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-                view.cell_edit
+                view.grid
+                    .cell_edit
                     .editor
                     .update(cx, |editor, cx| editor.set_content(value, cx));
                 view.apply_active_cell_edit(window, cx);
@@ -67,7 +69,7 @@ fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContex
     };
     attach_write(cx);
     queue(cx, "Order edit");
-    let order = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    let order = view.read_with(cx, |view, _| view.grid.cell_edit.drafts[0].id);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_table_named(&bookie_gpui::shell::table_info("customers"), window, cx)
@@ -153,7 +155,8 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content("Queued customer", cx));
             view.apply_active_cell_edit(window, cx);
@@ -161,7 +164,7 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
         });
     });
     settle_saving(cx);
-    let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    let id = view.read_with(cx, |view, _| view.grid.cell_edit.drafts[0].id);
     view.read_with(cx, |view, _| {
         let draft = view.grid_draft(id).expect("queued draft");
         let current: Vec<_> = draft
@@ -197,9 +200,11 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
     });
 }
 
-fn draft_view(cx: &mut TestAppContext) -> (gpui::Entity<crate::GridView>, &mut gpui::VisualTestContext) {
-    let path = orders();
-    let (view, cx) = saving_view(cx, &path);
+fn draft_view<'a>(
+    cx: &'a mut TestAppContext,
+    path: &std::path::Path,
+) -> (gpui::Entity<crate::GridView>, &'a mut gpui::VisualTestContext) {
+    let (view, cx) = saving_view(cx, path);
     cx.update(|window, cx| window.render_frame(cx));
     let mode = cx.debug_bounds("Draft").expect("draft mode");
     cx.simulate_click(mode.center(), Default::default());
@@ -211,7 +216,8 @@ fn edit_first_cell(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTe
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content(value, cx));
             view.apply_active_cell_edit(window, cx);
@@ -223,9 +229,10 @@ fn edit_first_cell(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTe
 
 #[gpui::test]
 fn discarding_a_draft_asks_first_and_keep_leaves_it_queued(cx: &mut TestAppContext) {
-    let (view, cx) = draft_view(cx);
+    let path = orders();
+    let (view, cx) = draft_view(cx, &path);
     edit_first_cell(&view, cx, "Queued customer");
-    let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    let id = view.read_with(cx, |view, _| view.grid.cell_edit.drafts[0].id);
     cx.update(|_, cx| view.update(cx, |view, cx| view.ask_to_discard_draft(id, cx)));
     view.read_with(cx, |view, _| {
         assert_eq!(view.discard_draft_confirm, Some(id));
@@ -255,7 +262,7 @@ fn a_draft_apply_goes_through_review_and_is_verified_by_re_reading_the_row(cx: &
     use crate::ui_tests::test_kit::until;
     use crate::write::save_ui_tests::write_session;
     let path = orders();
-    let (view, cx) = draft_view(cx);
+    let (view, cx) = draft_view(cx, &path);
     let write = write_session(&path, false);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
@@ -265,7 +272,7 @@ fn a_draft_apply_goes_through_review_and_is_verified_by_re_reading_the_row(cx: &
     });
     edit_first_cell(&view, cx, "Draft verified");
     assert_eq!(saved_customer(&path, 1), "Ada", "a queued draft writes nothing");
-    let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
+    let id = view.read_with(cx, |view, _| view.grid.cell_edit.drafts[0].id);
     cx.update(|window, cx| view.update(cx, |view, cx| view.review_grid_draft(id, window, cx)));
     until(&view, cx, "the draft review opens", |view| view.save.pending.is_some());
     assert_eq!(saved_customer(&path, 1), "Ada", "review alone writes nothing");

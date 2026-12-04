@@ -22,18 +22,18 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("x".repeat(1024 * 1024 + 1)));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty(), "{}", view.status);
+        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("larger than 1 MiB"), "{}", view.status);
     });
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor {
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor {
                 row: usize::MAX,
                 column: 1,
             });
@@ -41,31 +41,31 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
         });
     });
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty(), "{}", view.status);
+        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("row is no longer available"), "{}", view.status);
     });
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty(), "{}", view.status);
+        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("only for text columns"), "{}", view.status);
     });
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
     view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_edit.edits.len(), 1, "{}", view.status);
+        assert_eq!(view.grid.cell_edit.edits.len(), 1, "{}", view.status);
         assert_eq!(
-            view.cell_edit.edits.get(&(0, 1)),
+            view.grid.cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text(value.into())),
             "{}",
             view.status
@@ -81,7 +81,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     });
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.cell_edit.edits.get(&(0, 1)),
+            view.grid.cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text(value.into()))
         );
         assert!(view.status.contains("review before pasting"), "{}", view.status);
@@ -91,19 +91,19 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
         &view,
         cx,
         "the save state settles",
-        |view| matches!(view.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text == value),
+        |view| matches!(view.grid.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text == value),
     );
     assert_eq!(saved_customer(&path, 1), value);
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.cell_edit.edits.get(&(0, 1)),
+            view.grid.cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text(String::new()))
         );
     });
@@ -114,7 +114,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
         &view,
         cx,
         "the save state settles",
-        |view| matches!(view.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text.is_empty()),
+        |view| matches!(view.grid.source.row(0).get(1), Some(bookie_gpui::model::Cell::Text(text)) if text.is_empty()),
     );
     assert_eq!(saved_customer(&path, 1), "");
 }

@@ -30,12 +30,14 @@ impl CopyRows {
     fn capture(view: &GridView, indices: impl Iterator<Item = u64>, unavailable: &str) -> Result<Self, String> {
         let indices: Vec<_> = indices.map(|index| view.source_row(index)).collect();
         let streamed = view
+            .grid
             .source
             .streamed()
             .map(|source| source.snapshot_rows(&indices).ok_or_else(|| unavailable.to_string()))
             .transpose()?;
         let selected: HashSet<_> = indices.iter().copied().collect();
         let edits = view
+            .grid
             .cell_edit
             .edits
             .iter()
@@ -43,7 +45,7 @@ impl CopyRows {
             .map(|(key, value)| (*key, value.clone()))
             .collect();
         Ok(Self {
-            source: streamed.is_none().then(|| view.source.clone()),
+            source: streamed.is_none().then(|| view.grid.source.clone()),
             indices,
             edits,
             streamed,
@@ -106,14 +108,14 @@ impl GridView {
     }
 
     fn row_set(&self, indices: impl Iterator<Item = u64>) -> Option<SelectedRows<'_>> {
-        let edited_rows: HashSet<_> = self.cell_edit.edits.keys().map(|(row, _)| *row).collect();
+        let edited_rows: HashSet<_> = self.grid.cell_edit.edits.keys().map(|(row, _)| *row).collect();
         let rows = indices
             .map(|index| {
                 let source_row = self.source_row(index);
-                let mut row = self.source.available_row(source_row)?;
+                let mut row = self.grid.source.available_row(source_row)?;
                 if edited_rows.contains(&source_row) {
                     for (column, cell) in row.to_mut().iter_mut().enumerate() {
-                        if let Some(edited) = self.cell_edit.edits.get(&(source_row, column)) {
+                        if let Some(edited) = self.grid.cell_edit.edits.get(&(source_row, column)) {
                             *cell = edited.clone();
                         }
                     }
@@ -132,9 +134,9 @@ impl GridView {
         indices
             .map(|index| {
                 let source = self.source_row(index);
-                let mut row = self.source.row(source);
+                let mut row = self.grid.source.row(source);
                 for (column, cell) in row.iter_mut().enumerate() {
-                    if let Some(edited) = self.cell_edit.edits.get(&(source, column)) {
+                    if let Some(edited) = self.grid.cell_edit.edits.get(&(source, column)) {
                         *cell = edited.clone();
                     }
                 }
@@ -144,12 +146,12 @@ impl GridView {
     }
 
     pub(crate) fn copy_selection(&mut self, with_headers: bool, cx: &mut Context<Self>) {
-        let Some(selection) = self.selection else { return };
+        let Some(selection) = self.grid.selection else { return };
         if !selection.copyable() {
             self.status = selection.label();
             return;
         }
-        let columns = column_infos_for(self.source.columns());
+        let columns = column_infos_for(self.grid.source.columns());
         let Some(rows) = self.selected_row_set(selection) else {
             self.status = "Some selected rows are unavailable. Load their pages before copying".into();
             return;
@@ -167,11 +169,11 @@ impl GridView {
     }
 
     pub(crate) fn copy_column_values(&mut self, source_col: usize, cx: &mut Context<Self>) {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return;
         }
         let page = self.page_window();
-        let Some(column) = column_infos_for(self.source.columns()).into_iter().nth(source_col) else {
+        let Some(column) = column_infos_for(self.grid.source.columns()).into_iter().nth(source_col) else {
             return;
         };
         let Some(set) = self.row_set(page.clone()) else {
@@ -225,7 +227,7 @@ impl GridView {
             .as_ref()
             .and_then(|live| live.cached_columns(table))
             .ok_or("Table column metadata is unavailable; reload the table")?;
-        let columns = self.source.columns();
+        let columns = self.grid.source.columns();
         let changed = "Table columns changed; reload the table before producing SQL";
         if metadata.len() != columns.len() {
             return Err(changed);
@@ -269,7 +271,7 @@ impl GridView {
             self.status = format!("Copy as {name} is available for table rows only");
             return;
         }
-        let Some(selection) = self.selection else { return };
+        let Some(selection) = self.grid.selection else { return };
         if !selection.copyable() {
             self.status = selection.label();
             return;
@@ -283,7 +285,7 @@ impl GridView {
                 }
             }
         } else {
-            column_infos_for(self.source.columns())
+            column_infos_for(self.grid.source.columns())
         };
         if matches!(
             format,
@@ -293,7 +295,7 @@ impl GridView {
             columns
                 .iter()
                 .enumerate()
-                .any(|(column, info)| info.primary_key && self.cell_edit.edits.contains_key(&(row, column)))
+                .any(|(column, info)| info.primary_key && self.grid.cell_edit.edits.contains_key(&(row, column)))
         }) {
             self.status = "Save or discard primary-key edits before copying SQL".into();
             return;
@@ -314,7 +316,7 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
-        let column = self.cell_cursor.map_or(0, |cursor| cursor.column);
+        let column = self.grid.cell_cursor.map_or(0, |cursor| cursor.column);
         let csv = self.csv_options();
         let count = selection.count();
         self.status = "Preparing clipboard copy…".into();
@@ -399,7 +401,7 @@ impl GridView {
     }
 
     fn export_bounds(&mut self) -> Option<(u64, u64, bool)> {
-        let (start, count) = if let Some(selection) = self.selection {
+        let (start, count) = if let Some(selection) = self.grid.selection {
             if !selection.copyable() {
                 self.status = selection.label();
                 return None;
@@ -446,9 +448,9 @@ impl GridView {
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
-        let columns = column_infos_for(self.source.columns());
+        let columns = column_infos_for(self.grid.source.columns());
         let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
-        let column = self.cell_cursor.map_or(0, |cursor| cursor.column);
+        let column = self.grid.cell_cursor.map_or(0, |cursor| cursor.column);
         let csv = self.csv_options();
         self.status = "Preparing CSV clipboard copy…".into();
         cx.notify();

@@ -231,6 +231,8 @@ Open **Audit Log** from the main menu to review persisted operation records. Eac
 
 On the published Latest package, the Audit Log, Server Activity, Explain plan, Table and Index Health and Catalog windows zoom their result view (not the buttons or headers) with Ctrl+scroll, Ctrl+plus, Ctrl+minus and Ctrl+0; the zoom applies to that window only and is not saved.
 
+MCP query and export responses include `server_messages`, containing an `items` array of severity, optional code and text, and an `omitted` count for messages the provider releases. In the standard agent service, PolicyGuard suppresses server messages and their counts because they may contain sensitive data. An empty array and zero count therefore do not prove the database sent no messages. Messages are separate from the `truncated` result flag. A response whose metadata exceeds the configured response budget is refused.
+
 MCP data responses use the versioned `bookie-tagged-v1` format. Check `value_format` and decode each cell by `$type`; values are tagged even when they fit in a JSON number. A wide integer is returned like this:
 
 ```json

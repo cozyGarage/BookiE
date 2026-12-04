@@ -275,7 +275,7 @@ impl GridView {
     }
 
     pub(crate) fn start_fk_labels(&mut self, cx: &mut Context<Self>) {
-        let window = self.pager.window();
+        let window = self.grid.pager.window();
         self.start_fk_labels_for(batch_range(window.start, window.end).collect(), cx);
     }
 
@@ -284,27 +284,27 @@ impl GridView {
             self.cancel_fk_labels();
             return;
         }
-        let indices = requested_indices(indices, self.source.total());
+        let indices = requested_indices(indices, self.grid.source.total());
         if indices.is_empty()
             || self
                 .fk_label_requests
                 .failed
                 .as_ref()
-                .is_some_and(|failed| std::sync::Arc::ptr_eq(failed, &self.source))
+                .is_some_and(|failed| std::sync::Arc::ptr_eq(failed, &self.grid.source))
         {
             return;
         }
-        if self.fk_label_requests.covers(&self.source, &indices) {
+        if self.fk_label_requests.covers(&self.grid.source, &indices) {
             return;
         }
         let Some(session) = self.live.clone() else { return };
         self.fk_label_work.invalidate();
         self.fk_label_work.cancel = tokio_util::sync::CancellationToken::new();
-        self.fk_label_requests.request = Some((self.source.clone(), indices.clone()));
+        self.fk_label_requests.request = Some((self.grid.source.clone(), indices.clone()));
         let generation = self.fk_label_work.generation;
         let cancel = self.fk_label_work.cancel.clone();
         let table = self.catalog.grid_table.clone();
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         let requested_indices = indices.clone();
         cx.spawn(async move |this, cx| {
             let query_session = session.clone();
@@ -319,7 +319,7 @@ impl GridView {
                     || !this.is_current_session(&session)
                     || !this.can_load_fk_labels()
                     || this.catalog.grid_table != table
-                    || !std::sync::Arc::ptr_eq(&this.source, &source)
+                    || !std::sync::Arc::ptr_eq(&this.grid.source, &source)
                 {
                     return;
                 }
@@ -788,7 +788,7 @@ mod tests {
         view.update(cx, |view, cx| view.request_connection_info(cx));
 
         crate::ui_tests::test_kit::until_with_context(&view, cx, "composite foreign-key labels", |view, app| {
-            let row = view.source.row(0);
+            let row = view.grid.source.row(0);
             view.table
                 .read(app)
                 .delegate()
@@ -829,7 +829,7 @@ mod tests {
         );
         assert_eq!(
             view.read_with(cx, |view, app| {
-                let row = view.source.row(0);
+                let row = view.grid.source.row(0);
                 view.table
                     .read(app)
                     .delegate()
@@ -842,7 +842,7 @@ mod tests {
         );
         assert_eq!(
             view.read_with(cx, |view, app| {
-                let row = view.source.row(1);
+                let row = view.grid.source.row(1);
                 view.table
                     .read(app)
                     .delegate()
@@ -863,14 +863,15 @@ mod tests {
         let (view, cx) = crate::write::save_ui_tests::saving_view(cx, &path);
         let (source, column, raw_text) = view.read_with(cx, |view, _| {
             let column = view
+                .grid
                 .source
                 .columns()
                 .iter()
                 .position(|column| column.name == "customer")
                 .expect("customer column");
-            let row = view.source.row(0);
+            let row = view.grid.source.row(0);
             (
-                view.source.clone(),
+                view.grid.source.clone(),
                 column,
                 bookie_gpui::preview::cell_preview(&row[column]),
             )
@@ -884,7 +885,7 @@ mod tests {
                     0,
                     column,
                     &[column],
-                    &[view.source.row(0)[column].clone()],
+                    &[view.grid.source.row(0)[column].clone()],
                     "DISPLAY ONLY".into(),
                 );
             });
@@ -897,7 +898,11 @@ mod tests {
             view.update(cx, |view, cx| {
                 view.start_edit_mode(0, column, crate::grid_edit::EditMode::Full, window, cx);
                 assert_eq!(
-                    view.cell_edit.active.as_ref().map(|editing| editing.original.as_str()),
+                    view.grid
+                        .cell_edit
+                        .active
+                        .as_ref()
+                        .map(|editing| editing.original.as_str()),
                     Some(raw_text.as_str()),
                     "the editor starts from the typed source value, not its display label; status: {}",
                     view.status

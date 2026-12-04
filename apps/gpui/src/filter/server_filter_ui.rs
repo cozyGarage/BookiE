@@ -3,6 +3,10 @@ use bookie_core::{FilterSet, TableInfo};
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
 
+pub(super) fn completion_name(driver_id: &str, column: &str) -> String {
+    bookie_core::sql_dialect::quote_ident(driver_id, column)
+}
+
 const PLACEHOLDER: &str = "e.g. status = 'open' AND total > 100";
 
 #[derive(Default)]
@@ -67,6 +71,14 @@ impl GridView {
                 input
             }
         };
+        let driver_id = self.live.as_ref().map_or("sqlite", |live| live.driver_id.as_str());
+        let names = self
+            .table_source
+            .columns()
+            .iter()
+            .map(|column| completion_name(driver_id, &column.name))
+            .collect();
+        input.update(cx, |input, _| input.set_completions(names));
         if self.search.server.shown_for.as_ref() != Some(&self.catalog.grid_table) {
             let text = self.table_where(&self.catalog.grid_table);
             input.update(cx, |input, cx| input.set_content_quiet(&text, cx));
@@ -174,9 +186,9 @@ impl GridView {
                         .push((identity.clone(), where_sql.clone(), rules));
                 }
                 if let (true, Some(order), Some(sort)) = (sort_unchanged, order, keep_local_sort) {
-                    this.local_order = Some(std::sync::Arc::new(order));
+                    this.grid.local_order = Some(std::sync::Arc::new(order));
                     this.local_sort = Some(sort);
-                    this.pager = this.pager.with_total(this.dataset_count());
+                    this.grid.pager = this.grid.pager.with_total(this.dataset_count());
                 }
                 if this.tabs.current() == &active_tab {
                     this.status = if where_sql.is_empty() {
@@ -200,7 +212,7 @@ impl GridView {
     }
 
     pub(crate) fn current_sort(&self) -> Option<&bookie_app_services::sort_keys::SortKeys> {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return None;
         }
         let sort = if self.grid_is_query {
@@ -217,7 +229,7 @@ impl GridView {
 
     pub(crate) fn active_filter_count(&self) -> usize {
         let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table).is_empty();
-        let loaded = matches!(self.mode, crate::Mode::Filtered { .. });
+        let loaded = matches!(self.grid.mode, crate::Mode::Filtered { .. });
         usize::from(server) + usize::from(loaded)
     }
 
@@ -233,6 +245,7 @@ impl GridView {
             return;
         };
         let Some(name) = self
+            .grid
             .source
             .columns()
             .get(cursor.column)

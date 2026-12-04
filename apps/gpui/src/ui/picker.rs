@@ -1,4 +1,4 @@
-use bookie_app_services::quick_switcher::{QuickTarget, filter as quick_filter, relation_items};
+use bookie_app_services::quick_switcher::{QuickTarget, filter as quick_filter, relation_items, search_tables};
 use bookie_core::TableInfo;
 use bookie_gpui::keymap::{Chord, Command};
 use bookie_results::grid_cursor::Cursor;
@@ -84,25 +84,27 @@ impl GridView {
     }
 
     fn table_items(&self, needle: &str) -> Vec<PickerItem> {
-        let items = relation_items(&self.catalog.tables, &[], "Table", "View");
-        quick_filter(&items, needle)
-            .into_iter()
-            .filter_map(|item| {
-                let QuickTarget::Relation { schema, name } = item.target else {
-                    return None;
-                };
-                let table = self
-                    .catalog
-                    .tables
-                    .iter()
-                    .find(|t| t.schema == schema && t.name == name)?;
-                Some(PickerItem {
-                    title: item.title,
-                    subtitle: item.subtitle,
-                    pick: Pick::Table(table.clone()),
-                })
-            })
-            .collect()
+        search_tables(
+            &self.catalog.tables,
+            needle,
+            |table, needle| self.live.as_ref()?.matching_cached_column(table, needle),
+            |table, needle| {
+                self.table_sizes
+                    .stats(table.schema.as_deref(), &table.name)
+                    .and_then(|stats| stats.comment.as_deref())
+                    .is_some_and(|comment| comment.to_lowercase().contains(needle))
+            },
+        )
+        .into_iter()
+        .map(|(table, subtitle)| PickerItem {
+            title: match &table.schema {
+                Some(schema) => format!("{schema}.{}", table.name),
+                None => table.name.clone(),
+            },
+            subtitle,
+            pick: Pick::Table(table.clone()),
+        })
+        .collect()
     }
 
     fn compare_target_items(&self, needle: &str) -> Vec<PickerItem> {
@@ -144,6 +146,7 @@ impl GridView {
 
     fn column_items(&self, needle: &str) -> Vec<PickerItem> {
         let mut scored: Vec<(u32, usize, PickerItem)> = self
+            .grid
             .source
             .columns()
             .iter()
@@ -430,7 +433,7 @@ impl GridView {
                 cx,
             ),
             Pick::Column(column) => {
-                let row = self.cell_cursor.map_or(0, |cursor| cursor.row);
+                let row = self.grid.cell_cursor.map_or(0, |cursor| cursor.row);
                 self.place_cursor(Some(Cursor { row, column }));
             }
         }

@@ -29,8 +29,8 @@ fn openers() -> Vec<(Surface, Opener)> {
             view.open_structure_bar(StructureChangeKind::DropColumn, cx)
         }),
         (Surface::SetCells, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 1 });
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_set_cells_bar(cx);
         }),
         (Surface::SqlFile, |view, cx| view.open_sql_file_bar(false, cx)),
@@ -68,7 +68,7 @@ fn escape_closes_every_one_shot_dialog_and_changes_nothing(cx: &mut TestAppConte
         cx.update(|window, cx| window.render_frame(cx));
         view.read_with(cx, |view, _| {
             assert_eq!(view.top_surface(), None, "{surface:?} stays open");
-            assert!(view.cell_edit.edits.is_empty(), "{surface:?} changed a cell");
+            assert!(view.grid.cell_edit.edits.is_empty(), "{surface:?} changed a cell");
             assert!(view.save.pending.is_none(), "{surface:?} started a write");
         });
         assert!(cx.debug_bounds("bar-dialog").is_none(), "{surface:?} is still drawn");
@@ -157,7 +157,7 @@ fn enter_submits_a_safe_step(cx: &mut TestAppContext) {
     open_surface(&view, cx, opener);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let input = view.cell_edit.set.input.clone().expect("the value field");
+            let input = view.grid.cell_edit.set.input.clone().expect("the value field");
             input.update(cx, |input, cx| input.set_content("bulk", cx));
         })
     });
@@ -165,7 +165,7 @@ fn enter_submits_a_safe_step(cx: &mut TestAppContext) {
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.top_surface(), None, "{}", view.status);
-        assert_eq!(view.cell_edit.edits.len(), 2, "{}", view.status);
+        assert_eq!(view.grid.cell_edit.edits.len(), 2, "{}", view.status);
     });
     std::fs::remove_file(&path).ok();
 }
@@ -479,7 +479,7 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     open_surface(&view, cx, |view, cx| view.open_filter_rule_bar(cx));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let column = view.source.columns()[0].name.clone();
+            let column = view.grid.source.columns()[0].name.clone();
             let (column_input, value_input) = (
                 view.search.rule.column.clone().expect("column input"),
                 view.search.rule.value.clone().expect("value input"),

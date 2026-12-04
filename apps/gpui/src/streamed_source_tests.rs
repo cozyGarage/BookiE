@@ -71,6 +71,28 @@ async fn first_page_is_readable_while_result_is_receiving_and_evicted_rows_reloa
 }
 
 #[tokio::test]
+async fn export_reads_evicted_pages_in_order_and_stops_at_eof() {
+    let source = source();
+    let first = crate::model::row_at(0);
+    let second = crate::model::row_at(1);
+    append(&source, 0, vec![first.clone()], false).await;
+    append(&source, 1, vec![second.clone()], false).await;
+    source.finish(StreamTerminal::Complete);
+    source.state().cache.release_spooled_pages();
+    assert!(source.available_row(0).is_none());
+
+    bookie_app_services::export_pages::export_with_async_pages(move |run| {
+        let mut pages = source.saved_export_pages(run, CancellationToken::new()).unwrap();
+        assert_eq!(pages().unwrap(), Some(vec![first]));
+        assert_eq!(pages().unwrap(), Some(vec![second]));
+        assert_eq!(pages().unwrap(), None);
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn a_truncated_page_never_offers_a_complete_export() {
     let source = source();
     append(&source, 0, vec![crate::model::row_at(1)], true).await;
@@ -123,7 +145,7 @@ async fn quota_exhaustion_keeps_received_values_without_enabling_full_export() {
     source.finish(StreamTerminal::Complete);
     assert_eq!(source.row(0), row);
     assert!(source.origin().contains("Incomplete"));
-    assert!(source.saved_export_pages(CancellationToken::new()).is_none());
+    assert!(source.complete_spool().is_none());
 }
 
 #[tokio::test]
@@ -150,7 +172,7 @@ async fn a_page_with_changed_schema_never_replaces_received_rows() {
     assert_eq!(source.append(1, page), Err(PageAppendError::SchemaChanged));
     assert_eq!(source.total(), 1);
     assert_eq!(source.row(0), row);
-    assert!(source.saved_export_pages(CancellationToken::new()).is_none());
+    assert!(source.complete_spool().is_none());
 }
 
 #[tokio::test]

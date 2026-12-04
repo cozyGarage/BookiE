@@ -148,6 +148,8 @@ mod environment_tests {
 
 impl GridView {
     pub fn toolbar(&self, theme: Theme, window: &Window, cx: &mut Context<Self>) -> Div {
+        #[cfg(test)]
+        crate::render_probe::hit("toolbar");
         div()
             .debug_selector(|| "main-toolbar".into())
             .flex()
@@ -335,16 +337,25 @@ impl GridView {
                     .child(label),
             )
             .children(match &row {
-                TreeRow::Table(table) => self.table_sizes.get(table.schema.as_deref(), &table.name).map(|bytes| {
-                    let name = table.name.clone();
-                    div()
-                        .debug_selector(move || format!("sidebar-size-{name}"))
-                        .flex_none()
-                        .pr_1()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(bookie_app_services::table_sizes::size_label(bytes))
-                }),
+                TreeRow::Table(table) => self
+                    .table_sizes
+                    .stats(table.schema.as_deref(), &table.name)
+                    .map(|stats| {
+                        let name = table.name.clone();
+                        div()
+                            .debug_selector(move || format!("sidebar-size-{name}"))
+                            .flex_none()
+                            .pr_1()
+                            .text_size(px(size::TEXT_SMALL))
+                            .text_color(rgb(theme.muted_foreground))
+                            .child(bookie_app_services::table_sizes::size_label(stats.bytes))
+                            .children(stats.estimated_rows.map(|rows| {
+                                let name = table.name.clone();
+                                div()
+                                    .debug_selector(move || format!("sidebar-estimate-{name}"))
+                                    .child(format!(" · Est. rows: {rows}"))
+                            }))
+                    }),
                 _ => None,
             });
         let line = if current {
@@ -761,6 +772,8 @@ impl GridView {
     }
 
     pub fn sidebar(&self, width: f32, theme: Theme, cx: &mut Context<Self>) -> Div {
+        #[cfg(test)]
+        crate::render_probe::hit("sidebar");
         let search = self.sidebar.search.read(cx).content().to_string();
         div()
             .relative()
@@ -831,6 +844,8 @@ impl GridView {
     }
 
     pub fn tab_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        #[cfg(test)]
+        crate::render_probe::hit("tab_bar");
         let active = self.tabs.active;
         let tabs = self
             .tabs
@@ -1112,67 +1127,74 @@ impl GridView {
                 },
             )
         };
-        let write_messages = view.clone();
-        let messages_size = SettingField::number_input(
-            NumberFieldOptions {
-                min: 0.0,
-                ..size_options()
-            },
-            {
-                let view = view.clone();
-                move |cx| f64::from(view.read(cx).fonts.settings.messages_size.unwrap_or_default())
-            },
-            move |value: f64, cx| {
-                write_messages.update(cx, |this, cx| {
-                    this.edit_fonts(
-                        |fonts| {
-                            fonts.messages_size = (value > 0.0).then(|| font_settings::clamp_size(value));
-                        },
-                        cx,
-                    );
-                });
-            },
-        );
-        let messages_weight = SettingField::dropdown(
-            [
-                ("0", "Follow UI"),
-                ("400", "Regular"),
-                ("500", "Medium"),
-                ("600", "Semibold"),
-                ("700", "Bold"),
-            ]
-            .into_iter()
-            .map(|(key, label)| (key.into(), label.into()))
-            .collect(),
-            {
-                let view = view.clone();
-                move |cx| {
-                    view.read(cx)
-                        .fonts
-                        .settings
-                        .messages_weight
-                        .unwrap_or_default()
-                        .to_string()
-                        .into()
-                }
-            },
-            {
-                let view = view.clone();
-                move |value, cx| {
-                    view.update(cx, |this, cx| {
+        let optional_size = |get: fn(&font_settings::FontSettings) -> Option<f32>,
+                             set: fn(&mut font_settings::FontSettings, Option<f32>)| {
+            let write = view.clone();
+            SettingField::number_input(
+                NumberFieldOptions {
+                    min: 0.0,
+                    ..size_options()
+                },
+                {
+                    let view = view.clone();
+                    move |cx| f64::from(get(&view.read(cx).fonts.settings).unwrap_or_default())
+                },
+                move |value: f64, cx| {
+                    write.update(cx, |this, cx| {
                         this.edit_fonts(
                             |fonts| {
-                                fonts.messages_weight = value
-                                    .parse()
-                                    .ok()
-                                    .filter(|weight| matches!(weight, 400 | 500 | 600 | 700));
+                                set(fonts, (value > 0.0).then(|| font_settings::clamp_size(value)));
                             },
                             cx,
                         );
                     });
-                }
-            },
-        );
+                },
+            )
+        };
+        let optional_weight = |default_label: &'static str,
+                               get: fn(&font_settings::FontSettings) -> Option<u16>,
+                               set: fn(&mut font_settings::FontSettings, Option<u16>)| {
+            SettingField::dropdown(
+                [
+                    ("0", default_label),
+                    ("400", "Regular"),
+                    ("500", "Medium"),
+                    ("600", "Semibold"),
+                    ("700", "Bold"),
+                ]
+                .into_iter()
+                .map(|(key, label)| (key.into(), label.into()))
+                .collect(),
+                {
+                    let view = view.clone();
+                    move |cx| {
+                        get(&view.read(cx).fonts.settings)
+                            .unwrap_or_default()
+                            .to_string()
+                            .into()
+                    }
+                },
+                {
+                    let view = view.clone();
+                    move |value, cx| {
+                        view.update(cx, |this, cx| {
+                            this.edit_fonts(
+                                |fonts| {
+                                    set(
+                                        fonts,
+                                        value
+                                            .parse()
+                                            .ok()
+                                            .filter(|weight| matches!(weight, 400 | 500 | 600 | 700)),
+                                    );
+                                },
+                                cx,
+                            );
+                        });
+                    }
+                },
+            )
+        };
         SettingGroup::new()
             .item(
                 SettingItem::new("UI font", family(0, ui_default.clone()))
@@ -1182,6 +1204,10 @@ impl GridView {
                 "UI font size",
                 size(|f| f.ui_size, |f, v| f.ui_size = v),
             ))
+            .item(SettingItem::new(
+                "UI font weight",
+                optional_weight("Default", |f| f.ui_weight, |f, v| f.ui_weight = v),
+            ))
             .item(
                 SettingItem::new("Editor font", family(1, editor_default.clone()))
                     .description(format!("Default: {editor_default}")),
@@ -1190,9 +1216,34 @@ impl GridView {
                 "Editor font size",
                 size(|f| f.editor_size, |f, v| f.editor_size = v),
             ))
+            .item(SettingItem::new(
+                "Editor font weight",
+                optional_weight("Default", |f| f.editor_weight, |f, v| f.editor_weight = v),
+            ))
             .item(SettingItem::new("Messages font", family(2, "Follow UI font".into())))
-            .item(SettingItem::new("Messages font size", messages_size).description("Use 0 to follow the UI font size"))
-            .item(SettingItem::new("Messages font weight", messages_weight))
+            .item(
+                SettingItem::new(
+                    "Messages font size",
+                    optional_size(|f| f.messages_size, |f, v| f.messages_size = v),
+                )
+                .description("Use 0 to follow the UI font size"),
+            )
+            .item(SettingItem::new(
+                "Messages font weight",
+                optional_weight("Follow UI", |f| f.messages_weight, |f, v| f.messages_weight = v),
+            ))
+            .item(SettingItem::new("Result grid font", family(3, "Follow UI font".into())))
+            .item(
+                SettingItem::new(
+                    "Result grid font size",
+                    optional_size(|f| f.grid_size, |f, v| f.grid_size = v),
+                )
+                .description("Use 0 to follow the UI font size"),
+            )
+            .item(SettingItem::new(
+                "Result grid font weight",
+                optional_weight("Follow UI", |f| f.grid_weight, |f, v| f.grid_weight = v),
+            ))
     }
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
@@ -1210,12 +1261,13 @@ impl GridView {
         edit(&mut self.fonts.settings);
         self.sync_data_preferences(cx);
         if previous_page_size != self.fonts.settings.page_size {
-            self.pager = self.pager.resized(self.fonts.settings.page_size);
+            self.grid.pager = self.grid.pager.resized(self.fonts.settings.page_size);
         }
         for (input, value) in self.font_inputs.iter().zip([
             &self.fonts.settings.ui_family,
             &self.fonts.settings.editor_family,
             &self.fonts.settings.messages_family,
+            &self.fonts.settings.grid_family,
         ]) {
             if input.read(cx).content() != value {
                 input.update(cx, |input, cx| input.set_content_quiet(value, cx));

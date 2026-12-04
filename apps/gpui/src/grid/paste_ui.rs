@@ -34,7 +34,7 @@ pub(crate) fn staged_paste(targets: &[PasteTarget]) -> StagedPaste {
 
 impl GridView {
     pub(crate) fn paste_actions(&self) -> Vec<Action> {
-        let enabled = self.cell_cursor.is_some() && self.source.editable() && self.compare.is_none();
+        let enabled = self.grid.cell_cursor.is_some() && self.grid.source.editable() && self.grid.compare.is_none();
         vec![
             Action {
                 id: "paste-cells",
@@ -50,7 +50,7 @@ impl GridView {
     }
 
     fn paste_targets(&self, grid: &[Vec<Option<String>>], cx: &App) -> Result<Vec<PasteTarget>, String> {
-        let cursor = self.cell_cursor.ok_or("Click the cell to paste into first")?;
+        let cursor = self.grid.cell_cursor.ok_or("Click the cell to paste into first")?;
         let projection = self.table.read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
             .filter_map(|index| projection.source_index(index))
@@ -93,7 +93,7 @@ impl GridView {
         if text.len() > MAX_LITERAL_PASTE_BYTES {
             return Err("The clipboard text is larger than 1 MiB".into());
         }
-        let cursor = self.cell_cursor.ok_or("Click the cell to paste into first")?;
+        let cursor = self.grid.cell_cursor.ok_or("Click the cell to paste into first")?;
         let projection = self.table.read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
             .filter_map(|index| projection.source_index(index))
@@ -106,6 +106,7 @@ impl GridView {
             .next()
             .ok_or("The selected cell is no longer available")?;
         let column = self
+            .grid
             .source
             .columns()
             .get(cell.col)
@@ -159,7 +160,7 @@ impl GridView {
                     self.record_edit(key, value);
                 }
                 self.edits_changed();
-                self.status = if self.cell_edit.edits.is_empty() {
+                self.status = if self.grid.cell_edit.edits.is_empty() {
                     "No pending changes".into()
                 } else {
                     format!(
@@ -174,11 +175,11 @@ impl GridView {
     }
 
     pub(crate) fn paste_cells(&mut self, cx: &mut Context<Self>) {
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.source.editable() || self.compare.is_some() {
+        if !self.grid.source.editable() || self.grid.compare.is_some() {
             self.status = "The selected result cannot be edited".into();
             return;
         }
@@ -195,11 +196,11 @@ impl GridView {
     }
 
     pub(crate) fn paste_literal_cell(&mut self, cx: &mut Context<Self>) {
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.source.editable() || self.compare.is_some() {
+        if !self.grid.source.editable() || self.grid.compare.is_some() {
             self.status = "The selected result cannot be edited".into();
             return;
         }

@@ -57,8 +57,8 @@ impl GridView {
     }
 
     fn stop_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.cell_edit.active = None;
-        self.cell_edit.editor.update(cx, |editor, cx| {
+        self.grid.cell_edit.active = None;
+        self.grid.cell_edit.editor.update(cx, |editor, cx| {
             editor.set_text_align(gpui::TextAlign::Left, cx);
         });
         window.focus(&self.focus, cx);
@@ -66,19 +66,19 @@ impl GridView {
     }
 
     pub(crate) fn commit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editing) = self.cell_edit.active.as_ref() else {
+        let Some(editing) = self.grid.cell_edit.active.as_ref() else {
             return;
         };
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before editing more cells".into();
             cx.notify();
             return;
         }
         let full_value = editing.full_value;
         let text = if full_value {
-            self.cell_edit.value_editor.read(cx).value().to_string()
+            self.grid.cell_edit.value_editor.read(cx).value().to_string()
         } else {
-            self.cell_edit.editor.read(cx).content().to_string()
+            self.grid.cell_edit.editor.read(cx).content().to_string()
         };
         if full_value && text.len() > MAX_FULL_VALUE_EDIT_BYTES {
             self.status = "This value exceeds the 1 MiB full-value editor limit".into();
@@ -120,7 +120,7 @@ impl GridView {
     }
 
     pub(crate) fn pending_edit_status(&self) -> String {
-        let count = self.cell_edit.edits.len();
+        let count = self.grid.cell_edit.edits.len();
         if count == 0 {
             "No pending changes".into()
         } else if self.can_save_edits() {
@@ -141,16 +141,17 @@ impl GridView {
     }
 
     pub(crate) fn toggle_value_wrap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wrap = !self.cell_edit.value_wrap;
-        self.cell_edit.value_wrap = wrap;
-        self.cell_edit
+        let wrap = !self.grid.cell_edit.value_wrap;
+        self.grid.cell_edit.value_wrap = wrap;
+        self.grid
+            .cell_edit
             .value_editor
             .update(cx, |editor, cx| editor.set_soft_wrap(wrap, window, cx));
         cx.notify();
     }
 
     pub(crate) fn open_value_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(cursor) = self.cell_cursor else {
+        let Some(cursor) = self.grid.cell_cursor else {
             return;
         };
         let source = self.source_row(self.base() + cursor.row as u64);
@@ -165,32 +166,32 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.cell_edit.active.as_ref().is_some_and(|editing| {
+        if self.grid.cell_edit.active.as_ref().is_some_and(|editing| {
             editing.row == row && editing.column == column && (mode != EditMode::Full || editing.full_value)
         }) {
             return;
         }
-        if self.cell_edit.active.is_some() {
+        if self.grid.cell_edit.active.is_some() {
             self.commit_edit(window, cx);
-            if self.cell_edit.active.is_some() {
+            if self.grid.cell_edit.active.is_some() {
                 return;
             }
         }
         if !self.can_edit_draft_table(cx) || self.review_staged_row(Some(row), cx) {
             return;
         }
-        self.cell_edit.choice_request = self.cell_edit.choice_request.wrapping_add(1);
+        self.grid.cell_edit.choice_request = self.grid.cell_edit.choice_request.wrapping_add(1);
         if self.form_open() {
             self.status = "Finish or cancel the open form before editing cells".into();
             cx.notify();
             return;
         }
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before editing more cells".into();
             cx.notify();
             return;
         }
-        if !self.source.editable() {
+        if !self.grid.source.editable() {
             self.status = "This cell cannot be edited".into();
             cx.notify();
             return;
@@ -251,8 +252,8 @@ impl GridView {
             cx.notify();
             return;
         }
-        let is_numeric = crate::right_aligned(self.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
-        self.cell_edit.active = Some(Editing {
+        let is_numeric = crate::right_aligned(self.grid.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
+        self.grid.cell_edit.active = Some(Editing {
             row,
             column,
             kind: cell.kind(),
@@ -262,14 +263,14 @@ impl GridView {
         });
         if full_value {
             let wrap = text.split(['\n', '\r']).all(|line| line.len() <= LONG_LINE_BYTES);
-            self.cell_edit.value_wrap = wrap;
-            self.cell_edit.value_editor.update(cx, |editor, cx| {
+            self.grid.cell_edit.value_wrap = wrap;
+            self.grid.cell_edit.value_editor.update(cx, |editor, cx| {
                 editor.set_soft_wrap(wrap, window, cx);
                 editor.set_value(&text, window, cx);
             });
-            window.focus(&self.cell_edit.value_editor.read(cx).focus_handle(cx), cx);
+            window.focus(&self.grid.cell_edit.value_editor.read(cx).focus_handle(cx), cx);
         } else {
-            self.cell_edit.editor.update(cx, |editor, cx| {
+            self.grid.cell_edit.editor.update(cx, |editor, cx| {
                 editor.set_text_align(
                     if is_numeric {
                         gpui::TextAlign::Right
@@ -280,24 +281,26 @@ impl GridView {
                 );
                 editor.set_content(&text, cx);
             });
-            window.focus(&self.cell_edit.editor.read(cx).focus_handle(cx), cx);
+            window.focus(&self.grid.cell_edit.editor.read(cx).focus_handle(cx), cx);
         }
         cx.notify();
     }
 
     pub fn cell_at(&self, row: u64, column: usize) -> Cell {
-        self.cell_edit
+        self.grid
+            .cell_edit
             .edits
             .get(&(row, column))
             .cloned()
-            .unwrap_or_else(|| self.source.row(row).swap_remove(column))
+            .unwrap_or_else(|| self.grid.source.row(row).swap_remove(column))
     }
 
     pub(crate) fn cell_ref_at(&self, row: u64, column: usize) -> Option<&Cell> {
-        self.cell_edit
+        self.grid
+            .cell_edit
             .edits
             .get(&(row, column))
-            .or_else(|| self.source.row_ref(row).and_then(|cells| cells.get(column)))
+            .or_else(|| self.grid.source.row_ref(row).and_then(|cells| cells.get(column)))
     }
 
     pub(crate) fn edit_clicked_row(
@@ -307,12 +310,12 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.compare.is_some() || row >= self.visible_count() || self.review_before_selecting(row, window, cx) {
+        if self.grid.compare.is_some() || row >= self.visible_count() || self.review_before_selecting(row, window, cx) {
             return;
         }
-        let column = clicked_column.unwrap_or_else(|| self.cell_cursor.map_or(0, |cursor| cursor.column));
+        let column = clicked_column.unwrap_or_else(|| self.grid.cell_cursor.map_or(0, |cursor| cursor.column));
         let source = self.source_row(self.base() + row as u64);
-        self.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row, column });
+        self.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row, column });
         self.start_edit(source, column, window, cx);
     }
 }

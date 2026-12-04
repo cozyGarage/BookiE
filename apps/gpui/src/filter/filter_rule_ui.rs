@@ -146,7 +146,7 @@ impl GridView {
     }
 
     pub(crate) fn can_filter_by_rule(&self) -> bool {
-        self.shows_live_table() || (self.grid_is_query && !self.source.columns().is_empty())
+        self.shows_live_table() || (self.grid_is_query && !self.grid.source.columns().is_empty())
     }
 
     pub(crate) fn open_filter_rule_bar(&mut self, cx: &mut Context<Self>) {
@@ -161,8 +161,9 @@ impl GridView {
             self.search.rule.value = Some(value);
         }
         let active = self
+            .grid
             .cell_cursor
-            .and_then(|cursor| self.source.columns().get(cursor.column))
+            .and_then(|cursor| self.grid.source.columns().get(cursor.column))
             .map(|column| column.name.clone())
             .unwrap_or_default();
         if let Some(value) = self.search.rule.value.clone() {
@@ -235,7 +236,13 @@ impl GridView {
     }
 
     fn apply_rule_to_loaded_rows(&mut self, set: &FilterSet, cx: &mut Context<Self>) {
-        let columns: Vec<String> = self.source.columns().iter().map(|column| column.name.clone()).collect();
+        let columns: Vec<String> = self
+            .grid
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
         let mut rules = Vec::with_capacity(set.rules.len());
         for rule in &set.rules {
             let Some(column) = columns.iter().position(|name| *name == rule.column) else {
@@ -360,6 +367,7 @@ impl GridView {
 
     pub(crate) fn add_filter_condition(&mut self, cx: &mut Context<Self>) {
         let column = self
+            .grid
             .source
             .columns()
             .first()
@@ -385,7 +393,8 @@ impl GridView {
 
     fn condition_kind(&self, index: usize) -> Option<bookie_core::FilterValueKind> {
         let name = &self.search.rule.extra.get(index)?.column;
-        self.source
+        self.grid
+            .source
             .columns()
             .iter()
             .find(|column| &column.name == name)
@@ -420,6 +429,7 @@ impl GridView {
         let entry = operator(OPERATORS[extra.operator % OPERATORS.len()].op);
         let owner = cx.entity().downgrade();
         let names: Vec<gpui::SharedString> = self
+            .grid
             .source
             .columns()
             .iter()
@@ -593,7 +603,8 @@ impl GridView {
 
     fn rule_column_kind(&self, cx: &gpui::App) -> Option<bookie_core::FilterValueKind> {
         let name = self.rule_column_name(cx);
-        self.source
+        self.grid
+            .source
             .columns()
             .iter()
             .find(|column| column.name == name)
@@ -614,6 +625,7 @@ impl GridView {
         use gpui_component::menu::DropdownMenu as _;
         let current = self.rule_column_name(cx);
         let names: Vec<gpui::SharedString> = self
+            .grid
             .source
             .columns()
             .iter()

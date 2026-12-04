@@ -20,6 +20,40 @@ struct RowsProvider {
     fixture: RowFixture,
 }
 
+struct GuardedRowsProvider {
+    connection_id: Uuid,
+    audit: Arc<bookie_storage::AuditJournal>,
+}
+
+#[async_trait]
+impl ConnectionProvider for GuardedRowsProvider {
+    async fn list_saved_connections(&self) -> Result<Vec<SavedConnection>, String> {
+        Ok(vec![saved_connection(self.connection_id)])
+    }
+
+    async fn connection(&self, id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String> {
+        use bookie_policy::{AuditState, AutoApproveSink, GuardContext, PolicyConfig, PolicyGuard};
+        let context = GuardContext {
+            connection_id: id,
+            connection_name: "fixture".into(),
+            driver_id: "postgres".into(),
+            environment: Environment::Local,
+            read_only: false,
+            principal,
+            policy: Arc::new(PolicyConfig::default()),
+            approval: Arc::new(AutoApproveSink),
+            audit: self.audit.clone(),
+            audit_state: Arc::new(AuditState::new()),
+        };
+        Ok(Arc::new(PolicyGuard::new(
+            Arc::new(RowsConnection {
+                fixture: RowFixture::Escaped,
+            }),
+            context,
+        )))
+    }
+}
+
 #[async_trait]
 impl ConnectionProvider for RowsProvider {
     async fn list_saved_connections(&self) -> Result<Vec<SavedConnection>, String> {
@@ -101,6 +135,14 @@ impl Connection for RowsConnection {
         if matches!(self.fixture, RowFixture::Escaped) && !sql.contains("WHERE id = 1") {
             batch.result_sets.push(self.fixture.result());
         }
+        if matches!(self.fixture, RowFixture::Escaped) {
+            batch.messages.push(bookie_core::ServerMessage::new(
+                bookie_core::MessageSeverity::Warning,
+                Some("01000".into()),
+                "check this result",
+            ));
+            batch.messages.record_omitted(2);
+        }
         Ok(batch)
     }
 
@@ -162,6 +204,41 @@ impl Connection for RowsConnection {
 
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         Ok(())
+    }
+}
+
+#[tokio::test]
+async fn guarded_agent_queries_and_exports_do_not_expose_server_messages_or_counts() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let connection_id = Uuid::new_v4();
+    let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
+    let (_, plaintext) = tokens
+        .issue("notice".into(), TokenPermissions::ReadOnly, vec![connection_id], None)
+        .unwrap();
+    let token = tokens.authenticate(&plaintext).unwrap();
+    let audit = Arc::new(bookie_storage::AuditJournal::open_validated(directory.path().join("audit.jsonl")).unwrap());
+    let bridge = McpBridge::new(Arc::new(GuardedRowsProvider { connection_id, audit }), tokens);
+
+    for (tool, format) in [
+        ("execute_query", "json"),
+        ("export_data", "json"),
+        ("export_data", "csv"),
+    ] {
+        let response = dispatch(
+            &bridge,
+            &token,
+            tool,
+            serde_json::json!({
+                "connection_id": connection_id, "sql": "SELECT note FROM notes WHERE id = 1", "format": format,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            response["server_messages"],
+            serde_json::json!({"items": [], "omitted": 0})
+        );
+        assert!(!response.to_string().contains("check this result"));
     }
 }
 
@@ -257,6 +334,12 @@ async fn assert_tool_response_bounded(
         "{tool} encoded {bytes} bytes above its {limit} byte cap"
     );
     assert_eq!(response["truncated"], true, "{tool}");
+    if tool != "browse_table" {
+        assert_eq!(response["server_messages"]["items"][0]["severity"], "warning");
+        assert_eq!(response["server_messages"]["items"][0]["code"], "01000");
+        assert_eq!(response["server_messages"]["items"][0]["text"], "check this result");
+        assert_eq!(response["server_messages"]["omitted"], 2);
+    }
 }
 
 fn saved_connection(id: Uuid) -> SavedConnection {

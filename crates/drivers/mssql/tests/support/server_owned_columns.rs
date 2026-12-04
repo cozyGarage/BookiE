@@ -2,6 +2,46 @@ use bookie_core::{Connection, Value};
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn long_text_copy_as_insert_round_trips_without_nvarchar_truncation() {
+    use bookie_app_services::result_copy::{CopyContext, CopyFormat, render};
+    use bookie_core::TableInfo;
+
+    let (_container, options) = super::start_mssql().await;
+    let connection = super::connect(options).await;
+    connection
+        .execute("CREATE TABLE long_copy (value nvarchar(max))")
+        .await
+        .unwrap();
+    let expected = format!("{}\n{}", "a".repeat(3000), "b".repeat(3000));
+    connection
+        .execute_params(
+            "INSERT INTO long_copy (value) VALUES (@P1)",
+            &[Value::Text(expected.clone())],
+        )
+        .await
+        .unwrap();
+    let result = connection.query("SELECT value FROM long_copy").await.unwrap();
+    assert_eq!(result.rows, vec![vec![Value::Text(expected.clone())]]);
+    let columns = connection.fetch_columns(Some("dbo"), "long_copy").await.unwrap();
+    let context = CopyContext {
+        columns: &columns,
+        driver_id: "mssql",
+        target: Some(TableInfo {
+            schema: Some("dbo".into()),
+            name: "long_copy".into(),
+        }),
+        column: 0,
+    };
+    let copied = render(CopyFormat::Insert, &context, &result.rows).unwrap();
+    connection.execute(&copied.text).await.unwrap();
+    let lengths = connection.query("SELECT LEN(value) FROM long_copy").await.unwrap();
+    assert_eq!(lengths.rows, vec![vec![Value::Int(6001)], vec![Value::Int(6001)]]);
+    let values = connection.query("SELECT value FROM long_copy").await.unwrap();
+    assert_eq!(values.rows, vec![vec![Value::Text(expected)]; 2]);
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn value_contract_server_owned_columns_and_identity_copy_inserts_use_defaults() {
     let (_container, options) = super::start_mssql().await;
     let connection = super::connect(options).await;

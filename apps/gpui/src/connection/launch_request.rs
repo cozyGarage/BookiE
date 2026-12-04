@@ -145,8 +145,6 @@ impl GridView {
                 this.status = match result {
                     Ok(text) => {
                         this.search.sql_file.opened = Some(text);
-                        this.tabs.open_query();
-                        this.sync_grid_owner();
                         if this.live.is_none() {
                             format!("Opened {shown}. Connect to a database to run it")
                         } else {
@@ -312,6 +310,30 @@ mod tests {
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
             assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 42;");
             assert!(view.status.starts_with("Opened "), "{}", view.status);
+        });
+    }
+
+    #[gpui::test]
+    fn refusing_a_launch_script_keeps_the_current_tab_and_query_draft(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("report.sql");
+        std::fs::write(&script, "SELECT 42;").expect("write");
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.set_sql_text("SELECT 'draft';", window, cx);
+                view.tabs.open_settings();
+                view.handle_launch_request(Ok(LaunchRequest::SqlScript(script)), cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.apply_opened_sql(window, cx));
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Settings);
+            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'draft';");
+            assert!(view.status.contains("editor is not empty"), "{}", view.status);
         });
     }
 

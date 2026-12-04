@@ -838,6 +838,77 @@ async fn a_field_written_by_a_newer_version_survives_a_rewrite() {
 }
 
 #[tokio::test]
+async fn rewriting_a_connection_strips_credential_fields_from_preserved_unknown_data() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("connections.json");
+    let connection = sample_connection();
+    let mut document = serde_json::to_value(ConnectionsFile {
+        version: CURRENT_VERSION,
+        connections: vec![connection.clone()],
+    })
+    .unwrap();
+    document["connections"][0]["password"] = serde_json::json!("db-secret-canary");
+    document["connections"][0]["PWD"] = serde_json::json!("legacy-pwd-canary");
+    document["connections"][0]["ssh_passphrase"] = serde_json::json!("ssh-secret-canary");
+    document["connections"][0]["future_auth"] = serde_json::json!({
+        "PassPhrase": "nested-secret-canary",
+        "password_policy": {"minimum_length": 16, "rotation_days": 90},
+        "requires_password_change": true,
+        "has_password": true,
+        "use_password": false,
+        "numeric_password": 1234,
+        "nested_metadata": {"has_password": "secret-canary", "use_password": 1234},
+        "nullable_pwd": null,
+        "ssh_passphrase": false,
+        "supported": true,
+        "methods": [{
+            "db_password": "array-secret-canary",
+            "PASSWD": "legacy-passwd-canary",
+            "password_file": "/run/bookie/auth-policy.json",
+            "name": "keyring"
+        }]
+    });
+    document["future_section"] = serde_json::json!({
+        "password": "root-secret-canary",
+        "password_policy": {"minimum_length": 20},
+        "keep": true
+    });
+    std::fs::write(&path, serde_json::to_vec_pretty(&document).unwrap()).unwrap();
+
+    let mut loaded = load_from(&path).await.unwrap();
+    loaded[0].name = "Renamed".into();
+    save_to(&path, &loaded).await.unwrap();
+
+    let rewritten: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let record = &rewritten["connections"][0];
+    assert!(record.get("password").is_none());
+    assert!(record.get("PWD").is_none());
+    assert!(record.get("ssh_passphrase").is_none());
+    assert!(record["future_auth"].get("PassPhrase").is_none());
+    assert_eq!(record["future_auth"]["password_policy"]["minimum_length"], 16);
+    assert_eq!(record["future_auth"]["requires_password_change"], true);
+    assert_eq!(record["future_auth"]["has_password"], true);
+    assert_eq!(record["future_auth"]["use_password"], false);
+    assert!(record["future_auth"].get("numeric_password").is_none());
+    assert_eq!(record["future_auth"]["nested_metadata"], serde_json::json!({}));
+    assert!(record["future_auth"].get("nullable_pwd").is_none());
+    assert!(record["future_auth"].get("ssh_passphrase").is_none());
+    assert_eq!(record["future_auth"]["supported"], true);
+    assert!(record["future_auth"]["methods"][0].get("db_password").is_none());
+    assert!(record["future_auth"]["methods"][0].get("PASSWD").is_none());
+    assert_eq!(
+        record["future_auth"]["methods"][0]["password_file"],
+        "/run/bookie/auth-policy.json"
+    );
+    assert_eq!(record["future_auth"]["methods"][0]["name"], "keyring");
+    assert!(rewritten["future_section"].get("password").is_none());
+    assert_eq!(rewritten["future_section"]["password_policy"]["minimum_length"], 20);
+    assert_eq!(rewritten["future_section"]["keep"], true);
+    assert_eq!(record["name"], "Renamed");
+    assert_eq!(load_from(&path).await.unwrap()[0].name, "Renamed");
+}
+
+#[tokio::test]
 async fn clearing_an_optional_field_is_not_undone_by_field_preservation() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("connections.json");
