@@ -61,6 +61,34 @@ async fn mysql_table_comment_allowed_write_is_dispatched_and_audited() {
 }
 
 #[tokio::test]
+async fn mysql_table_comment_is_denied_to_agent_before_dispatch() {
+    let executes = Arc::new(AtomicUsize::new(0));
+    let mut guard_context = context(
+        Principal::Agent {
+            token: "token".into(),
+            client: None,
+            model: None,
+        },
+        Environment::Prod,
+        PolicyConfig::default(),
+        Arc::new(AutoApproveSink),
+        Arc::new(SequenceAuditSink::new(vec![])),
+        Arc::new(AuditState::new()),
+    );
+    guard_context.driver_id = "mysql".into();
+    let guard = PolicyGuard::new(
+        Arc::new(CountingConn {
+            executes: executes.clone(),
+            commits: Arc::new(AtomicUsize::new(0)),
+        }),
+        guard_context,
+    );
+    let result = guard.execute("ALTER TABLE `sales`.`orders` COMMENT = 'note'").await;
+    assert!(matches!(result, Err(DriverError::PolicyDenied(_))), "{result:?}");
+    assert_eq!(executes.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn categorical_agent_denial_skips_blast_radius_query() {
     let queries = Arc::new(AtomicUsize::new(0));
     let guard = PolicyGuard::new(
