@@ -330,6 +330,8 @@ fn looks_like_tls_failure_reads_rustls_identity_text() {
 
 #[test]
 fn map_redis_error_recognizes_noauth_and_wrongpass_as_auth_failures() {
+    let typed = RedisError::from((redis::ErrorKind::AuthenticationFailed, "Password authentication failed"));
+    assert!(matches!(map_redis_connect_error(typed, true), DriverError::AuthFailed));
     let noauth = RedisError::from((
         redis::ErrorKind::AuthenticationFailed,
         "authentication required",

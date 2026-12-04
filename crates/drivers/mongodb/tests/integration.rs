@@ -143,7 +143,8 @@ async fn wrong_mongodb_credentials_are_classified_as_auth_failed() {
     let port = container.get_host_port_ipv4(27017).await.expect("port");
     let mut connection_options = opts(&host, port, "admin");
     connection_options.username = "bookie".into();
-    connection_options.password = secrecy::SecretString::new("wrong-password".to_string().into());
+    let marker = "wrong-password-marker-4805";
+    connection_options.password = secrecy::SecretString::new(marker.to_string().into());
 
     let mut valid_options = connection_options.clone();
     valid_options.password = secrecy::SecretString::new("correct-password".to_string().into());
@@ -155,6 +156,11 @@ async fn wrong_mongodb_credentials_are_classified_as_auth_failed() {
         Err(error) => error,
     };
     assert!(matches!(error, DriverError::AuthFailed), "{error:?}");
+    let uri = format!("mongodb://bookie:{marker}@{host}:{port}/admin");
+    for rendered in [error.to_string(), format!("{error:?}")] {
+        assert!(!rendered.contains(marker));
+        assert!(!rendered.contains(&uri));
+    }
 }
 
 async fn wait_for_authenticated_mongo(
