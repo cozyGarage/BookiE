@@ -92,6 +92,9 @@ class ConformanceTargetTests(unittest.TestCase):
         tests = root / "crates" / "drivers" / driver / "tests"
         tests.mkdir(parents=True)
         (tests / "integration.rs").touch()
+        if driver == "duckdb":
+            (tests / "read_only.rs").touch()
+            (tests / "missing_file.rs").touch()
         if driver == "oracle":
             policy = root / "crates" / "policy" / "tests"
             policy.mkdir(parents=True)
@@ -115,6 +118,11 @@ class ConformanceTargetTests(unittest.TestCase):
         result = self.scratch_result("mssql", with_conformance=True, with_integrity=False, declare_integrity=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("declared test suite is missing: tests/data-integrity/tests/mssql.rs", result.stderr)
+
+    def test_duckdb_checks_integrity_when_declared_for_the_driver_lane(self):
+        result = self.scratch_result("duckdb", with_conformance=True, with_integrity=False, declare_integrity=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("declared test suite is missing: tests/data-integrity/tests/duckdb.rs", result.stderr)
 
     def test_an_undeclared_suite_fails(self):
         result = self.scratch_result("mssql", with_conformance=True, with_integrity=True)

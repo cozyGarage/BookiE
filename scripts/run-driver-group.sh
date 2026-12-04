@@ -41,7 +41,8 @@ check_driver_suites() {
   done
   [[ " $targets " == *" conformance "* ]] && declared=yes
   check_suite "crates/drivers/$driver/tests/conformance.rs" "$declared" || failed=1
-  if [[ "$driver" != duckdb ]]; then
+  # DuckDB integrity runs in the corpus lane unless explicitly declared here.
+  if [[ "$driver" != duckdb || ${integrity_targets[$driver]} == yes ]]; then
     check_suite "tests/data-integrity/tests/$driver.rs" "${integrity_targets[$driver]}" || failed=1
   fi
   if [[ -n ${policy_targets[$driver]} ]]; then
