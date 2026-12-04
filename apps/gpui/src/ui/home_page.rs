@@ -161,7 +161,7 @@ impl GridView {
                 .flex()
                 .flex_col()
                 .children(self.connections.iter().enumerate().filter_map(|(index, saved)| {
-                    let (name, id) = (saved.name.clone(), saved.id);
+                    let id = saved.id;
                     let focus = self.home_focus.rows.get(&id)?;
                     let bounds = focus.bounds.clone();
                     Some(
@@ -196,7 +196,7 @@ impl GridView {
                                         .track_focus(&focus.connect)
                                         .on_click(cx.listener(
                                             move |this, _, _, cx| {
-                                                this.connect(bookie_gpui::live::Origin::Saved(name.clone()), cx);
+                                                this.connect(bookie_gpui::live::Origin::Saved(id.to_string()), cx);
                                                 cx.notify();
                                             },
                                         )),
@@ -633,5 +633,48 @@ mod connection_label_tests {
         saved.group = Some("work/prod".into());
         saved.tags = vec!["billing".into(), "eu".into()];
         assert_eq!(connection_place(&saved), "db:5432 · work/prod · #billing #eu");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn home_activates_the_selected_id_when_connection_names_match(cx: &mut TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let paths = [crate::ui_tests::test_kit::orders(), crate::ui_tests::test_kit::orders()];
+        let saved = paths.each_ref().map(|path| {
+            let mut connection = bookie_app_services::scripted_driver::saved_connection();
+            connection.name = "Orders".into();
+            connection.driver_id = "sqlite".into();
+            connection.database = path.to_string_lossy().into_owned();
+            connection
+        });
+        let requested = saved[1].id;
+        let config = bookie_app_services::config_io::xdg_config_path("connections.json").unwrap();
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(
+            config,
+            serde_json::to_vec(&serde_json::json!({"version": 2, "connections": saved})).unwrap(),
+        )
+        .unwrap();
+        let connections =
+            bookie_app_services::service_runtime::block_on(bookie_app_services::read_session::list_saved_connections())
+                .unwrap();
+        view.update(cx, |view, cx| {
+            view.tabs.open_home();
+            view.connections = connections;
+            cx.notify();
+        });
+        use gpui_kit::test::TestWindowExt as _;
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        let row = cx.debug_bounds("home-connection-1").expect("second saved row");
+        cx.simulate_click(gpui::point(row.origin.x + px(24.0), row.center().y), Default::default());
+        crate::ui_tests::test_kit::until(&view, cx, "the selected SQLite connection opens", |view| {
+            view.saved_connection_id() == Some(requested)
+        });
     }
 }

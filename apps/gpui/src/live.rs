@@ -1273,7 +1273,8 @@ async fn open_session(
             let saved = list_saved_connections().await?;
             let found = saved
                 .iter()
-                .find(|saved| saved.id.to_string() == *connection || saved.name == *connection)
+                .find(|saved| saved.id.to_string() == *connection)
+                .or_else(|| saved.iter().find(|saved| saved.name == *connection))
                 .ok_or_else(|| format!("no saved connection named or numbered {connection}"))?;
             let command = Command::OpenSavedConnection {
                 epoch,
