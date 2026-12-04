@@ -782,6 +782,28 @@ pub(crate) fn validate_column_type(driver_id: &str, data_type: &str) -> Result<(
     Ok(())
 }
 
+fn validate_catalog_ddl_type(display_type: &str, ddl_type: &str) -> Result<(), BuildDdlError> {
+    if ddl_type == display_type && !ddl_type.contains('.') {
+        return validate_safe_type(ddl_type);
+    }
+    let base = ddl_type.strip_suffix("[]").unwrap_or(ddl_type);
+    let identifier = |part: &str| {
+        let mut bytes = part.bytes();
+        bytes
+            .next()
+            .is_some_and(|byte| byte.is_ascii_lowercase() || byte == b'_')
+            && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'$'))
+    };
+    if base
+        .split_once('.')
+        .is_some_and(|(schema, name)| identifier(schema) && identifier(name))
+    {
+        Ok(())
+    } else {
+        Err(BuildDdlError::UnsafeType(ddl_type.into()))
+    }
+}
+
 pub(crate) fn validated_default(default: Option<&str>) -> Result<Option<&str>, BuildDdlError> {
     let Some(d) = default.filter(|d| !d.is_empty()) else {
         return Ok(None);
@@ -814,6 +836,9 @@ pub(crate) fn render_column_definition(
         .filter(|original| driver_id == "postgres" && original.data_type == column.data_type)
         .and_then(|original| original.ddl_data_type.as_deref())
         .unwrap_or(&column.data_type);
+    if driver_id == "postgres" && ddl_type != column.data_type {
+        validate_catalog_ddl_type(&column.data_type, ddl_type)?;
+    }
     validate_column_type(driver_id, ddl_type)?;
     let comment_clause = inline_comment_clause(driver_id, column)?;
     let mut parts = vec![quote_ident(driver_id, &column.name)];
