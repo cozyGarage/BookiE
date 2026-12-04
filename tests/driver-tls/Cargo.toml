@@ -27,7 +27,6 @@ secrecy.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-rustls.workspace = true
 bookie-driver-clickhouse = { path = "../../crates/drivers/clickhouse" }
 bookie-driver-mongodb = { path = "../../crates/drivers/mongodb" }
 bookie-driver-mssql = { path = "../../crates/drivers/mssql" }

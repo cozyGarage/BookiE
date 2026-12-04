@@ -7,7 +7,6 @@ use drivers_redis::RedisDriver;
 #[tokio::test]
 #[ignore = "requires the driver tls fixture"]
 async fn refused_redis_authentication_does_not_expose_credentials() {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let fixture = DriverTlsFixture::from_env();
     let marker = "wrong-password-marker-4805";
     for mut options in [
