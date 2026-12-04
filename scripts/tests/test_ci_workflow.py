@@ -1998,6 +1998,16 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("python3 scripts/ci-test-bundle.py verify", release)
         self.assertNotIn("docker run", release)
 
+    def test_postgres_release_cleanup_uses_posix_test_in_container_shell(self):
+        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
+        release = workflow.split("  pg-release:\n", 1)[1].split("  regression-gate:\n", 1)[0]
+        cleanup = release.split("      - name: Remove shared PostgreSQL fixture files\n", 1)[1]
+        cleanup = cleanup.split("      - name:", 1)[0]
+
+        self.assertIn("if [ -d /var/tmp/bookie-pg-release-fixtures ]; then", cleanup)
+        self.assertNotIn("[[", cleanup)
+        self.assertIn("find /var/tmp/bookie-pg-release-fixtures", cleanup)
+
     def test_postgres_release_test_build_uses_workspace_toolchain(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         release = workflow.split("  pg-release:\n", 1)[1].split("  regression-gate:\n", 1)[0]
