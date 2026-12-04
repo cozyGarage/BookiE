@@ -38,6 +38,37 @@ pub async fn assert_native_contract(engine: &Engine<'_>) {
     reject_required_null(connection, target, &hooks).await;
     update_contract_rows(connection, target, &hooks).await;
     assert_stored_values(connection).await;
+    assert_json_copy(engine).await;
+}
+
+async fn assert_json_copy(engine: &Engine<'_>) {
+    let result = engine
+        .connection
+        .query(&format!("SELECT id, label, required_value FROM {TABLE} ORDER BY id"))
+        .await
+        .unwrap();
+    let context = bookie_app_services::result_copy::CopyContext {
+        columns: &result.columns,
+        driver_id: engine.id,
+        target: None,
+        column: 1,
+    };
+    let copied = bookie_app_services::result_copy::render(
+        bookie_app_services::result_copy::CopyFormat::Json,
+        &context,
+        &result.rows,
+    )
+    .unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&copied.text).unwrap();
+    assert_eq!(
+        parsed,
+        serde_json::json!([
+            {"id": 1, "label": null, "required_value": "required-default"},
+            {"id": 2, "label": null, "required_value": "required-default"},
+            {"id": 3, "label": "NULL", "required_value": "required-default"},
+            {"id": 4, "label": "", "required_value": "required-default"}
+        ])
+    );
 }
 
 fn assert_columns(columns: &[bookie_core::ColumnInfo]) {
@@ -224,33 +255,6 @@ mod tests {
             connection: super::super::guarded("sqlite", connection),
         };
         assert_native_contract(&engine).await;
-        let result = engine
-            .connection
-            .query(&format!("SELECT id, label, required_value FROM {TABLE} ORDER BY id"))
-            .await
-            .unwrap();
-        let context = bookie_app_services::result_copy::CopyContext {
-            columns: &result.columns,
-            driver_id: "sqlite",
-            target: None,
-            column: 1,
-        };
-        let copied = bookie_app_services::result_copy::render(
-            bookie_app_services::result_copy::CopyFormat::Json,
-            &context,
-            &result.rows,
-        )
-        .unwrap();
-        let parsed: serde_json::Value = serde_json::from_str(&copied.text).unwrap();
-        assert_eq!(
-            parsed,
-            serde_json::json!([
-                {"id": 1, "label": null, "required_value": "required-default"},
-                {"id": 2, "label": null, "required_value": "required-default"},
-                {"id": 3, "label": "NULL", "required_value": "required-default"},
-                {"id": 4, "label": "", "required_value": "required-default"}
-            ])
-        );
     }
 
     #[tokio::test]
