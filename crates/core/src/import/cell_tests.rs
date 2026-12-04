@@ -504,6 +504,15 @@ fn schema_name_does_not_change_unknown_type_input_classification() {
 }
 
 #[test]
+fn postgres_citext_import_is_text_when_its_schema_contains_numeric() {
+    let qualified = column("value", "numeric_schema.citext");
+    assert_eq!(
+        crate::import::text_kind::column_kind_for(&qualified, "postgres"),
+        ColumnKind::Text
+    );
+}
+
+#[test]
 fn a_field_that_does_not_fit_its_column_names_the_failure_without_its_contents() {
     let error = parse_cell("not a number", ColumnKind::Int).expect_err("refused");
 
