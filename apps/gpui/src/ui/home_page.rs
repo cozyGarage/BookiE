@@ -635,3 +635,51 @@ mod connection_label_tests {
         assert_eq!(connection_place(&saved), "db:5432 · work/prod · #billing #eu");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn home_activates_the_selected_id_when_connection_names_match(cx: &mut TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let ids = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()];
+        view.update(cx, |view, cx| {
+            view.tabs.open_home();
+            view.connections = ids
+                .into_iter()
+                .map(|id| bookie_app_services::read_session::ConnectionSummary {
+                    id,
+                    name: "Orders".into(),
+                    driver_id: "postgres".into(),
+                    read_only: true,
+                    environment: bookie_core::Environment::Local,
+                    color: None,
+                    group: None,
+                    tags: Vec::new(),
+                    location: Default::default(),
+                })
+                .collect();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let focus = view.read(cx).home_focus.rows[&ids[1]].connect.clone();
+            window.focus(&focus, cx);
+        });
+        cx.simulate_keystrokes("enter");
+        let requested = bookie_gpui::live::Origin::Saved(ids[1].to_string());
+        crate::ui_tests::test_kit::until(
+            &view,
+            cx,
+            "the selected connection attempt fails in isolated settings",
+            |view| {
+                view.sidebar
+                    .failed_connect
+                    .as_ref()
+                    .is_some_and(|(origin, _)| origin == &requested)
+            },
+        );
+    }
+}
