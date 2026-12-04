@@ -260,10 +260,10 @@ fn query_widths_survive_same_query_and_do_not_follow_a_different_query(cx: &mut 
             view.grid_is_query = true;
             view.sync_table(window, cx);
             view.remember_grid_widths(&[gpui::px(180.0)], cx);
-            view.source = source("select id from a");
+            view.grid.source = source("select id from a");
             view.sync_table(window, cx);
             assert_eq!(f32::from(view.table.read(cx).col_width(0).unwrap()), 180.0);
-            view.source = source("select id from b");
+            view.grid.source = source("select id from b");
             view.sync_table(window, cx);
             assert_ne!(f32::from(view.table.read(cx).col_width(0).unwrap()), 180.0);
         })
@@ -434,7 +434,7 @@ fn hidden_middle_column_keeps_visible_cells_bound_to_their_source_columns(cx: &m
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(760.0)));
     cx.run_until_parked();
     view.update(cx, |view, cx| {
-        let column_count = view.source.columns().len();
+        let column_count = view.grid.source.columns().len();
         let hidden = std::collections::HashSet::from([1]);
         view.table.update(cx, |table, cx| {
             let delegate = table.delegate_mut();
@@ -508,8 +508,8 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.source = Arc::new(BinarySource(vec![0, 255, 65]));
-            view.table_source = view.source.clone();
+            view.grid.source = Arc::new(BinarySource(vec![0, 255, 65]));
+            view.table_source = view.grid.source.clone();
             view.sync_table(window, cx);
         })
     });
@@ -1048,7 +1048,7 @@ fn the_column_chooser_lists_every_column_with_its_state_and_toggles_one(cx: &mut
         view.update(cx, |view, cx| {
             view.run_palette_id("toggle-column", window, cx);
             let items = view.picker_items(cx);
-            assert_eq!(items.len(), view.source.columns().len());
+            assert_eq!(items.len(), view.grid.source.columns().len());
             assert!(items.iter().all(|item| item.subtitle == "Shown"));
             view.toggle_column(1, window, cx);
             let items = view.picker_items(cx);

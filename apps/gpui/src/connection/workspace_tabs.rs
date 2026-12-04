@@ -487,7 +487,7 @@ mod tests {
             assert!(view.tabs.items.contains(&Tab::Query), "the editor tab came back");
             assert_eq!(view.tabs.current(), &Tab::Query, "the saved active tab is selected");
             assert_eq!(
-                view.source.total(),
+                view.grid.source.total(),
                 0,
                 "the restored query tab must not show table rows"
             );

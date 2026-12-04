@@ -245,6 +245,7 @@ impl GridView {
             return;
         };
         let Some(name) = self
+            .grid
             .source
             .columns()
             .get(cursor.column)

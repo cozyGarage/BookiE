@@ -191,7 +191,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if !self.source.editable() {
+        if !self.grid.source.editable() {
             self.status = "This cell cannot be edited".into();
             cx.notify();
             return;
@@ -252,7 +252,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let is_numeric = crate::right_aligned(self.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
+        let is_numeric = crate::right_aligned(self.grid.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
         self.grid.cell_edit.active = Some(Editing {
             row,
             column,
@@ -292,7 +292,7 @@ impl GridView {
             .edits
             .get(&(row, column))
             .cloned()
-            .unwrap_or_else(|| self.source.row(row).swap_remove(column))
+            .unwrap_or_else(|| self.grid.source.row(row).swap_remove(column))
     }
 
     pub(crate) fn cell_ref_at(&self, row: u64, column: usize) -> Option<&Cell> {
@@ -300,7 +300,7 @@ impl GridView {
             .cell_edit
             .edits
             .get(&(row, column))
-            .or_else(|| self.source.row_ref(row).and_then(|cells| cells.get(column)))
+            .or_else(|| self.grid.source.row_ref(row).and_then(|cells| cells.get(column)))
     }
 
     pub(crate) fn edit_clicked_row(

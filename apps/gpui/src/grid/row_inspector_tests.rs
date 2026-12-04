@@ -133,7 +133,13 @@ fn wrap_text_toggles_from_the_palette_and_foreign_key_columns_are_links(cx: &mut
 
     view.update(cx, |view, _| {
         let table = view.catalog.grid_table.clone();
-        let names: Vec<String> = view.source.columns().iter().map(|column| column.name.clone()).collect();
+        let names: Vec<String> = view
+            .grid
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone())
+            .collect();
         view.row_inspector.keys = Some(TableKeys {
             table,
             foreign_key_columns: vec![names[1].clone()],

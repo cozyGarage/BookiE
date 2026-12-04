@@ -13,7 +13,7 @@ impl GridView {
         };
         let names = self.column_names();
         let source_row = self.source_row(self.base() + cursor.row as u64);
-        let cells = self.source.row(source_row);
+        let cells = self.grid.source.row(source_row);
         let (Some(column), Some(value)) = (names.get(cursor.column), cells.get(cursor.column)) else {
             return;
         };

@@ -38,7 +38,7 @@ impl GridView {
         !self.grid.cell_edit.set.open
             && self.grid.selection.is_some()
             && self.grid.cell_cursor.is_some()
-            && self.source.editable()
+            && self.grid.source.editable()
             && self.grid.compare.is_none()
     }
 

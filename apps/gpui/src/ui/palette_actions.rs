@@ -180,12 +180,12 @@ impl GridView {
             action(
                 "fit-visible-columns",
                 "Fit visible columns",
-                !self.source.columns().is_empty(),
+                !self.grid.source.columns().is_empty(),
             ),
             action(
                 "reset-grid-widths",
                 "Reset column widths",
-                !self.source.columns().is_empty(),
+                !self.grid.source.columns().is_empty(),
             ),
             action("find", "Find in loaded rows", !filtering),
             action("filter", "Filter rows", true),
@@ -194,12 +194,12 @@ impl GridView {
             action(
                 "toggle-column",
                 "Show or hide a column…",
-                !self.source.columns().is_empty() && self.grid.compare.is_none(),
+                !self.grid.source.columns().is_empty() && self.grid.compare.is_none(),
             ),
             action(
                 "show-hidden-columns",
                 "Show hidden columns",
-                !self.source.columns().is_empty(),
+                !self.grid.source.columns().is_empty(),
             ),
             action(
                 "detail",

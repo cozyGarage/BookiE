@@ -181,7 +181,6 @@ struct GridView {
     keystroke_hook: Option<gpui::Subscription>,
     synced_width: f32,
     focus_editor: bool,
-    source: Source,
     table_source: Source,
     grid: grid_state::GridState,
     continuous: bool,
@@ -671,8 +670,7 @@ impl GridView {
             focus: table_focus,
             surface_focus,
             table_source: source.clone(),
-            source,
-            grid: grid_state::GridState::new(pager, panel_state::CellEditState::new(editor, value_editor)),
+            grid: grid_state::GridState::new(pager, panel_state::CellEditState::new(editor, value_editor), source),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -861,7 +859,7 @@ impl GridView {
             return order.len() as u64;
         }
         match &self.grid.mode {
-            Mode::All => self.source.total(),
+            Mode::All => self.grid.source.total(),
             Mode::Filtered { kept, .. } => kept.len() as u64,
         }
     }
@@ -1102,7 +1100,12 @@ impl GridView {
     }
 
     fn column_names(&self) -> Vec<String> {
-        self.source.columns().iter().map(|column| column.name.clone()).collect()
+        self.grid
+            .source
+            .columns()
+            .iter()
+            .map(|column| column.name.clone())
+            .collect()
     }
 }
 

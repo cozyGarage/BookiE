@@ -127,11 +127,11 @@ impl GridView {
     }
 
     pub(crate) fn can_save_edits(&self) -> bool {
-        self.is_writable() && self.source.editable()
+        self.is_writable() && self.grid.source.editable()
     }
 
     pub(crate) fn view_edit_refusal(&self) -> Option<String> {
-        self.source.view_access().and_then(ViewAccess::edit_refusal)
+        self.grid.source.view_access().and_then(ViewAccess::edit_refusal)
     }
 
     fn pending_changes(&self) -> Vec<CellChange> {
@@ -140,7 +140,7 @@ impl GridView {
             .edits
             .iter()
             .map(|(&(row, column), cell)| CellChange {
-                original_row: self.source.row(row),
+                original_row: self.grid.source.row(row),
                 column,
                 new_value: cell.clone(),
             })
@@ -278,7 +278,7 @@ impl GridView {
         let checks = match &request {
             SaveRequest::Draft(draft) => draft.checks(),
             SaveRequest::Edits(changes) => cell_checks(
-                self.source.columns(),
+                self.grid.source.columns(),
                 changes
                     .iter()
                     .map(|change| (&change.original_row[..], change.column, &change.new_value)),

@@ -9,7 +9,7 @@ impl GridView {
             self.step_match(forward, cx);
             return;
         }
-        let (source, query) = (self.source.clone(), self.find_text(cx));
+        let (source, query) = (self.grid.source.clone(), self.find_text(cx));
         self.status = "Searching…".into();
         self.begin_background_with_context(
             Work::Scan,
@@ -63,7 +63,7 @@ impl GridView {
         if content.trim().is_empty() {
             return;
         }
-        match parse_predicate(&content, self.source.columns()) {
+        match parse_predicate(&content, self.grid.source.columns()) {
             Ok(predicate) => self.apply_predicate(predicate, cx),
             Err(message) => self.status = message,
         }
@@ -76,7 +76,7 @@ impl GridView {
         if self.review_staged_row(None, cx) {
             return;
         }
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         self.status = "Filtering…".into();
         self.begin_background(
             Work::Scan,
@@ -118,7 +118,7 @@ impl GridView {
         if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
             return;
         }
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         self.status = "Comparing…".into();
         self.begin_background(
             Work::Scan,

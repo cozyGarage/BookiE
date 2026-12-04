@@ -98,10 +98,12 @@ impl GridView {
     }
 
     pub(crate) fn request_stream_rows(&self, indices: &[u64], cx: &mut Context<Self>) {
-        let Some(stream) = self.source.streamed() else { return };
+        let Some(stream) = self.grid.source.streamed() else {
+            return;
+        };
         stream.show_rows(indices);
         while let Some(index) = stream.next_request() {
-            let source = self.source.clone();
+            let source = self.grid.source.clone();
             cx.spawn(async move |entity, cx| {
                 let worker_source = source.clone();
                 let result = bookie_app_services::service_runtime::run(async move {
@@ -116,7 +118,7 @@ impl GridView {
                     stream.fail_page_load(index);
                 }
                 let _ = entity.update(cx, |view, cx| {
-                    if Arc::ptr_eq(&view.source, &source) {
+                    if Arc::ptr_eq(&view.grid.source, &source) {
                         let visible = view.table.read(cx).delegate().stream_visible_indices();
                         view.request_stream_rows(&visible, cx);
                         cx.notify();

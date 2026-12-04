@@ -86,9 +86,10 @@ impl GridView {
             .iter()
             .map(|(&(row, column), new_value)| {
                 let original_row = self
+                    .grid
                     .source
                     .row_ref(row)
-                    .filter(|cells| cells.len() == self.source.columns().len() && column < cells.len())
+                    .filter(|cells| cells.len() == self.grid.source.columns().len() && column < cells.len())
                     .ok_or("The original row is unavailable. Refresh before making a new draft")?;
                 if !budget.admit(original_row) || !budget.admit(std::slice::from_ref(new_value)) {
                     return Err("Draft changes exceed the 2 MiB limit".into());
@@ -117,7 +118,7 @@ impl GridView {
             Some("Review or discard the queued draft for this table first")
         } else if self.grid.cell_edit.drafts.len() >= MAX_DRAFTS {
             Some("Review or discard a draft before adding another")
-        } else if !self.source.columns().iter().any(|column| column.primary_key) {
+        } else if !self.grid.source.columns().iter().any(|column| column.primary_key) {
             Some("Drafts require a primary key to identify the edited rows")
         } else {
             None
@@ -147,7 +148,7 @@ impl GridView {
                 .as_ref()
                 .map_or_else(|| live.label.clone(), |(_, label)| label.clone()),
             table,
-            columns: self.source.columns().to_vec(),
+            columns: self.grid.source.columns().to_vec(),
             changes,
         };
         self.status = format!("Queued draft for {}", table_label(&draft.table));
