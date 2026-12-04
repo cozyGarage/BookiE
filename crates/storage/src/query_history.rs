@@ -9,7 +9,6 @@ use uuid::Uuid;
 
 use crate::error::StorageError;
 
-/// Largest SQL statement retained in local query history, measured in UTF-8 bytes.
 pub const MAX_QUERY_BYTES: usize = 1024 * 1024;
 const MAX_ERROR_BYTES: usize = 16 * 1024;
 const MAX_UNPINNED_ROWS: i64 = 100_000;
