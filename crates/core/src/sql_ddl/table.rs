@@ -9,7 +9,7 @@ use super::types::{
 };
 
 pub fn supports_table_comment(driver_id: &str) -> bool {
-    matches!(driver_id, "postgres" | "mssql")
+    matches!(driver_id, "postgres" | "mssql" | "mysql")
 }
 
 pub fn build_table_comment(
@@ -23,6 +23,18 @@ pub fn build_table_comment(
     }
     validate_table(table)?;
     let comment = validated_comment(comment)?;
+    if driver_id == "mysql" {
+        if comment.is_some_and(|text| text.contains('\\')) {
+            return Err(BuildDdlError::UnsafeComment(
+                "MySQL table comments with backslashes cannot be represented safely for every SQL mode".into(),
+            ));
+        }
+        let value = string_literal(driver_id, comment.unwrap_or(""));
+        return Ok(format!(
+            "ALTER TABLE {} COMMENT = {value}",
+            qualified_table(driver_id, schema, table)
+        ));
+    }
     if driver_id == "mssql" {
         return Ok(mssql_set_comment(driver_id, schema, table, None, comment));
     }

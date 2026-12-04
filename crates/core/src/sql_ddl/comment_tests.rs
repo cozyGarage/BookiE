@@ -258,6 +258,24 @@ fn mysql_refuses_backslash_comments_and_other_dialects_preserve_them() {
 }
 
 #[test]
+fn mysql_table_comments_quote_clear_and_refuse_mode_dependent_text() {
+    use super::{BuildDdlError, build_table_comment, supports_table_comment};
+    assert!(supports_table_comment("mysql"));
+    assert_eq!(
+        build_table_comment("mysql", Some("odd`db"), "t", Some("owner's note")).unwrap(),
+        "ALTER TABLE `odd``db`.`t` COMMENT = 'owner''s note'"
+    );
+    assert_eq!(
+        build_table_comment("mysql", None, "t", None).unwrap(),
+        "ALTER TABLE `t` COMMENT = ''"
+    );
+    assert!(matches!(
+        build_table_comment("mysql", None, "t", Some("path\\x")),
+        Err(BuildDdlError::UnsafeComment(_))
+    ));
+}
+
+#[test]
 fn a_semicolon_in_a_comment_cannot_fragment_the_statement_batch() {
     // The save path hands the driver a Vec of discrete statements and
     // nothing re-splits one on `;`, so prose may carry both.
