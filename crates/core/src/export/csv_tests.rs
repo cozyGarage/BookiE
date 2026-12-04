@@ -594,6 +594,19 @@ fn value_contract_csv_round_trip_keeps_nonfinite_floats_distinct_from_null() {
 }
 
 #[test]
+fn csv_formula_safety_uses_text_value_even_for_unrecognized_column_type() {
+    let mut unknown = column("value");
+    unknown.data_type = "custom_unknown_type".into();
+    let columns = [unknown];
+    let rows = vec![vec![Value::Text("=1+1".into())]];
+    let options = CsvOptions::default();
+    assert_eq!(render_csv(&columns, &rows, &options), "value\n\"'=1+1\"\n");
+    let mut streamed = Vec::new();
+    write_csv_row_with_columns_and_options(&mut streamed, &columns, &rows[0], &options).unwrap();
+    assert_eq!(streamed, b"\"'=1+1\"\n");
+}
+
+#[test]
 fn csv_renderer_applies_export_options_without_losing_cell_content() {
     let columns = vec![column("formula"), column("amount")];
     let rows = vec![vec![
