@@ -15,7 +15,8 @@ mod write;
 
 use chart::chart_plot;
 use connection::{
-    catalog_nav, connection_bundle_ui, connection_form, follow_ui, host_key_ui, launch_request, mcp_ui, ssh_form,
+    catalog_nav, connection_bundle_ui, connection_form, external_open_requests, follow_ui, host_key_ui, launch_request,
+    mcp_ui, ssh_form,
 };
 use diagram::{diagram_ddl, diagram_relationship, diagram_scene, diagram_ui, schema_diagram_ui};
 use editor::{
@@ -1304,6 +1305,19 @@ fn main() {
     bookie_app_services::use_user_state();
     let started = Instant::now();
     init_logging();
+    let (open_inbox, open_requests) = external_open_requests::Inbox::new();
+    #[cfg(target_os = "linux")]
+    let instance_shutdown = {
+        let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
+        match external_open_requests::linux::start_or_forward(&arguments, open_inbox.clone()) {
+            Ok(external_open_requests::linux::InstanceRole::Forwarded) => return,
+            Ok(external_open_requests::linux::InstanceRole::Primary(shutdown)) => Some(shutdown),
+            Err(error) => {
+                tracing::warn!(%error, "could not forward open requests to a running instance");
+                None
+            }
+        }
+    };
     let total = rows_from(std::env::var("BOOKIE_PROTOTYPE_ROWS").ok().as_deref());
     let synthetic = std::env::var_os("BOOKIE_PROTOTYPE_ROWS").is_some();
     let live = live_source();
@@ -1327,109 +1341,121 @@ fn main() {
     let height: f32 = env_number("BOOKIE_PROTOTYPE_HEIGHT").unwrap_or(800.0);
     let explicit_window_size =
         std::env::var_os("BOOKIE_PROTOTYPE_WIDTH").is_some() || std::env::var_os("BOOKIE_PROTOTYPE_HEIGHT").is_some();
-    gpui_platform::application()
-        .with_assets(assets::Assets)
-        .run(move |cx: &mut App| {
-            gpui_kit::init(cx);
-            text_input::bind_keys(cx);
-            cx.bind_keys([gpui::KeyBinding::new(
-                "ctrl-space",
-                gpui_component::input::ShowCompletions,
-                Some("Input && mode == editor"),
-            )]);
-            ui_theme::load_bundled_themes(cx);
-            let settings = font_settings::load();
-            ui_theme::apply_editor_size(settings.editor_size, cx);
-            match std::env::var("BOOKIE_PROTOTYPE_THEME").ok() {
-                Some(name) => Theme::named(Some(&name)).install(cx),
-                None if picker::install_theme(&settings.theme, cx) => {}
-                None => Theme::named(None).install(cx),
-            }
-            let saved = if explicit_window_size {
-                None
-            } else {
-                bookie_gpui::window_geometry::WindowGeometry::load()
-            };
-            let saved = saved.filter(|saved| {
-                cx.displays().iter().any(|display| {
-                    let bounds = display.bounds();
-                    let x = f32::from(bounds.origin.x);
-                    let y = f32::from(bounds.origin.y);
-                    saved.visible_on(x, y, bounds.size.width.into(), bounds.size.height.into())
-                })
-            });
-            let initial_window_size = if explicit_window_size {
-                size(px(width), px(height))
-            } else {
-                cx.primary_display().map_or_else(
-                    || size(px(width), px(height)),
-                    |display| {
-                        let display_size = display.bounds().size;
-                        let (width, height) = bookie_gpui::window_geometry::initial_size(
-                            f32::from(display_size.width),
-                            f32::from(display_size.height),
-                        );
-                        size(px(width), px(height))
-                    },
-                )
-            };
-            let bounds = saved.map_or_else(
-                || Bounds::centered(None, initial_window_size, cx),
-                |saved| {
-                    Bounds::new(
-                        gpui::point(px(saved.x), px(saved.y)),
-                        size(px(saved.width), px(saved.height)),
-                    )
-                },
-            );
-            let opened = cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(if saved.is_some_and(|saved| saved.maximized) {
-                        WindowBounds::Maximized(bounds)
-                    } else {
-                        WindowBounds::Windowed(bounds)
-                    }),
-                    app_id: Some("com.bookie.linux".into()),
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let view = cx.new(|cx| match live.clone() {
-                        Some(table) => {
-                            let mut view = GridView::with_source(table.clone(), started, window, cx);
-                            view.attach_live_and_start_fk_labels(table, cx);
-                            view
-                        }
-                        None if synthetic => GridView::new(total, started, window, cx),
-                        None => GridView::new_home(started, window, cx),
-                    });
-                    view.update(cx, |view, cx| view.request_connection_info(cx));
-                    let focus = view.read(cx).focus.clone();
-                    focus.focus(window, cx);
-                    view.update(cx, |view, cx| {
-                        if let Some((path, initial)) = &privacy {
-                            view.watch_privacy(path.clone(), *initial, cx);
-                        }
-                        view.reload_history(cx);
-                        view.refresh_favorites(cx);
-                        view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
-                        view.connections = connections.clone();
-                        launch_request::apply_launch_options(view, live.is_some(), cx);
-                        view.announce_whats_new(cx);
-                    });
-                    if let Ok(start_tab) = std::env::var("BOOKIE_PROTOTYPE_START") {
-                        open_requested_start_tab(&view, &start_tab, cx);
-                    }
-                    if autoscroll > 0 {
-                        view.update(cx, |view, cx| view.start_autoscroll(autoscroll, cx));
-                    }
-                    cx.new(|cx| gpui_kit::base::Root::new(view, window, cx))
-                },
-            );
-            if let Err(error) = opened {
-                tracing::error!(%error, "could not open a window");
-                std::process::exit(2);
-            }
+    let application = gpui_platform::application().with_assets(assets::Assets);
+    let url_inbox = open_inbox.clone();
+    application.on_open_urls(move |urls| {
+        url_inbox.enqueue(urls.into_iter().map(std::ffi::OsString::from).collect());
+    });
+    application.run(move |cx: &mut App| {
+        #[cfg(target_os = "linux")]
+        if let Some(shutdown) = instance_shutdown {
+            cx.on_app_quit(move |_| {
+                shutdown.stop();
+                async {}
+            })
+            .detach();
+        }
+        gpui_kit::init(cx);
+        text_input::bind_keys(cx);
+        cx.bind_keys([gpui::KeyBinding::new(
+            "ctrl-space",
+            gpui_component::input::ShowCompletions,
+            Some("Input && mode == editor"),
+        )]);
+        ui_theme::load_bundled_themes(cx);
+        let settings = font_settings::load();
+        ui_theme::apply_editor_size(settings.editor_size, cx);
+        match std::env::var("BOOKIE_PROTOTYPE_THEME").ok() {
+            Some(name) => Theme::named(Some(&name)).install(cx),
+            None if picker::install_theme(&settings.theme, cx) => {}
+            None => Theme::named(None).install(cx),
+        }
+        let saved = if explicit_window_size {
+            None
+        } else {
+            bookie_gpui::window_geometry::WindowGeometry::load()
+        };
+        let saved = saved.filter(|saved| {
+            cx.displays().iter().any(|display| {
+                let bounds = display.bounds();
+                let x = f32::from(bounds.origin.x);
+                let y = f32::from(bounds.origin.y);
+                saved.visible_on(x, y, bounds.size.width.into(), bounds.size.height.into())
+            })
         });
+        let initial_window_size = if explicit_window_size {
+            size(px(width), px(height))
+        } else {
+            cx.primary_display().map_or_else(
+                || size(px(width), px(height)),
+                |display| {
+                    let display_size = display.bounds().size;
+                    let (width, height) = bookie_gpui::window_geometry::initial_size(
+                        f32::from(display_size.width),
+                        f32::from(display_size.height),
+                    );
+                    size(px(width), px(height))
+                },
+            )
+        };
+        let bounds = saved.map_or_else(
+            || Bounds::centered(None, initial_window_size, cx),
+            |saved| {
+                Bounds::new(
+                    gpui::point(px(saved.x), px(saved.y)),
+                    size(px(saved.width), px(saved.height)),
+                )
+            },
+        );
+        let opened = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(if saved.is_some_and(|saved| saved.maximized) {
+                    WindowBounds::Maximized(bounds)
+                } else {
+                    WindowBounds::Windowed(bounds)
+                }),
+                app_id: Some("com.bookie.linux".into()),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let view = cx.new(|cx| match live.clone() {
+                    Some(table) => {
+                        let mut view = GridView::with_source(table.clone(), started, window, cx);
+                        view.attach_live_and_start_fk_labels(table, cx);
+                        view
+                    }
+                    None if synthetic => GridView::new(total, started, window, cx),
+                    None => GridView::new_home(started, window, cx),
+                });
+                view.update(cx, |view, cx| view.request_connection_info(cx));
+                let focus = view.read(cx).focus.clone();
+                focus.focus(window, cx);
+                launch_request::subscribe_external_requests(&view, open_inbox, open_requests, cx);
+                view.update(cx, |view, cx| {
+                    if let Some((path, initial)) = &privacy {
+                        view.watch_privacy(path.clone(), *initial, cx);
+                    }
+                    view.reload_history(cx);
+                    view.refresh_favorites(cx);
+                    view.apply_loaded_keymap(keymap.clone(), keymap_ignored.clone());
+                    view.connections = connections.clone();
+                    launch_request::apply_launch_options(view, live.is_some(), cx);
+                    view.announce_whats_new(cx);
+                });
+                if let Ok(start_tab) = std::env::var("BOOKIE_PROTOTYPE_START") {
+                    open_requested_start_tab(&view, &start_tab, cx);
+                }
+                if autoscroll > 0 {
+                    view.update(cx, |view, cx| view.start_autoscroll(autoscroll, cx));
+                }
+                cx.new(|cx| gpui_kit::base::Root::new(view, window, cx))
+            },
+        );
+        if let Err(error) = opened {
+            tracing::error!(%error, "could not open a window");
+            std::process::exit(2);
+        }
+    });
 }
 
 #[cfg(test)]

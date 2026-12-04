@@ -1168,6 +1168,45 @@ fn replacement_does_not_overwrite_a_newer_edit(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_replacement_over_the_size_budget_leaves_pending_edits_unchanged(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let oversized = bookie_core::Value::Text("a".repeat(17 * 1024 * 1024));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.grid.cell_edit.edits.insert((0, 1), oversized.clone());
+            view.edits_changed();
+            view.open_replace_bar(cx);
+            view.replace
+                .find
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("a", cx));
+            view.replace
+                .with
+                .clone()
+                .unwrap()
+                .update(cx, |input, cx| input.set_content("changed", cx));
+            view.apply_replace(cx);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.status.starts_with("No cells were changed"),
+            "status: {}",
+            view.status
+        );
+        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.grid.cell_edit.edits.get(&(0, 1)), Some(&oversized));
+        assert!(
+            view.replace.open,
+            "the bar stays open so the user can narrow the search"
+        );
+    });
+}
+
+#[gpui::test]
 fn replacing_in_active_column_requires_an_active_cell(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
