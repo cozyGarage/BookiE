@@ -1190,7 +1190,9 @@ class CiWorkflowTests(unittest.TestCase):
             "driver-extended", "socket-ssh",
         })
         self.assertEqual(group_drivers, workspace_driver_names - {"sqlite"})
-        self.assertIn("--test integration --test read_only --test missing_file", group_script)
+        suites = json.loads((ROOT / "scripts/test-layers.json").read_text())["driver_suites"]
+        self.assertEqual(set(suites), group_drivers)
+        self.assertEqual(suites["duckdb"]["driver"], ["integration", "read_only", "missing_file", "conformance"])
 
     def test_github_jobs_fetch_the_bundle_groups_they_execute(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()

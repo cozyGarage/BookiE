@@ -179,11 +179,26 @@ fn materialize_orders_deletes_then_updates_then_inserts() {
     assert!(matches!(sources[2], StatementSource::Insert { .. }));
 }
 
-#[test]
-fn deleting_a_row_and_adding_one_with_its_unique_value_deletes_first() {
+#[tokio::test]
+async fn deleting_a_row_and_adding_one_with_its_unique_value_deletes_first() {
+    use bookie_core::{ConnectOptions, DatabaseDriver};
+
+    let connection = drivers_sqlite::SqliteDriver
+        .connect(ConnectOptions::default())
+        .await
+        .unwrap();
+    connection
+        .execute("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE)")
+        .await
+        .unwrap();
+    connection
+        .execute("INSERT INTO users (email) VALUES ('a@example.com')")
+        .await
+        .unwrap();
+    let columns = connection.fetch_columns(None, "users").await.unwrap();
+
     let mut t = TabChangeTracker::new();
-    let columns = vec![pk_col("id"), data_col("email")];
-    t.track_insert(vec![Value::Int(1), Value::Text("a@example.com".into())]);
+    t.track_insert(vec![Value::Null, Value::Text("a@example.com".into())]);
     t.track_delete(
         rk(&[Value::Int(1)]),
         vec![Value::Int(1), Value::Text("a@example.com".into())],
@@ -194,6 +209,12 @@ fn deleting_a_row_and_adding_one_with_its_unique_value_deletes_first() {
         .map(|(sql, _)| sql.split_whitespace().next().unwrap())
         .collect();
     assert_eq!(kinds, ["DELETE", "INSERT"]);
+    assert_eq!(connection.execute_in_transaction(&stmts).await.unwrap(), [1, 1]);
+    let stored = connection.query("SELECT id, email FROM users").await.unwrap();
+    assert_eq!(
+        stored.rows,
+        vec![vec![Value::Int(2), Value::Text("a@example.com".into())]]
+    );
 }
 
 #[test]
