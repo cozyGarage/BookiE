@@ -60,6 +60,9 @@ pub enum BuildDdlError {
     #[error("unsafe column type: {0}")]
     UnsafeType(String),
 
+    #[error("the original PostgreSQL column type identity is unavailable; reload its metadata")]
+    CatalogTypeIdentityUnavailable,
+
     #[error("unsafe default expression: {0}")]
     UnsafeDefault(String),
 
@@ -779,6 +782,66 @@ pub(crate) fn validate_column_type(driver_id: &str, data_type: &str) -> Result<(
     Ok(())
 }
 
+fn catalog_identifier(input: &str) -> Option<(String, &str)> {
+    if input.starts_with('"') {
+        return quoted_collation_identifier(input);
+    }
+    let end = input
+        .find(|c: char| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != '_' && c != '$')
+        .unwrap_or(input.len());
+    let (name, rest) = input.split_at(end);
+    let first = name.as_bytes().first()?;
+    (first.is_ascii_lowercase() || *first == b'_').then(|| (name.to_owned(), rest))
+}
+
+fn safe_catalog_modifier(value: &str) -> bool {
+    value.split(',').all(|part| {
+        let part = part.trim();
+        if part.is_empty() {
+            return false;
+        }
+        if part
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.'))
+        {
+            return part.bytes().any(|b| b.is_ascii_digit());
+        }
+        let mut bytes = part.bytes();
+        matches!(bytes.next(), Some(b) if b.is_ascii_alphabetic() || b == b'_')
+            && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$'))
+    })
+}
+
+fn render_catalog_ddl_type(input: &str) -> Result<String, BuildDdlError> {
+    let parsed = || -> Option<String> {
+        if input.len() > MAX_TYPE_LEN {
+            return None;
+        }
+        let (schema, rest) = catalog_identifier(input)?;
+        let (name, mut rest) = catalog_identifier(rest.strip_prefix('.')?)?;
+        crate::sql_dialect::validate_ident(&schema).ok()?;
+        crate::sql_dialect::validate_ident(&name).ok()?;
+        let mut modifier = "";
+        if rest.starts_with('(') {
+            let end = rest.find(')')?;
+            modifier = &rest[..=end];
+            if modifier.len() <= 2 || !safe_catalog_modifier(&modifier[1..end]) {
+                return None;
+            }
+            rest = &rest[end + 1..];
+        }
+        if !matches!(rest, "" | "[]") {
+            return None;
+        }
+        Some(format!(
+            "{}.{}{modifier}{rest}",
+            quote_ident("postgres", &schema),
+            quote_ident("postgres", &name)
+        ))
+    };
+    parsed().ok_or_else(|| BuildDdlError::UnsafeType(input.into()))
+}
+
 pub(crate) fn validated_default(default: Option<&str>) -> Result<Option<&str>, BuildDdlError> {
     let Some(d) = default.filter(|d| !d.is_empty()) else {
         return Ok(None);
@@ -796,7 +859,31 @@ pub(crate) fn render_column_definition(
     inline_pk: bool,
 ) -> Result<String, BuildDdlError> {
     validate_column_name(&column.name)?;
-    validate_column_type(driver_id, &column.data_type)?;
+    if driver_id == "postgres"
+        && let Some(original) = &column.original
+        && original.data_type == column.data_type
+        && original.ddl_data_type.is_none()
+    {
+        return Err(BuildDdlError::CatalogTypeIdentityUnavailable);
+    }
+    let ddl_type = column
+        .original
+        .as_ref()
+        .filter(|original| driver_id == "postgres" && original.data_type == column.data_type)
+        .and_then(|original| original.ddl_data_type.as_deref())
+        .unwrap_or(&column.data_type);
+    let rendered_type = if driver_id == "postgres"
+        && column
+            .original
+            .as_ref()
+            .is_some_and(|original| original.data_type == column.data_type && original.ddl_data_type.is_some())
+        && (ddl_type != column.data_type || ddl_type.contains('.'))
+    {
+        render_catalog_ddl_type(ddl_type)?
+    } else {
+        validate_column_type(driver_id, ddl_type)?;
+        ddl_type.to_owned()
+    };
     let comment_clause = inline_comment_clause(driver_id, column)?;
     let mut parts = vec![quote_ident(driver_id, &column.name)];
     let collation = collation_clause(driver_id, column)?;
@@ -809,7 +896,7 @@ pub(crate) fn render_column_definition(
         }
         parts.push(generated_clause.into());
     } else {
-        parts.push(column.data_type.clone());
+        parts.push(rendered_type);
         if let Some(collation) = collation {
             parts.push(collation);
         }

@@ -67,6 +67,7 @@ pub fn column_infos() -> Vec<ColumnInfo> {
                 is_generated: false,
                 comment: None,
                 collation: None,
+                ddl_data_type: None,
                 enum_type: None,
                 domain_type: None,
             }
@@ -87,6 +88,7 @@ pub fn column_infos_for(columns: &[ColumnMeta]) -> Vec<ColumnInfo> {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })

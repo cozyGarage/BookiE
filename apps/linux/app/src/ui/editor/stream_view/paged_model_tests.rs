@@ -11,6 +11,7 @@ fn spool_test_columns() -> Vec<bookie_core::ColumnInfo> {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }]
@@ -477,6 +478,7 @@ fn result_grid_reports_rows_when_realized_and_released() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }];
@@ -550,6 +552,7 @@ fn realized_grid_rows_load_their_spooled_values() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

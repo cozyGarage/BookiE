@@ -292,6 +292,7 @@ fn json_column(name: &str) -> bookie_core::ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

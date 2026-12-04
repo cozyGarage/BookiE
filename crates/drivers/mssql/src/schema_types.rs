@@ -23,6 +23,7 @@ pub(crate) fn row_to_column_info(row: &[Value]) -> ColumnInfo {
         is_generated: as_bool(row.get(7)).unwrap_or(false),
         comment: as_text(row.get(10)).filter(|c| !c.is_empty()),
         collation: as_text(row.get(11)).filter(|c| !c.is_empty()),
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

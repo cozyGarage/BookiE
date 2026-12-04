@@ -11,6 +11,7 @@ fn col(name: &str, pk: bool) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }
@@ -358,6 +359,7 @@ fn col_auto(name: &str) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }
@@ -374,6 +376,7 @@ fn col_with_default(name: &str, default: &str) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }
@@ -390,6 +393,7 @@ fn col_generated(name: &str) -> ColumnInfo {
         is_generated: true,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

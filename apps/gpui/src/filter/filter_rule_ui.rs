@@ -101,6 +101,7 @@ pub(crate) fn column_kind(column: &bookie_gpui::model::ColumnMeta) -> bookie_cor
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     })

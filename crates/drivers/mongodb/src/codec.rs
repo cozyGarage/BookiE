@@ -90,6 +90,7 @@ pub(super) fn columns_from_types(mut union: BTreeMap<String, String>) -> Vec<Col
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         });
@@ -105,6 +106,7 @@ pub(super) fn columns_from_types(mut union: BTreeMap<String, String>) -> Vec<Col
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         });

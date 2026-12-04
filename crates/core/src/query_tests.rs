@@ -15,6 +15,7 @@ fn enum_catalog_metadata_does_not_change_column_info_wire_shape() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: Some(QualifiedTypeName {
             schema: "app".into(),
             name: "status_type".into(),
@@ -31,6 +32,17 @@ fn enum_catalog_metadata_does_not_change_column_info_wire_shape() {
 #[test]
 fn result_cells_stay_within_four_machine_words() {
     assert!(std::mem::size_of::<Value>() <= 32);
+}
+
+#[test]
+fn catalog_ddl_type_survives_column_metadata_serialization() {
+    let value = serde_json::json!({"name":"value", "data_type":"mood", "nullable":true,
+        "primary_key":false, "ddl_data_type":"public.mood"});
+    let column: ColumnInfo = serde_json::from_value(value).unwrap();
+    let encoded = serde_json::to_value(&column).unwrap();
+    let decoded: ColumnInfo = serde_json::from_value(encoded).unwrap();
+    assert_eq!(decoded.data_type, "mood");
+    assert_eq!(decoded.ddl_data_type.as_deref(), Some("public.mood"));
 }
 
 #[test]

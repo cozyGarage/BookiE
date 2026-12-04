@@ -34,8 +34,114 @@ fn mysql_generated_info(data_type: &str) -> ColumnInfo {
         is_generated: true,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
+    }
+}
+
+#[test]
+fn postgres_catalog_ddl_type_is_used_only_for_the_unchanged_type_and_is_validated() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.ddl_data_type = Some("public.mood".into());
+    let mut draft = DraftColumn::from_info(original);
+    let sql = build_create_table("postgres", Some("public"), "copy", &[draft.clone()], &[], &[]).unwrap();
+    assert!(sql[0].contains("\"public\".\"mood\""), "{:?}", sql);
+
+    draft.data_type = "text".into();
+    let sql = build_create_table("postgres", Some("public"), "copy", &[draft.clone()], &[], &[]).unwrap();
+    assert!(!sql[0].contains("public.mood"), "{:?}", sql);
+    assert!(sql[0].contains("text"), "{:?}", sql);
+
+    draft.data_type = "mood".into();
+    draft.original.as_mut().unwrap().ddl_data_type = Some("mood; DROP TABLE users".into());
+    assert!(matches!(
+        build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]),
+        Err(BuildDdlError::UnsafeType(_))
+    ));
+}
+
+#[test]
+fn postgres_missing_catalog_ddl_type_must_not_rebind_a_known_custom_type() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.enum_type = Some(crate::QualifiedTypeName {
+        schema: "public".into(),
+        name: "mood".into(),
+    });
+    original.ddl_data_type = None;
+    let draft = DraftColumn::from_info(original);
+    assert!(
+        build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err(),
+        "missing stable DDL metadata must not fall back to an unqualified catalog type"
+    );
+}
+
+#[test]
+fn postgres_legacy_metadata_without_type_identity_is_refused() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    let encoded = serde_json::to_string(&original).unwrap();
+    let legacy: ColumnInfo = serde_json::from_str(&encoded).unwrap();
+    assert!(matches!(
+        build_create_table(
+            "postgres",
+            Some("public"),
+            "copy",
+            &[DraftColumn::from_info(legacy)],
+            &[],
+            &[]
+        ),
+        Err(BuildDdlError::CatalogTypeIdentityUnavailable)
+    ));
+}
+
+#[test]
+fn postgres_catalog_ddl_type_cannot_inject_a_column_constraint() {
+    for candidate in [
+        "text NOT NULL DEFAULT 'injected'",
+        "public.mood NOT NULL",
+        "public.mood[] DEFAULT 1",
+        "public.mood/*x*/",
+        "public.mood.extra",
+    ] {
+        let mut original = mysql_generated_info("mood");
+        original.is_generated = false;
+        original.ddl_data_type = Some(candidate.into());
+        let draft = DraftColumn::from_info(original);
+        assert!(
+            build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err(),
+            "catalog type metadata must not inject a column constraint: {candidate}"
+        );
+    }
+}
+
+#[test]
+fn postgres_catalog_types_quote_identifiers_and_restrict_modifiers() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.ddl_data_type = Some("\"odd.schema\".\"mood\"\";drop\"[]".into());
+    let draft = DraftColumn::from_info(original.clone());
+    let sql = build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).unwrap();
+    assert!(sql[0].contains("\"odd.schema\".\"mood\"\";drop\"[]"), "{:?}", sql);
+    for (metadata, expected) in [
+        ("public.geometry(Point,4326)", true),
+        ("public.custom_type(custom_modifier,2)", true),
+        ("public.geometry(Point) NOT NULL", false),
+        ("public.geometry(1); DROP TABLE x", false),
+        ("public.geometry(SELECT 1)", false),
+    ] {
+        original.ddl_data_type = Some(metadata.into());
+        let result = build_create_table(
+            "postgres",
+            Some("public"),
+            "copy",
+            &[DraftColumn::from_info(original.clone())],
+            &[],
+            &[],
+        );
+        assert_eq!(result.is_ok(), expected, "{metadata}: {result:?}");
     }
 }
 
@@ -417,6 +523,7 @@ fn alter_column_postgres_type_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -448,6 +555,7 @@ fn alter_column_postgres_nullable_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -477,6 +585,7 @@ fn alter_column_postgres_default_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -560,6 +669,7 @@ fn alter_column_postgres_emits_three_statements_when_all_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -602,6 +712,7 @@ fn alter_column_mssql_type_and_nullable_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -632,6 +743,7 @@ fn alter_column_mssql_default_only_replaces_the_constraint() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -666,6 +778,7 @@ fn alter_column_mssql_clearing_a_default_only_drops() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -697,6 +810,7 @@ fn alter_column_mssql_applies_default_alongside_type_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -729,6 +843,7 @@ fn alter_column_mssql_unchanged_is_no_change() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -758,6 +873,7 @@ fn alter_column_mssql_drop_default_escapes_literals() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -1097,6 +1213,7 @@ fn alter_column_postgres_rejects_injection_in_type() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }),
@@ -1152,6 +1269,7 @@ fn materialize_ops_mssql_orders_rename_alter_then_add() {
                     is_generated: false,
                     comment: None,
                     collation: None,
+                    ddl_data_type: None,
                     enum_type: None,
                     domain_type: None,
                 }),
@@ -1190,6 +1308,7 @@ fn existing(name: &str, data_type: &str) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

@@ -14,6 +14,7 @@ fn postgres_enum_write_casts_quote_catalog_schema_and_type_names() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         },
@@ -27,6 +28,7 @@ fn postgres_enum_write_casts_quote_catalog_schema_and_type_names() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: Some(QualifiedTypeName {
                 schema: "odd schema".into(),
                 name: "status\"type".into(),
@@ -86,6 +88,7 @@ fn postgres_enum_array_writes_cast_text_to_the_qualified_array_type() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: Some(QualifiedTypeName {
             schema: "odd schema".into(),
             name: "status\"type".into(),
@@ -117,6 +120,7 @@ fn postgres_enum_array_writes_cast_text_to_the_qualified_array_type() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         },

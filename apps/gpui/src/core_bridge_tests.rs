@@ -74,6 +74,7 @@ fn driver_type_names_map_to_the_edit_kind_that_parses_them() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

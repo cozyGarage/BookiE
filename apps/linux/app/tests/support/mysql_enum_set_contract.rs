@@ -17,6 +17,7 @@ fn value_contract_mysql_enum_and_set_parser_preserves_labels() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -68,6 +69,7 @@ fn value_contract_mysql_enum_and_set_parser_refuses_malformed_metadata() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -100,6 +102,7 @@ fn value_contract_mysql_enum_metadata_unescapes_mysql_literals() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

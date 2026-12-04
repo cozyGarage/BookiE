@@ -1339,6 +1339,7 @@ fn row_to_column_info(r: &MySqlRow) -> ColumnInfo {
             .try_get::<Option<String>, _>(8)
             .unwrap_or(None)
             .filter(|c| !c.is_empty()),
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

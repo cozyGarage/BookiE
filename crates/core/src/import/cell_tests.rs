@@ -23,6 +23,7 @@ fn column(name: &str, data_type: &str) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }
@@ -496,6 +497,23 @@ fn value_contract_duckdb_csv_preserves_extended_calendar_values_exactly() {
 fn an_unknown_type_is_read_as_text_rather_than_refused() {
     assert_eq!(column_kind("citext"), ColumnKind::Text);
     assert_eq!(column_kind("my_enum"), ColumnKind::Text);
+}
+
+#[test]
+fn catalog_ddl_spelling_does_not_change_display_type_classification() {
+    let mut column = column("value", "citext");
+    column.ddl_data_type = Some("numeric_schema.citext".into());
+    assert_eq!(column_kind(&column.data_type), ColumnKind::Text);
+}
+
+#[test]
+fn postgres_citext_import_is_text_when_its_schema_contains_numeric() {
+    let mut qualified = column("value", "citext");
+    qualified.ddl_data_type = Some("numeric_schema.citext".into());
+    assert_eq!(
+        crate::import::text_kind::column_kind_for(&qualified, "postgres"),
+        ColumnKind::Text
+    );
 }
 
 #[test]

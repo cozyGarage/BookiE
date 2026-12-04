@@ -138,6 +138,7 @@ fn column_info(name: &str, data_type: &str, primary_key: bool) -> bookie_core::C
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

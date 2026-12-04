@@ -352,6 +352,7 @@ impl Connection for SqliteConnection {
                     is_generated,
                     comment: None,
                     collation: None,
+                    ddl_data_type: None,
                     enum_type: None,
                     domain_type: None,
                 }
@@ -979,6 +980,7 @@ async fn result_columns(
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })

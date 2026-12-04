@@ -48,6 +48,7 @@ mod tests {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: enum_type.map(|name| QualifiedTypeName {
                 schema: "public".into(),
                 name: name.into(),

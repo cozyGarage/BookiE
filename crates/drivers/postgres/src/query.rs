@@ -369,6 +369,7 @@ pub(super) fn statement_columns(columns: &[sqlx::postgres::PgColumn]) -> Vec<Col
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })
@@ -644,6 +645,7 @@ fn stream_column_metadata(pg_columns: &[sqlx::postgres::PgColumn]) -> PgColumnMe
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })

@@ -19,6 +19,50 @@ const FIXTURE: &[&str] = &[
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn visible_citext_in_numeric_schema_keeps_text_input_semantics() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let admin = PgDriver.connect(options(&host, port, "postgres")).await.unwrap();
+    admin.execute("CREATE DATABASE citext_path_probe").await.unwrap();
+    let source = PgDriver
+        .connect(options(&host, port, "citext_path_probe"))
+        .await
+        .unwrap();
+    source.execute("CREATE SCHEMA numeric_schema").await.unwrap();
+    source
+        .execute("CREATE EXTENSION citext WITH SCHEMA numeric_schema")
+        .await
+        .unwrap();
+    source
+        .execute("CREATE TABLE public.source (value numeric_schema.citext)")
+        .await
+        .unwrap();
+    admin
+        .execute("ALTER DATABASE citext_path_probe SET search_path = numeric_schema, public")
+        .await
+        .unwrap();
+    let visible = PgDriver
+        .connect(options(&host, port, "citext_path_probe"))
+        .await
+        .unwrap();
+    let columns = visible.fetch_columns(Some("public"), "source").await.unwrap();
+    assert_eq!(
+        bookie_app_services::value_input::parse_input_for_column("hello", Some(&columns[0])),
+        Ok(bookie_core::Value::Text("hello".into()))
+    );
+    let imported = bookie_core::import::row_to_values(
+        &["hello".to_owned()],
+        &[Some(0)],
+        &columns,
+        &bookie_core::import::CsvImportOptions::default(),
+        2,
+    );
+    assert_eq!(imported.unwrap(), vec![bookie_core::Value::Text("hello".into())]);
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     use bookie_core::Value;
     use bookie_core::sql_ddl::{DraftColumn, build_create_table};
@@ -31,24 +75,109 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     let source = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
     for sql in [
         "CREATE SCHEMA shadow",
+        "CREATE DOMAIN shadow.text AS pg_catalog.text",
         "CREATE TYPE public.mood AS ENUM ('original')",
         "CREATE TYPE shadow.mood AS ENUM ('shadow')",
-        "CREATE TABLE public.source (value public.mood)",
+        "CREATE DOMAIN public.positive AS numeric(12,4) CHECK (VALUE > 0)",
+        "CREATE DOMAIN shadow.positive AS text",
+        "CREATE TYPE public.\"quoted type\" AS ENUM ('original')",
+        "CREATE TABLE public.quoted_source (value public.\"quoted type\")",
+        "CREATE TABLE public.source (value public.mood, moods public.mood[], amount public.positive, exact numeric(12,4), label pg_catalog.text, stamp timestamp(3) with time zone, names varchar(12)[])",
     ] {
         source.execute(sql).await.unwrap();
     }
     let columns = source.fetch_columns(Some("public"), "source").await.unwrap();
+    let quoted = source.fetch_columns(Some("public"), "quoted_source").await.unwrap();
+    let quoted_drafts = quoted.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
+    let mut batch = None;
+    source
+        .fetch_schema_table_metadata_controlled(
+            &[bookie_core::TableInfo {
+                schema: Some("public".into()),
+                name: "source".into(),
+            }],
+            false,
+            &bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10)),
+            &mut |_, metadata| {
+                batch = Some(metadata.unwrap().0);
+                true
+            },
+        )
+        .await
+        .unwrap();
+    let batch = batch.unwrap();
+    assert_eq!(
+        batch
+            .iter()
+            .map(|c| (&c.data_type, &c.ddl_data_type))
+            .collect::<Vec<_>>(),
+        columns
+            .iter()
+            .map(|c| (&c.data_type, &c.ddl_data_type))
+            .collect::<Vec<_>>()
+    );
     let drafts = columns.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
     admin
-        .execute("ALTER DATABASE type_path_probe SET search_path = shadow, public")
+        .execute("ALTER DATABASE type_path_probe SET search_path = shadow, pg_catalog, public")
         .await
         .unwrap();
     let target = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
+    for sql in build_create_table("postgres", Some("public"), "quoted_copy", &quoted_drafts, &[], &[]).unwrap() {
+        target.execute(&sql).await.unwrap();
+    }
+    let quoted = target.query("SELECT t.typname::text FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid WHERE n.nspname = 'public' AND c.relname = 'quoted_copy' AND a.attname = 'value'").await.unwrap();
+    assert_eq!(quoted.rows, vec![vec![Value::Text("quoted type".into())]]);
     for sql in build_create_table("postgres", Some("public"), "copy", &drafts, &[], &[]).unwrap() {
         target.execute(&sql).await.unwrap();
     }
-    let result = target.query("SELECT n.nspname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname = 'value'").await.unwrap();
-    assert_eq!(result.rows, vec![vec![Value::Text("public".into())]]);
+    let result = target.query("SELECT a.attname::pg_catalog.text, n.nspname::pg_catalog.text, t.typname::pg_catalog.text, a.atttypmod::bigint FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname IN ('value', 'moods', 'amount', 'exact', 'label', 'stamp', 'names') ORDER BY a.attnum").await.unwrap();
+    assert_eq!(
+        result.rows,
+        vec![
+            vec![
+                Value::Text("value".into()),
+                Value::Text("public".into()),
+                Value::Text("mood".into()),
+                Value::Int(-1)
+            ],
+            vec![
+                Value::Text("moods".into()),
+                Value::Text("public".into()),
+                Value::Text("_mood".into()),
+                Value::Int(-1)
+            ],
+            vec![
+                Value::Text("amount".into()),
+                Value::Text("public".into()),
+                Value::Text("positive".into()),
+                Value::Int(-1)
+            ],
+            vec![
+                Value::Text("exact".into()),
+                Value::Text("pg_catalog".into()),
+                Value::Text("numeric".into()),
+                Value::Int(786440)
+            ],
+            vec![
+                Value::Text("label".into()),
+                Value::Text("pg_catalog".into()),
+                Value::Text("text".into()),
+                Value::Int(-1)
+            ],
+            vec![
+                Value::Text("stamp".into()),
+                Value::Text("pg_catalog".into()),
+                Value::Text("timestamptz".into()),
+                Value::Int(3)
+            ],
+            vec![
+                Value::Text("names".into()),
+                Value::Text("pg_catalog".into()),
+                Value::Text("_varchar".into()),
+                Value::Int(16)
+            ],
+        ]
+    );
 }
 
 const SHADOW: &[&str] = &[

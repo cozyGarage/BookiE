@@ -574,6 +574,7 @@ impl Connection for DuckdbConnection {
                         is_generated: false,
                         comment: None,
                         collation: None,
+                        ddl_data_type: None,
                         enum_type: None,
                         domain_type: None,
                     })
@@ -854,6 +855,7 @@ fn run_query(conn: &DuckdbSession, sql: &str, params: &[Value], limit: usize) ->
                 is_generated: false,
                 comment: None,
                 collation: None,
+                ddl_data_type: None,
                 enum_type: None,
                 domain_type: None,
             })
@@ -870,6 +872,7 @@ fn run_query(conn: &DuckdbSession, sql: &str, params: &[Value], limit: usize) ->
                 is_generated: false,
                 comment: None,
                 collation: None,
+                ddl_data_type: None,
                 enum_type: None,
                 domain_type: None,
             })

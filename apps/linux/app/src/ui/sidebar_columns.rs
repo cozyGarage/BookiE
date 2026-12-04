@@ -326,6 +326,7 @@ mod tests {
             default_value: None,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }

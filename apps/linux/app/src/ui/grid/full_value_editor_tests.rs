@@ -44,6 +44,7 @@ fn text_editor_staging_enforces_the_size_budget() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -73,6 +74,7 @@ fn full_value_editor_accepts_exact_json_text_and_json_carriers() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -192,6 +194,7 @@ fn staging_rejects_noneditable_cells_and_nontext_values() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

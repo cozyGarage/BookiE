@@ -266,6 +266,7 @@ fn a_target_builds_the_select_and_the_existence_probe_with_bound_values() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }];
