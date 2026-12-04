@@ -913,13 +913,17 @@ impl GridView {
         else {
             return saved_widths;
         };
+        let mut remembered = store.load_table_widths(*id, &scope.width_key());
+        if remembered.is_empty() {
+            return saved_widths;
+        }
         let unique_columns = unique_column_indices(columns);
         for (index, (name, width)) in columns.iter_mut().enumerate() {
             if unique_columns.contains(&index)
-                && let Some(saved) = store.load(*id, &scope.width_key(), name)
+                && let Some((name, saved)) = remembered.remove_entry(name.as_str())
             {
                 *width = saved as f32;
-                saved_widths.insert(name.clone(), *width);
+                saved_widths.insert(name, *width);
             }
         }
         saved_widths
