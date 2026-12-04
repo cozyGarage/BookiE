@@ -1,10 +1,10 @@
 use std::fmt::Display;
 use std::future::Future;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use tokio::runtime::{Builder, Handle, Runtime};
 
-static RUNTIME: OnceLock<Result<Runtime, std::io::Error>> = OnceLock::new();
+static RUNTIME: OnceLock<Result<Arc<Runtime>, std::io::Error>> = OnceLock::new();
 
 pub fn block_on<T, E: Display>(work: impl Future<Output = Result<T, E>>) -> Result<T, String> {
     if Handle::try_current().is_ok() {
@@ -17,10 +17,17 @@ pub async fn run<T: Send + 'static>(work: impl Future<Output = T> + Send + 'stat
     runtime()?.spawn(work).await.map_err(|error| error.to_string())
 }
 
-fn runtime() -> Result<&'static Runtime, String> {
+pub fn runtime() -> Result<Arc<Runtime>, String> {
     RUNTIME
-        .get_or_init(|| Builder::new_multi_thread().worker_threads(2).enable_all().build())
+        .get_or_init(|| {
+            Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .map(Arc::new)
+        })
         .as_ref()
+        .cloned()
         .map_err(|error| error.to_string())
 }
 

@@ -1327,7 +1327,7 @@ fn save_outcome_is_unknown(
 }
 
 pub struct WriteSession {
-    runtime: tokio::runtime::Runtime,
+    runtime: Arc<tokio::runtime::Runtime>,
     sessions: Arc<ReadSessionStore>,
     session_id: SessionId,
     profile: Option<(uuid::Uuid, String)>,
@@ -1400,7 +1400,7 @@ impl WriteSession {
         session_id: SessionId,
     ) -> WriteSession {
         WriteSession {
-            runtime,
+            runtime: Arc::new(runtime),
             sessions: Arc::new(sessions),
             session_id,
             profile: None,
@@ -1414,11 +1414,7 @@ impl WriteSession {
         sessions: ReadSessionStore,
         cancellation: &CancellationToken,
     ) -> Result<WriteSession, String> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .enable_all()
-            .build()
-            .map_err(|error| error.to_string())?;
+        let runtime = bookie_app_services::service_runtime::runtime()?;
         sessions
             .database_service()
             .set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
@@ -1578,7 +1574,7 @@ impl WriteSession {
         session_id: SessionId,
     ) -> WriteSession {
         WriteSession {
-            runtime,
+            runtime: Arc::new(runtime),
             sessions: Arc::new(sessions),
             session_id,
             profile: None,

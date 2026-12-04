@@ -94,6 +94,8 @@ fn run_saved_write_with_lost_ack() {
     let store = ReadSessionStore::new(Arc::new(registry), database);
     let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
     let session = super::WriteSession::open_saved_for_tests(connection_id, sender, None, store).unwrap();
+    let shared = bookie_app_services::service_runtime::runtime().unwrap();
+    assert!(Arc::ptr_eq(&session.runtime, &shared));
 
     let failure = session
         .apply(
