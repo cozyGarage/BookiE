@@ -30,13 +30,13 @@ impl ChoiceTarget {
             && self
                 .source
                 .upgrade()
-                .is_some_and(|source| Arc::ptr_eq(&source, &view.source))
-            && view.source.editable()
+                .is_some_and(|source| Arc::ptr_eq(&source, &view.grid.source))
+            && view.grid.source.editable()
             && view.grid.compare.is_none()
             && !view.form_open()
             && view.grid.cell_edit.active.is_none()
-            && self.row < view.source.total()
-            && self.column < view.source.columns().len()
+            && self.row < view.grid.source.total()
+            && self.column < view.grid.source.columns().len()
     }
 }
 
@@ -49,7 +49,7 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(meta) = self.source.columns().get(column) else {
+        let Some(meta) = self.grid.source.columns().get(column) else {
             return false;
         };
         let Some(live) = self.live.clone() else {
@@ -61,7 +61,7 @@ impl GridView {
         }
         let table = self.catalog.grid_table.clone();
         let target = ChoiceTarget {
-            source: Arc::downgrade(&self.source),
+            source: Arc::downgrade(&self.grid.source),
             tab: self.tabs.current().clone(),
             generation: self.save.generation,
             request: self.grid.cell_edit.choice_request,
@@ -112,7 +112,7 @@ impl GridView {
             return;
         }
         let (row, column) = (target.row, target.column);
-        let meta = &self.source.columns()[column];
+        let meta = &self.grid.source.columns()[column];
         let info = columns.iter().find(|info| info.name == meta.name);
         let cell = self.cell_at(row, column);
         match choice_for(&meta.data_type, info, &cell) {

@@ -479,7 +479,7 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     open_surface(&view, cx, |view, cx| view.open_filter_rule_bar(cx));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let column = view.source.columns()[0].name.clone();
+            let column = view.grid.source.columns()[0].name.clone();
             let (column_input, value_input) = (
                 view.search.rule.column.clone().expect("column input"),
                 view.search.rule.value.clone().expect("value input"),

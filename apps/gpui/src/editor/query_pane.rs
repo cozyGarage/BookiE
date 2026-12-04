@@ -577,7 +577,12 @@ impl GridView {
     }
 
     fn table_result_label(&self) -> &'static str {
-        if self.source.executed_sql().is_some_and(super::plan_view::typed_explain) {
+        if self
+            .grid
+            .source
+            .executed_sql()
+            .is_some_and(super::plan_view::typed_explain)
+        {
             "Raw plan"
         } else {
             "Table data"
@@ -789,9 +794,10 @@ impl GridView {
             .p_4()
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Execution summary"))
             .children(self.live.is_none().then(|| format!("Statement: {}", SQL.join(" "))))
-            .child(if self.source.streamed().is_some() {
-                self.privacy_text(&self.source.origin(), "Query results").to_owned()
-            } else if self.source.is_partial() {
+            .child(if self.grid.source.streamed().is_some() {
+                self.privacy_text(&self.grid.source.origin(), "Query results")
+                    .to_owned()
+            } else if self.grid.source.is_partial() {
                 format!(
                     "Rows returned: at least {} (the result was capped)",
                     thousands(run.rows)

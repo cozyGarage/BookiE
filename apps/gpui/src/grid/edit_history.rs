@@ -23,9 +23,10 @@ fn cell_weight(cell: &Cell) -> usize {
 
 impl GridView {
     pub(crate) fn record_edit(&mut self, key: (u64, usize), after: Cell) {
-        let unchanged = self.source.row_ref(key.0).map_or_else(
+        let unchanged = self.grid.source.row_ref(key.0).map_or_else(
             || {
-                self.source
+                self.grid
+                    .source
                     .row(key.0)
                     .get(key.1)
                     .is_some_and(|cell| bookie_results::value_exact::exact_equal(cell, &after))

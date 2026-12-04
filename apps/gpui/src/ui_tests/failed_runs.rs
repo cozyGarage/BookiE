@@ -14,7 +14,7 @@ fn failed_run_has_no_grid_data_and_preserves_previous_edits(cx: &mut TestAppCont
             view.grid.cell_edit.edits.insert((1, 1), Cell::Text("pending".into()));
             view.add_failed_run("query failed".into(), std::time::Duration::ZERO);
             assert_eq!(view.dataset_count(), 0);
-            assert!(view.source.columns().is_empty());
+            assert!(view.grid.source.columns().is_empty());
             assert!(!view.export_file_enabled());
             assert!(view.grid.cell_edit.edits.is_empty());
             assert!(!view.run_tabs.slots[previous].edits.is_empty());

@@ -140,7 +140,7 @@ impl GridView {
         let cancel = CancellationToken::new();
         self.row_inspector.work.cancel = cancel.clone();
         let names = self.column_names();
-        let row: Vec<(String, Value)> = names.into_iter().zip(self.source.row(source_row)).collect();
+        let row: Vec<(String, Value)> = names.into_iter().zip(self.grid.source.row(source_row)).collect();
         cx.spawn(async move |this, cx| {
             let query_session = live.clone();
             let counted = cx
@@ -168,13 +168,13 @@ impl GridView {
     pub(crate) fn row_detail_json_text(&self) -> Option<String> {
         let cursor = self.grid.cell_cursor?;
         let source_row = self.source_row(self.base() + cursor.row as u64);
-        let mut row = self.source.available_row(source_row)?.into_owned();
+        let mut row = self.grid.source.available_row(source_row)?.into_owned();
         for (column, value) in row.iter_mut().enumerate() {
             if let Some(edited) = self.grid.cell_edit.edits.get(&(source_row, column)) {
                 *value = edited.clone();
             }
         }
-        let columns = bookie_gpui::core_bridge::column_infos_for(self.source.columns());
+        let columns = bookie_gpui::core_bridge::column_infos_for(self.grid.source.columns());
         let driver_id = self.live.as_ref().map_or("postgres", |live| live.driver_id.as_str());
         let context = CopyContext {
             columns: &columns,
@@ -203,7 +203,8 @@ impl GridView {
         if self.grid_is_query || self.grid.compare.is_some() {
             return Vec::new();
         }
-        self.source
+        self.grid
+            .source
             .columns()
             .iter()
             .map(|column| keys.foreign_key_columns.contains(&column.name))

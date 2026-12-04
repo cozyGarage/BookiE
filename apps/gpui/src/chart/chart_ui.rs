@@ -31,7 +31,7 @@ impl GridView {
             return;
         }
         self.panel.chart_error = None;
-        let source = self.source.clone();
+        let source = self.grid.source.clone();
         self.begin_background(
             Work::Chart,
             cx,

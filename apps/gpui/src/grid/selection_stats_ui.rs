@@ -85,11 +85,11 @@ impl GridView {
             self.selection_stats_cache.clear();
             return Vec::new();
         }
-        let source_rows = self.source.total();
+        let source_rows = self.grid.source.total();
         if !self.selection_stats_cache.matches(
             selection,
             cursor.column,
-            &self.source,
+            &self.grid.source,
             source_rows,
             self.save.generation,
         ) {
@@ -97,7 +97,7 @@ impl GridView {
                 let Some(rows) = self.selected_row_set(selection) else {
                     return Vec::new();
                 };
-                let columns = column_infos_for(self.source.columns());
+                let columns = column_infos_for(self.grid.source.columns());
                 column_stats_in(&columns, &rows, &[cursor.column])
                     .into_iter()
                     .next()
@@ -115,7 +115,7 @@ impl GridView {
             self.selection_stats_cache.store(
                 selection,
                 cursor.column,
-                &self.source,
+                &self.grid.source,
                 source_rows,
                 self.save.generation,
                 items,
@@ -153,7 +153,7 @@ impl GridView {
                 cx.notify();
                 return;
             };
-            column_stats(&column_infos_for(self.source.columns()), &rows)
+            column_stats(&column_infos_for(self.grid.source.columns()), &rows)
         };
         self.status = if stats.is_empty() {
             "The selected rows have no numeric columns to summarise".into()

@@ -18,7 +18,7 @@ fn a_result_charts_its_totals_and_keeps_the_latest_picks_when_reopened(cx: &mut 
         })
     });
     until(&view, cx, "the chart settles", |view| {
-        view.source.executed_sql() == Some(sql)
+        view.grid.source.executed_sql() == Some(sql)
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.show_chart(cx)));
     until(&view, cx, "the chart settles", |view| {
@@ -76,7 +76,7 @@ fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut Test
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            let table = view.source.clone();
+            let table = view.grid.source.clone();
             view.tabs.open_query();
             view.sync_grid_owner();
             view.add_run(Some(table));
@@ -99,7 +99,7 @@ fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut Test
                 if closing {
                     view.close_run(view.run_tabs.active);
                 } else {
-                    view.add_run(Some(view.source.clone()));
+                    view.add_run(Some(view.grid.source.clone()));
                 }
                 assert!(view.panel.chart.is_none());
                 assert!(!view.panel.chart_loading);
@@ -116,7 +116,7 @@ fn a_late_chart_preparation_or_recalculation_cannot_restore_a_replaced_result(cx
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.add_run(Some(view.source.clone()));
+            view.add_run(Some(view.grid.source.clone()));
             view.show_chart(cx);
             view.invalidate_background();
         })
@@ -171,7 +171,7 @@ fn a_wide_result_keeps_the_number_controls_bounded(cx: &mut TestAppContext) {
         })
     });
     until(&view, cx, "the chart settles", |view| {
-        view.source.executed_sql() == Some(sql.as_str())
+        view.grid.source.executed_sql() == Some(sql.as_str())
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.show_chart(cx)));
     until(&view, cx, "the chart settles", |view| {

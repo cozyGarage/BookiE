@@ -46,7 +46,7 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
-        if let Some(refusal) = self.source.view_access().and_then(ViewAccess::insert_refusal) {
+        if let Some(refusal) = self.grid.source.view_access().and_then(ViewAccess::insert_refusal) {
             self.status = refusal;
             return;
         }
@@ -95,7 +95,7 @@ impl GridView {
         let values = self
             .column_names()
             .into_iter()
-            .zip(self.source.row(source_row))
+            .zip(self.grid.source.row(source_row))
             .map(|(name, cell)| {
                 let text = match &cell {
                     Cell::Null | Cell::Bytes(_) | Cell::TextBytes(_) | Cell::Undecodable(_) => String::new(),

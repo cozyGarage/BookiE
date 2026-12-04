@@ -34,7 +34,7 @@ pub(crate) fn staged_paste(targets: &[PasteTarget]) -> StagedPaste {
 
 impl GridView {
     pub(crate) fn paste_actions(&self) -> Vec<Action> {
-        let enabled = self.grid.cell_cursor.is_some() && self.source.editable() && self.grid.compare.is_none();
+        let enabled = self.grid.cell_cursor.is_some() && self.grid.source.editable() && self.grid.compare.is_none();
         vec![
             Action {
                 id: "paste-cells",
@@ -106,6 +106,7 @@ impl GridView {
             .next()
             .ok_or("The selected cell is no longer available")?;
         let column = self
+            .grid
             .source
             .columns()
             .get(cell.col)
@@ -178,7 +179,7 @@ impl GridView {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.source.editable() || self.grid.compare.is_some() {
+        if !self.grid.source.editable() || self.grid.compare.is_some() {
             self.status = "The selected result cannot be edited".into();
             return;
         }
@@ -199,7 +200,7 @@ impl GridView {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.source.editable() || self.grid.compare.is_some() {
+        if !self.grid.source.editable() || self.grid.compare.is_some() {
             self.status = "The selected result cannot be edited".into();
             return;
         }

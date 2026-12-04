@@ -35,7 +35,7 @@ impl GridView {
 
     fn status_origin(&self) -> String {
         if self.on_table_tab() || self.live.is_none() {
-            return self.source.origin();
+            return self.grid.source.origin();
         }
         self.catalog.connection.clone()
     }

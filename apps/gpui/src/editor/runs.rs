@@ -596,7 +596,7 @@ impl GridView {
         if self.grid_is_query {
             self.invalidate_grid_work();
             self.grid.cell_edit.edits = std::mem::take(&mut self.grid.cell_edit.table);
-            self.source = self.table_source.clone();
+            self.grid.source = self.table_source.clone();
             self.grid_is_query = false;
             self.grid.cell_edit.active = None;
             self.grid.compare = None;
@@ -672,7 +672,7 @@ impl GridView {
             if let Some(run) = self.run_tabs.slots.get(self.run_tabs.active).map(|slot| slot.run) {
                 self.show_run(self.run_tabs.active, run);
             } else {
-                self.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
+                self.grid.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
                 self.status.clear();
                 self.set_mode(Mode::All);
             }
@@ -681,7 +681,7 @@ impl GridView {
                 slot.edits = std::mem::take(&mut self.grid.cell_edit.edits);
             }
             self.grid.cell_edit.edits = std::mem::take(&mut self.grid.cell_edit.table);
-            self.source = self.table_source.clone();
+            self.grid.source = self.table_source.clone();
             self.status.clear();
             self.set_mode(Mode::All);
         }
@@ -732,7 +732,7 @@ impl GridView {
         self.grid.cell_edit.edits = std::mem::take(&mut self.run_tabs.slots[index].edits);
         self.grid.cell_edit.active = None;
         self.run_tabs.active = index;
-        self.source = self
+        self.grid.source = self
             .run_tabs
             .slots
             .get(index)
@@ -742,7 +742,7 @@ impl GridView {
         self.grid.compare = None;
         self.search.cursor = MatchCursor::default();
         self.set_mode(Mode::All);
-        self.show_plan_of(self.source.clone().as_ref());
+        self.show_plan_of(self.grid.source.clone().as_ref());
         if self.run_tabs.slots[index].failure.is_some() {
             self.panel.view = ResultView::Messages;
             self.status = format!("{} · failed", run.label());
@@ -806,7 +806,7 @@ impl GridView {
         self.reset_edit_history();
         if self.run_tabs.slots.is_empty() {
             self.clear_result_plan();
-            self.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
+            self.grid.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
             self.grid.cell_edit.active = None;
             self.grid.compare = None;
             self.search.cursor = MatchCursor::default();

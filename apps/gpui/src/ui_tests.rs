@@ -100,7 +100,7 @@ fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut Test
     view.update(cx, |view, cx| {
         assert!(matches!(view.tabs.current(), bookie_gpui::shell::Tab::Home));
         assert!(view.catalog.tables.is_empty());
-        assert_eq!(view.source.total(), 0);
+        assert_eq!(view.grid.source.total(), 0);
         assert!(view.run_tabs.slots.is_empty());
         view.run_sql("SELECT 1".into(), cx);
         assert!(view.run_tabs.slots.is_empty());
@@ -489,7 +489,7 @@ fn returning_an_edited_cell_to_its_original_value_clears_the_pending_change(cx: 
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let original = view.source.row(1)[1].clone();
+            let original = view.grid.source.row(1)[1].clone();
             let changed = Cell::Text("a different value".into());
             view.record_edit((1, 1), changed.clone());
             view.record_edit((1, 1), original);
@@ -1282,7 +1282,7 @@ fn jump_to_column_lists_the_columns_and_moves_the_cursor_to_the_chosen_one(cx: &
     cx.simulate_keystrokes("ctrl-shift-j");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.palette.mode, PaletteMode::Columns);
-        assert_eq!(view.picker_items(cx).len(), view.source.columns().len());
+        assert_eq!(view.picker_items(cx).len(), view.grid.source.columns().len());
     });
     cx.simulate_input("lab");
     view.read_with(cx, |view, cx| {
@@ -2959,7 +2959,7 @@ fn home_frames_skip_grid_sync_until_a_grid_tab_returns(cx: &mut TestAppContext) 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_home();
-            view.source = replacement.clone();
+            view.grid.source = replacement.clone();
             cx.notify();
         });
     });

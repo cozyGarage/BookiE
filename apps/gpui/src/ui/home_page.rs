@@ -343,7 +343,7 @@ impl GridView {
         if compact || !self.status_shows_grid() {
             return String::new();
         }
-        footer_columns(self.source.columns().len())
+        footer_columns(self.grid.source.columns().len())
     }
 
     pub fn status_bar(&mut self, theme: Theme, window_width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -353,14 +353,14 @@ impl GridView {
         let grid = self.status_shows_grid();
         let rows = self.status_count_text(compact);
         let sql = (grid && !compact)
-            .then(|| self.source.executed_sql())
+            .then(|| self.grid.source.executed_sql())
             .flatten()
             .map(str::to_owned);
         let elapsed = grid
-            .then(|| self.source.load_elapsed())
+            .then(|| self.grid.source.load_elapsed())
             .flatten()
             .map(bookie_gpui::messages::format_elapsed);
-        let count_rows = (grid && !self.grid_is_query && self.source.is_partial()).then(|| {
+        let count_rows = (grid && !self.grid_is_query && self.grid.source.is_partial()).then(|| {
             compact_button(ButtonKind::Ghost, "count-rows", "Count rows", theme)
                 .tooltip("Count the rows of this table in the database")
                 .on_click(cx.listener(|this, _, _, cx| this.count_table_rows(cx)))

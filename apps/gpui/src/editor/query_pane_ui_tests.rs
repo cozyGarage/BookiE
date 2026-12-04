@@ -443,7 +443,7 @@ fn a_query_can_show_its_result_after_the_last_older_result_is_closed(cx: &mut Te
     });
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.source.row(0), [bookie_gpui::model::Cell::Int(7)])
+        assert_eq!(view.grid.source.row(0), [bookie_gpui::model::Cell::Int(7)])
     });
 }
 
