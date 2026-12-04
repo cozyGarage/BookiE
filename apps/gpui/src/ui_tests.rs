@@ -3167,6 +3167,87 @@ fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn the_home_search_filters_saved_connections_by_name(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let summary = |name: &str, driver: &str| bookie_app_services::read_session::ConnectionSummary {
+        id: uuid::Uuid::new_v4(),
+        name: name.into(),
+        driver_id: driver.into(),
+        read_only: false,
+        environment: bookie_core::Environment::Dev,
+        color: None,
+        group: None,
+        tags: Vec::new(),
+        location: Default::default(),
+    };
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = vec![
+            summary("Billing replica", "postgres"),
+            summary("Orders staging", "mysql"),
+            summary("Orders production", "postgres"),
+            summary("Local scratch", "sqlite"),
+        ];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("home-search").is_some(),
+        "four connections offer a search"
+    );
+    for row in [
+        "home-connection-0",
+        "home-connection-1",
+        "home-connection-2",
+        "home-connection-3",
+    ] {
+        assert!(cx.debug_bounds(row).is_some(), "{row} shows before searching");
+    }
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let input = view.home_focus.search.clone().expect("search");
+            input.update(cx, |input, cx| input.set_content("orders", cx));
+        })
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("home-connection-0").is_none());
+    assert!(cx.debug_bounds("home-connection-1").is_some());
+    assert!(cx.debug_bounds("home-connection-2").is_some());
+    assert!(cx.debug_bounds("home-connection-3").is_none());
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let input = view.home_focus.search.clone().expect("search");
+            input.update(cx, |input, cx| input.set_content("sqlite", cx));
+        })
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("home-connection-3").is_some(),
+        "the driver name matches too"
+    );
+    assert!(cx.debug_bounds("home-connection-1").is_none());
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = true;
+            let input = view.home_focus.search.clone().expect("search");
+            input.update(cx, |input, cx| input.set_content("billing", cx));
+        })
+    });
+    cx.run_until_parked();
+    for row in [
+        "home-connection-0",
+        "home-connection-1",
+        "home-connection-2",
+        "home-connection-3",
+    ] {
+        assert!(
+            cx.debug_bounds(row).is_none(),
+            "privacy mode hides {row}: a real name must not match"
+        );
+    }
+}
+
+#[gpui::test]
 fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt;
     let (view, cx) = open(cx);
