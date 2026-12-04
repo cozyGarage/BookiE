@@ -101,6 +101,14 @@ impl Connection for RowsConnection {
         if matches!(self.fixture, RowFixture::Escaped) && !sql.contains("WHERE id = 1") {
             batch.result_sets.push(self.fixture.result());
         }
+        if matches!(self.fixture, RowFixture::Escaped) {
+            batch.messages.push(bookie_core::ServerMessage::new(
+                bookie_core::MessageSeverity::Warning,
+                Some("01000".into()),
+                "check this result",
+            ));
+            batch.messages.record_omitted(2);
+        }
         Ok(batch)
     }
 
@@ -257,6 +265,12 @@ async fn assert_tool_response_bounded(
         "{tool} encoded {bytes} bytes above its {limit} byte cap"
     );
     assert_eq!(response["truncated"], true, "{tool}");
+    if tool != "browse_table" {
+        assert_eq!(response["server_messages"]["items"][0]["severity"], "warning");
+        assert_eq!(response["server_messages"]["items"][0]["code"], "01000");
+        assert_eq!(response["server_messages"]["items"][0]["text"], "check this result");
+        assert_eq!(response["server_messages"]["omitted"], 2);
+    }
 }
 
 fn saved_connection(id: Uuid) -> SavedConnection {
