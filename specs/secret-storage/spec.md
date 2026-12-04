@@ -124,7 +124,7 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 ## Invariants
 
 - BookiE's typed connection serializer MUST NOT emit password or passphrase fields.
-- When rewriting `connections.json`, unknown-field preservation MUST omit password/passphrase-named keys recursively so these credentials are not carried forward from an older or externally edited file.
+- When rewriting `connections.json`, unknown credential values MUST be removed recursively. Match credential suffixes case-insensitively (`password`, `passphrase`, `passwd`, `pwd`, and the explicit `password_hash`, `password_digest`, `password_verifier`, `password_token`, `password_ciphertext` and `password_encrypted` forms). Preserve unrelated metadata such as password policy, required-change flags, password-presence booleans and password-file paths.
 - A keyring failure MUST NOT be collapsed into `Ok(None)`.
 - Secret values MUST remain in `secrecy` wrappers until the driver or SSH boundary.
 
@@ -140,7 +140,7 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 
 - Opening the keyring with an unclassified error is reported as `Unavailable` (`open` in `secrets.rs`).
 - Per-hop secrets bind `connection-id`, `hop-id`, `credential-revision` and kind so a revision bump uses a different attribute set.
-- Forward-compatible unknown fields are preserved except keys whose names contain `password` or `passphrase`, or equal `pwd` / `passwd` (case-insensitive). A pre-existing matching key is removed on the next successful rewrite; simply loading a file does not rewrite it.
+- Forward-compatible unknown fields are preserved except non-scalar values whose keys end in the credential suffixes above (case-insensitive). Boolean, number and null metadata values remain intact. A pre-existing credential value is removed on the next successful rewrite; simply loading a file does not rewrite it.
 - Encrypted connection bundles may carry secrets; plaintext bundles must not. MCP tokens are not exported in bundles ([storage guide](../../docs/storage.md)).
 - The audit SQL hash key prefers the keyring (`kind` `audit_sql_hash_key`); on `Unavailable` it falls back to an owner-only file under the XDG data dir. That file is not a credential store for connection passwords.
 - GPUI PostgreSQL backup/restore and the default MCP unix socket resolve through `bookie-storage::paths` (`runtime_dir`, `mcp_socket_path`), with an owner-only `TMPDIR` fallback when `XDG_RUNTIME_DIR` is unset.

@@ -852,15 +852,21 @@ async fn rewriting_a_connection_strips_credential_fields_from_preserved_unknown_
     document["connections"][0]["ssh_passphrase"] = serde_json::json!("ssh-secret-canary");
     document["connections"][0]["future_auth"] = serde_json::json!({
         "PassPhrase": "nested-secret-canary",
+        "password_policy": {"minimum_length": 16, "rotation_days": 90},
+        "requires_password_change": true,
+        "has_password": true,
+        "use_password": false,
         "supported": true,
         "methods": [{
             "db_password": "array-secret-canary",
             "PASSWD": "legacy-passwd-canary",
+            "password_file": "/run/bookie/auth-policy.json",
             "name": "keyring"
         }]
     });
     document["future_section"] = serde_json::json!({
         "password": "root-secret-canary",
+        "password_policy": {"minimum_length": 20},
         "keep": true
     });
     std::fs::write(&path, serde_json::to_vec_pretty(&document).unwrap()).unwrap();
@@ -875,11 +881,20 @@ async fn rewriting_a_connection_strips_credential_fields_from_preserved_unknown_
     assert!(record.get("PWD").is_none());
     assert!(record.get("ssh_passphrase").is_none());
     assert!(record["future_auth"].get("PassPhrase").is_none());
+    assert_eq!(record["future_auth"]["password_policy"]["minimum_length"], 16);
+    assert_eq!(record["future_auth"]["requires_password_change"], true);
+    assert_eq!(record["future_auth"]["has_password"], true);
+    assert_eq!(record["future_auth"]["use_password"], false);
     assert_eq!(record["future_auth"]["supported"], true);
     assert!(record["future_auth"]["methods"][0].get("db_password").is_none());
     assert!(record["future_auth"]["methods"][0].get("PASSWD").is_none());
+    assert_eq!(
+        record["future_auth"]["methods"][0]["password_file"],
+        "/run/bookie/auth-policy.json"
+    );
     assert_eq!(record["future_auth"]["methods"][0]["name"], "keyring");
     assert!(rewritten["future_section"].get("password").is_none());
+    assert_eq!(rewritten["future_section"]["password_policy"]["minimum_length"], 20);
     assert_eq!(rewritten["future_section"]["keep"], true);
     assert_eq!(record["name"], "Renamed");
     assert_eq!(load_from(&path).await.unwrap()[0].name, "Renamed");

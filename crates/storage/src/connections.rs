@@ -531,7 +531,7 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
         return;
     };
     for (key, value) in stored {
-        if KNOWN_FILE_FIELDS.contains(&key.as_str()) || is_credential_field(key) {
+        if KNOWN_FILE_FIELDS.contains(&key.as_str()) || is_credential_field(key, value) {
             continue;
         }
         fresh
@@ -560,7 +560,7 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
             continue;
         };
         for (key, value) in previous {
-            if KNOWN_CONNECTION_FIELDS.contains(&key.as_str()) || is_credential_field(key) {
+            if KNOWN_CONNECTION_FIELDS.contains(&key.as_str()) || is_credential_field(key, value) {
                 continue;
             }
             target
@@ -570,9 +570,24 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
     }
 }
 
-fn is_credential_field(key: &str) -> bool {
+fn is_credential_field(key: &str, value: &serde_json::Value) -> bool {
+    const CREDENTIAL_SUFFIXES: &[&str] = &[
+        "password",
+        "passphrase",
+        "passwd",
+        "pwd",
+        "password_hash",
+        "password_digest",
+        "password_verifier",
+        "password_token",
+        "password_ciphertext",
+        "password_encrypted",
+    ];
+    if value.is_boolean() || value.is_number() || value.is_null() {
+        return false;
+    }
     let key = key.to_ascii_lowercase();
-    key.contains("password") || key.contains("passphrase") || matches!(key.as_str(), "passwd" | "pwd")
+    CREDENTIAL_SUFFIXES.iter().any(|suffix| key.ends_with(suffix))
 }
 
 fn without_credential_fields(value: &serde_json::Value) -> serde_json::Value {
@@ -580,7 +595,7 @@ fn without_credential_fields(value: &serde_json::Value) -> serde_json::Value {
         serde_json::Value::Object(fields) => serde_json::Value::Object(
             fields
                 .iter()
-                .filter(|(key, _)| !is_credential_field(key))
+                .filter(|(key, value)| !is_credential_field(key, value))
                 .map(|(key, value)| (key.clone(), without_credential_fields(value)))
                 .collect(),
         ),
