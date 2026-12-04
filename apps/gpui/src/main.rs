@@ -227,7 +227,7 @@ struct GridView {
     privacy_mode: bool,
     privacy_preference: ui::privacy_preference::PrivacyPreference,
     tabs: Tabs,
-    window_title_tab: Option<Tab>,
+    window_title_state: Option<(Tab, bool)>,
     tab_scroll: ScrollHandle,
     sql_input: Entity<EditorState>,
     sql_mark_revision: std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
@@ -260,7 +260,7 @@ struct GridView {
     mcp: mcp_ui::McpState,
     panel: panel_state::PanelState,
     fonts: panel_state::FontState,
-    font_inputs: [Entity<TextInput>; 3],
+    font_inputs: [Entity<TextInput>; 4],
 
     export: panel_state::ExportState,
     measure: measure::Measure,
@@ -589,11 +589,16 @@ impl GridView {
         });
     }
 
-    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 3] {
+    fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 4] {
         let inputs = std::array::from_fn(|_| cx.new(|cx| TextInput::new("", cx)));
         for (index, (input, value)) in inputs
             .iter()
-            .zip([&saved.ui_family, &saved.editor_family, &saved.messages_family])
+            .zip([
+                &saved.ui_family,
+                &saved.editor_family,
+                &saved.messages_family,
+                &saved.grid_family,
+            ])
             .enumerate()
         {
             input.update(cx, |input, cx| input.set_content_quiet(value, cx));
@@ -606,6 +611,7 @@ impl GridView {
                                 &mut fonts.ui_family,
                                 &mut fonts.editor_family,
                                 &mut fonts.messages_family,
+                                &mut fonts.grid_family,
                             ][index]
                                 .clone_from(&value);
                         },
@@ -742,7 +748,7 @@ impl GridView {
             keymap_ignored: Vec::new(),
             editor_hint: editor_placeholder(&Keymap::default()),
             tabs: Tabs::default(),
-            window_title_tab: None,
+            window_title_state: None,
             tab_scroll: ScrollHandle::new(),
             scroll: UniformListScrollHandle::new(),
             sql_snippets: cfg!(test).then(Vec::new),

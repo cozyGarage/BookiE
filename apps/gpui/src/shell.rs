@@ -313,7 +313,11 @@ impl Tabs {
     }
 
     pub fn shows_grid_for(&self, grid_table: &TableInfo) -> bool {
-        matches!(self.current(), Tab::Query) || *self.current() == Tab::Table(grid_table.clone())
+        match self.current() {
+            Tab::Query => true,
+            Tab::Table(table) => table == grid_table,
+            _ => false,
+        }
     }
 }
 

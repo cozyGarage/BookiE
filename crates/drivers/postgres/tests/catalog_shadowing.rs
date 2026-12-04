@@ -17,6 +17,40 @@ const FIXTURE: &[&str] = &[
     "CREATE VIEW shop.orders_view AS SELECT id, qty FROM shop.orders",
 ];
 
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
+    use bookie_core::Value;
+    use bookie_core::sql_ddl::{DraftColumn, build_create_table};
+
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let admin = PgDriver.connect(options(&host, port, "postgres")).await.unwrap();
+    admin.execute("CREATE DATABASE type_path_probe").await.unwrap();
+    let source = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
+    for sql in [
+        "CREATE SCHEMA shadow",
+        "CREATE TYPE public.mood AS ENUM ('original')",
+        "CREATE TYPE shadow.mood AS ENUM ('shadow')",
+        "CREATE TABLE public.source (value public.mood)",
+    ] {
+        source.execute(sql).await.unwrap();
+    }
+    let columns = source.fetch_columns(Some("public"), "source").await.unwrap();
+    let drafts = columns.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
+    admin
+        .execute("ALTER DATABASE type_path_probe SET search_path = shadow, public")
+        .await
+        .unwrap();
+    let target = PgDriver.connect(options(&host, port, "type_path_probe")).await.unwrap();
+    for sql in build_create_table("postgres", Some("public"), "copy", &drafts, &[], &[]).unwrap() {
+        target.execute(&sql).await.unwrap();
+    }
+    let result = target.query("SELECT n.nspname FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname = 'value'").await.unwrap();
+    assert_eq!(result.rows, vec![vec![Value::Text("public".into())]]);
+}
+
 const SHADOW: &[&str] = &[
     "CREATE SCHEMA shadow",
     "CREATE TABLE shadow.pg_collation (collname name, collencoding int)",

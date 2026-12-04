@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use bookie_core::TableInfo;
 use bookie_storage::SavedQuery;
 use uuid::Uuid;
@@ -71,6 +73,8 @@ pub fn relation_items(
         .collect()
 }
 
+pub const TABLE_PICKER_LIMIT: usize = 100;
+
 pub fn search_tables<'a>(
     tables: &'a [TableInfo],
     needle: &str,
@@ -82,25 +86,48 @@ pub fn search_tables<'a>(
         return Vec::new();
     }
     if needle.is_empty() {
-        return tables.iter().map(|table| (table, "Table".into())).collect();
+        return tables
+            .iter()
+            .take(TABLE_PICKER_LIMIT)
+            .map(|table| (table, "Table".into()))
+            .collect();
     }
-    let mut ranked = Vec::new();
+    let mut ranked = BTreeMap::<u32, Vec<_>>::new();
     for table in tables {
         let name = table.name.to_lowercase();
         let qualified = table
             .schema
             .as_ref()
             .map(|schema| format!("{schema}.{}", table.name).to_lowercase());
-        if let Some(rank) = score_text(qualified.as_deref().unwrap_or(&name), &name, "table", &needle) {
-            ranked.push((rank, table, "Table".into()));
-        } else if let Some(column) = matching_column(table, &needle) {
-            ranked.push((10, table, format!("Column: {column}")));
-        } else if matches_comment(table, &needle) {
-            ranked.push((5, table, "Table comment".into()));
+        let (rank, column) =
+            if let Some(rank) = score_text(qualified.as_deref().unwrap_or(&name), &name, "table", &needle) {
+                (rank, None)
+            } else if let Some(column) = matching_column(table, &needle) {
+                (10, Some(column))
+            } else if matches_comment(table, &needle) {
+                (5, None)
+            } else {
+                continue;
+            };
+        let bucket = ranked.entry(rank).or_default();
+        if bucket.len() < TABLE_PICKER_LIMIT {
+            bucket.push((table, rank, column));
         }
     }
-    ranked.sort_by_key(|(rank, _, _)| std::cmp::Reverse(*rank));
-    ranked.into_iter().map(|(_, table, reason)| (table, reason)).collect()
+    ranked
+        .into_values()
+        .rev()
+        .flatten()
+        .take(TABLE_PICKER_LIMIT)
+        .map(|(table, rank, column)| {
+            let reason = match column {
+                Some(column) => format!("Column: {column}"),
+                None if rank == 5 => "Table comment".into(),
+                None => "Table".into(),
+            };
+            (table, reason)
+        })
+        .collect()
 }
 
 fn is_command(item: &QuickItem) -> bool {
@@ -320,6 +347,23 @@ mod tests {
                 .collect();
             assert_eq!(matches, expected, "{needle}");
         }
+    }
+
+    #[test]
+    fn large_catalog_search_keeps_the_best_matches_within_the_picker_budget() {
+        let mut tables = (0..50_000)
+            .map(|index| relation(None, &format!("old_orders_{index}")))
+            .collect::<Vec<_>>();
+        tables.push(relation(None, "orders"));
+
+        let empty = search_tables(&tables, "", |_, _| None, |_, _| false);
+        assert_eq!(empty.len(), 100);
+        assert_eq!(empty[0].0, &tables[0]);
+
+        let matches = search_tables(&tables, "orders", |_, _| None, |_, _| false);
+        assert_eq!(matches.len(), 100);
+        assert_eq!(matches[0].0, tables.last().unwrap());
+        assert_eq!(matches[1].0, &tables[0]);
     }
 
     #[test]
