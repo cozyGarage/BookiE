@@ -40,6 +40,7 @@ DRIVER_TLS_FIXTURES = ROOT / "tests/fixtures/driver-tls"
 
 MODULE_START = re.compile(r"\b(" + "|".join(TESTCONTAINERS_MODULES_0_15_IMAGES) + r")::default\(\)")
 GENERIC_START = re.compile(r'GenericImage::new\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
+POSTGRES_EXTENSION_START = re.compile(r'start_extension_postgres\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
 TAG_ARGUMENT = re.compile(r"with_tag\(\s*([^)]+?)\s*\)")
 TAG_CONSTANT = re.compile(r"const ([A-Z_]+):\s*&(?:'static )?str\s*=\s*\"([^\"]+)\"")
 
@@ -81,7 +82,8 @@ def started_images(directory):
     images = set()
     for text in sources.values():
         images.update(module_image(text, match, constants) for match in MODULE_START.finditer(text))
-        images.update(f"{name}:{tag}" for name, tag in GENERIC_START.findall(text))
+        for pattern in (GENERIC_START, POSTGRES_EXTENSION_START):
+            images.update(f"{name}:{tag}" for name, tag in pattern.findall(text))
     return images
 
 
