@@ -161,7 +161,7 @@ impl GridView {
                 .flex()
                 .flex_col()
                 .children(self.connections.iter().enumerate().filter_map(|(index, saved)| {
-                    let (name, id) = (saved.name.clone(), saved.id);
+                    let id = saved.id;
                     let focus = self.home_focus.rows.get(&id)?;
                     let bounds = focus.bounds.clone();
                     Some(
@@ -196,7 +196,7 @@ impl GridView {
                                         .track_focus(&focus.connect)
                                         .on_click(cx.listener(
                                             move |this, _, _, cx| {
-                                                this.connect(bookie_gpui::live::Origin::Saved(name.clone()), cx);
+                                                this.connect(bookie_gpui::live::Origin::Saved(id.to_string()), cx);
                                                 cx.notify();
                                             },
                                         )),
