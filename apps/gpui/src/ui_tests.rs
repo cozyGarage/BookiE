@@ -212,10 +212,10 @@ fn a_valid_edit_is_applied_to_the_typed_cell_and_marked(cx: &mut TestAppContext)
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.cell_edit.edits.get(&(2, 3)),
+            view.grid.cell_edit.edits.get(&(2, 3)),
             Some(&Cell::Date("2026-02-03".parse().unwrap()))
         );
-        assert!(view.cell_edit.active.is_none());
+        assert!(view.grid.cell_edit.active.is_none());
         assert!(view.status.contains("edited in this view only"));
     });
 }
@@ -417,13 +417,13 @@ fn undo_and_redo_step_through_the_staged_edits_of_a_cell(cx: &mut TestAppContext
     edit(cx, "2026-02-03");
     edit(cx, "2026-03-04");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_edit.edits.get(&(2, 3)).cloned(), date("2026-03-04"))
+        assert_eq!(view.grid.cell_edit.edits.get(&(2, 3)).cloned(), date("2026-03-04"))
     });
 
     cx.simulate_keystrokes("ctrl-z");
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.cell_edit.edits.get(&(2, 3)).cloned(),
+            view.grid.cell_edit.edits.get(&(2, 3)).cloned(),
             date("2026-02-03"),
             "back to the first edit"
         );
@@ -431,14 +431,14 @@ fn undo_and_redo_step_through_the_staged_edits_of_a_cell(cx: &mut TestAppContext
     });
     cx.simulate_keystrokes("ctrl-z");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty(), "back to the original value")
+        assert!(view.grid.cell_edit.edits.is_empty(), "back to the original value")
     });
     cx.simulate_keystrokes("ctrl-z");
     view.read_with(cx, |view, _| assert_eq!(view.status, "Nothing to undo"));
 
     cx.simulate_keystrokes("ctrl-y ctrl-y");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_edit.edits.get(&(2, 3)).cloned(), date("2026-03-04"))
+        assert_eq!(view.grid.cell_edit.edits.get(&(2, 3)).cloned(), date("2026-03-04"))
     });
     cx.simulate_keystrokes("ctrl-y");
     view.read_with(cx, |view, _| assert_eq!(view.status, "Nothing to redo"));
@@ -466,8 +466,8 @@ fn closing_a_run_forgets_the_undo_history_so_redo_cannot_stage_an_edit_in_anothe
     cx.simulate_keystrokes("enter");
     cx.simulate_keystrokes("ctrl-z");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty());
-        assert_eq!(view.cell_edit.redo.len(), 1, "the undone edit waits to be redone");
+        assert!(view.grid.cell_edit.edits.is_empty());
+        assert_eq!(view.grid.cell_edit.redo.len(), 1, "the undone edit waits to be redone");
     });
 
     cx.update(|_, cx| view.update(cx, |view, _| view.close_run(1)));
@@ -478,7 +478,7 @@ fn closing_a_run_forgets_the_undo_history_so_redo_cannot_stage_an_edit_in_anothe
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Nothing to redo", "the old grid's history is gone");
         assert!(
-            view.cell_edit.edits.is_empty(),
+            view.grid.cell_edit.edits.is_empty(),
             "no value from the closed result was staged"
         );
     });
@@ -493,11 +493,11 @@ fn returning_an_edited_cell_to_its_original_value_clears_the_pending_change(cx: 
             let changed = Cell::Text("a different value".into());
             view.record_edit((1, 1), changed.clone());
             view.record_edit((1, 1), original);
-            assert!(view.cell_edit.edits.is_empty());
+            assert!(view.grid.cell_edit.edits.is_empty());
             view.undo_edit(cx);
-            assert_eq!(view.cell_edit.edits.get(&(1, 1)), Some(&changed));
+            assert_eq!(view.grid.cell_edit.edits.get(&(1, 1)), Some(&changed));
             view.redo_edit(cx);
-            assert!(view.cell_edit.edits.is_empty());
+            assert!(view.grid.cell_edit.edits.is_empty());
         })
     });
 }
@@ -514,12 +514,12 @@ fn the_undo_history_is_bounded_by_count_and_by_size(cx: &mut TestAppContext) {
     });
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.cell_edit.undo.len(),
+            view.grid.cell_edit.undo.len(),
             200,
             "only the latest 200 edits can be undone"
         );
         assert_eq!(
-            view.cell_edit.edits.get(&(1, 1)),
+            view.grid.cell_edit.edits.get(&(1, 1)),
             Some(&Cell::Text("edit 299".into())),
             "trimming the history never changes the staged value"
         );
@@ -534,7 +534,7 @@ fn the_undo_history_is_bounded_by_count_and_by_size(cx: &mut TestAppContext) {
     });
     view.read_with(cx, |view, _| {
         assert_eq!(
-            view.cell_edit.undo.len(),
+            view.grid.cell_edit.undo.len(),
             1,
             "large values cannot pile up: only the latest edit is kept"
         );
@@ -553,10 +553,10 @@ fn confirming_an_untouched_null_cell_keeps_it_null(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
         assert!(
-            view.cell_edit.edits.is_empty(),
+            view.grid.cell_edit.edits.is_empty(),
             "Enter on an untouched NULL staged an edit"
         );
-        assert!(view.cell_edit.active.is_none());
+        assert!(view.grid.cell_edit.active.is_none());
     });
 }
 
@@ -613,13 +613,13 @@ fn an_invalid_edit_is_refused_and_keeps_the_editor_open(cx: &mut TestAppContext)
     cx.simulate_input("2026-99-99");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty());
-        assert!(view.cell_edit.active.is_some());
+        assert!(view.grid.cell_edit.edits.is_empty());
+        assert!(view.grid.cell_edit.active.is_some());
         assert_eq!(view.status, "Not applied: not a date");
     });
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none() && view.cell_edit.edits.is_empty())
+        assert!(view.grid.cell_edit.active.is_none() && view.grid.cell_edit.edits.is_empty())
     });
 }
 
@@ -628,7 +628,7 @@ fn the_undecodable_cell_cannot_be_edited(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(10, 3, window, cx)));
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none());
+        assert!(view.grid.cell_edit.active.is_none());
         assert_eq!(view.status, "This cell cannot be edited");
     });
 }
@@ -1052,13 +1052,18 @@ fn enter_on_the_active_cell_opens_the_editor_and_an_uneditable_cell_says_so(cx: 
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("down right enter");
     view.read_with(cx, |view, _| {
-        let editing = view.cell_edit.active.as_ref().expect("the label cell opens its editor");
+        let editing = view
+            .grid
+            .cell_edit
+            .active
+            .as_ref()
+            .expect("the label cell opens its editor");
         assert_eq!((editing.row, editing.column), (1, 1));
     });
     cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes("home enter");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none());
+        assert!(view.grid.cell_edit.active.is_none());
         assert_eq!(view.status, "This cell cannot be edited");
     });
 }
@@ -1923,7 +1928,7 @@ fn clipboard_csv_reads_only_the_limited_prefix_of_the_visible_rows(cx: &mut Test
                 kept: std::sync::Arc::new(vec![0, 2]),
             });
             view.grid.local_order = Some(std::sync::Arc::new(vec![2, 0]));
-            view.cell_edit.edits.insert((2, 1), Cell::Text("edited".into()));
+            view.grid.cell_edit.edits.insert((2, 1), Cell::Text("edited".into()));
             view.set_export_limit_to(Some(1));
 
             for selection in [None, Some(crate::Selection { anchor: 1, focus: 0 })] {
@@ -1966,7 +1971,7 @@ fn unchanged_grid_sync_reuses_cached_row_and_edit_invalidates_it(cx: &mut TestAp
                 table.delegate_mut().label_of(1, 1);
             });
             assert_eq!(requests.load(Ordering::Relaxed), 0);
-            view.cell_edit.edits.insert((1, 1), Cell::Text("changed".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("changed".into()));
             view.sync_table(window, cx);
             view.table.update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(1, 1).0, "changed")
@@ -1987,7 +1992,7 @@ fn painting_a_row_reads_the_source_once_and_keeps_pending_edits_available(cx: &m
     let full = "💾".repeat(10_000);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text(full.clone()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text(full.clone()));
             requests.store(0, Ordering::Relaxed);
             view.sync_table(window, cx);
             view.table.update(cx, |table, _| {
@@ -2001,8 +2006,14 @@ fn painting_a_row_reads_the_source_once_and_keeps_pending_edits_available(cx: &m
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(1, 1, window, cx)));
     view.read_with(cx, |view, cx| {
-        assert!(view.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value));
-        assert_eq!(view.cell_edit.value_editor.read(cx).value().as_ref(), full);
+        assert!(
+            view.grid
+                .cell_edit
+                .active
+                .as_ref()
+                .is_some_and(|editing| editing.full_value)
+        );
+        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), full);
     });
 }
 
@@ -2039,7 +2050,7 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(vec![10, 20]),
             });
-            view.cell_edit.edits.insert((20, 1), Cell::Text(value.into()));
+            view.grid.cell_edit.edits.insert((20, 1), Cell::Text(value.into()));
             view.click_row(1, false);
             view.copy_selection(false, cx);
         });
@@ -2079,7 +2090,7 @@ fn local_sort_keeps_selection_and_pending_edits_attached_to_source_rows(cx: &mut
                 kept: std::sync::Arc::new(vec![0, 2, 4]),
             });
             view.grid.local_order = Some(std::sync::Arc::new(vec![4, 0, 2]));
-            view.cell_edit.edits.insert((0, 1), Cell::Text(value.into()));
+            view.grid.cell_edit.edits.insert((0, 1), Cell::Text(value.into()));
             view.click_row(1, false);
             view.copy_selection(false, cx);
         });
@@ -2104,7 +2115,7 @@ fn comparing_results_clears_selection_from_the_previous_grid(cx: &mut TestAppCon
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert!(view.compare.is_some());
+        assert!(view.grid.compare.is_some());
         assert!(view.grid.selection.is_none());
     });
 }
@@ -2118,9 +2129,9 @@ fn rendering_oversized_pending_cells_keeps_exact_binary_json_and_edit_text(cx: &
     view.update(cx, |view, cx| {
         view.tabs
             .open_table(&bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE));
-        view.cell_edit.edits.insert((0, 1), Cell::Text(text.clone()));
-        view.cell_edit.edits.insert((0, 3), Cell::Bytes(bytes.clone()));
-        view.cell_edit.edits.insert((1, 3), Cell::JsonText(json.clone()));
+        view.grid.cell_edit.edits.insert((0, 1), Cell::Text(text.clone()));
+        view.grid.cell_edit.edits.insert((0, 3), Cell::Bytes(bytes.clone()));
+        view.grid.cell_edit.edits.insert((1, 3), Cell::JsonText(json.clone()));
         cx.notify();
     });
     cx.run_until_parked();
@@ -2130,7 +2141,7 @@ fn rendering_oversized_pending_cells_keeps_exact_binary_json_and_edit_text(cx: &
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.cell_edit.value_editor.read(cx).value().as_ref(), text)
+        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), text)
     });
 }
 
@@ -2307,7 +2318,7 @@ fn selecting_an_earlier_run_restores_its_result_and_clears_the_view_state(cx: &m
     view.read_with(cx, |view, _| {
         assert_eq!(view.dataset_count(), 150_000);
         assert_eq!(view.grid.cell_cursor, None);
-        assert!(view.grid.selection.is_none() && view.cell_edit.edits.is_empty());
+        assert!(view.grid.selection.is_none() && view.grid.cell_edit.edits.is_empty());
         assert!(view.status.contains("Run 1"));
     });
 }
@@ -2335,9 +2346,9 @@ fn switching_runs_preserves_each_runs_edits(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text("first".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("first".into()));
             view.add_run(None);
-            view.cell_edit.edits.insert((1, 1), Cell::Text("second".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("second".into()));
             view.activate_run(0);
             assert_eq!(view.cell_at(1, 1), Cell::Text("first".into()));
             view.activate_run(1);
@@ -2352,7 +2363,8 @@ fn switching_grid_tabs_keeps_an_active_cell_editor_open(cx: &mut TestAppContext)
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit(0, 1, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content("cell draft", cx));
             view.tabs.open_query();
@@ -2365,8 +2377,8 @@ fn switching_grid_tabs_keeps_an_active_cell_editor_open(cx: &mut TestAppContext)
             view.tabs.current(),
             &bookie_gpui::shell::Tab::Table(bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE))
         );
-        assert!(view.cell_edit.active.is_some());
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "cell draft");
+        assert!(view.grid.cell_edit.active.is_some());
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "cell draft");
     });
 }
 
@@ -2380,7 +2392,8 @@ fn switching_results_keeps_an_active_cell_editor_open(cx: &mut TestAppContext) {
             view.add_run(None);
             view.add_run(None);
             view.start_edit(0, 1, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content("result draft", cx));
             let active_run = view.run_tabs.active;
@@ -2389,8 +2402,8 @@ fn switching_results_keeps_an_active_cell_editor_open(cx: &mut TestAppContext) {
         });
     });
     view.read_with(cx, |view, cx| {
-        assert!(view.cell_edit.active.is_some());
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "result draft");
+        assert!(view.grid.cell_edit.active.is_some());
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "result draft");
     });
 }
 
@@ -2400,9 +2413,9 @@ fn closing_runs_releases_edits_and_allows_a_new_run_after_the_last_close(cx: &mu
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text("first".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("first".into()));
             view.add_run(None);
-            view.cell_edit.edits.insert((1, 1), Cell::Text("second".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("second".into()));
             view.close_run(0);
             assert_eq!(view.run_tabs.slots.len(), 2);
             assert_eq!(view.cell_at(1, 1), Cell::Text("second".into()));
@@ -2413,11 +2426,11 @@ fn closing_runs_releases_edits_and_allows_a_new_run_after_the_last_close(cx: &mu
             assert_eq!(view.cell_at(1, 1), Cell::Text("Sample 1".into()));
             view.close_run(0);
             assert!(view.run_tabs.slots.is_empty());
-            assert!(view.cell_edit.edits.is_empty());
+            assert!(view.grid.cell_edit.edits.is_empty());
             assert_eq!(view.dataset_count(), 0);
             view.add_run(None);
             assert_eq!(view.run_tabs.slots[0].run.number, 3);
-            assert!(view.cell_edit.edits.is_empty());
+            assert!(view.grid.cell_edit.edits.is_empty());
         });
     });
 }
@@ -2465,7 +2478,10 @@ fn a_new_run_after_closing_all_results_does_not_inherit_table_edits(cx: &mut Tes
             view.tabs
                 .open_table(&bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE));
             view.sync_grid_owner();
-            view.cell_edit.edits.insert((1, 1), Cell::Text("table edit".into()));
+            view.grid
+                .cell_edit
+                .edits
+                .insert((1, 1), Cell::Text("table edit".into()));
             view.tabs.open_query();
             view.sync_grid_owner();
             view.add_run(None);
@@ -2483,14 +2499,14 @@ fn switching_between_table_and_existing_query_keeps_both_edits(cx: &mut TestAppC
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
         })
     });
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
             assert_eq!(view.cell_at(1, 1), Cell::Text("Sample 1".into()));
-            view.cell_edit.edits.insert((1, 1), Cell::Text("query".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("query".into()));
             view.tabs
                 .open_table(&bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE));
             view.sync_grid_owner();
@@ -2507,7 +2523,7 @@ fn closing_query_tab_releases_its_runs_and_keeps_table_edits(cx: &mut TestAppCon
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
         })
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -2533,7 +2549,7 @@ fn closing_an_inactive_query_tab_preserves_the_table(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
         })
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -2555,7 +2571,7 @@ fn closing_query_from_home_restores_the_table_owner(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("table".into()));
         })
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -2729,7 +2745,7 @@ fn closing_the_active_run_restores_the_surviving_runs_edits(cx: &mut TestAppCont
             view.tabs.open_query();
             view.sync_grid_owner();
             view.add_run(None);
-            view.cell_edit.edits.insert((1, 1), Cell::Text("second".into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("second".into()));
             view.close_run(1);
             assert_eq!(view.run_tabs.slots.len(), 2);
             assert_eq!(view.cell_at(1, 1), Cell::Text("second".into()));
@@ -2879,7 +2895,7 @@ fn a_source_with_other_columns_sets_the_cursor_range_the_labels_and_read_only_ed
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none(), "a read-only source refuses edits");
+        assert!(view.grid.cell_edit.active.is_none(), "a read-only source refuses edits");
         assert_eq!(view.status, "This cell cannot be edited");
     });
 }
@@ -3079,6 +3095,7 @@ fn a_double_click_on_a_table_row_opens_the_active_column_for_editing(cx: &mut Te
     });
     view.read_with(cx, |view, _| {
         let editing = view
+            .grid
             .cell_edit
             .active
             .as_ref()

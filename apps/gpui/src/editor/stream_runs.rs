@@ -61,7 +61,8 @@ impl GridView {
                             return false;
                         }
                         if run.get().is_none() {
-                            let activate = this.can_activate_query_result(selected) && this.cell_edit.active.is_none();
+                            let activate =
+                                this.can_activate_query_result(selected) && this.grid.cell_edit.active.is_none();
                             let Some(slot) = this.append_run(Some(source.clone()), false, activate) else {
                                 return false;
                             };

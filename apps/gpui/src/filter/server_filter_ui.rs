@@ -200,7 +200,7 @@ impl GridView {
     }
 
     pub(crate) fn current_sort(&self) -> Option<&bookie_app_services::sort_keys::SortKeys> {
-        if self.compare.is_some() {
+        if self.grid.compare.is_some() {
             return None;
         }
         let sort = if self.grid_is_query {

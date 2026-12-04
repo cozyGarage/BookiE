@@ -68,7 +68,7 @@ fn escape_closes_every_one_shot_dialog_and_changes_nothing(cx: &mut TestAppConte
         cx.update(|window, cx| window.render_frame(cx));
         view.read_with(cx, |view, _| {
             assert_eq!(view.top_surface(), None, "{surface:?} stays open");
-            assert!(view.cell_edit.edits.is_empty(), "{surface:?} changed a cell");
+            assert!(view.grid.cell_edit.edits.is_empty(), "{surface:?} changed a cell");
             assert!(view.save.pending.is_none(), "{surface:?} started a write");
         });
         assert!(cx.debug_bounds("bar-dialog").is_none(), "{surface:?} is still drawn");
@@ -157,7 +157,7 @@ fn enter_submits_a_safe_step(cx: &mut TestAppContext) {
     open_surface(&view, cx, opener);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let input = view.cell_edit.set.input.clone().expect("the value field");
+            let input = view.grid.cell_edit.set.input.clone().expect("the value field");
             input.update(cx, |input, cx| input.set_content("bulk", cx));
         })
     });
@@ -165,7 +165,7 @@ fn enter_submits_a_safe_step(cx: &mut TestAppContext) {
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert_eq!(view.top_surface(), None, "{}", view.status);
-        assert_eq!(view.cell_edit.edits.len(), 2, "{}", view.status);
+        assert_eq!(view.grid.cell_edit.edits.len(), 2, "{}", view.status);
     });
     std::fs::remove_file(&path).ok();
 }

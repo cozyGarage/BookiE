@@ -9,12 +9,12 @@ impl GridView {
         self.auto_refresh
             && self.shows_live_table()
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
-            && self.cell_edit.edits.is_empty()
-            && self.cell_edit.active.is_none()
+            && self.grid.cell_edit.edits.is_empty()
+            && self.grid.cell_edit.active.is_none()
             && !self.save.busy
             && self.save.pending.is_none()
             && !self.form_open()
-            && self.compare.is_none()
+            && self.grid.compare.is_none()
     }
 
     pub(crate) fn toggle_auto_refresh(&mut self, cx: &mut Context<Self>) {

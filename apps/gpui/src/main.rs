@@ -187,7 +187,6 @@ struct GridView {
     continuous: bool,
     grid_is_query: bool,
     search: panel_state::SearchState,
-    cell_edit: panel_state::CellEditState,
     viewport_rows: usize,
     detail_open: bool,
     image_cache: std::cell::RefCell<Option<grid::detail_panel::ImageCacheEntry>>,
@@ -280,7 +279,6 @@ struct GridView {
     transaction_confirm: Option<run_cursor_ui::PendingTransactionConfirm>,
     replace_query_confirm: Option<replace_query_confirm_ui::PendingReplace>,
     whats_new: Option<whats_new_ui::WhatsNew>,
-    compare: Option<std::sync::Arc<Diff>>,
     status: String,
     status_owner: Option<(Tab, String)>,
     selection_stats_cache: selection_stats_ui::SelectionStatsCache,
@@ -668,7 +666,7 @@ impl GridView {
             surface_focus,
             table_source: source.clone(),
             source,
-            grid: grid_state::GridState::new(pager),
+            grid: grid_state::GridState::new(pager, panel_state::CellEditState::new(editor, value_editor)),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -701,14 +699,12 @@ impl GridView {
             measure: measure::Measure::new(started),
             keystroke_hook: None,
             synced_width: 0.0,
-            compare: None,
             selection_stats_cache: selection_stats_ui::SelectionStatsCache::default(),
             focus_editor: false,
             restore_grid_focus: false,
             continuous: false,
             grid_is_query: false,
             search: panel_state::SearchState::new(find, filter),
-            cell_edit: panel_state::CellEditState::new(editor, value_editor),
             detail_open: false,
             image_cache: Default::default(),
             row_detail_open: false,
@@ -883,7 +879,7 @@ impl GridView {
     }
 
     fn visible_count(&self) -> usize {
-        if let Some(diff) = &self.compare {
+        if let Some(diff) = &self.grid.compare {
             return diff.rows.len();
         }
         let window = self.window();

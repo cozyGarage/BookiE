@@ -124,13 +124,21 @@ fn multiline_and_large_binary_edits_use_full_value_editor_without_staging_unchan
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let editing = view.cell_edit.active.as_ref().expect("binary cell is being edited");
+        let editing = view
+            .grid
+            .cell_edit
+            .active
+            .as_ref()
+            .expect("binary cell is being edited");
         assert_eq!(editing.binary_mode, Some(crate::binary_mode::BinaryMode::Utf8));
         assert!(editing.full_value);
-        assert_eq!(view.cell_edit.value_editor.read(cx).value().as_ref(), "first\nsecond");
+        assert_eq!(
+            view.grid.cell_edit.value_editor.read(cx).value().as_ref(),
+            "first\nsecond"
+        );
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.apply_active_cell_edit(window, cx)));
-    view.read_with(cx, |view, _| assert!(view.cell_edit.edits.is_empty()));
+    view.read_with(cx, |view, _| assert!(view.grid.cell_edit.edits.is_empty()));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.set_binary_mode(2, crate::binary_mode::BinaryMode::Utf8, cx);
@@ -138,14 +146,20 @@ fn multiline_and_large_binary_edits_use_full_value_editor_without_staging_unchan
         });
     });
     view.read_with(cx, |view, cx| {
-        assert!(view.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value));
-        assert_eq!(view.cell_edit.value_editor.read(cx).value().len(), 513);
+        assert!(
+            view.grid
+                .cell_edit
+                .active
+                .as_ref()
+                .is_some_and(|editing| editing.full_value)
+        );
+        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().len(), 513);
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.apply_active_cell_edit(window, cx)));
-    view.read_with(cx, |view, _| assert!(view.cell_edit.edits.is_empty()));
+    view.read_with(cx, |view, _| assert!(view.grid.cell_edit.edits.is_empty()));
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none());
+        assert!(view.grid.cell_edit.active.is_none());
         assert!(view.status.contains("1 MiB"));
     });
 }
@@ -472,13 +486,13 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
 
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "AP9B")
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "AP9B")
     });
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("bad=");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty());
+        assert!(view.grid.cell_edit.edits.is_empty());
         assert!(view.status.contains("not valid Base64 bytes"));
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
@@ -486,7 +500,10 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
     cx.simulate_input("AP9C");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_edit.edits.get(&(0, 1)), Some(&Cell::Bytes(vec![0, 255, 66])));
+        assert_eq!(
+            view.grid.cell_edit.edits.get(&(0, 1)),
+            Some(&Cell::Bytes(vec![0, 255, 66]))
+        );
     });
 
     cx.update(|window, cx| {
@@ -522,13 +539,21 @@ fn an_untouched_multiline_or_large_binary_edit_stages_nothing(cx: &mut TestAppCo
         cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
         view.read_with(cx, |view, _| {
             assert!(
-                view.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value),
+                view.grid
+                    .cell_edit
+                    .active
+                    .as_ref()
+                    .is_some_and(|editing| editing.full_value),
                 "{mode:?}"
             );
         });
         cx.update(|window, cx| view.update(cx, |view, cx| view.commit_edit(window, cx)));
         view.read_with(cx, |view, _| {
-            assert!(view.cell_edit.edits.is_empty(), "{mode:?}: {:?}", view.cell_edit.edits);
+            assert!(
+                view.grid.cell_edit.edits.is_empty(),
+                "{mode:?}: {:?}",
+                view.grid.cell_edit.edits
+            );
         });
     }
 }

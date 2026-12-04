@@ -166,7 +166,7 @@ impl GridView {
         let source_row = self.source_row(self.base() + cursor.row as u64);
         let mut row = self.source.available_row(source_row)?.into_owned();
         for (column, value) in row.iter_mut().enumerate() {
-            if let Some(edited) = self.cell_edit.edits.get(&(source_row, column)) {
+            if let Some(edited) = self.grid.cell_edit.edits.get(&(source_row, column)) {
                 *value = edited.clone();
             }
         }
@@ -196,7 +196,7 @@ impl GridView {
         else {
             return Vec::new();
         };
-        if self.grid_is_query || self.compare.is_some() {
+        if self.grid_is_query || self.grid.compare.is_some() {
             return Vec::new();
         }
         self.source

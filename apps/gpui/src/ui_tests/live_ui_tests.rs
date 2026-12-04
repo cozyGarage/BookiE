@@ -129,7 +129,7 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
         "an oversized editor request must be rejected before cloning the row"
     );
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.active.is_none());
+        assert!(view.grid.cell_edit.active.is_none());
         assert!(view.status.contains("1 MiB"));
     });
 
@@ -193,7 +193,7 @@ fn a_stale_column_copy_action_leaves_the_clipboard_alone_in_compare_mode(cx: &mu
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("unchanged".into()));
-        view.compare = Some(std::sync::Arc::new(bookie_gpui::model::Diff {
+        view.grid.compare = Some(std::sync::Arc::new(bookie_gpui::model::Diff {
             summary: Default::default(),
             rows: Vec::new(),
             capped: false,
@@ -299,7 +299,8 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("edited Ada".into()));
             view.run_palette_id("show-row-vertically", window, cx);
@@ -314,7 +315,7 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
             );
             assert_eq!(view.source.row(0)[1], bookie_gpui::model::Cell::Text("Ada".into()));
             assert_eq!(
-                view.cell_edit.edits.get(&(0, 1)),
+                view.grid.cell_edit.edits.get(&(0, 1)),
                 Some(&bookie_gpui::model::Cell::Text("edited Ada".into()))
             );
             view.row_detail_filter
@@ -708,7 +709,7 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     );
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.grid.cell_edit.edits.insert((0, 0), Cell::Int(99));
             view.edits_changed();
             view.copy_selection_as(CopyFormat::WhereClause, cx);
         })
@@ -716,10 +717,10 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
     });
-    cx.update(|_, cx| view.update(cx, |view, _| view.cell_edit.edits.clear()));
+    cx.update(|_, cx| view.update(cx, |view, _| view.grid.cell_edit.edits.clear()));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.grid.cell_edit.edits.insert((0, 0), Cell::Int(99));
             view.edits_changed();
             view.copy_selection_as(CopyFormat::Delete, cx);
         })
@@ -729,7 +730,7 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit.edits.clear();
+            view.grid.cell_edit.edits.clear();
             view.edits_changed();
             view.live.as_ref().unwrap().forget_columns();
             view.copy_selection_as(CopyFormat::Update, cx);
@@ -746,7 +747,7 @@ fn csv_clipboard_keeps_two_rows_and_a_multiline_cell(cx: &mut TestAppContext) {
     let value = "line one\nline \"two\"";
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit.edits.insert((1, 1), Cell::Text(value.into()));
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text(value.into()));
             view.click_row(0, false);
             view.click_row(1, true);
             view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::Csv, cx);
@@ -921,7 +922,7 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
                     Value::Text("α".into()),
                 ]]
             );
-            view.cell_edit.edits.insert((0, 3), Value::Text("edited α".into()));
+            view.grid.cell_edit.edits.insert((0, 3), Value::Text("edited α".into()));
             view.copy_selection(false, cx);
         })
     });
@@ -1320,7 +1321,8 @@ fn connecting_does_not_discard_an_active_cell_editor(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit(0, 1, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content("draft text", cx));
             view.connect(bookie_gpui::live::Origin::File("/missing/bookie.db".into()), cx);
@@ -1328,8 +1330,8 @@ fn connecting_does_not_discard_an_active_cell_editor(cx: &mut TestAppContext) {
     });
     view.read_with(cx, |view, cx| {
         assert!(view.live.is_none());
-        assert!(view.cell_edit.active.is_some());
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "draft text");
+        assert!(view.grid.cell_edit.active.is_some());
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "draft text");
         assert!(view.status.contains("view-only edits"));
     });
 }
@@ -1343,7 +1345,8 @@ fn a_late_connection_does_not_replace_a_cell_editor(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.connect(origin, cx);
             view.start_edit(0, 1, window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .editor
                 .update(cx, |editor, cx| editor.set_content("late draft", cx));
         });
@@ -1352,8 +1355,8 @@ fn a_late_connection_does_not_replace_a_cell_editor(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         assert!(view.live.is_none());
-        assert!(view.cell_edit.active.is_some());
-        assert_eq!(view.cell_edit.editor.read(cx).content(), "late draft");
+        assert!(view.grid.cell_edit.active.is_some());
+        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "late draft");
         assert!(view.status.contains("view-only edits"));
     });
 }
@@ -1365,10 +1368,12 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
     let origin = bookie_gpui::live::Origin::File(fixture.0.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("active".into()));
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .table
                 .insert((1, 1), bookie_gpui::model::Cell::Text("table".into()));
             view.run_tabs.slots[0]
@@ -1383,8 +1388,8 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
         assert!(view.live.is_none());
         assert_eq!(
             (
-                view.cell_edit.edits.len(),
-                view.cell_edit.table.len(),
+                view.grid.cell_edit.edits.len(),
+                view.grid.cell_edit.table.len(),
                 view.run_tabs.slots[0].edits.len()
             ),
             (1, 1, 1)
@@ -1395,7 +1400,7 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
     cx.simulate_input("Discard all view-only edits");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {
-        assert!(view.cell_edit.edits.is_empty() && view.cell_edit.table.is_empty());
+        assert!(view.grid.cell_edit.edits.is_empty() && view.grid.cell_edit.table.is_empty());
         assert!(view.run_tabs.slots.iter().all(|slot| slot.edits.is_empty()));
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
@@ -1412,7 +1417,8 @@ fn a_late_connection_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.connect(origin, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("late edit".into()));
         });
@@ -1422,7 +1428,7 @@ fn a_late_connection_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert!(view.live.is_none());
         assert_eq!(
-            view.cell_edit.edits.get(&(0, 1)),
+            view.grid.cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("late edit".into()))
         );
         assert!(view.status.contains("view-only edits"));
@@ -1469,10 +1475,12 @@ fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut T
     cx.run_until_parked();
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("table draft".into()));
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .table
                 .insert((1, 1), bookie_gpui::model::Cell::Text("saved table draft".into()));
             view.run_tabs.slots.push(crate::runs::RunSlot::new(
@@ -1494,8 +1502,8 @@ fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut T
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, table_info("alpha"));
-        assert_eq!(view.cell_edit.edits.len(), 1);
-        assert_eq!(view.cell_edit.table.len(), 1);
+        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.grid.cell_edit.table.len(), 1);
         assert_eq!(view.run_tabs.slots[0].edits.len(), 1);
         assert!(view.status.contains("Discard all view-only edits"));
     });
@@ -1516,7 +1524,8 @@ fn a_late_table_load_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_table_named(&table_info("beta"), window, cx);
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("late table draft".into()));
         });
@@ -1526,7 +1535,7 @@ fn a_late_table_load_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, table_info("alpha"));
         assert_eq!(
-            view.cell_edit.edits.get(&(0, 1)),
+            view.grid.cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("late table draft".into()))
         );
     });
@@ -1617,14 +1626,15 @@ fn closing_a_result_with_pending_edits_requires_explicit_discard(cx: &mut TestAp
         view.tabs.open_query();
         view.sync_grid_owner();
         view.add_run(None);
-        view.cell_edit
+        view.grid
+            .cell_edit
             .edits
             .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()));
         view.close_run(view.run_tabs.active);
     });
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), 2);
-        assert_eq!(view.cell_edit.edits.len(), 1);
+        assert_eq!(view.grid.cell_edit.edits.len(), 1);
         assert!(view.status.contains("Discard all view-only edits"));
     });
 }

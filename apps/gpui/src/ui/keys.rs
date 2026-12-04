@@ -25,7 +25,14 @@ impl GridView {
             }
             return;
         }
-        if key == "escape" && self.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value) {
+        if key == "escape"
+            && self
+                .grid
+                .cell_edit
+                .active
+                .as_ref()
+                .is_some_and(|editing| editing.full_value)
+        {
             self.cancel_active_cell_edit(window, cx);
             cx.stop_propagation();
             return;
@@ -125,7 +132,7 @@ impl GridView {
             Surface::Insert => self.insert.open,
             Surface::DataCompare => self.search.data_compare.open,
             Surface::Structure => self.structure.open,
-            Surface::SetCells => self.cell_edit.set.open,
+            Surface::SetCells => self.grid.cell_edit.set.open,
             Surface::Replace => self.replace.open,
             Surface::Resolve => self.resolve.open,
             Surface::Backup => self.search.backup.open || self.search.backup.running.is_some(),
@@ -248,8 +255,8 @@ impl GridView {
     fn grid_key_ready(&self, window: &Window, blocked: bool) -> bool {
         !blocked
             && self.focus.is_focused(window)
-            && self.cell_edit.active.is_none()
-            && self.compare.is_none()
+            && self.grid.cell_edit.active.is_none()
+            && self.grid.compare.is_none()
             && !self.continuous
             && !self.palette.open
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
@@ -328,19 +335,30 @@ impl GridView {
     pub(crate) fn modal_open(&self) -> bool {
         self.top_surface()
             .is_some_and(|surface| surface != Surface::Notifications)
-            || self.cell_edit.active.as_ref().is_some_and(|editing| editing.full_value)
+            || self
+                .grid
+                .cell_edit
+                .active
+                .as_ref()
+                .is_some_and(|editing| editing.full_value)
     }
 
     fn typing_target_focused(&self, window: &Window, cx: &App) -> bool {
-        self.cell_edit.active.is_some()
+        self.grid.cell_edit.active.is_some()
             || self.sql_input.read(cx).focus_handle(cx).is_focused(window)
             || self.search.find.read(cx).focus_handle(cx).is_focused(window)
             || self.search.filter.read(cx).focus_handle(cx).is_focused(window)
             || self.palette.input.read(cx).focus_handle(cx).is_focused(window)
             || self.sidebar.search.read(cx).focus_handle(cx).is_focused(window)
             || self.row_detail_filter.read(cx).focus_handle(cx).is_focused(window)
-            || self.cell_edit.editor.read(cx).focus_handle(cx).is_focused(window)
-            || self.cell_edit.value_editor.read(cx).focus_handle(cx).is_focused(window)
+            || self.grid.cell_edit.editor.read(cx).focus_handle(cx).is_focused(window)
+            || self
+                .grid
+                .cell_edit
+                .value_editor
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
     }
 
     pub(crate) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -407,8 +425,8 @@ impl GridView {
             return;
         }
         if self.focus.is_focused(window)
-            && self.cell_edit.active.is_none()
-            && self.compare.is_none()
+            && self.grid.cell_edit.active.is_none()
+            && self.grid.compare.is_none()
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
         {
             if chord == bookie_gpui::keymap::full_value_chord() {
@@ -462,7 +480,7 @@ impl GridView {
             Command::PasteCells
                 if self.focus.is_focused(window)
                     && self.tabs.shows_grid_for(&self.catalog.grid_table)
-                    && self.cell_edit.active.is_none() =>
+                    && self.grid.cell_edit.active.is_none() =>
             {
                 self.paste_cells(cx)
             }

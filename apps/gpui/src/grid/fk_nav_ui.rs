@@ -12,7 +12,7 @@ enum Direction {
 
 impl GridView {
     pub(crate) fn fk_nav_enabled(&self) -> bool {
-        self.shows_live_table() && self.compare.is_none() && self.grid.cell_cursor.is_some()
+        self.shows_live_table() && self.grid.compare.is_none() && self.grid.cell_cursor.is_some()
     }
 
     pub(crate) fn go_to_referenced_row(&mut self, cx: &mut Context<Self>) {

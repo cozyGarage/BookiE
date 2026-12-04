@@ -603,7 +603,8 @@ fn grid_save_requests_are_refused_inside_a_manual_transaction(cx: &mut TestAppCo
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("Blocked".into()));
             view.request_save(cx);
@@ -628,7 +629,8 @@ fn a_reviewed_grid_save_cannot_write_outside_a_transaction_that_opened_later(cx:
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("Blocked".into()));
             view.request_save(cx);
@@ -965,7 +967,8 @@ fn grid_writes_are_refused_while_a_transaction_is_open_and_nothing_is_written(cx
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("Outside".into()));
             view.edits_changed();
@@ -1016,7 +1019,8 @@ fn a_transaction_does_not_start_while_a_save_waits_for_review(cx: &mut TestAppCo
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_edit
+            view.grid
+                .cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("Pending".into()));
             view.edits_changed();

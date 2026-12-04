@@ -87,7 +87,7 @@ fn alt_enter_opens_the_full_value_editor_for_a_short_value(cx: &mut TestAppConte
     });
     cx.simulate_keystrokes("alt-enter");
     view.read_with(cx, |view, _| {
-        let editing = view.cell_edit.active.as_ref().expect("an editor is open");
+        let editing = view.grid.cell_edit.active.as_ref().expect("an editor is open");
         assert!(editing.full_value, "Alt+Enter opens the full value editor");
         assert_eq!(editing.column, 1);
     });
