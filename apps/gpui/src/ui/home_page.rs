@@ -644,42 +644,34 @@ mod tests {
     #[gpui::test]
     fn home_activates_the_selected_id_when_connection_names_match(cx: &mut TestAppContext) {
         let (view, cx) = crate::ui_tests::open(cx);
-        let ids = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()];
+        let paths = [crate::ui_tests::test_kit::orders(), crate::ui_tests::test_kit::orders()];
+        let saved = paths.each_ref().map(|path| {
+            let mut connection = bookie_app_services::scripted_driver::saved_connection();
+            connection.name = "Orders".into();
+            connection.driver_id = "sqlite".into();
+            connection.database = path.to_string_lossy().into_owned();
+            connection
+        });
+        let requested = saved[1].id;
+        let connections = bookie_app_services::service_runtime::block_on(async {
+            bookie_storage::save_connections(&saved)
+                .await
+                .map_err(|error| error.to_string())?;
+            bookie_app_services::read_session::list_saved_connections().await
+        })
+        .expect("save the two isolated SQLite fixtures");
         view.update(cx, |view, cx| {
             view.tabs.open_home();
-            view.connections = ids
-                .into_iter()
-                .map(|id| bookie_app_services::read_session::ConnectionSummary {
-                    id,
-                    name: "Orders".into(),
-                    driver_id: "postgres".into(),
-                    read_only: true,
-                    environment: bookie_core::Environment::Local,
-                    color: None,
-                    group: None,
-                    tags: Vec::new(),
-                    location: Default::default(),
-                })
-                .collect();
+            view.connections = connections;
             cx.notify();
         });
-        cx.run_until_parked();
         use gpui_kit::test::TestWindowExt as _;
         cx.run_until_parked();
         cx.update(|window, cx| window.render_frame(cx));
         let row = cx.debug_bounds("home-connection-1").expect("second saved row");
         cx.simulate_click(gpui::point(row.origin.x + px(24.0), row.center().y), Default::default());
-        let requested = bookie_gpui::live::Origin::Saved(ids[1].to_string());
-        crate::ui_tests::test_kit::until(
-            &view,
-            cx,
-            "the selected connection attempt fails in isolated settings",
-            |view| {
-                view.sidebar
-                    .failed_connect
-                    .as_ref()
-                    .is_some_and(|(origin, _)| origin == &requested)
-            },
-        );
+        crate::ui_tests::test_kit::until(&view, cx, "the selected SQLite connection opens", |view| {
+            view.saved_connection_id() == Some(requested)
+        });
     }
 }
