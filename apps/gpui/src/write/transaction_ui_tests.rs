@@ -27,15 +27,20 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
 }
 
 #[gpui::test]
-fn editor_autocommit_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppContext) {
+fn editor_committed_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let live = view.read_with(cx, |view, _| view.live.clone().expect("live connection"));
     let table = bookie_gpui::shell::table_info("editor_catalog_demo");
 
+    open_transaction(&view, cx, &path);
     view.update(cx, |view, cx| {
         view.run_sql("CREATE TABLE editor_catalog_demo (id INTEGER PRIMARY KEY)".into(), cx);
     });
+    until(&view, cx, "DDL completes", |view| {
+        view.status.starts_with("Ran in the transaction")
+    });
+    view.update(cx, |view, cx| view.end_transaction(true, cx));
     until(&view, cx, "the created table appears", |view| {
         view.catalog.tables.contains(&table)
     });
@@ -43,9 +48,14 @@ fn editor_autocommit_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppCon
     assert_eq!(live.completion_columns(&table).unwrap().len(), 1);
     assert!(live.cached_columns(&table).is_some());
 
+    open_transaction(&view, cx, &path);
     view.update(cx, |view, cx| {
         view.run_sql("ALTER TABLE editor_catalog_demo ADD COLUMN note TEXT".into(), cx);
     });
+    until(&view, cx, "DDL completes", |view| {
+        view.status.starts_with("Ran in the transaction")
+    });
+    view.update(cx, |view, cx| view.end_transaction(true, cx));
     until(&view, cx, "the altered columns are invalidated", |_| {
         live.cached_columns(&table).is_none()
     });
@@ -54,9 +64,14 @@ fn editor_autocommit_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppCon
     assert!(columns[0].primary_key);
     assert_eq!(columns[1].name, "note");
 
+    open_transaction(&view, cx, &path);
     view.update(cx, |view, cx| {
         view.run_sql("DROP TABLE editor_catalog_demo".into(), cx);
     });
+    until(&view, cx, "DDL completes", |view| {
+        view.status.starts_with("Ran in the transaction")
+    });
+    view.update(cx, |view, cx| view.end_transaction(true, cx));
     until(&view, cx, "the dropped table disappears", |view| {
         !view.catalog.tables.contains(&table)
     });

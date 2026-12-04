@@ -8,10 +8,6 @@ pub fn transaction_control(sql: &str, driver: &str) -> Option<TransactionControl
     bookie_policy::transaction_control(sql, driver)
 }
 
-pub fn changes_schema(sql: &str, driver: &str) -> bool {
-    bookie_policy::catalog_effect(sql, driver) == bookie_policy::CatalogEffect::Ddl
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct Lexing<'a> {
     pub driver: &'a str,

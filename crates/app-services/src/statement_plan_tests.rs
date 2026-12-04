@@ -938,21 +938,3 @@ mod policy_agreement {
         assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
     }
 }
-
-#[test]
-fn editor_catalog_refresh_uses_the_dialect_statement_class() {
-    for sql in [
-        "CREATE TABLE records (id INTEGER)",
-        "ALTER TABLE records ADD COLUMN note TEXT",
-        "DROP TABLE records",
-    ] {
-        assert!(super::changes_schema(sql, "sqlite"), "{sql}");
-    }
-    for sql in [
-        "SELECT 'DROP TABLE records'",
-        "ROLLBACK",
-        "UPDATE records SET note = 'a'",
-    ] {
-        assert!(!super::changes_schema(sql, "sqlite"), "{sql}");
-    }
-}
