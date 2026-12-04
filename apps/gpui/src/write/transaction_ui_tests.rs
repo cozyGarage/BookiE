@@ -28,6 +28,7 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
 
 #[gpui::test]
 fn editor_committed_ddl_refreshes_tables_and_cached_columns(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let live = view.read_with(cx, |view, _| view.live.clone().expect("live connection"));
