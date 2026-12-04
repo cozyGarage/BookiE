@@ -78,6 +78,18 @@ fn postgres_missing_catalog_ddl_type_must_not_rebind_a_known_custom_type() {
     );
 }
 
+#[test]
+fn postgres_catalog_ddl_type_cannot_inject_a_column_constraint() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.ddl_data_type = Some("text NOT NULL DEFAULT 'injected'".into());
+    let draft = DraftColumn::from_info(original);
+    assert!(
+        build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err(),
+        "catalog type metadata must not inject a column constraint"
+    );
+}
+
 fn pk(mut col: DraftColumn) -> DraftColumn {
     col.primary_key = true;
     col.nullable = false;
