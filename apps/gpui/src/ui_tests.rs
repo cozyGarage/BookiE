@@ -3296,6 +3296,61 @@ fn the_home_new_query_button_can_be_reached_and_activated_by_keyboard(cx: &mut T
 }
 
 #[gpui::test]
+fn every_home_shortcut_is_reachable_by_tab(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(800.0)));
+    cx.update(|window, _| window.activate_window());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let mut remaining = vec!["New query", "Connection status", "Command palette"];
+    for _ in 0..60 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let focused = cx.update(|window, cx| {
+            window.render_frame(cx);
+            remaining.iter().copied().find(|label| {
+                window
+                    .try_find_by_label(label)
+                    .is_some_and(|item| item.focused() == Some(true))
+            })
+        });
+        if let Some(label) = focused {
+            remaining.retain(|candidate| *candidate != label);
+            if label == "Connection status" || label == "Command palette" {
+                let keystroke = gpui::Keystroke::parse("enter").unwrap();
+                cx.simulate_event(gpui::KeyDownEvent {
+                    keystroke: keystroke.clone(),
+                    is_held: false,
+                    prefer_character_input: false,
+                });
+                cx.simulate_event(gpui::KeyUpEvent { keystroke });
+                cx.run_until_parked();
+                view.read_with(cx, |view, _| {
+                    if label == "Connection status" {
+                        assert_eq!(view.status, "No active database connection");
+                    } else {
+                        assert!(view.palette.open);
+                    }
+                });
+                if label == "Command palette" && !remaining.is_empty() {
+                    cx.simulate_keystrokes("escape");
+                    cx.run_until_parked();
+                }
+            }
+        }
+        if remaining.is_empty() {
+            return;
+        }
+    }
+    panic!("Tab never reached these Home shortcuts: {remaining:?}");
+}
+
+#[gpui::test]
 fn keyboard_focus_reveals_saved_connections_below_home_viewport(cx: &mut TestAppContext) {
     use gpui_kit::test::{TestQueryExt, TestWindowExt};
     let (view, cx) = open(cx);
