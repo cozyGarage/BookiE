@@ -531,10 +531,12 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
         return;
     };
     for (key, value) in stored {
-        if KNOWN_FILE_FIELDS.contains(&key.as_str()) {
+        if KNOWN_FILE_FIELDS.contains(&key.as_str()) || is_credential_field(key) {
             continue;
         }
-        fresh.entry(key.clone()).or_insert_with(|| value.clone());
+        fresh
+            .entry(key.clone())
+            .or_insert_with(|| without_credential_fields(value));
     }
     let stored_records = stored.get("connections").and_then(|value| value.as_array());
     let Some(stored_records) = stored_records else {
@@ -558,11 +560,34 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
             continue;
         };
         for (key, value) in previous {
-            if KNOWN_CONNECTION_FIELDS.contains(&key.as_str()) {
+            if KNOWN_CONNECTION_FIELDS.contains(&key.as_str()) || is_credential_field(key) {
                 continue;
             }
-            target.entry(key.clone()).or_insert_with(|| value.clone());
+            target
+                .entry(key.clone())
+                .or_insert_with(|| without_credential_fields(value));
         }
+    }
+}
+
+fn is_credential_field(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key.contains("password") || key.contains("passphrase") || matches!(key.as_str(), "passwd" | "pwd")
+}
+
+fn without_credential_fields(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(fields) => serde_json::Value::Object(
+            fields
+                .iter()
+                .filter(|(key, _)| !is_credential_field(key))
+                .map(|(key, value)| (key.clone(), without_credential_fields(value)))
+                .collect(),
+        ),
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(without_credential_fields).collect())
+        }
+        _ => value.clone(),
     }
 }
 

@@ -1,6 +1,6 @@
 # Governed SQL
 
-**Spec tier:** buildable **Serves:** `Local DBA`, `MCP operator` **Specification:** draft **Success metric:** Every issued GUI, MCP and agent database handle is a `PolicyGuard`; denied work and cancelled approval or bulk finish write a terminal audit state when audit storage is available.
+**Spec tier:** buildable **Serves:** `Local DBA`, `MCP operator` **Specification:** draft **Success metric:** BookiE's production composition roots issue `PolicyGuard` handles; governed operations record terminal outcomes once they enter the audit boundary, when required audit storage is available. A pre-dispatch cancellation or timeout may return before an audit operation exists.
 
 ## Purpose
 
@@ -14,7 +14,7 @@ The only path a consumer may hold to a live database. Token scopes and connectio
 - MCP token scopes (`tools_read` / `tools_write`; stored tokens hold `read_only` / `read_write` permissions), per-token rate limits and connection allowlists.
 - MCP tool safety annotations and structured operation/transaction outcomes for tool errors.
 - Preview, transaction, retry and batch paths using the same rule, approval, intent and audit pipeline as direct execution. Session mode skips the shared-connection short-circuit.
-- Backup and restore through explicit guarded administrative operations, with restore approval and unknown-outcome handling after dispatch.
+- PostgreSQL backup and restore through explicit guarded administrative operations, with restore approval and unknown-outcome handling after dispatch.
 
 ## Out of scope
 
@@ -54,10 +54,10 @@ sequenceDiagram
     end
 ```
 
-- **PolicyGuard.** The issued consumer-facing database handle (`PolicyGuard` in `crates/policy/src/guard.rs`). Composition roots may keep a raw driver internally for reconnect; `DatabaseService::handle` and `agentd::guarded` wrap before return.
+- **PolicyGuard.** The issued consumer-facing database handle (`PolicyGuard` in `crates/policy/src/guard.rs`). Production composition roots may keep a raw driver internally for reconnect; `DatabaseService::handle` and `agentd::guarded` wrap before return. The `ConnectionProvider` trait accepts `Arc<dyn Connection>` and does not encode this invariant in its type ([ADR 0016](../../docs/decisions/0016-governed-consumer-seam.md)).
 - **Decision.** `Allow`, `RequireApproval` or `Deny`, each with a `rule` string (`Decision` in `crates/policy/src/verdict.rs`).
 - **StatementClass.** Coarse class including `Unparseable`, which `is_write` treats as a write (`StatementClass` in `crates/policy/src/classify.rs`).
-- **MCP pre-connection steps.** Scope check, per-token rate limit, connection allowlist, then a policy-gated handle from `ConnectionProvider` (`McpBridge::start_connection_operation` in `crates/mcp/src/bridge.rs`).
+- **MCP pre-connection steps.** Tool dispatch checks the per-token rate limit and tool allowlist first. Connection-scoped tools then check required scope and the connection allowlist before requesting a handle from `ConnectionProvider`; `execute_write` checks `ToolsWrite` before connection setup, which also checks `ToolsRead`. `list_connections` checks `ToolsRead` and returns only connections in the token allowlist (`crates/mcp/src/tools.rs`, `crates/mcp/src/bridge.rs`).
 
 ## Data contracts
 
@@ -141,7 +141,7 @@ Audit intent is written before driver execution when `intent_is_required` is tru
 6. Execute through the inner `Connection`, honouring `OperationControl` cancellation and timeouts.
 7. Apply masking to the returned result (`apply_masking`) when the principal requires it.
 8. Persist the terminal audit outcome: `succeeded`, `failed`, `cancelled`, `timed_out`, or `unknown`. Audit failure after execution must not open a path around policy.
-9. Connection-scoped MCP tools call `authorize_scopes`, then `check_rate`, then `ensure_connection_allowed`, then `provider.connection`, which wraps the driver in `PolicyGuard` before any SQL. Write tools also require `ToolsWrite` before a connection opens. `list_connections` checks scope and rate limit, then filters the returned connections by the token allowlist.
+9. MCP dispatch checks `check_rate` and `ensure_tool_allowed` before tool-specific work. Connection-scoped read tools then call `authorize_scopes(ToolsRead)`, `ensure_connection_allowed` and `provider.connection`, which must return a guarded handle before SQL. `execute_write` also checks `ToolsWrite` before bridge setup; bridge setup checks `ToolsRead` and the connection allowlist before requesting the handle. `list_connections` checks read scope and returns only allowlisted connections.
 
 ## State machine
 
@@ -181,7 +181,8 @@ Terminal audit states: `succeeded`, `failed`, `denied`, `cancelled`, `timed_out`
 
 ### Audit
 
-- Denied, failed, cancelled and timed-out operations MUST produce the matching terminal audit state.
+- Denied, failed, cancelled and timed-out governed operations that reach the audit boundary MUST produce the matching terminal audit state when required audit storage is available.
+- A pre-dispatch cancellation or timeout detected before an audit operation is created MAY return without a terminal audit record; no driver request was dispatched in that path.
 - Operations with uncertain post-dispatch outcomes MUST be recorded as `unknown`; the client MUST NOT imply safe retry or replay.
 - Audit failure MUST NOT open a path around policy.
 
@@ -233,6 +234,6 @@ Transport opens the tunnel and preserves the TLS service identity. This capabili
 - **Empty allowlist.** GIVEN a token whose `connection_allowlist` is empty WHEN `ensure_connection_allowed` runs THEN connection use is denied. The refusal is explicit and does not open a database connection.
 - **Unparseable is a write.** GIVEN SQL the parser rejects WHEN classify runs THEN `StatementClass` is `Unparseable` AND `is_write` is true.
 - **PostgreSQL locking reads are writes.** GIVEN a `SELECT` with a row-locking clause WHEN classification runs THEN policy treats it as a write. This includes row-locking clauses in nested queries.
-- **Cancel still audits.** GIVEN a pending approval or governed bulk finish WHEN work is cancelled THEN the journal records terminal `cancelled`.
+- **Cancel still audits.** GIVEN a pending approval or governed bulk finish WHEN work is cancelled THEN the journal records terminal `cancelled`. A cancellation returned by `check_pre_dispatch` before the audit operation is created has no terminal record and dispatches no database request.
 - **Cursor pages stay governed.** GIVEN a single read in a read-only snapshot WHEN pages are fetched THEN every page is masked and all records share one operation ID. A page failure, cancellation or timeout closes the cursor and records the terminal outcome.
 - **Unsupported cursor stays refused.** GIVEN a driver without cursor support WHEN a cursor is opened THEN it returns `Unsupported` without materializing the query.
