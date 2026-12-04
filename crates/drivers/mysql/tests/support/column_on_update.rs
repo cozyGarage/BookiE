@@ -2,7 +2,7 @@
 
 use super::{connect, start_mariadb, start_mysql};
 use bookie_core::sql_ddl::{DraftColumn, build_alter_column};
-use bookie_core::{ConnectOptions, Connection, Value};
+use bookie_core::{ConnectOptions, Value};
 
 #[tokio::test]
 #[ignore = "requires docker"]
