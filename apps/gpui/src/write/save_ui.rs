@@ -64,6 +64,12 @@ pub(crate) struct SaveState {
     applying_draft: Option<uuid::Uuid>,
 }
 
+impl SaveState {
+    pub(crate) fn in_flight(&self) -> bool {
+        self.busy || self.pending.is_some()
+    }
+}
+
 pub(crate) struct PendingSave {
     relationship: Option<ForeignKeyReview>,
     draft: Option<uuid::Uuid>,
@@ -151,7 +157,7 @@ impl GridView {
                 .unwrap_or_else(|| "Saving needs a table from a saved connection that is not read-only".into());
             return None;
         };
-        if self.save.busy || self.save.pending.is_some() {
+        if self.save.in_flight() {
             self.status = "A save is already running or waiting for your review".into();
             return None;
         }
@@ -874,7 +880,7 @@ impl GridView {
 
     pub(crate) fn pending_marker(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         let count = self.cell_edit.edits.len();
-        if count == 0 || self.compare.is_some() || self.save.busy || self.save.pending.is_some() {
+        if count == 0 || self.compare.is_some() || self.save.in_flight() {
             return None;
         }
         let can_save = self.can_save_edits();

@@ -249,7 +249,7 @@ impl GridView {
     pub(crate) fn structure_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         let input = self.structure.input.clone()?;
         let kind = self.structure.kind?;
-        if !self.structure.open || self.save.pending.is_some() || self.save.busy {
+        if !self.structure.open || self.save.in_flight() {
             return None;
         }
         Some(

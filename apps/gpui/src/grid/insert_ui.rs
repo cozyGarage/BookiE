@@ -196,7 +196,7 @@ impl GridView {
     }
 
     pub(crate) fn insert_form(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.insert.open || self.save.pending.is_some() || self.save.busy {
+        if !self.insert.open || self.save.in_flight() {
             return None;
         }
         let fields = self.insert.fields.iter().enumerate().map(|(index, field)| {

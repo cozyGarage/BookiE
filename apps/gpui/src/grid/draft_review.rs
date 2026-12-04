@@ -181,7 +181,7 @@ impl GridView {
     }
 
     pub(crate) fn ask_to_discard_draft(&mut self, id: Uuid, cx: &mut Context<Self>) {
-        if self.save.busy || self.save.pending.is_some() || self.grid_draft(id).is_none() {
+        if self.save.in_flight() || self.grid_draft(id).is_none() {
             return;
         }
         self.discard_draft_confirm = Some(id);
@@ -260,7 +260,7 @@ impl GridView {
         let draft = self.grid_draft(id)?.clone();
         if self.live.as_ref().is_none_or(|live| !draft.matches_session(live)) {
             self.status = "Open the draft's original connection to review it".into();
-        } else if self.form_open() || self.has_view_edits() || self.save.busy || self.save.pending.is_some() {
+        } else if self.form_open() || self.has_view_edits() || self.save.in_flight() {
             self.status = "Resolve active edits and reviews before opening a draft".into();
         } else {
             return Some(draft);
@@ -319,7 +319,7 @@ impl GridView {
             })
             .collect::<Vec<_>>();
         let title = format!("Drafts ({})", entries.len());
-        let busy = self.save.busy || self.save.pending.is_some();
+        let busy = self.save.in_flight();
         Some(
             self.connection_popup_scope("grid-draft-queue-scope").child(
                 select_button(

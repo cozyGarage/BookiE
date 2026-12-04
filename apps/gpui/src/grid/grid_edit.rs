@@ -69,7 +69,7 @@ impl GridView {
         let Some(editing) = self.cell_edit.active.as_ref() else {
             return;
         };
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before editing more cells".into();
             cx.notify();
             return;
@@ -185,7 +185,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if self.save.pending.is_some() || self.save.busy {
+        if self.save.in_flight() {
             self.status = "Save or cancel the review before editing more cells".into();
             cx.notify();
             return;
