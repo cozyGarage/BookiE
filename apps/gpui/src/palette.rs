@@ -361,18 +361,25 @@ pub fn fuzzy_score(query: &str, text: &str) -> u32 {
     score
 }
 
+pub const RECENT_GROUP: &str = "Recent";
+
+pub fn recent_shown(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<usize> {
+    if !query.trim().is_empty() {
+        return Vec::new();
+    }
+    recent
+        .iter()
+        .filter_map(|id| actions.iter().position(|action| action.id == *id))
+        .filter(|index| actions[*index].enabled)
+        .collect()
+}
+
 pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<usize> {
+    let first = recent_shown(query, actions, recent);
     let matched: Vec<usize> = if query.trim().is_empty() {
-        let enabled = |index: &usize| actions[*index].enabled;
-        let first: Vec<usize> = recent
-            .iter()
-            .filter_map(|id| actions.iter().position(|action| action.id == *id))
-            .filter(enabled)
-            .collect();
-        let rest = (0..actions.len())
-            .filter(enabled)
-            .filter(|index| !first.contains(index));
-        first.iter().copied().chain(rest).collect()
+        (0..actions.len())
+            .filter(|index| actions[*index].enabled && !first.contains(index))
+            .collect()
     } else {
         let mut scored: Vec<(usize, u32)> = actions
             .iter()
@@ -385,15 +392,13 @@ pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<
         scored.into_iter().map(|(order, _)| order).collect()
     };
 
-    GROUPS
-        .into_iter()
-        .flat_map(|group_name| {
-            matched
-                .iter()
-                .copied()
-                .filter(move |index| group(actions[*index].id) == group_name)
-        })
-        .collect()
+    let grouped = GROUPS.into_iter().flat_map(|group_name| {
+        matched
+            .iter()
+            .copied()
+            .filter(move |index| group(actions[*index].id) == group_name)
+    });
+    first.iter().copied().chain(grouped).collect()
 }
 
 pub fn match_ranges(query: &str, text: &str) -> Vec<std::ops::Range<usize>> {
@@ -471,12 +476,17 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_query_lists_recent_commands_first_within_a_group_and_skips_disabled_ones() {
+    fn an_empty_query_lists_enabled_recent_commands_first_then_the_groups() {
         let list = actions();
         assert_eq!(
             ids(matches("", &list, &["copy", "clear", "last"]), &list),
             ["copy", "last", "first", "filter"]
         );
+        assert_eq!(
+            ids(recent_shown("", &list, &["copy", "clear", "last"]), &list),
+            ["copy", "last"]
+        );
+        assert!(recent_shown("fi", &list, &["copy"]).is_empty());
         assert_eq!(
             ids(matches("fi", &list, &["copy"]), &list),
             ids(matches("fi", &list, &[]), &list)
@@ -484,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    fn matches_are_grouped_without_losing_recent_order_within_a_group() {
+    fn recent_commands_lead_an_empty_query_and_the_rest_stay_grouped() {
         let list = [
             Action {
                 id: "settings",
@@ -516,7 +526,7 @@ mod tests {
         assert_eq!(ids(matches("new", &list, &[]), &list), ["query", "new-connection"]);
         assert_eq!(
             ids(matches("", &list, &["settings", "filter", "copy", "query"]), &list),
-            ["filter", "copy", "query", "new-connection", "settings"]
+            ["settings", "filter", "copy", "query", "new-connection"]
         );
     }
 
