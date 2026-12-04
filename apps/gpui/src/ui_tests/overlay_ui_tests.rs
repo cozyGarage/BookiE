@@ -179,3 +179,46 @@ fn window_shortcuts_do_not_run_behind_an_open_dialog(cx: &mut TestAppContext) {
         assert!(!view.palette.open);
     });
 }
+
+#[gpui::test]
+fn an_empty_palette_shows_recent_commands_under_a_recent_heading_before_the_groups(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    view.update(cx, |view, _| view.palette.recent = vec!["theme"]);
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.read_with(cx, |view, cx| {
+        let shown = view.palette_shown(cx);
+        assert_eq!(view.palette_actions()[shown[0]].id, "theme");
+        assert_eq!(
+            shown
+                .iter()
+                .filter(|index| view.palette_actions()[**index].id == "theme")
+                .count(),
+            1
+        );
+    });
+    let recent = cx
+        .debug_bounds("palette-group-header-Recent")
+        .expect("recent heading is visible");
+    let first = cx
+        .debug_bounds("palette-command-row-0")
+        .expect("first command is visible");
+    assert!(
+        recent.bottom() <= first.origin.y,
+        "recent heading precedes the recent command"
+    );
+    let table = cx
+        .debug_bounds("palette-group-header-Table")
+        .expect("groups follow the recent section");
+    assert!(first.bottom() <= table.origin.y);
+
+    cx.simulate_input("theme");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        cx.debug_bounds("palette-group-header-Recent").is_none(),
+        "search results drop the recent section"
+    );
+}

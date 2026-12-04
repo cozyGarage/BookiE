@@ -6,6 +6,38 @@ use drivers_redis::RedisDriver;
 
 #[tokio::test]
 #[ignore = "requires the driver tls fixture"]
+async fn refused_redis_authentication_does_not_expose_credentials() {
+    let fixture = DriverTlsFixture::from_env();
+    let marker = "wrong-password-marker-4805";
+    for mut options in [
+        fixture.redis_plaintext(),
+        fixture.redis(TlsMode::VerifyFull, Some(fixture.ca_cert.clone())),
+    ] {
+        RedisDriver
+            .connect(options.clone())
+            .await
+            .expect("valid credentials connect");
+        let scheme = if options.tls.mode == TlsMode::Disabled {
+            "redis"
+        } else {
+            "rediss"
+        };
+        let uri = format!("{scheme}://:{marker}@{}:{}/0", options.host, options.port);
+        options.password = secrecy::SecretString::new(marker.to_owned().into());
+        let error = match RedisDriver.connect(options).await {
+            Ok(_) => panic!("wrong credentials must be refused"),
+            Err(error) => error,
+        };
+        assert!(matches!(error, DriverError::AuthFailed), "{error:?}");
+        for rendered in [error.to_string(), format!("{error:?}")] {
+            assert!(!rendered.contains(marker));
+            assert!(!rendered.contains(&uri));
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires the driver tls fixture"]
 async fn a_verifying_mode_connects_with_the_fixture_authority() {
     let fixture = DriverTlsFixture::from_env();
     let options = fixture.redis(TlsMode::VerifyFull, Some(fixture.ca_cert.clone()));

@@ -4,7 +4,36 @@ use std::path::{Path, PathBuf};
 use bookie_app_services::open_request::{OpenRejection, OpenablePath, classify_openable};
 use bookie_app_services::sql_file::read_sql_file;
 
+use super::external_open_requests::Inbox;
 use crate::*;
+
+pub(crate) fn subscribe_external_requests(
+    view: &Entity<GridView>,
+    inbox: Inbox,
+    receiver: async_channel::Receiver<Vec<OsString>>,
+    cx: &mut App,
+) {
+    view.update(cx, |_, cx| {
+        cx.spawn(async move |this, cx| {
+            while let Ok(arguments) = receiver.recv().await {
+                let _ = this.update(cx, |view, cx| {
+                    cx.activate(true);
+                    if let Some(request) = launch_request(&arguments) {
+                        view.handle_external_launch_request(request, cx);
+                    }
+                });
+                if inbox.overflowed() {
+                    let _ = this.update(cx, |view, cx| {
+                        view.status = "Some open requests could not be queued; reopen those files".into();
+                        cx.activate(true);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
+    });
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum LaunchRequest {
@@ -86,6 +115,19 @@ pub(crate) fn apply_launch_options(view: &mut GridView, prototype_table_loaded: 
 }
 
 impl GridView {
+    fn handle_external_launch_request(&mut self, request: Result<LaunchRequest, String>, cx: &mut Context<Self>) {
+        if matches!(
+            &request,
+            Ok(LaunchRequest::Database(_) | LaunchRequest::ConnectionUrl(_))
+        ) && (self.connection_form.open || self.connection_form.saving || self.connection_form.testing)
+        {
+            self.status = "Finish or cancel the connection form before opening another database or connection".into();
+            cx.notify();
+            return;
+        }
+        self.handle_launch_request(request, cx);
+    }
+
     pub(crate) fn handle_launch_request(&mut self, request: Result<LaunchRequest, String>, cx: &mut Context<Self>) {
         match request {
             Ok(LaunchRequest::Database(path)) => self.open_launch_database(&path, cx),
@@ -134,6 +176,12 @@ impl GridView {
     }
 
     fn open_launch_script(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.search.sql_file.launch_read_pending || self.search.sql_file.opened.is_some() {
+            self.status = "A SQL file is already being opened; try again after it completes".into();
+            cx.notify();
+            return;
+        }
+        self.search.sql_file.launch_read_pending = true;
         self.status = "Reading…".into();
         let shown = path.display().to_string();
         cx.spawn(async move |this, cx| {
@@ -142,6 +190,7 @@ impl GridView {
                 .spawn(async move { read_sql_file(&path).map(|file| file.text) })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                this.search.sql_file.launch_read_pending = false;
                 this.status = match result {
                     Ok(text) => {
                         this.search.sql_file.opened = Some(text);
@@ -292,6 +341,81 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_external_connection_url_preserves_an_open_connection_draft(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.open_connection_dialog(cx);
+                view.connection_form
+                    .host
+                    .update(cx, |input, cx| input.set_content("draft.example", cx));
+                view.handle_external_launch_request(
+                    Ok(LaunchRequest::ConnectionUrl("postgres://other@other.example/db".into())),
+                    cx,
+                );
+            })
+        });
+        view.read_with(cx, |view, cx| {
+            assert!(view.connection_form.open);
+            assert_eq!(view.connection_form.draft(cx).host, "draft.example");
+            assert!(view.status.contains("Finish or cancel"));
+        });
+    }
+
+    #[gpui::test]
+    fn an_external_database_open_preserves_an_open_connection_draft(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let directory = tempfile::tempdir().expect("temp dir");
+        let database = directory.path().join("database.sqlite");
+        std::fs::write(&database, b"SQLite format 3\0").expect("database header");
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.open_connection_dialog(cx);
+                view.connection_form
+                    .host
+                    .update(cx, |input, cx| input.set_content("draft.example", cx));
+                view.handle_external_launch_request(Ok(LaunchRequest::Database(database)), cx);
+            })
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.connection_form.draft(cx).host, "draft.example");
+            assert!(!view.connection_form.saving);
+            assert!(view.status.contains("Finish or cancel"));
+        });
+    }
+
+    #[gpui::test]
+    fn a_running_window_routes_an_external_sql_request_to_its_editor(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let directory = tempfile::tempdir().expect("temp dir");
+        let script = directory.path().join("external.sql");
+        std::fs::write(&script, "SELECT 99;").expect("script");
+        let (inbox, receiver) = Inbox::new();
+        cx.update(|_, app| subscribe_external_requests(&view, inbox.clone(), receiver, app));
+        inbox.enqueue(vec![script.into_os_string()]);
+        cx.run_until_parked();
+        cx.update(|window, app| {
+            view.update(app, |view, app| view.apply_opened_sql(window, app));
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 99;");
+        });
+    }
+
+    #[gpui::test]
+    fn a_running_window_reports_a_batched_external_open(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let (inbox, receiver) = Inbox::new();
+        cx.update(|_, app| subscribe_external_requests(&view, inbox.clone(), receiver, app));
+        inbox.enqueue(vec!["first.sql".into(), "second.sql".into()]);
+        cx.run_until_parked();
+        view.read_with(cx, |view, cx| {
+            assert!(view.status.contains("Open one file or connection URL at a time"));
+            assert!(view.sql_input.read(cx).value().is_empty());
+        });
+    }
+
+    #[gpui::test]
     fn a_launch_script_is_read_into_the_editor(cx: &mut gpui::TestAppContext) {
         let (view, cx) = crate::ui_tests::open(cx);
         let directory = tempfile::tempdir().expect("temp dir");
@@ -310,6 +434,30 @@ mod tests {
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
             assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 42;");
             assert!(view.status.starts_with("Opened "), "{}", view.status);
+        });
+    }
+
+    #[gpui::test]
+    fn a_second_launch_script_does_not_replace_the_file_being_read(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let directory = tempfile::tempdir().expect("temp dir");
+        let first = directory.path().join("first.sql");
+        let second = directory.path().join("second.sql");
+        std::fs::write(&first, "SELECT 1;").expect("first script");
+        std::fs::write(&second, "SELECT 2;").expect("second script");
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.handle_launch_request(Ok(LaunchRequest::SqlScript(first)), cx);
+                view.handle_launch_request(Ok(LaunchRequest::SqlScript(second)), cx);
+                assert!(view.status.contains("already being opened"));
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.apply_opened_sql(window, cx));
+        });
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1;");
         });
     }
 

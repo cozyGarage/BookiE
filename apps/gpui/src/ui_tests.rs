@@ -3329,14 +3329,17 @@ fn the_home_search_filters_saved_connections_by_name(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
-fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
+fn home_with_connections(
+    cx: &mut TestAppContext,
+    window: gpui::Size<gpui::Pixels>,
+    count: u128,
+) -> &mut VisualTestContext {
     use gpui_kit::test::TestWindowExt;
     let (view, cx) = open(cx);
-    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(500.0)));
+    cx.simulate_resize(window);
     view.update(cx, |view, cx| {
         view.tabs.open_home();
-        view.connections = (0..40)
+        view.connections = (0..count)
             .map(|index| bookie_app_services::read_session::ConnectionSummary {
                 id: uuid::Uuid::from_u128(index + 1),
                 name: format!("Connection {index}"),
@@ -3353,10 +3356,15 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    let before = cx.debug_bounds("home-connection-39").expect("last connection exists");
-    cx.simulate_mouse_move(gpui::point(gpui::px(700.0), gpui::px(300.0)), None, Default::default());
+    cx
+}
+
+fn scroll_home_down(cx: &mut VisualTestContext, window: gpui::Size<gpui::Pixels>) {
+    use gpui_kit::test::TestWindowExt;
+    let inside = gpui::point(window.width * 0.7, window.height * 0.6);
+    cx.simulate_mouse_move(inside, None, Default::default());
     cx.simulate_event(gpui::ScrollEvent {
-        position: gpui::point(gpui::px(700.0), gpui::px(300.0)),
+        position: inside,
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-3000.0))),
         modifiers: Default::default(),
         touch_phase: gpui::TouchPhase::Moved,
@@ -3364,6 +3372,17 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
+}
+
+fn default_window() -> gpui::Size<gpui::Pixels> {
+    let (width, height) = bookie_gpui::window_geometry::initial_size(1920.0, 1080.0);
+    gpui::size(gpui::px(width), gpui::px(height))
+}
+
+fn assert_home_scrolls_to_the_last_connection(cx: &mut TestAppContext, window: gpui::Size<gpui::Pixels>) {
+    let cx = home_with_connections(cx, window, 40);
+    let before = cx.debug_bounds("home-connection-39").expect("last connection exists");
+    scroll_home_down(cx, window);
     let after = cx
         .debug_bounds("home-connection-39")
         .expect("last connection exists after scrolling");
@@ -3372,8 +3391,36 @@ fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
         "scrolling moves the last connection into view"
     );
     assert!(
-        after.origin.y + after.size.height < gpui::px(500.0),
+        after.origin.y + after.size.height < window.height,
         "last connection is reachable"
+    );
+}
+
+#[gpui::test]
+fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
+    assert_home_scrolls_to_the_last_connection(cx, gpui::size(gpui::px(1000.0), gpui::px(500.0)));
+}
+
+#[gpui::test]
+fn home_scrolls_to_the_last_saved_connection_in_the_default_window(cx: &mut TestAppContext) {
+    assert_home_scrolls_to_the_last_connection(cx, default_window());
+}
+
+#[gpui::test]
+fn a_short_home_list_fits_the_default_window_and_does_not_scroll(cx: &mut TestAppContext) {
+    let window = default_window();
+    let cx = home_with_connections(cx, window, 3);
+    let first = cx.debug_bounds("home-connection-0").expect("first connection");
+    let last = cx.debug_bounds("home-connection-2").expect("last connection");
+    assert!(
+        last.origin.y + last.size.height < window.height,
+        "every connection is visible"
+    );
+    scroll_home_down(cx, window);
+    assert_eq!(
+        cx.debug_bounds("home-connection-0").expect("first connection").origin,
+        first.origin,
+        "a list that fits does not move"
     );
 }
 
