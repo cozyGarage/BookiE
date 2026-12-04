@@ -375,7 +375,7 @@ impl GridView {
         cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {
             InputEvent::Changed => {
                 this.invalidate_scans();
-                this.search.cursor = MatchCursor::default();
+                this.grid.cursor = MatchCursor::default();
                 this.status.clear();
                 cx.notify();
             }
@@ -670,7 +670,13 @@ impl GridView {
             focus: table_focus,
             surface_focus,
             table_source: source.clone(),
-            grid: grid_state::GridState::new(pager, panel_state::CellEditState::new(editor, value_editor), source),
+            grid: grid_state::GridState::new(
+                pager,
+                panel_state::CellEditState::new(editor, value_editor),
+                source,
+                find,
+                filter,
+            ),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -708,7 +714,7 @@ impl GridView {
             restore_grid_focus: false,
             continuous: false,
             grid_is_query: false,
-            search: panel_state::SearchState::new(find, filter),
+            search: panel_state::SearchState::new(),
             detail_open: false,
             image_cache: Default::default(),
             row_detail_open: false,

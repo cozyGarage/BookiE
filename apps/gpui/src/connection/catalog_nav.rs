@@ -386,8 +386,8 @@ impl GridView {
         self.connection_info = None;
         self.table_sizes = Default::default();
         self.table_sorts.clear();
-        self.search.server.applied.clear();
-        self.search.server.shown_for = None;
+        self.grid.server.applied.clear();
+        self.grid.server.shown_for = None;
         self.edits_changed();
         self.reset_edit_history();
         self.close_insert_form();
@@ -472,10 +472,9 @@ impl GridView {
         if self.transaction_open() || self.reject_view_edits() {
             return false;
         }
-        self.grid.cell_edit.edits.clear();
-        self.grid.cell_edit.table.clear();
+        self.grid.clear_edits();
         self.grid.compare = None;
-        self.search.cursor = Default::default();
+        self.grid.cursor = Default::default();
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
             Opened::Table(table) => {
@@ -506,13 +505,13 @@ impl GridView {
     pub(crate) fn has_view_edits(&self) -> bool {
         self.grid.cell_edit.active.is_some()
             || !self.grid.cell_edit.edits.is_empty()
-            || !self.grid.cell_edit.table.is_empty()
+            || self.grid.has_parked_table_edits()
             || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
     fn has_table_edits(&self) -> bool {
         if self.grid_is_query {
-            return !self.grid.cell_edit.table.is_empty();
+            return self.grid.has_parked_table_edits();
         }
         self.save.busy || self.grid.cell_edit.active.is_some() || !self.grid.cell_edit.edits.is_empty()
     }
@@ -534,8 +533,7 @@ impl GridView {
         self.reset_edit_history();
         self.save.checks.clear();
         self.grid.cell_edit.active = None;
-        self.grid.cell_edit.edits.clear();
-        self.grid.cell_edit.table.clear();
+        self.grid.clear_edits();
         for slot in &mut self.run_tabs.slots {
             slot.edits.clear();
         }
@@ -757,7 +755,7 @@ impl GridView {
         if !self.grid_is_query {
             self.grid.source = table;
             self.grid.compare = None;
-            self.search.cursor = Default::default();
+            self.grid.cursor = Default::default();
             self.sidebar.fields.clear();
             self.set_mode(Mode::All);
         }
@@ -783,10 +781,9 @@ impl GridView {
         self.catalog.grid_table = identity.clone();
         self.grid.source = table.clone();
         self.table_source = table;
-        self.grid.cell_edit.edits.clear();
-        self.grid.cell_edit.table.clear();
+        self.grid.clear_edits();
         self.grid.compare = None;
-        self.search.cursor = Default::default();
+        self.grid.cursor = Default::default();
         self.set_mode(Mode::All);
         self.tabs.open_table(&identity);
         self.grid_is_query = false;

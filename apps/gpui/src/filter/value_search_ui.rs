@@ -73,10 +73,10 @@ impl GridView {
     }
 
     pub(crate) fn focus_value_search_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.search.values.focus) {
+        if !std::mem::take(&mut self.grid.values.focus) {
             return;
         }
-        if let Some(input) = &self.search.values.input {
+        if let Some(input) = &self.grid.values.input {
             window.focus(&input.read(cx).focus_handle(cx), cx);
         }
     }
@@ -86,7 +86,7 @@ impl GridView {
             self.status = "Connect to a database to search its values".into();
             return;
         }
-        let input = self.search.values.input.get_or_insert_with(|| {
+        let input = self.grid.values.input.get_or_insert_with(|| {
             let input = cx.new(|cx| TextInput::new("Text or value to look for in every table", cx));
             cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Submit) {
@@ -97,18 +97,18 @@ impl GridView {
             input
         });
         input.update(cx, |input, cx| input.set_content("", cx));
-        self.search.values.open = true;
-        self.search.values.focus = true;
+        self.grid.values.open = true;
+        self.grid.values.focus = true;
         self.status = "Type a value, then press Enter to search every table".into();
         cx.notify();
     }
 
     pub(crate) fn run_value_search(&mut self, cx: &mut Context<Self>) {
-        let (Some(session), Some(input)) = (self.live.clone(), self.search.values.input.clone()) else {
+        let (Some(session), Some(input)) = (self.live.clone(), self.grid.values.input.clone()) else {
             return;
         };
         let term = input.read(cx).content().trim().to_string();
-        let mode = if self.search.values.exact {
+        let mode = if self.grid.values.exact {
             SearchMode::Exact
         } else {
             SearchMode::Contains
@@ -117,7 +117,7 @@ impl GridView {
             mode,
             include_non_text: false,
         };
-        self.search.values.open = false;
+        self.grid.values.open = false;
         self.tabs.open_query();
         self.sync_grid_owner();
         self.status = format!("Searching every table for \"{term}\"…");
@@ -168,14 +168,14 @@ impl GridView {
     }
 
     pub(crate) fn value_search_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let input = self.search.values.input.clone()?;
-        if !self.search.values.open {
+        let input = self.grid.values.input.clone()?;
+        if !self.grid.values.open {
             return None;
         }
-        let exact = self.search.values.exact;
+        let exact = self.grid.values.exact;
         let mode = |id: &'static str, label: &'static str, on: bool| {
             segment(id, label, on == exact, theme).on_click(cx.listener(move |this, _, _, cx| {
-                this.search.values.exact = on;
+                this.grid.values.exact = on;
                 cx.notify();
             }))
         };
@@ -197,7 +197,7 @@ impl GridView {
                 .child(
                     button(ButtonKind::Ghost, "cancel-value-search", "Cancel", theme).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.search.values.open = false;
+                            this.grid.values.open = false;
                             cx.notify();
                         },
                     )),

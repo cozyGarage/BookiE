@@ -352,7 +352,7 @@ fn a_table_count_cannot_replace_status_after_the_filter_changes(cx: &mut TestApp
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.count_table_rows(cx);
-        view.search
+        view.grid
             .server
             .applied
             .push((view.catalog.grid_table.clone(), "id = 1".into(), None));
@@ -3586,7 +3586,7 @@ fn narrow_grid_toolbar_keeps_actions_inside_window(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.sidebar.open = true;
         view.sidebar.width = 340.0;
-        view.search.filter_visible = true;
+        view.grid.filter_visible = true;
         cx.notify();
     });
     for width in [1100.0, 900.0] {
@@ -3676,8 +3676,8 @@ fn tab_moves_focus_from_the_filter_field(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.search.filter_visible = true;
-            let focus = view.search.filter.read(cx).focus_handle_for_tests();
+            view.grid.filter_visible = true;
+            let focus = view.grid.filter.read(cx).focus_handle_for_tests();
             window.focus(&focus, cx);
             cx.notify();
         });
@@ -3708,7 +3708,7 @@ fn compact_menu_can_be_opened_from_find_with_keyboard(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(gpui::px(720.0), gpui::px(800.0)));
     cx.run_until_parked();
     cx.update(|window, cx| {
-        let focus = view.read(cx).search.find.read(cx).focus_handle_for_tests();
+        let focus = view.read(cx).grid.find.read(cx).focus_handle_for_tests();
         window.focus(&focus, cx);
     });
     let mut more_is_focused = false;
@@ -4369,14 +4369,14 @@ fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&s
         view.update(cx, |view, cx| {
             assert!(view.grid_is_query, "a result is showing");
             view.open_filter_rule_bar(cx);
-            assert!(view.search.rule.open, "the dialog opens on a result: {}", view.status);
-            view.search
+            assert!(view.grid.rule.open, "the dialog opens on a result: {}", view.status);
+            view.grid
                 .rule
                 .column
                 .clone()
                 .expect("column field")
                 .update(cx, |input, cx| input.set_content("customer", cx));
-            view.search
+            view.grid
                 .rule
                 .value
                 .clone()
@@ -4385,10 +4385,10 @@ fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&s
             if let Some((value, any)) = second {
                 view.add_filter_condition(cx);
                 view.set_condition_column(0, "customer");
-                view.search.rule.extra[0]
+                view.grid.rule.extra[0]
                     .value
                     .update(cx, |input, cx| input.set_content(value, cx));
-                view.search.rule.any = any;
+                view.grid.rule.any = any;
             }
             view.run_filter_rule(cx);
         })
@@ -4396,7 +4396,7 @@ fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&s
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert!(!view.search.rule.open, "{}", view.status);
+        assert!(!view.grid.rule.open, "{}", view.status);
         view.dataset_count()
     })
 }
@@ -4423,13 +4423,13 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
-            view.search
+            view.grid
                 .rule
                 .column
                 .clone()
                 .expect("column field")
                 .update(cx, |input, cx| input.set_content("customer", cx));
-            view.search
+            view.grid
                 .rule
                 .value
                 .clone()
@@ -4441,7 +4441,7 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert!(!view.search.rule.open, "{}", view.status);
+        assert!(!view.grid.rule.open, "{}", view.status);
         assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
         let text = view.sql_input.read(cx).value().to_string();
         assert!(

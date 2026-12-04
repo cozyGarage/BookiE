@@ -35,7 +35,7 @@ impl GridView {
     fn next_unused_sort_column(&self) -> Option<String> {
         self.sort_dialog_columns()
             .into_iter()
-            .find(|name| !self.search.sort.keys.iter().any(|key| key.column == *name))
+            .find(|name| !self.grid.sort.keys.iter().any(|key| key.column == *name))
     }
 
     pub(crate) fn open_sort_dialog(&mut self, cx: &mut Context<Self>) {
@@ -52,25 +52,25 @@ impl GridView {
                 .iter()
                 .any(|column| column.name == key.column)
         });
-        self.search.sort.keys = keys;
-        if self.search.sort.keys.is_empty()
+        self.grid.sort.keys = keys;
+        if self.grid.sort.keys.is_empty()
             && let Some(column) = self.next_unused_sort_column()
         {
-            self.search.sort.keys.push(TableSort {
+            self.grid.sort.keys.push(TableSort {
                 column,
                 ascending: true,
             });
         }
-        self.search.sort.table = Some(self.catalog.grid_table.clone());
-        self.search.sort.open = true;
+        self.grid.sort.table = Some(self.catalog.grid_table.clone());
+        self.grid.sort.open = true;
         cx.notify();
     }
 
     pub(crate) fn add_sort_key(&mut self, cx: &mut Context<Self>) {
-        if self.search.sort.keys.len() >= MAX_SORT_KEYS {
+        if self.grid.sort.keys.len() >= MAX_SORT_KEYS {
             self.status = bookie_app_services::sort_keys::SortKeysError::TooMany.to_string();
         } else if let Some(column) = self.next_unused_sort_column() {
-            self.search.sort.keys.push(TableSort {
+            self.grid.sort.keys.push(TableSort {
                 column,
                 ascending: true,
             });
@@ -81,14 +81,14 @@ impl GridView {
     }
 
     pub(crate) fn remove_sort_key(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index < self.search.sort.keys.len() {
-            self.search.sort.keys.remove(index);
+        if index < self.grid.sort.keys.len() {
+            self.grid.sort.keys.remove(index);
         }
         cx.notify();
     }
 
     pub(crate) fn move_sort_key(&mut self, index: usize, earlier: bool, cx: &mut Context<Self>) {
-        let keys = &mut self.search.sort.keys;
+        let keys = &mut self.grid.sort.keys;
         let other = if earlier { index.checked_sub(1) } else { Some(index + 1) };
         if let Some(other) = other.filter(|other| index < keys.len() && *other < keys.len()) {
             keys.swap(index, other);
@@ -98,7 +98,7 @@ impl GridView {
 
     pub(crate) fn set_sort_key_column(&mut self, index: usize, name: &str, cx: &mut Context<Self>) {
         let taken = self
-            .search
+            .grid
             .sort
             .keys
             .iter()
@@ -106,27 +106,27 @@ impl GridView {
             .any(|(at, key)| at != index && key.column == name);
         if taken {
             self.status = format!("{name} is already a sort key");
-        } else if let Some(key) = self.search.sort.keys.get_mut(index) {
+        } else if let Some(key) = self.grid.sort.keys.get_mut(index) {
             key.column = name.to_owned();
         }
         cx.notify();
     }
 
     pub(crate) fn flip_sort_key(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(key) = self.search.sort.keys.get_mut(index) {
+        if let Some(key) = self.grid.sort.keys.get_mut(index) {
             key.ascending = !key.ascending;
         }
         cx.notify();
     }
 
     pub(crate) fn apply_sort_dialog(&mut self, cx: &mut Context<Self>) {
-        if self.search.sort.table.as_ref() != Some(&self.catalog.grid_table) {
-            self.search.sort.open = false;
+        if self.grid.sort.table.as_ref() != Some(&self.catalog.grid_table) {
+            self.grid.sort.open = false;
             self.status = "The table changed; open Sort by again".into();
             cx.notify();
             return;
         }
-        let keys = match SortKeys::new(self.search.sort.keys.clone()) {
+        let keys = match SortKeys::new(self.grid.sort.keys.clone()) {
             Ok(keys) => keys,
             Err(error) => {
                 self.status = error.to_string();
@@ -134,14 +134,14 @@ impl GridView {
                 return;
             }
         };
-        self.search.sort.open = false;
+        self.grid.sort.open = false;
         self.apply_sort_keys(keys, None, cx);
         cx.notify();
     }
 
     fn sort_key_row(&self, index: usize, key: &TableSort, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_component::menu::DropdownMenu as _;
-        let last = index + 1 == self.search.sort.keys.len();
+        let last = index + 1 == self.grid.sort.keys.len();
         let names: Vec<gpui::SharedString> = self.sort_dialog_columns().into_iter().map(Into::into).collect();
         let selected: gpui::SharedString = key.column.clone().into();
         let owner = cx.entity().downgrade();
@@ -188,10 +188,10 @@ impl GridView {
     }
 
     pub(crate) fn sort_dialog_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.search.sort.open {
+        if !self.grid.sort.open {
             return None;
         }
-        let keys = &self.search.sort.keys;
+        let keys = &self.grid.sort.keys;
         let title = format!(
             "Sort by · {} of {MAX_SORT_KEYS} keys",
             bookie_gpui::counts::count_noun(keys.len() as u64, "key", "keys")
@@ -210,7 +210,7 @@ impl GridView {
             .child(div().flex_1())
             .child(
                 button(ButtonKind::Ghost, "cancel-sort-by", "Cancel", theme).on_click(cx.listener(|this, _, _, cx| {
-                    this.search.sort.open = false;
+                    this.grid.sort.open = false;
                     cx.notify();
                 })),
             )

@@ -82,12 +82,12 @@ impl GridView {
             self.grid.pager = self.grid.pager.with_total(self.dataset_count());
         }
         self.clear_status_on_tab_change();
-        if std::mem::take(&mut self.search.reset) {
-            self.search.find.update(cx, |find, cx| find.set_content_quiet("", cx));
-            self.search
+        if std::mem::take(&mut self.grid.reset) {
+            self.grid.find.update(cx, |find, cx| find.set_content_quiet("", cx));
+            self.grid
                 .filter
                 .update(cx, |filter, cx| filter.set_content_quiet("", cx));
-            self.search.filter_visible = false;
+            self.grid.filter_visible = false;
         }
         let placeholder = crate::editor_placeholder(&self.keymap);
         if self.editor_hint != placeholder {
@@ -345,7 +345,7 @@ impl GridView {
                     .min_w(px(size::FIND_MIN_WIDTH))
                     .max_w(px(size::FIND_WIDTH))
                     .debug_selector(|| "grid-find-field".into())
-                    .child(self.search.find.clone()),
+                    .child(self.grid.find.clone()),
             )
             .child(
                 compact_icon_button("find-prev", "chevron-up", "Previous match", theme)
@@ -381,7 +381,7 @@ impl GridView {
     }
 
     fn grid_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        self.search.filter_visible.then(|| {
+        self.grid.filter_visible.then(|| {
             div()
                 .debug_selector(|| "loaded-row-filter".into())
                 .flex_none()
@@ -396,7 +396,7 @@ impl GridView {
                         .flex_1()
                         .min_w_0()
                         .max_w(px(size::FILTER_WIDTH))
-                        .child(self.search.filter.clone()),
+                        .child(self.grid.filter.clone()),
                 )
                 .child(
                     compact_button(ButtonKind::Primary, "apply", "Apply", theme)
