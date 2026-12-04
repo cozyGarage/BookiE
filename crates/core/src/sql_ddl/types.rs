@@ -60,6 +60,9 @@ pub enum BuildDdlError {
     #[error("unsafe column type: {0}")]
     UnsafeType(String),
 
+    #[error("the original PostgreSQL column type identity is unavailable; reload its metadata")]
+    CatalogTypeIdentityUnavailable,
+
     #[error("unsafe default expression: {0}")]
     UnsafeDefault(String),
 
@@ -797,6 +800,14 @@ pub(crate) fn render_column_definition(
 ) -> Result<String, BuildDdlError> {
     validate_column_name(&column.name)?;
     validate_column_type(driver_id, &column.data_type)?;
+    if driver_id == "postgres"
+        && let Some(original) = &column.original
+        && original.data_type == column.data_type
+        && (original.enum_type.is_some() || original.domain_type.is_some())
+        && original.ddl_data_type.is_none()
+    {
+        return Err(BuildDdlError::CatalogTypeIdentityUnavailable);
+    }
     let ddl_type = column
         .original
         .as_ref()

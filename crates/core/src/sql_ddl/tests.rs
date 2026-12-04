@@ -62,6 +62,22 @@ fn postgres_catalog_ddl_type_is_used_only_for_the_unchanged_type_and_is_validate
     ));
 }
 
+#[test]
+fn postgres_missing_catalog_ddl_type_must_not_rebind_a_known_custom_type() {
+    let mut original = mysql_generated_info("mood");
+    original.is_generated = false;
+    original.enum_type = Some(crate::QualifiedTypeName {
+        schema: "public".into(),
+        name: "mood".into(),
+    });
+    original.ddl_data_type = None;
+    let draft = DraftColumn::from_info(original);
+    assert!(
+        build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err(),
+        "missing stable DDL metadata must not fall back to an unqualified catalog type"
+    );
+}
+
 fn pk(mut col: DraftColumn) -> DraftColumn {
     col.primary_key = true;
     col.nullable = false;
