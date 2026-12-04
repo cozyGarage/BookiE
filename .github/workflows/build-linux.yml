@@ -1013,7 +1013,7 @@ jobs:
       - name: Remove shared PostgreSQL fixture files
         if: always()
         run: |
-          if [[ -d /var/tmp/bookie-pg-release-fixtures ]]; then
+          if [ -d /var/tmp/bookie-pg-release-fixtures ]; then
             find /var/tmp/bookie-pg-release-fixtures -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
           fi
 
