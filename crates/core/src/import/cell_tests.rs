@@ -499,6 +499,11 @@ fn an_unknown_type_is_read_as_text_rather_than_refused() {
 }
 
 #[test]
+fn schema_name_does_not_change_unknown_type_input_classification() {
+    assert_eq!(column_kind("numeric_schema.my_enum"), ColumnKind::Text);
+}
+
+#[test]
 fn a_field_that_does_not_fit_its_column_names_the_failure_without_its_contents() {
     let error = parse_cell("not a number", ColumnKind::Int).expect_err("refused");
 
