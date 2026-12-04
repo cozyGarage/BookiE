@@ -836,6 +836,7 @@ jobs:
           bash scripts/prepull-test-images.sh mysql
           bash scripts/prepull-test-images.sh postgres
       - name: Focused MySQL and PostgreSQL rollback cases
+        id: rollback-fixture
         env:
           BOOKIE_SOURCE_COMMIT: ${{ needs.pin-revision.outputs.revision }}
           BOOKIE_BUILD_IMAGE: ghcr.io/cozygarage/bookie/ci-debian-testing:${{ needs.ensure-ci-build-image.outputs.tag }}
@@ -864,7 +865,9 @@ jobs:
             "$BOOKIE_BUILD_IMAGE" python3 scripts/run-test-layer.py b4-rollback
 
       - name: Upload validation evidence
-        if: always()
+        if: >-
+          always() && (steps.rollback-fixture.outcome == 'success' ||
+          steps.rollback-fixture.outcome == 'failure')
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: regression-b4-rollback-${{ github.run_id }}-${{ github.run_attempt }}
@@ -931,12 +934,15 @@ jobs:
       - name: Pre-pull fixture images
         run: bash scripts/prepull-test-images.sh driver-tls
       - name: Driver TLS fixture
+        id: tls-fixture
         env:
           BOOKIE_TEST_BUNDLE: ${{ runner.temp }}/bookie-driver-tls-bundle
         run: python3 scripts/run-test-layer.py tls
 
       - name: Upload validation evidence
-        if: always()
+        if: >-
+          always() && (steps.tls-fixture.outcome == 'success' ||
+          steps.tls-fixture.outcome == 'failure')
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: regression-driver-tls-${{ github.run_id }}-${{ github.run_attempt }}
@@ -988,6 +994,7 @@ jobs:
       - name: Select isolated MCP HTTP port
         run: python3 scripts/ci-mcp-port.py 4
       - name: PostgreSQL release fixture
+        id: release-fixture
         env:
           BOOKIE_FIXTURE_HOST: host.docker.internal
           BOOKIE_FIXTURE_TOXIPROXY_CONFIG: /var/tmp/bookie-pg-release-fixtures/toxiproxy.json
@@ -1004,7 +1011,9 @@ jobs:
           install -m 0644 tests/fixtures/postgres-release/toxiproxy/toxiproxy.json "$BOOKIE_FIXTURE_TOXIPROXY_CONFIG"
           python3 scripts/run-test-layer.py postgres-release
       - name: Upload validation evidence
-        if: always()
+        if: >-
+          always() && (steps.release-fixture.outcome == 'success' ||
+          steps.release-fixture.outcome == 'failure')
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: regression-pg-release-${{ github.run_id }}-${{ github.run_attempt }}
