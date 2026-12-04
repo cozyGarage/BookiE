@@ -653,13 +653,16 @@ mod tests {
             connection
         });
         let requested = saved[1].id;
-        let connections = bookie_app_services::service_runtime::block_on(async {
-            bookie_storage::save_connections(&saved)
-                .await
-                .map_err(|error| error.to_string())?;
-            bookie_app_services::read_session::list_saved_connections().await
-        })
-        .expect("save the two isolated SQLite fixtures");
+        let config = bookie_app_services::config_io::xdg_config_path("connections.json").unwrap();
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(
+            config,
+            serde_json::to_vec(&serde_json::json!({"version": 2, "connections": saved})).unwrap(),
+        )
+        .unwrap();
+        let connections =
+            bookie_app_services::service_runtime::block_on(bookie_app_services::read_session::list_saved_connections())
+                .unwrap();
         view.update(cx, |view, cx| {
             view.tabs.open_home();
             view.connections = connections;
