@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::error::StorageError;
 
-const MAX_QUERY_BYTES: usize = 1024 * 1024;
+pub const MAX_QUERY_BYTES: usize = 1024 * 1024;
 const MAX_ERROR_BYTES: usize = 16 * 1024;
 const MAX_UNPINNED_ROWS: i64 = 100_000;
 const ROW_CAP_CHECK_INTERVAL: i64 = 1_000;
