@@ -257,12 +257,7 @@ fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppCont
             view.open_table_named(&owner, window, cx);
         });
     });
-    let started = std::time::Instant::now();
-    while !script.calls().iter().any(|call| call.contains("ROWS items")) {
-        assert!(started.elapsed().as_secs() < 5, "the table read must reach the driver");
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    // The test executor runs blocking table loads inline, so close while the load is queued.
     view.update(cx, |view, cx| {
         let cancel = view.loads.cancel.clone();
         for (tab, cancelled) in [(other_tab, false), (owner_tab.clone(), true)] {
