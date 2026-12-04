@@ -24,7 +24,10 @@ pub(super) fn resolved_order_by(
         ));
         selected.push(column.name.as_str());
     }
-    for column in columns.iter().filter(|column| column.primary_key) {
+    let key_columns = columns
+        .iter()
+        .filter(|column| column.primary_key && driver_id != "cassandra");
+    for column in key_columns {
         if selected.contains(&column.name.as_str()) {
             continue;
         }
