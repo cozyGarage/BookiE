@@ -62,18 +62,15 @@ fn start_query(
 }
 
 fn from_another_thread_once_the_driver_is_called(
-    script: &Arc<Script>,
-    needle: &'static str,
+    dispatch: std::sync::mpsc::Receiver<()>,
     act: impl FnOnce() + Send + 'static,
-) {
-    let script = script.clone();
+) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while !script.calls().iter().any(|call| call.contains(needle)) && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        dispatch
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the scripted operation must enter the driver");
         act();
-    });
+    })
 }
 
 fn tick_until_idle(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTestContext) {
@@ -90,13 +87,15 @@ fn stopping_a_query_the_driver_never_confirms_ends_promptly_and_says_the_outcome
     cx: &mut TestAppContext,
 ) {
     let script = Script::new();
-    script.on("HELD", Reply::Hold);
+    let (entered, dispatch) = std::sync::mpsc::channel();
+    script.on("HELD", Reply::Signal(entered, Box::new(Reply::Hold)));
     let session = scripted_session(&script);
     let (view, cx) = crate::ui_tests::open(cx);
     start_query(&view, cx, &session, "SELECT HELD");
     let stop = view.read_with(cx, |view, _| view.queries.cancel.clone());
-    from_another_thread_once_the_driver_is_called(&script, "HELD", move || stop.cancel());
+    let cancel = from_another_thread_once_the_driver_is_called(dispatch, move || stop.cancel());
     tick_until_idle(&view, cx);
+    cancel.join().expect("cancel the held operation");
 
     assert_eq!(
         script.abandoned(),
@@ -162,7 +161,11 @@ async fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppCont
 fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_works(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let first = Script::new();
-    first.on("SELECT N", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
+    let (entered, dispatch) = std::sync::mpsc::channel();
+    first.on(
+        "SELECT N",
+        Reply::Signal(entered, Box::new(Reply::AfterGate(gate.clone(), Box::new(numbers(111))))),
+    );
     let second = Script::new();
     second.on("SELECT N", numbers(222));
     let (first_session, second_session) = (scripted_session(&first), scripted_session(&second));
@@ -171,8 +174,9 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
     start_query(&view, cx, &first_session, "SELECT N");
     let before = view.read_with(cx, |view, _| view.run_tabs.slots.len());
     cx.update(|_, cx| view.update(cx, |view, _| view.live = Some(second_session.clone())));
-    from_another_thread_once_the_driver_is_called(&first, "SELECT N", move || gate.notify_one());
+    let release = from_another_thread_once_the_driver_is_called(dispatch, move || gate.notify_one());
     tick_until_idle(&view, cx);
+    release.join().expect("release the old result");
 
     view.read_with(cx, |view, _| {
         assert_eq!(view.run_tabs.slots.len(), before, "the late result added no run");
@@ -308,7 +312,8 @@ fn scripted_write_session(script: &Arc<Script>) -> Arc<bookie_gpui::live::WriteS
 #[gpui::test]
 fn stopping_a_transaction_statement_the_driver_holds_ends_it_and_keeps_the_transaction_usable(cx: &mut TestAppContext) {
     let script = Script::new();
-    script.on("HELD", Reply::Hold);
+    let (entered, dispatch) = std::sync::mpsc::channel();
+    script.on("HELD", Reply::Signal(entered, Box::new(Reply::Hold)));
     let write = scripted_write_session(&script);
     let shared = write
         .begin_transaction_controlled(&tokio_util::sync::CancellationToken::new())
@@ -332,7 +337,7 @@ fn stopping_a_transaction_statement_the_driver_holds_ends_it_and_keeps_the_trans
     });
     let stop = view.read_with(cx, |view, _| view.transaction_statement().map(|s| s.cancel.clone()));
     let stop = stop.expect("the statement is running");
-    from_another_thread_once_the_driver_is_called(&script, "HELD", move || stop.cancel());
+    let cancel = from_another_thread_once_the_driver_is_called(dispatch, move || stop.cancel());
     let started = std::time::Instant::now();
     while view.read_with(cx, |view, _| view.transaction_statement_running()) {
         assert!(
@@ -342,6 +347,7 @@ fn stopping_a_transaction_statement_the_driver_holds_ends_it_and_keeps_the_trans
         cx.executor().tick();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+    cancel.join().expect("cancel the held operation");
     assert_eq!(script.abandoned(), 1, "the held driver call was dropped");
     view.read_with(cx, |view, _| {
         assert!(

@@ -1291,14 +1291,14 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
     use std::sync::Arc;
     let script = Script::new();
     let gate = Arc::new(tokio::sync::Notify::new());
-    let entered = Arc::new(tokio::sync::Notify::new());
+    let (entered, dispatch) = std::sync::mpsc::channel();
     let rows = Reply::Rows {
         columns: vec!["n".into()],
         rows: vec![vec![bookie_core::Value::Int(1)]],
     };
     script.on(
         "SELECT main",
-        Reply::Signal(entered.clone(), Box::new(Reply::AfterGate(gate.clone(), Box::new(rows.clone())))),
+        Reply::Signal(entered, Box::new(Reply::AfterGate(gate.clone(), Box::new(rows.clone())))),
     );
     script.on("SELECT side", rows);
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -1316,7 +1316,6 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
     let opened = runtime
         .block_on(sessions.open_scripted_for_tests(&control))
         .expect("scripted session");
-    let handle = runtime.handle().clone();
     let live = super::LiveSession::from_store(runtime, sessions, opened);
 
     let main_session = live.clone();
@@ -1325,11 +1324,9 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
             .run_query_bound("SELECT main", &[], 10, &tokio_util::sync::CancellationToken::new())
             .map(|_| ())
     });
-    handle.block_on(async {
-        tokio::time::timeout(std::time::Duration::from_secs(10), entered.notified())
-            .await
-            .expect("the main read must enter the driver");
-    });
+    dispatch
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the main read must enter the driver");
     live.run_side_query_bound("SELECT side", &[], 10, &tokio_util::sync::CancellationToken::new())
         .expect("the side read succeeds");
     gate.notify_one();

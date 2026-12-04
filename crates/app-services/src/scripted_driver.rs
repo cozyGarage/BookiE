@@ -19,7 +19,7 @@ pub enum Reply {
     Fail(String),
     Hold,
     AfterGate(Arc<Notify>, Box<Reply>),
-    Signal(Arc<Notify>, Box<Reply>),
+    Signal(std::sync::mpsc::Sender<()>, Box<Reply>),
 }
 
 #[derive(Default)]
@@ -104,7 +104,7 @@ async fn answer(mut reply: Reply) -> Result<QueryResult, DriverError> {
                 *next
             }
             Reply::Signal(entered, next) => {
-                entered.notify_one();
+                let _ = entered.send(());
                 *next
             }
             Reply::Hold => std::future::pending().await,
