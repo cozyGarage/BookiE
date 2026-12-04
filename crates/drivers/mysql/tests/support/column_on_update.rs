@@ -67,6 +67,37 @@ async fn a_structure_alter_keeps_on_update_current_timestamp() {
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn a_structure_alter_keeps_the_column_check_enforced() {
+    let (_container, options) = start_mysql().await;
+    let connection = connect(options).await;
+    connection.execute("CREATE TABLE checked_amount (id INT PRIMARY KEY, amount INT NOT NULL, CONSTRAINT positive_amount CHECK (amount > 0))").await.unwrap();
+    connection
+        .execute("INSERT INTO checked_amount VALUES (1, 10)")
+        .await
+        .unwrap();
+    let columns = connection.fetch_columns(None, "checked_amount").await.unwrap();
+    let mut draft = DraftColumn::from_info(columns.into_iter().find(|column| column.name == "amount").unwrap());
+    draft.comment = Some("positive only".into());
+    for statement in build_alter_column("mysql", None, "checked_amount", &draft).unwrap() {
+        connection.execute(&statement).await.unwrap();
+    }
+    let error = connection
+        .execute("INSERT INTO checked_amount VALUES (2, -1)")
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("positive_amount"), "{error}");
+    assert_eq!(
+        connection
+            .query("SELECT id, amount FROM checked_amount")
+            .await
+            .unwrap()
+            .rows,
+        vec![vec![Value::Int(1), Value::Int(10)]]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn a_structure_alter_keeps_the_srid_of_a_spatial_column() {
     let (_container, options) = start_mysql().await;
     let connection = connect(options).await;
