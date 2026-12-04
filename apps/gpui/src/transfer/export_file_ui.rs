@@ -277,41 +277,46 @@ impl GridView {
         let shown = path.display().to_string();
         cx.spawn(async move |this, cx| {
             let worker_cancel = cancel.clone();
-            let written = bookie_app_services::service_runtime::run(async move {
-                bookie_app_services::export_pages::export_with_async_pages(move |run| {
-                    let sql = target.as_ref().map(|table| SqlTarget {
-                        driver_id: &driver_id,
-                        schema: table.schema.as_deref(),
-                        table: &table.name,
-                    });
-                    let export = ResultExport { format, csv: &csv, sql };
-                    let mut next = range.start;
-                    let mut saved_pages = match (scope, source.streamed()) {
-                        (ExportScope::Full, Some(stream)) => {
-                            Some(stream.saved_export_pages(run, worker_cancel.clone()).ok_or_else(|| {
-                                "The saved result is incomplete and cannot be exported in full".to_owned()
-                            })?)
-                        }
-                        _ => None,
-                    };
-                    write_paged_file_no_replace(
-                        &path,
-                        &columns,
-                        row_count,
-                        &export,
-                        || match saved_pages.as_mut() {
-                            Some(fetch) => next_saved_export_page(fetch, &mut next, end),
-                            None => next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
-                        },
-                        || worker_cancel.is_cancelled(),
-                        |_| {},
-                    )
-                    .map_err(|error| error.to_string())
+            let saved = scope == ExportScope::Full && source.streamed().is_some();
+            let write = move |run| {
+                let sql = target.as_ref().map(|table| SqlTarget {
+                    driver_id: &driver_id,
+                    schema: table.schema.as_deref(),
+                    table: &table.name,
+                });
+                let export = ResultExport { format, csv: &csv, sql };
+                let mut next = range.start;
+                let mut saved_pages = match (run, source.streamed()) {
+                    (Some(run), Some(stream)) => {
+                        Some(stream.saved_export_pages(run, worker_cancel.clone()).ok_or_else(|| {
+                            "The saved result is incomplete and cannot be exported in full".to_owned()
+                        })?)
+                    }
+                    _ => None,
+                };
+                write_paged_file_no_replace(
+                    &path,
+                    &columns,
+                    row_count,
+                    &export,
+                    || match saved_pages.as_mut() {
+                        Some(fetch) => next_saved_export_page(fetch, &mut next, end),
+                        None => next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
+                    },
+                    || worker_cancel.is_cancelled(),
+                    |_| {},
+                )
+                .map_err(|error| error.to_string())
+            };
+            let written = if saved {
+                bookie_app_services::service_runtime::run(async move {
+                    bookie_app_services::export_pages::export_with_async_pages(move |run| write(Some(run))).await
                 })
                 .await
-            })
-            .await
-            .and_then(|result| result);
+                .and_then(|result| result)
+            } else {
+                cx.background_executor().spawn(async move { write(None) }).await
+            };
             this.update(cx, |this, cx| {
                 if this.export.file.generation != generation {
                     return;
