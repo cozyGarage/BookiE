@@ -511,7 +511,7 @@ impl GridView {
                         .child(
                             div()
                                 .id("export-file-title")
-                                .role(gpui::Role::Heading)
+                                .role(gpui::Role::Label)
                                 .aria_label(title.clone())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .child(title),
