@@ -40,7 +40,15 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                    enum_ty.typname::text AS enum_name,
                    CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname::text END AS domain_schema,
                    CASE WHEN ty.typtype = 'd' THEN ty.typname::text END AS domain_name,
-                   CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END::text AS value_e,
+                   CASE
+                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace AND ty.typname IN ('interval', '_interval') AND a.atttypmod <> -1 THEN NULL
+                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace THEN
+                           pg_catalog.format('%I.%I', 'pg_catalog', CASE WHEN ty.typcategory = 'A' AND ty.typelem <> 0 THEN (SELECT typname FROM pg_catalog.pg_type WHERE oid = ty.typelem) ELSE ty.typname END)
+                           || COALESCE(pg_catalog.substring(pg_catalog.format_type(a.atttypid, a.atttypmod), '[(][^)]*[)]'), '')
+                           || CASE WHEN ty.typcategory = 'A' AND ty.typelem <> 0 THEN '[]' ELSE '' END
+                       WHEN pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod)
+                       ELSE pg_catalog.format_type(a.atttypid, a.atttypmod)
+                   END::text AS value_e,
                    NULL::text[] AS columns,
                    NULL::text[] AS ref_columns
             FROM relations
@@ -268,7 +276,15 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
             enum_ty.typname AS enum_name,
             CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname END AS domain_schema,
             CASE WHEN ty.typtype = 'd' THEN ty.typname END AS domain_name,
-            CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END AS ddl_data_type
+            CASE
+                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace AND ty.typname IN ('interval', '_interval') AND a.atttypmod <> -1 THEN NULL
+                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace THEN
+                           pg_catalog.format('%I.%I', 'pg_catalog', CASE WHEN ty.typcategory = 'A' AND ty.typelem <> 0 THEN (SELECT typname FROM pg_catalog.pg_type WHERE oid = ty.typelem) ELSE ty.typname END)
+                           || COALESCE(pg_catalog.substring(pg_catalog.format_type(a.atttypid, a.atttypmod), '[(][^)]*[)]'), '')
+                           || CASE WHEN ty.typcategory = 'A' AND ty.typelem <> 0 THEN '[]' ELSE '' END
+                       WHEN pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod)
+                       ELSE pg_catalog.format_type(a.atttypid, a.atttypmod)
+                   END AS ddl_data_type
          FROM pg_catalog.pg_attribute a
          JOIN pg_catalog.pg_class t ON a.attrelid = t.oid
          JOIN pg_catalog.pg_namespace n ON t.relnamespace = n.oid
