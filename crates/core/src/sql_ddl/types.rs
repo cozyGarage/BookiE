@@ -51,6 +51,12 @@ pub enum BuildDdlError {
     #[error("nothing changed — alter is a no-op")]
     NoChange,
 
+    #[error("cannot alter this generated column because its expression cannot be reconstructed safely")]
+    GeneratedExpressionUnavailable,
+
+    #[error("generated column definitions cannot be changed through this editor")]
+    GeneratedColumnDefinitionChanged,
+
     #[error("unsafe column type: {0}")]
     UnsafeType(String),
 
@@ -182,6 +188,108 @@ pub(crate) fn validate_safe_type(s: &str) -> Result<(), BuildDdlError> {
         return Err(BuildDdlError::UnsafeType(s.into()));
     }
     Ok(())
+}
+
+pub(super) fn is_mysql_generated_type(s: &str) -> bool {
+    s.to_ascii_lowercase().contains("generated always as")
+}
+
+fn validate_mysql_generated_type(s: &str) -> Result<(), BuildDdlError> {
+    if s.len() > MAX_TYPE_LEN {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    }
+    let lower = s.to_ascii_lowercase();
+    let marker = " generated always as (";
+    let mut markers = lower.match_indices(marker);
+    let Some((marker_start, _)) = markers.next() else {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    };
+    if markers.next().is_some() {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    }
+    let base_type = s[..marker_start].trim_end();
+    if base_type.is_empty() {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    }
+    validate_safe_type(base_type)?;
+
+    let expression_start = marker_start + marker.len() - 1;
+    let expression = &s[expression_start..];
+    let Some(expression_end) = mysql_generated_expression_end(expression) else {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    };
+    if expression[1..expression_end - 1].trim().is_empty() {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    }
+    if !matches!(
+        s[expression_start + expression_end..]
+            .trim()
+            .to_ascii_uppercase()
+            .as_str(),
+        "STORED" | "VIRTUAL"
+    ) {
+        return Err(BuildDdlError::UnsafeType(s.into()));
+    }
+    Ok(())
+}
+
+fn mysql_generated_expression_end(expression: &str) -> Option<usize> {
+    let characters: Vec<(usize, char)> = expression.char_indices().collect();
+    if characters.first()?.1 != '(' {
+        return None;
+    }
+    let mut index = 0;
+    let mut depth = 0usize;
+    let mut quote = None;
+    while index < characters.len() {
+        let (offset, character) = characters[index];
+        if let Some(delimiter) = quote {
+            if !consume_mysql_quoted_character(&characters, &mut index, delimiter)? {
+                quote = None;
+            }
+            continue;
+        }
+        if ["--", "/*", "*/", "#"]
+            .iter()
+            .any(|marker| expression[offset..].starts_with(marker))
+        {
+            return None;
+        }
+        if character == '\\' || character == '"' || character == ';' || character.is_control() {
+            return None;
+        }
+        match character {
+            '\'' | '`' => quote = Some(character),
+            '(' => depth += 1,
+            ',' if depth == 1 => return None,
+            ')' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(offset + character.len_utf8());
+                }
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    None
+}
+
+fn consume_mysql_quoted_character(characters: &[(usize, char)], index: &mut usize, delimiter: char) -> Option<bool> {
+    let character = characters.get(*index)?.1;
+    if character == '\\' || character.is_control() {
+        return None;
+    }
+    if character != delimiter {
+        *index += 1;
+        return Some(true);
+    }
+    if characters.get(*index + 1).is_some_and(|(_, next)| *next == delimiter) {
+        *index += 2;
+        return Some(true);
+    }
+    *index += 1;
+    Some(false)
 }
 
 fn is_single_clause(text: &str) -> bool {
@@ -654,9 +762,12 @@ pub(crate) fn validate_column_name(name: &str) -> Result<(), BuildDdlError> {
     }
 }
 
-pub(crate) fn validate_column_type(data_type: &str) -> Result<(), BuildDdlError> {
+pub(crate) fn validate_column_type(driver_id: &str, data_type: &str) -> Result<(), BuildDdlError> {
     if data_type.trim().is_empty() {
         return Err(BuildDdlError::EmptyColumnType);
+    }
+    if driver_id == "mysql" && is_mysql_generated_type(data_type) {
+        return validate_mysql_generated_type(data_type);
     }
     validate_safe_type(data_type)?;
     Ok(())
@@ -679,7 +790,7 @@ pub(crate) fn render_column_definition(
     inline_pk: bool,
 ) -> Result<String, BuildDdlError> {
     validate_column_name(&column.name)?;
-    validate_column_type(&column.data_type)?;
+    validate_column_type(driver_id, &column.data_type)?;
     let comment_clause = inline_comment_clause(driver_id, column)?;
     let mut parts = vec![quote_ident(driver_id, &column.name), column.data_type.clone()];
     if let Some(collation) = collation_clause(driver_id, column)? {

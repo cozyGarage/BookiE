@@ -1,8 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{connect, start_mysql};
-use bookie_core::Value;
+use super::{connect, start_mariadb, start_mysql};
 use bookie_core::sql_ddl::{DraftColumn, build_alter_column};
+use bookie_core::{Connection, Value};
 
 #[tokio::test]
 #[ignore = "requires docker"]
@@ -101,7 +101,24 @@ async fn a_structure_alter_keeps_a_column_invisible() {
 #[ignore = "requires docker"]
 async fn a_structure_alter_keeps_the_expression_of_a_generated_column() {
     let (_container, options) = start_mysql().await;
-    let connection = connect(options).await;
+    generated_columns_survive_alter(connect(options).await, false).await;
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_structure_alter_keeps_the_expression_of_a_generated_column_with_no_backslash_escapes() {
+    let (_container, options) = start_mysql().await;
+    generated_columns_survive_alter(connect(options).await, true).await;
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_mariadb_structure_alter_keeps_the_expression_of_a_generated_column() {
+    let (_container, options) = start_mariadb().await;
+    generated_columns_survive_alter(connect(options).await, false).await;
+}
+
+async fn generated_columns_survive_alter(connection: Box<dyn Connection>, no_backslash_escapes: bool) {
     connection
         .execute(
             "CREATE TABLE totals (id INT PRIMARY KEY, a INT NOT NULL, b INT NOT NULL, \
@@ -110,6 +127,17 @@ async fn a_structure_alter_keeps_the_expression_of_a_generated_column() {
         )
         .await
         .unwrap();
+    if no_backslash_escapes {
+        connection
+            .execute("SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',NO_BACKSLASH_ESCAPES')")
+            .await
+            .unwrap();
+        let mode = connection.query("SELECT @@SESSION.sql_mode").await.unwrap();
+        let Value::Text(mode) = &mode.rows[0][0] else {
+            panic!("session sql_mode is text: {mode:?}");
+        };
+        assert!(mode.split(',').any(|value| value == "NO_BACKSLASH_ESCAPES"));
+    }
     let columns = connection.fetch_columns(None, "totals").await.unwrap();
 
     for name in ["stored_sum", "virtual_sum", "quoted_label"] {
@@ -123,7 +151,9 @@ async fn a_structure_alter_keeps_the_expression_of_a_generated_column() {
     let kept = connection
         .query(
             "SELECT column_name, LOWER(extra), generation_expression FROM information_schema.columns \
-             WHERE table_schema = DATABASE() AND table_name = 'totals' AND column_name LIKE '%\\_sum' ORDER BY column_name",
+             WHERE table_schema = DATABASE() AND table_name = 'totals' \
+             AND column_name IN ('stored_sum', 'virtual_sum', 'quoted_label') \
+             ORDER BY FIELD(column_name, 'stored_sum', 'virtual_sum', 'quoted_label')",
         )
         .await
         .unwrap()
@@ -134,16 +164,20 @@ async fn a_structure_alter_keeps_the_expression_of_a_generated_column() {
     };
     assert!(text(0, 1).contains("stored generated") && text(0, 2).contains("a") && text(0, 2).contains('+'));
     assert!(text(1, 1).contains("virtual generated") && text(1, 2).contains('*'));
+    assert!(text(2, 1).contains("stored generated") && !text(2, 2).is_empty());
     connection
-        .execute("INSERT INTO totals (id, a, b) VALUES (1, 7, 3)")
+        .execute("INSERT INTO totals (id, a, b) VALUES (1, 7, 3), (2, 9, 4)")
         .await
         .unwrap();
     let result = connection
-        .query("SELECT stored_sum, virtual_sum, quoted_label FROM totals")
+        .query("SELECT stored_sum, virtual_sum, quoted_label FROM totals ORDER BY id")
         .await
         .unwrap();
     assert_eq!(
         result.rows,
-        vec![vec![Value::Int(10), Value::Int(21), Value::Text("customer's 7".into())]],
+        vec![
+            vec![Value::Int(10), Value::Int(21), Value::Text("customer's 7".into())],
+            vec![Value::Int(13), Value::Int(36), Value::Text("customer's 9".into())],
+        ],
     );
 }
