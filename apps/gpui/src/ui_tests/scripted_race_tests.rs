@@ -262,7 +262,6 @@ fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppCont
             view.open_table_named(&owner, window, cx);
         });
     });
-    // The test executor runs blocking table loads inline, so close while the load is queued.
     view.update(cx, |view, cx| {
         let cancel = view.loads.cancel.clone();
         for (tab, cancelled) in [(other_tab, false), (owner_tab.clone(), true)] {
