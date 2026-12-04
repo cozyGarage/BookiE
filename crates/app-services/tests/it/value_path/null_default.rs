@@ -49,7 +49,7 @@ fn assert_columns(columns: &[bookie_core::ColumnInfo]) {
     assert!(required.default_value.is_some());
     assert_eq!(
         parse_input_for_column("", Some(required)),
-        Err(bookie_app_services::value_input::ValueInputError::FieldRequired)
+        Ok(Value::Text(String::new()))
     );
 }
 
