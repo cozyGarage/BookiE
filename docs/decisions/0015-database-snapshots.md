@@ -15,6 +15,7 @@ The planned feature is a per-connection **Snapshots** panel: take a snapshot, li
 1. **Capability per engine.** The planned `DatabaseDriver::snapshot_support()` method in `core` reports `Unsupported`, `TemplateCopy`, `NativeSnapshot` or `FileCopy`. The panel is shown only when the engine supports it and a preflight check proves the account has the privilege; otherwise it explains what is missing.
 
    - PostgreSQL, `TemplateCopy`: create the snapshot with `CREATE DATABASE <name> TEMPLATE <db>` from the maintenance database. PostgreSQL requires no other session to be connected to the source, so BookiE releases its own pool first and refuses when other sessions remain.
+   - **PostgreSQL metadata is part of the snapshot contract.** `CREATE DATABASE ... TEMPLATE` does not copy the database owner, database-level ACLs or database settings. A snapshot therefore needs a versioned, durable metadata record for the source owner, database-level grants (including grant options) and `ALTER DATABASE ... SET` settings. Object-level grants and database contents are part of the template copy. Restore preflights every referenced role and the authority to reapply this metadata, then restores it to the replacement database before reconnecting. If the record is missing, invalid or cannot be applied, restore must stop before replacing the live database. The record must remain discoverable after an app restart and must not overwrite user-owned comments or objects.
    - SQL Server, `NativeSnapshot`: use `CREATE DATABASE … AS SNAPSHOT OF` with one sparse file per data file, then restore with `RESTORE DATABASE … FROM DATABASE_SNAPSHOT`. This is limited to supported editions, and restore requires that no other snapshot of the database exists.
    - SQLite and DuckDB, `FileCopy`: make a consistent copy of the database file; SQLite uses `VACUUM INTO`.
    - MySQL, ClickHouse, MongoDB and Redis: unsupported until a tested design exists.
@@ -31,8 +32,9 @@ Engine-native mechanisms are the intended way to keep named server-side snapshot
 
 - Privileges: `CREATEDB` on PostgreSQL, `CREATE DATABASE` and edition support on SQL Server. Accounts without them see why the panel is unavailable.
 - A PostgreSQL snapshot or restore briefly disconnects BookiE from the source database and fails while other clients are connected.
+- PostgreSQL restore preserves the database owner, database-level ACLs (including grant options) and database-scoped settings captured when the snapshot was taken. Restoring requires the referenced roles to still exist and the restore principal to have authority to reapply them; missing roles or insufficient privilege cause a refusal before the live database is replaced. Cluster-wide role membership is not part of a database snapshot.
 - Snapshots use server disk space; SQL Server snapshot files grow as the source changes.
-- Each engine needs Docker contract tests that change data after a snapshot, restore, and compare the native rows with the snapshot state, plus refusal tests for read-only connections, missing privileges and other sessions.
+- Each engine needs Docker contract tests that change data after a snapshot, restore, and compare the native rows with the snapshot state, plus refusal tests for read-only connections, missing privileges and other sessions. PostgreSQL tests also change owner, database grants and database settings after taking a snapshot, then verify restore returns the captured metadata; a missing referenced role or invalid metadata record must refuse before changing the live database.
 
 ## Alternatives considered
 

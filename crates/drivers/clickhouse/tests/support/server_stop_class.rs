@@ -215,6 +215,10 @@ fn stop_cases() -> Vec<StopCase> {
             c.fetch_view_editability_controlled(None, "stop_class_rows", &control)
                 .await
         }),
+        sends_nothing("fetch_table_write_capabilities_controlled", |c, control| async move {
+            c.fetch_table_write_capabilities_controlled(None, "stop_class_rows", &control)
+                .await
+        }),
         sends_nothing("fetch_enum_labels_controlled", |c, control| async move {
             c.fetch_enum_labels_controlled("default", "mood", &control).await
         }),
