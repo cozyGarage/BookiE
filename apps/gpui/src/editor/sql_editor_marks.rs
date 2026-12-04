@@ -510,8 +510,10 @@ async fn build_marks(
 fn matching_ranges(rope: &Rope, cursor: usize, selected: &Range<usize>, plan: &ScriptPlan) -> Vec<Range<usize>> {
     let tokens = || plan.tokens(0..rope.len());
     if !selected.is_empty() {
-        let Some(word) = tokens()
-            .find(|token| token.range == *selected && token.kind == ScriptTokenKind::Word)
+        let Some(word) = plan
+            .tokens(selected.clone())
+            .next()
+            .filter(|token| token.range == *selected && token.kind == ScriptTokenKind::Word)
             .map(|token| rope.slice(token.range).to_string())
         else {
             return Vec::new();
@@ -635,6 +637,23 @@ mod tests {
             matching_ranges(&rope, sql.len(), &(sql.len()..sql.len()), &plan),
             vec![7..8, sql.len() - 1..sql.len()]
         );
+    }
+
+    #[test]
+    fn selected_word_near_the_end_matches_complete_words_only() {
+        let mut sql = "select ID, 'id', order_id; -- id\n".to_owned();
+        sql.push_str(&"select other;\n".repeat(10_000));
+        sql.push_str("select id");
+        let rope = Rope::from(sql.as_str());
+        let plan = ScriptPlan::build_incremental(
+            &sql,
+            SqlGrammar::PostgreSql,
+            LexicalSettings::default_for(SqlGrammar::PostgreSql),
+        );
+        let end = sql.len();
+        assert_eq!(matching_ranges(&rope, end, &(end - 2..end), &plan), vec![7..9]);
+        assert!(matching_ranges(&rope, end, &(end - 1..end), &plan).is_empty());
+        assert!(matching_ranges(&rope, end, &(0..end), &plan).is_empty());
     }
 
     fn key(revision: u64, length: usize, driver: &str) -> MarkKey {
