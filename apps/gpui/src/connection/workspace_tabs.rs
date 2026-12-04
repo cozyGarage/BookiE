@@ -594,4 +594,57 @@ mod tests {
         reader.prefetch_connections(&[id]).unwrap();
         assert!(reader.load_database(id, &database).unwrap().hidden_schemas.is_empty());
     }
+
+    #[gpui::test]
+    fn hidden_schemas_stay_with_their_own_connection(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+        let directory = tempfile::tempdir().unwrap();
+        let (id, database) = view.read_with(cx, |view, _| {
+            (
+                view.saved_connection_id().expect("a saved id"),
+                view.catalog.database.clone(),
+            )
+        });
+        let other = uuid::Uuid::new_v4();
+        let seed = store(directory.path());
+        seed.save_database_for_session(
+            other,
+            &database,
+            &seed.connection_save_token(other),
+            bookie_app_services::workspace_state::ConnectionWorkspaceState {
+                hidden_schemas: vec!["other_only".into()],
+                ..Default::default()
+            },
+        );
+        seed.flush().recv().unwrap().unwrap();
+
+        let view_store = store(directory.path());
+        view_store.prefetch_connections(&[id, other]).unwrap();
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.workspace = WorkspaceSync::with_store(Some(view_store.clone()));
+                view.sidebar.hidden_schemas.clear();
+                view.begin_workspace_restore(cx);
+                view.run_schema_menu_item(crate::sidebar::schema_ui::SchemaMenuItem::Hide, "private", window, cx);
+            })
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| {
+            assert!(
+                !view.sidebar.hidden_schemas.contains("other_only"),
+                "another connection's hidden schema is not applied"
+            );
+            assert!(view.sidebar.hidden_schemas.contains("private"));
+        });
+        view_store.flush().recv().unwrap().unwrap();
+
+        let reader = store(directory.path());
+        reader.prefetch_connections(&[id, other]).unwrap();
+        assert_eq!(reader.load_database(id, &database).unwrap().hidden_schemas, ["private"]);
+        assert_eq!(
+            reader.load_database(other, &database).unwrap().hidden_schemas,
+            ["other_only"],
+            "hiding a schema on one connection leaves the other unchanged"
+        );
+    }
 }
