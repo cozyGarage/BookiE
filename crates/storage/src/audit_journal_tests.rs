@@ -313,8 +313,14 @@ async fn detects_tamper() {
     let mut text = tokio::fs::read_to_string(&path).await.unwrap();
     text = text.replace("read_allow", "read_deny");
     tokio::fs::write(&path, text).await.unwrap();
-    assert!(journal.verify_chain().await.is_err());
-    assert!(AuditJournal::open_validated(path).is_err());
+    assert!(matches!(
+        journal.verify_chain().await,
+        Err(StorageError::JournalCorrupt { seq: 1, .. })
+    ));
+    assert!(matches!(
+        AuditJournal::open_validated(path),
+        Err(StorageError::JournalCorrupt { seq: 1, .. })
+    ));
 }
 
 #[tokio::test]
@@ -329,7 +335,10 @@ async fn recent_with_a_short_limit_still_detects_tampering_in_older_records() {
     text = text.replacen("read_allow", "read_deny", 1);
     tokio::fs::write(path, text).await.unwrap();
 
-    assert!(journal.recent(1).await.is_err());
+    assert!(matches!(
+        journal.recent(1).await,
+        Err(StorageError::JournalCorrupt { seq: 1, .. })
+    ));
 }
 
 extern "C" fn ignore_signal(_: libc::c_int) {}
