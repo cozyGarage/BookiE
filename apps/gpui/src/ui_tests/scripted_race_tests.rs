@@ -164,7 +164,10 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
     let (entered, dispatch) = std::sync::mpsc::channel();
     first.on(
         "SELECT N",
-        Reply::Signal(entered, Box::new(Reply::AfterGate(gate.clone(), Box::new(numbers(111))))),
+        Reply::Signal(
+            entered,
+            Box::new(Reply::AfterGate(gate.clone(), Box::new(numbers(111)))),
+        ),
     );
     let second = Script::new();
     second.on("SELECT N", numbers(222));
@@ -201,9 +204,9 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
 
 #[gpui::test]
 fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(cx: &mut TestAppContext) {
-    let gate = Arc::new(Notify::new());
     let script = Script::new();
-    script.on("ROWS orders", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
+    let (entered, dispatch) = std::sync::mpsc::channel();
+    script.on("ROWS orders", Reply::Signal(entered, Box::new(Reply::Hold)));
     script.on("ROWS items", numbers(222));
     let session = scripted_session_with_tables(&script, &["orders", "items"]);
     let orders = TableInfo {
@@ -220,24 +223,15 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
             view.live = Some(session.clone());
             view.catalog.tables = vec![orders.clone(), items.clone()];
             view.open_table_named(&orders, window, cx);
-            view.open_table_named(&items, window, cx);
         })
     });
-    gate.notify_one();
-    let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.catalog.grid_table != items) {
-        let (status, grid) = view.read_with(cx, |v, _| (v.status.clone(), v.catalog.grid_table.clone()));
-        assert!(
-            started.elapsed().as_secs() < 10,
-            "the newer table must load; status {status:?} grid {grid:?}"
-        );
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    for _ in 0..20 {
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    crate::ui_tests::test_kit::until(&view, cx, "the older table load enters the driver", |_| {
+        dispatch.try_recv().is_ok()
+    });
+    cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&items, window, cx)));
+    crate::ui_tests::test_kit::until(&view, cx, "the newer table replaces the cancelled load", |view| {
+        view.catalog.grid_table == items && script.abandoned() == 1
+    });
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, items, "{}", view.status);
         assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
