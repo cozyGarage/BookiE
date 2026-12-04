@@ -58,12 +58,18 @@ impl GridView {
 
     fn sync_render_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = self.tabs.current();
-        if self.privacy_mode {
-            window.set_window_title("BookiE");
-        } else {
-            window.set_window_title(&format!("{} — BookiE", tab.title()));
+        if !self
+            .window_title_state
+            .as_ref()
+            .is_some_and(|(previous, private)| previous == tab && *private == self.privacy_mode)
+        {
+            if self.privacy_mode {
+                window.set_window_title("BookiE");
+            } else {
+                window.set_window_title(&format!("{} — BookiE", tab.title()));
+            }
+            self.window_title_state = Some((tab.clone(), self.privacy_mode));
         }
-        self.window_title_tab = Some(tab.clone());
         self.flush_approval_attention(window);
         if self.keystroke_hook.is_none() {
             let view = cx.entity();
