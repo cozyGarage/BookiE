@@ -1,5 +1,16 @@
 {
   "schema_version": 1,
+  "driver_suites": {
+    "mssql": {"driver": ["integration", "conformance"]},
+    "mysql": {"driver": ["integration", "conformance"], "integrity": true},
+    "postgres": {"driver": ["integration", "conformance"], "integrity": true},
+    "clickhouse": {"driver": ["integration", "conformance"], "integrity": true},
+    "mongodb": {"driver": ["integration"]},
+    "redis": {"driver": ["integration", "conformance"], "integrity": true},
+    "cassandra": {"driver": ["integration"]},
+    "duckdb": {"driver": ["integration", "read_only", "missing_file", "conformance"]},
+    "oracle": {"driver": ["integration"], "policy": "oracle_stored_function"}
+  },
   "layers": {
     "harness": {
       "purpose": "Test the test runners, function-size guard and workflow contracts",
