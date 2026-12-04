@@ -1,7 +1,8 @@
 use super::*;
 
 use bookie_core::{
-    CatalogObject, CatalogObjectKind, ColumnInfo, ForeignKeyInfo, InboundForeignKeyInfo, IndexInfo, TableInfo,
+    CatalogObject, CatalogObjectKind, ColumnInfo, ForeignKeyInfo, InboundForeignKeyInfo, IndexInfo,
+    ObjectWriteCapabilities, TableInfo,
 };
 
 type ExclusionScopes = Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
@@ -143,6 +144,13 @@ impl Connection for CatalogConn {
         _: &str,
     ) -> Result<Vec<InboundForeignKeyInfo>, DriverError> {
         self.answer(Vec::new())
+    }
+    async fn fetch_table_write_capabilities(
+        &self,
+        _: Option<&str>,
+        _: &str,
+    ) -> Result<ObjectWriteCapabilities, DriverError> {
+        self.answer(ObjectWriteCapabilities::unknown())
     }
     async fn fetch_enum_labels(&self, _: &str, _: &str) -> Result<Vec<String>, DriverError> {
         self.answer(vec!["a".into()])
@@ -365,6 +373,8 @@ async fn run_every_read(guard: &PolicyGuard, control: Option<&OperationControl>)
             .fetch_foreign_keys_controlled(schema, "t", c)),
         read!(guard.fetch_inbound_foreign_keys(schema, "t"), |c| guard
             .fetch_inbound_foreign_keys_controlled(schema, "t", c)),
+        read!(guard.fetch_table_write_capabilities(schema, "t"), |c| guard
+            .fetch_table_write_capabilities_controlled(schema, "t", c)),
         read!(guard.server_version(), |c| guard.server_version_controlled(c)),
         read!(guard.fetch_enum_labels("public", "mood"), |c| guard
             .fetch_enum_labels_controlled("public", "mood", c)),
