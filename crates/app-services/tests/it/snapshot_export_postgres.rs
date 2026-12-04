@@ -99,7 +99,7 @@ impl CapturingAudit {
 }
 
 struct Fixture {
-    _container: ContainerAsync<Postgres>,
+    _container: Option<ContainerAsync<Postgres>>,
     options: ConnectOptions,
     admin: Box<dyn Connection>,
 }
@@ -131,7 +131,7 @@ async fn fixture() -> Fixture {
         .await
         .expect("seed");
     Fixture {
-        _container: container,
+        _container: Some(container),
         options,
         admin,
     }
@@ -732,31 +732,61 @@ async fn multi_table_export_does_not_publish_when_snapshot_audit_fails() {
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 }
 
+async fn filename_fixture() -> Fixture {
+    let Some(port) = std::env::var_os("BOOKIE_TEST_EXPORT_POSTGRES_PORT") else {
+        return fixture().await;
+    };
+    let options = ConnectOptions {
+        host: "127.0.0.1".into(),
+        port: port
+            .to_str()
+            .expect("UTF-8 PostgreSQL port")
+            .parse()
+            .expect("PostgreSQL port"),
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: SecretString::from("postgres"),
+        tls: bookie_core::TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver
+        .connect(options.clone())
+        .await
+        .expect("connect to disposable PostgreSQL");
+    Fixture {
+        _container: None,
+        options,
+        admin,
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "requires Docker"]
+#[ignore = "requires Docker or a disposable loopback PostgreSQL; set BOOKIE_TEST_EXPORT_POSTGRES_PORT"]
 async fn multi_table_export_preserves_normalization_distinct_names() {
     use bookie_app_services::export_tables::{TableExportRequest, TableOutcome, TableTarget, export_tables};
-    let fixture = fixture().await;
+    let fixture = filename_fixture().await;
+    let schema = format!("export_{}", Uuid::new_v4().simple());
+    fixture.admin.execute(&format!("CREATE SCHEMA {schema}")).await.unwrap();
     let names = ["가", "가", "Orders", "orders"];
     for (index, name) in names.iter().enumerate() {
         let quoted = bookie_core::sql_dialect::quote_ident("postgres", name);
         fixture
             .admin
-            .execute(&format!("CREATE TABLE public.{quoted} ({quoted} integer)"))
+            .execute(&format!("CREATE TABLE {schema}.{quoted} ({quoted} integer)"))
             .await
             .unwrap();
         fixture
             .admin
-            .execute(&format!("INSERT INTO public.{quoted} VALUES ({index})"))
+            .execute(&format!("INSERT INTO {schema}.{quoted} VALUES ({index})"))
             .await
             .unwrap();
     }
     let mut targets = Vec::new();
     for name in names {
         targets.push(TableTarget {
-            schema: Some("public".into()),
+            schema: Some(schema.clone()),
             table: name.into(),
-            columns: fixture.admin.fetch_columns(Some("public"), name).await.unwrap(),
+            columns: fixture.admin.fetch_columns(Some(&schema), name).await.unwrap(),
         });
     }
     let directory = match std::env::var_os("BOOKIE_TEST_EXPORT_VOLUME") {
@@ -784,12 +814,12 @@ async fn multi_table_export_preserves_normalization_distinct_names() {
         |_, _| {},
     )
     .unwrap();
-    let expected_paths = [
-        "public.가.csv",
-        "public.가-2.csv",
-        "public.Orders.csv",
-        "public.orders-2.csv",
-    ];
+    fixture
+        .admin
+        .execute(&format!("DROP SCHEMA {schema} CASCADE"))
+        .await
+        .unwrap();
+    let expected_paths = ["가.csv", "가-2.csv", "Orders.csv", "orders-2.csv"];
     assert_eq!(results.len(), expected_paths.len());
     assert_eq!(
         std::fs::read_dir(directory.path()).unwrap().count(),
@@ -798,7 +828,10 @@ async fn multi_table_export_preserves_normalization_distinct_names() {
     for (index, result) in results.iter().enumerate() {
         assert_eq!(result.outcome, TableOutcome::Written { rows: 1, capped: false });
         let path = result.path.as_ref().unwrap();
-        assert_eq!(path, &directory.path().join(expected_paths[index]));
+        assert_eq!(
+            path,
+            &directory.path().join(format!("{schema}.{}", expected_paths[index]))
+        );
         let contents = std::fs::read_to_string(path).unwrap();
         assert!(contents.contains(names[index]), "{contents:?}");
         assert!(contents.lines().any(|line| line == index.to_string()), "{contents:?}");
