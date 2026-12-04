@@ -1551,6 +1551,30 @@ fn the_sidebar_search_takes_typed_text_and_filters_the_tree(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn the_sidebar_says_no_matching_table_only_when_the_search_matches_nothing(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    let shows_empty_note = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.debug_bounds("sidebar-no-match").is_some()
+    };
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.sidebar.search.update(cx, |input, cx| input.set_content("aud", cx))
+        })
+    });
+    assert!(!shows_empty_note(cx), "a matching search shows its table, not the note");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.sidebar
+                .search
+                .update(cx, |input, cx| input.set_content("zzzz", cx))
+        })
+    });
+    assert!(shows_empty_note(cx), "a search that matches nothing says so");
+}
+
+#[gpui::test]
 fn the_sidebar_locate_regex_and_active_only_controls_filter_the_tree(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
@@ -3106,6 +3130,40 @@ fn home_opens_from_the_top_bar_and_is_not_a_tab(cx: &mut TestAppContext) {
         assert_eq!(view.tabs.current(), &Tab::Home, "with no work tabs left, Home shows");
     });
     assert!(cx.debug_bounds("tab-0").is_none());
+}
+
+#[gpui::test]
+fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = vec![bookie_app_services::read_session::ConnectionSummary {
+            id: uuid::Uuid::new_v4(),
+            name: "Production orders".into(),
+            driver_id: "postgres".into(),
+            read_only: true,
+            environment: bookie_core::Environment::Prod,
+            color: None,
+            group: None,
+            tags: Vec::new(),
+            location: Default::default(),
+        }];
+        cx.notify();
+    });
+    for width in [760.0, 1500.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let badge = cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find_by_label("PROD").bounds()
+        });
+        let row = cx.debug_bounds("home-connection-0").expect("saved connection row");
+        assert!(
+            row.contains(&badge.center()),
+            "production badge is outside the row at {width}px"
+        );
+    }
 }
 
 #[gpui::test]

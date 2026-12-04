@@ -1,7 +1,7 @@
 use std::time::SystemTime;
 
-pub use bookie_storage::query_history::Source;
 use bookie_storage::query_history::{Entry, HistoryStore, NewEntry, Outcome, SearchFilter};
+pub use bookie_storage::query_history::{MAX_QUERY_BYTES, Source};
 use uuid::Uuid;
 
 pub struct Statement {

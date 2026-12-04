@@ -33,12 +33,17 @@ async fn a_dynamic_data_mask_survives_a_structure_tab_alter_of_the_column() {
     let columns = connection.fetch_columns(Some("dbo"), "people").await.unwrap();
     let mut draft = DraftColumn::from_info(columns.into_iter().find(|column| column.name == "email").unwrap());
     draft.nullable = true;
+    draft.data_type = "VARCHAR(80)".into();
 
     for statement in build_alter_column("mssql", Some("dbo"), "people", &draft).unwrap() {
         connection.execute(&statement).await.unwrap();
     }
 
     assert_eq!(mask_function(connection.as_ref()).await, before);
+    let changed = connection.fetch_columns(Some("dbo"), "people").await.unwrap();
+    let email = changed.iter().find(|column| column.name == "email").unwrap();
+    assert!(email.nullable);
+    assert_eq!(email.data_type.to_ascii_lowercase(), "varchar(80)");
 }
 
 #[tokio::test]

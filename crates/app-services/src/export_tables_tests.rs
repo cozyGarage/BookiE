@@ -120,6 +120,76 @@ fn long_unicode_names_produce_usable_distinct_export_paths() {
 }
 
 #[test]
+fn export_filename_collisions_keep_distinct_files_and_refuse_overwrite() {
+    let volume = std::env::var_os("BOOKIE_TEST_EXPORT_VOLUME");
+    let directory = if let Some(volume) = &volume {
+        let directory = tempfile::tempdir_in(volume).unwrap();
+        let lower = directory.path().join("probe");
+        std::fs::write(&lower, "").unwrap();
+        assert!(
+            directory.path().join("PROBE").exists(),
+            "expected case-insensitive lookup"
+        );
+        std::fs::remove_file(lower).unwrap();
+        let composed = directory.path().join("caf\u{e9}");
+        std::fs::write(&composed, "").unwrap();
+        assert!(
+            directory.path().join("cafe\u{301}").exists(),
+            "expected normalization-insensitive lookup"
+        );
+        std::fs::remove_file(composed).unwrap();
+        directory
+    } else {
+        tempfile::tempdir().unwrap()
+    };
+    let names = ["가", "가", "Orders", "orders"];
+    let mut used = HashSet::new();
+    let paths = names.map(|name| directory.path().join(format!("{}.csv", file_stem(name, &mut used))));
+    let csv = CsvOptions::default();
+    let export = ResultExport {
+        format: ResultFormat::Csv,
+        csv: &csv,
+        sql: None,
+    };
+    let database = fixture(&[(names[0], 1), (names[1], 2)]);
+    let write = |path: &Path, result: bookie_core::QueryResult| {
+        let mut rows = Some(result.rows.into_rows());
+        write_paged_file_no_replace(path, &result.columns, 0, &export, || Ok(rows.take()), || false, |_| {})
+    };
+    for (index, path) in paths.iter().enumerate() {
+        let sql = match index {
+            0 | 1 => format!("SELECT id, label FROM \"{}\" ORDER BY id", names[index]),
+            _ => format!("SELECT {index} AS id, 'case test' AS label"),
+        };
+        let result = database.runtime.block_on(database.conn.query(&sql)).unwrap();
+        write(path, result).unwrap();
+    }
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), paths.len());
+    for (path, expected) in paths.iter().zip(["1,row 1", "2,row 2", "2,case test", "3,case test"]) {
+        assert!(
+            std::fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .any(|line| line == expected)
+        );
+    }
+    let existing = std::fs::read(&paths[0]).unwrap();
+    let replacement = database.runtime.block_on(database.conn.query("SELECT 999")).unwrap();
+    assert!(write(&paths[0], replacement).is_err());
+    assert_eq!(std::fs::read(&paths[0]).unwrap(), existing);
+    if volume.is_some() {
+        for (alias, original) in [("가.csv", &paths[0]), ("ORDERS.csv", &paths[2])] {
+            let alias = directory.path().join(alias);
+            let existing = std::fs::read(original).unwrap();
+            assert_eq!(std::fs::read(&alias).unwrap(), existing);
+            let replacement = database.runtime.block_on(database.conn.query("SELECT 999")).unwrap();
+            assert!(write(&alias, replacement).is_err());
+            assert_eq!(std::fs::read(original).unwrap(), existing);
+        }
+    }
+}
+
+#[test]
 fn file_names_are_safe_and_unique() {
     let mut used = HashSet::new();
     assert_eq!(file_stem("public.orders", &mut used), "public.orders");
