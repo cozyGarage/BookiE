@@ -1,4 +1,5 @@
 use super::palette_actions::CommandPaletteRow;
+use super::picker::Pick;
 use crate::chrome::{STATUS_HEIGHT, TAB_HEIGHT, TOOLBAR_HEIGHT};
 use crate::palette_state::PaletteMode;
 use crate::surfaces::{
@@ -1023,7 +1024,7 @@ impl GridView {
             PaletteMode::Themes => "No matching theme",
             PaletteMode::CompareTarget => "No other table to compare with",
         };
-        let (count, list) = if self.palette.mode == PaletteMode::Commands {
+        let (count, list, table_limit_reached) = if self.palette.mode == PaletteMode::Commands {
             let (actions, rows_for_palette, _) = self.palette_command_display(cx);
             let query = self.palette.input.read(cx).content().to_string();
             let count = rows_for_palette.len();
@@ -1031,15 +1032,18 @@ impl GridView {
                 let theme = Theme::current(cx);
                 this.command_rows(&actions, &rows_for_palette, &query, range, &theme, cx)
             });
-            (count, uniform_list("palette-results", count, rows))
+            (count, uniform_list("palette-results", count, rows), false)
         } else {
             let shown = self.picker_items(cx);
             let count = shown.len();
+            let table_limit_reached = self.palette.mode == PaletteMode::Tables
+                && shown.iter().filter(|item| matches!(item.pick, Pick::Table(_))).count()
+                    == bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT;
             let rows = cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                 let theme = Theme::current(cx);
                 this.picker_rows(&shown, range, &theme, cx)
             });
-            (count, uniform_list("palette-results", count, rows))
+            (count, uniform_list("palette-results", count, rows), table_limit_reached)
         };
         let empty = (count == 0).then(|| list_state(ListState::Empty(empty_text), theme));
         let max_height = (window.viewport_size().height - px(size::PALETTE_TOP * 1.5 + STATUS_HEIGHT)).max(px(0.0));
@@ -1067,7 +1071,20 @@ impl GridView {
                             .min_h_0()
                             .track_scroll(&self.palette.scroll),
                     )
-                    .children(empty),
+                    .children(empty)
+                    .children(table_limit_reached.then(|| {
+                        div()
+                            .text_size(px(size::TEXT_SMALL))
+                            .text_color(rgb(theme.muted_foreground))
+                            .child(format!(
+                                "Showing up to {}. Type to narrow the results.",
+                                bookie_gpui::counts::count_noun(
+                                    bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
+                                    "table",
+                                    "tables",
+                                )
+                            ))
+                    })),
             )
     }
 }
