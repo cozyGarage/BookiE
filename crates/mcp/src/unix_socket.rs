@@ -2,12 +2,12 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt}
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio_util::sync::CancellationToken;
 
 use crate::bridge::McpBridge;
-use crate::server::serve_json_rpc_lines;
+use crate::server::{MAX_REQUEST_BYTES, discard_rest_of_line, serve_json_rpc_lines};
 
 const MAX_CONNECTIONS: usize = 8;
 
@@ -134,14 +134,29 @@ where
     let upstream = tokio::spawn(async move {
         let mut input = BufReader::new(input);
         let mut line = String::new();
-        while input.read_line(&mut line).await.is_ok_and(|read| read > 0) {
-            let outgoing = token
-                .as_deref()
-                .map_or_else(|| line.clone(), |token| with_token(&line, token));
+        loop {
+            line.clear();
+            let read = (&mut input)
+                .take(MAX_REQUEST_BYTES as u64 + 1)
+                .read_line(&mut line)
+                .await;
+            if !read.is_ok_and(|read| read > 0) {
+                break;
+            }
+            let outgoing = if line.len() > MAX_REQUEST_BYTES && !line.ends_with('\n') {
+                if discard_rest_of_line(&mut input).await.is_err() {
+                    break;
+                }
+                line.push('\n');
+                line.clone()
+            } else {
+                token
+                    .as_deref()
+                    .map_or_else(|| line.clone(), |token| with_token(&line, token))
+            };
             if to_socket.write_all(outgoing.as_bytes()).await.is_err() {
                 break;
             }
-            line.clear();
         }
         let _ = to_socket.shutdown().await;
     });

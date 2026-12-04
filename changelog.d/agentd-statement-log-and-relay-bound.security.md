@@ -1,0 +1,1 @@
+With RUST_LOG set, the headless MCP agent no longer writes SQL statement text (including literals such as passwords) to its log, and the MCP socket relay refuses a request larger than 1 MiB instead of buffering it.
