@@ -97,7 +97,7 @@ async fn the_blocking_writer_gets_pages_and_errors_from_the_async_runtime() {
             run(Box::pin(async { Err(ExportError::Cancelled) })),
             Err(ExportError::Cancelled)
         ));
-        Ok(Vec::new())
+        Ok(())
     })
     .await
     .unwrap();
