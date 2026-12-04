@@ -24,7 +24,7 @@ pub fn parse_failure(sql: &str, driver_id: &str) -> Option<ParseFailure> {
     }
     let position = located(&error).and_then(|(line, column)| {
         let text = sql.lines().nth(line.checked_sub(1)?)?;
-        let before: usize = sql.lines().take(line - 1).map(|l| l.chars().count() + 1).sum();
+        let before: usize = sql.split('\n').take(line - 1).map(|l| l.chars().count() + 1).sum();
         let start = column.checked_sub(1)?;
         let token = found.as_deref()?;
         let at: String = text.chars().skip(start).take(token.chars().count()).collect();
@@ -55,10 +55,11 @@ mod tests {
 
     #[test]
     fn a_later_line_counts_the_characters_before_it() {
-        let failure = parse_failure("SELECT 1;\nSELECT FROM WHERE x", "postgres").expect("unparseable");
-        let sql = "SELECT 1;\nSELECT FROM WHERE x";
-        let offset = sql.find("WHERE").expect("word") + 1;
-        assert_eq!(failure.position, Some(offset));
+        for sql in ["SELECT 1;\nSELECT FROM WHERE x", "SELECT 1;\r\nSELECT FROM WHERE x"] {
+            let failure = parse_failure(sql, "postgres").expect("unparseable");
+            let (before, _) = sql.split_once("WHERE").expect("word");
+            assert_eq!(failure.position, Some(before.chars().count() + 1));
+        }
     }
 
     #[test]
