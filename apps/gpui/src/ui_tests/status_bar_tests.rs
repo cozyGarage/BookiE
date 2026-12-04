@@ -490,13 +490,22 @@ fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut T
         cx.run_until_parked();
         cx.update(|window, cx| {
             window.render_frame(cx);
-            assert_eq!(window.try_find_by_label("Export table items").is_some(), privacy);
-            assert_eq!(
-                window
-                    .try_find_by_label("Export table private_export_schema.items")
-                    .is_some(),
-                !privacy
-            );
+            let elements = window.elements();
+            let has_title = |title| {
+                elements
+                    .iter()
+                    .any(|element| element.role() == Some(gpui::Role::Label) && element.value() == Some(title))
+            };
+            assert!(has_title(if privacy {
+                "Export table items"
+            } else {
+                "Export table private_export_schema.items"
+            }));
+            assert!(!has_title(if privacy {
+                "Export table private_export_schema.items"
+            } else {
+                "Export table items"
+            }));
         });
         view.read_with(cx, |view, _| assert_eq!(view.catalog.grid_table, table));
     }
