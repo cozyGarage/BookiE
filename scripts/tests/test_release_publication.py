@@ -53,6 +53,11 @@ class ReleasePublicationTests(unittest.TestCase):
                         self.assertIn("glibc 2.39 or newer", notes)
                         self.assertEqual("GTK frontend" in notes, legacy)
 
+    def test_gpui_binary_validates_smoke_script_changes_on_pull_requests(self):
+        workflow = (ROOT / ".github/workflows/gpui-binary.yml").read_text()
+        trigger = workflow.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn('      - "scripts/smoke-gpui-preview.py"', trigger)
+
     def test_gpui_candidate_contains_adjacent_helpers_and_licenses(self):
         workflow = (ROOT / ".github/workflows/gpui-binary.yml").read_text()
         block = workflow.split("      - name: Package\n", 1)[1].split("      - name: Smoke-launch", 1)[0]
