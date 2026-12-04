@@ -493,7 +493,9 @@ impl Connection for MssqlConnection {
              FROM sys.tables t
              JOIN sys.schemas s ON s.schema_id = t.schema_id
              JOIN sys.partitions p ON p.object_id = t.object_id
-             LEFT JOIN sys.allocation_units a ON a.container_id = p.partition_id
+             LEFT JOIN sys.allocation_units a
+               ON (a.type IN (1, 3) AND a.container_id = p.hobt_id)
+               OR (a.type = 2 AND a.container_id = p.partition_id)
              WHERE (@P1 IS NULL OR s.name = @P1)
              GROUP BY s.name, t.name, t.object_id
              ORDER BY s.name, t.name";
