@@ -3262,6 +3262,7 @@ fn every_home_shortcut_is_reachable_by_tab(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
 
+    let mut status_activated = false;
     let mut remaining = vec!["New query", "Connection status", "Command palette"];
     for _ in 0..60 {
         cx.simulate_keystrokes("tab");
@@ -3274,6 +3275,18 @@ fn every_home_shortcut_is_reachable_by_tab(cx: &mut TestAppContext) {
                     .is_some_and(|item| item.focused() == Some(true))
             });
         });
+        if !status_activated && !remaining.contains(&"Connection status") {
+            let keystroke = gpui::Keystroke::parse("enter").unwrap();
+            cx.simulate_event(gpui::KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            });
+            cx.simulate_event(gpui::KeyUpEvent { keystroke });
+            cx.run_until_parked();
+            view.read_with(cx, |view, _| assert_eq!(view.status, "No active database connection"));
+            status_activated = true;
+        }
         if remaining.is_empty() {
             return;
         }
