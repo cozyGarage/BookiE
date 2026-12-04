@@ -897,6 +897,45 @@ impl Connection for PolicyGuard {
         result
     }
 
+    async fn fetch_table_write_capabilities(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        let operation = self.table_metadata_operation("FETCH TABLE WRITE CAPABILITIES", schema, table);
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read(
+                "FETCH TABLE WRITE CAPABILITIES",
+                self.inner.fetch_table_write_capabilities(schema, table),
+            )
+            .await;
+        self.audit_read_result(&operation, start, &result, None).await?;
+        result
+    }
+
+    async fn fetch_table_write_capabilities_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        check_pre_dispatch(control)?;
+        let operation = self.table_metadata_operation("FETCH TABLE WRITE CAPABILITIES", schema, table);
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read(
+                "FETCH TABLE WRITE CAPABILITIES",
+                self.inner
+                    .fetch_table_write_capabilities_controlled(schema, table, control),
+            )
+            .await;
+        self.audit_read_result(&operation, start, &result, None).await?;
+        result
+    }
+
     async fn fetch_enum_labels(&self, schema: &str, name: &str) -> Result<Vec<String>, DriverError> {
         let operation = self.metadata_operation("FETCH ENUM LABELS", vec![format!("{schema}.{name}")]);
         self.prepare_governed_read(&operation).await?;

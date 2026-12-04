@@ -48,6 +48,8 @@ mod query_hint;
 mod read_only_session;
 #[path = "support/server_messages.rs"]
 mod server_messages;
+#[path = "support/write_capabilities.rs"]
+mod write_capabilities;
 
 #[path = "support/extension_value_qualification.rs"]
 mod extension_value_qualification;

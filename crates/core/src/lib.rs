@@ -18,6 +18,7 @@ mod join_skeleton;
 mod messagepack;
 pub mod mongo_shell;
 mod numeric_input;
+mod object_write_capability;
 mod operation;
 mod pagination;
 mod params;
@@ -69,6 +70,7 @@ pub use numeric_input::{
     FloatInputError, is_numeric_input, parse_float_input, single_precision_as_f64, sqlite_affinity_decimal,
     sqlite_declared_type_has_numeric_affinity,
 };
+pub use object_write_capability::{ObjectWriteCapabilities, WriteCapability};
 pub use operation::{
     CANCELLATION_DISPATCH_TIMEOUT, CANCELLATION_GRACE, CONTROL_SETUP_TIMEOUT, Interruption, OperationControl,
     check_pre_dispatch, run_cancellable_setup, run_controlled, run_controlled_setup, run_server_cancellable,
