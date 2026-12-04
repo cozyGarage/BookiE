@@ -744,6 +744,68 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn copy_as_update_and_delete_match_every_column_of_a_composite_key(cx: &mut TestAppContext) {
+    use bookie_app_services::result_copy::CopyFormat;
+    use bookie_gpui::live::{LiveTable, Origin};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("composite.sqlite");
+    let sqlite = |script: &str| {
+        let output = std::process::Command::new("python3")
+            .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit(); print(c.total_changes)"])
+            .arg(&path)
+            .arg(script)
+            .output()
+            .expect("run sqlite3");
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+    sqlite(
+        "CREATE TABLE lines (order_id INTEGER, line TEXT, qty INTEGER, PRIMARY KEY (order_id, line));
+         INSERT INTO lines VALUES (1, 'a', 5), (1, 'b', 6), (2, 'a', 7);",
+    );
+    let table = std::sync::Arc::new(
+        LiveTable::load(
+            &Origin::File(path.clone()),
+            &TableInfo {
+                schema: None,
+                name: "lines".into(),
+            },
+            100,
+        )
+        .expect("load lines"),
+    );
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
+        view.attach_live(table.clone());
+        view
+    });
+    view.update(cx, |view, _| view.click_row(1, false));
+    let copied =
+        |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Update, cx)));
+    cx.run_until_parked();
+    let update = copied(cx).expect("UPDATE copied");
+    assert!(update.contains("WHERE \"order_id\" = 1 AND \"line\" = 'b'"), "{update}");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Delete, cx)));
+    cx.run_until_parked();
+    let delete = copied(cx).expect("DELETE copied");
+    assert!(delete.contains("WHERE \"order_id\" = 1 AND \"line\" = 'b'"), "{delete}");
+    assert_eq!(sqlite(&delete), "1", "the copied DELETE removes only the selected row");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("c".into()));
+            view.edits_changed();
+            view.copy_selection_as(CopyFormat::Update, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
+    });
+}
+
+#[gpui::test]
 fn csv_clipboard_keeps_two_rows_and_a_multiline_cell(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
     let value = "line one\nline \"two\"";
