@@ -394,7 +394,7 @@ impl GridView {
             .text_ellipsis()
             .tooltip(tip(connection_tooltip))
             .child(self.connection_chip_text());
-        let filter = match (&self.mode, grid) {
+        let filter = match (&self.grid.mode, grid) {
             (crate::Mode::Filtered { kept }, true) => Some(
                 div()
                     .id("status-filter")

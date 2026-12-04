@@ -463,7 +463,7 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
             view.table.update(cx, |table, _| table.delegate_mut().label_of(0, 1).0),
             "AP9B"
         );
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         assert_eq!(
             view.detail_target().map(|(_, detail)| detail),
             Some(bookie_gpui::detail::Detail::Text("AP9B".into()))
@@ -991,7 +991,7 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
     }
 
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 4_999, column: 59 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 4_999, column: 59 });
         cx.notify();
     });
     cx.run_until_parked();

@@ -155,7 +155,7 @@ fn the_palette_toggles_the_sidebar_and_paging_options_like_their_icons(cx: &mut 
     let state = |view: &crate::GridView| {
         (
             view.sidebar.active_only,
-            view.pager.append,
+            view.grid.pager.append,
             view.sidebar.connection_open || view.sidebar.database_open,
         )
     };

@@ -256,20 +256,20 @@ impl GridView {
     }
 
     fn extend_selection_with_arrow(&mut self, key: &str, cx: &mut Context<Self>) {
-        if let (None, Some(cursor)) = (self.selection, self.cell_cursor) {
+        if let (None, Some(cursor)) = (self.grid.selection, self.grid.cell_cursor) {
             self.click_row(self.base() + cursor.row as u64, false);
         }
-        let page = self.pager.page();
+        let page = self.grid.pager.page();
         if self.cross_page_edge(key, cx) {
-            if self.pager.page() != page
-                && let Some(cursor) = self.cell_cursor
+            if self.grid.pager.page() != page
+                && let Some(cursor) = self.grid.cell_cursor
             {
                 self.click_row(self.base() + cursor.row as u64, true);
             }
             return;
         }
         let projection = self.table.read(cx).delegate().clone_projection();
-        let current = self.cell_cursor.map(|cursor| Cursor {
+        let current = self.grid.cell_cursor.map(|cursor| Cursor {
             row: cursor.row,
             column: projection.visible_index(cursor.column).unwrap_or(0),
         });
@@ -292,13 +292,13 @@ impl GridView {
     }
 
     pub(crate) fn cross_page_edge(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        let Some(cursor) = self.cell_cursor.filter(|_| !self.continuous) else {
+        let Some(cursor) = self.grid.cell_cursor.filter(|_| !self.continuous) else {
             return false;
         };
         let rows = self.visible_count();
         let crossing = match key {
-            "down" => cursor.row + 1 == rows && self.pager.can_next(),
-            "up" => cursor.row == 0 && self.pager.can_previous(),
+            "down" => cursor.row + 1 == rows && self.grid.pager.can_next(),
+            "up" => cursor.row == 0 && self.grid.pager.can_previous(),
             _ => false,
         };
         if crossing && self.review_staged_row(None, cx) {
@@ -306,7 +306,7 @@ impl GridView {
         }
         match key {
             "down" if cursor.row + 1 == rows && self.next_page() => {
-                let row = if self.pager.append { rows } else { 0 };
+                let row = if self.grid.pager.append { rows } else { 0 };
                 self.place_cursor(Some(Cursor {
                     row,
                     column: cursor.column,
@@ -506,7 +506,7 @@ impl GridView {
         }
         match key {
             "space" => {
-                if let Some(cursor) = self.cell_cursor {
+                if let Some(cursor) = self.grid.cell_cursor {
                     if self.toggle_boolean_at_cursor(window, cx) {
                         return;
                     }
@@ -514,14 +514,14 @@ impl GridView {
                 }
             }
             "enter" | "f2" => {
-                if let Some(cursor) = self.cell_cursor {
+                if let Some(cursor) = self.grid.cell_cursor {
                     let source = self.source_row(self.base() + cursor.row as u64);
                     self.start_edit(source, cursor.column, window, cx);
                 }
             }
             _ => {
                 let projection = self.table.read(cx).delegate().clone_projection();
-                let current = self.cell_cursor.map(|cursor| Cursor {
+                let current = self.grid.cell_cursor.map(|cursor| Cursor {
                     row: cursor.row,
                     column: projection.visible_index(cursor.column).unwrap_or(0),
                 });

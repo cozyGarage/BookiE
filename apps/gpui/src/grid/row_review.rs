@@ -116,6 +116,7 @@ impl GridView {
         }
         if !self.cell_edit.edits.keys().any(|&(row, _)| Some(row) != target) {
             let previous = self
+                .grid
                 .cell_cursor
                 .map(|cursor| self.source_row(self.base() + cursor.row as u64));
             if previous != target {

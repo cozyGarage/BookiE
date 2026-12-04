@@ -164,11 +164,11 @@ impl GridView {
             return;
         }
         if keys.is_empty() {
-            self.local_order = None;
+            self.grid.local_order = None;
             self.local_sort = None;
-            self.pager = self.pager.with_total(self.dataset_count());
-            self.selection = None;
-            self.cell_cursor = None;
+            self.grid.pager = self.grid.pager.with_total(self.dataset_count());
+            self.grid.selection = None;
+            self.grid.cell_cursor = None;
             self.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
             self.status = "Restored the result's original row order".into();
             self.table.update(cx, |table, cx| table.refresh(cx));
@@ -198,7 +198,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let source_indices = match &self.mode {
+        let source_indices = match &self.grid.mode {
             Mode::All => (0..row_count).map(|index| index as u32).collect(),
             Mode::Filtered { kept, .. } => kept.as_ref().clone(),
         };
@@ -219,11 +219,11 @@ impl GridView {
                 }
                 match result {
                     Ok(order) => {
-                        this.local_order = Some(std::sync::Arc::new(order));
+                        this.grid.local_order = Some(std::sync::Arc::new(order));
                         this.local_sort = Some(keys);
-                        this.pager = this.pager.with_total(this.dataset_count());
-                        this.selection = None;
-                        this.cell_cursor = None;
+                        this.grid.pager = this.grid.pager.with_total(this.dataset_count());
+                        this.grid.selection = None;
+                        this.grid.cell_cursor = None;
                         this.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
                         this.status = format!(
                             "Sorted {} by {label}",
@@ -915,7 +915,7 @@ mod tests {
         }
         let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.row_detail_open = true;
             cx.notify();
         });
@@ -935,7 +935,7 @@ mod tests {
         let source = session.load_table_controlled(&table, 100, &cancel).unwrap();
         view.update(cx, |view, cx| {
             assert!(view.show_loaded_table(table, Arc::new(source)));
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.row_detail_open = true;
             cx.notify();
         });

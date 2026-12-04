@@ -144,7 +144,7 @@ impl GridView {
     }
 
     pub(crate) fn copy_selection(&mut self, with_headers: bool, cx: &mut Context<Self>) {
-        let Some(selection) = self.selection else { return };
+        let Some(selection) = self.grid.selection else { return };
         if !selection.copyable() {
             self.status = selection.label();
             return;
@@ -269,7 +269,7 @@ impl GridView {
             self.status = format!("Copy as {name} is available for table rows only");
             return;
         }
-        let Some(selection) = self.selection else { return };
+        let Some(selection) = self.grid.selection else { return };
         if !selection.copyable() {
             self.status = selection.label();
             return;
@@ -314,7 +314,7 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
-        let column = self.cell_cursor.map_or(0, |cursor| cursor.column);
+        let column = self.grid.cell_cursor.map_or(0, |cursor| cursor.column);
         let csv = self.csv_options();
         let count = selection.count();
         self.status = "Preparing clipboard copy…".into();
@@ -399,7 +399,7 @@ impl GridView {
     }
 
     fn export_bounds(&mut self) -> Option<(u64, u64, bool)> {
-        let (start, count) = if let Some(selection) = self.selection {
+        let (start, count) = if let Some(selection) = self.grid.selection {
             if !selection.copyable() {
                 self.status = selection.label();
                 return None;
@@ -448,7 +448,7 @@ impl GridView {
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let columns = column_infos_for(self.source.columns());
         let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
-        let column = self.cell_cursor.map_or(0, |cursor| cursor.column);
+        let column = self.grid.cell_cursor.map_or(0, |cursor| cursor.column);
         let csv = self.csv_options();
         self.status = "Preparing CSV clipboard copy…".into();
         cx.notify();

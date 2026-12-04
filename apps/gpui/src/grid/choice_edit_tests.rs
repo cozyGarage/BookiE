@@ -168,7 +168,7 @@ fn space_on_a_boolean_cell_toggles_it(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = connect_flags(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.grid_key("space", false, false, window, cx);
         });
     });

@@ -63,7 +63,7 @@ fn streamed_grid_shows_the_first_page_before_completion_and_can_navigate(cx: &mu
             source.finish(StreamTerminal::Complete);
             assert!(!source.is_partial());
             view.continuous = false;
-            view.pager = view.pager.with_received_total(source.total()).resized(1);
+            view.grid.pager = view.grid.pager.with_received_total(source.total()).resized(1);
             assert!(view.next_page());
             view.sync_table(window, cx);
             view.table.update(cx, |table, _| {

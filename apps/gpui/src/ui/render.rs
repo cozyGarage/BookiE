@@ -71,8 +71,8 @@ impl GridView {
                 view.update(cx, |this, cx| this.intercept_key(event, window, cx));
             }));
         }
-        if self.pager.total() != self.dataset_count() {
-            self.pager = self.pager.with_total(self.dataset_count());
+        if self.grid.pager.total() != self.dataset_count() {
+            self.grid.pager = self.grid.pager.with_total(self.dataset_count());
         }
         self.clear_status_on_tab_change();
         if std::mem::take(&mut self.search.reset) {
@@ -142,7 +142,7 @@ impl GridView {
         use gpui_component::menu::DropdownMenu as _;
 
         let owner = cx.entity().downgrade();
-        let rows = self.pager.rows();
+        let rows = self.grid.pager.rows();
         let continuous = self.continuous;
         let groups = crate::menus::command_groups(self, crate::menus::PAGE_GROUPS);
         let modes = crate::menus::command_groups(self, &[&["continuous", "append-pages"]]);
@@ -169,7 +169,7 @@ impl GridView {
                     if this.review_before_leaving_table_row(None, window, cx) {
                         return;
                     }
-                    this.pager = this.pager.resized(size);
+                    this.grid.pager = this.grid.pager.resized(size);
                     this.continuous = false;
                     cx.notify();
                 });
@@ -184,7 +184,7 @@ impl GridView {
 
     fn grid_pager(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let count = self.dataset_count();
-        let range = (!self.continuous && self.pager.pages() > 1).then(|| self.pager.range());
+        let range = (!self.continuous && self.grid.pager.pages() > 1).then(|| self.grid.pager.range());
         let label = if self.synced_width < PAGER_COMPACT_WIDTH {
             compact_page_summary(count, self.source.is_partial(), range)
         } else {
@@ -207,18 +207,18 @@ impl GridView {
                 });
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
-            .disabled(!self.pager.can_previous())
+            .disabled(!self.grid.pager.can_previous())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.pager.previous();
+                    this.grid.pager.previous();
                     cx.notify();
                 }
             }));
         let next = compact_icon_button("next", "chevron-right", "Next page", theme)
-            .disabled(!self.pager.can_next())
+            .disabled(!self.grid.pager.can_next())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.pager.next();
+                    this.grid.pager.next();
                     cx.notify();
                 }
             }));

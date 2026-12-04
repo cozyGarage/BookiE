@@ -22,7 +22,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("x".repeat(1024 * 1024 + 1)));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
@@ -33,7 +33,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor {
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor {
                 row: usize::MAX,
                 column: 1,
             });
@@ -47,7 +47,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
@@ -58,7 +58,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(value.into()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
@@ -97,7 +97,7 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(String::new()));
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });

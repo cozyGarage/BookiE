@@ -104,7 +104,7 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
         window.focus(&focus, cx);
     });
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.toggle_detail();
         cx.notify();
     });
@@ -298,7 +298,7 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.cell_edit
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("edited Ada".into()));
@@ -481,7 +481,7 @@ fn cell_and_row_details_open_in_a_sidebar_right_of_the_grid(cx: &mut TestAppCont
     for row_detail in [false, true] {
         view.update(cx, |view, cx| {
             view.tabs.open_table(&view.catalog.grid_table);
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.detail_open = !row_detail;
             view.row_detail_open = row_detail;
             cx.notify();
@@ -520,7 +520,7 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
     cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(800.0)));
     view.update(cx, |view, cx| {
         view.tabs.open_table(&view.catalog.grid_table);
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
         view.row_detail_open = true;
         cx.notify();
     });
@@ -590,7 +590,7 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
         );
     });
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
         cx.notify();
     });
     cx.run_until_parked();
@@ -911,7 +911,7 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.click_row(0, false);
-            let selected = view.selected_rows(view.selection.expect("selected row"));
+            let selected = view.selected_rows(view.grid.selection.expect("selected row"));
             assert_eq!(
                 selected,
                 vec![vec![
@@ -1080,7 +1080,7 @@ fn copy_as_uses_the_live_tables_columns_driver_and_name(cx: &mut TestAppContext)
     );
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::InList, cx);
         })
     });
@@ -2721,7 +2721,7 @@ fn foreign_key_peek_does_not_invent_a_missing_row(cx: &mut TestAppContext) {
     connect_and_settle(&view, cx, fixture.0.clone());
     view.update(cx, |view, cx| {
         assert_eq!(view.catalog.grid_table, table_info("a_child"));
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         view.peek_referenced_row(cx);
     });
     cx.run_until_parked();
@@ -2774,7 +2774,7 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
     let next = Arc::new(LiveTable::load(&Origin::File(replacement.0.clone()), &table, 100).expect("replacement table"));
     view.update(cx, |view, cx| {
         assert_eq!(view.catalog.grid_table, table);
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         view.go_to_referenced_row(cx);
         view.attach_live(next);
     });
@@ -2787,7 +2787,7 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
     });
 
     view.update(cx, |view, cx| {
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         view.go_to_referenced_row(cx);
     });
     cx.run_until_parked();
@@ -2862,7 +2862,7 @@ fn export_selection_or_page_copies_csv_to_clipboard(cx: &mut TestAppContext) {
 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.selection = Some(crate::Selection { anchor: 0, focus: 1 });
+            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
             view.export_selection_or_page(cx);
         });
     });
@@ -3131,12 +3131,12 @@ fn approval_blocks_grid_and_keymap_shortcuts(cx: &mut TestAppContext) {
         view.catalog.grid_table = table.clone();
         view.tabs.open_table(&table);
         view.sync_grid_owner();
-        view.selection = Some(crate::Selection { anchor: 0, focus: 1 });
-        view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
+        view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
+        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
         cx.notify();
     });
     cx.run_until_parked();
-    let selection = view.read_with(cx, |view, _| view.selection);
+    let selection = view.read_with(cx, |view, _| view.grid.selection);
     let status = view.read_with(cx, |view, _| view.status.clone());
     let (respond, mut answer) = tokio::sync::oneshot::channel();
     let tx = view.read_with(cx, |view, _| view.approval.tx.clone());
@@ -3152,7 +3152,7 @@ fn approval_blocks_grid_and_keymap_shortcuts(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("shift-down ctrl-shift-p ctrl-alt--");
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.selection, selection);
+        assert_eq!(view.grid.selection, selection);
         assert_eq!(view.status, status);
         assert!(!view.palette.open, "a keymap action opened behind the approval prompt");
         assert!(view.approval.current.is_some(), "the approval prompt must remain open");
@@ -3720,7 +3720,7 @@ fn real_table_grid_keyboard_and_jump_column_follow_active_tab(cx: &mut TestAppCo
     });
     cx.simulate_keystrokes("down space shift-down");
     view.read_with(cx, |view, _| {
-        assert_eq!(view.selection.map(|s| s.count()), Some(2));
+        assert_eq!(view.grid.selection.map(|s| s.count()), Some(2));
         assert!(
             view.palette_actions()
                 .iter()
@@ -4454,7 +4454,7 @@ fn rows_before_and_after_a_cell_filter(cx: &mut TestAppContext, exclude: bool) -
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             assert!(view.grid_is_query, "a result is showing");
-            view.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             assert!(view.cell_filter_enabled());
             view.filter_by_active_cell(exclude, cx);
         })

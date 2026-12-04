@@ -35,19 +35,20 @@ impl GridView {
                 self.status = "Match is outside the filtered rows".into();
                 return;
             };
-            self.selection = Some(Selection::after_click(None, at, false));
+            self.grid.selection = Some(Selection::after_click(None, at, false));
             if !self.continuous {
-                self.pager.contains_row(at);
+                self.grid.pager.contains_row(at);
             }
             let local = at.saturating_sub(self.base()) as usize;
             let projection = self.table.read(cx).delegate().clone_projection();
             let column = self
+                .grid
                 .cell_cursor
                 .map(|cursor| cursor.column)
                 .filter(|column| projection.visible_index(*column).is_some())
                 .or_else(|| projection.source_index(0))
                 .unwrap_or(0);
-            self.cell_cursor = Some(Cursor { row: local, column });
+            self.grid.cell_cursor = Some(Cursor { row: local, column });
             self.scroll.scroll_to_item_strict(local, ScrollStrategy::Center);
         }
         self.status = self.search.cursor.status(self.search.capped);
@@ -126,7 +127,7 @@ impl GridView {
             |this, result| match result {
                 Ok(diff) => {
                     this.status.clear();
-                    this.selection = None;
+                    this.grid.selection = None;
                     this.compare = Some(std::sync::Arc::new(diff));
                     this.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
                 }

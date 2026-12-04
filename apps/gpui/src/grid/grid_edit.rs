@@ -150,7 +150,7 @@ impl GridView {
     }
 
     pub(crate) fn open_value_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(cursor) = self.cell_cursor else {
+        let Some(cursor) = self.grid.cell_cursor else {
             return;
         };
         let source = self.source_row(self.base() + cursor.row as u64);
@@ -310,9 +310,9 @@ impl GridView {
         if self.compare.is_some() || row >= self.visible_count() || self.review_before_selecting(row, window, cx) {
             return;
         }
-        let column = clicked_column.unwrap_or_else(|| self.cell_cursor.map_or(0, |cursor| cursor.column));
+        let column = clicked_column.unwrap_or_else(|| self.grid.cell_cursor.map_or(0, |cursor| cursor.column));
         let source = self.source_row(self.base() + row as u64);
-        self.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row, column });
+        self.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row, column });
         self.start_edit(source, column, window, cx);
     }
 }

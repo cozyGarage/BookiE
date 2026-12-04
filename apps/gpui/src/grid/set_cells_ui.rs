@@ -36,8 +36,8 @@ pub(crate) fn staged_values(cells: &[(u64, Cell)], text: Option<&str>) -> Result
 impl GridView {
     pub(crate) fn set_cells_enabled(&self) -> bool {
         !self.cell_edit.set.open
-            && self.selection.is_some()
-            && self.cell_cursor.is_some()
+            && self.grid.selection.is_some()
+            && self.grid.cell_cursor.is_some()
             && self.source.editable()
             && self.compare.is_none()
     }
@@ -77,8 +77,8 @@ impl GridView {
     }
 
     fn set_cells_targets(&self) -> Option<Vec<(u64, Cell)>> {
-        let selection = self.selection?;
-        let column = self.cell_cursor?.column;
+        let selection = self.grid.selection?;
+        let column = self.grid.cell_cursor?.column;
         let cells = (selection.first()..=selection.last())
             .map(|index| {
                 let source = self.source_row(index);
@@ -99,7 +99,7 @@ impl GridView {
         let Some(input) = self.cell_edit.set.input.clone().filter(|_| self.cell_edit.set.open) else {
             return;
         };
-        let Some(column) = self.cell_cursor.map(|cursor| cursor.column) else {
+        let Some(column) = self.grid.cell_cursor.map(|cursor| cursor.column) else {
             return;
         };
         let Some(targets) = self.set_cells_targets() else {
@@ -139,7 +139,7 @@ impl GridView {
         if !self.cell_edit.set.open {
             return None;
         }
-        let rows = self.selection.map_or(0, |selection| selection.count());
+        let rows = self.grid.selection.map_or(0, |selection| selection.count());
         let title = format!(
             "Set {}",
             bookie_gpui::messages::plural(rows, "selected row", "selected rows")

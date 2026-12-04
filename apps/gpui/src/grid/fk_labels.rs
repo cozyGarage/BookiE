@@ -275,7 +275,7 @@ impl GridView {
     }
 
     pub(crate) fn start_fk_labels(&mut self, cx: &mut Context<Self>) {
-        let window = self.pager.window();
+        let window = self.grid.pager.window();
         self.start_fk_labels_for(batch_range(window.start, window.end).collect(), cx);
     }
 
