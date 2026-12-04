@@ -944,18 +944,16 @@ impl LiveSession {
         let sort = sort.filter(|sort| !sort.is_empty());
         let table = find_table(&self.tables(), table)?.clone();
         let editability = self.view_editability(&table, cancellation);
-        let (key, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation) {
-            Ok(columns) => {
-                let (columns, access) = view_plan(columns, editability);
-                let key: Vec<String> = columns
-                    .into_iter()
-                    .filter(|column| column.primary_key)
-                    .map(|column| column.name)
-                    .collect();
-                (key, access)
-            }
+        let (table_columns, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation)
+        {
+            Ok(columns) => view_plan(columns, editability),
             Err(_) => (Vec::new(), view_plan(Vec::new(), editability).1),
         };
+        let key: Vec<String> = table_columns
+            .iter()
+            .filter(|column| column.primary_key)
+            .map(|column| column.name.clone())
+            .collect();
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
@@ -965,11 +963,18 @@ impl LiveSession {
         let epoch = Epoch(0);
         let current_epoch = AtomicU64::new(epoch.0);
         let started = std::time::Instant::now();
+        let keyed_columns = if !key.is_empty() && KEYED_PAGE_ORDER_DRIVERS.contains(&self.driver_id.as_str()) {
+            table_columns.as_slice()
+        } else {
+            &[]
+        };
         let reader = PageReader {
             sessions: &self.sessions,
             session_id: self.session_id,
             epoch,
             current_epoch: &current_epoch,
+            driver_id: &self.driver_id,
+            keyed_columns,
         };
         let result = self
             .runtime
@@ -1828,12 +1833,16 @@ fn sort_order(
         .collect()
 }
 
+const KEYED_PAGE_ORDER_DRIVERS: [&str; 4] = ["mysql", "duckdb", "mssql", "clickhouse"];
+
 #[derive(Clone, Copy)]
 struct PageReader<'a> {
     sessions: &'a ReadSessionStore,
     session_id: SessionId,
     epoch: Epoch,
     current_epoch: &'a AtomicU64,
+    driver_id: &'a str,
+    keyed_columns: &'a [ColumnInfo],
 }
 
 async fn read_pages(
@@ -1935,7 +1944,10 @@ async fn next_result_page(
                 .map_err(|failure| driver_failure_message(&failure))?;
             Ok((page.result, page.has_next_page))
         }
-        None => Ok((bridge_read_page(reader, table, offset, limit, &control).await?, false)),
+        None if reader.keyed_columns.is_empty() => {
+            Ok((bridge_read_page(reader, table, offset, limit, &control).await?, false))
+        }
+        None => Ok((keyed_page(reader, table, offset, limit, &control).await?, false)),
     }
 }
 
@@ -2054,6 +2066,31 @@ async fn bridge_query_detailed(
         return Err("The command bridge returned an unexpected event".into());
     };
     outcome.map_err(Into::into)
+}
+
+async fn keyed_page(
+    reader: PageReader<'_>,
+    table: &TableInfo,
+    offset: u64,
+    limit: u64,
+    control: &OperationControl,
+) -> Result<QueryResult, String> {
+    let filter = bookie_core::FilterSet::default();
+    let page = browse_target(reader.driver_id, table, reader.keyed_columns, &filter)
+        .page_ordered(offset, limit, &[], None)
+        .map_err(|error| error.to_string())?;
+    let bookie_app_services::browse_query::PageQuery::Sql(query) = page else {
+        return bridge_read_page(reader, table, offset, limit, control).await;
+    };
+    bridge_query(
+        reader.sessions,
+        reader.session_id,
+        (&query.sql, &query.params),
+        control,
+        reader.epoch,
+        reader.current_epoch,
+    )
+    .await
 }
 
 async fn bridge_read_page(
