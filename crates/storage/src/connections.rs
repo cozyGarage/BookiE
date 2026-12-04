@@ -531,7 +531,7 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
         return;
     };
     for (key, value) in stored {
-        if KNOWN_FILE_FIELDS.contains(&key.as_str()) || is_credential_field(key, value) {
+        if KNOWN_FILE_FIELDS.contains(&key.as_str()) || is_credential_field(key) {
             continue;
         }
         fresh
@@ -560,7 +560,7 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
             continue;
         };
         for (key, value) in previous {
-            if KNOWN_CONNECTION_FIELDS.contains(&key.as_str()) || is_credential_field(key, value) {
+            if KNOWN_CONNECTION_FIELDS.contains(&key.as_str()) || is_credential_field(key) {
                 continue;
             }
             target
@@ -570,7 +570,7 @@ fn carry_unknown_fields(document: &mut serde_json::Value, stored: &serde_json::M
     }
 }
 
-fn is_credential_field(key: &str, value: &serde_json::Value) -> bool {
+fn is_credential_field(key: &str) -> bool {
     const CREDENTIAL_SUFFIXES: &[&str] = &[
         "password",
         "passphrase",
@@ -583,7 +583,7 @@ fn is_credential_field(key: &str, value: &serde_json::Value) -> bool {
         "password_ciphertext",
         "password_encrypted",
     ];
-    if value.is_boolean() || value.is_number() || value.is_null() {
+    if key.eq_ignore_ascii_case("has_password") || key.eq_ignore_ascii_case("use_password") {
         return false;
     }
     let key = key.to_ascii_lowercase();
@@ -595,7 +595,7 @@ fn without_credential_fields(value: &serde_json::Value) -> serde_json::Value {
         serde_json::Value::Object(fields) => serde_json::Value::Object(
             fields
                 .iter()
-                .filter(|(key, value)| !is_credential_field(key, value))
+                .filter(|(key, _)| !is_credential_field(key))
                 .map(|(key, value)| (key.clone(), without_credential_fields(value)))
                 .collect(),
         ),
