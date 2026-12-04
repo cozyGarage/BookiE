@@ -72,7 +72,7 @@ pub(crate) fn environment_tint(environment: Environment, theme: Theme) -> u32 {
     environment_color(environment, theme).map_or(theme.background, |color| mix(theme.background, color, 0.18))
 }
 
-fn environment_chip(environment: Environment, theme: Theme) -> Option<Div> {
+pub(crate) fn environment_chip(environment: Environment, theme: Theme) -> Option<Div> {
     environment_color(environment, theme).map(|color| {
         badge(environment.display_name().to_uppercase(), color).debug_selector(|| "environment-chip".into())
     })
@@ -335,16 +335,25 @@ impl GridView {
                     .child(label),
             )
             .children(match &row {
-                TreeRow::Table(table) => self.table_sizes.get(table.schema.as_deref(), &table.name).map(|bytes| {
-                    let name = table.name.clone();
-                    div()
-                        .debug_selector(move || format!("sidebar-size-{name}"))
-                        .flex_none()
-                        .pr_1()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(bookie_app_services::table_sizes::size_label(bytes))
-                }),
+                TreeRow::Table(table) => self
+                    .table_sizes
+                    .stats(table.schema.as_deref(), &table.name)
+                    .map(|stats| {
+                        let name = table.name.clone();
+                        div()
+                            .debug_selector(move || format!("sidebar-size-{name}"))
+                            .flex_none()
+                            .pr_1()
+                            .text_size(px(size::TEXT_SMALL))
+                            .text_color(rgb(theme.muted_foreground))
+                            .child(bookie_app_services::table_sizes::size_label(stats.bytes))
+                            .children(stats.estimated_rows.map(|rows| {
+                                let name = table.name.clone();
+                                div()
+                                    .debug_selector(move || format!("sidebar-estimate-{name}"))
+                                    .child(format!(" · Est. rows: {rows}"))
+                            }))
+                    }),
                 _ => None,
             });
         let line = if current {
@@ -451,10 +460,20 @@ impl GridView {
                 None => *self.sidebar.reveal.borrow_mut() = Some(pending),
             }
         }
-        let empty = (!search.trim().is_empty() && self.sidebar_matches(search) == 0).then(|| {
+        let shows_a_table = lines.iter().any(|line| {
+            matches!(
+                line,
+                SidebarLine::Tree {
+                    row: TreeRow::Table(_),
+                    ..
+                }
+            )
+        });
+        let empty = (!search.trim().is_empty() && !shows_a_table && self.sidebar_matches(search) == 0).then(|| {
             div()
                 .p_3()
                 .text_color(rgb(theme.muted_foreground))
+                .debug_selector(|| "sidebar-no-match".into())
                 .child("No matching table")
         });
         let count = lines.len();

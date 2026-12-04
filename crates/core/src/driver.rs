@@ -95,6 +95,7 @@ pub struct DriverCapabilities {
     pub supports_table_default_collation: bool,
     pub supports_snapshot_export: bool,
     pub supports_updatable_views: bool,
+    pub supports_table_row_estimates: bool,
     pub supports_table_health_report: bool,
     pub import_upsert: ImportUpsertStyle,
     pub supports_value_search: bool,
@@ -108,6 +109,10 @@ pub trait DatabaseDriver: Send + Sync {
     fn default_port(&self) -> u16;
 
     fn returns_at_most_one_result_set(&self) -> bool {
+        false
+    }
+
+    fn supports_table_row_estimates(&self) -> bool {
         false
     }
 
@@ -149,6 +154,7 @@ pub trait DatabaseDriver: Send + Sync {
             supports_table_default_collation: self.supports_table_default_collation(),
             supports_snapshot_export: self.supports_snapshot_export(),
             supports_updatable_views: self.supports_updatable_views(),
+            supports_table_row_estimates: self.supports_table_row_estimates(),
             supports_table_health_report: self.supports_table_health_report(),
             import_upsert: self.import_upsert(),
             supports_value_search: self.supports_value_search(),

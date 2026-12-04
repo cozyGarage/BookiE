@@ -131,7 +131,7 @@ Find, the loaded-row filter and compare run on loaded rows in GPUI (Find has a 1
 - **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Browse of session temporary tables in the GPUI sidebar is tracked in [#3783](https://github.com/cozyGarage/BookiE/issues/3783).
 - **Explain plans**: Use **Explain** where the chrome offers it. PostgreSQL can show a visual tree alongside raw text on the Latest package; GPUI surfaces plan output in the result views when available.
 - **Clear history**: **Clear history…** on the History tab asks first, then deletes every statement that is not pinned.
-- **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded.
+- **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded. Statements larger than 1 MiB are also excluded, including inline PostgreSQL COPY data. The history limit does not change whether a statement can run.
 - **Saved queries**: GPUI can save, load and delete favorites; folders, rename and Open Quickly across tabs/connections are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
 
 ## Find a value in all tables
@@ -230,6 +230,8 @@ For either agentd mode, `BOOKIE_MCP_TOKEN_FILE` may name a regular UTF-8 file co
 Open **Audit Log** from the main menu to review persisted operation records. Each record shows its connection, principal, kind, outcome, row count and duration, and expands to its operation id, policy rule, stored statement and error. Statement text appears in the redacted form the journal keeps. A Local or Dev policy may allow a human write to continue after audit-intent failure without a persisted record; see [Safety](#safety).
 
 On the published Latest package, the Audit Log, Server Activity, Explain plan, Table and Index Health and Catalog windows zoom their result view (not the buttons or headers) with Ctrl+scroll, Ctrl+plus, Ctrl+minus and Ctrl+0; the zoom applies to that window only and is not saved.
+
+MCP query and export responses include `server_messages`, containing an `items` array of severity, optional code and text, and an `omitted` count. These messages are separate from the `truncated` result flag. A response whose metadata exceeds the configured response budget is refused.
 
 MCP data responses use the versioned `bookie-tagged-v1` format. Check `value_format` and decode each cell by `$type`; values are tagged even when they fit in a JSON number. A wide integer is returned like this:
 

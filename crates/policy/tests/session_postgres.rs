@@ -9,8 +9,8 @@ use bookie_policy::{
     AuditTransactionOutcome, AutoApproveSink, GuardContext, PolicyConfig, PolicyGuard, Principal,
 };
 use drivers_postgres::PgDriver;
-use testcontainers::ContainerAsync;
-use testcontainers::ImageExt;
+use testcontainers::core::{IntoContainerPort, WaitFor};
+use testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use testcontainers_modules::postgres::Postgres;
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use tokio_util::sync::CancellationToken;
@@ -50,6 +50,7 @@ fn outcomes_of(audit: &CapturingAudit, class: AuditOperationClass) -> Vec<AuditE
 async fn start_pg() -> (ContainerAsync<Postgres>, ConnectOptions) {
     let container = Postgres::default()
         .with_tag("16-alpine")
+        .with_network("bridge")
         .start()
         .await
         .expect("start postgres container");
@@ -69,6 +70,90 @@ async fn start_pg() -> (ContainerAsync<Postgres>, ConnectOptions) {
 
 async fn connect(opts: ConnectOptions) -> Box<dyn Connection> {
     PgDriver.connect(opts).await.expect("connect")
+}
+
+async fn start_pgbouncer(
+    upstream: &ConnectOptions,
+    postgres_container_ip: &std::net::IpAddr,
+) -> (ContainerAsync<GenericImage>, ConnectOptions) {
+    const PGBOUNCER_PORT: u16 = 6432;
+    let container = GenericImage::new("edoburu/pgbouncer", "v1.24.1-p1")
+        .with_wait_for(WaitFor::Nothing)
+        .with_exposed_port(PGBOUNCER_PORT.tcp())
+        // Use the default bridge for both services. PgBouncer reaches Postgres
+        // by container IP, and the test reaches PgBouncer by its mapped port;
+        // neither hop assumes that two containers share loopback.
+        .with_network("bridge")
+        .with_env_var("DB_HOST", postgres_container_ip.to_string())
+        .with_env_var("DB_PORT", "5432")
+        .with_env_var("DB_USER", "postgres")
+        .with_env_var("DB_PASSWORD", "postgres")
+        .with_env_var("DB_NAME", "*")
+        .with_env_var("AUTH_TYPE", "scram-sha-256")
+        .with_env_var("POOL_MODE", "transaction")
+        .with_env_var("LISTEN_PORT", PGBOUNCER_PORT.to_string())
+        .with_env_var("MAX_PREPARED_STATEMENTS", "200")
+        .with_env_var("ADMIN_USERS", "postgres")
+        .with_env_var("DEFAULT_POOL_SIZE", "5")
+        .start()
+        .await
+        .expect("start pgbouncer");
+    let options = ConnectOptions {
+        host: container.get_host().await.expect("pgbouncer host").to_string(),
+        port: container
+            .get_host_port_ipv4(PGBOUNCER_PORT.tcp())
+            .await
+            .expect("published pgbouncer port"),
+        ..upstream.clone()
+    };
+    (container, options)
+}
+
+async fn connect_pgbouncer_when_ready(
+    options: &ConnectOptions,
+    container: &ContainerAsync<GenericImage>,
+) -> Box<dyn Connection> {
+    let mut last_error = String::from("no connection attempt completed");
+    for _ in 0..40 {
+        match PgDriver.connect(options.clone()).await {
+            Ok(connection) => match connection.query("SELECT 1").await {
+                Ok(_) => return connection,
+                Err(error) => last_error = format!("health query: {error}"),
+            },
+            Err(error) => last_error = format!("connect: {error}"),
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let stdout = container
+        .stdout_to_vec()
+        .await
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_else(|error| format!("could not read stdout: {error}"));
+    let stderr = container
+        .stderr_to_vec()
+        .await
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_else(|error| format!("could not read stderr: {error}"));
+    panic!("PgBouncer did not accept a connection: {last_error}; stdout: {stdout}; stderr: {stderr}");
+}
+
+async fn wait_for_active_query(observer: &dyn Connection, marker: &str) {
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            let result = observer
+                .query(&format!(
+                    "SELECT count(*)::bigint FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%{marker}%'"
+                ))
+                .await
+                .expect("observe query dispatch");
+            if matches!(result.rows.first().and_then(|row| row.first()), Some(Value::Int(count)) if *count > 0) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("query must reach PostgreSQL before cancellation");
 }
 
 fn no_timeout() -> OperationControl {
@@ -293,6 +378,65 @@ async fn a_read_scoped_agent_sleep_times_out_is_audited_and_keeps_its_session_us
         sleep_events[1].error_category,
         Some(bookie_policy::AuditErrorCategory::Timeout)
     );
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn cancelling_a_governed_write_through_pgbouncer_is_audited_and_not_replayed() {
+    let (postgres, upstream) = start_pg().await;
+    let postgres_container_ip = postgres.get_bridge_ip_address().await.expect("Postgres bridge IP");
+    let admin = connect(upstream.clone()).await;
+    admin
+        .execute("CREATE TABLE governed_pool_write (id int PRIMARY KEY)")
+        .await
+        .expect("create write fixture");
+    let observer = connect(upstream.clone()).await;
+    let (pgbouncer, pooled_options) = start_pgbouncer(&upstream, &postgres_container_ip).await;
+    let raw = connect_pgbouncer_when_ready(&pooled_options, &pgbouncer).await;
+    let audit = Arc::new(CapturingAudit::new());
+    let guard = PolicyGuard::new(
+        Arc::from(raw),
+        guard_context(audit.clone(), Arc::new(AuditState::new())),
+    );
+    let mut session = guard.open_session().await.expect("open governed pooler session");
+    let statement = "WITH pause AS MATERIALIZED (SELECT pg_sleep(30)) INSERT INTO governed_pool_write SELECT 1 FROM pause RETURNING id /* bookie_governed_pgbouncer_write */";
+    let token = CancellationToken::new();
+    let control = OperationControl::new(token.clone(), None);
+    let cancel_after_dispatch = async {
+        wait_for_active_query(&*observer, "bookie_governed_pgbouncer_write").await;
+        token.cancel();
+    };
+    let (result, ()) = tokio::join!(
+        session.query_params_controlled(statement, &[], &control),
+        cancel_after_dispatch
+    );
+    assert!(matches!(result, Err(DriverError::Cancelled)), "{result:?}");
+
+    let statement_hash = audit.hash_sql(statement).await.expect("hash statement").value;
+    let statement_events = audit
+        .events
+        .lock()
+        .expect("event lock")
+        .iter()
+        .filter(|event| event.sql_hash == statement_hash)
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(statement_events.len(), 2, "one intent and one terminal outcome");
+    assert_eq!(statement_events[0].phase, AuditRecordPhase::Intent);
+    assert_eq!(statement_events[1].phase, AuditRecordPhase::Outcome);
+    assert_eq!(statement_events[0].operation_id, statement_events[1].operation_id);
+    assert_eq!(statement_events[1].terminal_status, AuditTerminalStatus::Cancelled);
+
+    let stored = observer
+        .query("SELECT count(*)::bigint FROM governed_pool_write")
+        .await
+        .expect("verify cancelled write was rolled back");
+    assert_eq!(stored.rows, vec![vec![Value::Int(0)]]);
+    assert_eq!(
+        run(&mut session, "SELECT 1").await.unwrap().rows,
+        vec![vec![Value::Int(1)]]
+    );
+    session.close().await.expect("close governed session");
 }
 
 #[tokio::test]
@@ -652,4 +796,84 @@ async fn typed_postgres_commit_reports_rollback_and_recovered_commit_with_matchi
         );
     }
     session.close().await.expect("close");
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn cancelling_copy_after_the_server_receives_rows_is_audited_and_keeps_the_session() {
+    let (_container, opts) = start_pg().await;
+    let raw = connect(opts.clone()).await;
+    for statement in [
+        "CREATE TABLE copy_cancel_probe (id int PRIMARY KEY)",
+        "CREATE FUNCTION hold_copy_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+            IF NEW.id = 2 THEN PERFORM pg_advisory_xact_lock(218062); END IF;
+            RETURN NEW;
+        END; $$",
+        "CREATE TRIGGER hold_copy_row BEFORE INSERT ON copy_cancel_probe
+            FOR EACH ROW EXECUTE FUNCTION hold_copy_row()",
+    ] {
+        raw.execute(statement).await.expect("prepare COPY fixture");
+    }
+    let observer = connect(opts).await;
+    let mut blocker = observer.open_session().await.expect("open lock holder");
+    run(&mut blocker, "SELECT pg_advisory_lock(218062)")
+        .await
+        .expect("hold the second row in its trigger");
+
+    let audit = Arc::new(CapturingAudit::new());
+    let guard = PolicyGuard::new(
+        Arc::from(raw),
+        guard_context(audit.clone(), Arc::new(AuditState::new())),
+    );
+    let mut session = guard.open_session().await.expect("open governed session");
+    let backend = run(&mut session, "SELECT pg_backend_pid()").await.unwrap().rows[0][0].clone();
+    let Value::Int(pid) = backend else {
+        panic!("expected an integer backend PID");
+    };
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let blocked = format!(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = {pid}
+         AND wait_event_type = 'Lock' AND wait_event = 'advisory'
+         AND query LIKE 'COPY copy_cancel_probe%')"
+    );
+    let stop = async {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let activity = observer.query(&blocked).await.expect("observe COPY wait");
+                if activity.rows[0][0] == Value::Bool(true) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("COPY must reach the second row before cancellation");
+        control.cancellation_token().cancel();
+    };
+    let copy =
+        session.query_result_sets_params_controlled("COPY copy_cancel_probe FROM STDIN;\n1\n2\n\\.", &[], &control);
+    let (result, ()) = tokio::join!(copy, stop);
+    assert!(matches!(result, Err(DriverError::Cancelled)));
+
+    let outcomes = outcomes_of(&audit, AuditOperationClass::UnknownWrite);
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].terminal_status, AuditTerminalStatus::Cancelled);
+    assert!(
+        audit
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| { event.phase == AuditRecordPhase::Intent && event.operation_id == outcomes[0].operation_id })
+    );
+    assert_eq!(
+        run(&mut session, "SELECT pg_backend_pid()").await.unwrap().rows[0][0],
+        Value::Int(pid)
+    );
+    let stored = run(&mut session, "SELECT count(*) FROM copy_cancel_probe")
+        .await
+        .unwrap();
+    assert_eq!(stored.rows[0][0], Value::Int(0), "the first row must also roll back");
+    session.close().await.expect("close governed session");
+    blocker.close().await.expect("release advisory lock");
 }

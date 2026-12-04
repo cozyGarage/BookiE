@@ -23,6 +23,9 @@ use uuid::Uuid;
 const MSSQL_STARTUP_TIMEOUT: Duration = Duration::from_secs(180);
 const MSSQL_TEST_TAG: &str = "2022-CU23-ubuntu-22.04";
 const MSSQL_LOG_LIMIT: u64 = 32 * 1024;
+const MSSQL_READY: &str = "SQL Server is now ready for client connections";
+const MSSQL_RECOVERED: &str = "Recovery is complete";
+const DIAGNOSTIC_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone)]
 struct PolicyMssqlImage(MssqlServer);
@@ -72,7 +75,10 @@ async fn start_policy_mssql() -> (ContainerAsync<PolicyMssqlImage>, Arc<dyn Conn
         tls: bookie_core::TlsConfig::disabled(),
         ..Default::default()
     };
-    if let Err(error) = wait_for_log_markers(&container, deadline).await {
+    let readiness = tokio::time::timeout_at(deadline, wait_for_log_markers(&container, deadline))
+        .await
+        .unwrap_or(Err(DriverError::TimedOut));
+    if let Err(error) = readiness {
         panic!(
             "SQL Server log readiness failed: {error}\n{}",
             container_diagnostics(&container).await
@@ -124,8 +130,7 @@ async fn wait_for_log_markers(
     deadline: tokio::time::Instant,
 ) -> Result<(), DriverError> {
     loop {
-        let stdout = read_log_prefix(container.stdout(false)).await;
-        if has_mssql_readiness_markers(&stdout) {
+        if has_mssql_readiness_markers(container.stdout(false)).await {
             return Ok(());
         }
         if matches!(container.is_running().await, Ok(false)) {
@@ -139,8 +144,24 @@ async fn wait_for_log_markers(
     }
 }
 
-fn has_mssql_readiness_markers(stdout: &str) -> bool {
-    stdout.contains("SQL Server is now ready for client connections") && stdout.contains("Recovery is complete")
+async fn has_mssql_readiness_markers(mut reader: impl tokio::io::AsyncRead + Unpin) -> bool {
+    let markers = [MSSQL_READY.as_bytes(), MSSQL_RECOVERED.as_bytes()];
+    let mut found = [false; 2];
+    let mut buffer = [0; 4096];
+    let mut retained = 0;
+    while let Ok(count @ 1..) = reader.read(&mut buffer[retained..]).await {
+        let end = retained + count;
+        for (marker, seen) in markers.iter().zip(&mut found) {
+            *seen |= buffer[..end].windows(marker.len()).any(|window| window == *marker);
+        }
+        if found.into_iter().all(|seen| seen) {
+            return true;
+        }
+        // Keep enough of the previous chunk to match either marker split across reads.
+        retained = end.min(MSSQL_READY.len().max(MSSQL_RECOVERED.len()) - 1);
+        buffer.copy_within(end - retained..end, 0);
+    }
+    false
 }
 
 async fn wait_for_authenticated_mssql<F, Fut, T>(
@@ -168,14 +189,20 @@ where
 }
 
 async fn container_diagnostics(container: &ContainerAsync<PolicyMssqlImage>) -> String {
+    tokio::time::timeout(DIAGNOSTIC_TIMEOUT, collect_container_diagnostics(container))
+        .await
+        .unwrap_or_else(|_| format!("container={} diagnostics timed out", container.id()))
+}
+
+async fn collect_container_diagnostics(container: &ContainerAsync<PolicyMssqlImage>) -> String {
     let running = container.is_running().await;
     let exit_code = container.exit_code().await;
     let stdout = read_log_prefix(container.stdout(false)).await;
     let stderr = read_log_prefix(container.stderr(false)).await;
     let marker_status = format!(
         "SQL Server is now ready for client connections={}, Recovery is complete={}",
-        stdout.contains("SQL Server is now ready for client connections"),
-        stdout.contains("Recovery is complete")
+        stdout.contains(MSSQL_READY),
+        stdout.contains(MSSQL_RECOVERED)
     );
     let state = inspect_container_state(container.id()).await;
     format!(
@@ -196,6 +223,7 @@ fn redact_mssql_secret(log: &str) -> String {
 
 async fn inspect_container_state(container_id: &str) -> String {
     let result = tokio::process::Command::new("docker")
+        .kill_on_drop(true)
         .args([
             "inspect",
             "--format={{.State.Status}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}} error={{.State.Error}}",
@@ -431,15 +459,21 @@ async fn mssql_startup_retry_is_bounded_by_the_existing_deadline() {
     assert!(matches!(error, DriverError::TimedOut));
 }
 
-#[test]
-fn mssql_readiness_requires_both_system_database_markers() {
-    assert!(!has_mssql_readiness_markers(
-        "SQL Server is now ready for client connections"
-    ));
-    assert!(!has_mssql_readiness_markers("Recovery is complete"));
-    assert!(has_mssql_readiness_markers(
-        "SQL Server is now ready for client connections\nRecovery is complete"
-    ));
+#[tokio::test]
+async fn mssql_readiness_requires_both_system_database_markers() {
+    assert!(!has_mssql_readiness_markers(MSSQL_READY.as_bytes()).await);
+    assert!(!has_mssql_readiness_markers(MSSQL_RECOVERED.as_bytes()).await);
+    let output = format!("{MSSQL_READY}\n{MSSQL_RECOVERED}");
+    assert!(has_mssql_readiness_markers(output.as_bytes()).await);
+}
+
+#[tokio::test]
+async fn mssql_readiness_finds_markers_past_the_diagnostic_prefix_and_across_reads() {
+    let mut output = "x".repeat(4096 + 8 * (4096 - MSSQL_READY.len() + 1) - 1);
+    output.push_str(MSSQL_READY);
+    output.push_str(&"x".repeat(8192));
+    output.push_str(MSSQL_RECOVERED);
+    assert!(has_mssql_readiness_markers(output.as_bytes()).await);
 }
 
 #[test]

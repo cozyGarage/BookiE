@@ -68,22 +68,37 @@ fn saved_postgres_stream_exports_original_rows_after_disconnect() {
     assert_eq!(source.complete_spool().map(|(_, _, rows)| rows), Some(100_005));
     assert_eq!(source.row(100_004)[0], Value::Int(49_993));
     drop(live);
-    assert_exact_csv(&source);
+    assert_exact_csv(source);
 }
 
-fn assert_exact_csv(source: &StreamedSource) {
+fn assert_exact_csv(source: Arc<StreamedSource>) {
     let output = tempfile::tempdir().unwrap();
     let path = output.path().join("stream.csv");
-    let (_, schema, rows) = source.complete_spool().unwrap();
-    let csv = CsvOptions::default();
-    let export = ResultExport {
-        format: ResultFormat::Csv,
-        csv: &csv,
-        sql: None,
-    };
-    let cancel = CancellationToken::new();
-    let pages = source.saved_export_pages(cancel.clone()).unwrap();
-    write_paged_file_no_replace(&path, schema, rows, &export, pages, || cancel.is_cancelled(), |_| {}).unwrap();
+    let destination = path.clone();
+    bookie_app_services::service_runtime::block_on(bookie_app_services::export_pages::export_with_async_pages(
+        move |run| {
+            let (_, schema, rows) = source.complete_spool().unwrap();
+            let csv = CsvOptions::default();
+            let export = ResultExport {
+                format: ResultFormat::Csv,
+                csv: &csv,
+                sql: None,
+            };
+            let cancel = CancellationToken::new();
+            let pages = source.saved_export_pages(run, cancel.clone()).unwrap();
+            write_paged_file_no_replace(
+                &destination,
+                schema,
+                rows,
+                &export,
+                pages,
+                || cancel.is_cancelled(),
+                |_| {},
+            )
+            .map_err(|error| error.to_string())
+        },
+    ))
+    .unwrap();
 
     let content = std::fs::read_to_string(path).unwrap();
     let mut lines = content.lines();

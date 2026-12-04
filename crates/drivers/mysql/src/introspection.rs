@@ -30,7 +30,8 @@ pub(crate) async fn read_table_sizes(
 ) -> Result<Vec<bookie_core::TableSize>, DriverError> {
     let rows = sqlx::query(
         "SELECT CAST(table_schema AS CHAR), CAST(table_name AS CHAR),
-                CAST(COALESCE(data_length, 0) + COALESCE(index_length, 0) AS UNSIGNED)
+                CAST(COALESCE(data_length, 0) + COALESCE(index_length, 0) AS UNSIGNED),
+                CAST(table_rows AS UNSIGNED), CAST(NULLIF(LEFT(table_comment, 512), '') AS CHAR)
          FROM information_schema.tables
          WHERE table_type = 'BASE TABLE' AND table_schema = COALESCE(?, DATABASE())
          ORDER BY table_name
@@ -47,6 +48,8 @@ pub(crate) async fn read_table_sizes(
             schema: Some(row.get::<String, _>(0)),
             name: row.get::<String, _>(1),
             bytes: row.get::<Option<u64>, _>(2).unwrap_or(0),
+            comment: row.get(4),
+            estimated_rows: row.get(3),
         })
         .collect())
 }

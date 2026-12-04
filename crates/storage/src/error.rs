@@ -11,6 +11,9 @@ pub enum StorageError {
     #[error("schema error: {0}")]
     Schema(String),
 
+    #[error("audit journal is corrupt at record {seq}: {detail}")]
+    JournalCorrupt { seq: u64, detail: String },
+
     #[error("an unresolved write outcome blocks this connection")]
     UnresolvedWrite,
 

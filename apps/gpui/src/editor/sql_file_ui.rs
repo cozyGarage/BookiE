@@ -86,7 +86,11 @@ impl GridView {
             self.status = "The query editor is not empty; close or clear the query before opening the file".into();
             return;
         }
+        let status = std::mem::take(&mut self.status);
+        self.tabs.open_query();
+        self.sync_grid_owner();
         self.set_sql_text(text, window, cx);
+        self.status = status;
         self.focus_editor = true;
     }
 
@@ -185,8 +189,6 @@ impl GridView {
                 this.status = match result {
                     Ok(Some(text)) => {
                         this.search.sql_file.opened = Some(text);
-                        this.tabs.open_query();
-                        this.sync_grid_owner();
                         format!("Opened {shown}")
                     }
                     Ok(None) => format!("Saved the script to {shown}"),

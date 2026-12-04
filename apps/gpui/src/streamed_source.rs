@@ -208,6 +208,7 @@ impl StreamedSource {
 
     pub fn saved_export_pages(
         &self,
+        runner: bookie_app_services::export_pages::PageRunner,
         cancel: CancellationToken,
     ) -> Option<
         impl FnMut() -> Result<Option<bookie_core::export::RowPage>, bookie_core::export::ExportError> + Send + use<>,
@@ -217,7 +218,7 @@ impl StreamedSource {
             spool.clone(),
             schema.to_vec(),
             rows,
-            Arc::new(bookie_app_services::export_pages::run_export_page),
+            runner,
             cancel,
         ))
     }

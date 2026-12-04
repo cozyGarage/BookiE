@@ -6,6 +6,7 @@ literal instead of a `ui::spacing` constant, a hand-built `ToolbarView::new()` (
 `Button::new()` calls outside the shared surfaces module, and GPUI `.on_click(` builder chains with no accessible name
 (no labelled shared part such as `icon_button`, and no `aria_label`, `accessibility_label` or `label`), and a GPUI failure
 written only to the status line with no notice within three lines (docs/ui-design.md: failures reach the notification centre).
+GPUI production code also uses the shared app-services runtime instead of constructing a Tokio runtime.
 Baselines are in baselines/ui-pattern-baselines.txt; lower a count when you remove one, never raise it.
 """
 
@@ -29,6 +30,7 @@ NAMED = re.compile(
     r"\b(?:icon_button|compact_icon_button|toggle_icon_button|menu_button|select_button|button|compact_button"
     r"|unavailable_button|segment|picker_chip|item|destructive_item|PopupMenuItem::new)\(|\.(?:aria_label|accessibility_label|label)\("
 )
+TOKIO_RUNTIME_NEW = re.compile(r"\b(?:Runtime\s*::\s*new|Builder\s*::\s*new_(?:current_thread|multi_thread))\s*\(")
 CHAIN_LIMIT = 40
 RAW_COLOUR_ALLOWED = {"type_colors.rs"}
 SHADOW_ALLOWED = {"surfaces.rs"}
@@ -131,6 +133,8 @@ def count(path: Path) -> dict[str, int]:
     found: dict[str, int] = {}
     gpui = "gpui" in path.parts
     lines = without_test_items(path.read_text().splitlines())
+    if gpui and (constructors := len(TOKIO_RUNTIME_NEW.findall("\n".join(lines)))):
+        found["gpui-runtime-new"] = constructors
     if gpui and (unnamed := unnamed_clicks(lines)):
         found["gpui-unnamed-click"] = unnamed
     if gpui and (silent := status_only_failures(lines)):

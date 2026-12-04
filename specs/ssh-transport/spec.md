@@ -2,7 +2,7 @@
 
 This specification describes the SSH transport contract. Source and tests are authoritative for implementation details.
 
-**Spec tier:** buildable **Serves:** `Local DBA` **Specification:** draft **Success metric:** A tunnel opens only after the host key is trusted or explicitly learned; TLS still verifies the saved database hostname, not loopback.
+**Spec tier:** buildable **Serves:** `Local DBA` **Specification:** draft **Success metric:** A user-facing tunnel opens only after a known key matches or the user explicitly accepts the prompt for an unknown key; unattended routes refuse unknown keys. TLS still verifies the saved database hostname, not loopback.
 
 ## Purpose
 
@@ -26,12 +26,17 @@ Turn a saved SSH hop into a local forward, and decide whether an unknown or chan
 
 ```mermaid
 flowchart TD
-    Start[Assemble SSH Route] --> CheckKnown{Host Key in known_hosts?}
-    CheckKnown -->|Trusted| OpenTunnel[Open Forwarded Socket / Port]
-    CheckKnown -->|Changed / Mismatch| RejectChanged[Reject: Host Key Changed]
-    CheckKnown -->|Unknown| PromptUser{Prompt User: Trust Key?}
+    Start[Assemble SSH Route] --> Backend{SSH backend}
+    Backend -->|Built-in russh| CheckBookie[Check BookiE known_hosts]
+    Backend -->|System OpenSSH| CheckNative[Check effective OpenSSH host-key config]
+    CheckBookie -->|Trusted| OpenTunnel[Open Forwarded Socket / Port]
+    CheckBookie -->|Changed / Revoked| RejectChanged[Reject: Host Key Changed or Revoked]
+    CheckBookie -->|Unknown| PromptUser{Prompt User: Trust Key?}
+    CheckNative -->|Known| OpenTunnel
+    CheckNative -->|Unknown| PromptUser
+    CheckNative -->|Changed / Revoked| RejectChanged
     PromptUser -->|Refuse| Abort[Abort Connection]
-    PromptUser -->|Learn & Trust| SaveKey[Append to BookiE known_hosts]
+    PromptUser -->|User accepts| SaveKey[Record trust using backend host-key store]
     SaveKey --> OpenTunnel
     OpenTunnel --> SeparateTLS[Route Bytes to Local Forward<br/>Verify TLS against Real DB Hostname]
     SeparateTLS --> Handshake[Database TLS Handshake]
@@ -129,9 +134,10 @@ OpenSSH: force `StrictHostKeyChecking=ask` for the destination and every `ProxyJ
 
 ## Requirements
 
-- The system MUST compare the presented host key to BookiE `known_hosts` during handshake, before authentication and local forward bind (`ClientHandler::check_server_key`).
+- The built-in russh backend MUST compare the presented host key to BookiE `known_hosts` during handshake, before authentication and local forward bind (`ClientHandler::check_server_key`). System OpenSSH MUST use its effective native host-key configuration with the forced `StrictHostKeyChecking=ask`; BookiE's `known_hosts` file is not the OpenSSH trust store.
 - A changed key MUST fail closed. The stored line MUST NOT be overwritten automatically.
 - A key marked `@revoked` for this host MUST fail closed and MUST NOT be accepted, learned or prompted for.
+- A user-facing route MUST ask before learning an unknown host key. An unattended route without a prompter MUST refuse unknown keys; low-level `UnknownHostKey::Learn` MUST NOT be used as the GUI trust flow.
 - `UnknownHostKey::Refuse` MUST NOT add a key.
 - System `ssh` writing `~/.ssh/known_hosts` MUST NOT be treated as trust for the built-in backend.
 - TLS through an SSH tunnel MUST verify the saved database hostname when verification is requested.
@@ -149,7 +155,7 @@ OpenSSH: force `StrictHostKeyChecking=ask` for the destination and every `ProxyJ
 
 | Flag | Effect |
 |------|--------|
-| `UnknownHostKey::Learn` | First-seen keys may be written after the backend's learn/prompt path. |
+| `UnknownHostKey::Learn` | Low-level automatic learning mode. Production GUI uses `Refuse` plus an explicit prompt; agentd uses `Refuse` without a prompt. |
 | `UnknownHostKey::Refuse` | First-seen keys fail. |
 | OpenSSH backend | Optional native-Linux route; still asks on unknown keys. Saved jump chains require the built-in backend. Older Flatpak OpenSSH refusal: [packaging archive](../../docs/archive/gtk/platforms-packaging.md#flatpak-system-openssh-024-and-earlier). |
 

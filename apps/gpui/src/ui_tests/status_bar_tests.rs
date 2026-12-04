@@ -247,11 +247,13 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn sidebar_tables_show_their_size_when_the_database_reports_one(cx: &mut TestAppContext) {
+fn sidebar_tables_show_size_and_a_reported_zero_estimate(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(900.0)));
     view.update(cx, |view, cx| {
         view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            comment: None,
+            estimated_rows: Some(0),
             schema: None,
             name: "orders".into(),
             bytes: 5 * 1024 * 1024,
@@ -264,6 +266,7 @@ fn sidebar_tables_show_their_size_when_the_database_reports_one(cx: &mut TestApp
         cx.debug_bounds("sidebar-size-orders").is_some(),
         "orders shows its size"
     );
+    assert!(cx.debug_bounds("sidebar-estimate-orders").is_some());
 }
 
 #[gpui::test]
@@ -462,5 +465,52 @@ fn privacy_hides_retained_failure_text_until_disabled(cx: &mut TestAppContext) {
             );
         });
         view.read_with(cx, |view, _| assert_eq!(view.notices.items[0].text, raw));
+    }
+}
+
+#[gpui::test]
+fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestQueryExt as _;
+
+    let (view, cx) = crate::ui_tests::open(cx);
+    let table = bookie_core::TableInfo {
+        name: "items".into(),
+        schema: Some("private_export_schema".into()),
+    };
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_table(&table);
+            view.catalog.grid_table = table.clone();
+            view.grid_is_query = false;
+            view.open_export_file_bar(cx);
+        });
+    });
+    view.read_with(cx, |view, _| assert!(view.export.file.open));
+    for privacy in [false, true, false] {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = privacy;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let elements = window.elements();
+            let has_title = |title| {
+                elements
+                    .iter()
+                    .any(|element| element.role() == Some(gpui::Role::Label) && element.value() == Some(title))
+            };
+            assert!(has_title(if privacy {
+                "Export table items"
+            } else {
+                "Export table private_export_schema.items"
+            }));
+            assert!(!has_title(if privacy {
+                "Export table private_export_schema.items"
+            } else {
+                "Export table items"
+            }));
+        });
+        view.read_with(cx, |view, _| assert_eq!(view.catalog.grid_table, table));
     }
 }

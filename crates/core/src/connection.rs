@@ -674,6 +674,21 @@ pub trait Connection: Send + Sync {
     ) -> Result<crate::ViewEditability, DriverError> {
         run_controlled(self.fetch_view_editability(schema, table), control).await
     }
+    async fn fetch_table_write_capabilities(
+        &self,
+        _schema: Option<&str>,
+        _table: &str,
+    ) -> Result<crate::ObjectWriteCapabilities, DriverError> {
+        Ok(crate::ObjectWriteCapabilities::unknown())
+    }
+    async fn fetch_table_write_capabilities_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        control: &OperationControl,
+    ) -> Result<crate::ObjectWriteCapabilities, DriverError> {
+        run_controlled(self.fetch_table_write_capabilities(schema, table), control).await
+    }
     async fn fetch_enum_labels(&self, _schema: &str, _name: &str) -> Result<Vec<String>, DriverError> {
         Ok(Vec::new())
     }

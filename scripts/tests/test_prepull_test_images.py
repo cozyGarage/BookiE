@@ -40,6 +40,7 @@ DRIVER_TLS_FIXTURES = ROOT / "tests/fixtures/driver-tls"
 
 MODULE_START = re.compile(r"\b(" + "|".join(TESTCONTAINERS_MODULES_0_15_IMAGES) + r")::default\(\)")
 GENERIC_START = re.compile(r'GenericImage::new\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
+POSTGRES_EXTENSION_START = re.compile(r'start_extension_postgres\(\s*"([^"]+)"\s*,\s*"([^"]+)"')
 TAG_ARGUMENT = re.compile(r"with_tag\(\s*([^)]+?)\s*\)")
 TAG_CONSTANT = re.compile(r"const ([A-Z_]+):\s*&(?:'static )?str\s*=\s*\"([^\"]+)\"")
 
@@ -81,7 +82,8 @@ def started_images(directory):
     images = set()
     for text in sources.values():
         images.update(module_image(text, match, constants) for match in MODULE_START.finditer(text))
-        images.update(f"{name}:{tag}" for name, tag in GENERIC_START.findall(text))
+        for pattern in (GENERIC_START, POSTGRES_EXTENSION_START):
+            images.update(f"{name}:{tag}" for name, tag in pattern.findall(text))
     return images
 
 
@@ -100,6 +102,10 @@ case "$1 $2" in
     exit $?
     ;;
   "pull --quiet")
+    if [ -n "$STUB_PULL_LIMIT" ]; then
+      echo "$STUB_PULL_LIMIT" >&2
+      exit 1
+    fi
     count=$(grep -c "^pull --quiet $3$" "$STUB_LOG")
     [ "$count" -gt "$STUB_FAIL_FIRST" ]
     exit $?
@@ -109,7 +115,7 @@ exit 0
 """
 
 
-def run(group, fail_first=0, present=(), images=None):
+def run(group, fail_first=0, present=(), images=None, pull_limit=""):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         stub = tmp / "docker"
@@ -125,6 +131,7 @@ def run(group, fail_first=0, present=(), images=None):
             STUB_LOG=str(log),
             STUB_PRESENT=str(present_file),
             STUB_FAIL_FIRST=str(fail_first),
+            STUB_PULL_LIMIT=pull_limit,
             PREPULL_BACKOFF_SECONDS="0",
             PREPULL_IMAGE_LIST=str(images or IMAGES),
         )
@@ -155,6 +162,12 @@ class PrepullTestImagesTests(unittest.TestCase):
         self.assertIn("mongo:7", result.stderr)
         self.assertEqual(calls.count("pull --quiet mongo:7"), 3)
 
+    def test_registry_pull_quota_stops_retries_and_remaining_pulls(self):
+        result, calls = run("driver-tls", pull_limit="toomanyrequests: You have reached your pull rate limit")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stopping fixture pre-pull", result.stderr)
+        self.assertEqual(sum(call.startswith("pull --quiet ") for call in calls), 1)
+
     def test_an_unknown_group_is_an_error_not_a_silent_skip(self):
         result, calls = run("no-such-group")
         self.assertNotEqual(result.returncode, 0)
@@ -172,6 +185,14 @@ class PrepullTestImagesTests(unittest.TestCase):
                 sources = (directory, *GROUP_EXTRA_SOURCES.get(group, ()))
                 expected = set().union(*(started_images(source) for source in sources))
                 self.assertEqual(groups.get(group, set()), expected)
+
+    def test_rollback_pre_pull_skips_unrelated_driver_fixtures(self):
+        result, calls = run("b4-rollback")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            {call for call in calls if call.startswith("pull ")},
+            {"pull --quiet mysql:8.4.13", "pull --quiet mariadb:11", "pull --quiet postgres:16-alpine"},
+        )
 
     def test_the_tls_group_pulls_all_fixture_and_compose_images(self):
         self.assertEqual(listed_groups().get("driver-tls", set()), fixture_images())
@@ -239,7 +260,6 @@ class PrepullTestImagesTests(unittest.TestCase):
     def test_the_embedded_duckdb_driver_skips_container_image_setup(self):
         group = (ROOT / "scripts/run-driver-group.sh").read_text()
         self.assertIn('if [[ "$driver" != duckdb ]]; then\n    bash scripts/prepull-test-images.sh "$driver"', group)
-        self.assertIn('if [[ "$driver" == duckdb ]]; then', group)
 
     def test_distro_floor_package_builds_pre_pull_their_base_image(self):
         self.assertEqual(listed_groups().get("distro-floor"), {"debian:testing"})

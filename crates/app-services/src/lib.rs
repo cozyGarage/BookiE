@@ -58,6 +58,7 @@ pub mod interactive_session;
 pub mod json_format;
 pub mod mcp_service;
 pub mod open_failure;
+pub mod parse_failure;
 pub mod read_session;
 pub mod read_session_store;
 pub mod release_updates;

@@ -102,7 +102,7 @@ fn table_count_sql(driver_id: &str, table: &TableInfo) -> String {
 }
 
 pub struct LiveSession {
-    runtime: tokio::runtime::Runtime,
+    runtime: Arc<tokio::runtime::Runtime>,
     sessions: ReadSessionStore,
     session_id: SessionId,
     epoch: AtomicU64,
@@ -170,6 +170,13 @@ impl LiveSession {
         self.sessions.database_service()
     }
 
+    pub fn query_timeout_secs(&self) -> Option<u32> {
+        self.saved
+            .as_ref()
+            .and_then(|(id, _)| self.database_service().metadata(*id))
+            .and_then(|metadata| metadata.query_timeout_secs)
+    }
+
     pub fn supports_table_row_count(&self) -> bool {
         matches!(
             self.driver_id.as_str(),
@@ -198,11 +205,7 @@ impl LiveSession {
         cancellation: &CancellationToken,
         prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
     ) -> Result<Arc<LiveSession>, String> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .map_err(|error| error.to_string())?;
+        let runtime = bookie_app_services::service_runtime::runtime()?;
         let (sessions, opened, saved, writable, stamp) =
             runtime.block_on(open_session(origin, cancellation.clone(), prompter))?;
         let writable = saved.as_ref().filter(|_| writable).map(|(id, _)| *id);
@@ -233,7 +236,7 @@ impl LiveSession {
     ) -> Arc<LiveSession> {
         Arc::new(LiveSession {
             driver_id: opened.driver_id,
-            runtime,
+            runtime: Arc::new(runtime),
             sessions,
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
@@ -258,6 +261,9 @@ impl LiveSession {
         rows: Option<i64>,
         error: Option<String>,
     ) {
+        if sql.len() > bookie_app_services::statement_history::MAX_QUERY_BYTES {
+            return;
+        }
         let Some((connection_id, connection_name)) = self.saved.clone() else {
             return;
         };
@@ -289,11 +295,8 @@ impl LiveSession {
             registry,
             Arc::new(bookie_app_services::database_service::DatabaseService::new()),
         );
-        let Ok(runtime) = tokio::runtime::Builder::new_current_thread().build() else {
-            return self.clone();
-        };
         Arc::new(LiveSession {
-            runtime,
+            runtime: self.runtime.clone(),
             sessions,
             session_id: self.session_id,
             epoch: AtomicU64::new(0),
@@ -335,18 +338,21 @@ impl LiveSession {
             .map_err(|error| error.message)
     }
 
-    fn name_the_read_path(&self, mut failure: QueryFailure) -> QueryFailure {
-        if self.writable.is_none() {
-            return failure;
-        }
+    fn name_the_read_path(&self, sql: &str, mut failure: QueryFailure) -> QueryFailure {
         if !failure.message.starts_with("Blocked by policy:") {
             return failure;
         }
-        if failure.message.contains("marked read-only") {
+        if failure.message.contains("could not be parsed")
+            && let Some(parse) = bookie_app_services::parse_failure::parse_failure(sql, &self.driver_id)
+        {
+            failure.message = match parse.near {
+                Some(near) => format!("Could not parse the statement near `{near}` (check it for a typo)"),
+                None => "Could not parse the statement (check it for a typo)".into(),
+            };
+            failure.position = parse.position;
+        } else if self.writable.is_some() && failure.message.contains("marked read-only") {
             failure.message =
                 "Query tabs only read. To change data, press Begin transaction, run the statement, then Commit".into();
-        } else if failure.message.contains("could not be parsed") {
-            failure.message = "This statement could not be parsed (check it for a typo)".into();
         }
         failure
     }
@@ -397,7 +403,7 @@ impl LiveSession {
                 epoch,
                 &self.epoch,
             ))
-            .map_err(|failure| self.name_the_read_path(failure))?;
+            .map_err(|failure| self.name_the_read_path(sql, failure))?;
         Ok(LiveTable {
             session: self.clone(),
             columns: result.columns.iter().map(column_meta).collect(),
@@ -488,7 +494,7 @@ impl LiveSession {
                     .await
                 }
             })
-            .map_err(|error| self.name_the_read_path(error))?;
+            .map_err(|error| self.name_the_read_path(sql, error))?;
         let mut messages = std::mem::take(&mut batch.messages);
         if batch.result_sets.is_empty() {
             batch.result_sets.push(QueryResult {
@@ -728,6 +734,15 @@ impl LiveSession {
     pub fn cached_columns(&self, table: &TableInfo) -> Option<Vec<ColumnInfo>> {
         let cache = self.column_cache.lock().ok()?;
         cache.get(&(table.schema.clone(), table.name.clone())).cloned()
+    }
+
+    pub fn matching_cached_column(&self, table: &TableInfo, needle: &str) -> Option<String> {
+        let cache = self.column_cache.lock().ok()?;
+        cache
+            .get(&(table.schema.clone(), table.name.clone()))?
+            .iter()
+            .find(|column| column.name.to_lowercase().contains(needle))
+            .map(|column| column.name.clone())
     }
 
     pub fn forget_columns(&self) {
@@ -1261,7 +1276,8 @@ async fn open_session(
             let saved = list_saved_connections().await?;
             let found = saved
                 .iter()
-                .find(|saved| saved.id.to_string() == *connection || saved.name == *connection)
+                .find(|saved| saved.id.to_string() == *connection)
+                .or_else(|| saved.iter().find(|saved| saved.name == *connection))
                 .ok_or_else(|| format!("no saved connection named or numbered {connection}"))?;
             let command = Command::OpenSavedConnection {
                 epoch,
@@ -1324,7 +1340,7 @@ fn save_outcome_is_unknown(
 }
 
 pub struct WriteSession {
-    runtime: tokio::runtime::Runtime,
+    runtime: Arc<tokio::runtime::Runtime>,
     sessions: Arc<ReadSessionStore>,
     session_id: SessionId,
     profile: Option<(uuid::Uuid, String)>,
@@ -1397,7 +1413,7 @@ impl WriteSession {
         session_id: SessionId,
     ) -> WriteSession {
         WriteSession {
-            runtime,
+            runtime: Arc::new(runtime),
             sessions: Arc::new(sessions),
             session_id,
             profile: None,
@@ -1411,11 +1427,7 @@ impl WriteSession {
         sessions: ReadSessionStore,
         cancellation: &CancellationToken,
     ) -> Result<WriteSession, String> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .enable_all()
-            .build()
-            .map_err(|error| error.to_string())?;
+        let runtime = bookie_app_services::service_runtime::runtime()?;
         sessions
             .database_service()
             .set_approval_sink(bookie_app_services::approval_prompt::reviewable_prompt_sink(approvals));
@@ -1575,7 +1587,7 @@ impl WriteSession {
         session_id: SessionId,
     ) -> WriteSession {
         WriteSession {
-            runtime,
+            runtime: Arc::new(runtime),
             sessions: Arc::new(sessions),
             session_id,
             profile: None,

@@ -93,6 +93,37 @@ jobs:
         env:
           BOOKIE_TEST_MACOS_KEYCHAIN: "1"
         run: cargo test --locked -p bookie-storage --lib secrets::secret_service::tests
+      - name: Verify export filenames on case-insensitive APFS
+        run: |
+          set -euo pipefail
+          if ! brew list --versions postgresql@16 >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@16
+          fi
+          pg_bin="$(brew --prefix postgresql@16)/bin"
+          scratch="$(mktemp -d)"
+          mountpoint="$scratch/volume"
+          mkdir "$mountpoint"
+          cleanup() {
+            if [ -f "$scratch/postgres/postmaster.pid" ]; then
+              "$pg_bin/pg_ctl" -D "$scratch/postgres" -m fast -w stop || return
+            fi
+            if [ "$mounted" = true ]; then
+              hdiutil detach "$mountpoint" || hdiutil detach -force "$mountpoint" || return
+            fi
+            rm -rf -- "$scratch"
+          }
+          mounted=false
+          trap cleanup EXIT
+          hdiutil create -quiet -size 128m -fs APFS -type SPARSE -volname BookieExportTest "$scratch/export.sparseimage"
+          hdiutil attach -quiet -nobrowse -mountpoint "$mountpoint" "$scratch/export.sparseimage"
+          mounted=true
+          "$pg_bin/initdb" -D "$scratch/postgres" -U postgres --encoding=UTF8 --locale=C --auth=trust
+          "$pg_bin/pg_ctl" -D "$scratch/postgres" -l "$scratch/postgres.log" -w start \
+            -o "-h 127.0.0.1 -p 55432 -k ''"
+          export BOOKIE_TEST_EXPORT_VOLUME="$mountpoint"
+          cargo test --locked -p bookie-app-services --lib export_filename_collisions_keep_distinct_files_and_refuse_overwrite
+          BOOKIE_TEST_EXPORT_POSTGRES_PORT=55432 cargo test --locked -p bookie-app-services --test it \
+            multi_table_export_preserves_normalization_distinct_names -- --include-ignored
       - name: Run GPUI tests
         run: cargo nextest run --locked -p bookie-gpui --profile gpui-ci
       - name: Upload GPUI test report

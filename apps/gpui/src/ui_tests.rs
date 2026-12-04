@@ -1154,6 +1154,51 @@ fn the_quick_switcher_lists_tables_filters_them_and_opens_the_chosen_one(cx: &mu
 }
 
 #[gpui::test]
+fn the_quick_switcher_shows_the_cached_column_match_reason(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = live_ui_tests::open_live(cx);
+    let (live, table) = view.read_with(cx, |view, _| {
+        (
+            view.live.clone().expect("live session"),
+            view.catalog.grid_table.clone(),
+        )
+    });
+    live.table_columns(&table).expect("load the fixture columns");
+
+    cx.simulate_keystrokes("ctrl-p");
+    cx.simulate_input("paid");
+    view.read_with(cx, |view, cx| {
+        let items = view.picker_items(cx);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "orders");
+        assert_eq!(items[0].subtitle, "Column: paid");
+    });
+}
+
+#[gpui::test]
+fn the_quick_switcher_shows_the_table_comment_match_reason(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = live_ui_tests::open_live(cx);
+    view.update(cx, |view, _| {
+        let table = &view.catalog.grid_table;
+        view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            schema: table.schema.clone(),
+            name: table.name.clone(),
+            bytes: 0,
+            estimated_rows: None,
+            comment: Some("Seven-year retention policy".into()),
+        }]);
+    });
+
+    cx.simulate_keystrokes("ctrl-p");
+    cx.simulate_input("retention");
+    view.read_with(cx, |view, cx| {
+        let items = view.picker_items(cx);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "orders");
+        assert_eq!(items[0].subtitle, "Table comment");
+    });
+}
+
+#[gpui::test]
 fn the_quick_switcher_lists_favorites_first_and_opens_one_in_the_editor(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
@@ -1548,6 +1593,30 @@ fn the_sidebar_search_takes_typed_text_and_filters_the_tree(cx: &mut TestAppCont
         let rows = bookie_gpui::shell::tree_rows("aud", true, true);
         assert_eq!(rows.len(), 3, "connection, database and the one matching table");
     });
+}
+
+#[gpui::test]
+fn the_sidebar_says_no_matching_table_only_when_the_search_matches_nothing(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    let shows_empty_note = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| window.render_frame(cx));
+        cx.debug_bounds("sidebar-no-match").is_some()
+    };
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.sidebar.search.update(cx, |input, cx| input.set_content("aud", cx))
+        })
+    });
+    assert!(!shows_empty_note(cx), "a matching search shows its table, not the note");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.sidebar
+                .search
+                .update(cx, |input, cx| input.set_content("zzzz", cx))
+        })
+    });
+    assert!(shows_empty_note(cx), "a search that matches nothing says so");
 }
 
 #[gpui::test]
@@ -3109,6 +3178,38 @@ fn home_opens_from_the_top_bar_and_is_not_a_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = vec![bookie_app_services::read_session::ConnectionSummary {
+            id: uuid::Uuid::new_v4(),
+            name: "Production orders".into(),
+            driver_id: "postgres".into(),
+            read_only: true,
+            environment: bookie_core::Environment::Prod,
+            color: None,
+            group: None,
+            tags: Vec::new(),
+            location: Default::default(),
+        }];
+        cx.notify();
+    });
+    for width in [760.0, 1500.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        let badge = cx.debug_bounds("environment-chip").expect("production chip");
+        let row = cx.debug_bounds("home-connection-0").expect("saved connection row");
+        assert!(
+            row.contains(&badge.center()),
+            "production badge is outside the row at {width}px"
+        );
+    }
+}
+
+#[gpui::test]
 fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt;
     let (view, cx) = open(cx);
@@ -3192,6 +3293,61 @@ fn the_home_new_query_button_can_be_reached_and_activated_by_keyboard(cx: &mut T
         }
     }
     panic!("Tab never reached the Home New query button");
+}
+
+#[gpui::test]
+fn every_home_shortcut_is_reachable_by_tab(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(800.0)));
+    cx.update(|window, _| window.activate_window());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    let mut remaining = vec!["New query", "Connection status", "Command palette"];
+    for _ in 0..60 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let focused = cx.update(|window, cx| {
+            window.render_frame(cx);
+            remaining.iter().copied().find(|label| {
+                window
+                    .try_find_by_label(label)
+                    .is_some_and(|item| item.focused() == Some(true))
+            })
+        });
+        if let Some(label) = focused {
+            remaining.retain(|candidate| *candidate != label);
+            if label == "Connection status" || label == "Command palette" {
+                let keystroke = gpui::Keystroke::parse("enter").unwrap();
+                cx.simulate_event(gpui::KeyDownEvent {
+                    keystroke: keystroke.clone(),
+                    is_held: false,
+                    prefer_character_input: false,
+                });
+                cx.simulate_event(gpui::KeyUpEvent { keystroke });
+                cx.run_until_parked();
+                view.read_with(cx, |view, _| {
+                    if label == "Connection status" {
+                        assert_eq!(view.status, "No active database connection");
+                    } else {
+                        assert!(view.palette.open);
+                    }
+                });
+                if label == "Command palette" && !remaining.is_empty() {
+                    cx.simulate_keystrokes("escape");
+                    cx.run_until_parked();
+                }
+            }
+        }
+        if remaining.is_empty() {
+            return;
+        }
+    }
+    panic!("Tab never reached these Home shortcuts: {remaining:?}");
 }
 
 #[gpui::test]

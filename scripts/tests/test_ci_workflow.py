@@ -1009,9 +1009,26 @@ class CiWorkflowTests(unittest.TestCase):
         ):
             with self.subTest(provider=provider):
                 self.assertRegex(job, r"(?m)^      - name: (?:Retain driver TLS diagnostics|Upload validation evidence)$")
-                self.assertIn("if: always()", job)
+                if provider == "github":
+                    self.assertIn("id: tls-fixture", job)
+                    self.assertIn("always() && (steps.tls-fixture.outcome == 'success' ||", job)
+                    self.assertIn("steps.tls-fixture.outcome == 'failure')", job)
+                    self.assertIn("if-no-files-found: error", job)
+                else:
+                    self.assertIn("if: always()", job)
                 self.assertIn(artifact_root, job)
 
+
+    def test_github_fixture_uploads_require_a_completed_test_step(self):
+        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
+        for job_id, step_id in (("b4-rollback", "rollback-fixture"), ("pg-release", "release-fixture")):
+            with self.subTest(job=job_id):
+                job = re.search(rf"(?ms)^  {job_id}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
+                upload = job.split("      - name: Upload validation evidence\n", 1)[1]
+                self.assertIn(f"id: {step_id}", job)
+                self.assertIn(f"always() && (steps.{step_id}.outcome == 'success' ||", upload)
+                self.assertIn(f"steps.{step_id}.outcome == 'failure')", upload)
+                self.assertIn("if-no-files-found: error", upload)
 
     def test_containerized_preflight_marks_workspace_safe_before_git(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -1190,7 +1207,9 @@ class CiWorkflowTests(unittest.TestCase):
             "driver-extended", "socket-ssh",
         })
         self.assertEqual(group_drivers, workspace_driver_names - {"sqlite"})
-        self.assertIn("--test integration --test read_only --test missing_file", group_script)
+        suites = json.loads((ROOT / "scripts/test-layers.json").read_text())["driver_suites"]
+        self.assertEqual(set(suites), group_drivers)
+        self.assertEqual(suites["duckdb"]["driver"], ["integration", "read_only", "missing_file", "conformance"])
 
     def test_github_jobs_fetch_the_bundle_groups_they_execute(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
@@ -1562,6 +1581,10 @@ class CiWorkflowTests(unittest.TestCase):
                 "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-app-services", "--test",
                 "it", "data_dictionary_postgres::", "--", "--include-ignored", "--test-threads=1",
             ],
+            [
+                "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-app-services", "--test",
+                "it", "value_path::null_default::tests::", "--", "--include-ignored", "--test-threads=1",
+            ],
         ])
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         consumers = workflow.split("  consumers:\n", 1)[1].split("  keyring:\n", 1)[0]
@@ -1572,6 +1595,9 @@ class CiWorkflowTests(unittest.TestCase):
             "a_preview_is_refused_for_a_myisam_table_in_another_database",
             "a_preview_is_refused_for_statements_that_commit_on_their_own_and_nothing_runs",
             "mysql_previews_a_huge_longtext_cell",
+            "postgres_null_default_intents_survive_insert_and_edit",
+            "mysql_null_default_intents_survive_insert_and_edit",
+            "mariadb_null_default_intents_survive_insert_and_edit",
         ]:
             row = next(line for line in ledger.splitlines() if f"[{name}]" in line)
             self.assertIn("App server", row)
@@ -1838,6 +1864,13 @@ class CiWorkflowTests(unittest.TestCase):
 
 
 
+    def test_dockerhub_login_smoke_does_not_consume_registry_pull_quota(self):
+        workflow = (ROOT / ".github/workflows/dockerhub-login-smoke.yml").read_text()
+        self.assertIn("    name: Login to Docker Hub\n", workflow)
+        self.assertIn("./.github/actions/dockerhub-login", workflow)
+        self.assertNotRegex(workflow, r"(?m)^\s+docker pull\s")
+        self.assertNotIn("docker image inspect", workflow)
+
     def test_summary_depends_on_every_required_job_and_always_runs(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         section = workflow.split("  regression-gate:\n", 1)[1]
@@ -1995,6 +2028,16 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('BOOKIE_REQUIRE_PREBUILT: "1"', release)
         self.assertIn("python3 scripts/ci-test-bundle.py verify", release)
         self.assertNotIn("docker run", release)
+
+    def test_postgres_release_cleanup_uses_posix_test_in_container_shell(self):
+        workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
+        release = workflow.split("  pg-release:\n", 1)[1].split("  regression-gate:\n", 1)[0]
+        cleanup = release.split("      - name: Remove shared PostgreSQL fixture files\n", 1)[1]
+        cleanup = cleanup.split("      - name:", 1)[0]
+
+        self.assertIn("if [ -d /var/tmp/bookie-pg-release-fixtures ]; then", cleanup)
+        self.assertNotIn("[[", cleanup)
+        self.assertIn("find /var/tmp/bookie-pg-release-fixtures", cleanup)
 
     def test_postgres_release_test_build_uses_workspace_toolchain(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()

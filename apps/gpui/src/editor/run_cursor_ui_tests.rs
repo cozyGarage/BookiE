@@ -180,6 +180,45 @@ fn a_selected_lone_transaction_boundary_also_waits_for_confirmation(cx: &mut Tes
 }
 
 #[gpui::test]
+fn the_run_button_names_and_runs_the_unfocused_selection_in_both_layouts(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestQueryExt as _;
+
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    for width in [760.0, 1500.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.sql_input.update(cx, |editor, cx| {
+                    editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
+                    editor.set_selected_range(10..16, cx);
+                });
+                window.focus(&view.focus, cx);
+                assert!(!view.sql_input.read(cx).has_selection_focus(window, cx));
+            });
+            window.render_frame(cx);
+        });
+        let run = cx.update(|window, _| {
+            window
+                .try_find_by_label("Run selection")
+                .expect("the primary action names its scope")
+                .bounds()
+        });
+        cx.simulate_click(run.center(), Default::default());
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| {
+            let pending = view
+                .transaction_confirm
+                .as_ref()
+                .expect("selected COMMIT needs confirmation");
+            assert_eq!(pending.sql, "COMMIT");
+            assert!(view.panel.running.is_none());
+        });
+        cx.update(|_, cx| view.update(cx, |view, cx| view.cancel_transaction_boundary(cx)));
+    }
+}
+
+#[gpui::test]
 fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx: &mut TestAppContext) {
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     cx.simulate_keystrokes("ctrl-t");

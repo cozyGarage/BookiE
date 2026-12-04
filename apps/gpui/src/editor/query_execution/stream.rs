@@ -39,7 +39,7 @@ impl Execution {
                 &self.params,
                 self.schema.as_deref(),
                 &spool,
-                &statement_control(&cancel),
+                &statement_control(&cancel, session.query_timeout_secs()),
                 |index, page| {
                     let source = source
                         .get_or_insert_with(|| {

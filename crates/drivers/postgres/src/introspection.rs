@@ -24,7 +24,12 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                        WHERE p.conrelid = a.attrelid AND p.contype = 'p' AND a.attnum = ANY(p.conkey)
                    ) AS primary_key,
                    pg_catalog.pg_get_expr(d.adbin, d.adrelid)::text AS value_b,
-                   a.attidentity <> '' AS is_identity,
+                   (a.attidentity <> '' OR COALESCE(
+                       pg_catalog.pg_get_expr(d.adbin, d.adrelid) = pg_catalog.format('nextval(%L::regclass)',
+                           pg_catalog.to_regclass(pg_catalog.pg_get_serial_sequence(
+                               pg_catalog.format('%I.%I', relations.schema_name, relations.table_name), a.attname))),
+                       false
+                   )) AS is_auto_increment,
                    a.attgenerated <> '' AS is_generated,
                    pg_catalog.col_description(a.attrelid, a.attnum)::text AS value_c,
                    CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation THEN
@@ -105,7 +110,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
             GROUP BY relations.ordinal, c.conname, fn_class.relname, fn_ns.nspname, c.confdeltype, c.confupdtype
          )
          SELECT requested.ordinal, metadata.kind, metadata.row_order, metadata.name, metadata.value_a,
-                metadata.nullable, metadata.primary_key, metadata.value_b, metadata.is_identity,
+                metadata.nullable, metadata.primary_key, metadata.value_b, metadata.is_auto_increment,
                 metadata.is_generated, metadata.value_c, metadata.value_d, metadata.enum_schema,
                 metadata.enum_name, metadata.domain_schema, metadata.domain_name, metadata.value_e,
                 metadata.columns, metadata.ref_columns
@@ -172,7 +177,9 @@ pub(crate) const TABLE_SIZES_SQL: &str = "SELECT n.nspname, c.relname,
          + COALESCE((SELECT sum(i.relpages)::bigint FROM pg_catalog.pg_index x
                      JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
                      WHERE x.indrelid = c.oid), 0))
-        * current_setting('block_size')::bigint
+        * current_setting('block_size')::bigint,
+        CASE WHEN c.reltuples >= 0 THEN c.reltuples::bigint END,
+        left(pg_catalog.obj_description(c.oid, 'pg_class'), 512)
      FROM pg_catalog.pg_class c
      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
      LEFT JOIN pg_catalog.pg_class t ON t.oid = c.reltoastrelid
@@ -199,6 +206,8 @@ pub(crate) async fn read_table_sizes(
         .map(|row| bookie_core::TableSize {
             schema: Some(row.get::<String, _>(0)),
             name: row.get::<String, _>(1),
+            comment: row.get(4),
+            estimated_rows: row.get::<Option<i64>, _>(3).and_then(|rows| u64::try_from(rows).ok()),
             bytes: u64::try_from(row.get::<Option<i64>, _>(2).unwrap_or(0)).unwrap_or(0),
         })
         .collect())
@@ -243,7 +252,12 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
                   AND a.attnum = ANY(c.conkey)
             ) AS is_pk,
             pg_catalog.pg_get_expr(d.adbin, d.adrelid) AS default_value,
-            a.attidentity <> '' AS is_identity,
+            (a.attidentity <> '' OR COALESCE(
+                pg_catalog.pg_get_expr(d.adbin, d.adrelid) = pg_catalog.format('nextval(%L::regclass)',
+                    pg_catalog.to_regclass(pg_catalog.pg_get_serial_sequence(
+                        pg_catalog.format('%I.%I', n.nspname, t.relname), a.attname))),
+                false
+            )) AS is_auto_increment,
             a.attgenerated <> '' AS is_generated,
             pg_catalog.col_description(a.attrelid, a.attnum) AS column_comment,
             CASE WHEN a.attcollation <> 0 AND a.attcollation <> ty.typcollation THEN
@@ -393,16 +407,10 @@ fn append_schema_metadata_row(
     Ok(())
 }
 
-pub(crate) fn auto_increment_and_default(raw_default: Option<String>, is_identity: bool) -> (bool, Option<String>) {
-    // SERIAL / BIGSERIAL columns aren't IDENTITY in PG's
-    // catalog terms but have a `nextval(...)` default; treat
-    // them as auto-increment for the inline-insert UI.
-    let is_serial = raw_default.as_deref().is_some_and(|d| d.starts_with("nextval("));
-    let is_auto_increment = is_identity || is_serial;
-    // For identity / serial columns the default expression
-    // is internal sequence machinery — suppress so the UI
-    // doesn't leak implementation details. Otherwise
-    // normalise the expression for display.
+pub(crate) fn auto_increment_and_default(
+    raw_default: Option<String>,
+    is_auto_increment: bool,
+) -> (bool, Option<String>) {
     let default_value = if is_auto_increment {
         None
     } else {
@@ -413,9 +421,9 @@ pub(crate) fn auto_increment_and_default(raw_default: Option<String>, is_identit
 
 fn column_from_row_at(r: &sqlx::postgres::PgRow, offset: usize) -> Result<ColumnInfo, DriverError> {
     let raw_default: Option<String> = r.try_get::<Option<String>, _>(offset + 4).unwrap_or(None);
-    let is_identity = r.try_get::<bool, _>(offset + 5).unwrap_or(false);
+    let is_auto_increment = r.try_get::<bool, _>(offset + 5).unwrap_or(false);
     let is_generated = r.try_get::<bool, _>(offset + 6).unwrap_or(false);
-    let (is_auto_increment, default_value) = auto_increment_and_default(raw_default, is_identity);
+    let (is_auto_increment, default_value) = auto_increment_and_default(raw_default, is_auto_increment);
     let enum_schema = r.try_get::<Option<String>, _>(offset + 9).map_err(map_sqlx_error)?;
     let enum_name = r.try_get::<Option<String>, _>(offset + 10).map_err(map_sqlx_error)?;
     let domain_schema = r.try_get::<Option<String>, _>(offset + 11).map_err(map_sqlx_error)?;

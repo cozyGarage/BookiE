@@ -19,7 +19,7 @@ pub const TOOL_NAMES: &[&str] = &[
 use bookie_core::export::{
     CsvOptions, unique_csv_null_marker, write_csv_header_with_options, write_csv_row_with_columns_and_options,
 };
-use bookie_core::{ColumnInfo, OperationControl, Value};
+use bookie_core::{ColumnInfo, MessageSeverity, OperationControl, ServerMessages, Value};
 use serde_json::{Value as JsonValue, json};
 
 use uuid::Uuid;
@@ -115,6 +115,7 @@ pub(crate) async fn dispatch_structured(
             let first = result.result_sets.first();
             Ok(json!({
                 "value_format": VALUE_FORMAT,
+                "server_messages": server_messages_json(&result.messages),
                 "columns": first.map(|set| set.columns.iter().map(|c| &c.name).collect::<Vec<_>>()).unwrap_or_default(),
                 "rows": first.into_iter().flat_map(|set| &set.rows).map(|r| {
                     r.iter().map(value_to_json).collect::<Vec<_>>()
@@ -212,7 +213,16 @@ pub(crate) async fn dispatch_structured(
                         .map(unique_csv_null_marker)
                         .unwrap_or_else(|| "__BOOKIE_NULL__".into());
                     let rows = rows.into_iter().flat_map(|rows| rows.iter());
-                    csv_response(bridge, &control, columns, rows, null_marker, result.truncated).map_err(Into::into)
+                    csv_response(
+                        bridge,
+                        &control,
+                        columns,
+                        rows,
+                        null_marker,
+                        result.truncated,
+                        &result.messages,
+                    )
+                    .map_err(Into::into)
                 }
                 _ => {
                     let first = result.result_sets.first();
@@ -227,6 +237,7 @@ pub(crate) async fn dispatch_structured(
                     Ok(json!({
                         "format": "json",
                         "value_format": VALUE_FORMAT,
+                        "server_messages": server_messages_json(&result.messages),
                         "columns": first_columns.iter().map(|c| &c.name).collect::<Vec<_>>(),
                         "rows": rows,
                         "additional_result_sets": result.result_sets.iter().skip(1).map(|set| json!({
@@ -284,12 +295,14 @@ fn csv_response<'a>(
     rows: impl Iterator<Item = &'a [Value]>,
     null_marker: String,
     mut truncated: bool,
+    messages: &ServerMessages,
 ) -> Result<JsonValue, String> {
     let mut response = json!({
         "format": "csv",
         "content": "",
         "null_marker": null_marker.clone(),
         "truncated": truncated,
+        "server_messages": server_messages_json(messages),
     });
     let base_size = crate::response_budget::encoded_size(&response)?;
     if base_size > bridge.max_response_bytes {
@@ -327,6 +340,23 @@ fn csv_response<'a>(
     response["content"] = JsonValue::String(content);
     response["truncated"] = JsonValue::Bool(truncated);
     Ok(response)
+}
+
+fn server_messages_json(messages: &ServerMessages) -> JsonValue {
+    json!({
+        "items": messages.iter().map(|message| json!({
+            "severity": match message.severity {
+                MessageSeverity::Debug => "debug",
+                MessageSeverity::Info => "info",
+                MessageSeverity::Notice => "notice",
+                MessageSeverity::Warning => "warning",
+                MessageSeverity::Error => "error",
+            },
+            "code": message.code,
+            "text": message.text,
+        })).collect::<Vec<_>>(),
+        "omitted": messages.omitted(),
+    })
 }
 
 fn encoded_string_content_size(value: &str) -> Result<usize, String> {
@@ -453,6 +483,23 @@ fn u64_to_json(value: u64) -> JsonValue {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn server_messages_keep_severity_code_text_and_omissions() {
+        let mut messages = bookie_core::ServerMessages::default();
+        messages.push(bookie_core::ServerMessage::new(
+            bookie_core::MessageSeverity::Warning,
+            Some("01000".into()),
+            "check this result",
+        ));
+        messages.record_omitted(3);
+        assert_eq!(
+            super::server_messages_json(&messages),
+            serde_json::json!({
+                "items": [{"severity": "warning", "code": "01000", "text": "check this result"}],
+                "omitted": 3,
+            })
+        );
+    }
     use super::*;
 
     #[test]
