@@ -13,6 +13,7 @@ struct Marker {
     sequence_calls: Mutex<Vec<SequenceCall>>,
     bounded_calls: Mutex<Vec<(String, usize, usize, OperationControl)>>,
     sequence_failure: bool,
+    write_capabilities: bookie_core::ObjectWriteCapabilities,
 }
 
 impl Marker {
@@ -106,6 +107,14 @@ impl Connection for Marker {
         Ok(foreign_keys())
     }
 
+    async fn fetch_table_write_capabilities(
+        &self,
+        _: Option<&str>,
+        _: &str,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        Ok(self.write_capabilities.clone())
+    }
+
     async fn fetch_enum_labels(&self, _: &str, _: &str) -> Result<Vec<String>, DriverError> {
         Ok(vec!["marker_label".into()])
     }
@@ -191,6 +200,11 @@ async fn the_session_returns_what_the_driver_returned_for_every_catalog_and_tran
     let session = SessionConnection {
         inner: Arc::new(Marker {
             cancels: true,
+            write_capabilities: bookie_core::ObjectWriteCapabilities {
+                insert: bookie_core::WriteCapability::Granted,
+                update: bookie_core::WriteCapability::Denied,
+                delete: bookie_core::WriteCapability::Unknown,
+            },
             ..Default::default()
         }),
         _tunnel: None,
@@ -208,6 +222,25 @@ async fn the_session_returns_what_the_driver_returned_for_every_catalog_and_tran
     );
     assert_eq!(session.fetch_indexes(None, "t").await.unwrap(), indexes());
     assert_eq!(session.fetch_foreign_keys(None, "t").await.unwrap(), foreign_keys());
+    assert_eq!(
+        session.fetch_table_write_capabilities(Some("s"), "t").await.unwrap(),
+        bookie_core::ObjectWriteCapabilities {
+            insert: bookie_core::WriteCapability::Granted,
+            update: bookie_core::WriteCapability::Denied,
+            delete: bookie_core::WriteCapability::Unknown,
+        }
+    );
+    assert_eq!(
+        session
+            .fetch_table_write_capabilities_controlled(Some("s"), "t", &control)
+            .await
+            .unwrap(),
+        bookie_core::ObjectWriteCapabilities {
+            insert: bookie_core::WriteCapability::Granted,
+            update: bookie_core::WriteCapability::Denied,
+            delete: bookie_core::WriteCapability::Unknown,
+        }
+    );
     assert_eq!(session.fetch_enum_labels("s", "e").await.unwrap(), vec!["marker_label"]);
     assert_eq!(
         session.fetch_enum_labels_controlled("s", "e", &control).await.unwrap(),
