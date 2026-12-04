@@ -1934,6 +1934,7 @@ dependencies = [
  "bookie-driver-redis",
  "bookie-ssh",
  "bookie-transport",
+ "rustls",
  "secrecy",
  "tokio",
 ]
