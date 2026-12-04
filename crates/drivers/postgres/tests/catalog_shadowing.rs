@@ -82,12 +82,19 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
         "CREATE DOMAIN shadow.positive AS text",
         "CREATE TYPE public.\"quoted type\" AS ENUM ('original')",
         "CREATE TABLE public.quoted_source (value public.\"quoted type\")",
-        "CREATE TABLE public.source (value public.mood, moods public.mood[], amount public.positive, exact numeric(12,4), label pg_catalog.text, stamp timestamp(3) with time zone, names varchar(12)[])",
+        "CREATE TABLE public.interval_source (value interval day to second(3))",
+        "CREATE TABLE public.source (value public.mood, moods public.mood[], amount public.positive, exact numeric(12,4), label pg_catalog.text, stamp timestamp(3) with time zone, names varchar(12)[], vec pg_catalog.int2vector)",
     ] {
         source.execute(sql).await.unwrap();
     }
     let columns = source.fetch_columns(Some("public"), "source").await.unwrap();
     let quoted = source.fetch_columns(Some("public"), "quoted_source").await.unwrap();
+    let interval = source.fetch_columns(Some("public"), "interval_source").await.unwrap();
+    let interval_drafts = interval.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
+    assert!(matches!(
+        build_create_table("postgres", Some("public"), "interval_copy", &interval_drafts, &[], &[]),
+        Err(bookie_core::sql_ddl::BuildDdlError::CatalogTypeIdentityUnavailable)
+    ));
     let quoted_drafts = quoted.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
     let mut batch = None;
     source
@@ -130,7 +137,7 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     for sql in build_create_table("postgres", Some("public"), "copy", &drafts, &[], &[]).unwrap() {
         target.execute(&sql).await.unwrap();
     }
-    let result = target.query("SELECT a.attname::pg_catalog.text, n.nspname::pg_catalog.text, t.typname::pg_catalog.text, a.atttypmod::bigint FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname IN ('value', 'moods', 'amount', 'exact', 'label', 'stamp', 'names') ORDER BY a.attnum").await.unwrap();
+    let result = target.query("SELECT a.attname::pg_catalog.text, n.nspname::pg_catalog.text, t.typname::pg_catalog.text, a.atttypmod::bigint FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace r ON r.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace WHERE r.nspname = 'public' AND c.relname = 'copy' AND a.attname IN ('value', 'moods', 'amount', 'exact', 'label', 'stamp', 'names', 'vec') ORDER BY a.attnum").await.unwrap();
     assert_eq!(
         result.rows,
         vec![
@@ -175,6 +182,12 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
                 Value::Text("pg_catalog".into()),
                 Value::Text("_varchar".into()),
                 Value::Int(16)
+            ],
+            vec![
+                Value::Text("vec".into()),
+                Value::Text("pg_catalog".into()),
+                Value::Text("int2vector".into()),
+                Value::Int(-1)
             ],
         ]
     );
