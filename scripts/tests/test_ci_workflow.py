@@ -1847,6 +1847,13 @@ class CiWorkflowTests(unittest.TestCase):
 
 
 
+    def test_dockerhub_login_smoke_does_not_consume_registry_pull_quota(self):
+        workflow = (ROOT / ".github/workflows/dockerhub-login-smoke.yml").read_text()
+        self.assertIn("    name: Login to Docker Hub\n", workflow)
+        self.assertIn("./.github/actions/dockerhub-login", workflow)
+        self.assertNotRegex(workflow, r"(?m)^\s+docker pull\s")
+        self.assertNotIn("docker image inspect", workflow)
+
     def test_summary_depends_on_every_required_job_and_always_runs(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         section = workflow.split("  regression-gate:\n", 1)[1]
