@@ -171,6 +171,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "DuckDB views are not editable; no statement is sent",
     ),
     (
+        "fetch_table_write_capabilities_controlled",
+        "the default capability query returns Unknown without dispatching a database call",
+    ),
+    (
         "table_sizes_controlled",
         "DuckDB reports no table sizes; no statement is sent",
     ),
