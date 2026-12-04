@@ -102,7 +102,7 @@ fn table_count_sql(driver_id: &str, table: &TableInfo) -> String {
 }
 
 pub struct LiveSession {
-    runtime: tokio::runtime::Runtime,
+    runtime: Arc<tokio::runtime::Runtime>,
     sessions: ReadSessionStore,
     session_id: SessionId,
     epoch: AtomicU64,
@@ -198,11 +198,7 @@ impl LiveSession {
         cancellation: &CancellationToken,
         prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
     ) -> Result<Arc<LiveSession>, String> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .map_err(|error| error.to_string())?;
+        let runtime = bookie_app_services::service_runtime::runtime()?;
         let (sessions, opened, saved, writable, stamp) =
             runtime.block_on(open_session(origin, cancellation.clone(), prompter))?;
         let writable = saved.as_ref().filter(|_| writable).map(|(id, _)| *id);
@@ -233,7 +229,7 @@ impl LiveSession {
     ) -> Arc<LiveSession> {
         Arc::new(LiveSession {
             driver_id: opened.driver_id,
-            runtime,
+            runtime: Arc::new(runtime),
             sessions,
             session_id: opened.session_id,
             epoch: AtomicU64::new(0),
@@ -292,11 +288,8 @@ impl LiveSession {
             registry,
             Arc::new(bookie_app_services::database_service::DatabaseService::new()),
         );
-        let Ok(runtime) = tokio::runtime::Builder::new_current_thread().build() else {
-            return self.clone();
-        };
         Arc::new(LiveSession {
-            runtime,
+            runtime: self.runtime.clone(),
             sessions,
             session_id: self.session_id,
             epoch: AtomicU64::new(0),

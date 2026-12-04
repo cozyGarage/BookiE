@@ -216,6 +216,20 @@ fn table_pages_reject_schema_changes_and_wrong_row_widths() {
 }
 
 #[test]
+fn closing_one_live_session_leaves_the_shared_runtime_available_to_another() {
+    let first = LiveSession::open(&fixture()).unwrap();
+    let second = LiveSession::open(&fixture()).unwrap();
+    let shared = bookie_app_services::service_runtime::runtime().unwrap();
+    assert!(std::sync::Arc::ptr_eq(&first.runtime, &shared));
+    assert!(std::sync::Arc::ptr_eq(&second.runtime, &shared));
+
+    drop(first);
+    second
+        .run_query("SELECT 1", 1)
+        .expect("the other session can still query");
+}
+
+#[test]
 fn opening_an_editor_session_honors_an_expired_deadline() {
     let session = LiveSession::open(&fixture()).unwrap();
     let control = bookie_core::OperationControl::new(
