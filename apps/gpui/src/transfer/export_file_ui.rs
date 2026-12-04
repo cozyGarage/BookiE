@@ -460,6 +460,7 @@ impl GridView {
         } else {
             format!("table {}", self.table_name_for_display(&self.catalog.grid_table))
         };
+        let title: gpui::SharedString = format!("Export {source_label}").into();
         let rows = self.export_count(self.export.file.scope);
         let columns = self.source.columns().len();
         let info = format!(
@@ -509,8 +510,11 @@ impl GridView {
                         .flex_col()
                         .child(
                             div()
+                                .id("export-file-title")
+                                .role(gpui::Role::Heading)
+                                .aria_label(title.clone())
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child(format!("Export {source_label}")),
+                                .child(title),
                         )
                         .child(
                             div()
