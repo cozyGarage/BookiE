@@ -38,3 +38,6 @@ driver-tls postgres:16-alpine
 driver-tls mcr.microsoft.com/mssql/server:2022-CU23-ubuntu-22.04
 driver-tls alpine:3.22
 distro-floor debian:testing
+b4-rollback mysql:8.4.13
+b4-rollback mariadb:11
+b4-rollback postgres:16-alpine

@@ -833,8 +833,7 @@ jobs:
         run: docker version
       - name: Pre-pull MySQL and PostgreSQL fixtures
         run: |
-          bash scripts/prepull-test-images.sh mysql
-          bash scripts/prepull-test-images.sh postgres
+          bash scripts/prepull-test-images.sh b4-rollback
       - name: Focused MySQL and PostgreSQL rollback cases
         id: rollback-fixture
         env:
