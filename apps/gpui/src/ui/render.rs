@@ -1062,7 +1062,7 @@ impl GridView {
                             .text_color(rgb(theme.muted_foreground))
                             .child(format!(
                                 "Showing up to {}. Type to narrow the results.",
-                                crate::counts::count_noun(
+                                bookie_gpui::counts::count_noun(
                                     bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
                                     "table",
                                     "tables",
