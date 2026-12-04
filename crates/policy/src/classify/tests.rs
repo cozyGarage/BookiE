@@ -663,6 +663,7 @@ fn mysql_table_comment_fallback_rejects_trailing_or_ambiguous_sql() {
     for sql in [
         "ALTER TABLE `sales`.`orders` COMMENT = 'owner''s note'",
         "ALTER TABLE `sales`.`orders` COMMENT = '' ;",
+        "ALTER TABLE t COMMENT = 'issue #12 -- /* text */'",
     ] {
         let facts = classify(sql, "mysql");
         assert_eq!(facts.class, StatementClass::Ddl, "{sql}: {facts:?}");
@@ -673,6 +674,8 @@ fn mysql_table_comment_fallback_rejects_trailing_or_ambiguous_sql() {
         "ALTER TABLE t COMMENT = 'x' DROP COLUMN secret",
         "ALTER TABLE a.b.c COMMENT = 'x'",
         "ALTER TABLE t COMMENT = 'x\\y'",
+        "ALTER TABLE t COMMENT = 'x' /*! , DROP COLUMN secret */",
+        "ALTER TABLE t COMMENT = 'x' # trailing comment",
     ] {
         assert_eq!(classify(sql, "mysql").class, StatementClass::Unparseable, "{sql}");
     }

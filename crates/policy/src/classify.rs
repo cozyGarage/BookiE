@@ -216,9 +216,19 @@ fn mysql_table_comment_analysis(sql: &str, dialect: &dyn Dialect) -> Option<Stat
     if sql.contains('\\') {
         return None;
     }
-    let tokens = Tokenizer::new(dialect, sql)
-        .tokenize()
-        .ok()?
+    let tokens = Tokenizer::new(dialect, sql).tokenize().ok()?;
+    if tokens.iter().any(|token| {
+        matches!(
+            token,
+            Token::Whitespace(
+                sqlparser::tokenizer::Whitespace::SingleLineComment { .. }
+                    | sqlparser::tokenizer::Whitespace::MultiLineComment(_)
+            )
+        )
+    }) {
+        return None;
+    }
+    let tokens = tokens
         .into_iter()
         .filter(|token| !matches!(token, Token::Whitespace(_) | Token::EOF))
         .collect::<Vec<_>>();
