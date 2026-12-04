@@ -424,11 +424,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     run(args, token)
 }
 
+const STATEMENT_LOG_TARGET: &str = "sqlx::query";
+
+fn log_filter(requested: Option<&str>) -> tracing_subscriber::EnvFilter {
+    use tracing_subscriber::EnvFilter;
+    let filter = requested
+        .and_then(|requested| EnvFilter::try_new(requested).ok())
+        .unwrap_or_else(|| EnvFilter::new("error"));
+    if requested.is_some_and(|requested| requested.contains(STATEMENT_LOG_TARGET)) {
+        return filter;
+    }
+    match format!("{STATEMENT_LOG_TARGET}=off").parse() {
+        Ok(directive) => filter.add_directive(directive),
+        Err(_) => filter,
+    }
+}
+
 #[tokio::main]
 async fn run(mut args: Args, token: Option<SecretString>) -> Result<(), Box<dyn std::error::Error>> {
     bookie_transport::install_crypto_provider();
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+        .with_env_filter(log_filter(std::env::var("RUST_LOG").ok().as_deref()))
         .with_writer(std::io::stderr)
         .log_internal_errors(false)
         .init();

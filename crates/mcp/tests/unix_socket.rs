@@ -202,6 +202,47 @@ async fn the_relay_carries_a_request_from_stdin_to_the_socket_and_the_answer_bac
     server.task.await.unwrap().unwrap();
 }
 
+#[tokio::test]
+async fn the_relay_forwards_only_a_bounded_prefix_of_an_oversized_line_and_keeps_serving() {
+    let server = start().await;
+    let (mut client_in, relay_in) = tokio::io::duplex(1 << 16);
+    let (relay_out, mut client_out) = tokio::io::duplex(1 << 16);
+    let path = server.path.clone();
+    let relay = tokio::spawn(async move { relay_to_socket(&path, relay_in, relay_out, None).await });
+    let listing = json!({"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"token":server.token}});
+    let writer = tokio::spawn(async move {
+        let oversized = vec![b' '; 3 * 1024 * 1024];
+        client_in.write_all(&oversized).await.unwrap();
+        client_in.write_all(format!("\n{listing}\n").as_bytes()).await.unwrap();
+        client_in
+    });
+
+    let mut answers = BufReader::new(&mut client_out);
+    let mut first = String::new();
+    tokio::time::timeout(Duration::from_secs(10), answers.read_line(&mut first))
+        .await
+        .expect("the oversized line is answered")
+        .unwrap();
+    let first: Value = serde_json::from_str(&first).unwrap();
+    assert!(
+        first["error"]["message"].as_str().unwrap().contains("exceeds"),
+        "{first}"
+    );
+    let mut second = String::new();
+    tokio::time::timeout(Duration::from_secs(10), answers.read_line(&mut second))
+        .await
+        .expect("the next request is still served")
+        .unwrap();
+    let second: Value = serde_json::from_str(&second).unwrap();
+    assert_eq!(second["id"], 7, "{second}");
+    assert!(second["result"]["tools"].is_array(), "{second}");
+
+    drop(writer.await.unwrap());
+    let _ = tokio::time::timeout(Duration::from_secs(5), relay).await;
+    server.shutdown.cancel();
+    server.task.await.unwrap().unwrap();
+}
+
 async fn relayed_answer(request: Value, token: Option<String>) -> Value {
     let server = start().await;
     let (mut client_in, relay_in) = tokio::io::duplex(1 << 16);
