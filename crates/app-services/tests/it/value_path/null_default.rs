@@ -197,7 +197,7 @@ async fn assert_stored_values(connection: &dyn Connection) {
 
 #[cfg(test)]
 mod tests {
-    use bookie_core::{ConnectOptions, TlsConfig};
+    use bookie_core::{ConnectOptions, DatabaseDriver, TlsConfig};
     use secrecy::SecretString;
     use testcontainers::GenericImage;
     use testcontainers::ImageExt;
@@ -221,7 +221,7 @@ mod tests {
         let engine = Engine {
             id: "sqlite",
             driver: &drivers_sqlite::SqliteDriver,
-            connection: super::super::super::guarded("sqlite", connection),
+            connection: super::super::guarded("sqlite", connection),
         };
         assert_native_contract(&engine).await;
     }
@@ -254,7 +254,7 @@ mod tests {
         let engine = Engine {
             id: "mysql",
             driver: &drivers_mysql::MysqlDriver,
-            connection: super::super::super::guarded("mysql", connection),
+            connection: super::super::guarded("mysql", connection),
         };
         assert_native_contract(&engine).await;
     }
@@ -282,7 +282,7 @@ mod tests {
         let engine = Engine {
             id: "postgres",
             driver: &drivers_postgres::PgDriver,
-            connection: super::super::super::guarded("postgres", connection),
+            connection: super::super::guarded("postgres", connection),
         };
         assert_native_contract(&engine).await;
     }
@@ -316,7 +316,7 @@ mod tests {
         let engine = Engine {
             id: "mysql",
             driver: &drivers_mysql::MysqlDriver,
-            connection: super::super::super::guarded("mysql", connection),
+            connection: super::super::guarded("mysql", connection),
         };
         assert_native_contract(&engine).await;
     }
