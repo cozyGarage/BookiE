@@ -264,3 +264,48 @@ async fn a_non_strict_server_never_stores_a_default_in_place_of_an_imported_null
         "the server's default must never stand in for an imported NULL (ADR 0007)"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires docker"]
+async fn governed_table_comment_create_and_edit_round_trip() {
+    use bookie_app_services::cell_save_plan::SaveTarget;
+    use bookie_app_services::read_session::TableStructure;
+    use bookie_app_services::structure_change_plan::{StructureChangeKind, plan_create_table, plan_structure_change};
+    use bookie_core::sql_ddl::DraftColumn;
+
+    let (_container, options) = start_mysql().await;
+    let raw = drivers_mysql::MysqlDriver.connect(options).await.unwrap();
+    let guard = guard_for(raw);
+    let column = DraftColumn {
+        original: None,
+        name: "id".into(),
+        data_type: "int".into(),
+        nullable: false,
+        primary_key: true,
+        auto_increment: false,
+        default_value: None,
+        comment: None,
+        collation: None,
+    };
+    let create = plan_create_table("mysql", None, "comment_probe", vec![column], Some("owner's note")).unwrap();
+    assert_eq!(create.statements.len(), 1);
+    guard.execute(&create.statements[0].0).await.unwrap();
+    let read = || async {
+        guard.query("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'comment_probe'").await.unwrap().rows
+    };
+    assert_eq!(read().await, vec![vec![Value::Text("owner's note".into())]]);
+    let edit = plan_structure_change(
+        SaveTarget {
+            driver_id: "mysql",
+            schema: None,
+            table: "comment_probe",
+            columns: &[],
+        },
+        StructureChangeKind::EditTableComment,
+        "",
+        &TableStructure::default(),
+    )
+    .unwrap();
+    guard.execute(&edit.statements[0].0).await.unwrap();
+    assert_eq!(read().await, vec![vec![Value::Text(String::new())]]);
+}
