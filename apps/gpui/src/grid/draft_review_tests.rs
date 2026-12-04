@@ -197,9 +197,11 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
     });
 }
 
-fn draft_view(cx: &mut TestAppContext) -> (gpui::Entity<crate::GridView>, &mut gpui::VisualTestContext) {
-    let path = orders();
-    let (view, cx) = saving_view(cx, &path);
+fn draft_view<'a>(
+    cx: &'a mut TestAppContext,
+    path: &std::path::Path,
+) -> (gpui::Entity<crate::GridView>, &'a mut gpui::VisualTestContext) {
+    let (view, cx) = saving_view(cx, path);
     cx.update(|window, cx| window.render_frame(cx));
     let mode = cx.debug_bounds("Draft").expect("draft mode");
     cx.simulate_click(mode.center(), Default::default());
@@ -223,7 +225,8 @@ fn edit_first_cell(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTe
 
 #[gpui::test]
 fn discarding_a_draft_asks_first_and_keep_leaves_it_queued(cx: &mut TestAppContext) {
-    let (view, cx) = draft_view(cx);
+    let path = orders();
+    let (view, cx) = draft_view(cx, &path);
     edit_first_cell(&view, cx, "Queued customer");
     let id = view.read_with(cx, |view, _| view.cell_edit.drafts[0].id);
     cx.update(|_, cx| view.update(cx, |view, cx| view.ask_to_discard_draft(id, cx)));
@@ -255,7 +258,7 @@ fn a_draft_apply_goes_through_review_and_is_verified_by_re_reading_the_row(cx: &
     use crate::ui_tests::test_kit::until;
     use crate::write::save_ui_tests::write_session;
     let path = orders();
-    let (view, cx) = draft_view(cx);
+    let (view, cx) = draft_view(cx, &path);
     let write = write_session(&path, false);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {

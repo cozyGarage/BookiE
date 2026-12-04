@@ -3134,7 +3134,7 @@ fn home_opens_from_the_top_bar_and_is_not_a_tab(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppContext) {
-    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+    use gpui_kit::test::TestWindowExt as _;
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_home();
@@ -3154,10 +3154,8 @@ fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppCo
     for width in [760.0, 1500.0] {
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
         cx.run_until_parked();
-        let badge = cx.update(|window, cx| {
-            window.render_frame(cx);
-            window.find_by_label("PROD").bounds()
-        });
+        cx.update(|window, cx| window.render_frame(cx));
+        let badge = cx.debug_bounds("environment-chip").expect("production chip");
         let row = cx.debug_bounds("home-connection-0").expect("saved connection row");
         assert!(
             row.contains(&badge.center()),
