@@ -29,6 +29,7 @@ async fn template_copy_does_not_preserve_database_owner_acl_or_settings() {
         "CREATE DATABASE snapshot_source OWNER snapshot_owner",
         "GRANT CONNECT ON DATABASE snapshot_source TO snapshot_reader WITH GRANT OPTION",
         "ALTER DATABASE snapshot_source SET statement_timeout = '17s'",
+        "ALTER ROLE snapshot_reader IN DATABASE snapshot_source SET work_mem = '12MB'",
         "CREATE DATABASE snapshot_copy TEMPLATE snapshot_source",
     ] {
         admin.execute(sql).await.unwrap();
@@ -50,6 +51,15 @@ async fn template_copy_does_not_preserve_database_owner_acl_or_settings() {
                 Value::Text("statement_timeout=17s".into())
             ],
         ]
+    );
+    let per_role = admin.query("SELECT d.datname::text, pg_catalog.pg_get_userbyid(s.setrole)::text, array_to_string(s.setconfig, ',')::text FROM pg_catalog.pg_database d JOIN pg_catalog.pg_db_role_setting s ON s.setdatabase = d.oid WHERE d.datname IN ('snapshot_source', 'snapshot_copy') AND s.setrole <> 0 ORDER BY d.datname").await.unwrap();
+    assert_eq!(
+        per_role.rows,
+        vec![vec![
+            Value::Text("snapshot_source".into()),
+            Value::Text("snapshot_reader".into()),
+            Value::Text("work_mem=12MB".into()),
+        ]]
     );
 }
 
