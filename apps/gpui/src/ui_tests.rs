@@ -3133,6 +3133,40 @@ fn home_opens_from_the_top_bar_and_is_not_a_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppContext) {
+    use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = vec![bookie_app_services::read_session::ConnectionSummary {
+            id: uuid::Uuid::new_v4(),
+            name: "Production orders".into(),
+            driver_id: "postgres".into(),
+            read_only: true,
+            environment: bookie_core::Environment::Prod,
+            color: None,
+            group: None,
+            tags: Vec::new(),
+            location: Default::default(),
+        }];
+        cx.notify();
+    });
+    for width in [760.0, 1500.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let badge = cx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find_by_label("PROD").bounds()
+        });
+        let row = cx.debug_bounds("home-connection-0").expect("saved connection row");
+        assert!(
+            row.contains(&badge.center()),
+            "production badge is outside the row at {width}px"
+        );
+    }
+}
+
+#[gpui::test]
 fn home_scrolls_to_the_last_saved_connection(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt;
     let (view, cx) = open(cx);
