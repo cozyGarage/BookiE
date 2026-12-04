@@ -923,7 +923,7 @@ mod tests {
         let (view, cx) =
             cx.add_window_view(|window, cx| GridView::with_source(source, std::time::Instant::now(), window, cx));
         cx.update(|_, cx| {
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 view.continuous = false;
                 view.selection = Some(crate::Selection { anchor: 0, focus: 0 });
                 assert_eq!(
