@@ -227,6 +227,7 @@ fn unrecognized_query_shapes_redact_their_result_values() {
                 is_generated: false,
                 comment: None,
                 collation: None,
+                ddl_data_type: None,
                 enum_type: None,
                 domain_type: None,
             }],

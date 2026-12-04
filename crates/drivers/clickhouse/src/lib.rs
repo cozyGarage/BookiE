@@ -908,6 +908,7 @@ fn response_columns(names: Vec<String>, types: Vec<String>) -> Result<Vec<Column
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })
@@ -1069,6 +1070,7 @@ fn catalog_row_to_column_info(r: CatalogColumnRow) -> ColumnInfo {
         is_generated,
         comment,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

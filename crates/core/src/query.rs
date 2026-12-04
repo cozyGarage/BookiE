@@ -102,6 +102,9 @@ pub struct ColumnInfo {
     pub comment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collation: Option<String>,
+    /// Stable catalog spelling for DDL; separate from display and input classification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ddl_data_type: Option<String>,
     /// The custom PostgreSQL enum type for a scalar enum column, or the
     /// qualified enum/domain element type for an array of custom values.
     #[serde(skip)]

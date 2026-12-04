@@ -31,6 +31,7 @@ pub(crate) fn column_info(column: &Metadata) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }
@@ -109,6 +110,7 @@ fn declared_column(row: &[Value]) -> ColumnInfo {
         is_generated: text(row, 6).as_deref() == Some("YES"),
         comment: text(row, 7),
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

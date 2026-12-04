@@ -20,6 +20,7 @@ fn column(name: &str) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

@@ -21,6 +21,7 @@ fn info(comment: Option<&str>) -> ColumnInfo {
         is_generated: false,
         comment: comment.map(str::to_string),
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

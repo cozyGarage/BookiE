@@ -15,6 +15,7 @@ fn enum_catalog_metadata_does_not_change_column_info_wire_shape() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: Some(QualifiedTypeName {
             schema: "app".into(),
             name: "status_type".into(),

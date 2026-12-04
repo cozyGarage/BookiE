@@ -284,6 +284,7 @@ fn keyboard_shortcuts_move_focus_between_editor_and_result_grid() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

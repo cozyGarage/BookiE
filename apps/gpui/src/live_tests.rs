@@ -192,6 +192,7 @@ fn table_pages_reject_schema_changes_and_wrong_row_widths() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -1296,6 +1297,7 @@ fn a_view_plan_keys_an_updatable_view_and_names_why_others_are_read_only() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

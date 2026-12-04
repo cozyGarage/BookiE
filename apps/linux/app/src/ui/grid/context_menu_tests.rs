@@ -736,6 +736,7 @@ fn copying_a_previewed_cell_copies_the_full_value() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })
@@ -1118,6 +1119,7 @@ fn menu_test_column(name: &str, data_type: &str) -> ColumnInfo {
         default_value: None,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

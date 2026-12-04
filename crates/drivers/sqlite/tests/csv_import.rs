@@ -245,6 +245,7 @@ async fn a_csv_file_creates_the_table_it_is_loaded_into_and_fills_it() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })
@@ -565,6 +566,7 @@ fn column(name: &str, data_type: &str) -> ColumnInfo {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     }

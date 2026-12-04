@@ -797,6 +797,13 @@ pub(crate) fn render_column_definition(
 ) -> Result<String, BuildDdlError> {
     validate_column_name(&column.name)?;
     validate_column_type(driver_id, &column.data_type)?;
+    let ddl_type = column
+        .original
+        .as_ref()
+        .filter(|original| driver_id == "postgres" && original.data_type == column.data_type)
+        .and_then(|original| original.ddl_data_type.as_deref())
+        .unwrap_or(&column.data_type);
+    validate_column_type(driver_id, ddl_type)?;
     let comment_clause = inline_comment_clause(driver_id, column)?;
     let mut parts = vec![quote_ident(driver_id, &column.name)];
     let collation = collation_clause(driver_id, column)?;
@@ -809,7 +816,7 @@ pub(crate) fn render_column_definition(
         }
         parts.push(generated_clause.into());
     } else {
-        parts.push(column.data_type.clone());
+        parts.push(ddl_type.to_string());
         if let Some(collation) = collation {
             parts.push(collation);
         }

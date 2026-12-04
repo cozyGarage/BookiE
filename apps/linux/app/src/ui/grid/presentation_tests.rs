@@ -12,6 +12,7 @@ fn runtime_values_and_column_ownership_both_gate_edits() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -44,6 +45,7 @@ fn cached_column_eligibility_preserves_inline_edit_decisions() {
                 comment: None,
                 default_value: None,
                 collation: None,
+                ddl_data_type: None,
                 enum_type: None,
                 domain_type: None,
             };
@@ -79,6 +81,7 @@ fn an_undecodable_value_is_never_inline_editable() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -98,6 +101,7 @@ fn mixed_bson_columns_are_read_only() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -117,6 +121,7 @@ fn ordinary_text_columns_remain_editable() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -136,6 +141,7 @@ fn mysql_bit_and_spatial_cells_follow_their_decoded_value_contract() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -173,6 +179,7 @@ fn the_editability_gate_agrees_with_the_display_gate_on_every_runtime_value() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -202,6 +209,7 @@ fn set_to_null_needs_an_editable_nullable_cell() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -229,6 +237,7 @@ fn set_cells_accepts_large_text_values_but_keeps_boolean_representation_safe() {
         comment: None,
         default_value: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -253,6 +262,7 @@ fn sql_server_udt_columns_reject_inline_and_bulk_edits() {
         default_value: None,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

@@ -719,6 +719,7 @@ mod metadata_presentation_tests {
             default_value: None,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         };
@@ -741,6 +742,7 @@ mod expression_column_tests {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }
@@ -770,6 +772,7 @@ mod default_width_tests {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }
@@ -806,6 +809,7 @@ mod numeric_alignment_tests {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         }

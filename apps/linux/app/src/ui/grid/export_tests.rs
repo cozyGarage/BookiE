@@ -16,6 +16,7 @@ fn clipboard_csv_keeps_null_empty_enum_and_marker_labels_distinct() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: Some(bookie_core::QualifiedTypeName {
             schema: "sample_schema".into(),
             name: "status_kind".into(),
@@ -55,6 +56,7 @@ fn clipboard_csv_is_published_and_read_back_exactly() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: Some(bookie_core::QualifiedTypeName {
             schema: "sample_schema".into(),
             name: "status_kind".into(),
@@ -124,6 +126,7 @@ fn clipboard_tsv_is_published_and_keeps_null_and_formula_cells_distinct() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: Some(bookie_core::QualifiedTypeName {
             schema: "sample_schema".into(),
             name: "status_kind".into(),
@@ -200,6 +203,7 @@ fn export_text_table_json_lines_and_value_list_format_rows() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         },
@@ -213,6 +217,7 @@ fn export_text_table_json_lines_and_value_list_format_rows() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         },

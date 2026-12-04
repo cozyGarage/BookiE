@@ -156,6 +156,7 @@ async fn browse_filter_contains_matches_literal_percent_and_underscore() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

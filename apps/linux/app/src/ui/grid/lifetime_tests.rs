@@ -84,6 +84,7 @@ fn retire_grid(with_menus: bool, editable: bool, rendered: bool) -> RetiredGrid 
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };
@@ -214,6 +215,7 @@ fn a_wide_result_realizes_a_bounded_row_window() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })
@@ -281,6 +283,7 @@ fn a_narrow_wide_grid_does_not_construct_offscreen_cells() {
             is_generated: false,
             comment: None,
             collation: None,
+            ddl_data_type: None,
             enum_type: None,
             domain_type: None,
         })
@@ -385,6 +388,7 @@ fn a_retired_grid_does_not_retain_its_inspector_through_selection_callback() {
         is_generated: false,
         comment: None,
         collation: None,
+        ddl_data_type: None,
         enum_type: None,
         domain_type: None,
     };

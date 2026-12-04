@@ -17,7 +17,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
          ), metadata AS (
             SELECT relations.ordinal, 1::smallint AS kind, a.attnum::integer AS row_order,
                    a.attname::text AS name,
-                   CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END::text AS value_a,
+                   pg_catalog.format_type(a.atttypid, a.atttypmod)::text AS value_a,
                    NOT a.attnotnull AS nullable,
                    EXISTS (
                        SELECT 1 FROM pg_catalog.pg_constraint p
@@ -40,7 +40,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                    enum_ty.typname::text AS enum_name,
                    CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname::text END AS domain_schema,
                    CASE WHEN ty.typtype = 'd' THEN ty.typname::text END AS domain_name,
-                   NULL::text AS value_e,
+                   CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END::text AS value_e,
                    NULL::text[] AS columns,
                    NULL::text[] AS ref_columns
             FROM relations
@@ -243,7 +243,7 @@ pub(crate) async fn read_list_databases(connection: &mut sqlx::PgConnection) -> 
 //     here would give every column the table's comment.
 const COLUMN_CATALOG_SQL: &str = "SELECT
             a.attname,
-            CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END AS data_type,
+            pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type,
             NOT a.attnotnull AS nullable,
             EXISTS (
                 SELECT 1 FROM pg_catalog.pg_constraint c
@@ -267,7 +267,8 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
             type_ns.nspname AS enum_schema,
             enum_ty.typname AS enum_name,
             CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname END AS domain_schema,
-            CASE WHEN ty.typtype = 'd' THEN ty.typname END AS domain_name
+            CASE WHEN ty.typtype = 'd' THEN ty.typname END AS domain_name,
+            CASE WHEN ty.typnamespace <> 'pg_catalog'::pg_catalog.regnamespace AND pg_catalog.pg_type_is_visible(a.atttypid) THEN pg_catalog.format('%I.', (SELECT nspname FROM pg_catalog.pg_namespace WHERE oid = ty.typnamespace)) || pg_catalog.format_type(a.atttypid, a.atttypmod) ELSE pg_catalog.format_type(a.atttypid, a.atttypmod) END AS ddl_data_type
          FROM pg_catalog.pg_attribute a
          JOIN pg_catalog.pg_class t ON a.attrelid = t.oid
          JOIN pg_catalog.pg_namespace n ON t.relnamespace = n.oid
@@ -441,6 +442,7 @@ fn column_from_row_at(r: &sqlx::postgres::PgRow, offset: usize) -> Result<Column
             .unwrap_or(None)
             .filter(|c| !c.is_empty()),
         collation: r.try_get::<Option<String>, _>(offset + 8).unwrap_or(None),
+        ddl_data_type: r.try_get::<Option<String>, _>(offset + 13).map_err(map_sqlx_error)?,
         enum_type: enum_schema
             .zip(enum_name)
             .map(|(schema, name)| QualifiedTypeName { schema, name }),
