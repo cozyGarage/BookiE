@@ -15,7 +15,7 @@ pub(crate) struct ServerFilterState {
 
 impl GridView {
     pub(crate) fn table_where(&self, table: &TableInfo) -> String {
-        self.search
+        self.grid
             .server
             .applied
             .iter()
@@ -53,7 +53,7 @@ impl GridView {
     }
 
     pub(crate) fn prepare_server_filter(&mut self, cx: &mut Context<Self>) {
-        let input = match self.search.server.input.clone() {
+        let input = match self.grid.server.input.clone() {
             Some(input) => input,
             None => {
                 let input = cx.new(|cx| TextInput::new(PLACEHOLDER, cx));
@@ -63,21 +63,21 @@ impl GridView {
                     }
                 })
                 .detach();
-                self.search.server.input = Some(input.clone());
+                self.grid.server.input = Some(input.clone());
                 input
             }
         };
-        if self.search.server.shown_for.as_ref() != Some(&self.catalog.grid_table) {
+        if self.grid.server.shown_for.as_ref() != Some(&self.catalog.grid_table) {
             let text = self.table_where(&self.catalog.grid_table);
             input.update(cx, |input, cx| input.set_content_quiet(&text, cx));
-            self.search.server.shown_for = Some(self.catalog.grid_table.clone());
+            self.grid.server.shown_for = Some(self.catalog.grid_table.clone());
         }
     }
 
     pub(crate) fn focus_where(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.search.server.input.clone().filter(|_| self.shows_server_filter()) {
+        match self.grid.server.input.clone().filter(|_| self.shows_server_filter()) {
             Some(input) => {
-                self.search.server.visible = true;
+                self.grid.server.visible = true;
                 window.focus(&input.read(cx).focus_handle(cx), cx);
                 cx.notify();
             }
@@ -86,7 +86,7 @@ impl GridView {
     }
 
     pub(crate) fn apply_where(&mut self, cx: &mut Context<Self>) {
-        let Some(input) = self.search.server.input.clone() else {
+        let Some(input) = self.grid.server.input.clone() else {
             return;
         };
         let where_sql = input.read(cx).content().trim().to_string();
@@ -94,7 +94,7 @@ impl GridView {
     }
 
     pub(crate) fn clear_where(&mut self, cx: &mut Context<Self>) {
-        if let Some(input) = &self.search.server.input {
+        if let Some(input) = &self.grid.server.input {
             input.update(cx, |input, cx| input.set_content_quiet("", cx));
         }
         self.load_where(String::new(), cx);
@@ -166,9 +166,9 @@ impl GridView {
                 let sort_unchanged = this.local_sort == keep_local_sort;
                 this.show_loaded_table(identity.clone(), source);
                 this.start_fk_labels(cx);
-                this.search.server.applied.retain(|(table, _, _)| *table != identity);
+                this.grid.server.applied.retain(|(table, _, _)| *table != identity);
                 if !where_sql.is_empty() {
-                    this.search
+                    this.grid
                         .server
                         .applied
                         .push((identity.clone(), where_sql.clone(), rules));
@@ -212,7 +212,7 @@ impl GridView {
     }
 
     pub(crate) fn can_clear_filters(&self) -> bool {
-        self.active_filter_count() > 0 || self.search.filter_visible || self.search.server.visible
+        self.active_filter_count() > 0 || self.grid.filter_visible || self.grid.server.visible
     }
 
     pub(crate) fn active_filter_count(&self) -> usize {
@@ -305,15 +305,15 @@ impl GridView {
             self.clear_where(cx);
         }
         self.clear_filter(cx);
-        self.search.filter_visible = false;
-        self.search.server.visible = false;
+        self.grid.filter_visible = false;
+        self.grid.server.visible = false;
     }
 
     pub(crate) fn server_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.shows_server_filter() || !self.search.server.visible {
+        if !self.shows_server_filter() || !self.grid.server.visible {
             return None;
         }
-        let input = self.search.server.input.clone()?;
+        let input = self.grid.server.input.clone()?;
         Some(
             div()
                 .debug_selector(|| "server-filter-row".into())

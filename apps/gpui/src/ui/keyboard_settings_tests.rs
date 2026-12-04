@@ -145,8 +145,8 @@ fn a_plain_bound_key_does_not_run_while_typing_in_the_editor_or_a_form_field(cx:
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.search.filter_visible = true;
-            window.focus(&view.search.filter.read(cx).focus_handle(cx), cx);
+            view.grid.filter_visible = true;
+            window.focus(&view.grid.filter.read(cx).focus_handle(cx), cx);
         });
     });
     cx.simulate_keystrokes("g");

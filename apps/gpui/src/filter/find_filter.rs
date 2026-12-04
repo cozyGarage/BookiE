@@ -5,7 +5,7 @@ impl GridView {
         if self.dataset_count() == 0 || self.find_text(cx).is_empty() {
             return;
         }
-        if !self.search.cursor.matches.is_empty() && self.search.cursor.status(false) != "No match" {
+        if !self.grid.cursor.matches.is_empty() && self.grid.cursor.status(false) != "No match" {
             self.step_match(forward, cx);
             return;
         }
@@ -17,8 +17,8 @@ impl GridView {
             move |cancel| source.find(&query, MAX_FIND_MATCHES, &cancel),
             move |this, found, cx| match found {
                 Ok(found) => {
-                    this.search.capped = found.capped;
-                    this.search.cursor.set(found.matches);
+                    this.grid.capped = found.capped;
+                    this.grid.cursor.set(found.matches);
                     this.step_match(forward, cx);
                 }
                 Err(message) => this.status = message.into(),
@@ -27,7 +27,7 @@ impl GridView {
     }
 
     pub(crate) fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if let Some(row) = self.search.cursor.step(forward) {
+        if let Some(row) = self.grid.cursor.step(forward) {
             if self.review_staged_row(Some(row), cx) {
                 return;
             }
@@ -51,15 +51,15 @@ impl GridView {
             self.grid.cell_cursor = Some(Cursor { row: local, column });
             self.scroll.scroll_to_item_strict(local, ScrollStrategy::Center);
         }
-        self.status = self.search.cursor.status(self.search.capped);
+        self.status = self.grid.cursor.status(self.grid.capped);
     }
 
     pub(crate) fn find_text(&self, cx: &App) -> String {
-        self.search.find.read(cx).content().to_string()
+        self.grid.find.read(cx).content().to_string()
     }
 
     pub(crate) fn apply_filter(&mut self, cx: &mut Context<Self>) {
-        let content = self.search.filter.read(cx).content().to_string();
+        let content = self.grid.filter.read(cx).content().to_string();
         if content.trim().is_empty() {
             return;
         }
@@ -106,8 +106,8 @@ impl GridView {
             return;
         }
         self.invalidate_scans();
-        self.search.cursor = MatchCursor::default();
-        self.search
+        self.grid.cursor = MatchCursor::default();
+        self.grid
             .filter
             .update(cx, |filter, cx| filter.set_content_quiet("", cx));
         self.set_mode(Mode::All);

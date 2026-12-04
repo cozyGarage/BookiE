@@ -818,10 +818,10 @@ impl GridView {
             "last" => self.grid.pager.last(),
             "fit-visible-columns" => self.fit_visible_grid_columns(window, cx),
             "reset-grid-widths" => self.reset_grid_widths(window, cx),
-            "find" => window.focus(&self.search.find.read(cx).focus_handle(cx), cx),
+            "find" => window.focus(&self.grid.find.read(cx).focus_handle(cx), cx),
             "filter" => {
-                self.search.filter_visible = true;
-                window.focus(&self.search.filter.read(cx).focus_handle(cx), cx);
+                self.grid.filter_visible = true;
+                window.focus(&self.grid.filter.read(cx).focus_handle(cx), cx);
             }
             "clear-filter" => self.clear_filter(cx),
             "compare" => self.compare(false, cx),

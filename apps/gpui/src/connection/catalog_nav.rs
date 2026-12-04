@@ -386,8 +386,8 @@ impl GridView {
         self.connection_info = None;
         self.table_sizes = Default::default();
         self.table_sorts.clear();
-        self.search.server.applied.clear();
-        self.search.server.shown_for = None;
+        self.grid.server.applied.clear();
+        self.grid.server.shown_for = None;
         self.edits_changed();
         self.reset_edit_history();
         self.close_insert_form();
@@ -475,7 +475,7 @@ impl GridView {
         self.grid.cell_edit.edits.clear();
         self.grid.cell_edit.table.clear();
         self.grid.compare = None;
-        self.search.cursor = Default::default();
+        self.grid.cursor = Default::default();
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
             Opened::Table(table) => {
@@ -757,7 +757,7 @@ impl GridView {
         if !self.grid_is_query {
             self.grid.source = table;
             self.grid.compare = None;
-            self.search.cursor = Default::default();
+            self.grid.cursor = Default::default();
             self.sidebar.fields.clear();
             self.set_mode(Mode::All);
         }
@@ -786,7 +786,7 @@ impl GridView {
         self.grid.cell_edit.edits.clear();
         self.grid.cell_edit.table.clear();
         self.grid.compare = None;
-        self.search.cursor = Default::default();
+        self.grid.cursor = Default::default();
         self.set_mode(Mode::All);
         self.tabs.open_table(&identity);
         self.grid_is_query = false;
