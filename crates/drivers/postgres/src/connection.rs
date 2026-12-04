@@ -241,6 +241,28 @@ impl Connection for PgConnection {
         ))
     }
 
+    async fn fetch_table_write_capabilities(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        write_capabilities::fetch(&mut connection, schema, table).await
+    }
+
+    async fn fetch_table_write_capabilities_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::ObjectWriteCapabilities, DriverError> {
+        stoppable!(self, control, |connection| write_capabilities::fetch(
+            &mut connection,
+            schema,
+            table
+        ))
+    }
+
     async fn fetch_rows(
         &self,
         schema: Option<&str>,

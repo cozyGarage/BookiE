@@ -79,6 +79,8 @@ Locally, `scripts/test-harness.sh` is faster than it is in CI. It runs the scrip
 
 Prefer it to a plain `cargo test` for a whole suite. The PostgreSQL and MySQL fixtures share one server and reset its database between tests only when all of these hold: `BOOKIE_TEST_RUN_ID` is set (the script sets it, together with the cleanup that goes with it), the run uses `--test-threads=1`, and it has no test-name filter. Otherwise every test starts its own container. On one machine the full PostgreSQL target took 256 to 274 s with the shared server and 811 s without it. A filtered run always starts one container per test, about 2 to 3 s each, which is the right trade for a handful of tests. If you set `BOOKIE_TEST_RUN_ID` yourself, remove the containers afterwards with `python3 scripts/cleanup-testcontainers.py <id>`.
 
+The PostgreSQL Docker tier includes `postgres_write_capabilities_distinguish_table_column_and_unknown_states` in `crates/drivers/postgres/tests/support/write_capabilities.rs`. It creates a restricted login, checks ordinary and partitioned SELECT-only tables, a writable control and column-limited grants, returns `Unknown` for unsupported or unreachable objects, and executes allowed and denied writes. Run it with `bash scripts/run-driver-group.sh postgres`; it does not change application write behavior.
+
 ## Optional features and ignored tests
 
 JSON and Parquet extensions are bundled; tests disable extension installation/loading when checking availability. Flat-file tests cover CSV/TSV/JSON/Parquet, quoted filenames and malformed/missing files. The ignored-test inventory records each declaration, prerequisite and activation layer. It is generated rather than committed; the harness rejects unmapped tests or stale isolated-test registrations.
