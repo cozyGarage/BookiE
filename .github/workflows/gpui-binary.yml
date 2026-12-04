@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/gpui-binary.yml"
       - "scripts/install-gpui-ci-deps.sh"
+      - "scripts/smoke-gpui-preview.py"
       - "scripts/stage-gpui-linux.sh"
       - "scripts/update-third-party-notices.py"
   workflow_dispatch:
