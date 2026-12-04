@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use bookie_core::export::{ExportError, RowPage};
 use bookie_core::{ColumnInfo, Connection, DriverError, FilterSet, OperationControl};
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::browse_query::{BrowseTarget, PageQuery};
@@ -17,8 +18,31 @@ pub const EXPORT_PAGE_ROWS: u64 = 5_000;
 pub type PageFuture = Pin<Box<dyn Future<Output = Result<RowPage, ExportError>> + Send>>;
 pub type PageRunner = Arc<dyn Fn(PageFuture) -> Result<RowPage, ExportError> + Send + Sync>;
 
-pub fn run_export_page(page: PageFuture) -> Result<RowPage, ExportError> {
-    crate::service_runtime::block_on(page).map_err(ExportError::Source)
+pub async fn export_with_async_pages<T: Send + 'static>(
+    write: impl FnOnce(PageRunner) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let (send, mut receive) = mpsc::channel::<(PageFuture, oneshot::Sender<_>)>(1);
+    let pages = tokio::spawn(async move {
+        while let Some((fetch, reply)) = receive.recv().await {
+            let result = fetch.await;
+            let _ = reply.send(result);
+        }
+    });
+    let written = tokio::task::spawn_blocking(move || {
+        let run: PageRunner = Arc::new(move |fetch| {
+            let (reply, result) = oneshot::channel();
+            let stopped = || ExportError::Source("The export page task stopped unexpectedly.".into());
+            send.blocking_send((fetch, reply)).map_err(|_| stopped())?;
+            result.blocking_recv().map_err(|_| stopped())?
+        });
+        write(run)
+    })
+    .await
+    .map_err(|_| "The export task stopped unexpectedly.".to_string())?;
+    pages
+        .await
+        .map_err(|_| "The export page task stopped unexpectedly.".to_string())?;
+    written
 }
 
 #[derive(Clone)]

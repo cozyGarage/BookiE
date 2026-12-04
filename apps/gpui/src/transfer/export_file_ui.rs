@@ -277,9 +277,8 @@ impl GridView {
         let shown = path.display().to_string();
         cx.spawn(async move |this, cx| {
             let worker_cancel = cancel.clone();
-            let written = cx
-                .background_executor()
-                .spawn(async move {
+            let written = bookie_app_services::service_runtime::run(async move {
+                bookie_app_services::export_pages::export_with_async_pages(move |run| {
                     let sql = target.as_ref().map(|table| SqlTarget {
                         driver_id: &driver_id,
                         schema: table.schema.as_deref(),
@@ -289,7 +288,7 @@ impl GridView {
                     let mut next = range.start;
                     let mut saved_pages = match (scope, source.streamed()) {
                         (ExportScope::Full, Some(stream)) => {
-                            Some(stream.saved_export_pages(worker_cancel.clone()).ok_or_else(|| {
+                            Some(stream.saved_export_pages(run, worker_cancel.clone()).ok_or_else(|| {
                                 "The saved result is incomplete and cannot be exported in full".to_owned()
                             })?)
                         }
@@ -309,7 +308,10 @@ impl GridView {
                     )
                     .map_err(|error| error.to_string())
                 })
-                .await;
+                .await
+            })
+            .await
+            .and_then(|result| result);
             this.update(cx, |this, cx| {
                 if this.export.file.generation != generation {
                     return;
