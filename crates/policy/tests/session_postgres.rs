@@ -653,3 +653,83 @@ async fn typed_postgres_commit_reports_rollback_and_recovered_commit_with_matchi
     }
     session.close().await.expect("close");
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn cancelling_copy_after_the_server_receives_rows_is_audited_and_keeps_the_session() {
+    let (_container, opts) = start_pg().await;
+    let raw = connect(opts.clone()).await;
+    for statement in [
+        "CREATE TABLE copy_cancel_probe (id int PRIMARY KEY)",
+        "CREATE FUNCTION hold_copy_row() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+            IF NEW.id = 2 THEN PERFORM pg_advisory_xact_lock(218062); END IF;
+            RETURN NEW;
+        END; $$",
+        "CREATE TRIGGER hold_copy_row BEFORE INSERT ON copy_cancel_probe
+            FOR EACH ROW EXECUTE FUNCTION hold_copy_row()",
+    ] {
+        raw.execute(statement).await.expect("prepare COPY fixture");
+    }
+    let observer = connect(opts).await;
+    let mut blocker = observer.open_session().await.expect("open lock holder");
+    run(&mut blocker, "SELECT pg_advisory_lock(218062)")
+        .await
+        .expect("hold the second row in its trigger");
+
+    let audit = Arc::new(CapturingAudit::new());
+    let guard = PolicyGuard::new(
+        Arc::from(raw),
+        guard_context(audit.clone(), Arc::new(AuditState::new())),
+    );
+    let mut session = guard.open_session().await.expect("open governed session");
+    let backend = run(&mut session, "SELECT pg_backend_pid()").await.unwrap().rows[0][0].clone();
+    let Value::Int(pid) = backend else {
+        panic!("expected an integer backend PID");
+    };
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let blocked = format!(
+        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = {pid}
+         AND wait_event_type = 'Lock' AND wait_event = 'advisory'
+         AND query LIKE 'COPY copy_cancel_probe%')"
+    );
+    let stop = async {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                let activity = observer.query(&blocked).await.expect("observe COPY wait");
+                if activity.rows[0][0] == Value::Bool(true) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .expect("COPY must reach the second row before cancellation");
+        control.cancellation_token().cancel();
+    };
+    let copy =
+        session.query_result_sets_params_controlled("COPY copy_cancel_probe FROM STDIN;\n1\n2\n\\.", &[], &control);
+    let (result, ()) = tokio::join!(copy, stop);
+    assert!(matches!(result, Err(DriverError::Cancelled)));
+
+    let outcomes = outcomes_of(&audit, AuditOperationClass::UnknownWrite);
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(outcomes[0].terminal_status, AuditTerminalStatus::Cancelled);
+    assert!(
+        audit
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| { event.phase == AuditRecordPhase::Intent && event.operation_id == outcomes[0].operation_id })
+    );
+    assert_eq!(
+        run(&mut session, "SELECT pg_backend_pid()").await.unwrap().rows[0][0],
+        Value::Int(pid)
+    );
+    let stored = run(&mut session, "SELECT count(*) FROM copy_cancel_probe")
+        .await
+        .unwrap();
+    assert_eq!(stored.rows[0][0], Value::Int(0), "the first row must also roll back");
+    session.close().await.expect("close governed session");
+    blocker.close().await.expect("release advisory lock");
+}

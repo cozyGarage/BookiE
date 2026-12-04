@@ -120,6 +120,7 @@ impl GridView {
         let where_sql = self.table_where(&table);
         let sorting_status = format!("Sorting {label}…");
         self.status.clone_from(&sorting_status);
+        let owner = (table.clone(), sorting_status.clone());
         self.begin_background_with_context(
             Work::Load,
             cx,
@@ -153,6 +154,7 @@ impl GridView {
                 }
             },
         );
+        self.table_load_owner = Some(owner);
     }
 
     fn sort_current_result(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
@@ -299,24 +301,40 @@ impl GridView {
         self.start_fk_labels(cx);
     }
 
-    pub(crate) fn apply_table_inventory(
+    pub(crate) fn refresh_editor_catalog(&mut self, live: Arc<LiveSession>, cx: &mut Context<Self>) {
+        let epoch = live.begin_inventory_refresh();
+        live.forget_columns();
+        cx.spawn(async move |this, cx| {
+            let inventory = live.read_table_inventory().await;
+            this.update(cx, |this, cx| {
+                if this.is_current_session(&live) && live.is_current_inventory_refresh(epoch) {
+                    live.forget_columns();
+                    this.apply_table_inventory(&live, inventory, cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn apply_table_inventory(
         &mut self,
         live: &LiveSession,
-        inventory: Option<Result<Vec<TableInfo>, String>>,
+        inventory: Result<Vec<TableInfo>, String>,
         cx: &mut Context<Self>,
     ) {
         match inventory {
-            Some(Ok(tables)) => {
+            Ok(tables) => {
                 self.catalog.tables.clone_from(&tables);
                 live.publish_table_inventory(tables);
                 self.sidebar.fields.clear();
             }
-            Some(Err(_)) => self.push_notice(
-                "Could not refresh the table list after commit".into(),
+            Err(_) => self.push_notice(
+                "Could not refresh the table list after the schema change".into(),
                 crate::notifications::NoticeKind::Warning,
                 cx,
             ),
-            None => (),
         }
     }
 
@@ -602,6 +620,7 @@ impl GridView {
                 }
             },
         );
+        self.table_load_owner = Some((table.clone(), self.status.clone()));
     }
 
     fn complete_table_open(&mut self, action: TableOpenAction, cx: &mut Context<Self>) {
@@ -633,6 +652,7 @@ impl GridView {
         self.invalidate_load();
         let generation = self.loads.generation;
         let active_tab = Tab::Table(wanted.clone());
+        self.table_load_owner = Some((wanted.clone(), self.status.clone()));
         let cancel = CancellationToken::new();
         self.loads.cancel = cancel.clone();
         cx.spawn(async move |this, cx| {
@@ -658,6 +678,9 @@ impl GridView {
             this.update(cx, |this, cx| {
                 this.save.busy = false;
                 let current_load = this.loads.generation == generation;
+                if current_load {
+                    this.table_load_owner = None;
+                }
                 if current_load && this.tabs.current() == &active_tab {
                     this.show_reload_after_save(done, checked, loaded);
                     this.start_fk_labels(cx);
@@ -718,10 +741,13 @@ impl GridView {
 
     fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
         if identity != self.catalog.grid_table && self.has_table_edits() {
-            self.status = format!(
+            let text = format!(
                 "{} was not opened because the current table has pending edits; save or discard them first",
                 table_label(&identity)
             );
+            self.notices
+                .push(text.clone(), crate::notifications::NoticeKind::Warning);
+            self.status = text;
             return false;
         }
         self.cancel_fk_labels();

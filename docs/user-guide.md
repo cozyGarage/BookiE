@@ -131,7 +131,7 @@ Find, the loaded-row filter and compare run on loaded rows in GPUI (Find has a 1
 - **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Browse of session temporary tables in the GPUI sidebar is tracked in [#3783](https://github.com/cozyGarage/BookiE/issues/3783).
 - **Explain plans**: Use **Explain** where the chrome offers it. PostgreSQL can show a visual tree alongside raw text on the Latest package; GPUI surfaces plan output in the result views when available.
 - **Clear history**: **Clear history…** on the History tab asks first, then deletes every statement that is not pinned.
-- **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded.
+- **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is Latest chrome. Statements containing secrets are excluded. Statements larger than 1 MiB are also excluded, including inline PostgreSQL COPY data. The history limit does not change whether a statement can run.
 - **Saved queries**: GPUI can save, load and delete favorites; folders, rename and Open Quickly across tabs/connections are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
 
 ## Find a value in all tables

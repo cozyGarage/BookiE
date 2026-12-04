@@ -183,7 +183,7 @@ impl GridView {
                 write.cancel_server_process(pid, &cancel)
             },
             move |this, result| match result {
-                Ok(_) => this.status = format!("Cancellation command completed for server process {pid}"),
+                Ok(_) => this.report_success(format!("Cancellation command completed for server process {pid}")),
                 Err(error) => this.report_failure("cancel server process", &error),
             },
         );

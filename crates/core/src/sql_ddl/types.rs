@@ -117,7 +117,19 @@ pub(crate) fn collation_clause(driver_id: &str, column: &DraftColumn) -> Result<
     if !matches!(driver_id, "postgres" | "mysql" | "mssql") || !is_collatable_type(&column.data_type) {
         return Ok(None);
     }
-    if collation.trim().is_empty() || collation.len() > MAX_COLLATION_LEN || contains_forbidden_control(collation) {
+    if collation.trim().is_empty() || contains_forbidden_control(collation) {
+        return Err(BuildDdlError::UnsafeCollation(collation.into()));
+    }
+    if driver_id == "postgres"
+        && let Some((schema, name)) = postgres_collation_parts(collation)
+    {
+        return Ok(Some(format!(
+            "COLLATE {}.{}",
+            quote_ident(driver_id, &schema),
+            quote_ident(driver_id, &name)
+        )));
+    }
+    if collation.len() > MAX_COLLATION_LEN {
         return Err(BuildDdlError::UnsafeCollation(collation.into()));
     }
     if driver_id == "mssql" {
@@ -127,6 +139,31 @@ pub(crate) fn collation_clause(driver_id: &str, column: &DraftColumn) -> Result<
         return Ok(Some(format!("COLLATE {collation}")));
     }
     Ok(Some(format!("COLLATE {}", quote_ident(driver_id, collation))))
+}
+
+fn postgres_collation_parts(collation: &str) -> Option<(String, String)> {
+    let (schema, rest) = quoted_collation_identifier(collation)?;
+    let (name, trailing) = quoted_collation_identifier(rest.strip_prefix('.')?)?;
+    (trailing.is_empty()
+        && crate::sql_dialect::validate_ident(&schema).is_ok()
+        && crate::sql_dialect::validate_ident(&name).is_ok())
+    .then_some((schema, name))
+}
+
+fn quoted_collation_identifier(input: &str) -> Option<(String, &str)> {
+    let mut remaining = input.strip_prefix('"')?;
+    let mut decoded = String::new();
+    loop {
+        let end = remaining.find('"')?;
+        decoded.push_str(&remaining[..end]);
+        let rest = &remaining[end + 1..];
+        if let Some(after_escape) = rest.strip_prefix('"') {
+            decoded.push('"');
+            remaining = after_escape;
+        } else {
+            return Some((decoded, rest));
+        }
+    }
 }
 
 pub(crate) fn validate_safe_type(s: &str) -> Result<(), BuildDdlError> {

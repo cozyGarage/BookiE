@@ -268,6 +268,7 @@ struct GridView {
     export: panel_state::ExportState,
     measure: measure::Measure,
     loads: Ticket,
+    table_load_owner: Option<(bookie_core::TableInfo, String)>,
     tool_jobs: HashMap<ToolKind, Ticket>,
     queries: Ticket,
     scans: Ticket,
@@ -767,6 +768,7 @@ impl GridView {
             home_focus: Default::default(),
             check_histories: Vec::new(),
             loads: Ticket::new(),
+            table_load_owner: None,
             tool_jobs: HashMap::new(),
             queries: Ticket::new(),
             scans: Ticket::new(),
@@ -1009,6 +1011,9 @@ impl GridView {
                     Work::Chart => Some(this.charts.generation),
                 };
                 if current == Some(generation) {
+                    if matches!(work_kind, Work::Load) {
+                        this.table_load_owner = None;
+                    }
                     let still_on_owner_tab = this.tabs.current() == &owner_tab;
                     let status = this.status.clone();
                     let status_owner = this.status_owner.clone();
@@ -1038,8 +1043,21 @@ impl GridView {
     }
 
     fn invalidate_load(&mut self) {
+        self.table_load_owner = None;
         self.loads.invalidate();
         self.invalidate_grid_work();
+    }
+
+    fn cancel_table_load(&mut self, table: &bookie_core::TableInfo) {
+        if let Some((owner, status)) = &self.table_load_owner
+            && owner == table
+        {
+            if &self.status == status {
+                self.status.clear();
+            }
+            self.table_load_owner = None;
+            self.loads.invalidate();
+        }
     }
 
     fn invalidate_grid_work(&mut self) {

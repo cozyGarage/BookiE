@@ -132,7 +132,7 @@ fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut 
 }
 
 #[gpui::test]
-fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
+async fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let script = Script::new();
     script.on("SELECT N", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
@@ -141,7 +141,12 @@ fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     start_query(&view, cx, &session, "SELECT N");
     cx.update(|window, cx| view.update(cx, |view, cx| view.select_tab(0, window, cx)));
     gate.notify_one();
-    tick_until_idle(&view, cx);
+    let started = std::time::Instant::now();
+    while view.read_with(cx, |view, _| view.panel.running.is_some()) {
+        assert!(started.elapsed().as_secs() < 10, "the released query finishes");
+        cx.run_until_parked();
+        cx.executor().timer(std::time::Duration::from_millis(10)).await;
+    }
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.active, 0, "completion must not switch tabs");
         let slot = view.run_tabs.slots.last().expect("query result remains available");
@@ -232,6 +237,45 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, items, "{}", view.status);
         assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
+    });
+}
+
+#[gpui::test]
+fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppContext) {
+    let gate = Arc::new(Notify::new());
+    let script = Script::new();
+    script.on("ROWS items", Reply::AfterGate(gate.clone(), Box::new(numbers(222))));
+    let session = scripted_session_with_tables(&script, &["items", "orders"]);
+    let owner = bookie_gpui::shell::table_info("items");
+    let other = bookie_gpui::shell::table_info("orders");
+    let owner_tab = crate::Tab::Table(owner.clone());
+    let other_tab = crate::Tab::Table(other.clone());
+    let (view, cx) = crate::ui_tests::open(cx);
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.live = Some(session);
+            view.catalog.tables = vec![owner.clone(), other.clone()];
+            view.catalog.grid_table = other.clone();
+            view.tabs.open_table(&owner);
+            view.tabs.open_table(&other);
+            view.open_table_named(&owner, window, cx);
+        });
+    });
+    // The test executor runs blocking table loads inline, so close while the load is queued.
+    view.update(cx, |view, cx| {
+        let cancel = view.loads.cancel.clone();
+        for (tab, cancelled) in [(other_tab, false), (owner_tab.clone(), true)] {
+            let index = view.tabs.items.iter().position(|item| item == &tab).unwrap();
+            view.close_tab(index, cx);
+            assert_eq!(cancel.is_cancelled(), cancelled);
+        }
+    });
+    gate.notify_one();
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.tabs.items.contains(&owner_tab));
+        assert_eq!(view.catalog.grid_table, other);
     });
 }
 
