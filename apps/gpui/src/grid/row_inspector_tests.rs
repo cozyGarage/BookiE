@@ -32,6 +32,35 @@ fn add_notes(path: &std::path::Path) {
 }
 
 #[gpui::test]
+fn row_inspector_loads_keys_only_when_visible_on_its_table(cx: &mut TestAppContext) {
+    let path = orders();
+    add_notes(&path);
+    let (view, cx) = saving_view(cx, &path);
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(view.row_inspector.keys.is_none()));
+
+    let table = view.read_with(cx, |view, _| view.catalog.grid_table.clone());
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.row_detail_open = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(view.row_inspector.keys.is_none()));
+
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&table);
+        cx.notify();
+    });
+    until(&view, cx, "the visible row inspector loads its keys", |view| {
+        view.row_inspector
+            .keys
+            .as_ref()
+            .is_some_and(|keys| !keys.referenced_by.is_empty())
+    });
+}
+
+#[gpui::test]
 fn row_details_count_the_rows_that_reference_the_active_row(cx: &mut TestAppContext) {
     let path = orders();
     add_notes(&path);
