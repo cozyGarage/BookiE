@@ -52,3 +52,37 @@ async fn template_copy_does_not_preserve_database_owner_acl_or_settings() {
         ]
     );
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn template_copy_refuses_an_active_source_session() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let options = ConnectOptions {
+        host,
+        port,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: secrecy::SecretString::new("postgres".to_string().into()),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver.connect(options.clone()).await.unwrap();
+    admin.execute("CREATE DATABASE snapshot_busy").await.unwrap();
+    let mut source_options = options;
+    source_options.database = "snapshot_busy".into();
+    let source = PgDriver.connect(source_options).await.unwrap();
+    assert!(
+        admin
+            .execute("CREATE DATABASE snapshot_copy TEMPLATE snapshot_busy")
+            .await
+            .is_err()
+    );
+    let result = admin
+        .query("SELECT count(*)::bigint FROM pg_catalog.pg_database WHERE datname = 'snapshot_copy'")
+        .await
+        .unwrap();
+    assert_eq!(result.rows, vec![vec![Value::Int(0)]]);
+    drop(source);
+}
