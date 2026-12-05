@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bookie_core::{
     ColumnInfo, Connection, DriverError, ExecResult, ForeignKeyInfo, IndexInfo, OperationControl, QueryResult,
-    QueryResultBatch, TableInfo, Value,
+    QueryResultBatch, Session, TableInfo, Value,
 };
 use bookie_policy::Principal;
 use bookie_storage::SavedConnection;
@@ -885,6 +885,7 @@ impl RecordingProvider {
     }
 }
 
+#[derive(Clone)]
 struct StubConn {
     sql_log: Arc<std::sync::Mutex<Vec<String>>>,
     page_log: Arc<std::sync::Mutex<Vec<(u64, u64)>>>,
@@ -932,6 +933,9 @@ impl Connection for StubConn {
             None => QueryResultBatch::single(self.result.clone()),
         })
     }
+    async fn open_session(&self) -> Result<Box<dyn Session>, DriverError> {
+        Ok(Box::new(StubSession(self.clone())))
+    }
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         Err(DriverError::PolicyDenied("journalled deny".into()))
     }
@@ -967,6 +971,66 @@ impl Connection for StubConn {
     async fn ping(&self) -> Result<(), DriverError> {
         Ok(())
     }
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
+}
+
+struct StubSession(StubConn);
+
+#[async_trait]
+impl Session for StubSession {
+    async fn query_params_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResult, DriverError> {
+        if sql.starts_with("BEGIN ") || sql == "ROLLBACK" {
+            return Ok(QueryResult {
+                columns: Vec::new(),
+                rows: Vec::new().into(),
+                truncated: false,
+            });
+        }
+        self.0
+            .query_result_sets_controlled(sql, params, control)
+            .await
+            .map(|batch| {
+                batch.result_sets.into_iter().next().unwrap_or(QueryResult {
+                    columns: Vec::new(),
+                    rows: Vec::new().into(),
+                    truncated: batch.truncated,
+                })
+            })
+    }
+
+    async fn query_result_sets_params_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.0.query_result_sets_controlled(sql, params, control).await
+    }
+
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.0
+            .query_result_sets_bounded_controlled(sql, params, max_rows, max_bytes, control)
+            .await
+    }
+
+    fn is_usable(&self) -> bool {
+        true
+    }
+
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         Ok(())
     }
