@@ -438,6 +438,35 @@ fn database_error_diagnostic_carries_the_token_and_clears_after_edit(cx: &mut Te
 }
 
 #[gpui::test]
+fn read_only_parse_failure_underlines_the_unrecognized_token(cx: &mut TestAppContext) {
+    use crate::ui_tests::test_kit::until;
+
+    let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
+    let sql = "SELECCT id FROM orders";
+    cx.simulate_keystrokes("ctrl-t");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input
+                .update(cx, |editor, cx| editor.set_value(sql, window, cx));
+        });
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.run_query(cx)));
+    until(&view, cx, "the parse failure", |view| {
+        view.panel.running.is_none() && view.run_tabs.slots.last().is_some_and(|slot| slot.failure.is_some())
+    });
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, cx| {
+        let editor = view.sql_input.read(cx);
+        let diagnostic = editor.diagnostics().unwrap().iter().next().expect("parse diagnostic");
+        assert_eq!(
+            diagnostic.diagnostic.message,
+            "Could not parse the statement near `SELECCT` (check it for a typo)"
+        );
+        assert_eq!(&editor.value().as_ref()[diagnostic.range.clone()], "SELECCT");
+    });
+}
+
+#[gpui::test]
 fn privacy_projects_the_editor_diagnostic_when_the_mode_changes(cx: &mut TestAppContext) {
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     cx.simulate_keystrokes("ctrl-t");
