@@ -275,7 +275,7 @@ impl ReadSessionStore {
     ) -> Result<bookie_core::RoutineLookup, DriverError> {
         let session = self.get(id).ok_or(DriverError::Disconnected)?;
         let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
-        guard.routine_definition_controlled(routine, control).await
+        bookie_core::Connection::routine_definition_controlled(&guard, routine, control).await
     }
 
     pub async fn read_schema_diagram(
