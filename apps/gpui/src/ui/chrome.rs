@@ -794,7 +794,7 @@ impl GridView {
                     sidebar.child(
                         div()
                             .px_2()
-                            .text_sm()
+                            .text_size(px(size::TEXT_SMALL))
                             .text_color(rgb(theme.muted_foreground))
                             .debug_selector(|| "catalog-truncated".into())
                             .child(format!(
