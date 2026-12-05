@@ -561,24 +561,34 @@ impl Connection for DuckdbConnection {
                 Some(schema) => (
                     "SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, \
                             EXISTS (SELECT 1 FROM duckdb_constraints() con \
-                                    WHERE con.schema_name = c.table_schema \
+                                    WHERE con.database_name = c.table_catalog \
+                                      AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
                                       AND list_contains(con.constraint_column_names, c.column_name)) \
                      FROM information_schema.columns c \
                      WHERE c.table_schema = ? AND c.table_name = ? \
+                       AND c.table_catalog = (SELECT t.table_catalog FROM information_schema.tables t \
+                                              WHERE t.table_schema = c.table_schema AND t.table_name = c.table_name \
+                                                AND t.table_catalog IN ('temp', current_database()) \
+                                              ORDER BY t.table_catalog = 'temp' DESC LIMIT 1) \
                      ORDER BY c.ordinal_position",
                     vec![schema, table],
                 ),
                 None => (
                     "SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, \
                             EXISTS (SELECT 1 FROM duckdb_constraints() con \
-                                    WHERE con.schema_name = c.table_schema \
+                                    WHERE con.database_name = c.table_catalog \
+                                      AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
                                       AND list_contains(con.constraint_column_names, c.column_name)) \
                      FROM information_schema.columns c \
                      WHERE c.table_name = ? \
+                       AND c.table_catalog = (SELECT t.table_catalog FROM information_schema.tables t \
+                                              WHERE t.table_name = c.table_name \
+                                                AND t.table_catalog IN ('temp', current_database()) \
+                                              ORDER BY t.table_catalog = 'temp' DESC LIMIT 1) \
                      ORDER BY c.ordinal_position",
                     vec![table],
                 ),
