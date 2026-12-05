@@ -36,9 +36,32 @@ pub fn cap_definition(text: &str, limit: usize) -> (String, bool) {
     (text[..end].to_string(), true)
 }
 
+pub fn cap_definition_marked(text: &str) -> String {
+    let (definition, cut) = cap_definition(text, ROUTINE_DEFINITION_LIMIT_BYTES);
+    if !cut {
+        return definition;
+    }
+    format!(
+        "{definition}\n\n-- The definition was cut at {} of {} bytes.",
+        definition.len(),
+        text.len()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_definition_says_where_it_was_cut() {
+        assert_eq!(cap_definition_marked("select 1"), "select 1");
+        let long = "x".repeat(ROUTINE_DEFINITION_LIMIT_BYTES + 10);
+        let marked = cap_definition_marked(&long);
+        assert!(marked.ends_with(&format!(
+            "-- The definition was cut at {ROUTINE_DEFINITION_LIMIT_BYTES} of {} bytes.",
+            long.len()
+        )));
+    }
 
     #[test]
     fn a_short_definition_is_kept_whole() {

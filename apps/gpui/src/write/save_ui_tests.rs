@@ -4629,3 +4629,94 @@ fn a_save_is_in_flight_while_busy() {
     save.busy = true;
     assert!(save.in_flight());
 }
+
+#[gpui::test]
+fn show_create_on_a_view_shows_the_view_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    assert!(std::process::Command::new("python3")
+        .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('CREATE VIEW big_orders AS SELECT id, customer FROM orders WHERE total > 10'); c.commit()"])
+        .arg(path.as_ref())
+        .status()
+        .expect("add a view to the private fixture")
+        .success());
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.catalog.grid_table = TableInfo {
+                schema: None,
+                name: "big_orders".into(),
+            };
+            view.show_create_table(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        let text = view
+            .structure
+            .info
+            .as_deref()
+            .unwrap_or_else(|| panic!("no panel: {}", view.status));
+        assert!(text.starts_with("CREATE VIEW big_orders"), "{text}");
+        assert!(text.contains("total > 10"), "{text}");
+    });
+}
+
+#[gpui::test]
+fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let routine = bookie_core::CatalogObject {
+        kind: bookie_core::CatalogObjectKind::Routine,
+        schema: Some("main".into()),
+        name: "total".into(),
+        detail: Some("function(a integer)".into()),
+    };
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_routine_definition(routine.clone(), cx)));
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.structure.info.is_none());
+        assert!(
+            view.status.contains("does not provide routine definitions"),
+            "{}",
+            view.status
+        );
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = true;
+            view.show_routine_definition(routine, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Routine definitions are hidden in privacy mode");
+    });
+}
+
+#[gpui::test]
+fn an_older_panel_reply_cannot_replace_a_newer_one_and_privacy_hides_a_shown_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let older = view.begin_info_request();
+            let newer = view.begin_info_request();
+            assert!(view.show_info(newer, "definition of b".into(), true));
+            assert!(!view.show_info(older, "definition of a".into(), true));
+            assert_eq!(view.structure.info.as_deref(), Some("definition of b"));
+
+            view.toggle_privacy(cx);
+            assert!(view.privacy_mode);
+            assert!(view.structure.info.is_none(), "a shown definition is hidden");
+            view.toggle_privacy(cx);
+
+            let summary = view.begin_info_request();
+            assert!(view.show_info(summary, "columns".into(), false));
+            view.toggle_privacy(cx);
+            assert_eq!(
+                view.structure.info.as_deref(),
+                Some("columns"),
+                "a structure summary stays"
+            );
+        })
+    });
+}
