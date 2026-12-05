@@ -666,7 +666,7 @@ impl ConnectionProvider for WriteProvider {
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn a_read_only_mcp_query_cannot_write_through_a_postgres_function() {
+async fn a_read_only_mcp_query_or_browse_cannot_write_through_a_postgres_function() {
     let (_container, host, port) = start_postgres().await;
     let driver: Arc<dyn Connection> = Arc::from(
         PgDriver
@@ -693,6 +693,10 @@ async fn a_read_only_mcp_query_cannot_write_through_a_postgres_function() {
         )
         .await
         .expect("create side-effecting function");
+    driver
+        .execute("CREATE VIEW mcp_read_only_write_view AS SELECT mcp_read_only_write() AS id")
+        .await
+        .expect("create view that calls the side-effecting function");
 
     let connection_id = Uuid::new_v4();
     let audit = Arc::new(OutcomeAudit(Mutex::new(Vec::new())));
@@ -747,6 +751,17 @@ async fn a_read_only_mcp_query_cannot_write_through_a_postgres_function() {
         .execute_query(&token, connection_id, "SELECT mcp_read_only_write()")
         .await
         .expect_err("the function's write must fail in the read-only transaction");
+    bridge
+        .browse_table(
+            &token,
+            connection_id,
+            Some("public".into()),
+            "mcp_read_only_write_view".into(),
+            0,
+            10,
+        )
+        .await
+        .expect_err("view browsing must run inside the same read-only transaction");
     let stored = driver
         .query("SELECT COUNT(*) FROM mcp_read_only_function_calls")
         .await

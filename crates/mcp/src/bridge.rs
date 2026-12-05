@@ -1,7 +1,9 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use bookie_core::sql_dialect::{IdentError, MAX_IDENT_BYTES, explain_statement, quote_ident, validate_ident};
+use bookie_core::sql_dialect::{
+    IdentError, MAX_IDENT_BYTES, explain_statement, quote_ident, rows_page_sql, validate_ident,
+};
 use bookie_core::{
     ColumnInfo, Connection, DriverError, ForeignKeyInfo, IndexInfo, OperationControl, QueryResult, QueryResultBatch,
     TableInfo, Value, check_pre_dispatch, estimated_row_size,
@@ -503,7 +505,18 @@ impl McpBridge {
         }
         let capped = limit.clamp(1, self.max_rows);
         let max_response_bytes = self.max_response_bytes;
-        self.with_connection(token, connection_id, move |conn, control| {
+        let control = self.start_connection_operation(token, connection_id)?;
+        let driver_id = self.driver_id_for_controlled(connection_id, &control).await?;
+        if driver_id == "postgres" {
+            let sql = rows_page_sql(&driver_id, schema.as_deref(), &table, offset, capped);
+            let mut result = self
+                .execute_query_controlled(token, connection_id, &sql, Some(driver_id), control)
+                .await?
+                .into_first();
+            result.truncated |= limit > capped;
+            return Ok(result);
+        }
+        self.with_connection_controlled(token, connection_id, control, move |conn, control| {
             Box::pin(async move {
                 let mut result = conn
                     .fetch_rows_controlled(schema.as_deref(), &table, offset, capped, &control)
