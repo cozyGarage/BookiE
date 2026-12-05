@@ -59,5 +59,5 @@ pub(super) async fn view_definition(
             .map_err(super::map_sqlx_error)?
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
     };
-    Ok(text.map(|text| bookie_core::cap_definition(&text, bookie_core::ROUTINE_DEFINITION_LIMIT_BYTES).0))
+    Ok(text.map(|text| bookie_core::cap_definition_marked(&text)))
 }

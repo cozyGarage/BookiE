@@ -285,7 +285,7 @@ impl Connection for SqliteConnection {
         .fetch_optional(&mut *connection)
         .await
         .map_err(map_sqlx_error)?;
-        Ok(definition.map(|text| bookie_core::cap_definition(&text, bookie_core::ROUTINE_DEFINITION_LIMIT_BYTES).0))
+        Ok(definition.map(|text| bookie_core::cap_definition_marked(&text)))
     }
 
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {

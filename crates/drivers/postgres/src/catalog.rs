@@ -271,5 +271,5 @@ pub(crate) async fn view_definition(
     };
     let kind = if materialized { "MATERIALIZED VIEW" } else { "VIEW" };
     let text = format!("CREATE {kind} {qualified} AS\n{}", body.trim_start());
-    Ok(Some(cap_definition(&text, ROUTINE_DEFINITION_LIMIT_BYTES).0))
+    Ok(Some(bookie_core::cap_definition_marked(&text)))
 }
