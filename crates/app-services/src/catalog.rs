@@ -91,13 +91,17 @@ pub fn routine_ref(object: &bookie_core::CatalogObject) -> Option<bookie_core::R
     })
 }
 
+const SQL_SERVER_DISABLED_TRIGGER: &str = " (disabled)";
+
 pub fn trigger_target(object: &bookie_core::CatalogObject) -> Option<(Option<String>, String, String)> {
     if object.kind != bookie_core::CatalogObjectKind::Trigger {
         return None;
     }
     let detail = object.detail.as_deref()?.strip_prefix("on ")?;
-    // SQL Server marks a disabled trigger in its listing detail.
-    let table = detail.strip_suffix(" (disabled)").unwrap_or(detail).to_owned();
+    let table = detail
+        .strip_suffix(SQL_SERVER_DISABLED_TRIGGER)
+        .unwrap_or(detail)
+        .to_owned();
     Some((object.schema.clone(), table, object.name.clone()))
 }
 
