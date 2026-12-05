@@ -170,6 +170,10 @@ pub(crate) fn sql_effects_from_tokens(
     };
     let mut effects = Effects::EMPTY;
     let mut legacy_administrative_call = false;
+    if driver_id == "oracle" && crate::oracle_bare_calls::found(statements) {
+        effects = effects.union(Effects::ADMIN);
+        legacy_administrative_call = true;
+    }
     for (index, token) in tokens.iter().enumerate() {
         let Token::Word(word) = token else {
             continue;
@@ -299,7 +303,10 @@ fn is_host_or_file_access_function(driver_id: &str, name: &str) -> bool {
         "mysql" => lowered == "load_file",
         "mssql" => is_mssql_external_rowset(&lowered),
         "clickhouse" => is_clickhouse_external_source(&lowered),
-        "sqlite" => matches!(lowered.as_str(), "readfile" | "writefile" | "load_extension"),
+        "sqlite" => matches!(
+            lowered.as_str(),
+            "readfile" | "writefile" | "load_extension" | "fsdir" | "zipfile"
+        ),
         "duckdb" => matches!(
             lowered.as_str(),
             "read_text"
@@ -345,6 +352,7 @@ fn is_clickhouse_external_source(lowered: &str) -> bool {
     matches!(
         lowered,
         "file"
+            | "filecluster"
             | "url"
             | "urlcluster"
             | "s3"
@@ -361,14 +369,6 @@ fn is_clickhouse_external_source(lowered: &str) -> bool {
             | "jdbc"
             | "odbc"
             | "sqlite"
-            | "azureblobstorage"
-            | "azureblobstoragecluster"
-            | "deltalake"
-            | "deltalakecluster"
-            | "iceberg"
-            | "icebergcluster"
-            | "hudi"
-            | "hudicluster"
             | "redis"
             | "executable"
             | "gcs"
@@ -376,7 +376,35 @@ fn is_clickhouse_external_source(lowered: &str) -> bool {
             | "cosn"
             | "hive"
             | "arrowflight"
-            | "filecluster"
+            | "ytsaurus"
+            | "azureblobstorage"
+            | "azureblobstoragecluster"
+            | "deltalake"
+            | "deltalakecluster"
+            | "deltalakes3"
+            | "deltalakeazure"
+            | "deltalakelocal"
+            | "deltalakes3cluster"
+            | "deltalakeazurecluster"
+            | "iceberg"
+            | "icebergcluster"
+            | "icebergs3"
+            | "icebergazure"
+            | "iceberghdfs"
+            | "iceberglocal"
+            | "icebergs3cluster"
+            | "icebergazurecluster"
+            | "iceberghdfscluster"
+            | "hudi"
+            | "hudicluster"
+            | "paimon"
+            | "paimons3"
+            | "paimonazure"
+            | "paimonhdfs"
+            | "paimonlocal"
+            | "paimons3cluster"
+            | "paimonazurecluster"
+            | "paimonhdfscluster"
     )
 }
 
@@ -406,7 +434,7 @@ fn is_engine_administrative_function_name(driver_id: &str, name: &str) -> bool {
         // must not classify as a plain read wherever they are loaded.
         "sqlite" => matches!(
             lowered.as_str(),
-            "writefile" | "readfile" | "edit" | "load_extension" | "fts3_tokenizer"
+            "writefile" | "readfile" | "edit" | "load_extension" | "fts3_tokenizer" | "fsdir" | "zipfile"
         ),
         _ => false,
     }

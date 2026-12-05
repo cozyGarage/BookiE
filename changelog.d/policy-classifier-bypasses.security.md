@@ -1,0 +1,1 @@
+Policy: on read-only connections, SQL Server BEGIN … END blocks, Oracle sequence NEXTVAL and parameterless function calls, more ClickHouse file and URL table functions, and some PostgreSQL index and statistics functions are no longer treated as reads.
