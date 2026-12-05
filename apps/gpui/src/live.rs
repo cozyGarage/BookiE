@@ -847,11 +847,8 @@ impl LiveSession {
 
     pub fn view_definition(&self, table: &TableInfo) -> Result<Option<String>, String> {
         let control = OperationControl::with_timeout(PAGE_TIMEOUT);
-        match self.run_session_work(self.sessions.read_view_definition(self.session_id, table, &control)) {
-            Ok(definition) => Ok(definition),
-            Err(bookie_core::DriverError::Unsupported(_)) => Ok(None),
-            Err(error) => Err(error.to_string()),
-        }
+        self.run_session_work(self.sessions.read_view_definition(self.session_id, table, &control))
+            .map_err(|error| error.to_string())
     }
 
     pub fn object_definition(
