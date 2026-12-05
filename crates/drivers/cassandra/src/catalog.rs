@@ -70,9 +70,18 @@ async fn keyspaces_bounded(
     connection: &CassandraConnection,
     excluded_schemas: &[String],
 ) -> Result<(Vec<String>, bool), DriverError> {
-    let query = format!("{KEYSPACES_CQL} LIMIT {}", bookie_core::CATALOG_OBJECT_LIMIT + 1);
-    let result = connection.read(&query, &[], bookie_core::CATALOG_OBJECT_LIMIT).await?;
+    let limit = keyspaces_fetch_limit(excluded_schemas);
+    let query = format!("{KEYSPACES_CQL} LIMIT {}", limit.saturating_add(1));
+    let result = connection.read(&query, &[], limit).await?;
     Ok(visible_keyspaces(&result, excluded_schemas))
+}
+
+fn keyspaces_fetch_limit(excluded_schemas: &[String]) -> usize {
+    let filtered = SYSTEM_KEYSPACES
+        .len()
+        .saturating_add(excluded_schemas.len())
+        .min(bookie_core::CATALOG_OBJECT_LIMIT);
+    bookie_core::CATALOG_OBJECT_LIMIT.saturating_add(filtered)
 }
 
 fn visible_keyspaces(result: &bookie_core::QueryResult, excluded_schemas: &[String]) -> (Vec<String>, bool) {
@@ -84,7 +93,9 @@ fn visible_keyspaces(result: &bookie_core::QueryResult, excluded_schemas: &[Stri
         .collect::<Vec<_>>();
     keyspaces.sort_unstable();
     keyspaces.dedup();
-    (keyspaces, result.truncated)
+    let mut listing = bookie_core::CatalogListing::from_lookahead(keyspaces, bookie_core::CATALOG_OBJECT_LIMIT);
+    listing.truncated |= result.truncated;
+    (listing.items, listing.truncated)
 }
 
 pub(crate) async fn tables_for_keyspace_bounded(
@@ -210,5 +221,48 @@ mod tests {
 
         assert_eq!(keyspaces, ["public"]);
         assert!(!truncated);
+    }
+
+    #[test]
+    fn keyspace_scan_budget_allows_for_filtered_names_before_the_visible_cap() {
+        let hidden = vec!["private".to_owned(), "internal".to_owned()];
+        assert_eq!(
+            keyspaces_fetch_limit(&[]),
+            bookie_core::CATALOG_OBJECT_LIMIT + SYSTEM_KEYSPACES.len()
+        );
+        assert_eq!(
+            keyspaces_fetch_limit(&hidden),
+            bookie_core::CATALOG_OBJECT_LIMIT + SYSTEM_KEYSPACES.len() + hidden.len()
+        );
+        assert_eq!(
+            keyspaces_fetch_limit(&vec![String::new(); bookie_core::CATALOG_OBJECT_LIMIT * 4]),
+            bookie_core::CATALOG_OBJECT_LIMIT * 2
+        );
+    }
+
+    #[test]
+    fn visible_keyspaces_apply_the_cap_after_system_and_hidden_filters() {
+        let mut names = SYSTEM_KEYSPACES
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>();
+        names.push("private".into());
+        names.extend((0..=bookie_core::CATALOG_OBJECT_LIMIT).map(|index| format!("user_{index:05}")));
+        let rows: Vec<Vec<bookie_core::Value>> = names
+            .into_iter()
+            .map(|name| vec![bookie_core::Value::Text(name)])
+            .collect();
+        let result = bookie_core::QueryResult {
+            columns: Vec::new(),
+            rows: rows.into(),
+            truncated: false,
+        };
+
+        let (keyspaces, truncated) = visible_keyspaces(&result, &["private".into()]);
+
+        assert_eq!(keyspaces.len(), bookie_core::CATALOG_OBJECT_LIMIT);
+        assert!(truncated);
+        assert_eq!(keyspaces.first().map(String::as_str), Some("user_00000"));
+        assert_eq!(keyspaces.last().map(String::as_str), Some("user_09999"));
     }
 }
