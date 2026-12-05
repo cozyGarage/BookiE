@@ -658,6 +658,28 @@ fn each_nested_query_is_classified_once() {
         assert_eq!(super::query_walks::count(), 13, "{template}");
     }
 }
+#[test]
+fn mysql_table_comment_fallback_rejects_trailing_or_ambiguous_sql() {
+    for sql in [
+        "ALTER TABLE `sales`.`orders` COMMENT = 'owner''s note'",
+        "ALTER TABLE `sales`.`orders` COMMENT = '' ;",
+        "ALTER TABLE t COMMENT = 'issue #12 -- /* text */'",
+    ] {
+        let facts = classify(sql, "mysql");
+        assert_eq!(facts.class, StatementClass::Ddl, "{sql}: {facts:?}");
+        assert!(facts.contains_ddl());
+    }
+    for sql in [
+        "ALTER TABLE t COMMENT = 'x'; SELECT 1",
+        "ALTER TABLE t COMMENT = 'x' DROP COLUMN secret",
+        "ALTER TABLE a.b.c COMMENT = 'x'",
+        "ALTER TABLE t COMMENT = 'x\\y'",
+        "ALTER TABLE t COMMENT = 'x' /*! , DROP COLUMN secret */",
+        "ALTER TABLE t COMMENT = 'x' # trailing comment",
+    ] {
+        assert_eq!(classify(sql, "mysql").class, StatementClass::Unparseable, "{sql}");
+    }
+}
 
 #[test]
 fn clickhouse_scalar_with_is_a_read() {
@@ -684,4 +706,67 @@ fn clickhouse_scalar_with_still_sees_a_following_write_and_refuses_bad_text() {
         classify("WITH 1 AS one SELECT one", "postgres").class,
         StatementClass::Unparseable
     );
+}
+
+#[test]
+fn a_tsql_block_is_classified_by_what_it_contains_not_as_a_transaction() {
+    for sql in [
+        "BEGIN DELETE FROM accounts; END",
+        "BEGIN UPDATE accounts SET balance = 0 END",
+        "BEGIN EXEC sp_executesql N'DROP TABLE t' END",
+    ] {
+        let facts = classify(sql, "mssql");
+        assert!(facts.writes(), "{sql}: {facts:?}");
+    }
+    assert_eq!(
+        classify("BEGIN TRANSACTION", "mssql").class,
+        StatementClass::Transaction
+    );
+}
+
+#[test]
+fn clickhouse_lake_and_cluster_table_functions_are_external_sources() {
+    for function in [
+        "icebergLocal('/var/lib/clickhouse/x')",
+        "icebergS3('http://internal/x')",
+        "deltaLakeLocal('/x')",
+        "paimonS3('http://internal/x')",
+        "s3Cluster('c', 'http://internal/x')",
+        "ytsaurus('http://internal', '//t', 'a Int32')",
+    ] {
+        let sql = format!("SELECT * FROM {function}");
+        assert!(classify(&sql, "clickhouse").writes(), "{sql}");
+    }
+    assert!(!classify("SELECT URLHierarchy(u) FROM t", "clickhouse").writes());
+}
+
+#[test]
+fn postgres_functions_that_write_index_pages_or_statistics_are_not_reads() {
+    for sql in [
+        "SELECT brin_summarize_new_values('idx')",
+        "SELECT gin_clean_pending_list('idx')",
+        "SELECT pg_restore_relation_stats('relation', 't'::regclass)",
+        "SELECT pg_import_system_collations('public')",
+    ] {
+        assert!(classify(sql, "postgres").writes(), "{sql}");
+    }
+}
+
+#[test]
+fn sqlite_fileio_directory_and_zip_functions_touch_the_host() {
+    for sql in [
+        "SELECT name FROM fsdir('/home')",
+        "SELECT name FROM zipfile('/tmp/a.zip')",
+    ] {
+        assert!(classify(sql, "sqlite").writes(), "{sql}");
+    }
+}
+
+#[test]
+fn a_clickhouse_scalar_with_containing_an_escaped_string_cannot_hide_a_write() {
+    let facts = classify(
+        r"WITH 'x\\' AS a SELECT 1; DROP TABLE t; SELECT 'y' AS b SELECT 2",
+        "clickhouse",
+    );
+    assert!(facts.writes(), "{facts:?}");
 }

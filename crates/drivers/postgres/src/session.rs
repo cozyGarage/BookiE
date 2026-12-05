@@ -22,7 +22,8 @@ struct ActiveCursor {
 
 pub(crate) struct PgSession {
     connection: Option<PoolConnection<Postgres>>,
-    pool: Pool<Postgres>,
+    pool_to_close: Option<Pool<Postgres>>,
+    discard_connection_on_close: bool,
     active_cursor: Option<ActiveCursor>,
 }
 
@@ -38,7 +39,21 @@ pub(crate) async fn open(options: &PgConnectOptions) -> Result<Box<dyn bookie_co
     connection.close_on_drop();
     Ok(Box::new(PgSession {
         connection: Some(connection),
-        pool,
+        pool_to_close: Some(pool),
+        discard_connection_on_close: false,
+        active_cursor: None,
+    }))
+}
+
+pub(crate) async fn open_from_pool(
+    pool: &Pool<Postgres>,
+    control: &OperationControl,
+) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+    let connection = crate::acquire_controlled(pool, control).await?;
+    Ok(Box::new(PgSession {
+        connection: Some(connection),
+        pool_to_close: None,
+        discard_connection_on_close: false,
         active_cursor: None,
     }))
 }
@@ -86,6 +101,23 @@ impl bookie_core::Session for PgSession {
     ) -> Result<QueryResultBatch, DriverError> {
         self.reject_active_cursor()?;
         let (rows, messages, rows_affected) = self.run_messaged_query_controlled(sql, params, control).await?;
+        Ok(QueryResultBatch::single(rows)
+            .with_messages(messages)
+            .with_rows_affected(rows_affected))
+    }
+
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.reject_active_cursor()?;
+        let (rows, messages, rows_affected) = self
+            .run_bounded_messaged_query_controlled(sql, params, max_rows, max_bytes, control)
+            .await?;
         Ok(QueryResultBatch::single(rows)
             .with_messages(messages)
             .with_rows_affected(rows_affected))
@@ -264,10 +296,17 @@ impl bookie_core::Session for PgSession {
     }
 
     async fn close(mut self: Box<Self>) -> Result<(), DriverError> {
-        if let Some(connection) = self.connection.take() {
-            let _ = connection.close().await;
+        let close_private_pool = self.pool_to_close.is_some();
+        if let Some(mut connection) = self.connection.take() {
+            if close_private_pool {
+                let _ = connection.close().await;
+            } else if self.discard_connection_on_close {
+                connection.close_on_drop();
+            }
         }
-        self.pool.close().await;
+        if let Some(pool) = self.pool_to_close {
+            pool.close().await;
+        }
         Ok(())
     }
 }
@@ -341,11 +380,56 @@ impl PgSession {
             .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
         let (connection, result) = controlled_query_with_messages(connection, sql, params, true, true, control).await;
         self.connection = connection;
+        if self.pool_to_close.is_none() && result.is_err() {
+            self.discard_connection_on_close = true;
+        }
         if result.as_ref().err().is_some_and(DriverError::is_disconnect) {
             // A lost backend also loses session-local state. Do not let the
             // single-slot pool silently replace it and masquerade as the same
             // session on the next statement.
             self.connection = None;
+        }
+        result
+    }
+
+    async fn run_bounded_messaged_query_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> MessagedResult {
+        check_pre_dispatch(control)?;
+        if crate::copy_in::parse(sql)?.is_some() {
+            return Err(DriverError::Unsupported("bounded COPY".into()));
+        }
+        let mut connection = self
+            .connection
+            .take()
+            .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
+        let cancel_token = connection.cancel_token();
+        let stop = Some(crate::query::QueryStop {
+            cancel_token: cancel_token.clone(),
+        });
+        crate::notices::discard(&mut connection);
+        let result = run_server_cancellable(
+            async {
+                let (rows, rows_affected) =
+                    crate::query::query_connection_bounded(&mut connection, sql, params, stop, max_rows, max_bytes)
+                        .await?;
+                Ok((rows, crate::notices::drain(&mut connection), rows_affected))
+            },
+            request_cancellation(cancel_token),
+            confirms_cancellation,
+            control,
+        )
+        .await;
+        let (connection, result) = crate::finish_connection(connection, result).await;
+        self.connection = connection;
+        if self.pool_to_close.is_none() && (result.is_err() || result.as_ref().is_ok_and(|(rows, _, _)| rows.truncated))
+        {
+            self.discard_connection_on_close = true;
         }
         result
     }
@@ -357,6 +441,9 @@ impl PgSession {
             .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
         let (connection, result) = controlled_query_with_messages(connection, sql, &[], false, false, control).await;
         self.connection = connection;
+        if self.pool_to_close.is_none() && result.is_err() {
+            self.discard_connection_on_close = true;
+        }
         result
     }
 

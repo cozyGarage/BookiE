@@ -335,6 +335,12 @@ pub trait Connection: Send + Sync {
     async fn open_session(&self) -> Result<Box<dyn crate::Session>, DriverError> {
         Err(DriverError::Unsupported("dedicated sessions".into()))
     }
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn crate::Session>, DriverError> {
+        run_controlled(self.open_session(), control).await
+    }
     async fn lexical_settings_controlled(
         &self,
         _control: &OperationControl,
@@ -390,6 +396,23 @@ pub trait Connection: Send + Sync {
         control: &OperationControl,
     ) -> Result<Option<String>, DriverError> {
         run_controlled(self.view_definition(schema, name), control).await
+    }
+    async fn trigger_definition(
+        &self,
+        _schema: Option<&str>,
+        _table: &str,
+        _name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        Err(DriverError::Unsupported("trigger definitions".into()))
+    }
+    async fn trigger_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        run_controlled(self.trigger_definition(schema, table, name), control).await
     }
     async fn routine_definition(&self, _routine: &RoutineRef) -> Result<RoutineLookup, DriverError> {
         Err(DriverError::Unsupported("routine definitions".into()))
@@ -1013,7 +1036,7 @@ mod controlled_default_tests {
         assert!(batch.result_sets.iter().all(|set| set.truncated));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_silent_server_version_request_is_bounded_by_the_deadline() {
         let dispatched = Arc::new(AtomicUsize::new(0));
         let connection = SlowConnection {

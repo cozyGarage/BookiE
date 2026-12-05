@@ -217,6 +217,31 @@ impl Connection for PgConnection {
         ))
     }
 
+    async fn trigger_definition(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        catalog::trigger_definition(&mut connection, schema, table, name).await
+    }
+
+    async fn trigger_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        stoppable!(self, control, |connection| catalog::trigger_definition(
+            &mut connection,
+            schema,
+            table,
+            name
+        ))
+    }
+
     async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         catalog::view_definition(&mut connection, schema, name).await
@@ -680,6 +705,13 @@ impl Connection for PgConnection {
 
     async fn open_session(&self) -> Result<Box<dyn bookie_core::Session>, DriverError> {
         session::open(&self.session_options).await
+    }
+
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        session::open_from_pool(&self.pool, control).await
     }
 
     async fn lexical_settings_controlled(

@@ -187,7 +187,7 @@ impl GridView {
                 return;
             };
             if let Err(error) = pending.push(0, &[Cell::Int(key)], &[(*column, cell)]) {
-                self.status = format!("No cells were changed: {error}");
+                self.report_error(format!("No cells were changed: {error}"));
                 cx.notify();
                 return;
             }
@@ -324,7 +324,7 @@ impl GridView {
                     bookie_gpui::messages::plural(cells, "cell", "cells"),
                 );
             }
-            Err(message) => self.status = format!("No cells were changed: {message}"),
+            Err(message) => self.report_error(format!("No cells were changed: {message}")),
         }
         cx.notify();
     }

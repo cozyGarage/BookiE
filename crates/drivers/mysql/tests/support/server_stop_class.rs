@@ -149,6 +149,14 @@ fn catalog_cases() -> Vec<StopCase> {
                 .await
         }),
         sends(
+            "trigger_definition_controlled",
+            b"information_schema.triggers",
+            |c, control| async move {
+                c.trigger_definition_controlled(None, "stop_class_table", "stop_class_trigger", &control)
+                    .await
+            },
+        ),
+        sends(
             "view_definition_controlled",
             b"information_schema.views",
             |c, control| async move { c.view_definition_controlled(None, "stop_class_view", &control).await },
@@ -403,8 +411,13 @@ fn controlled_calls(source: &str, contract: &str, prefix: &str) -> BTreeSet<Stri
         .collect()
 }
 
+const BOUNDED: &[(&str, &str)] = &[(
+    "open_pooled_session_controlled",
+    "the default opens a dedicated session with a 10 s setup timeout but runs no user SQL",
+)];
+
 #[test]
-fn every_controlled_call_of_the_contract_has_a_mysql_stop_case() {
+fn every_controlled_call_of_the_contract_is_stoppable_or_bounded_with_a_reason() {
     let mut declared = controlled_calls(
         include_str!("../../../../core/src/connection.rs"),
         "pub trait Connection",
@@ -416,8 +429,10 @@ fn every_controlled_call_of_the_contract_has_a_mysql_stop_case() {
         "Transaction::",
     ));
     let cases = stop_cases();
-    let covered: BTreeSet<String> = cases.iter().map(|case| case.method.to_string()).collect();
-    assert_eq!(covered, declared);
+    let stopped: BTreeSet<String> = cases.iter().map(|case| case.method.to_string()).collect();
+    let bounded: BTreeSet<String> = BOUNDED.iter().map(|(name, _)| (*name).to_string()).collect();
+    assert!(stopped.is_disjoint(&bounded), "a call is listed as both");
+    assert_eq!(stopped.union(&bounded).cloned().collect::<BTreeSet<_>>(), declared);
 }
 
 #[tokio::test]

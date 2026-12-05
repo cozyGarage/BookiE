@@ -8,8 +8,24 @@ use super::types::{
     sql_literal, validate_table, validated_comment,
 };
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CreateTableOptions<'a> {
+    pub default_collation: Option<&'a str>,
+    pub table_comment: Option<&'a str>,
+}
+
 pub fn supports_table_comment(driver_id: &str) -> bool {
-    matches!(driver_id, "postgres" | "mssql")
+    matches!(driver_id, "postgres" | "mssql" | "mysql")
+}
+
+pub fn mysql_table_comment_option(comment: Option<&str>) -> Result<String, BuildDdlError> {
+    let comment = validated_comment(comment)?;
+    if comment.is_some_and(|text| text.contains('\\')) {
+        return Err(BuildDdlError::UnsafeComment(
+            "MySQL table comments with backslashes cannot be represented safely for every SQL mode".into(),
+        ));
+    }
+    Ok(format!("COMMENT = {}", string_literal("mysql", comment.unwrap_or(""))))
 }
 
 pub fn build_table_comment(
@@ -23,6 +39,13 @@ pub fn build_table_comment(
     }
     validate_table(table)?;
     let comment = validated_comment(comment)?;
+    if driver_id == "mysql" {
+        return Ok(format!(
+            "ALTER TABLE {} {}",
+            qualified_table(driver_id, schema, table),
+            mysql_table_comment_option(comment)?
+        ));
+    }
     if driver_id == "mssql" {
         return Ok(mssql_set_comment(driver_id, schema, table, None, comment));
     }
@@ -103,6 +126,39 @@ pub fn build_create_table_with_default_collation(
     }
 
     Ok(out)
+}
+
+pub fn build_create_table_with_table_comment(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    columns: &[DraftColumn],
+    indexes: &[IndexInfo],
+    fks: &[ForeignKeyInfo],
+    options: CreateTableOptions<'_>,
+) -> Result<Vec<String>, BuildDdlError> {
+    let mut statements = build_create_table_with_default_collation(
+        driver_id,
+        schema,
+        table,
+        columns,
+        indexes,
+        fks,
+        options.default_collation,
+    )?;
+    if let Some(comment) = options.table_comment.filter(|comment| !comment.is_empty()) {
+        if driver_id == "mysql" {
+            let option = mysql_table_comment_option(Some(comment))?;
+            let Some(create_statement) = statements.first_mut() else {
+                return Err(BuildDdlError::NoColumns);
+            };
+            create_statement.push(' ');
+            create_statement.push_str(&option);
+        } else {
+            statements.push(build_table_comment(driver_id, schema, table, Some(comment))?);
+        }
+    }
+    Ok(statements)
 }
 
 fn table_definitions(

@@ -27,6 +27,10 @@ pub struct DuckdbDriver;
 
 #[async_trait]
 impl DatabaseDriver for DuckdbDriver {
+    fn catalog_object_kinds(&self) -> &'static [bookie_core::CatalogObjectKind] {
+        &[bookie_core::CatalogObjectKind::Routine]
+    }
+
     fn value_input_capabilities(&self) -> DriverValueInputCapabilities {
         DriverValueInputCapabilities {
             bit_string_input: true,
@@ -617,6 +621,25 @@ impl Connection for DuckdbConnection {
         self.list_catalog_objects_bounded("VIEW", schemas, None, control).await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let result = self
+            .query_with_control(VIEW_DEFINITION_SQL, &view_params(schema, name), None)
+            .await?;
+        Ok(first_text(&result).map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let result = self
+            .query_with_control(VIEW_DEFINITION_SQL, &view_params(schema, name), Some(control))
+            .await?;
+        Ok(first_text(&result).map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         let schema = schema.map(str::to_string);
         let table = table.to_string();
@@ -629,24 +652,34 @@ impl Connection for DuckdbConnection {
                 Some(schema) => (
                     "SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, \
                             EXISTS (SELECT 1 FROM duckdb_constraints() con \
-                                    WHERE con.schema_name = c.table_schema \
+                                    WHERE con.database_name = c.table_catalog \
+                                      AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
                                       AND list_contains(con.constraint_column_names, c.column_name)) \
                      FROM information_schema.columns c \
                      WHERE c.table_schema = ? AND c.table_name = ? \
+                       AND c.table_catalog = (SELECT t.table_catalog FROM information_schema.tables t \
+                                              WHERE t.table_schema = c.table_schema AND t.table_name = c.table_name \
+                                                AND t.table_catalog IN ('temp', current_database()) \
+                                              ORDER BY t.table_catalog = 'temp' DESC LIMIT 1) \
                      ORDER BY c.ordinal_position",
                     vec![schema, table],
                 ),
                 None => (
                     "SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, \
                             EXISTS (SELECT 1 FROM duckdb_constraints() con \
-                                    WHERE con.schema_name = c.table_schema \
+                                    WHERE con.database_name = c.table_catalog \
+                                      AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
                                       AND list_contains(con.constraint_column_names, c.column_name)) \
                      FROM information_schema.columns c \
                      WHERE c.table_name = ? \
+                       AND c.table_catalog = (SELECT t.table_catalog FROM information_schema.tables t \
+                                              WHERE t.table_name = c.table_name \
+                                                AND t.table_catalog IN ('temp', current_database()) \
+                                              ORDER BY t.table_catalog = 'temp' DESC LIMIT 1) \
                      ORDER BY c.ordinal_position",
                     vec![table],
                 ),
@@ -779,6 +812,38 @@ impl Connection for DuckdbConnection {
         self.transaction_with_control(statements, expect_one, None).await
     }
 
+    async fn list_objects(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        self.list_macros(kind, schema, None).await
+    }
+
+    async fn list_objects_controlled(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+        control: &OperationControl,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        self.list_macros(kind, schema, Some(control)).await
+    }
+
+    async fn routine_definition(
+        &self,
+        routine: &bookie_core::RoutineRef,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        self.macro_definition(routine, None).await
+    }
+
+    async fn routine_definition_controlled(
+        &self,
+        routine: &bookie_core::RoutineRef,
+        control: &OperationControl,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        self.macro_definition(routine, Some(control)).await
+    }
+
     async fn ping(&self) -> Result<(), DriverError> {
         self.execute("SELECT 1").await.map(|_| ())
     }
@@ -794,6 +859,24 @@ impl Connection for DuckdbConnection {
 
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         Ok(())
+    }
+}
+
+const VIEW_DEFINITION_SQL: &str = "SELECT sql FROM duckdb_views() \
+    WHERE NOT internal AND view_name = ? AND schema_name = COALESCE(?, current_schema()) \
+    ORDER BY database_name = 'temp' DESC, database_name = current_database() DESC LIMIT 1";
+
+fn view_params(schema: Option<&str>, name: &str) -> [Value; 2] {
+    [
+        Value::Text(name.to_owned()),
+        schema.map_or(Value::Null, |schema| Value::Text(schema.to_owned())),
+    ]
+}
+
+fn first_text(result: &QueryResult) -> Option<String> {
+    match result.rows.first().and_then(|row| row.first()) {
+        Some(Value::Text(text)) => Some(text.clone()),
+        _ => None,
     }
 }
 
@@ -1151,3 +1234,92 @@ fn map_duck_error(err: duckdb::Error) -> DriverError {
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+
+const MACROS_SQL: &str = "SELECT DISTINCT schema_name, function_name, function_type FROM duckdb_functions() \
+    WHERE NOT internal AND function_type IN ('macro', 'table_macro') \
+    AND schema_name = COALESCE(?, current_schema()) ORDER BY 2, 3 LIMIT ?";
+
+const MACRO_DEFINITION_SQL: &str = "SELECT function_type, array_to_string(parameters, ', '), macro_definition \
+    FROM duckdb_functions() WHERE NOT internal AND function_type IN ('macro', 'table_macro') \
+    AND schema_name = ? AND function_name = ? LIMIT 3";
+
+impl DuckdbConnection {
+    async fn list_macros(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+        control: Option<&OperationControl>,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        if kind != bookie_core::CatalogObjectKind::Routine {
+            return Err(DriverError::Unsupported(format!("listing {} objects", kind.as_str())));
+        }
+        let limit = i64::try_from(bookie_core::CATALOG_OBJECT_LIMIT).unwrap_or(i64::MAX);
+        let params = [
+            schema.map_or(Value::Null, |schema| Value::Text(schema.to_owned())),
+            Value::Int(limit),
+        ];
+        let result = self.query_with_control(MACROS_SQL, &params, control).await?;
+        Ok(result
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                [Value::Text(schema), Value::Text(name), Value::Text(macro_kind)] => Some(bookie_core::CatalogObject {
+                    kind,
+                    schema: Some(schema.clone()),
+                    name: name.clone(),
+                    detail: Some(macro_kind.replace('_', " ")),
+                }),
+                _ => None,
+            })
+            .collect())
+    }
+
+    async fn macro_definition(
+        &self,
+        routine: &bookie_core::RoutineRef,
+        control: Option<&OperationControl>,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        let params = [Value::Text(routine.schema.clone()), Value::Text(routine.name.clone())];
+        let result = self.query_with_control(MACRO_DEFINITION_SQL, &params, control).await?;
+        let rows: Vec<&[Value]> = result.rows.iter().collect();
+        let [row] = rows.as_slice() else {
+            return Ok(if rows.is_empty() {
+                bookie_core::RoutineLookup::NotFound
+            } else {
+                bookie_core::RoutineLookup::Ambiguous {
+                    signatures: rows
+                        .iter()
+                        .map(|row| format!("{}({})", routine.name, text_at(row, 1)))
+                        .collect(),
+                }
+            });
+        };
+        let table = text_at(row, 0) == "table_macro";
+        let text = format!(
+            "CREATE MACRO {}.{}({}) AS {}{}",
+            bookie_core::sql_dialect::quote_ident("duckdb", &routine.schema),
+            bookie_core::sql_dialect::quote_ident("duckdb", &routine.name),
+            text_at(row, 1),
+            if table { "TABLE " } else { "" },
+            text_at(row, 2)
+        );
+        let total_bytes = text.len() as u64;
+        let (definition, truncated) = bookie_core::cap_definition(&text, bookie_core::ROUTINE_DEFINITION_LIMIT_BYTES);
+        Ok(bookie_core::RoutineLookup::Found(bookie_core::RoutineDefinition {
+            schema: routine.schema.clone(),
+            name: routine.name.clone(),
+            kind: if table { "table macro" } else { "macro" }.into(),
+            identity_arguments: String::new(),
+            definition,
+            total_bytes: Some(total_bytes),
+            truncated,
+        }))
+    }
+}
+
+fn text_at(row: &[Value], index: usize) -> String {
+    match row.get(index) {
+        Some(Value::Text(text)) => text.clone(),
+        _ => String::new(),
+    }
+}

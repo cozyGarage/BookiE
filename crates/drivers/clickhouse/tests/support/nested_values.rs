@@ -241,12 +241,8 @@ async fn value_contract_nested_collections_keep_exact_json_and_refuse_lossy_cons
         )
         .unwrap();
         let mut shared_strings = String::new();
-        std::io::Read::read_to_string(
-            &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-            &mut shared_strings,
-        )
-        .unwrap();
-        assert!(worksheet.contains("<c r=\"A2\" t=\"s\">"), "{worksheet}");
+        crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
+        assert!(crate::xlsx_assertions::has_text_cell(&worksheet, "A2"), "{worksheet}");
         assert!(
             shared_strings.contains(&oracle.to_string()),
             "XLSX text must preserve the native {expected_type} JSON oracle: {shared_strings}"

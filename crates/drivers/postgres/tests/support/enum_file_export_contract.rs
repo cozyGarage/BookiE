@@ -347,13 +347,9 @@ async fn value_contract_custom_enum_xlsx_file_export_keeps_text_labels_and_refus
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut workbook.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut workbook.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut workbook, &mut shared_strings).unwrap();
     for cell in ["B2", "B3", "B4", "B5", "B6", "B7"] {
-        assert!(sheet.contains(&format!("<c r=\"{cell}\" t=\"s\">")), "{sheet}");
+        assert!(crate::xlsx_assertions::has_text_cell(&sheet, cell), "{sheet}");
     }
     assert!(
         !sheet.contains("r=\"B8\""),

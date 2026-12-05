@@ -124,6 +124,10 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "open_pooled_session_controlled",
+        "opens a dedicated session under the controlled wrapper and runs no user statement",
+    ),
+    (
         "insert_text_documents_controlled",
         "the SQLite trait default rejects typed document imports without executing a statement",
     ),
@@ -183,9 +187,19 @@ const BOUNDED: &[(&str, &str)] = &[
         "lexical_settings_controlled",
         "sends no statement; the lexical settings are fixed",
     ),
-    ("list_objects_controlled", "SQLite lists no catalog objects"),
-    ("list_objects_excluding_controlled", "SQLite lists no catalog objects"),
+    (
+        "list_objects_controlled",
+        "reads sqlite_master in process; bounded by CATALOG_OBJECT_LIMIT",
+    ),
+    (
+        "list_objects_excluding_controlled",
+        "reads sqlite_master in process; bounded by CATALOG_OBJECT_LIMIT",
+    ),
     ("routine_definition_controlled", "SQLite has no routines"),
+    (
+        "trigger_definition_controlled",
+        "reads one sqlite_master row; bounded by sqlx's default 5 s busy timeout",
+    ),
     (
         "view_definition_controlled",
         "reads one sqlite_master row; bounded by sqlx's default 5 s busy timeout",

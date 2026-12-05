@@ -97,7 +97,7 @@ impl GridView {
         self.fk_peek = None;
     }
 
-    fn begin_fk_lookup(&mut self) -> (u64, CancellationToken) {
+    pub(crate) fn begin_fk_lookup(&mut self) -> (u64, CancellationToken) {
         self.clear_fk_peek();
         let cancel = CancellationToken::new();
         self.fk_peek_work.cancel = cancel.clone();

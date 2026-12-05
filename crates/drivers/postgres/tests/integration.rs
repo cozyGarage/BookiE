@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "support/exact_grid_original.rs"]
 mod exact_grid_original;
+#[path = "../../shared/xlsx_assertions.rs"]
+mod xlsx_assertions;
 use std::str::FromStr;
 use std::sync::Arc;
 

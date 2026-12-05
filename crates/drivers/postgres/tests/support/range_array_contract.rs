@@ -142,11 +142,7 @@ async fn value_contract_custom_range_array_refusal_preserves_target_and_sibling_
     .unwrap();
     let mut workbook = zip::ZipArchive::new(std::fs::File::open(xlsx_path).unwrap()).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut workbook.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut workbook, &mut shared_strings).unwrap();
     assert!(
         shared_strings.contains(&marker.replace('<', "&lt;").replace('>', "&gt;")),
         "XLSX export must expose the undecodable type marker: {shared_strings}"

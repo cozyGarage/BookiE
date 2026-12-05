@@ -49,12 +49,12 @@ impl GridView {
         .detach();
     }
 
-    pub(crate) fn show_routine_definition(&mut self, object: bookie_core::CatalogObject, cx: &mut Context<Self>) {
+    pub(crate) fn show_object_definition(&mut self, object: bookie_core::CatalogObject, cx: &mut Context<Self>) {
         let Some(session) = self.live.clone() else {
             return;
         };
         if self.privacy_mode {
-            self.status = "Routine definitions are hidden in privacy mode".into();
+            self.status = "Definitions are hidden in privacy mode".into();
             cx.notify();
             return;
         }
@@ -65,7 +65,7 @@ impl GridView {
         cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()
-                .spawn(async move { session.routine_definition(&object, &CancellationToken::new()) })
+                .spawn(async move { session.object_definition(&object, &CancellationToken::new()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if !this.is_current_session(&started_by) || this.privacy_mode || this.structure.info_request != request
@@ -77,7 +77,7 @@ impl GridView {
                         this.show_info(request, text, true);
                         this.status = format!("Definition of {name}");
                     }
-                    Err(message) => this.report_failure("read the routine definition", &message),
+                    Err(message) => this.report_failure("read the definition", &message),
                 }
                 cx.notify();
             });
@@ -155,17 +155,17 @@ impl GridView {
             }
             CatalogLine::Entry(kind, entry) => {
                 let row = state_row(self.catalog_state(kind), kind, entry, theme, self.privacy_mode);
-                if kind == CatalogObjectKind::Routine
+                if matches!(kind, CatalogObjectKind::Routine | CatalogObjectKind::Trigger)
                     && let Some(ObjectState::Loaded(objects)) = self.catalog_state(kind)
                     && let Some(object) = objects.get(entry).cloned()
                 {
                     return div()
-                        .debug_selector(move || format!("catalog-routine-{entry}"))
+                        .debug_selector(move || format!("catalog-{}-{entry}", kind.as_str()))
                         .cursor_pointer()
                         .on_mouse_down(
                             gpui::MouseButton::Left,
                             cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
-                                this.show_routine_definition(object.clone(), cx);
+                                this.show_object_definition(object.clone(), cx);
                             }),
                         )
                         .child(row)

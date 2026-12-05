@@ -21,6 +21,8 @@ pub enum CellError {
     NotAnInteger,
     #[error("not a number")]
     NotANumber,
+    #[error("more digits than the column's precision or scale allow; it would be rounded")]
+    DecimalOutOfRange,
     #[error("not a date")]
     NotADate,
     #[error("not a time")]
@@ -301,6 +303,15 @@ impl CsvFields for super::TextRow<'_> {
 
         let value = self.workbook_value(index)?;
         let kind = crate::import::text_kind::column_kind_for(column, driver_id);
+        if let WorkbookValue::FloatBits(bits) = value
+            && f64::from_bits(bits).abs() >= 9_007_199_254_740_992.0
+        {
+            match kind {
+                ColumnKind::Int => return Some(Err(CellError::NotAnInteger)),
+                ColumnKind::Decimal => return Some(Err(CellError::NotANumber)),
+                _ => {}
+            }
+        }
         let exact = match (value, kind) {
             (WorkbookValue::Bool(value), ColumnKind::Bool) => Some(Value::Bool(value)),
             (WorkbookValue::Int(value), ColumnKind::Int) => Some(Value::Int(value)),
@@ -361,11 +372,7 @@ pub(crate) fn row_to_values_for_driver(
                     reason: CellError::AmbiguousWorkbookBlank,
                 });
             }
-            if text
-                .strip_prefix("<undecodable ")
-                .and_then(|value| value.strip_suffix('>'))
-                .is_some()
-            {
+            if super::is_undecodable_marker(text) {
                 return Err(CsvRowError {
                     line,
                     column: column.name.clone(),
@@ -522,7 +529,7 @@ fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver
     if kind == ColumnKind::Decimal
         && let Some(value) = sanitized_decimal(text)
     {
-        return Ok(Value::Decimal(value));
+        return fitting_decimal(value, &column.data_type);
     }
     if kind == ColumnKind::Decimal
         && let Some(value) = wide_decimal_text(text, &column.data_type)
@@ -543,6 +550,7 @@ fn parse_non_null_cell(text: &str, column: &ColumnInfo, kind: ColumnKind, driver
         return Ok(value);
     }
     match parse_cell(text, kind) {
+        Ok(Value::Decimal(value)) => fitting_decimal(value, &column.data_type),
         Ok(Value::TimestampTz(value)) if driver_id == "duckdb" && value.timestamp_subsec_nanos() % 1_000 != 0 => {
             Err(CellError::NotATimestamp)
         }
@@ -700,6 +708,20 @@ fn sanitized_wide_integer_text<'a>(text: &'a str, data_type: &str) -> Option<&'a
         return Some(value);
     }
     None
+}
+
+fn fitting_decimal(value: Decimal, data_type: &str) -> Result<Value, CellError> {
+    let Some((precision, scale)) = decimal_type_limits(data_type) else {
+        return Ok(Value::Decimal(value));
+    };
+    let normalized = value.normalize();
+    let fraction_digits = normalized.scale() as usize;
+    let digits = normalized.mantissa().unsigned_abs().to_string().len();
+    let integer_digits = digits.saturating_sub(fraction_digits);
+    if fraction_digits > scale || integer_digits > precision.saturating_sub(scale) {
+        return Err(CellError::DecimalOutOfRange);
+    }
+    Ok(Value::Decimal(value))
 }
 
 fn sanitized_decimal(text: &str) -> Option<Decimal> {

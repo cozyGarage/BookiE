@@ -100,6 +100,22 @@ async fn catalog_objects_inspect_non_dbo_triggers_and_routines() {
         .unwrap();
     assert_eq!(disabled.len(), 1);
     assert_eq!(disabled[0].detail.as_deref(), Some("on orders (disabled)"));
+    let (schema, table, name) = bookie_app_services::catalog::trigger_target(&disabled[0]).unwrap();
+    let definition = conn
+        .trigger_definition(schema.as_deref(), &table, &name)
+        .await
+        .unwrap()
+        .expect("the disabled trigger's definition is found");
+    assert!(
+        definition.contains("CREATE TRIGGER sales.tr_orders_audit"),
+        "{definition}"
+    );
+    assert_eq!(
+        conn.trigger_definition(Some("sales"), "other", "tr_orders_audit")
+            .await
+            .unwrap(),
+        None
+    );
 
     let routines = conn
         .list_objects(CatalogObjectKind::Routine, Some("sales"))
@@ -186,6 +202,20 @@ async fn list_views_includes_non_dbo_views_and_excludes_tables() {
             .iter()
             .any(|view| view.schema.as_deref() == Some("sales") && view.name == "v_orders")
     );
+
+    let definition = conn
+        .view_definition(Some("sales"), "v_orders")
+        .await
+        .unwrap()
+        .expect("the view has a definition");
+    assert!(definition.contains("CREATE VIEW sales.v_orders"), "{definition}");
+    assert!(
+        conn.view_definition(None, "v_plain")
+            .await
+            .unwrap()
+            .is_some_and(|text| text.contains("1 AS one"))
+    );
+    assert_eq!(conn.view_definition(Some("sales"), "orders").await.unwrap(), None);
 }
 
 #[tokio::test]

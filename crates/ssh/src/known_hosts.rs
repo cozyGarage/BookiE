@@ -96,6 +96,11 @@ fn check_known_host(
     known_hosts: &Path,
     fingerprint: &str,
 ) -> Result<bool, HostKeyOutcome> {
+    if !is_plain_host_name(host) {
+        return Err(HostKeyOutcome::KnownHostsIo(
+            "the SSH host name contains characters that known_hosts treats as patterns or separators".into(),
+        ));
+    }
     match is_revoked(host, port, key, known_hosts) {
         Ok(false) => {}
         Ok(true) => {
@@ -222,6 +227,14 @@ fn wildcard_match(pattern: &[u8], text: &[u8]) -> bool {
         }
     }
     pattern[p.min(pattern.len())..].iter().all(|c| *c == b'*')
+}
+
+fn is_plain_host_name(host: &str) -> bool {
+    !host.is_empty()
+        && !host.starts_with('@')
+        && !host
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, ',' | '*' | '?' | '!' | '|' | '#' | '[' | ']'))
 }
 
 fn record_known_host(host: &str, port: u16, key: &PublicKey, known_hosts: &Path, fingerprint: &str) -> HostKeyOutcome {

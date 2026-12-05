@@ -81,6 +81,7 @@ fn payload_bytes<R: QueryRowSet + ?Sized>(rows: &R) -> usize {
         .map(|value| match value {
             bookie_core::Value::Text(text) | bookie_core::Value::JsonText(text) => text.len(),
             bookie_core::Value::Bytes(bytes) | bookie_core::Value::TextBytes(bytes) => bytes.len(),
+            bookie_core::Value::Json(json) => serde_json::to_vec(json).map_or(0, |encoded| encoded.len()),
             _ => 0,
         })
         .fold(0, usize::saturating_add)
@@ -244,6 +245,54 @@ pub fn clipboard_tsv<R: QueryRowSet + ?Sized>(
     String::from_utf8(output.0).map_err(|error| error.to_string())
 }
 
+pub fn clipboard_tsv_cancellable<R: QueryRowSet + ?Sized>(
+    columns: &[ColumnInfo],
+    rows: &R,
+    with_headers: bool,
+    cancelled: &impl Fn() -> bool,
+) -> Result<String, String> {
+    if cancelled() {
+        return Err("Canceled the copy".into());
+    }
+    let mut output = ClipboardBytes::default();
+    let result = {
+        let mut writer = CancellationWriter {
+            output: &mut output,
+            cancelled,
+        };
+        write_tsv(&mut writer, columns, rows, with_headers)
+    };
+    result.map_err(|error| {
+        if error.kind() == io::ErrorKind::BrokenPipe {
+            "Canceled the copy".to_string()
+        } else {
+            error.to_string()
+        }
+    })?;
+    if cancelled() {
+        return Err("Canceled the copy".into());
+    }
+    String::from_utf8(output.0).map_err(|error| error.to_string())
+}
+
+struct CancellationWriter<'writer, 'cancel, C> {
+    output: &'writer mut ClipboardBytes,
+    cancelled: &'cancel C,
+}
+
+impl<C: Fn() -> bool> Write for CancellationWriter<'_, '_, C> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if (self.cancelled)() {
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "Canceled the copy"));
+        }
+        self.output.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.output.flush()
+    }
+}
+
 #[derive(Default)]
 struct ClipboardBytes(Vec<u8>);
 
@@ -263,6 +312,15 @@ impl Write for ClipboardBytes {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn json_values_count_toward_the_copy_budget_before_rendering() {
+        let rows = vec![vec![bookie_core::Value::Json(Box::new(serde_json::json!(
+            "x".repeat(1024)
+        )))]];
+        let rows = bookie_core::QueryRows::from_rows(rows);
+        assert!(super::payload_bytes(&rows) > 1024);
+    }
     use super::*;
     use bookie_core::Value;
 
@@ -274,6 +332,22 @@ mod tests {
 
         let escaped = vec![vec![Value::Text("\"".repeat(MAX_COPY_BYTES / 2))]];
         assert!(clipboard_tsv(&columns, &escaped, false).is_err());
+    }
+
+    #[test]
+    fn cancellable_clipboard_tsv_stops_when_copy_is_cancelled() {
+        let rows = [vec![Value::Text("value".into())]];
+        let checks = std::cell::Cell::new(0);
+        let cancelled = || {
+            let checks_now = checks.get() + 1;
+            checks.set(checks_now);
+            checks_now == 2
+        };
+        assert_eq!(
+            clipboard_tsv_cancellable(&[info("value")], &rows, false, &cancelled).unwrap_err(),
+            "Canceled the copy"
+        );
+        assert_eq!(checks.get(), 2, "cancellation stops the writer before output");
     }
 
     fn columns() -> Vec<ColumnInfo> {

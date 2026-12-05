@@ -194,8 +194,8 @@ async fn value_contract_bytea_array_file_exports_preserve_binary_elements() {
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared = String::new();
-    std::io::Read::read_to_string(&mut archive.by_name("xl/sharedStrings.xml").unwrap(), &mut shared).unwrap();
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared).unwrap();
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared.contains(array_text), "{shared}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 

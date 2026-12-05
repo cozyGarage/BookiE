@@ -864,6 +864,30 @@ impl LiveSession {
             .map_err(|error| error.to_string())
     }
 
+    pub fn object_definition(
+        &self,
+        object: &bookie_core::CatalogObject,
+        cancellation: &CancellationToken,
+    ) -> Result<String, String> {
+        let Some((schema, table, name)) = bookie_app_services::catalog::trigger_target(object) else {
+            return self.routine_definition(object, cancellation);
+        };
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        let definition = self
+            .run_session_work(self.sessions.read_trigger_definition(
+                self.session_id,
+                (schema.as_deref(), &table, &name),
+                &control,
+            ))
+            .map_err(|error| match error {
+                bookie_core::DriverError::Unsupported(_) => {
+                    "This database does not provide trigger definitions".to_owned()
+                }
+                other => other.to_string(),
+            })?;
+        definition.ok_or_else(|| "The trigger no longer exists or is not visible".to_owned())
+    }
+
     pub fn routine_definition(
         &self,
         object: &bookie_core::CatalogObject,

@@ -269,6 +269,22 @@ fn external_source_functions_need_the_write_scope_on_clickhouse_and_sql_server()
 }
 
 #[test]
+fn unknown_mysql_and_oracle_functions_require_the_write_scope() {
+    for (sql, driver) in [
+        ("SELECT purge_old_orders()", "mysql"),
+        ("SELECT app.purge_old_orders() FROM dual", "oracle"),
+    ] {
+        assert!(sql_looks_like_write(sql, driver), "{driver}: {sql}");
+    }
+    for (sql, driver) in [
+        ("SELECT LOWER(name) FROM orders", "mysql"),
+        ("SELECT LOWER(name) FROM orders", "oracle"),
+    ] {
+        assert!(!sql_looks_like_write(sql, driver), "{driver}: {sql}");
+    }
+}
+
+#[test]
 fn a_mysql_preview_is_refused_for_statements_that_implicitly_commit() {
     for sql in [
         "DROP TABLE orders",

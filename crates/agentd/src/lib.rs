@@ -194,6 +194,27 @@ impl Connection for SessionConnection {
         self.inner.view_definition_controlled(schema, name, control).await
     }
 
+    async fn trigger_definition(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        self.inner.trigger_definition(schema, table, name).await
+    }
+
+    async fn trigger_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        self.inner
+            .trigger_definition_controlled(schema, table, name, control)
+            .await
+    }
+
     async fn routine_definition(
         &self,
         routine: &bookie_core::RoutineRef,
@@ -505,6 +526,13 @@ impl Connection for SessionConnection {
 
     async fn open_session(&self) -> Result<Box<dyn bookie_core::Session>, DriverError> {
         self.inner.open_session().await
+    }
+
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        self.inner.open_pooled_session_controlled(control).await
     }
 
     async fn query_result_sets_controlled(

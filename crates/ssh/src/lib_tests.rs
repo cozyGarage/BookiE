@@ -154,6 +154,45 @@ fn empty_chain_is_rejected() {
     assert!(matches!(result, Err(SshError::EmptyChain)));
 }
 
+#[cfg(not(target_os = "linux"))]
+#[tokio::test]
+async fn tcp_built_in_forwards_are_refused_without_peer_identity_support() {
+    let hop = SshConfig {
+        host: "127.0.0.1".into(),
+        port: 22,
+        username: "test".into(),
+        auth: SshAuth::Agent,
+        local_port: None,
+    };
+
+    assert!(matches!(
+        SshTunnel::open(hop.clone(), "db.internal".into(), 5432, UnknownHostKey::Learn).await,
+        Err(SshError::TcpPeerIdentityUnavailable)
+    ));
+    assert!(matches!(
+        SshTunnel::open_chain_on_port(
+            std::slice::from_ref(&hop),
+            "db.internal".into(),
+            5432,
+            15432,
+            UnknownHostKey::Learn
+        )
+        .await,
+        Err(SshError::TcpPeerIdentityUnavailable)
+    ));
+    assert!(matches!(
+        SshTunnel::open_chain_socket(
+            &[hop.clone(), hop],
+            "db.internal".into(),
+            5432,
+            "db.sock",
+            UnknownHostKey::Learn
+        )
+        .await,
+        Err(SshError::TcpPeerIdentityUnavailable)
+    ));
+}
+
 #[test]
 fn open_is_single_hop_wrapper_shape() {
     let cfg = SshConfig {
@@ -555,4 +594,19 @@ fn the_built_in_client_asks_first_for_the_key_type_it_already_knows() {
         rsa_known[..2].iter().all(|key| matches!(key, Algorithm::Rsa { .. })),
         "{rsa_known:?}"
     );
+}
+
+#[test]
+fn a_named_pipe_private_key_is_refused_instead_of_blocking_the_connect() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("id_ed25519");
+    let path = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(load_private_key(&pipe, None).is_err()).ok());
+
+    let refused = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("opening a named pipe must not block");
+    assert!(refused);
 }

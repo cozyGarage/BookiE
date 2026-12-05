@@ -148,12 +148,8 @@ async fn value_contract_xml_array_file_exports_preserve_native_text() {
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains("&lt;a&gt;one,two&lt;/a&gt;"), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 

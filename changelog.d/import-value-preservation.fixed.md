@@ -1,0 +1,1 @@
+Imports refuse values they would silently change: decimals with more places than the column, spreadsheet error cells, export markers for unreadable values in MongoDB and Redis imports, and spreadsheet numbers too large to be exact integers.

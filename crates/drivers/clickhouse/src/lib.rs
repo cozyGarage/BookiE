@@ -388,6 +388,30 @@ impl ClickhouseConnection {
         ))
     }
 
+    async fn read_view_definition(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        query_id: Option<&str>,
+    ) -> Result<Option<String>, DriverError> {
+        let definition = tag_query(
+            self.client
+                .query(
+                    "SELECT create_table_query
+                 FROM system.tables
+                 WHERE database = ? AND name = ?
+                   AND engine IN ('View', 'MaterializedView', 'LiveView', 'WindowView')",
+                )
+                .bind(schema.unwrap_or(self.database.as_str()))
+                .bind(name),
+            query_id,
+        )
+        .fetch_optional::<String>()
+        .await
+        .map_err(map_clickhouse_error)?;
+        Ok(definition.map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
     async fn read_fetch_columns(
         &self,
         schema: Option<&str>,
@@ -671,6 +695,25 @@ impl Connection for ClickhouseConnection {
 
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         self.read_fetch_columns(schema, table, None).await
+    }
+
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        self.read_view_definition(schema, name, None).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let query_id = new_query_id();
+        self.stopped_on_server(
+            control,
+            &query_id,
+            self.read_view_definition(schema, name, Some(&query_id)),
+        )
+        .await
     }
 
     async fn fetch_columns_controlled(
@@ -1089,6 +1132,11 @@ fn response_cell_with_zones(
                 "ClickHouse returned an ambiguous null for a floating-point value on a read-only connection".into(),
             ))
         }
+        RowCell::Json(raw) if output_settings_forbidden && nested_has_float(data_type) && json_has_null(&raw) => {
+            Ok(Value::Undecodable(
+                "ClickHouse returned an ambiguous null inside a floating-point value on a read-only connection".into(),
+            ))
+        }
         RowCell::Json(raw) if !raw.is_null() && output_settings_forbidden && nested_has_64_bit_integer(data_type) => {
             Ok(Value::Text(
                 raw.as_str().map(str::to_owned).unwrap_or_else(|| raw.to_string()),
@@ -1118,12 +1166,33 @@ fn response_cell_with_zones(
 }
 
 fn nested_has_64_bit_integer(type_name: &str) -> bool {
+    nested_has_part(type_name, &["Int64", "UInt64"])
+}
+
+fn nested_has_float(type_name: &str) -> bool {
+    nested_has_part(type_name, &["Float32", "Float64"])
+}
+
+fn nested_has_part(type_name: &str, parts: &[&str]) -> bool {
     matches!(
         base_type(type_name),
         "Array" | "Map" | "Tuple" | "Nested" | "JSON" | "Object" | "Variant" | "Dynamic"
     ) && type_name
         .split(|character: char| !character.is_ascii_alphanumeric())
-        .any(|part| matches!(part, "Int64" | "UInt64"))
+        .any(|part| parts.contains(&part))
+}
+
+fn json_has_null(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::Array(items) => items.iter().any(json_has_null),
+        serde_json::Value::Object(fields) => fields.values().any(json_has_null),
+        serde_json::Value::String(text) => serde_json::from_str::<serde_json::Value>(text)
+            .ok()
+            .filter(|parsed| parsed.is_array() || parsed.is_object())
+            .is_some_and(|parsed| json_has_null(&parsed)),
+        _ => false,
+    }
 }
 
 fn empty_result() -> QueryResult {
@@ -1320,6 +1389,33 @@ enum ScanState {
 /// Filters carry user-typed text (`FilterOp::Raw` concatenates a whole
 /// clause), so scanning blind would let one apostrophe shift every
 /// binding after it.
+fn copy_heredoc_or_word(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, out: &mut String) {
+    let mut tag = String::new();
+    while let Some(next) = chars
+        .peek()
+        .copied()
+        .filter(|next| next.is_ascii_alphanumeric() || *next == '_')
+    {
+        tag.push(next);
+        chars.next();
+    }
+    out.push('$');
+    out.push_str(&tag);
+    if chars.peek() != Some(&'$') {
+        return;
+    }
+    chars.next();
+    out.push('$');
+    let delimiter = format!("${tag}$");
+    let body_start = out.len();
+    for next in chars.by_ref() {
+        out.push(next);
+        if out.len() >= body_start + delimiter.len() && out.ends_with(&delimiter) {
+            return;
+        }
+    }
+}
+
 fn bind_placeholders(sql: &str, params: &[Value]) -> Result<String, DriverError> {
     let mut out = String::with_capacity(sql.len() + params.len() * 8);
     let mut used = vec![false; params.len()];
@@ -1384,6 +1480,16 @@ fn bind_placeholders(sql: &str, params: &[Value]) -> Result<String, DriverError>
                     out.push_str("/*");
                     chars.next();
                     state = ScanState::BlockComment;
+                }
+                '#' if matches!(chars.peek(), Some(' ' | '!')) => {
+                    out.push('#');
+                    state = ScanState::LineComment;
+                }
+                '$' if chars
+                    .peek()
+                    .is_some_and(|next| *next == '$' || next.is_ascii_alphabetic() || *next == '_') =>
+                {
+                    copy_heredoc_or_word(&mut chars, &mut out);
                 }
                 '?' => {
                     let Some(value) = params.get(next_positional) else {

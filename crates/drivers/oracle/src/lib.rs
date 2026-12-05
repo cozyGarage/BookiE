@@ -22,6 +22,10 @@ pub struct OracleDriver;
 
 #[async_trait]
 impl DatabaseDriver for OracleDriver {
+    fn catalog_object_kinds(&self) -> &'static [bookie_core::CatalogObjectKind] {
+        catalog::SUPPORTED_KINDS
+    }
+
     fn id(&self) -> &'static str {
         "oracle"
     }
@@ -464,6 +468,19 @@ impl Connection for OracleConnection {
         catalog::columns(self, schema, table, None).await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        catalog::view_definition(self, schema, name, None).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        catalog::view_definition(self, schema, name, Some(control)).await
+    }
+
     async fn fetch_columns_controlled(
         &self,
         schema: Option<&str>,
@@ -471,6 +488,38 @@ impl Connection for OracleConnection {
         control: &OperationControl,
     ) -> Result<Vec<ColumnInfo>, DriverError> {
         catalog::columns(self, schema, table, Some(control)).await
+    }
+
+    async fn list_objects(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        catalog::list_objects(self, kind, schema, None).await
+    }
+
+    async fn list_objects_controlled(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+        control: &OperationControl,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        catalog::list_objects(self, kind, schema, Some(control)).await
+    }
+
+    async fn routine_definition(
+        &self,
+        routine: &bookie_core::RoutineRef,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        catalog::routine_definition(self, routine, None).await
+    }
+
+    async fn routine_definition_controlled(
+        &self,
+        routine: &bookie_core::RoutineRef,
+        control: &OperationControl,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        catalog::routine_definition(self, routine, Some(control)).await
     }
 
     async fn fetch_rows(

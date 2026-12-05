@@ -199,6 +199,26 @@ impl Connection for PolicyGuard {
         self.governed_view_definition_controlled(schema, name, control).await
     }
 
+    async fn trigger_definition(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        self.governed_trigger_definition(schema, table, name).await
+    }
+
+    async fn trigger_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        self.governed_trigger_definition_controlled(schema, table, name, control)
+            .await
+    }
+
     async fn routine_definition(
         &self,
         routine: &bookie_core::RoutineRef,
@@ -1067,6 +1087,20 @@ impl Connection for PolicyGuard {
 
     async fn open_session(&self) -> Result<Box<dyn bookie_core::Session>, DriverError> {
         let inner = self.caught_read("OPEN SESSION", self.inner.open_session()).await?;
+        Ok(self.wrap_session(inner))
+    }
+
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        check_pre_dispatch(control)?;
+        let inner = self
+            .caught_read(
+                "OPEN POOLED SESSION",
+                self.inner.open_pooled_session_controlled(control),
+            )
+            .await?;
         Ok(self.wrap_session(inner))
     }
 

@@ -295,6 +295,17 @@ impl ReadSessionStore {
             .ok_or_else(|| DriverError::Unsupported("a definition for the selected view".into()))
     }
 
+    pub async fn read_trigger_definition(
+        &self,
+        id: SessionId,
+        (schema, table, name): (Option<&str>, &str, &str),
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let session = self.get(id).ok_or(DriverError::Disconnected)?;
+        let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
+        bookie_core::Connection::trigger_definition_controlled(&guard, schema, table, name, control).await
+    }
+
     pub async fn read_routine_definition(
         &self,
         id: SessionId,

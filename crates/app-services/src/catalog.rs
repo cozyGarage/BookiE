@@ -91,6 +91,20 @@ pub fn routine_ref(object: &bookie_core::CatalogObject) -> Option<bookie_core::R
     })
 }
 
+const SQL_SERVER_DISABLED_TRIGGER: &str = " (disabled)";
+
+pub fn trigger_target(object: &bookie_core::CatalogObject) -> Option<(Option<String>, String, String)> {
+    if object.kind != bookie_core::CatalogObjectKind::Trigger {
+        return None;
+    }
+    let detail = object.detail.as_deref()?.strip_prefix("on ")?;
+    let table = detail
+        .strip_suffix(SQL_SERVER_DISABLED_TRIGGER)
+        .unwrap_or(detail)
+        .to_owned();
+    Some((object.schema.clone(), table, object.name.clone()))
+}
+
 pub fn routine_definition_text(lookup: bookie_core::RoutineLookup) -> Result<String, String> {
     match lookup {
         bookie_core::RoutineLookup::Found(found) if found.truncated => Ok(format!(
@@ -152,6 +166,33 @@ mod routine_tests {
                 bookie_core::CatalogObjectKind::Routine,
                 None,
                 Some("function()")
+            ))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn a_trigger_row_names_its_table() {
+        let trigger = object(bookie_core::CatalogObjectKind::Trigger, Some("app"), Some("on orders"));
+        assert_eq!(
+            trigger_target(&trigger),
+            Some((Some("app".into()), "orders".into(), "total".into()))
+        );
+        let disabled = object(
+            bookie_core::CatalogObjectKind::Trigger,
+            Some("app"),
+            Some("on orders (disabled)"),
+        );
+        assert_eq!(
+            trigger_target(&disabled),
+            Some((Some("app".into()), "orders".into(), "total".into()))
+        );
+        assert!(trigger_target(&object(bookie_core::CatalogObjectKind::Trigger, Some("app"), None)).is_none());
+        assert!(
+            trigger_target(&object(
+                bookie_core::CatalogObjectKind::Routine,
+                Some("app"),
+                Some("on orders")
             ))
             .is_none()
         );

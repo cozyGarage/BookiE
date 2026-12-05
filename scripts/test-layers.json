@@ -495,6 +495,15 @@
           ],
           "timeout_seconds": 900,
           "evidence": "rust-tests"
+        },
+        {
+          "argv": [
+            "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-app-services",
+            "--test", "it", "bulk_import_mysql_baseline::governed_table_comment_create_and_edit_round_trip",
+            "--", "--include-ignored", "--test-threads=1"
+          ],
+          "timeout_seconds": 900,
+          "evidence": "rust-tests"
         }
       ]
     },

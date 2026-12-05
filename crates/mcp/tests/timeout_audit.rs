@@ -10,7 +10,7 @@ use std::{
 use async_trait::async_trait;
 use bookie_core::{
     ColumnInfo, Connection, DriverError, Environment, ExecResult, ForeignKeyInfo, IndexInfo, OperationControl,
-    QueryResult, TableInfo, Transaction, Value, check_pre_dispatch,
+    QueryResult, QueryResultBatch, Session, TableInfo, Transaction, Value, check_pre_dispatch,
 };
 use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore, WriteMode, WriteOutcome};
 use bookie_policy::{
@@ -126,6 +126,10 @@ impl Connection for ControlledConnection {
         })
     }
 
+    async fn open_session(&self) -> Result<Box<dyn Session>, DriverError> {
+        Ok(Box::new(ControlledSession))
+    }
+
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         std::future::pending().await
     }
@@ -177,6 +181,59 @@ impl Connection for ControlledConnection {
 
     async fn ping(&self) -> Result<(), DriverError> {
         Ok(())
+    }
+
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
+}
+
+struct ControlledSession;
+
+#[async_trait]
+impl Session for ControlledSession {
+    async fn query_params_controlled(
+        &mut self,
+        sql: &str,
+        _: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResult, DriverError> {
+        check_pre_dispatch(control)?;
+        Ok(
+            if sql.starts_with("BEGIN ") || sql == "ROLLBACK" || sql.starts_with("SELECT * FROM") {
+                QueryResult {
+                    columns: Vec::new(),
+                    rows: Vec::new().into(),
+                    truncated: false,
+                }
+            } else {
+                QueryResult {
+                    columns: Vec::new(),
+                    rows: vec![vec![Value::Int(3)]].into(),
+                    truncated: false,
+                }
+            },
+        )
+    }
+
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        let mut result = self.query_params_controlled(sql, params, control).await?;
+        if result.rows.len() > max_rows || result.estimated_row_bytes() > max_bytes {
+            result.rows.clear();
+            result.truncated = true;
+        }
+        Ok(QueryResultBatch::single(result))
+    }
+
+    fn is_usable(&self) -> bool {
+        true
     }
 
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
@@ -705,7 +762,19 @@ async fn a_read_scoped_agent_may_read_table_metadata_and_a_page() {
         .iter()
         .filter(|event| event.phase == AuditRecordPhase::Outcome)
         .collect::<Vec<_>>();
-    assert_eq!(terminal.len(), 7, "every governed metadata read is audited: {events:?}");
+    assert_eq!(
+        terminal.len(),
+        11,
+        "metadata reads plus bounded query snapshots are audited: {events:?}"
+    );
+    assert_eq!(
+        terminal
+            .iter()
+            .filter(|event| event.operation_class == AuditOperationClass::TransactionRollback)
+            .count(),
+        2,
+        "both read-only query snapshot rollbacks are audited: {terminal:?}"
+    );
     assert!(
         terminal
             .iter()
