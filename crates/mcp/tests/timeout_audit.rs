@@ -664,7 +664,8 @@ async fn a_read_scoped_agent_may_read_table_metadata_and_a_page() {
         .list_tables(&harness.token, harness.connection_id)
         .await
         .expect("read scope is enough to list tables");
-    assert!(tables.is_empty());
+    assert!(tables.items.is_empty());
+    assert!(!tables.truncated);
 
     let columns = harness
         .bridge

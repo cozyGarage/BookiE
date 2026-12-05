@@ -31,6 +31,64 @@ pub(crate) async fn tables(connection: &CassandraConnection, cql: &str) -> Resul
     Ok(found)
 }
 
+pub(crate) async fn tables_bounded(
+    connection: &CassandraConnection,
+    cql: &str,
+    excluded_schemas: &[String],
+) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+    let cql = format!("{cql} LIMIT {}", bookie_core::CATALOG_OBJECT_LIMIT + 1);
+    let result = connection.read(&cql, &[], bookie_core::CATALOG_OBJECT_LIMIT).await?;
+    let items = result
+        .rows
+        .iter()
+        .filter_map(|row| Some((text(row.first()?)?, text(row.get(1)?)?)))
+        .filter(|(keyspace, _)| !SYSTEM_KEYSPACES.contains(&keyspace.as_str()) && !excluded_schemas.contains(keyspace))
+        .map(|(keyspace, name)| TableInfo {
+            schema: Some(keyspace),
+            name,
+        })
+        .collect::<Vec<_>>();
+    let mut listing = bookie_core::CatalogListing::from_lookahead(items, bookie_core::CATALOG_OBJECT_LIMIT);
+    listing.truncated |= result.truncated;
+    listing
+        .items
+        .sort_by(|left, right| (&left.schema, &left.name).cmp(&(&right.schema, &right.name)));
+    Ok(listing)
+}
+
+pub(crate) async fn tables_for_keyspace_bounded(
+    connection: &CassandraConnection,
+    keyspace: &str,
+) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+    if SYSTEM_KEYSPACES.contains(&keyspace) {
+        return Ok(bookie_core::CatalogListing {
+            items: Vec::new(),
+            truncated: false,
+        });
+    }
+    let cql = format!(
+        "{TABLES_CQL} WHERE keyspace_name = {} LIMIT {}",
+        literal(keyspace),
+        bookie_core::CATALOG_OBJECT_LIMIT + 1
+    );
+    let result = connection.read(&cql, &[], bookie_core::CATALOG_OBJECT_LIMIT).await?;
+    let items = result
+        .rows
+        .iter()
+        .filter_map(|row| Some((text(row.first()?)?, text(row.get(1)?)?)))
+        .map(|(keyspace, name)| TableInfo {
+            schema: Some(keyspace),
+            name,
+        })
+        .collect();
+    let mut listing = bookie_core::CatalogListing::from_lookahead(items, bookie_core::CATALOG_OBJECT_LIMIT);
+    listing.truncated |= result.truncated;
+    listing
+        .items
+        .sort_by(|left, right| (&left.schema, &left.name).cmp(&(&right.schema, &right.name)));
+    Ok(listing)
+}
+
 pub(crate) const TABLES_CQL: &str = "SELECT keyspace_name, table_name FROM system_schema.tables";
 pub(crate) const VIEWS_CQL: &str = "SELECT keyspace_name, view_name FROM system_schema.views";
 

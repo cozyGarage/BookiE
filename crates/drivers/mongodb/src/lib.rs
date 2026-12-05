@@ -373,6 +373,62 @@ impl Connection for MongodbConnection {
         Ok(tables)
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schema != self.database_name.as_str() {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        self.list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schemas.iter().any(|schema| schema == &self.database_name) {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        run_controlled(
+            async {
+                let mut cursor = self.db().list_collections().await.map_err(map_mongo_error)?;
+                let mut tables = Vec::with_capacity(bookie_core::CATALOG_OBJECT_LIMIT.min(1024));
+                while let Some(collection) = cursor.try_next().await.map_err(map_mongo_error)? {
+                    tables.push(TableInfo {
+                        schema: Some(self.database_name.clone()),
+                        name: collection.name,
+                    });
+                    if tables.len() > bookie_core::CATALOG_OBJECT_LIMIT {
+                        break;
+                    }
+                }
+                tables.sort_by(|left, right| left.name.cmp(&right.name));
+                Ok(bookie_core::CatalogListing::from_lookahead(
+                    tables,
+                    bookie_core::CATALOG_OBJECT_LIMIT,
+                ))
+            },
+            control,
+        )
+        .await
+    }
+
     async fn fetch_columns(&self, _schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         self.columns_and_page(table, None, None)
             .await

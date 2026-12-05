@@ -87,7 +87,7 @@ fn fit_rows(value: &mut Value, remaining: &mut usize, truncated: &mut bool) -> R
         }
         return Ok(());
     };
-    for key in ["rows", "plan_rows"] {
+    for key in ["rows", "plan_rows", "tables"] {
         let Some(rows) = object.get_mut(key).and_then(Value::as_array_mut) else {
             continue;
         };
@@ -117,7 +117,7 @@ fn fit_rows(value: &mut Value, remaining: &mut usize, truncated: &mut bool) -> R
 }
 
 fn is_row_array_key(key: &str) -> bool {
-    matches!(key, "rows" | "plan_rows")
+    matches!(key, "rows" | "plan_rows" | "tables")
 }
 
 #[derive(Default)]

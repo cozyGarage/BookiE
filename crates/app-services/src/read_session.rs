@@ -139,6 +139,7 @@ pub struct ReadSession {
     writable: bool,
     pub driver_id: String,
     pub tables: Vec<TableInfo>,
+    pub catalog_truncated: bool,
     views: Vec<TableInfo>,
 }
 
@@ -253,10 +254,12 @@ async fn is_base_table(
     table: &TableInfo,
     control: &OperationControl,
 ) -> Result<bool, DriverFailurePresentation> {
-    let tables = crate::catalog::list_tables_excluding(guard, &[], control)
-        .await
-        .map_err(|error| classify(&error))?;
-    Ok(tables.contains(table))
+    let listing = match table.schema.as_deref() {
+        Some(schema) => guard.list_tables_for_schema_bounded_controlled(schema, control).await,
+        None => guard.list_tables_bounded_controlled(control).await,
+    }
+    .map_err(|error| classify(&error))?;
+    Ok(listing.items.contains(table))
 }
 
 fn table_select(table: &TableInfo, key: &[String]) -> String {
@@ -384,6 +387,7 @@ impl ReadSession {
             writable,
             driver_id: activated.driver_id,
             tables,
+            catalog_truncated: activated.catalog_truncated,
             views,
         })
     }
@@ -524,7 +528,8 @@ impl ReadSession {
         control: &OperationControl,
     ) -> Result<QueryResult, DriverFailurePresentation> {
         let guard = self.guard()?;
-        let tables = crate::catalog::list_tables_excluding(&guard, &[], control)
+        let tables = guard
+            .list_tables_bounded_controlled(control)
             .await
             .map_err(|error| classify(&error))?;
         crate::data_dictionary::load(&guard, None, &tables, capabilities, control)

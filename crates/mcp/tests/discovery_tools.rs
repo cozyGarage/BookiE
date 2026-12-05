@@ -236,6 +236,31 @@ fn small() -> Fixture {
     Fixture { tables: 2, columns: 3 }
 }
 
+#[tokio::test]
+async fn table_listing_reports_truncation_in_its_response() {
+    let id = Uuid::nil();
+    let full = harness(
+        TokenPermissions::ReadOnly,
+        vec![id],
+        None,
+        Fixture {
+            tables: bookie_core::CATALOG_OBJECT_LIMIT + 1,
+            columns: 0,
+        },
+    );
+    let result = full.call("list_tables", json!({"connection_id": id})).await.unwrap();
+    assert_eq!(
+        result["tables"].as_array().unwrap().len(),
+        bookie_core::CATALOG_OBJECT_LIMIT
+    );
+    assert_eq!(result["truncated"], true);
+
+    let small = harness(TokenPermissions::ReadOnly, vec![id], None, small());
+    let result = small.call("list_tables", json!({"connection_id": id})).await.unwrap();
+    assert_eq!(result["tables"].as_array().unwrap().len(), 2);
+    assert_eq!(result["truncated"], false);
+}
+
 fn routine_args(connection: Uuid, name: &str) -> JsonValue {
     json!({"connection_id": connection.to_string(), "schema": "public", "name": name})
 }

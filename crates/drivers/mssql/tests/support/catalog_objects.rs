@@ -22,6 +22,31 @@ async fn connect_list_tables_pk_and_identity() {
 
     let tables = conn.list_tables().await.unwrap();
     assert!(tables.iter().any(|t| t.name == "pk_demo"));
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = conn.list_tables_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded.truncated);
+    assert!(bounded.items.iter().any(|table| table.name == "pk_demo"));
+
+    conn.execute("CREATE SCHEMA catalog_scope").await.unwrap();
+    conn.execute("CREATE TABLE catalog_scope.visible (id int)")
+        .await
+        .unwrap();
+    let scoped = conn
+        .list_tables_for_schema_bounded_controlled("catalog_scope", &control)
+        .await
+        .unwrap();
+    assert_eq!(scoped.items.len(), 1);
+    assert_eq!(scoped.items[0].name, "visible");
+    let hidden = conn
+        .list_tables_excluding_bounded_controlled(&["catalog_scope".into()], &control)
+        .await
+        .unwrap();
+    assert!(
+        hidden
+            .items
+            .iter()
+            .all(|table| table.schema.as_deref() != Some("catalog_scope"))
+    );
 
     let cols = conn.fetch_columns(None, "pk_demo").await.unwrap();
     assert_eq!(cols.len(), 3);
@@ -149,6 +174,18 @@ async fn list_views_includes_non_dbo_views_and_excludes_tables() {
 
     let tables = conn.list_tables().await.unwrap();
     assert!(!tables.iter().any(|t| t.name == "v_orders"));
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = conn
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert!(!bounded.truncated);
+    assert!(
+        bounded
+            .items
+            .iter()
+            .any(|view| view.schema.as_deref() == Some("sales") && view.name == "v_orders")
+    );
 }
 
 #[tokio::test]

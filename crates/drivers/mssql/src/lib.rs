@@ -326,6 +326,47 @@ impl MssqlConnection {
             .collect())
     }
 
+    async fn list_relations_bounded(
+        &self,
+        catalog_view: &'static str,
+        excluded_schemas: &[String],
+        included_schema: Option<&str>,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let mut sql = format!(
+            "SELECT TOP ({}) s.name AS schema_name, t.name AS table_name \
+             FROM {catalog_view} t \
+             JOIN sys.schemas s ON t.schema_id = s.schema_id \
+             WHERE t.is_ms_shipped = 0",
+            bookie_core::CATALOG_OBJECT_LIMIT + 1
+        );
+        let parameter_count = if excluded_schemas.len() > 2000 {
+            usize::from(included_schema.is_some()) + 1
+        } else {
+            excluded_schemas.len() + usize::from(included_schema.is_some())
+        };
+        let mut params = Vec::with_capacity(parameter_count);
+        append_schema_filters(&mut sql, &mut params, excluded_schemas, included_schema)?;
+        sql.push_str(" ORDER BY s.name, t.name");
+        let mut client = self.client().await?;
+        let result = self
+            .query_result(&mut client, &sql, &params, bookie_core::CATALOG_OBJECT_LIMIT + 1)
+            .await?;
+        let items = result
+            .rows
+            .iter()
+            .filter_map(|row| {
+                Some(TableInfo {
+                    schema: as_text(row.first()),
+                    name: as_text(row.get(1))?,
+                })
+            })
+            .collect();
+        Ok(bookie_core::CatalogListing::from_lookahead(
+            items,
+            bookie_core::CATALOG_OBJECT_LIMIT,
+        ))
+    }
+
     async fn run_abandonable<T, F>(&self, operation: F, control: &OperationControl) -> Result<T, DriverError>
     where
         F: std::future::Future<Output = Result<T, DriverError>>,
@@ -444,6 +485,37 @@ impl MssqlConnection {
     }
 }
 
+fn append_schema_filters(
+    sql: &mut String,
+    params: &mut Vec<Value>,
+    excluded_schemas: &[String],
+    included_schema: Option<&str>,
+) -> Result<(), DriverError> {
+    if let Some(schema) = included_schema {
+        sql.push_str(&format!(" AND s.name = @P{}", params.len() + 1));
+        params.push(Value::Text(schema.to_string()));
+    }
+    if excluded_schemas.len() <= 2000 {
+        if !excluded_schemas.is_empty() {
+            let placeholders = (params.len() + 1..=params.len() + excluded_schemas.len())
+                .map(|index| format!("@P{index}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            sql.push_str(&format!(" AND s.name NOT IN ({placeholders})"));
+            params.extend(excluded_schemas.iter().cloned().map(Value::Text));
+        }
+    } else {
+        let exclusions = serde_json::to_string(excluded_schemas)
+            .map_err(|error| DriverError::Internal(format!("encode hidden schemas: {error}")))?;
+        let parameter = params.len() + 1;
+        sql.push_str(&format!(
+            " AND NOT EXISTS (SELECT 1 FROM OPENJSON(@P{parameter}) hidden WHERE hidden.[value] = s.name)"
+        ));
+        params.push(Value::Text(exclusions));
+    }
+    Ok(())
+}
+
 #[async_trait]
 impl Connection for MssqlConnection {
     fn attach_fault_notify(&self, notify: Arc<Notify>) {
@@ -484,6 +556,33 @@ impl Connection for MssqlConnection {
         let mut client = self.client().await?;
         let result = self.query_result(&mut client, sql, &[], MAX_QUERY_ROWS).await?;
         Ok(result.rows.iter().filter_map(|row| as_text(row.first())).collect())
+    }
+
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        let sql = format!(
+            "SELECT TOP ({}) name FROM sys.databases \
+             WHERE database_id > 4 AND HAS_DBACCESS(name) = 1 ORDER BY name",
+            bookie_core::CATALOG_OBJECT_LIMIT + 1
+        );
+        let listing = self
+            .run_abandonable(
+                async {
+                    let mut client = self.client().await?;
+                    let result = self
+                        .query_result(&mut client, &sql, &[], bookie_core::CATALOG_OBJECT_LIMIT + 1)
+                        .await?;
+                    Ok(bookie_core::CatalogListing::from_lookahead(
+                        result.rows.iter().filter_map(|row| as_text(row.first())).collect(),
+                        bookie_core::CATALOG_OBJECT_LIMIT,
+                    ))
+                },
+                control,
+            )
+            .await;
+        self.retire_if_unknown(listing).await
     }
 
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
@@ -531,8 +630,48 @@ impl Connection for MssqlConnection {
         self.list_relations("sys.tables").await
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let listing = self
+            .run_abandonable(self.list_relations_bounded("sys.tables", &[], Some(schema)), control)
+            .await;
+        self.retire_if_unknown(listing).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let listing = self
+            .run_abandonable(self.list_relations_bounded("sys.tables", schemas, None), control)
+            .await;
+        self.retire_if_unknown(listing).await
+    }
+
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
         self.list_relations("sys.views").await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let listing = self
+            .run_abandonable(self.list_relations_bounded("sys.views", schemas, None), control)
+            .await;
+        self.retire_if_unknown(listing).await
     }
 
     async fn list_objects(

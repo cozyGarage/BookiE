@@ -180,7 +180,7 @@ impl App {
                 .register(async move {
                     let control = crate::services::operation_control::bounded_with(timeout_secs, cancel.clone());
                     let result = connection
-                        .list_databases_controlled(&control)
+                        .list_databases_bounded_controlled(&control)
                         .await
                         .map_err(|error| crate::services::error_text::driver_message(&error));
                     if cancel.is_cancelled() {
@@ -203,8 +203,8 @@ impl App {
         }
         let connection_id = origin.id;
         clear(&self.databases_list);
-        let names = match result {
-            Ok(names) => names,
+        let listing = match result {
+            Ok(listing) => listing,
             Err(message) => {
                 self.databases_list.append(&message_row(
                     &bookie_app_services::tr!("Could not list databases"),
@@ -213,6 +213,7 @@ impl App {
                 return;
             }
         };
+        let names = listing.items;
         let current = self
             .saved_connections
             .iter()
@@ -231,6 +232,13 @@ impl App {
         for choice in database_choices(&names, &current) {
             self.databases_list
                 .append(&choice_row(&choice, &current, driver_id, &sender));
+        }
+        if listing.truncated {
+            let limit = crate::ui::count_format::format_thousands(bookie_core::CATALOG_OBJECT_LIMIT as u128);
+            self.databases_list.append(&message_row(
+                &bookie_app_services::tr!("Some databases are not shown."),
+                &bookie_app_services::tr!("The list is capped at {limit} databases.").replace("{limit}", &limit),
+            ));
         }
     }
 

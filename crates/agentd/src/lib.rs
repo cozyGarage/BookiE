@@ -62,6 +62,33 @@ impl Connection for SessionConnection {
         self.inner.list_tables_controlled(control).await
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.inner.list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.inner
+            .list_tables_for_schema_bounded_controlled(schema, control)
+            .await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.inner
+            .list_tables_excluding_bounded_controlled(schemas, control)
+            .await
+    }
+
     async fn list_tables_scoped(&self, schemas: &[String]) -> Result<Vec<TableInfo>, DriverError> {
         self.inner.list_tables_scoped(schemas).await
     }
@@ -104,6 +131,16 @@ impl Connection for SessionConnection {
         control: &OperationControl,
     ) -> Result<Vec<TableInfo>, DriverError> {
         self.inner.list_views_excluding_controlled(schemas, control).await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.inner
+            .list_views_excluding_bounded_controlled(schemas, control)
+            .await
     }
 
     async fn list_objects(
@@ -432,6 +469,13 @@ impl Connection for SessionConnection {
 
     async fn list_databases_controlled(&self, control: &OperationControl) -> Result<Vec<String>, DriverError> {
         self.inner.list_databases_controlled(control).await
+    }
+
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        self.inner.list_databases_bounded_controlled(control).await
     }
 
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {

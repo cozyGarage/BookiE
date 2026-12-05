@@ -15,6 +15,7 @@ use super::open_failure::OpenFailure;
 /// the existing workspace and connection untouched.
 pub struct PreparedConnection {
     pub tables: Vec<bookie_core::TableInfo>,
+    pub catalog_truncated: bool,
     pub views: Vec<bookie_core::TableInfo>,
     pub driver_id: String,
     id: uuid::Uuid,
@@ -40,6 +41,7 @@ impl std::fmt::Debug for PreparedConnection {
 pub struct ActivatedConnection {
     pub id: Uuid,
     pub tables: Vec<bookie_core::TableInfo>,
+    pub catalog_truncated: bool,
     pub views: Vec<bookie_core::TableInfo>,
     pub driver_id: String,
     pub database: String,
@@ -65,6 +67,7 @@ impl PreparedConnection {
     ) -> Self {
         Self {
             tables,
+            catalog_truncated: false,
             views,
             driver_id,
             id: metadata.id,
@@ -112,6 +115,7 @@ impl PreparedConnection {
             ActivatedConnection {
                 id,
                 tables: self.tables,
+                catalog_truncated: self.catalog_truncated,
                 views: self.views,
                 driver_id: self.driver_id,
                 database: database_name,
@@ -176,10 +180,12 @@ pub async fn open_saved(
         ) => return Err(OpenFailure::from_driver(&error)),
         Err(_) => None,
     };
-    let tables = crate::catalog::list_tables_excluding(&guarded, &hidden_schemas, &control)
+    let tables = guarded
+        .list_tables_excluding_bounded_controlled(&hidden_schemas, &control)
         .await
         .map_err(|error| OpenFailure::from_driver(&error))?;
-    let views = crate::catalog::list_views_excluding(&guarded, &hidden_schemas, &control)
+    let views = guarded
+        .list_views_excluding_bounded_controlled(&hidden_schemas, &control)
         .await
         .map_err(|error| OpenFailure::from_driver(&error))?;
     let metadata = ConnectionMetadata {
@@ -193,10 +199,20 @@ pub async fn open_saved(
         ssh: ssh_hops,
         environment: ssh_environment,
     };
-    Ok(
-        PreparedConnection::new(tables, views, saved.driver_id, metadata, connection, tunnel, params)
-            .with_dial_identity(dial),
-    )
+    Ok({
+        let mut prepared = PreparedConnection::new(
+            tables.items,
+            views.items,
+            saved.driver_id,
+            metadata,
+            connection,
+            tunnel,
+            params,
+        )
+        .with_dial_identity(dial);
+        prepared.catalog_truncated = tables.truncated || views.truncated;
+        prepared
+    })
 }
 
 pub struct EstablishFailure {

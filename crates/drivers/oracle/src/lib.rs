@@ -385,6 +385,29 @@ impl Connection for OracleConnection {
         catalog::list(self, catalog::TABLES_SQL, Some(control)).await
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        catalog::list_bounded(self, catalog::TABLES_SQL, &[], Some(schema), control).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        catalog::list_bounded(self, catalog::TABLES_SQL, schemas, None, control).await
+    }
+
     async fn list_tables_in(
         &self,
         schemas: &[String],
@@ -415,6 +438,14 @@ impl Connection for OracleConnection {
 
     async fn list_views_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         catalog::list(self, catalog::VIEWS_SQL, Some(control)).await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        catalog::list_bounded(self, catalog::VIEWS_SQL, schemas, None, control).await
     }
 
     async fn list_views_excluding_controlled(

@@ -19,6 +19,81 @@ const FIXTURE: &[&str] = &[
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn bounded_table_listing_reports_only_actual_omissions() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let connection = PgDriver.connect(options(&host, port, "postgres")).await.unwrap();
+    connection.execute("CREATE SCHEMA bounded_listing").await.unwrap();
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(120));
+    let initial = connection.list_tables_bounded_controlled(&control).await.unwrap();
+    assert!(!initial.truncated);
+    for start in (1..=bookie_core::CATALOG_OBJECT_LIMIT + 1).step_by(100) {
+        let end = (start + 99).min(bookie_core::CATALOG_OBJECT_LIMIT + 1);
+        let create = format!(
+            "DO $$ BEGIN FOR i IN {start}..{end} LOOP EXECUTE format('CREATE TABLE bounded_listing.t_%s (id integer)', i); END LOOP; END $$"
+        );
+        connection.execute_controlled(&create, &control).await.unwrap();
+    }
+    connection.execute("CREATE SCHEMA zz_after_catalog_cap").await.unwrap();
+    connection
+        .execute("CREATE TABLE zz_after_catalog_cap.visible (id integer)")
+        .await
+        .unwrap();
+    let listing = connection.list_tables_bounded_controlled(&control).await.unwrap();
+    assert_eq!(listing.items.len(), bookie_core::CATALOG_OBJECT_LIMIT);
+    assert!(listing.truncated);
+    assert!(
+        listing
+            .items
+            .iter()
+            .all(|table| table.schema.as_deref() != Some("zz_after_catalog_cap"))
+    );
+    let scoped = connection
+        .list_tables_for_schema_bounded_controlled("zz_after_catalog_cap", &control)
+        .await
+        .unwrap();
+    assert_eq!(scoped.items.len(), 1);
+    assert!(!scoped.truncated);
+    let filtered = connection
+        .list_tables_excluding_bounded_controlled(&["bounded_listing".into()], &control)
+        .await
+        .unwrap();
+    assert!(!filtered.truncated);
+    assert!(
+        filtered
+            .items
+            .iter()
+            .all(|table| table.schema.as_deref() != Some("bounded_listing"))
+    );
+
+    connection
+        .execute("CREATE TABLE bounded_listing.view_source (id integer)")
+        .await
+        .unwrap();
+    for start in (1..=bookie_core::CATALOG_OBJECT_LIMIT + 1).step_by(100) {
+        let end = (start + 99).min(bookie_core::CATALOG_OBJECT_LIMIT + 1);
+        let create = format!(
+            "DO $$ BEGIN FOR i IN {start}..{end} LOOP EXECUTE format('CREATE VIEW bounded_listing.v_%s AS SELECT id FROM bounded_listing.view_source', i); END LOOP; END $$"
+        );
+        connection.execute(&create).await.unwrap();
+    }
+    let views = connection
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert_eq!(views.items.len(), bookie_core::CATALOG_OBJECT_LIMIT);
+    assert!(views.truncated);
+    let visible_views = connection
+        .list_views_excluding_bounded_controlled(&["bounded_listing".into()], &control)
+        .await
+        .unwrap();
+    assert!(!visible_views.truncated);
+    assert!(visible_views.items.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn visible_citext_in_numeric_schema_keeps_text_input_semantics() {
     let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
     let host = container.get_host().await.unwrap().to_string();

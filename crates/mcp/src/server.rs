@@ -454,7 +454,9 @@ where
 pub(crate) fn tool_description(name: &str) -> &'static str {
     match name {
         "list_connections" => "List saved database connections visible to this token",
-        "list_tables" => "List tables on a connection",
+        "list_tables" => {
+            "List tables on a connection; the response includes a truncated flag when the catalog exceeds the listing limit"
+        }
         "list_objects" => {
             "List routines, triggers, sequences, extensions, roles, types or table privileges on a connection, optionally in one schema"
         }

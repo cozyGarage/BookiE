@@ -307,9 +307,10 @@ impl GridView {
 
     pub(crate) fn refresh_editor_catalog(&mut self, live: Arc<LiveSession>, cx: &mut Context<Self>) {
         let epoch = live.begin_inventory_refresh();
+        let hidden_schemas = self.sidebar.hidden_schemas.iter().cloned().collect::<Vec<_>>();
         live.forget_columns();
         cx.spawn(async move |this, cx| {
-            let inventory = live.read_table_inventory().await;
+            let inventory = live.read_table_inventory(&hidden_schemas).await;
             this.update(cx, |this, cx| {
                 if this.is_current_session(&live) && live.is_current_inventory_refresh(epoch) {
                     live.forget_columns();
@@ -325,13 +326,13 @@ impl GridView {
     fn apply_table_inventory(
         &mut self,
         live: &LiveSession,
-        inventory: Result<Vec<TableInfo>, String>,
+        inventory: Result<bookie_core::CatalogListing<TableInfo>, String>,
         cx: &mut Context<Self>,
     ) {
         match inventory {
             Ok(tables) => {
-                self.catalog.tables.clone_from(&tables);
-                live.publish_table_inventory(tables);
+                self.catalog.tables.clone_from(&tables.items);
+                live.publish_table_inventory(tables.items, tables.truncated);
                 self.sidebar.fields.clear();
             }
             Err(_) => self.push_notice(

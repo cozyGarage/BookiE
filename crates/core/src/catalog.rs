@@ -2,6 +2,20 @@ use serde::{Deserialize, Serialize};
 
 pub const CATALOG_OBJECT_LIMIT: usize = 10_000;
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogListing<T> {
+    pub items: Vec<T>,
+    pub truncated: bool,
+}
+
+impl<T> CatalogListing<T> {
+    pub fn from_lookahead(mut items: Vec<T>, limit: usize) -> Self {
+        let truncated = items.len() > limit;
+        items.truncate(limit);
+        Self { items, truncated }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CatalogObjectKind {
@@ -57,6 +71,31 @@ pub struct CatalogObject {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listing_reports_truncation_only_when_an_extra_item_exists() {
+        assert_eq!(
+            CatalogListing::from_lookahead(vec![1, 2], 2),
+            CatalogListing {
+                items: vec![1, 2],
+                truncated: false
+            }
+        );
+        assert_eq!(
+            CatalogListing::from_lookahead(vec![1, 2, 3], 2),
+            CatalogListing {
+                items: vec![1, 2],
+                truncated: true
+            }
+        );
+        assert_eq!(
+            CatalogListing::from_lookahead(vec![1], 0),
+            CatalogListing {
+                items: vec![],
+                truncated: true
+            }
+        );
+    }
 
     #[test]
     fn every_kind_parses_from_its_own_name_and_nothing_else_does() {

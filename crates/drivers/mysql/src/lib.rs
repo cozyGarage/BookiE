@@ -250,6 +250,13 @@ impl Connection for MysqlConnection {
         stoppable!(self, control, |connection| read_list_databases(&mut connection))
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        stoppable!(self, control, |connection| read_list_databases_bounded(&mut connection))
+    }
+
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         read_table_sizes(&mut connection, schema).await
@@ -271,6 +278,40 @@ impl Connection for MysqlConnection {
     async fn list_tables_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         stoppable!(self, control, |connection| catalog::list_relations(
             &mut connection,
+            None
+        ))
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let schema = schema.to_string();
+        stoppable!(self, control, |connection| catalog::list_relations_bounded(
+            &mut connection,
+            None,
+            &[],
+            Some(&schema)
+        ))
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        stoppable!(self, control, |connection| catalog::list_relations_bounded(
+            &mut connection,
+            None,
+            schemas,
             None
         ))
     }
@@ -304,6 +345,19 @@ impl Connection for MysqlConnection {
         stoppable!(self, control, |connection| catalog::list_relations(
             &mut connection,
             Some("VIEW")
+        ))
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        stoppable!(self, control, |connection| catalog::list_relations_bounded(
+            &mut connection,
+            Some("VIEW"),
+            schemas,
+            None
         ))
     }
 

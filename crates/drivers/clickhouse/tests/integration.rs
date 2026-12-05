@@ -329,6 +329,10 @@ async fn connect_list_tables_and_primary_sorting_index_detection() {
 
     let tables = conn.list_tables().await.unwrap();
     assert!(tables.iter().any(|t| t.name == "pk_demo"));
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = conn.list_tables_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded.truncated);
+    assert!(bounded.items.iter().any(|table| table.name == "pk_demo"));
 
     let cols = conn.fetch_columns(None, "pk_demo").await.unwrap();
     assert_eq!(cols.len(), 3);

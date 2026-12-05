@@ -69,12 +69,7 @@ pub(crate) async fn dispatch_structured(
         "list_tables" => {
             let id = parse_uuid(&args, "connection_id")?;
             let tables = bridge.list_tables(token, id).await?;
-            Ok(json!(
-                tables
-                    .into_iter()
-                    .map(|t| json!({"schema": t.schema, "name": t.name}))
-                    .collect::<Vec<_>>()
-            ))
+            Ok(catalog_listing_value(tables))
         }
         "list_objects" => {
             let id = parse_uuid(&args, "connection_id")?;
@@ -286,6 +281,37 @@ pub(crate) async fn dispatch_structured(
         other => Err(format!("unknown tool: {other}").into()),
     }?;
     crate::response_budget::enforce_response_budget(response, bridge.max_response_bytes).map_err(Into::into)
+}
+
+fn catalog_listing_value(listing: bookie_core::CatalogListing<bookie_core::TableInfo>) -> JsonValue {
+    json!({
+        "tables": listing.items.into_iter().map(|table| json!({"schema": table.schema, "name": table.name})).collect::<Vec<_>>(),
+        "truncated": listing.truncated,
+    })
+}
+
+#[cfg(test)]
+mod catalog_listing_tests {
+    use super::catalog_listing_value;
+
+    #[test]
+    fn list_tables_keeps_the_existing_table_array_and_adds_completeness() {
+        let response = catalog_listing_value(bookie_core::CatalogListing {
+            items: vec![bookie_core::TableInfo {
+                schema: Some("public".into()),
+                name: "orders".into(),
+            }],
+            truncated: true,
+        });
+
+        assert_eq!(
+            response,
+            serde_json::json!({
+                "tables": [{"schema": "public", "name": "orders"}],
+                "truncated": true,
+            })
+        );
+    }
 }
 
 fn csv_response<'a>(

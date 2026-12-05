@@ -82,4 +82,20 @@ impl PolicyGuard {
         self.audit_read_result(&operation, start, &result, rows).await?;
         result
     }
+
+    pub(super) async fn governed_list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        check_pre_dispatch(control)?;
+        let operation = self.metadata_operation("LIST DATABASES", Vec::new());
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read("LIST DATABASES", self.inner.list_databases_bounded_controlled(control))
+            .await;
+        let rows = result.as_ref().ok().map(|listing| listing.items.len() as u64);
+        self.audit_read_result(&operation, start, &result, rows).await?;
+        result
+    }
 }

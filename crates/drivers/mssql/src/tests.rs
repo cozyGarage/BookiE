@@ -69,6 +69,23 @@ fn catalog_object_kinds_match_catalog_module() {
 }
 
 #[test]
+fn bounded_catalog_schema_filters_use_one_parameter_for_large_hidden_lists() {
+    let excluded = (0..2001).map(|index| format!("hidden_{index}")).collect::<Vec<_>>();
+    let mut sql = String::new();
+    let mut params = Vec::new();
+
+    append_schema_filters(&mut sql, &mut params, &excluded, Some("visible")).expect("schema filters serialize");
+
+    assert!(sql.contains("s.name = @P1"));
+    assert!(sql.contains("OPENJSON(@P2)"));
+    assert_eq!(params.len(), 2);
+    let Value::Text(exclusions) = &params[1] else {
+        panic!("expected JSON schema list")
+    };
+    assert_eq!(serde_json::from_str::<Vec<String>>(exclusions).unwrap(), excluded);
+}
+
+#[test]
 fn driver_metadata() {
     let d = MssqlDriver;
     assert_eq!(d.id(), "mssql");

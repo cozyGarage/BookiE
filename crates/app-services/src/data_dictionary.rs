@@ -1,6 +1,6 @@
 use bookie_core::{
-    ColumnInfo, Connection, DriverCapabilities, DriverError, OperationControl, QueryResult, QueryRows, TableInfo,
-    Value, check_pre_dispatch,
+    CatalogListing, ColumnInfo, Connection, DriverCapabilities, DriverError, OperationControl, QueryResult, QueryRows,
+    TableInfo, Value, check_pre_dispatch,
 };
 use serde_json::json;
 
@@ -9,12 +9,12 @@ const MAX_ROWS: usize = 100_000;
 pub async fn load(
     connection: &dyn Connection,
     schema: Option<&str>,
-    tables: &[TableInfo],
+    listing: &CatalogListing<TableInfo>,
     capabilities: DriverCapabilities,
     control: &OperationControl,
 ) -> Result<QueryResult, DriverError> {
     check_pre_dispatch(control)?;
-    let mut tables = tables.to_vec();
+    let mut tables = listing.items.clone();
     tables.sort_unstable_by(|a, b| a.name.cmp(&b.name).then_with(|| a.schema.cmp(&b.schema)));
     let mut rows = Vec::new();
     for batch in tables.chunks(crate::er_diagram::read::MAX_TABLES) {
@@ -23,7 +23,9 @@ pub async fn load(
             crate::er_diagram::read::read_schema(connection, schema, batch, capabilities, control, |_, _| {}).await?;
         append_read(connection, &read, capabilities, control, &mut rows).await?;
     }
-    Ok(result(rows))
+    let mut result = result(rows);
+    result.truncated = listing.truncated;
+    Ok(result)
 }
 
 fn result(rows: Vec<Vec<Value>>) -> QueryResult {
@@ -285,13 +287,14 @@ mod tests {
             .execute("CREATE INDEX child_parent_idx ON child(parent_id)")
             .await
             .unwrap();
-        let tables = connection.list_tables().await.unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+        let tables = connection.list_tables_bounded_controlled(&control).await.unwrap();
         let result = load(
             connection.as_ref(),
             None,
             &tables,
             drivers_sqlite::SqliteDriver.capabilities(),
-            &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+            &control,
         )
         .await
         .unwrap();
@@ -315,6 +318,20 @@ mod tests {
                 && matches!(&row[1], Value::Text(table) if table == "child")
         }));
         assert!(!result.truncated);
+        let incomplete = bookie_core::CatalogListing {
+            items: tables.items.clone(),
+            truncated: true,
+        };
+        let result = load(
+            connection.as_ref(),
+            None,
+            &incomplete,
+            drivers_sqlite::SqliteDriver.capabilities(),
+            &control,
+        )
+        .await
+        .unwrap();
+        assert!(result.truncated);
     }
 
     #[tokio::test]
@@ -328,7 +345,10 @@ mod tests {
         let result = load(
             connection.as_ref(),
             None,
-            &[],
+            &bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            },
             drivers_sqlite::SqliteDriver.capabilities(),
             &OperationControl::new(cancellation, None),
         )
@@ -348,13 +368,14 @@ mod tests {
                 .await
                 .unwrap();
         }
-        let tables = connection.list_tables().await.unwrap();
+        let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+        let tables = connection.list_tables_bounded_controlled(&control).await.unwrap();
         let result = load(
             connection.as_ref(),
             None,
             &tables,
             bookie_core::DriverCapabilities::default(),
-            &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+            &control,
         )
         .await;
         let result = result.unwrap();

@@ -455,6 +455,13 @@ async fn an_inserted_document_is_listed_browsed_and_found() {
         collections.iter().any(|c| c.name == "people"),
         "the seeded collection must be listed: {collections:?}"
     );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = conn
+        .list_tables_bounded_controlled(&control)
+        .await
+        .expect("bounded collection listing");
+    assert!(!bounded.truncated);
+    assert!(bounded.items.iter().any(|collection| collection.name == "people"));
 
     let browsed = conn.fetch_rows(None, "people", 0, 10).await.expect("browse people");
     assert_eq!(browsed.rows.len(), 3, "browse must return every seeded document");

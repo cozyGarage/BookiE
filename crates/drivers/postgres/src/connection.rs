@@ -40,6 +40,15 @@ impl Connection for PgConnection {
         stoppable!(self, control, |connection| read_list_databases(&mut connection))
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        stoppable!(self, control, |connection| introspection::read_list_databases_bounded(
+            &mut connection
+        ))
+    }
+
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         introspection::read_table_sizes(&mut connection, schema).await
@@ -62,6 +71,47 @@ impl Connection for PgConnection {
 
     async fn list_tables_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         self.list_tables_excluding_controlled(&[], control).await
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let schema = schema.to_string();
+        stoppable!(self, control, |connection| relations::list_tables_for_schema_bounded(
+            &mut connection,
+            &schema
+        ))
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        stoppable!(self, control, |connection| relations::list_tables_bounded(
+            &mut connection,
+            schemas
+        ))
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        stoppable!(self, control, |connection| relations::list_views_bounded(
+            &mut connection,
+            schemas
+        ))
     }
 
     async fn list_tables_excluding(&self, schemas: &[String]) -> Result<Vec<TableInfo>, DriverError> {

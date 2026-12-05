@@ -48,7 +48,7 @@ mod value_search;
 mod view_editability;
 
 pub use activity::{ActivityQuery, ActivityUnsupported, activity_kinds, activity_sql, parse_session_id};
-pub use catalog::{CATALOG_OBJECT_LIMIT, CatalogObject, CatalogObjectKind};
+pub use catalog::{CATALOG_OBJECT_LIMIT, CatalogListing, CatalogObject, CatalogObjectKind};
 pub use commit::{CommitResolution, CommitToken};
 pub use connection::{
     AttachedDatabase, AuthMode, CollationInfo, ConnectOptions, Connection, MAX_COLLATIONS, SchemaTableMetadataVisitor,

@@ -32,6 +32,32 @@ fn response_budget_keeps_a_prefix_across_result_sets_and_marks_each_cut() {
 }
 
 #[test]
+fn response_budget_keeps_a_table_prefix_and_marks_catalog_output_truncated() {
+    let response = serde_json::json!({
+        "tables": [
+            {"schema": "public", "name": "first"},
+            {"schema": "public", "name": "second"},
+            {"schema": "public", "name": "third"},
+        ],
+        "truncated": false,
+    });
+    let limit = encoded_size(&serde_json::json!({
+        "tables": [{"schema": "public", "name": "first"}],
+        "truncated": true,
+    }))
+    .unwrap();
+
+    let bounded = enforce_response_budget(response, limit).unwrap();
+
+    assert_eq!(
+        bounded["tables"],
+        serde_json::json!([{"schema": "public", "name": "first"}])
+    );
+    assert_eq!(bounded["truncated"], true);
+    assert!(encoded_size(&bounded).unwrap() <= limit);
+}
+
+#[test]
 fn metadata_that_cannot_fit_is_returned_as_an_error() {
     let response = json!({"columns": ["very long column metadata"]});
 

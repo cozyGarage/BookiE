@@ -77,18 +77,25 @@ pub fn present(
     glib::spawn_future_local(async move {
         let control = crate::services::operation_control::bounded_with(timeout, token.clone());
         let listed = match request.schema.as_deref() {
-            Some(schema) if request.hidden_schemas.iter().any(|hidden| hidden == schema) => Ok(Vec::new()),
-            Some(schema) => connection.list_tables_in(&[schema.to_string()], &control).await,
+            Some(schema) if request.hidden_schemas.iter().any(|hidden| hidden == schema) => {
+                Ok(bookie_core::CatalogListing {
+                    items: Vec::new(),
+                    truncated: false,
+                })
+            }
+            Some(schema) => {
+                connection
+                    .list_tables_for_schema_bounded_controlled(schema, &control)
+                    .await
+            }
             None => {
-                crate::services::catalog::list_tables_excluding(connection.as_ref(), &request.hidden_schemas, &control)
+                connection
+                    .list_tables_excluding_bounded_controlled(&request.hidden_schemas, &control)
                     .await
             }
         };
-        let tables = match listed {
-            Ok(tables) => tables
-                .into_iter()
-                .filter(|table| request.schema.is_none() || table.schema == request.schema)
-                .collect::<Vec<_>>(),
+        let (tables, catalog_truncated) = match listed {
+            Ok(listing) => (listing.items, listing.truncated),
             Err(error) => return show_failure(&ui, &token, &error),
         };
         let progress = {
@@ -111,7 +118,10 @@ pub fn present(
         )
         .await;
         match outcome {
-            Ok(read) => show_diagram(&ui, read),
+            Ok(mut read) => {
+                read.catalog_truncated |= catalog_truncated;
+                show_diagram(&ui, read);
+            }
             Err(error) => show_failure(&ui, &token, &error),
         }
     });
@@ -400,35 +410,34 @@ async fn load_dictionary(
     operation: &CancellationToken,
 ) -> Result<bookie_core::QueryResult, DriverError> {
     let control = crate::services::operation_control::bounded_with(context.timeout, operation.clone());
-    let tables = match context.schema.as_deref() {
+    let listing = match context.schema.as_deref() {
+        Some(schema) if context.hidden_schemas.iter().any(|hidden| hidden == schema) => bookie_core::CatalogListing {
+            items: Vec::new(),
+            truncated: false,
+        },
         Some(schema) => {
             context
                 .connection
-                .list_tables_in(&[schema.to_string()], &control)
+                .list_tables_for_schema_bounded_controlled(schema, &control)
                 .await?
         }
         None => {
-            crate::services::catalog::list_tables_excluding(
-                context.connection.as_ref(),
-                &context.hidden_schemas,
-                &control,
-            )
-            .await?
+            context
+                .connection
+                .list_tables_excluding_bounded_controlled(&context.hidden_schemas, &control)
+                .await?
         }
     };
-    let tables = tables
-        .into_iter()
-        .filter(|table| {
-            context
-                .schema
-                .as_deref()
-                .is_none_or(|schema| table.schema.as_deref() == Some(schema))
-        })
-        .collect::<Vec<_>>();
+    if listing.truncated {
+        return Err(DriverError::Unsupported(format!(
+            "The catalog reached the {}-table limit; narrow the schema before exporting the data dictionary",
+            bookie_core::CATALOG_OBJECT_LIMIT
+        )));
+    }
     bookie_app_services::data_dictionary::load(
         context.connection.as_ref(),
         context.schema.as_deref(),
-        &tables,
+        &listing.items,
         context.capabilities,
         &control,
     )
@@ -560,11 +569,18 @@ fn connect_selection(list: &gtk::ListBox, canvas: &DiagramCanvas) {
 
 fn notice_text(read: &SchemaRead) -> String {
     let mut parts = Vec::new();
+    if read.catalog_truncated {
+        let limit = crate::ui::count_format::format_thousands(bookie_core::CATALOG_OBJECT_LIMIT as u128);
+        parts.push(
+            tr!("The catalog reached the {limit}-object listing cap; the diagram may omit tables.")
+                .replace("{limit}", &limit),
+        );
+    }
     if read.metadata_limit_reached {
         parts.push(tr!(
             "The diagram is incomplete because schema metadata reached the 64 MiB estimated limit."
         ));
-    } else if read.truncated() {
+    } else if read.truncated() && !read.catalog_truncated {
         parts.push(
             tr!("Showing the first {shown} of {total} tables.")
                 .replace("{shown}", &read.reads.len().to_string())

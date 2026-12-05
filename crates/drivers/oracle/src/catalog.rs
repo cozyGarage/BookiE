@@ -58,6 +58,67 @@ pub(crate) async fn list(
         .collect())
 }
 
+pub(crate) async fn list_bounded(
+    connection: &OracleConnection,
+    sql: &str,
+    excluded_schemas: &[String],
+    included_schema: Option<&str>,
+    control: &OperationControl,
+) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+    let mut ordered_sql = format!("SELECT * FROM ({sql})");
+    let (filters, binds) = schema_filters(excluded_schemas, included_schema);
+    if !filters.is_empty() {
+        ordered_sql.push_str(" WHERE ");
+        ordered_sql.push_str(&filters.join(" AND "));
+    }
+    ordered_sql.push_str(" ORDER BY 1, 2");
+    let bounded_sql = format!(
+        "SELECT * FROM ({ordered_sql}) WHERE ROWNUM <= {}",
+        bookie_core::CATALOG_OBJECT_LIMIT + 1
+    );
+    let result = connection
+        .read_query_with_control(
+            &bounded_sql,
+            binds,
+            bookie_core::CATALOG_OBJECT_LIMIT + 1,
+            Some(control),
+        )
+        .await?;
+    let items = result
+        .rows
+        .iter()
+        .filter_map(|row| match (row.first(), row.get(1)) {
+            (Some(Value::Text(schema)), Some(Value::Text(name))) => Some(TableInfo {
+                schema: Some(schema.clone()),
+                name: name.clone(),
+            }),
+            _ => None,
+        })
+        .collect();
+    Ok(bookie_core::CatalogListing::from_lookahead(
+        items,
+        bookie_core::CATALOG_OBJECT_LIMIT,
+    ))
+}
+
+fn schema_filters(excluded_schemas: &[String], included_schema: Option<&str>) -> (Vec<String>, Vec<String>) {
+    let mut filters = Vec::new();
+    let mut binds = Vec::with_capacity(excluded_schemas.len() + usize::from(included_schema.is_some()));
+    for schemas in excluded_schemas.chunks(1000) {
+        let placeholders = (binds.len() + 1..=binds.len() + schemas.len())
+            .map(|index| format!(":{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        filters.push(format!("owner NOT IN ({placeholders})"));
+        binds.extend_from_slice(schemas);
+    }
+    if let Some(schema) = included_schema {
+        filters.push(format!("owner = :{}", binds.len() + 1));
+        binds.push(schema.to_string());
+    }
+    (filters, binds)
+}
+
 pub(crate) async fn columns(
     connection: &OracleConnection,
     schema: Option<&str>,
@@ -113,5 +174,24 @@ fn declared_column(row: &[Value]) -> ColumnInfo {
         ddl_data_type: None,
         enum_type: None,
         domain_type: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::schema_filters;
+
+    #[test]
+    fn schema_filters_chunk_oracle_exclusions_at_one_thousand() {
+        let excluded = (0..1001).map(|index| format!("SCHEMA_{index}")).collect::<Vec<_>>();
+        let (filters, binds) = schema_filters(&excluded, Some("VISIBLE"));
+
+        assert_eq!(filters.len(), 3);
+        assert!(filters[0].starts_with("owner NOT IN (:1"));
+        assert!(filters[0].ends_with(":1000)"));
+        assert_eq!(filters[1], "owner NOT IN (:1001)");
+        assert_eq!(filters[2], "owner = :1002");
+        assert_eq!(binds.len(), 1002);
+        assert_eq!(binds[1001], "VISIBLE");
     }
 }

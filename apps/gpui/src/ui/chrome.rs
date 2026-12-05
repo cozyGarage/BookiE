@@ -788,6 +788,22 @@ impl GridView {
             .child(self.sidebar_header(theme, cx))
             .children(self.disconnected_panel(theme, cx))
             .child(self.sidebar_search_bar(theme, cx))
+            .when(
+                self.live.as_ref().is_some_and(|session| session.catalog_truncated()),
+                |sidebar| {
+                    sidebar.child(
+                        div()
+                            .px_2()
+                            .text_sm()
+                            .text_color(rgb(theme.muted_foreground))
+                            .debug_selector(|| "catalog-truncated".into())
+                            .child(format!(
+                                "Some tables or views are not shown; each listing is limited to {} objects. Hide schemas from their menu to narrow the list.",
+                                bookie_core::CATALOG_OBJECT_LIMIT
+                            )),
+                    )
+                },
+            )
             .child(self.sidebar_tree_view(theme, &search, cx))
             .child(self.sidebar_resize_handle(theme, cx))
     }

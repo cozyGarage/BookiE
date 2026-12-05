@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::{connect, start_pg};
-use bookie_core::{DriverError, Value};
+use bookie_core::{DriverError, OperationControl, Value};
 
 #[tokio::test]
 #[ignore = "requires docker"]
@@ -16,6 +16,10 @@ async fn list_databases_returns_connectable_user_databases_only() {
         names,
         vec!["alpha_db".to_string(), "postgres".to_string(), "test".to_string()]
     );
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = conn.list_databases_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded.truncated);
+    assert_eq!(bounded.items, names);
 }
 
 #[tokio::test]

@@ -51,6 +51,13 @@ impl Connection for PolicyGuard {
         self.governed_list_databases_controlled(control).await
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        self.governed_list_databases_bounded_controlled(control).await
+    }
+
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
         self.governed_table_sizes(schema).await
     }
@@ -69,6 +76,40 @@ impl Connection for PolicyGuard {
 
     async fn list_tables_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         self.governed_list_tables_controlled(control).await
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.governed_list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.governed_list_tables_for_schema_bounded_controlled(schema, control)
+            .await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.governed_list_tables_excluding_bounded_controlled(schemas, control)
+            .await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.governed_list_views_excluding_bounded_controlled(schemas, control)
+            .await
     }
 
     async fn list_tables_in(&self, s: &[String], c: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {

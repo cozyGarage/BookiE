@@ -514,6 +514,63 @@ impl DuckdbConnection {
         })
         .await
     }
+
+    async fn list_catalog_objects_bounded(
+        &self,
+        table_type: &'static str,
+        excluded_schemas: &[String],
+        included_schema: Option<&str>,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let excluded_schemas = excluded_schemas.to_vec();
+        let included_schema = included_schema.map(str::to_string);
+        self.run(Some(control), move |conn| {
+            let mut sql = "SELECT table_schema, table_name FROM information_schema.tables \
+                           WHERE table_schema NOT IN ('information_schema', 'pg_catalog') \
+                           AND table_type = ?"
+                .to_string();
+            if !excluded_schemas.is_empty() {
+                let placeholders = std::iter::repeat_n("?", excluded_schemas.len())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                sql.push_str(&format!(" AND table_schema NOT IN ({placeholders})"));
+            }
+            if included_schema.is_some() {
+                sql.push_str(" AND table_schema = ?");
+            }
+            sql.push_str(" ORDER BY table_schema, table_name LIMIT ?");
+            let mut params = Vec::with_capacity(excluded_schemas.len() + 3);
+            params.push(Value::Text(table_type.to_string()));
+            params.extend(excluded_schemas.into_iter().map(Value::Text));
+            if let Some(schema) = included_schema {
+                params.push(Value::Text(schema));
+            }
+            params.push(Value::Int((bookie_core::CATALOG_OBJECT_LIMIT + 1) as i64));
+            let bind = values_to_duck_params(&params)?;
+            let guard = conn
+                .conn
+                .lock()
+                .map_err(|_| DriverError::Internal("duckdb lock poisoned".into()))?;
+            let mut stmt = guard.prepare(&sql).map_err(map_duck_error)?;
+            let rows = stmt
+                .query_map(params_from_iter(bind.iter()), |row| {
+                    Ok(TableInfo {
+                        schema: row.get::<_, Option<String>>(0)?,
+                        name: row.get::<_, String>(1)?,
+                    })
+                })
+                .map_err(map_duck_error)?;
+            let mut items = Vec::new();
+            for row in rows {
+                items.push(row.map_err(map_duck_error)?);
+            }
+            Ok(bookie_core::CatalogListing::from_lookahead(
+                items,
+                bookie_core::CATALOG_OBJECT_LIMIT,
+            ))
+        })
+        .await
+    }
 }
 
 #[async_trait]
@@ -522,8 +579,42 @@ impl Connection for DuckdbConnection {
         self.list_catalog_objects("BASE TABLE").await
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_catalog_objects_bounded("BASE TABLE", &[], None, control)
+            .await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_catalog_objects_bounded("BASE TABLE", &[], Some(schema), control)
+            .await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_catalog_objects_bounded("BASE TABLE", schemas, None, control)
+            .await
+    }
+
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
         self.list_catalog_objects("VIEW").await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_catalog_objects_bounded("VIEW", schemas, None, control).await
     }
 
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {

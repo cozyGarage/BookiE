@@ -34,6 +34,7 @@ impl ContextLimit {
 pub(crate) struct ContextBuilder {
     tables: Vec<JsonValue>,
     columns_truncated: bool,
+    catalog_truncated: bool,
     total_tables: usize,
     columns: usize,
     bytes: usize,
@@ -42,10 +43,11 @@ pub(crate) struct ContextBuilder {
 }
 
 impl ContextBuilder {
-    pub(crate) fn new(total_tables: usize) -> Self {
+    pub(crate) fn new(total_tables: usize, catalog_truncated: bool) -> Self {
         Self {
             tables: Vec::new(),
             columns_truncated: false,
+            catalog_truncated,
             total_tables,
             columns: 0,
             bytes: 0,
@@ -87,7 +89,8 @@ impl ContextBuilder {
             "table_count": self.total_tables,
             "included_tables": self.tables.len(),
             "skipped_tables": self.skipped,
-            "truncated": self.limit.is_some() || self.columns_truncated,
+            "truncated": self.limit.is_some() || self.columns_truncated || self.catalog_truncated,
+            "catalog_truncated": self.catalog_truncated,
             "limit": self.limit.map(ContextLimit::as_str),
             "limits": {
                 "max_tables": SCHEMA_CONTEXT_MAX_TABLES,
@@ -122,15 +125,18 @@ async fn collect_schema_context(
     schema: Option<&str>,
     control: &OperationControl,
 ) -> Result<JsonValue, String> {
-    let mut tables = connection
-        .list_tables_controlled(control)
-        .await
-        .map_err(|error| error.to_string())?;
-    if let Some(schema) = schema {
-        tables.retain(|table| table.schema.as_deref() == Some(schema));
+    let listing = match schema {
+        Some(schema) => {
+            connection
+                .list_tables_for_schema_bounded_controlled(schema, control)
+                .await
+        }
+        None => connection.list_tables_bounded_controlled(control).await,
     }
+    .map_err(|error| error.to_string())?;
+    let mut tables = listing.items;
     tables.sort_by(|left, right| (&left.schema, &left.name).cmp(&(&right.schema, &right.name)));
-    let mut builder = ContextBuilder::new(tables.len());
+    let mut builder = ContextBuilder::new(tables.len(), listing.truncated);
     for table in &tables {
         let columns = connection
             .fetch_columns_controlled(table.schema.as_deref(), &table.name, control)

@@ -155,6 +155,22 @@ async fn the_catalog_lists_user_tables_and_describes_their_columns() {
         tables.iter().all(|table| table.schema.as_deref() != Some("SYS")),
         "{tables:?}"
     );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = connection.list_tables_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded.truncated);
+    assert!(
+        bounded
+            .items
+            .iter()
+            .any(|table| { table.schema.as_deref() == Some("BOOKIE_IT") && table.name == "ITEMS" })
+    );
+    assert!(bounded.items.iter().all(|table| table.schema.as_deref() != Some("SYS")));
+    let scoped = connection
+        .list_tables_for_schema_bounded_controlled("BOOKIE_IT", &control)
+        .await
+        .unwrap();
+    assert_eq!(scoped.items.len(), 1);
+    assert_eq!(scoped.items[0].name, "ITEMS");
     let columns = connection.fetch_columns(Some("BOOKIE_IT"), "ITEMS").await.unwrap();
     let names: Vec<&str> = columns.iter().map(|column| column.name.as_str()).collect();
     assert_eq!(names, ["ID", "LABEL", "AMOUNT", "STAMP", "NOTE"]);
