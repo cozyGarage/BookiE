@@ -1,0 +1,1 @@
+SQL Server refuses times finer than 100 ns instead of cutting them; ClickHouse read-only connections no longer show NaN inside arrays or maps as null; ClickHouse placeholders in # comments and $$ strings stay literal; DuckDB column metadata ignores shadowing temp tables.

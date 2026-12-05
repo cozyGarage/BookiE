@@ -538,24 +538,26 @@ impl Connection for DuckdbConnection {
                 Some(schema) => (
                     "SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, \
                             EXISTS (SELECT 1 FROM duckdb_constraints() con \
-                                    WHERE con.schema_name = c.table_schema \
+                                    WHERE con.database_name = c.table_catalog \
+                                      AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
                                       AND list_contains(con.constraint_column_names, c.column_name)) \
                      FROM information_schema.columns c \
-                     WHERE c.table_schema = ? AND c.table_name = ? \
+                     WHERE c.table_catalog = current_database() AND c.table_schema = ? AND c.table_name = ? \
                      ORDER BY c.ordinal_position",
                     vec![schema, table],
                 ),
                 None => (
                     "SELECT c.column_name, c.data_type, c.is_nullable, c.column_default, \
                             EXISTS (SELECT 1 FROM duckdb_constraints() con \
-                                    WHERE con.schema_name = c.table_schema \
+                                    WHERE con.database_name = c.table_catalog \
+                                      AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
                                       AND list_contains(con.constraint_column_names, c.column_name)) \
                      FROM information_schema.columns c \
-                     WHERE c.table_name = ? \
+                     WHERE c.table_catalog = current_database() AND c.table_name = ? \
                      ORDER BY c.ordinal_position",
                     vec![table],
                 ),

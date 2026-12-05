@@ -1312,3 +1312,35 @@ async fn a_keyed_write_that_matches_no_row_rolls_the_whole_batch_back() {
         .unwrap();
     assert_eq!(counts, vec![1]);
 }
+
+#[tokio::test]
+async fn column_metadata_matches_the_table_a_qualified_read_returns() {
+    let connection = DuckdbDriver
+        .connect(ConnectOptions {
+            database: ":memory:".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    connection
+        .execute("CREATE TABLE t (a INTEGER PRIMARY KEY)")
+        .await
+        .unwrap();
+    connection
+        .execute("CREATE TEMP TABLE t (b VARCHAR, c INTEGER)")
+        .await
+        .unwrap();
+
+    let read = connection.query("SELECT * FROM \"main\".\"t\"").await.unwrap();
+    let read_names: Vec<String> = read.columns.iter().map(|column| column.name.clone()).collect();
+    let metadata = connection.fetch_columns(Some("main"), "t").await.unwrap();
+    let names: Vec<String> = metadata.iter().map(|column| column.name.clone()).collect();
+    assert_eq!(
+        names, read_names,
+        "metadata describes the table that \"main\".\"t\" reads"
+    );
+    assert_eq!(
+        metadata.iter().filter(|column| column.primary_key).count(),
+        usize::from(names == ["a"])
+    );
+}
