@@ -47,6 +47,8 @@ mod mysql_trigger_errors;
 mod result_sets;
 #[path = "support/round_trip_budget.rs"]
 mod round_trip_budget;
+#[path = "support/routine_definitions.rs"]
+mod routine_definitions;
 #[path = "support/row_decoder_plan.rs"]
 mod row_decoder_plan;
 #[path = "support/schema_introspection.rs"]
@@ -55,6 +57,8 @@ mod schema_introspection;
 mod table_default_collation;
 #[path = "support/unicode_identifiers.rs"]
 mod unicode_identifiers;
+#[path = "support/view_definitions.rs"]
+mod view_definitions;
 #[path = "support/views.rs"]
 mod views;
 
