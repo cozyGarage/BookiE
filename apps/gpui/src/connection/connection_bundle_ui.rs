@@ -258,6 +258,7 @@ impl GridView {
         };
         self.connection_bundle.busy = true;
         self.status = "Importing connections…".into();
+        let list = self.connection_list.next();
         cx.spawn(async move |this, cx| {
             let (result, saved) = cx
                 .background_executor()
@@ -268,7 +269,7 @@ impl GridView {
                 .await;
             this.update(cx, |this, cx| {
                 this.connection_bundle.busy = false;
-                this.finish_connection_import(result, saved);
+                this.finish_connection_import(list, result, saved);
                 cx.notify();
             })
             .ok();
@@ -278,6 +279,7 @@ impl GridView {
 
     fn finish_connection_import(
         &mut self,
+        list: u64,
         result: Result<usize, String>,
         saved: Result<Vec<bookie_app_services::read_session::ConnectionSummary>, String>,
     ) {
@@ -289,11 +291,11 @@ impl GridView {
         };
         match (result, saved) {
             (Ok(count), Ok(connections)) => {
-                self.connections = connections;
+                self.apply_connection_list(list, connections);
                 self.status = format!("Imported {}", plural(count, "connection", "connections"));
             }
             (Err(message), Ok(connections)) => {
-                self.connections = connections;
+                self.apply_connection_list(list, connections);
                 self.status = message;
             }
             (Err(message), Err(_)) => self.status = message,
@@ -582,12 +584,42 @@ mod tests {
         ] {
             view.update(cx, |view, _| {
                 let before = view.notices.items.len();
-                view.finish_connection_import(result, saved);
+                let list = view.connection_list.next();
+                view.finish_connection_import(list, result, saved);
                 assert_eq!(view.notices.items.len(), before + 1);
                 assert_eq!(view.notices.items[0].kind, kind);
                 assert_eq!(view.notices.items[0].text, view.status);
             });
         }
+    }
+
+    #[gpui::test]
+    fn an_older_connection_list_cannot_replace_a_newer_one(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        let summary = |name: &str| bookie_app_services::read_session::ConnectionSummary {
+            id: uuid::Uuid::new_v4(),
+            name: name.into(),
+            driver_id: "postgres".into(),
+            read_only: false,
+            environment: bookie_core::Environment::Local,
+            color: None,
+            group: None,
+            tags: Vec::new(),
+            location: Default::default(),
+        };
+        view.update(cx, |view, _| {
+            let older = view.connection_list.next();
+            let newer = view.connection_list.next();
+            view.apply_connection_list(newer, vec![summary("after delete")]);
+            view.apply_connection_list(older, vec![summary("deleted"), summary("after delete")]);
+            assert_eq!(view.connections.len(), 1);
+            assert_eq!(view.connections[0].name, "after delete");
+            view.finish_connection_import(older, Ok(1), Ok(vec![summary("stale import")]));
+            assert_eq!(
+                view.connections[0].name, "after delete",
+                "a stale import result keeps the newer list"
+            );
+        });
     }
 
     #[test]
