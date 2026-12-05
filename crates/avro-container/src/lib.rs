@@ -53,6 +53,15 @@ fn to_json(value: Value) -> Result<serde_json::Value, AvroError> {
                 .map(|(k, v)| Ok((k, to_json(v)?)))
                 .collect::<Result<_, AvroError>>()?,
         ),
+        Value::Date(days) => temporal_text(date(days), "%Y-%m-%d")?,
+        Value::TimeMillis(millis) => temporal_text(time(i64::from(millis) * 1_000_000), "%H:%M:%S%.3f")?,
+        Value::TimeMicros(micros) => temporal_text(micros.checked_mul(1_000).and_then(time), "%H:%M:%S%.6f")?,
+        Value::TimestampMillis(millis) => temporal_text(stamp(millis, 1_000_000), "%Y-%m-%dT%H:%M:%S%.3fZ")?,
+        Value::TimestampMicros(micros) => temporal_text(stamp(micros, 1_000), "%Y-%m-%dT%H:%M:%S%.6fZ")?,
+        Value::TimestampNanos(nanos) => temporal_text(stamp(nanos, 1), "%Y-%m-%dT%H:%M:%S%.9fZ")?,
+        Value::LocalTimestampMillis(millis) => temporal_text(stamp(millis, 1_000_000), "%Y-%m-%dT%H:%M:%S%.3f")?,
+        Value::LocalTimestampMicros(micros) => temporal_text(stamp(micros, 1_000), "%Y-%m-%dT%H:%M:%S%.6f")?,
+        Value::LocalTimestampNanos(nanos) => temporal_text(stamp(nanos, 1), "%Y-%m-%dT%H:%M:%S%.9f")?,
         other => {
             return Err(AvroError::Invalid(format!(
                 "an Avro {} value has no exact JSON form",
@@ -60,6 +69,32 @@ fn to_json(value: Value) -> Result<serde_json::Value, AvroError> {
             )));
         }
     })
+}
+
+fn date(days: i32) -> Option<chrono::NaiveDateTime> {
+    chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?
+        .checked_add_signed(chrono::TimeDelta::try_days(i64::from(days))?)?
+        .and_hms_opt(0, 0, 0)
+}
+
+fn time(nanos_of_day: i64) -> Option<chrono::NaiveDateTime> {
+    let seconds = u32::try_from(nanos_of_day.div_euclid(1_000_000_000)).ok()?;
+    let nanos = u32::try_from(nanos_of_day.rem_euclid(1_000_000_000)).ok()?;
+    let time = chrono::NaiveTime::from_num_seconds_from_midnight_opt(seconds, nanos)?;
+    Some(chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?.and_time(time))
+}
+
+fn stamp(units: i64, nanos_per_unit: i64) -> Option<chrono::NaiveDateTime> {
+    let nanos = i128::from(units) * i128::from(nanos_per_unit);
+    let seconds = i64::try_from(nanos.div_euclid(1_000_000_000)).ok()?;
+    let fraction = u32::try_from(nanos.rem_euclid(1_000_000_000)).ok()?;
+    chrono::DateTime::from_timestamp(seconds, fraction).map(|stamp| stamp.naive_utc())
+}
+
+fn temporal_text(value: Option<chrono::NaiveDateTime>, format: &str) -> Result<serde_json::Value, AvroError> {
+    value
+        .map(|value| serde_json::Value::String(value.format(format).to_string()))
+        .ok_or_else(|| AvroError::Invalid("an Avro date or time is outside the supported range".into()))
 }
 
 fn finite(number: f64) -> Result<serde_json::Value, AvroError> {
@@ -75,10 +110,9 @@ fn kind(value: &Value) -> &'static str {
     match value {
         Value::Bytes(_) => "bytes",
         Value::Fixed(..) => "fixed",
-        Value::Date(_) => "date",
         Value::Decimal(_) | Value::BigDecimal(_) => "decimal",
         Value::Duration(_) => "duration",
-        _ => "time or timestamp",
+        _ => "logical",
     }
 }
 
@@ -120,14 +154,61 @@ mod tests {
     fn values_without_an_exact_json_form_are_refused_not_nulled_or_debug_printed() {
         let nan = single(r#"{"type":"double"}"#, Value::Double(f64::NAN));
         assert!(matches!(decode_container(&nan), Err(AvroError::Invalid(_))));
-        let date = single(r#"{"type":"int","logicalType":"date"}"#, Value::Date(19723));
-        let error = decode_container(&date).unwrap_err();
+        let decimal = single(
+            r#"{"type":"bytes","logicalType":"decimal","precision":4,"scale":2}"#,
+            Value::Decimal(apache_avro::Decimal::new([0x04, 0xd2]).unwrap()),
+        );
+        let error = decode_container(&decimal).unwrap_err();
         assert_eq!(
             error,
-            AvroError::Invalid("an Avro date value has no exact JSON form".into())
+            AvroError::Invalid("an Avro decimal value has no exact JSON form".into())
         );
         let finite = single(r#"{"type":"double"}"#, Value::Double(1.5));
         assert_eq!(decode_container(&finite).unwrap().0, [serde_json::json!(1.5)]);
+    }
+
+    #[test]
+    fn dates_and_timestamps_preview_as_exact_iso_text() {
+        for (schema, value, expected) in [
+            (
+                r#"{"type":"int","logicalType":"date"}"#,
+                Value::Date(19723),
+                "2024-01-01",
+            ),
+            (r#"{"type":"int","logicalType":"date"}"#, Value::Date(-1), "1969-12-31"),
+            (
+                r#"{"type":"int","logicalType":"time-millis"}"#,
+                Value::TimeMillis(45_296_789),
+                "12:34:56.789",
+            ),
+            (
+                r#"{"type":"long","logicalType":"time-micros"}"#,
+                Value::TimeMicros(45_296_000_001),
+                "12:34:56.000001",
+            ),
+            (
+                r#"{"type":"long","logicalType":"timestamp-millis"}"#,
+                Value::TimestampMillis(1_704_067_200_123),
+                "2024-01-01T00:00:00.123Z",
+            ),
+            (
+                r#"{"type":"long","logicalType":"timestamp-micros"}"#,
+                Value::TimestampMicros(-1),
+                "1969-12-31T23:59:59.999999Z",
+            ),
+            (
+                r#"{"type":"long","logicalType":"local-timestamp-millis"}"#,
+                Value::LocalTimestampMillis(1_704_067_200_000),
+                "2024-01-01T00:00:00.000",
+            ),
+        ] {
+            let container = single(schema, value);
+            assert_eq!(
+                decode_container(&container).unwrap().0,
+                [serde_json::json!(expected)],
+                "{schema}"
+            );
+        }
     }
 
     #[test]
