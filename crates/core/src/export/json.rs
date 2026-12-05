@@ -159,6 +159,10 @@ fn json_export_value(value: &Value, mixed_column: bool) -> JsonExportValue {
             kind: "json_text",
             value: serde_json::Value::String(source.clone()),
         },
+        Value::Bytes(bytes) | Value::TextBytes(bytes) => JsonExportValue::Tagged {
+            kind: "bytes",
+            value: serde_json::Value::String(super::hex_encode(bytes)),
+        },
         value => JsonExportValue::Value(value_to_json(value)),
     }
 }

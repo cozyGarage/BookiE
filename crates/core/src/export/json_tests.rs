@@ -347,3 +347,19 @@ fn json_lines_preserves_raw_json_as_exact_source_text() {
     let json: serde_json::Value = serde_json::from_str(&render_json(&columns, &rows)).unwrap();
     assert_eq!(json[0], expected);
 }
+
+#[test]
+fn json_exports_tag_bytes_so_they_differ_from_hex_looking_text() {
+    let columns = vec![column("payload"), column("label")];
+    let row = vec![Value::Bytes(vec![0x41, 0xff]), Value::Text("\\x41ff".into())];
+
+    let output: serde_json::Value = serde_json::from_str(&render_json(&columns, std::slice::from_ref(&row))).unwrap();
+
+    assert_eq!(
+        output[0],
+        serde_json::json!({
+            "payload": {"$bookie": {"type": "bytes", "value": "41ff"}},
+            "label": "\\x41ff"
+        })
+    );
+}

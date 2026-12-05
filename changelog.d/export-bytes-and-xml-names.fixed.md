@@ -1,0 +1,1 @@
+Export: JSON and JSON Lines mark binary values with a bytes type tag, and XML marks them with encoding="hex", so they no longer look like text. XML export gives duplicate or colliding column names distinct elements.
