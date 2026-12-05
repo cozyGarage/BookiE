@@ -273,3 +273,29 @@ pub(crate) async fn view_definition(
     let text = format!("CREATE {kind} {qualified} AS\n{}", body.trim_start());
     Ok(Some(bookie_core::cap_definition_marked(&text)))
 }
+
+pub(crate) async fn trigger_definition(
+    connection: &mut sqlx::PgConnection,
+    schema: Option<&str>,
+    table: &str,
+    name: &str,
+) -> Result<Option<String>, DriverError> {
+    let definition: Option<String> = sqlx::query_scalar(
+        "SELECT pg_catalog.pg_get_triggerdef(t.oid, true)
+         FROM pg_catalog.pg_trigger t
+         JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         WHERE NOT t.tgisinternal
+           AND n.nspname = COALESCE($1, pg_catalog.current_schema())
+           AND c.relname = $2
+           AND t.tgname = $3
+           AND pg_catalog.has_table_privilege(c.oid, 'SELECT')",
+    )
+    .bind(schema)
+    .bind(table)
+    .bind(name)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(map_sqlx_error)?;
+    Ok(definition.map(|text| bookie_core::cap_definition_marked(&text)))
+}

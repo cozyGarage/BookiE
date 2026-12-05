@@ -112,6 +112,9 @@ impl Connection for CatalogConn {
         self.record_exclusion("objects", schemas);
         self.answer(Vec::new())
     }
+    async fn trigger_definition(&self, _: Option<&str>, _: &str, _: &str) -> Result<Option<String>, DriverError> {
+        self.answer(Some("CREATE TRIGGER t BEFORE INSERT ON orders secret_marker".into()))
+    }
     async fn view_definition(&self, _: Option<&str>, _: &str) -> Result<Option<String>, DriverError> {
         self.answer(Some("CREATE VIEW v AS SELECT 'secret_marker'".into()))
     }
@@ -364,6 +367,8 @@ async fn run_every_read(guard: &PolicyGuard, control: Option<&OperationControl>)
             .list_objects_excluding_controlled(kind, schema, &[], c)),
         read!(guard.routine_definition(&routine), |c| guard
             .routine_definition_controlled(&routine, c)),
+        read!(guard.trigger_definition(schema, "t", "tr"), |c| guard
+            .trigger_definition_controlled(schema, "t", "tr", c)),
         read!(guard.view_definition(schema, "v"), |c| guard
             .view_definition_controlled(schema, "v", c)),
         read!(guard.fetch_columns(schema, "t"), |c| guard
@@ -1011,4 +1016,24 @@ async fn a_failed_view_definition_read_records_a_failed_terminal_outcome() {
         events.last().map(|event| event.terminal_status),
         Some(AuditTerminalStatus::Failed)
     );
+}
+
+#[tokio::test]
+async fn a_trigger_definition_read_is_audited_with_its_table_and_name_and_never_its_text() {
+    for controlled in [false, true] {
+        let (guard, _calls, audit) = catalog_guard(false);
+        let definition = if controlled {
+            guard
+                .trigger_definition_controlled(Some("public"), "orders", "audit_orders", &control())
+                .await
+        } else {
+            guard.trigger_definition(Some("public"), "orders", "audit_orders").await
+        };
+        assert!(matches!(definition, Ok(Some(_))));
+        let events = audit.events.lock().expect("events");
+        assert_eq!(events.len(), 2, "an intent and a terminal outcome");
+        assert_eq!(events[1].terminal_status, AuditTerminalStatus::Succeeded);
+        assert_eq!(events[0].targets, ["trigger:public.orders.audit_orders"]);
+        assert!(!format!("{events:?}").contains("secret_marker"));
+    }
 }

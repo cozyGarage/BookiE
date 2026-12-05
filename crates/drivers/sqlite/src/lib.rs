@@ -275,6 +275,25 @@ impl Connection for SqliteConnection {
         self.collect_schema_objects(&mut connection, "view").await
     }
 
+    async fn trigger_definition(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        let catalog = bookie_core::sql_dialect::quote_ident("sqlite", schema.unwrap_or("main"));
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        let definition: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT sql FROM {catalog}.sqlite_master WHERE type = 'trigger' AND tbl_name = ? AND name = ?"
+        )))
+        .bind(table)
+        .bind(name)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(definition.map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
     async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
         let catalog = bookie_core::sql_dialect::quote_ident("sqlite", schema.unwrap_or("main"));
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
