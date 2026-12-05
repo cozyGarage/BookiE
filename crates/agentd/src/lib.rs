@@ -144,6 +144,19 @@ impl Connection for SessionConnection {
             .await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        self.inner.view_definition(schema, name).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        self.inner.view_definition_controlled(schema, name, control).await
+    }
+
     async fn routine_definition(
         &self,
         routine: &bookie_core::RoutineRef,
