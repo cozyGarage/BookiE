@@ -191,7 +191,12 @@ fn temporal_values_search_as_the_grid_displays_them() {
     ));
     assert!(matches(contains("2024-05-01 10:00", ColumnScope::Any), &row));
     assert!(matches(contains("08:30:15", ColumnScope::Column(1)), &row));
-    assert!(!matches(contains("08:30:15.123", ColumnScope::Column(1)), &row));
+    assert!(matches(contains("08:30:15.123", ColumnScope::Column(1)), &row));
+    assert!(!matches(contains("08:30:15.124", ColumnScope::Column(1)), &row));
+    let fractional = [Value::TimestampTz(
+        Utc.with_ymd_and_hms(2024, 5, 1, 10, 0, 0).unwrap() + chrono::TimeDelta::milliseconds(250),
+    )];
+    assert!(matches(contains("10:00:00.25", ColumnScope::Column(0)), &fractional));
 }
 
 #[test]
