@@ -5,6 +5,10 @@ pub(super) use bookie_app_services::value_input::*;
 
 use bookie_core::{ColumnInfo, EnumInputStyle, Value};
 
+#[cfg(test)]
+#[path = "../../../../../../crates/drivers/shared/xlsx_assertions.rs"]
+mod xlsx_assertions;
+
 pub(super) fn input_error_message(error: ValueInputError) -> String {
     crate::services::edit_error_text::value_input_message(&error)
 }

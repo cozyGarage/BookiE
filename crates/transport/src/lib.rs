@@ -307,17 +307,25 @@ fn validate_client_tls_auth(driver: &dyn DatabaseDriver, opts: &ConnectOptions) 
         .into());
     }
     for path in [cert, key] {
-        let file = std::fs::File::open(path)
-            .map_err(|_| DriverError::Unsupported("TLS client certificate or key file cannot be opened".into()))?;
-        let metadata = file
-            .metadata()
-            .map_err(|_| DriverError::Unsupported("TLS client certificate or key file cannot be inspected".into()))?;
-        if !metadata.is_file() || metadata.len() > 1024 * 1024 {
-            return Err(DriverError::Unsupported(
-                "TLS client certificate and key must be regular files no larger than 1 MiB".into(),
-            )
-            .into());
-        }
+        check_client_tls_file(std::path::Path::new(path))?;
+    }
+    Ok(())
+}
+
+fn check_client_tls_file(path: &std::path::Path) -> Result<(), DriverError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| DriverError::Unsupported("TLS client certificate or key file cannot be opened".into()))?;
+    let metadata = file
+        .metadata()
+        .map_err(|_| DriverError::Unsupported("TLS client certificate or key file cannot be inspected".into()))?;
+    if !metadata.is_file() || metadata.len() > 1024 * 1024 {
+        return Err(DriverError::Unsupported(
+            "TLS client certificate and key must be regular files no larger than 1 MiB".into(),
+        ));
     }
     Ok(())
 }

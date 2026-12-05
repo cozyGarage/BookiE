@@ -107,11 +107,7 @@ async fn assert_nonempty_enum_set_xlsx(connection: &dyn Connection, suffix: usiz
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     for (text, xml) in [
         ("happy", "happy"),
         ("read", "read"),
@@ -128,7 +124,7 @@ async fn assert_nonempty_enum_set_xlsx(connection: &dyn Connection, suffix: usiz
         );
     }
     assert!(
-        sheet.contains("<c r=\"B4\" t=\"s\">"),
+        crate::xlsx_assertions::has_text_cell(&sheet, "B4"),
         "literal ENUM/SET strings must be string cells: {sheet}"
     );
     assert!(!sheet.contains("r=\"B5\""), "SQL NULL enum must remain blank: {sheet}");

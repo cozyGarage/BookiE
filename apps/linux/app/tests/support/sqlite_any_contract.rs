@@ -218,13 +218,12 @@ async fn sqlite_cast_blob_any_csv_round_trip_preserves_computed_bytes() {
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     for row in 2..=7 {
-        assert!(sheet.contains(&format!("<c r=\"B{row}\" t=\"s\">")), "{sheet}");
+        assert!(
+            super::xlsx_assertions::has_text_cell(&sheet, &format!("B{row}")),
+            "{sheet}"
+        );
     }
     for value in ["\\x3432", "\\x312e35", "\\x", "\\x00ff", "\\x6e6f74206e756d65726963"] {
         assert!(shared_strings.contains(&format!("<t>{value}</t>")), "{shared_strings}");

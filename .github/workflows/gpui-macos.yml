@@ -108,7 +108,8 @@ jobs:
               "$pg_bin/pg_ctl" -D "$scratch/postgres" -m fast -w stop || return
             fi
             if [ "$mounted" = true ]; then
-              hdiutil detach "$mountpoint" || hdiutil detach -force "$mountpoint" || return
+              bash scripts/detach-test-volume.sh "$mountpoint" || return
+              mounted=false
             fi
             rm -rf -- "$scratch"
           }

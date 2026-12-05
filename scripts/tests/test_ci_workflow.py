@@ -1585,6 +1585,11 @@ class CiWorkflowTests(unittest.TestCase):
                 "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-app-services", "--test",
                 "it", "value_path::null_default::tests::", "--", "--include-ignored", "--test-threads=1",
             ],
+            [
+                "bash", "scripts/run-rust-tests.sh", "--locked", "-p", "bookie-app-services", "--test",
+                "it", "bulk_import_mysql_baseline::governed_table_comment_create_and_edit_round_trip", "--",
+                "--include-ignored", "--test-threads=1",
+            ],
         ])
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         consumers = workflow.split("  consumers:\n", 1)[1].split("  keyring:\n", 1)[0]

@@ -98,7 +98,7 @@ crates/core/src/sql_dialect/updates.rs 3
 crates/core/src/sql_dialect_tests.rs 13
 crates/core/src/sql_format/mod.rs 20
 crates/core/src/sql_format/significant_tokens.rs 8
-crates/core/src/sql_literal.rs 28
+crates/core/src/sql_literal.rs 25
 crates/core/src/sql_literal_tests.rs 8
 crates/core/src/tls.rs 14
 crates/core/src/transaction.rs 4

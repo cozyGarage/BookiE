@@ -9,8 +9,12 @@ NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
 def read_workbook(path):
     with zipfile.ZipFile(path) as archive:
-        shared = ET.fromstring(archive.read("xl/sharedStrings.xml"))
-        strings = ["".join(node.itertext()) for node in shared.findall("s:si", NS)]
+        try:
+            shared = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+        except KeyError:
+            strings = []
+        else:
+            strings = ["".join(node.itertext()) for node in shared.findall("s:si", NS)]
         sheet = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
     assert not sheet.findall(".//s:f", NS), "exported data became a spreadsheet formula"
     cells = {}
@@ -18,7 +22,13 @@ def read_workbook(path):
         value = cell.find("s:v", NS)
         kind = cell.get("t", "n")
         text = value.text if value is not None else ""
-        cells[cell.attrib["r"]] = (kind, strings[int(text)] if kind == "s" else text)
+        if kind == "s":
+            text = strings[int(text)]
+        elif kind == "inlineStr":
+            inline = cell.find("s:is", NS)
+            text = "" if inline is None else "".join(inline.itertext())
+            kind = "s"
+        cells[cell.attrib["r"]] = (kind, text)
     return cells
 
 

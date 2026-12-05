@@ -265,7 +265,7 @@ async fn nested_bson_special_values_keep_exact_extended_json_types() {
         |_| {},
     )
     .expect("export MongoDB result to XLSX");
-    let nested_cell = super::xlsx_shared_cell_text(&workbook_path, nested, 2).expect("read nested XLSX cell");
+    let nested_cell = super::xlsx_text_cell_text(&workbook_path, nested, 2).expect("read nested XLSX cell");
     if let Some(marker) = missing_nested_xlsx_marker(&nested_cell) {
         panic!("nested XLSX cell missing {marker}: {nested_cell}");
     }
@@ -360,21 +360,20 @@ fn write_nested_xlsx(nested: serde_json::Value) -> (tempfile::TempDir, std::path
 #[test]
 fn xlsx_nested_cell_requires_its_own_date_and_binary_markers() {
     let (_full_dir, full_path) = write_nested_xlsx(nested_extended_json(true, true));
-    let nested_cell = super::xlsx_shared_cell_text(&full_path, 3, 2).expect("nested cell");
+    let nested_cell = super::xlsx_text_cell_text(&full_path, 3, 2).expect("nested cell");
     assert_eq!(missing_nested_xlsx_marker(&nested_cell), None, "{nested_cell}");
     assert!(!nested_cell.contains(r#""subType":"04""#), "{nested_cell}");
     assert!(!nested_cell.contains(r#""subType":"80""#), "{nested_cell}");
-    let top_level_date = super::xlsx_shared_cell_text(&full_path, 0, 2).expect("top-level date cell");
+    let top_level_date = super::xlsx_text_cell_text(&full_path, 0, 2).expect("top-level date cell");
     assert!(top_level_date.contains("$numberLong"), "{top_level_date}");
     assert!(!top_level_date.contains("1234567890123"), "{top_level_date}");
 
     let (_dropped_date_dir, dropped_date_path) = write_nested_xlsx(nested_extended_json(false, true));
-    let dropped_date_cell = super::xlsx_shared_cell_text(&dropped_date_path, 3, 2).expect("nested cell without date");
+    let dropped_date_cell = super::xlsx_text_cell_text(&dropped_date_path, 3, 2).expect("nested cell without date");
     assert_eq!(missing_nested_xlsx_marker(&dropped_date_cell), Some(NESTED_XLSX_DATE));
     assert!(dropped_date_cell.contains(NESTED_XLSX_DECIMAL), "{dropped_date_cell}");
     assert!(dropped_date_cell.contains(NESTED_XLSX_BINARY), "{dropped_date_cell}");
-    let dropped_date_workbook =
-        super::read_zip_text(&dropped_date_path, "xl/sharedStrings.xml").expect("shared strings");
+    let dropped_date_workbook = super::read_xlsx_string_data(&dropped_date_path).expect("XLSX string data");
     assert!(dropped_date_workbook.contains("$numberLong"), "{dropped_date_workbook}");
     assert!(
         dropped_date_workbook.contains(r#""subType":"04""#),
@@ -387,14 +386,13 @@ fn xlsx_nested_cell_requires_its_own_date_and_binary_markers() {
 
     let (_dropped_binary_dir, dropped_binary_path) = write_nested_xlsx(nested_extended_json(true, false));
     let dropped_binary_cell =
-        super::xlsx_shared_cell_text(&dropped_binary_path, 3, 2).expect("nested cell without binary");
+        super::xlsx_text_cell_text(&dropped_binary_path, 3, 2).expect("nested cell without binary");
     assert_eq!(
         missing_nested_xlsx_marker(&dropped_binary_cell),
         Some(NESTED_XLSX_BINARY)
     );
     assert!(dropped_binary_cell.contains(NESTED_XLSX_DATE), "{dropped_binary_cell}");
-    let dropped_binary_workbook =
-        super::read_zip_text(&dropped_binary_path, "xl/sharedStrings.xml").expect("shared strings");
+    let dropped_binary_workbook = super::read_xlsx_string_data(&dropped_binary_path).expect("XLSX string data");
     assert!(
         dropped_binary_workbook.contains(r#""subType":"04""#),
         "{dropped_binary_workbook}"

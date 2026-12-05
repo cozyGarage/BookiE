@@ -143,18 +143,45 @@ pub(crate) async fn trigger_definition(
         Value::Int(cap),
     ];
     let result = run_query(client, TRIGGER_DEFINITION_SQL, &params, 2).await?;
-    let Some(Value::Text(text)) = result.rows.first().and_then(|row| row.first()) else {
-        return Ok(None);
-    };
+    Ok(match result.rows.first().and_then(|row| row.first()) {
+        Some(Value::Text(text)) => Some(marked_server_cut(text)),
+        _ => None,
+    })
+}
+
+const VIEW_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(v.object_id), @P3 + 1) \
+    FROM sys.views v \
+    JOIN sys.schemas s ON s.schema_id = v.schema_id \
+    WHERE s.name = COALESCE(@P1, SCHEMA_NAME()) AND v.name = @P2";
+
+pub(crate) async fn view_definition(
+    client: &mut MssqlClient,
+    schema: Option<&str>,
+    name: &str,
+) -> Result<Option<String>, DriverError> {
+    let cap = i64::try_from(ROUTINE_DEFINITION_LIMIT_BYTES).unwrap_or(i64::MAX);
+    let params = [
+        schema.map_or(Value::Null, |schema| Value::Text(schema.to_owned())),
+        Value::Text(name.to_owned()),
+        Value::Int(cap),
+    ];
+    let result = run_query(client, VIEW_DEFINITION_SQL, &params, 2).await?;
+    Ok(match result.rows.first().and_then(|row| row.first()) {
+        Some(Value::Text(text)) => Some(marked_server_cut(text)),
+        _ => None,
+    })
+}
+
+fn marked_server_cut(text: &str) -> String {
     let (definition, cut) = cap_definition(text, ROUTINE_DEFINITION_LIMIT_BYTES);
-    Ok(Some(if cut {
+    if cut {
         format!(
             "{definition}\n\n-- The definition was cut at {} bytes.",
             definition.len()
         )
     } else {
         definition
-    }))
+    }
 }
 
 fn routine_kind(object_type: &str) -> &'static str {
@@ -284,5 +311,16 @@ mod tests {
 
         let row_missing_name = vec![Value::Text("sales".into())];
         assert!(object_from_row(CatalogObjectKind::Trigger, &row_missing_name).is_none());
+    }
+
+    #[test]
+    fn a_definition_the_server_cut_is_marked_without_a_total() {
+        let at_limit = "x".repeat(ROUTINE_DEFINITION_LIMIT_BYTES);
+        assert_eq!(marked_server_cut(&at_limit), at_limit);
+        let over = "x".repeat(ROUTINE_DEFINITION_LIMIT_BYTES + 1);
+        assert_eq!(
+            marked_server_cut(&over),
+            format!("{at_limit}\n\n-- The definition was cut at {ROUTINE_DEFINITION_LIMIT_BYTES} bytes.")
+        );
     }
 }

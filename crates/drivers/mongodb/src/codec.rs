@@ -228,7 +228,7 @@ fn json_to_bson(value: serde_json::Value) -> Result<Bson, String> {
         serde_json::Value::Number(value) => {
             if let Some(integer) = value.as_i64() {
                 Bson::Int64(integer)
-            } else if value.as_u64().is_some() {
+            } else if value.as_u64().is_some() || is_integer_literal(&value.to_string()) {
                 Bson::Decimal128(
                     value
                         .to_string()
@@ -286,3 +286,8 @@ fn bson_from_json_object(values: serde_json::Map<String, serde_json::Value>) -> 
 #[cfg(test)]
 #[path = "codec_tests.rs"]
 mod tests;
+
+fn is_integer_literal(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+}

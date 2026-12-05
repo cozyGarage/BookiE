@@ -1,4 +1,5 @@
 use std::io::Write;
+use std::path::Path;
 
 use chrono::{Datelike, Timelike};
 use rust_xlsxwriter::{Format, Workbook, Worksheet, XlsxError};
@@ -31,6 +32,7 @@ impl CellFormats {
 }
 
 pub(crate) struct XlsxWriter {
+    workbook: Workbook,
     sheet: Worksheet,
     formats: CellFormats,
     preserve_sqlite_result_types: bool,
@@ -38,15 +40,24 @@ pub(crate) struct XlsxWriter {
 }
 
 impl XlsxWriter {
+    #[cfg(test)]
     pub(crate) fn new(rows: usize, preserve_sqlite_result_types: bool) -> Result<Self, ExportError> {
+        Self::new_in(rows, preserve_sqlite_result_types, &std::env::temp_dir())
+    }
+
+    pub(crate) fn new_in(rows: usize, preserve_sqlite_result_types: bool, tempdir: &Path) -> Result<Self, ExportError> {
         if rows > MAX_WORKBOOK_ROWS {
             return Err(ExportError::WorkbookTooLarge {
                 limit: MAX_WORKBOOK_ROWS,
                 rows,
             });
         }
+        let mut workbook = Workbook::new();
+        workbook.set_tempdir(tempdir)?;
+        let sheet = workbook.new_worksheet_with_constant_memory()?;
         Ok(Self {
-            sheet: Worksheet::new(),
+            workbook,
+            sheet,
             formats: CellFormats::new(),
             preserve_sqlite_result_types,
             tagged_columns: Vec::new(),
@@ -106,11 +117,13 @@ impl ResultWriter for XlsxWriter {
         Ok(())
     }
 
-    fn finish(&mut self, output: &mut dyn Write) -> Result<(), ExportError> {
-        let mut workbook = Workbook::new();
-        workbook.push_worksheet(std::mem::replace(&mut self.sheet, Worksheet::new()));
-        let bytes = workbook.save_to_buffer()?;
-        output.write_all(&bytes)?;
+    fn finish(&mut self, output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
+        self.workbook
+            .push_worksheet(std::mem::replace(&mut self.sheet, Worksheet::new()));
+        self.workbook.save_to_writer(output).map_err(|error| match error {
+            XlsxError::ZipError(zip::result::ZipError::Io(error)) => ExportError::Write(error),
+            error => ExportError::Workbook(error),
+        })?;
         Ok(())
     }
 }

@@ -39,3 +39,35 @@ async fn a_view_is_listed_as_a_view_and_not_as_a_table() {
         ["id", "name"]
     );
 }
+
+#[tokio::test]
+async fn a_view_definition_is_its_create_statement_and_a_table_has_none() {
+    let connection = DuckdbDriver
+        .connect(ConnectOptions {
+            database: ":memory:".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    for sql in [
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR)",
+        "CREATE VIEW \"odd view\" AS SELECT id FROM t WHERE id > 41",
+        "CREATE TEMP VIEW shadowed AS SELECT 2 AS temp_marker",
+    ] {
+        connection.execute(sql).await.unwrap();
+    }
+
+    let definition = connection
+        .view_definition(Some("main"), "odd view")
+        .await
+        .unwrap()
+        .expect("the view has a definition");
+    assert!(
+        definition.starts_with("CREATE VIEW") && definition.contains("41"),
+        "{definition}"
+    );
+    let temp = connection.view_definition(None, "shadowed").await.unwrap();
+    assert!(temp.is_some_and(|text| text.contains("temp_marker")));
+    assert_eq!(connection.view_definition(Some("main"), "t").await.unwrap(), None);
+    assert_eq!(connection.view_definition(Some("main"), "missing").await.unwrap(), None);
+}

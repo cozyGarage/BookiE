@@ -788,10 +788,9 @@ async fn sqlite_json_group_object_any_csv_round_trip_preserves_native_text() {
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet)
         .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(&mut archive.by_name("xl/sharedStrings.xml").unwrap(), &mut shared_strings)
-        .unwrap();
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     for row in 2..=4 {
-        assert!(sheet.contains(&format!("<c r=\"B{row}\" t=\"s\">")), "{sheet}");
+        assert!(super::xlsx_assertions::has_text_cell(&sheet, &format!("B{row}")), "{sheet}");
     }
     assert!(shared_strings.contains(expected_first_result));
     assert!(shared_strings.contains(r#"{"nil":null}"#));
@@ -969,14 +968,10 @@ async fn sqlite_json_extract_any_csv_round_trip_preserves_runtime_storage_classe
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
-    assert!(sheet.contains("<c r=\"B2\" t=\"s\">"), "{sheet}");
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
+    assert!(super::xlsx_assertions::has_text_cell(&sheet, "B2"), "{sheet}");
     assert!(sheet.contains("<c r=\"B3\"><v>1.25</v></c>"), "{sheet}");
-    assert!(sheet.contains("<c r=\"B4\" t=\"s\">"), "{sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&sheet, "B4"), "{sheet}");
     assert!(sheet.contains("<c r=\"B5\"><v>1</v></c>"), "{sheet}");
     for text in [
         "9223372036854775807",

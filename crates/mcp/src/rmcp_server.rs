@@ -63,6 +63,9 @@ impl ServerHandler for BridgeHandler {
             .bridge
             .authenticate(&token)
             .map_err(|_| ErrorData::invalid_request("authentication failed", None))?;
+        self.bridge
+            .check_rate(&token)
+            .map_err(|message| ErrorData::invalid_request(message, None))?;
         let tools = TOOL_NAMES
             .iter()
             .filter(|name| token.allows_tool(name))

@@ -577,6 +577,22 @@ impl Connection for MssqlConnection {
             .await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let mut client = self.client().await?;
+        catalog::view_definition(&mut client, schema, name).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let mut client = bookie_core::run_controlled_setup(self.client(), control).await??;
+        self.run_abandonable(catalog::view_definition(&mut client, schema, name), control)
+            .await
+    }
+
     async fn routine_definition(
         &self,
         routine: &bookie_core::RoutineRef,
@@ -1125,6 +1141,15 @@ async fn exec_simple(client: &mut MssqlClient, sql: &str) -> Result<(), DriverEr
     Ok(())
 }
 
+fn sql_server_precision<T>(value: T, nanosecond: u32) -> Result<T, DriverError> {
+    if !nanosecond.is_multiple_of(100) || nanosecond >= 1_000_000_000 {
+        return Err(DriverError::Unsupported(
+            "SQL Server keeps time to 100 nanoseconds; this value has finer digits or a leap second".into(),
+        ));
+    }
+    Ok(value)
+}
+
 fn boxed_params(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>, DriverError> {
     params
         .iter()
@@ -1147,9 +1172,9 @@ fn boxed_params(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>, DriverError> {
                     ));
                 }
                 Value::Date(d) => Box::new(*d),
-                Value::Time(t) => Box::new(*t),
-                Value::DateTime(dt) => Box::new(*dt),
-                Value::TimestampTz(ts) => Box::new(*ts),
+                Value::Time(t) => Box::new(sql_server_precision(*t, chrono::Timelike::nanosecond(t))?),
+                Value::DateTime(dt) => Box::new(sql_server_precision(*dt, chrono::Timelike::nanosecond(dt))?),
+                Value::TimestampTz(ts) => Box::new(sql_server_precision(*ts, chrono::Timelike::nanosecond(ts))?),
                 Value::Decimal(d) => Box::new(*d),
                 Value::Uuid(u) => Box::new(*u),
                 // TDS has no JSON type; SQL Server stores JSON as nvarchar.

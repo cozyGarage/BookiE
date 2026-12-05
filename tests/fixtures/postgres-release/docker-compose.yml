@@ -67,6 +67,7 @@ services:
 
   toxiproxy:
     image: ghcr.io/shopify/toxiproxy:2.12.0
+    user: "65532:65532"
     command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
     depends_on:
       bastion:

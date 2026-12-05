@@ -1828,6 +1828,7 @@ name = "bookie-driver-oracle"
 version = "0.3.0"
 dependencies = [
  "async-trait",
+ "bookie-app-services",
  "bookie-core",
  "chrono",
  "oracledb",
@@ -10313,6 +10314,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2eedbb371a442ed16337a70bcbe143a1a4a2ecea6b0339dd0a62aa763a10604a"
 dependencies = [
  "chrono",
+ "tempfile",
  "zip",
 ]
 

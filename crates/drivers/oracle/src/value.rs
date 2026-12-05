@@ -2,10 +2,9 @@ use bookie_core::{DriverError, Value};
 use chrono::NaiveDate;
 use oracledb::{OracleNumber, OracleTimestamp, Row};
 use rust_decimal::Decimal;
-use std::str::FromStr;
 
 pub(crate) fn decimal_or_undecodable(digits: &str, type_name: &str) -> Value {
-    match Decimal::from_str(digits) {
+    match Decimal::from_str_exact(digits) {
         Ok(value) => Value::Decimal(value),
         Err(_) => Value::Undecodable(type_name.to_string()),
     }
@@ -78,6 +77,15 @@ pub(crate) fn cell(row: &Row, index: usize, db_type: &str, type_name: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::str::FromStr;
+
+    #[test]
+    fn extra_fractional_digits_are_marked_undecodable_not_rounded() {
+        assert_eq!(
+            decimal_or_undecodable("0.1234567890123456789012345678901234567", "NUMBER"),
+            Value::Undecodable("NUMBER".into())
+        );
+    }
 
     #[test]
     fn a_number_that_fits_keeps_every_digit_and_its_scale() {
