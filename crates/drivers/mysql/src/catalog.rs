@@ -24,3 +24,144 @@ pub(super) async fn list_relations(
         })
         .collect())
 }
+
+pub(super) async fn view_definition(
+    connection: &mut sqlx::MySqlConnection,
+    schema: Option<&str>,
+    name: &str,
+) -> Result<Option<String>, DriverError> {
+    let found: Option<String> = sqlx::query_scalar(
+        "SELECT CAST(table_schema AS CHAR)
+         FROM information_schema.views
+         WHERE table_schema = COALESCE(?, DATABASE()) AND table_name = ?",
+    )
+    .bind(schema)
+    .bind(name)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(super::map_sqlx_error)?;
+    let Some(view_schema) = found else {
+        return Ok(None);
+    };
+    let target = format!(
+        "{}.{}",
+        bookie_core::sql_dialect::quote_ident("mysql", &view_schema),
+        bookie_core::sql_dialect::quote_ident("mysql", name)
+    );
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("SHOW CREATE VIEW {target}")))
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(super::map_sqlx_error)?;
+    let text = match row.try_get::<Option<String>, _>(1) {
+        Ok(text) => text,
+        Err(_) => row
+            .try_get::<Option<Vec<u8>>, _>(1)
+            .map_err(super::map_sqlx_error)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+    };
+    Ok(text.map(|text| bookie_core::cap_definition_marked(&text)))
+}
+
+pub(super) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[bookie_core::CatalogObjectKind::Routine];
+
+pub(super) fn require_supported_kind(kind: bookie_core::CatalogObjectKind) -> Result<(), DriverError> {
+    if SUPPORTED_KINDS.contains(&kind) {
+        return Ok(());
+    }
+    Err(DriverError::Unsupported(format!("listing {} objects", kind.as_str())))
+}
+
+pub(super) async fn list_objects(
+    connection: &mut sqlx::MySqlConnection,
+    kind: bookie_core::CatalogObjectKind,
+    schema: Option<&str>,
+) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+    require_supported_kind(kind)?;
+    let limit = i64::try_from(bookie_core::CATALOG_OBJECT_LIMIT).unwrap_or(i64::MAX);
+    let rows = sqlx::query(
+        "SELECT CAST(routine_schema AS CHAR), CAST(routine_name AS CHAR), LOWER(CAST(routine_type AS CHAR))
+         FROM information_schema.routines
+         WHERE routine_schema = COALESCE(?, DATABASE())
+         ORDER BY 1, 2, 3
+         LIMIT ?",
+    )
+    .bind(schema)
+    .bind(limit)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(super::map_sqlx_error)?;
+    rows.iter()
+        .map(|row| {
+            Ok(bookie_core::CatalogObject {
+                kind,
+                schema: row.try_get(0).map_err(super::map_sqlx_error)?,
+                name: row.try_get(1).map_err(super::map_sqlx_error)?,
+                detail: row.try_get(2).map_err(super::map_sqlx_error)?,
+            })
+        })
+        .collect()
+}
+
+pub(super) async fn routine_definition(
+    connection: &mut sqlx::MySqlConnection,
+    routine: &bookie_core::RoutineRef,
+) -> Result<bookie_core::RoutineLookup, DriverError> {
+    let kinds: Vec<String> = sqlx::query_scalar(
+        "SELECT CAST(routine_type AS CHAR)
+         FROM information_schema.routines
+         WHERE routine_schema = ? AND routine_name = ?
+         ORDER BY 1
+         LIMIT 3",
+    )
+    .bind(routine.schema.as_str())
+    .bind(routine.name.as_str())
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(super::map_sqlx_error)?;
+    let kind = match kinds.as_slice() {
+        [] => return Ok(bookie_core::RoutineLookup::NotFound),
+        [kind] if kind.eq_ignore_ascii_case("FUNCTION") => "FUNCTION",
+        [kind] if kind.eq_ignore_ascii_case("PROCEDURE") => "PROCEDURE",
+        [other] => return Err(DriverError::Unsupported(format!("{other} definitions"))),
+        many => {
+            return Ok(bookie_core::RoutineLookup::Ambiguous {
+                signatures: many
+                    .iter()
+                    .map(|kind| format!("{} {}", kind.to_ascii_lowercase(), routine.name))
+                    .collect(),
+            });
+        }
+    };
+    let target = format!(
+        "{}.{}",
+        bookie_core::sql_dialect::quote_ident("mysql", &routine.schema),
+        bookie_core::sql_dialect::quote_ident("mysql", &routine.name)
+    );
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("SHOW CREATE {kind} {target}")))
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(super::map_sqlx_error)?;
+    let text = match row.try_get::<Option<String>, _>(2) {
+        Ok(text) => text,
+        Err(_) => row
+            .try_get::<Option<Vec<u8>>, _>(2)
+            .map_err(super::map_sqlx_error)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+    };
+    let Some(text) = text else {
+        return Err(DriverError::Unsupported(
+            "routine definitions without the privilege to read this routine's body".into(),
+        ));
+    };
+    let total_bytes = text.len() as u64;
+    let (definition, truncated) = bookie_core::cap_definition(&text, bookie_core::ROUTINE_DEFINITION_LIMIT_BYTES);
+    Ok(bookie_core::RoutineLookup::Found(bookie_core::RoutineDefinition {
+        schema: routine.schema.clone(),
+        name: routine.name.clone(),
+        kind: kind.to_ascii_lowercase(),
+        identity_arguments: String::new(),
+        definition,
+        total_bytes: Some(total_bytes),
+        truncated,
+    }))
+}
