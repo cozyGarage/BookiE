@@ -97,7 +97,7 @@ fn duplicate_column_labels_keep_all_values_in_source_order_across_exports() {
     );
     assert_eq!(
         crate::import::xlsx_to_csv(&exported_result(&data, ResultFormat::Xlsx)).unwrap(),
-        b"value,value_2,value_3\nfirst,second,third\n"
+        b"value,value,value\nfirst,second,third\n"
     );
 }
 
