@@ -6,6 +6,7 @@ use crate::assets::icon;
 use crate::sidebar_state::ObjectState;
 use crate::surfaces::{ListState, list_state, truncated};
 use bookie_gpui::theme::{Theme, size};
+use tokio_util::sync::CancellationToken;
 
 pub(crate) fn kind_label(kind: CatalogObjectKind) -> &'static str {
     match kind {
@@ -43,6 +44,42 @@ impl GridView {
                 if this.sidebar.finish_catalog_load(kind, &request, result) {
                     cx.notify();
                 }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn show_routine_definition(&mut self, object: bookie_core::CatalogObject, cx: &mut Context<Self>) {
+        let Some(session) = self.live.clone() else {
+            return;
+        };
+        if self.privacy_mode {
+            self.status = "Routine definitions are hidden in privacy mode".into();
+            cx.notify();
+            return;
+        }
+        let started_by = session.clone();
+        let name = object.name.clone();
+        let request = self.begin_info_request();
+        self.status = format!("Reading the definition of {name}…");
+        cx.spawn(async move |this, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move { session.routine_definition(&object, &CancellationToken::new()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if !this.is_current_session(&started_by) || this.privacy_mode || this.structure.info_request != request
+                {
+                    return;
+                }
+                match read {
+                    Ok(text) => {
+                        this.show_info(request, text, true);
+                        this.status = format!("Definition of {name}");
+                    }
+                    Err(message) => this.report_failure("read the routine definition", &message),
+                }
+                cx.notify();
             });
         })
         .detach();
@@ -118,6 +155,22 @@ impl GridView {
             }
             CatalogLine::Entry(kind, entry) => {
                 let row = state_row(self.catalog_state(kind), kind, entry, theme, self.privacy_mode);
+                if kind == CatalogObjectKind::Routine
+                    && let Some(ObjectState::Loaded(objects)) = self.catalog_state(kind)
+                    && let Some(object) = objects.get(entry).cloned()
+                {
+                    return div()
+                        .debug_selector(move || format!("catalog-routine-{entry}"))
+                        .cursor_pointer()
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(move |this, _: &gpui::MouseDownEvent, _, cx| {
+                                this.show_routine_definition(object.clone(), cx);
+                            }),
+                        )
+                        .child(row)
+                        .into_any_element();
+                }
                 let sequence = match self.catalog_state(kind) {
                     Some(ObjectState::Loaded(objects)) if kind == CatalogObjectKind::Sequence => {
                         objects.get(entry).cloned()
