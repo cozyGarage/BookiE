@@ -145,3 +145,92 @@ fn declared_column(row: &[Value]) -> ColumnInfo {
         domain_type: None,
     }
 }
+
+pub(crate) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[bookie_core::CatalogObjectKind::Routine];
+
+const ROUTINES_SQL: &str = "SELECT o.owner, o.object_name, LOWER(o.object_type) FROM all_objects o \
+    WHERE o.owner = :1 AND o.object_type IN ('FUNCTION', 'PROCEDURE') \
+    ORDER BY o.object_name FETCH FIRST 10000 ROWS ONLY";
+
+const ROUTINE_LINES: usize = 10_000;
+
+pub(crate) async fn list_objects(
+    connection: &OracleConnection,
+    kind: bookie_core::CatalogObjectKind,
+    schema: Option<&str>,
+    control: Option<&OperationControl>,
+) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+    if !SUPPORTED_KINDS.contains(&kind) {
+        return Err(DriverError::Unsupported(format!("listing {} objects", kind.as_str())));
+    }
+    let owner = match schema {
+        Some(schema) => schema.to_string(),
+        None => current_schema(connection, control).await?,
+    };
+    let result = connection
+        .read_query_with_control(ROUTINES_SQL, vec![owner], bookie_core::CATALOG_OBJECT_LIMIT, control)
+        .await?;
+    Ok(result
+        .rows
+        .iter()
+        .filter_map(|row| {
+            Some(bookie_core::CatalogObject {
+                kind,
+                schema: text(row, 0),
+                name: text(row, 1)?,
+                detail: text(row, 2),
+            })
+        })
+        .collect())
+}
+
+pub(crate) async fn routine_definition(
+    connection: &OracleConnection,
+    routine: &bookie_core::RoutineRef,
+    control: Option<&OperationControl>,
+) -> Result<bookie_core::RoutineLookup, DriverError> {
+    let kinds = connection
+        .read_query_with_control(
+            "SELECT object_type FROM all_objects WHERE owner = :1 AND object_name = :2 \
+             AND object_type IN ('FUNCTION', 'PROCEDURE')",
+            vec![routine.schema.clone(), routine.name.clone()],
+            2,
+            control,
+        )
+        .await?;
+    let Some(kind) = kinds.rows.iter().next().and_then(|row| text(row, 0)) else {
+        return Ok(bookie_core::RoutineLookup::NotFound);
+    };
+    let lines = connection
+        .read_query_with_control(
+            "SELECT text FROM all_source WHERE owner = :1 AND name = :2 AND type = :3 ORDER BY line",
+            vec![routine.schema.clone(), routine.name.clone(), kind.clone()],
+            ROUTINE_LINES + 1,
+            control,
+        )
+        .await?;
+    let mut source = String::from("CREATE OR REPLACE ");
+    let mut line_count = 0;
+    for row in lines.rows.iter() {
+        line_count += 1;
+        if line_count > ROUTINE_LINES {
+            break;
+        }
+        source.push_str(&text(row, 0).unwrap_or_default());
+    }
+    if line_count == 0 {
+        return Err(DriverError::Unsupported(
+            "routine definitions without the privilege to read this routine's source".into(),
+        ));
+    }
+    let (definition, cut) = bookie_core::cap_definition(&source, bookie_core::ROUTINE_DEFINITION_LIMIT_BYTES);
+    Ok(bookie_core::RoutineLookup::Found(bookie_core::RoutineDefinition {
+        schema: routine.schema.clone(),
+        name: routine.name.clone(),
+        kind: kind.to_ascii_lowercase(),
+        identity_arguments: String::new(),
+        definition,
+        total_bytes: (line_count <= ROUTINE_LINES).then_some(source.len() as u64),
+        truncated: cut || line_count > ROUTINE_LINES,
+    }))
+}
