@@ -222,6 +222,28 @@ fn pagination_mssql_uses_offset_fetch() {
 }
 
 #[test]
+fn pagination_oracle_uses_offset_fetch_with_or_without_an_order() {
+    assert_eq!(
+        build_order_and_pagination("oracle", Some("\"ID\" ASC"), 50, 100),
+        " ORDER BY \"ID\" ASC OFFSET 100 ROWS FETCH NEXT 50 ROWS ONLY"
+    );
+    assert_eq!(
+        build_order_and_pagination("oracle", None, 50, 0),
+        " OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY"
+    );
+}
+
+#[test]
+fn pagination_cassandra_has_no_offset_clause_for_a_first_page() {
+    assert_eq!(build_order_and_pagination("cassandra", None, 50, 0), " LIMIT 50");
+    assert_eq!(
+        build_order_and_pagination("cassandra", None, 50, 100),
+        " LIMIT 50 OFFSET 100",
+        "a later page stays invalid CQL instead of silently returning the first page"
+    );
+}
+
+#[test]
 fn pagination_mssql_synthesizes_order_by_when_unsorted() {
     // OFFSET / FETCH is a suffix of ORDER BY in T-SQL, so an
     // unsorted page still needs one to parse at all.
