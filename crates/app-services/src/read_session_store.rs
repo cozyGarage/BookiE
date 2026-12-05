@@ -267,6 +267,34 @@ impl ReadSessionStore {
         crate::catalog::list_tables_excluding(&guard, &[], control).await
     }
 
+    pub async fn read_view_definition(
+        &self,
+        id: SessionId,
+        table: &TableInfo,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let session = self.get(id).ok_or(DriverError::Disconnected)?;
+        if !session.contains_view(table) {
+            return Ok(None);
+        }
+        let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
+        bookie_core::Connection::view_definition_controlled(&guard, table.schema.as_deref(), &table.name, control)
+            .await?
+            .map(Some)
+            .ok_or_else(|| DriverError::Unsupported("a definition for the selected view".into()))
+    }
+
+    pub async fn read_routine_definition(
+        &self,
+        id: SessionId,
+        routine: &bookie_core::RoutineRef,
+        control: &OperationControl,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        let session = self.get(id).ok_or(DriverError::Disconnected)?;
+        let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
+        bookie_core::Connection::routine_definition_controlled(&guard, routine, control).await
+    }
+
     pub async fn read_schema_diagram(
         &self,
         id: SessionId,

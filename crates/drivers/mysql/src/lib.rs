@@ -48,6 +48,10 @@ pub struct MysqlDriver;
 
 #[async_trait]
 impl DatabaseDriver for MysqlDriver {
+    fn catalog_object_kinds(&self) -> &'static [bookie_core::CatalogObjectKind] {
+        catalog::SUPPORTED_KINDS
+    }
+
     fn supports_table_row_estimates(&self) -> bool {
         true
     }
@@ -293,6 +297,67 @@ impl Connection for MysqlConnection {
         let mut tables = self.list_tables_controlled(control).await?;
         tables.retain(|table| table.schema.as_ref().is_none_or(|schema| !schemas.contains(schema)));
         Ok(tables)
+    }
+
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        catalog::view_definition(&mut connection, schema, name).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        stoppable!(self, control, |connection| catalog::view_definition(
+            &mut connection,
+            schema,
+            name
+        ))
+    }
+
+    async fn list_objects(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        catalog::require_supported_kind(kind)?;
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        catalog::list_objects(&mut connection, kind, schema).await
+    }
+
+    async fn list_objects_controlled(
+        &self,
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+        control: &OperationControl,
+    ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        catalog::require_supported_kind(kind)?;
+        stoppable!(self, control, |connection| catalog::list_objects(
+            &mut connection,
+            kind,
+            schema
+        ))
+    }
+
+    async fn routine_definition(
+        &self,
+        routine: &bookie_core::RoutineRef,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        catalog::routine_definition(&mut connection, routine).await
+    }
+
+    async fn routine_definition_controlled(
+        &self,
+        routine: &bookie_core::RoutineRef,
+        control: &OperationControl,
+    ) -> Result<bookie_core::RoutineLookup, DriverError> {
+        stoppable!(self, control, |connection| catalog::routine_definition(
+            &mut connection,
+            routine
+        ))
     }
 
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
