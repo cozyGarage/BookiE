@@ -812,6 +812,29 @@ fn safe_catalog_modifier(value: &str) -> bool {
     })
 }
 
+fn is_postgres_interval_type(input: &str) -> bool {
+    const FIELDS: &[&str] = &["year", "month", "day", "hour", "minute", "second"];
+    let rest = input.strip_suffix("[]").unwrap_or(input);
+    let rest = match rest.strip_suffix(')') {
+        Some(head) => match head.rsplit_once('(') {
+            Some((base, digits)) if (1..=2).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()) => {
+                base
+            }
+            _ => return false,
+        },
+        None => rest,
+    };
+    let Some(fields) = rest.strip_prefix("interval") else {
+        return false;
+    };
+    match fields.split(' ').collect::<Vec<_>>().as_slice() {
+        [""] => true,
+        ["", from] => FIELDS.contains(from),
+        ["", from, "to", to] => FIELDS.contains(from) && FIELDS.contains(to),
+        _ => false,
+    }
+}
+
 fn render_catalog_ddl_type(input: &str) -> Result<String, BuildDdlError> {
     let parsed = || -> Option<String> {
         if input.len() > MAX_TYPE_LEN {
@@ -872,13 +895,17 @@ pub(crate) fn render_column_definition(
         .filter(|original| driver_id == "postgres" && original.data_type == column.data_type)
         .and_then(|original| original.ddl_data_type.as_deref())
         .unwrap_or(&column.data_type);
-    let rendered_type = if driver_id == "postgres"
+    let catalog_type_from_original = driver_id == "postgres"
         && column
             .original
             .as_ref()
-            .is_some_and(|original| original.data_type == column.data_type && original.ddl_data_type.is_some())
-        && (ddl_type != column.data_type || ddl_type.contains('.'))
+            .is_some_and(|original| original.data_type == column.data_type && original.ddl_data_type.is_some());
+    let rendered_type = if catalog_type_from_original
+        && column.data_type.starts_with("interval")
+        && is_postgres_interval_type(ddl_type)
     {
+        ddl_type.to_owned()
+    } else if catalog_type_from_original && (ddl_type != column.data_type || ddl_type.contains('.')) {
         render_catalog_ddl_type(ddl_type)?
     } else {
         validate_column_type(driver_id, ddl_type)?;
