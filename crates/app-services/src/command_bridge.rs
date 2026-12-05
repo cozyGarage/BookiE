@@ -569,6 +569,7 @@ mod tests {
                 group: None,
                 tags: Vec::new(),
                 location: Default::default(),
+                last_opened_at: None,
             }]),
         };
 

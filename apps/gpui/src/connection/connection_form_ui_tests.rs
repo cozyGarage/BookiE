@@ -286,6 +286,7 @@ fn editing_a_coloured_connection_shows_its_colour_and_clearing_drops_it(cx: &mut
                     group: Some("work / prod".into()),
                     tags: vec!["billing".into(), "eu".into()],
                     location: Default::default(),
+                    last_opened_at: None,
                 });
             let mut draft = view.connection_form.draft(cx);
             draft.id = Some(id);

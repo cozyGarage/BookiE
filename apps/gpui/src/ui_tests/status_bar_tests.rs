@@ -81,6 +81,7 @@ fn sidebar_connection_menu_offers_saved_profiles_and_uses_the_switch_guard(cx: &
             group: None,
             tags: Vec::new(),
             location: Default::default(),
+            last_opened_at: None,
         }];
         view.save.busy = true;
         cx.notify();
@@ -401,6 +402,7 @@ fn privacy_replaces_a_saved_endpoint_in_an_open_connection_menu(cx: &mut TestApp
             group: None,
             tags: Vec::new(),
             location: Default::default(),
+            last_opened_at: None,
         }];
         cx.notify();
     });
