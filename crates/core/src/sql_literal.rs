@@ -115,6 +115,7 @@ pub fn render_sql_literal(driver_id: &str, value: &Value) -> Result<String, Lite
         }
         Value::Decimal(value) if driver_id == "clickhouse" => format!("toDecimal128('{value}', {})", value.scale()),
         Value::Decimal(value) => value.to_string(),
+        Value::Text(text) if driver_id == "mysql" && text.is_empty() => "SPACE(0)".to_owned(),
         Value::Text(text) => string_literal(driver_id, text),
         Value::Bytes(bytes) => binary_literal(driver_id, bytes)?,
         Value::TextBytes(bytes) if driver_id == "sqlite" => {
@@ -127,7 +128,9 @@ pub fn render_sql_literal(driver_id: &str, value: &Value) -> Result<String, Lite
             clickhouse_datetime64_literal(*stamp, None).ok_or(LiteralError::Unsupported)?
         }
         Value::DateTime(stamp) if driver_id == "mssql" => {
-            format!("CAST({} AS datetime2)", string_literal(driver_id, &stamp.to_string()))
+            let stamp = sql_server_increments(*stamp);
+            let text = format!("{} {}", stamp.date().format("%Y-%m-%d"), time_text(stamp.time()));
+            format!("CAST({} AS datetime2)", string_literal(driver_id, &text))
         }
         Value::TimestampTz(stamp) if driver_id == "clickhouse" => {
             clickhouse_datetime64_literal(stamp.naive_utc(), Some("UTC")).ok_or(LiteralError::Unsupported)?
@@ -140,6 +143,12 @@ pub fn render_sql_literal(driver_id: &str, value: &Value) -> Result<String, Lite
         Value::JsonText(json) => string_literal(driver_id, json),
         Value::Undecodable(_) => return Err(LiteralError::Undecodable),
     })
+}
+
+fn sql_server_increments(stamp: chrono::NaiveDateTime) -> chrono::NaiveDateTime {
+    let below = i64::from(stamp.nanosecond() % 100);
+    let rounded = if below >= 50 { 100 - below } else { -below };
+    stamp + chrono::Duration::nanoseconds(rounded)
 }
 
 pub fn time_text(time: chrono::NaiveTime) -> String {
@@ -397,12 +406,6 @@ impl RowStatement {
 }
 
 fn column_literal(driver_id: &str, column: &ColumnInfo, value: &Value) -> Result<String, BuildSqlError> {
-    if driver_id == "mysql" && matches!(value, Value::Text(text) if text.is_empty()) {
-        // MariaDB's EMPTY_STRING_IS_NULL mode turns an empty SQL string
-        // literal into NULL. SPACE(0) stays an empty value for text,
-        // ENUM, and SET destinations during SQL-file replay.
-        return Ok("SPACE(0)".to_owned());
-    }
     if driver_id == "clickhouse" && clickhouse_datetime_column(&column.data_type) {
         let literal = match value {
             Value::TimestampTz(stamp) => clickhouse_datetime_literal(*stamp),
