@@ -28,13 +28,20 @@ async fn bounded_table_listing_reports_only_actual_omissions() {
     let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(120));
     let initial = connection.list_tables_bounded_controlled(&control).await.unwrap();
     assert!(!initial.truncated);
-    for start in (1..=bookie_core::CATALOG_OBJECT_LIMIT + 1).step_by(100) {
-        let end = (start + 99).min(bookie_core::CATALOG_OBJECT_LIMIT + 1);
+    for start in (1..=bookie_core::CATALOG_OBJECT_LIMIT).step_by(100) {
+        let end = (start + 99).min(bookie_core::CATALOG_OBJECT_LIMIT);
         let create = format!(
             "DO $$ BEGIN FOR i IN {start}..{end} LOOP EXECUTE format('CREATE TABLE bounded_listing.t_%s (id integer)', i); END LOOP; END $$"
         );
         connection.execute_controlled(&create, &control).await.unwrap();
     }
+    let exact = connection.list_tables_bounded_controlled(&control).await.unwrap();
+    assert_eq!(exact.items.len(), bookie_core::CATALOG_OBJECT_LIMIT);
+    assert!(!exact.truncated);
+    connection
+        .execute("CREATE TABLE bounded_listing.t_10001 (id integer)")
+        .await
+        .unwrap();
     connection.execute("CREATE SCHEMA zz_after_catalog_cap").await.unwrap();
     connection
         .execute("CREATE TABLE zz_after_catalog_cap.visible (id integer)")
@@ -71,13 +78,23 @@ async fn bounded_table_listing_reports_only_actual_omissions() {
         .execute("CREATE TABLE bounded_listing.view_source (id integer)")
         .await
         .unwrap();
-    for start in (1..=bookie_core::CATALOG_OBJECT_LIMIT + 1).step_by(100) {
-        let end = (start + 99).min(bookie_core::CATALOG_OBJECT_LIMIT + 1);
+    for start in (1..=bookie_core::CATALOG_OBJECT_LIMIT).step_by(100) {
+        let end = (start + 99).min(bookie_core::CATALOG_OBJECT_LIMIT);
         let create = format!(
             "DO $$ BEGIN FOR i IN {start}..{end} LOOP EXECUTE format('CREATE VIEW bounded_listing.v_%s AS SELECT id FROM bounded_listing.view_source', i); END LOOP; END $$"
         );
         connection.execute(&create).await.unwrap();
     }
+    let exact_views = connection
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert_eq!(exact_views.items.len(), bookie_core::CATALOG_OBJECT_LIMIT);
+    assert!(!exact_views.truncated);
+    connection
+        .execute("CREATE VIEW bounded_listing.v_10001 AS SELECT id FROM bounded_listing.view_source")
+        .await
+        .unwrap();
     let views = connection
         .list_views_excluding_bounded_controlled(&[], &control)
         .await
