@@ -551,6 +551,30 @@ fn oracle_stored_functions_are_not_plain_reads() {
 }
 
 #[test]
+fn oracle_syntax_keywords_before_a_parenthesis_are_not_function_calls() {
+    for sql in [
+        "SELECT id FROM orders WHERE id IN (1, 2)",
+        "SELECT id FROM orders WHERE id NOT IN (1, 2)",
+        "SELECT o.id FROM orders o WHERE o.id IN (SELECT i.order_id FROM items i)",
+        "SELECT o.id FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)",
+        "WITH c AS (SELECT id FROM orders) SELECT c.id FROM c",
+        "SELECT id, COUNT(*) OVER (PARTITION BY total) FROM orders",
+        "SELECT id FROM orders WHERE total > ALL (SELECT total FROM items)",
+    ] {
+        let facts = classify(sql, "oracle");
+        assert_eq!(facts.class, StatementClass::Select, "SQL: {sql}, facts: {facts:?}");
+        assert!(!facts.writes(), "SQL: {sql}, facts: {facts:?}");
+    }
+    for sql in [
+        "SELECT id FROM orders WHERE id IN (audit_pkg.log_and_return(1))",
+        "SELECT \"IN\"(1) FROM dual",
+        "SELECT pkg.in(1) FROM dual",
+    ] {
+        assert!(classify(sql, "oracle").writes(), "{sql}");
+    }
+}
+
+#[test]
 fn common_oracle_builtins_remain_reads_but_qualified_calls_need_governance() {
     for sql in [
         "SELECT COUNT(*) FROM dual",
