@@ -123,7 +123,7 @@ const ROUTINE_DEFINITION_SQL: &str = "SELECT o.type, d.definition_text, d.over_c
       AND o.is_ms_shipped = 0 \
       AND s.name = @P1 AND o.name = @P2";
 
-const TRIGGER_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(tr.object_id), @P4) \
+const TRIGGER_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(tr.object_id), @P4 + 1) \
     FROM sys.triggers tr \
     JOIN sys.objects o ON o.object_id = tr.parent_id \
     JOIN sys.schemas s ON s.schema_id = o.schema_id \
@@ -143,10 +143,18 @@ pub(crate) async fn trigger_definition(
         Value::Int(cap),
     ];
     let result = run_query(client, TRIGGER_DEFINITION_SQL, &params, 2).await?;
-    Ok(match result.rows.first().and_then(|row| row.first()) {
-        Some(Value::Text(text)) => Some(bookie_core::cap_definition_marked(text)),
-        _ => None,
-    })
+    let Some(Value::Text(text)) = result.rows.first().and_then(|row| row.first()) else {
+        return Ok(None);
+    };
+    let (definition, cut) = cap_definition(text, ROUTINE_DEFINITION_LIMIT_BYTES);
+    Ok(Some(if cut {
+        format!(
+            "{definition}\n\n-- The definition was cut at {} bytes.",
+            definition.len()
+        )
+    } else {
+        definition
+    }))
 }
 
 fn routine_kind(object_type: &str) -> &'static str {
