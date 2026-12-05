@@ -35,7 +35,7 @@ fn every_driver_agrees_with_the_placement_table() {
     );
     assert_eq!(
         column_comment_capability("clickhouse"),
-        ColumnCommentCapability::NewColumnOnlyInline
+        ColumnCommentCapability::NewInlineExistingSeparate
     );
     assert_eq!(
         column_comment_capability("postgres"),
@@ -465,4 +465,25 @@ fn duckdb_changes_only_a_column_comment_and_refuses_other_column_changes() {
         build_alter_column("duckdb", Some("main"), "t", &DraftColumn::from_info(info(None))),
         Err(BuildDdlError::NoChange)
     ));
+}
+
+#[test]
+fn clickhouse_edits_an_existing_column_comment_and_the_table_comment_with_alter() {
+    let mut draft = DraftColumn::from_info(info(Some("old")));
+    draft.comment = Some("it's new".into());
+    assert_eq!(
+        build_alter_column("clickhouse", Some("db"), "t", &draft).unwrap(),
+        vec!["ALTER TABLE `db`.`t` COMMENT COLUMN `x` 'it''s new'".to_string()]
+    );
+    draft.comment = None;
+    assert_eq!(
+        build_alter_column("clickhouse", Some("db"), "t", &draft).unwrap(),
+        vec!["ALTER TABLE `db`.`t` COMMENT COLUMN `x` ''".to_string()]
+    );
+    assert_eq!(
+        super::build_table_comment("clickhouse", Some("db"), "t", Some("orders")).unwrap(),
+        "ALTER TABLE `db`.`t` MODIFY COMMENT 'orders'"
+    );
+    assert!(ColumnCommentCapability::NewInlineExistingSeparate.edits_existing_separately());
+    assert_eq!(column_comment_placement("clickhouse"), CommentPlacement::Inline);
 }

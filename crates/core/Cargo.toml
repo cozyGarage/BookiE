@@ -11,6 +11,7 @@ name = "bookie_core"
 path = "src/lib.rs"
 
 [dependencies]
+base64.workspace = true
 libc.workspace = true
 sqlformat = "0.5"
 async-trait.workspace = true

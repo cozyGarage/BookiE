@@ -1,9 +1,10 @@
 use crate::sql_dialect::quote_ident;
 
 use super::types::{
-    BuildDdlError, DraftColumn, collation_clause, column_comment_statement, comment_changed, is_mysql_generated_type,
-    mssql_alter_column_keeping_mask, mssql_drop_default_constraint, qualified_table, render_column_definition,
-    sql_literal, validate_column_name, validate_safe_type, validate_table, validated_default,
+    BuildDdlError, DraftColumn, collation_clause, column_comment_statement, comment_changed,
+    existing_column_comment_statement, is_mysql_generated_type, mssql_alter_column_keeping_mask,
+    mssql_drop_default_constraint, qualified_table, render_column_definition, sql_literal, validate_column_name,
+    validate_safe_type, validate_table, validated_default,
 };
 
 /// Add a column. Returns more than one statement on a dialect that
@@ -111,7 +112,7 @@ pub fn build_alter_column(
         "mysql" => alter_column_mysql(driver_id, schema, table, column),
         "postgres" => alter_column_postgres(driver_id, schema, table, column),
         "mssql" => alter_column_mssql(driver_id, schema, table, column),
-        "duckdb" => alter_column_comment_only(driver_id, schema, table, column),
+        "duckdb" | "clickhouse" => alter_column_comment_only(driver_id, schema, table, column),
         "sqlite" => Err(BuildDdlError::SqliteNotSupported(
             "ALTER COLUMN (type / nullable / default change)",
         )),
@@ -151,7 +152,7 @@ fn alter_column_comment_only(
     if !comment_changed(column) {
         return Err(BuildDdlError::NoChange);
     }
-    Ok(column_comment_statement(driver_id, schema, table, column)?
+    Ok(existing_column_comment_statement(driver_id, schema, table, column)?
         .into_iter()
         .collect())
 }

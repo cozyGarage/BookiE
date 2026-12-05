@@ -13,7 +13,7 @@ fn every_format_has_a_label_a_unique_extension_and_a_media_type() {
         seen.push(format.extension());
         assert_eq!(ResultFormat::from_extension(format.extension()), Some(format));
     }
-    assert_eq!(ResultFormat::ALL.len(), 8);
+    assert_eq!(ResultFormat::ALL.len(), 9);
 }
 
 #[test]
@@ -40,7 +40,10 @@ fn sql_is_offered_only_where_literals_exist_and_a_workbook_only_when_the_size_is
     assert_eq!(with_sql.len(), 8);
     let without_sql = offered_formats("mongodb", true);
     assert!(!without_sql.contains(&ResultFormat::Sql));
+    assert!(without_sql.contains(&ResultFormat::MongoShell));
+    assert!(!offered_formats("postgres", true).contains(&ResultFormat::MongoShell));
     assert_eq!(without_sql[0], ResultFormat::Csv);
+    assert_eq!(without_sql.len(), 8);
     assert!(!offered_formats("sqlite", false).contains(&ResultFormat::Xlsx));
     assert!(offered_formats("sqlite", true).contains(&ResultFormat::Xlsx));
 }
