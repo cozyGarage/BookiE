@@ -277,7 +277,7 @@ fn write_token_file(path: &std::path::Path, plaintext: &str) -> Result<(), Strin
     let mut handle = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
         .mode(0o600)
         .open(path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
