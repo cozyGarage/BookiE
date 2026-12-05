@@ -4627,7 +4627,9 @@ fn show_create_on_a_view_shows_the_view_definition(cx: &mut TestAppContext) {
         assert!(text.starts_with("CREATE VIEW big_orders"), "{text}");
         assert!(text.contains("total > 10"), "{text}");
     });
+}
 
+#[gpui::test]
 fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

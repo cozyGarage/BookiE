@@ -852,6 +852,7 @@ impl LiveSession {
             Err(bookie_core::DriverError::Unsupported(_)) => Ok(None),
             Err(error) => Err(error.to_string()),
         }
+    }
 
     pub fn routine_definition(
         &self,

@@ -276,6 +276,7 @@ impl ReadSessionStore {
         let session = self.get(id).ok_or(DriverError::Disconnected)?;
         let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
         bookie_core::Connection::view_definition_controlled(&guard, table.schema.as_deref(), &table.name, control).await
+    }
 
     pub async fn read_routine_definition(
         &self,
