@@ -834,8 +834,8 @@ fn a_workbook_float_beyond_exact_integers_is_refused_for_integer_and_decimal_col
     let worksheet = workbook.add_worksheet();
     worksheet.write_string(0, 0, "id").unwrap();
     worksheet.write_string(0, 1, "amount").unwrap();
-    worksheet.write_number(1, 0, 1_234_567_890_123_456_789.0).unwrap();
-    worksheet.write_number(1, 1, 1_234_567_890_123_456_789.0).unwrap();
+    worksheet.write_number(1, 0, 2f64.powi(60)).unwrap();
+    worksheet.write_number(1, 1, 2f64.powi(60)).unwrap();
     let bytes = workbook.save_to_buffer().unwrap();
     let sheet = crate::import::read_xlsx(&bytes, 1).unwrap();
     for data_type in ["BIGINT", "NUMERIC(30,0)"] {
