@@ -25,8 +25,8 @@ use editor::{
 };
 use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, sort_dialog_ui, value_search_ui};
 use grid::{
-    binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, grid_edit, grid_state, grid_table,
-    insert_ui, local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
+    binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, fk_picker, grid_edit, grid_state,
+    grid_table, insert_ui, local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
 };
 #[cfg(test)]
 use sidebar::table_menu;
@@ -193,6 +193,7 @@ struct GridView {
     row_detail_open: bool,
     pub(crate) fk_peek: Option<fk_peek_ui::FkPeekState>,
     fk_peek_work: Ticket,
+    fk_choices: Option<fk_picker::FkChoices>,
     fk_label_work: Ticket,
     fk_label_requests: grid::fk_labels::LabelRequests,
     connection_info: Option<bookie_gpui::live::ServerInfo>,
@@ -722,6 +723,7 @@ impl GridView {
             row_detail_open: false,
             fk_peek: None,
             fk_peek_work: Ticket::new(),
+            fk_choices: None,
             fk_label_work: Ticket::new(),
             fk_label_requests: Default::default(),
             connection_info: None,

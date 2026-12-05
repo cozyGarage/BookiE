@@ -272,3 +272,59 @@ fn reopening_the_same_cell_keeps_its_unstaged_text(cx: &mut TestAppContext) {
         assert!(view.grid.cell_edit.edits.is_empty());
     });
 }
+
+#[gpui::test]
+fn a_foreign_key_cell_offers_searchable_referenced_values_and_stages_the_pick(cx: &mut TestAppContext) {
+    use bookie_gpui::live::{LiveSession, Origin};
+    let fixture = sqlite_fixture(&[
+        "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+        "INSERT INTO customers VALUES (1, 'Ada'), (2, 'Grace'), (3, 'Linus')",
+        "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers (id), total INTEGER)",
+        "INSERT INTO orders VALUES (1, 1, 10)",
+    ]);
+    let mut session = LiveSession::open(&Origin::File(fixture.0.clone())).expect("open");
+    std::sync::Arc::get_mut(&mut session).expect("not shared").writable = Some(uuid::Uuid::new_v4());
+    let table = std::sync::Arc::new(
+        session
+            .load_table_controlled(
+                &bookie_core::TableInfo {
+                    schema: None,
+                    name: "orders".into(),
+                },
+                100,
+                &tokio_util::sync::CancellationToken::new(),
+            )
+            .expect("load"),
+    );
+    cx.update(crate::text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = GridView::with_source(table.clone(), std::time::Instant::now(), window, cx);
+        view.attach_live(table.clone());
+        view
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.begin_fk_pick(window, cx);
+        })
+    });
+    cx.run_until_parked();
+    let grace = view.read_with(cx, |view, _| {
+        assert!(view.palette.open, "{}", view.status);
+        assert_eq!(view.palette.mode, crate::palette_state::PaletteMode::ForeignKeyValue);
+        let all: Vec<String> = view.fk_value_items("").into_iter().map(|item| item.title).collect();
+        assert_eq!(all, ["1 — Ada", "2 — Grace", "3 — Linus"]);
+        let found = view.fk_value_items("gra");
+        assert_eq!(found.len(), 1);
+        match found[0].pick {
+            crate::picker::Pick::ForeignKeyValue(index) => index,
+            _ => panic!("a referenced value pick"),
+        }
+    });
+    cx.update(|_, cx| view.update(cx, |view, cx| view.pick_fk_value(grace, cx)));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.cell_at(0, 1), Cell::Int(2), "{}", view.status);
+        assert_eq!(view.grid.cell_edit.edits.len(), 1, "the pick is staged like any edit");
+    });
+}

@@ -156,7 +156,7 @@ impl GridView {
         .detach();
     }
 
-    fn stage_choice(&mut self, row: u64, column: usize, cell: Cell, cx: &mut Context<Self>) {
+    pub(crate) fn stage_choice(&mut self, row: u64, column: usize, cell: Cell, cx: &mut Context<Self>) {
         if self.save.in_flight() {
             self.status = "Save or cancel the review before editing more cells".into();
             cx.notify();

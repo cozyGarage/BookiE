@@ -16,6 +16,7 @@ pub(crate) mod edit_history;
 pub(crate) mod fk_labels;
 pub(crate) mod fk_nav_ui;
 pub(crate) mod fk_peek_ui;
+pub(crate) mod fk_picker;
 pub(crate) mod grid_edit;
 #[cfg(test)]
 pub(crate) mod grid_pin_tests;
