@@ -199,19 +199,21 @@ impl Session for ControlledSession {
         control: &OperationControl,
     ) -> Result<QueryResult, DriverError> {
         check_pre_dispatch(control)?;
-        Ok(if sql.starts_with("BEGIN ") || sql == "ROLLBACK" {
-            QueryResult {
-                columns: Vec::new(),
-                rows: Vec::new().into(),
-                truncated: false,
-            }
-        } else {
-            QueryResult {
-                columns: Vec::new(),
-                rows: vec![vec![Value::Int(3)]].into(),
-                truncated: false,
-            }
-        })
+        Ok(
+            if sql.starts_with("BEGIN ") || sql == "ROLLBACK" || sql.starts_with("SELECT * FROM") {
+                QueryResult {
+                    columns: Vec::new(),
+                    rows: Vec::new().into(),
+                    truncated: false,
+                }
+            } else {
+                QueryResult {
+                    columns: Vec::new(),
+                    rows: vec![vec![Value::Int(3)]].into(),
+                    truncated: false,
+                }
+            },
+        )
     }
 
     async fn query_result_sets_bounded_controlled(
