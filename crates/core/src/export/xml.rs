@@ -43,12 +43,7 @@ impl ResultWriter for XmlWriter {
                         column: index.saturating_add(1),
                         codepoint: character as u32,
                     })?;
-                    let encoding = if matches!(value, Value::Bytes(_) | Value::TextBytes(_)) {
-                        " encoding=\"hex\""
-                    } else {
-                        ""
-                    };
-                    writeln!(output, "    <{element}{encoding}>{escaped}</{element}>")?;
+                    writeln!(output, "    <{element}>{escaped}</{element}>")?;
                 }
                 None => writeln!(output, "    <{element} null=\"true\"/>")?,
             }
@@ -172,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_or_colliding_column_names_get_distinct_elements_and_bytes_are_marked() {
+    fn duplicate_or_colliding_column_names_get_distinct_elements() {
         let xml = render(
             &[column("id"), column("id"), column("first name"), column("first_name")],
             &[vec![
@@ -183,7 +178,7 @@ mod tests {
             ]],
         );
         assert!(xml.contains("<id>1</id>") && xml.contains("<id_2>2</id_2>"), "{xml}");
-        assert!(xml.contains("<first_name encoding=\"hex\">\\x41</first_name>"), "{xml}");
+        assert!(xml.contains("<first_name>\\x41</first_name>"), "{xml}");
         assert!(xml.contains("<first_name_2>\\x41</first_name_2>"), "{xml}");
     }
 
