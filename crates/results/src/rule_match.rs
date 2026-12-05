@@ -23,6 +23,7 @@ pub(crate) struct PreparedRule {
 struct Operand {
     text: String,
     number: Option<f64>,
+    exact: Option<rust_decimal::Decimal>,
 }
 
 impl Operand {
@@ -31,6 +32,7 @@ impl Operand {
         Self {
             text: text.to_string(),
             number,
+            exact: text.trim().parse().ok(),
         }
     }
 }
@@ -152,6 +154,14 @@ fn compare(cell: &Value, operand: &Operand) -> Option<Ordering> {
     if let Value::Bool(flag) = cell {
         return parse_bool(&operand.text).map(|wanted| flag.cmp(&wanted));
     }
+    let exact_cell = match cell {
+        Value::Int(value) => Some(rust_decimal::Decimal::from(*value)),
+        Value::Decimal(value) => Some(*value),
+        _ => None,
+    };
+    if let (Some(value), Some(wanted)) = (exact_cell, operand.exact) {
+        return Some(value.cmp(&wanted));
+    }
     if let Some(number) = cell_number(cell) {
         return number.partial_cmp(&operand.number?);
     }
@@ -219,6 +229,25 @@ mod tests {
         assert!(!run(FilterOp::Lt, one("5"), Value::Int(5)));
         assert!(run(FilterOp::Eq, one("7"), Value::Int(7)));
         assert!(run(FilterOp::NotEq, one("7"), Value::Int(8)));
+    }
+
+    #[test]
+    fn large_integers_and_decimals_compare_exactly() {
+        let big = 9_007_199_254_740_993_i64;
+        assert!(!run(FilterOp::Eq, one("9007199254740992"), Value::Int(big)));
+        assert!(run(FilterOp::NotEq, one("9007199254740992"), Value::Int(big)));
+        assert!(run(FilterOp::Eq, one("9007199254740993"), Value::Int(big)));
+        assert!(run(FilterOp::Gt, one("9007199254740992"), Value::Int(big)));
+        let list = Some(FilterValue::List(vec!["9007199254740992".into()]));
+        assert!(!run(FilterOp::In, list, Value::Int(big)));
+        let decimal: rust_decimal::Decimal = "12345678901234567.89".parse().unwrap();
+        assert!(!run(FilterOp::Eq, one("12345678901234567.88"), Value::Decimal(decimal)));
+        assert!(run(FilterOp::Eq, one("12345678901234567.890"), Value::Decimal(decimal)));
+        assert!(
+            run(FilterOp::Lt, one("1e20"), Value::Int(big)),
+            "an exponent still compares as a number"
+        );
+        assert!(run(FilterOp::Gt, one("2.5"), Value::Int(3)));
     }
 
     #[test]
