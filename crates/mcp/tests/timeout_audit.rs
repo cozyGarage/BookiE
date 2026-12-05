@@ -759,7 +759,19 @@ async fn a_read_scoped_agent_may_read_table_metadata_and_a_page() {
         .iter()
         .filter(|event| event.phase == AuditRecordPhase::Outcome)
         .collect::<Vec<_>>();
-    assert_eq!(terminal.len(), 7, "every governed metadata read is audited: {events:?}");
+    assert_eq!(
+        terminal.len(),
+        9,
+        "metadata reads plus the bounded query snapshot are audited: {events:?}"
+    );
+    assert_eq!(
+        terminal
+            .iter()
+            .filter(|event| event.operation_class == AuditOperationClass::TransactionRollback)
+            .count(),
+        1,
+        "the read-only query snapshot rollback is audited: {terminal:?}"
+    );
     assert!(
         terminal
             .iter()
