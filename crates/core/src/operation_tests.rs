@@ -307,7 +307,7 @@ async fn server_confirmed_transaction_cancellation_preserves_rollback_and_cancel
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn server_confirmed_transaction_timeout_preserves_rollback_and_timeout_status() {
     let deadline = Instant::now() + Duration::from_millis(10);
     let control = OperationControl::new(CancellationToken::new(), Some(deadline));
