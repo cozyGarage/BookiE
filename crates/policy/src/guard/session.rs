@@ -20,8 +20,6 @@ pub(crate) struct PolicySession {
     cursor: Option<ActiveCursor>,
     retired: Cell<bool>,
     ended_by_server: Cell<bool>,
-    /// The driver dropped the connection itself after a capped read, which
-    /// ends a read-only snapshot without any fault.
     released_after_cap: bool,
     extra: ExtraSets,
 }

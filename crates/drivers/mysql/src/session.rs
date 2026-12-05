@@ -23,10 +23,7 @@ const TEMPORARY_TABLES_SQL: &str = "SELECT CAST(TABLE_SCHEMA AS CHAR), CAST(TABL
 
 pub(crate) struct MysqlSession {
     connection: Option<PoolConnection<MySql>>,
-    /// The session's own one-connection pool, closed with the session.
-    /// `None` when the connection was borrowed from the connection's shared
-    /// pool, which resets it on release.
-    pool: Option<Pool<MySql>>,
+    private_pool: Option<Pool<MySql>>,
     cancellation_pool: Pool<MySql>,
     connection_id: u64,
 }
@@ -55,7 +52,7 @@ pub(crate) async fn open(
         .map_err(|_| DriverError::TimedOut)??;
     Ok(Box::new(MysqlSession {
         connection: Some(connection),
-        pool: Some(pool),
+        private_pool: Some(pool),
         cancellation_pool,
         connection_id,
     }))
@@ -73,7 +70,7 @@ pub(crate) async fn open_from_pool(
     }
     Ok(Box::new(MysqlSession {
         connection: Some(connection),
-        pool: None,
+        private_pool: None,
         cancellation_pool,
         connection_id: connection_id?,
     }))
@@ -186,7 +183,7 @@ impl bookie_core::Session for MysqlSession {
         max_bytes: usize,
         control: &OperationControl,
     ) -> Result<QueryResultBatch, DriverError> {
-        let (mut connection, timestamp_is_utc) = self.take_prepared(control).await?;
+        let (mut connection, timestamp_is_utc) = self.take_connection_checking_utc(control).await?;
         crate::warnings::discard(&mut connection);
         let call = params.is_empty() && crate::is_call_statement(sql);
         let mut result = if call {
@@ -222,7 +219,6 @@ impl bookie_core::Session for MysqlSession {
                 }
             }
             if batch.truncated {
-                // The server may still be producing rows nobody will read.
                 let _ = tokio::time::timeout(
                     bookie_core::CANCELLATION_DISPATCH_TIMEOUT,
                     request_cancellation(&self.cancellation_pool, self.connection_id),
@@ -272,14 +268,12 @@ impl bookie_core::Session for MysqlSession {
     }
 
     async fn close(mut self: Box<Self>) -> Result<(), DriverError> {
-        // A borrowed connection goes back to the shared pool, which resets
-        // its session state on release.
         if let Some(connection) = self.connection.take()
-            && self.pool.is_some()
+            && self.private_pool.is_some()
         {
             let _ = connection.close().await;
         }
-        if let Some(pool) = self.pool {
+        if let Some(pool) = self.private_pool {
             pool.close().await;
         }
         Ok(())
@@ -287,10 +281,7 @@ impl bookie_core::Session for MysqlSession {
 }
 
 impl MysqlSession {
-    /// Takes the session's connection and reads whether its time zone is
-    /// UTC. A failed check keeps the connection in the session unless the
-    /// server dropped it.
-    async fn take_prepared(
+    async fn take_connection_checking_utc(
         &mut self,
         control: &OperationControl,
     ) -> Result<(PoolConnection<MySql>, bool), DriverError> {
@@ -318,7 +309,7 @@ impl MysqlSession {
         params: &[Value],
         control: &OperationControl,
     ) -> Result<QueryResultBatch, DriverError> {
-        let (mut connection, timestamp_is_utc) = self.take_prepared(control).await?;
+        let (mut connection, timestamp_is_utc) = self.take_connection_checking_utc(control).await?;
         let mut result = query_with_text_fallback(
             &mut connection,
             &self.cancellation_pool,

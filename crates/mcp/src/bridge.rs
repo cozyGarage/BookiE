@@ -395,8 +395,6 @@ impl McpBridge {
                             let result = session
                                 .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
                                 .await;
-                            // A session that lost or released its connection has
-                            // nothing to roll back; closing it audits the end.
                             let rollback = if !session.is_usable() {
                                 Ok(())
                             } else {

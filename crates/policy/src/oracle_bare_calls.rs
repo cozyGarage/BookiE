@@ -26,16 +26,11 @@ pub(crate) fn found(statements: &[Statement]) -> bool {
         .any(|statement| statement.visit(&mut BareCalls::default()).is_break())
 }
 
-/// The sources one `SELECT` brings into scope through its `FROM` clause.
-/// A CTE name only becomes a source where a `FROM` references it, so the
-/// `WITH` list itself adds nothing.
 #[derive(Default)]
 struct Scope {
     names: HashSet<String>,
     only_dual: bool,
-    /// Nonzero while visiting a derived table of this `FROM`, which cannot
-    /// see this `FROM`'s sources.
-    hidden: usize,
+    hidden_inside_derived_tables: usize,
 }
 
 impl Scope {
@@ -92,14 +87,10 @@ impl BareCalls {
     fn is_source(&self, name: &str) -> bool {
         self.scopes
             .iter()
-            .any(|scope| scope.hidden == 0 && scope.names.contains(name))
+            .any(|scope| scope.hidden_inside_derived_tables == 0 && scope.names.contains(name))
     }
 
-    /// The enclosing `SELECT` whose `FROM` holds `factor`, when `factor` is a
-    /// derived table that cannot see that `FROM`'s sources. A derived table
-    /// under `APPLY` is isolated too: an outer qualifier inside it then counts
-    /// as a call, which fails closed.
-    fn isolating(&mut self, factor: &TableFactor) -> Option<&mut Scope> {
+    fn scope_hidden_from_derived_table(&mut self, factor: &TableFactor) -> Option<&mut Scope> {
         let TableFactor::Derived { lateral: false, .. } = factor else {
             return None;
         };
@@ -111,15 +102,15 @@ impl Visitor for BareCalls {
     type Break = ();
 
     fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
-        if let Some(scope) = self.isolating(factor) {
-            scope.hidden += 1;
+        if let Some(scope) = self.scope_hidden_from_derived_table(factor) {
+            scope.hidden_inside_derived_tables += 1;
         }
         ControlFlow::Continue(())
     }
 
     fn post_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
-        if let Some(scope) = self.isolating(factor) {
-            scope.hidden -= 1;
+        if let Some(scope) = self.scope_hidden_from_derived_table(factor) {
+            scope.hidden_inside_derived_tables -= 1;
         }
         ControlFlow::Continue(())
     }
