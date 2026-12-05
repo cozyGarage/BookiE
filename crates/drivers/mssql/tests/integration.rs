@@ -1131,5 +1131,25 @@ async fn value_contract_datetimeoffset_keeps_its_offset_through_results_paramete
     let total = Value::Int(ZONED_STAMPS.len() as i64);
     assert_eq!(zoned_copies_matching(conn.as_ref(), "zoned_bound").await, total);
     assert_eq!(zoned_copies_matching(conn.as_ref(), "zoned_exported").await, total);
+    conn.execute("SELECT * INTO zoned_multi_copy FROM zoned_source WHERE 1 = 0")
+        .await
+        .unwrap();
+    let columns = conn.fetch_columns(None, "zoned_multi_copy").await.unwrap();
+    let context = bookie_app_services::result_copy::CopyContext {
+        columns: &columns,
+        driver_id: "mssql",
+        target: Some(bookie_core::TableInfo {
+            schema: None,
+            name: "zoned_multi_copy".into(),
+        }),
+        column: 0,
+    };
+    let copied =
+        bookie_app_services::result_copy::render(bookie_app_services::result_copy::CopyFormat::Insert, &context, &rows)
+            .unwrap();
+    for statement in bookie_core::sql_lex::split_statements(&copied.text, "mssql") {
+        conn.execute(&statement).await.unwrap();
+    }
+    assert_eq!(zoned_copies_matching(conn.as_ref(), "zoned_multi_copy").await, total);
     datetimeoffset_csv::assert_csv_round_trip(conn.as_ref(), &source).await;
 }

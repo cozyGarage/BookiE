@@ -1,12 +1,14 @@
 use super::*;
 
-#[test]
-fn bounded_collection_names_select_a_stable_sorted_prefix() {
+#[tokio::test]
+async fn bounded_collection_names_select_a_stable_sorted_prefix() {
     let listing = bounded_collection_names(
-        vec!["zeta".into(), "delta".into(), "alpha".into(), "beta".into()],
+        futures::stream::iter(["zeta", "delta", "alpha", "beta"].map(|name| Ok(doc! { "name": name }))),
         "app",
         2,
-    );
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         listing
@@ -17,6 +19,23 @@ fn bounded_collection_names_select_a_stable_sorted_prefix() {
         ["alpha", "beta"]
     );
     assert!(listing.truncated);
+}
+
+#[tokio::test]
+async fn bounded_collection_names_reports_boundaries_and_errors() {
+    for (limit, expected_len, truncated) in [(0, 0, true), (2, 2, false), (3, 2, false)] {
+        let stream = futures::stream::iter(["b", "a"].map(|name| Ok(doc! { "name": name })));
+        let listing = bounded_collection_names(stream, "app", limit).await.unwrap();
+        assert_eq!(listing.items.len(), expected_len);
+        assert_eq!(listing.truncated, truncated);
+    }
+    let stream = futures::stream::iter(vec![
+        Ok(doc! { "name": "a" }),
+        Err(mongodb::error::Error::custom("failed")),
+    ]);
+    assert!(bounded_collection_names(stream, "app", 1).await.is_err());
+    let stream = futures::stream::iter(vec![Ok(doc! { "other": "a" })]);
+    assert!(bounded_collection_names(stream, "app", 1).await.is_err());
 }
 
 #[tokio::test]
