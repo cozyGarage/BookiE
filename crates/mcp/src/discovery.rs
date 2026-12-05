@@ -87,6 +87,7 @@ impl ContextBuilder {
         json!({
             "tables": self.tables,
             "table_count": self.total_tables,
+            "table_count_complete": !self.catalog_truncated,
             "included_tables": self.tables.len(),
             "skipped_tables": self.skipped,
             "truncated": self.limit.is_some() || self.columns_truncated || self.catalog_truncated,

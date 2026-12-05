@@ -58,6 +58,44 @@ fn response_budget_keeps_a_table_prefix_and_marks_catalog_output_truncated() {
 }
 
 #[test]
+fn response_budget_keeps_schema_context_table_count_in_sync() {
+    let response = json!({
+        "tables": [
+            {"schema": "public", "name": "first"},
+            {"schema": "public", "name": "second"},
+            {"schema": "public", "name": "third"},
+        ],
+        "table_count": 3,
+        "table_count_complete": true,
+        "included_tables": 3,
+        "skipped_tables": 0,
+        "truncated": false,
+        "catalog_truncated": false,
+        "limit": null,
+    });
+    let limit = encoded_size(&json!({
+        "tables": [{"schema": "public", "name": "first"}],
+        "table_count": 3,
+        "table_count_complete": true,
+        "included_tables": 1,
+        "skipped_tables": 0,
+        "truncated": true,
+        "catalog_truncated": false,
+        "limit": null,
+    }))
+    .unwrap();
+
+    let bounded = enforce_response_budget(response, limit).unwrap();
+
+    assert_eq!(bounded["tables"].as_array().unwrap().len(), 1);
+    assert_eq!(bounded["included_tables"], 1);
+    assert_eq!(bounded["table_count"], 3);
+    assert_eq!(bounded["table_count_complete"], true);
+    assert_eq!(bounded["truncated"], true);
+    assert!(encoded_size(&bounded).unwrap() <= limit);
+}
+
+#[test]
 fn metadata_that_cannot_fit_is_returned_as_an_error() {
     let response = json!({"columns": ["very long column metadata"]});
 

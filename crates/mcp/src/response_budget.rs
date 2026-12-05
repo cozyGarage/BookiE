@@ -9,16 +9,16 @@ pub(crate) fn enforce_response_budget(mut response: Value, limit: usize) -> Resu
         return Ok(response);
     }
     let row_bytes = row_content_size(&response)?;
-    let base_bytes = size.saturating_sub(row_bytes);
+    let (marker_growth, marker_shrink) = truncation_marker_change(&response)?;
+    let base_bytes = size.saturating_sub(row_bytes).saturating_sub(marker_shrink);
     if base_bytes > limit {
         return Err("tool response metadata exceeds the configured byte limit".into());
     }
-    let marker_bytes = truncation_marker_growth(&response)?;
     let mut remaining = limit.saturating_sub(base_bytes);
-    if marker_bytes > remaining {
+    if marker_growth > remaining {
         return Err("tool response metadata exceeds the configured byte limit".into());
     }
-    remaining -= marker_bytes;
+    remaining -= marker_growth;
     let mut truncated = false;
     fit_rows(&mut response, &mut remaining, &mut truncated)?;
     if truncated && let Some(object) = response.as_object_mut() {
@@ -30,17 +30,22 @@ pub(crate) fn enforce_response_budget(mut response: Value, limit: usize) -> Resu
     Ok(response)
 }
 
-fn truncation_marker_growth(response: &Value) -> Result<usize, String> {
+fn truncation_marker_change(response: &Value) -> Result<(usize, usize), String> {
     let Some(object) = response.as_object() else {
-        return Ok(0);
+        return Ok((0, 0));
     };
     let Some(existing) = object.get("truncated") else {
-        return Ok(encoded_size("truncated")?
-            .saturating_add(1)
-            .saturating_add(encoded_size(&true)?)
-            .saturating_add(usize::from(!object.is_empty())));
+        return Ok((
+            encoded_size("truncated")?
+                .saturating_add(1)
+                .saturating_add(encoded_size(&true)?)
+                .saturating_add(usize::from(!object.is_empty())),
+            0,
+        ));
     };
-    Ok(encoded_size(&true)?.saturating_sub(encoded_size(existing)?))
+    let current = encoded_size(existing)?;
+    let next = encoded_size(&true)?;
+    Ok((next.saturating_sub(current), current.saturating_sub(next)))
 }
 
 pub(crate) fn encoded_size<T: Serialize + ?Sized>(value: &T) -> Result<usize, String> {
@@ -105,6 +110,11 @@ fn fit_rows(value: &mut Value, remaining: &mut usize, truncated: &mut bool) -> R
             *truncated = true;
             if let Some(flag) = object.get_mut("truncated") {
                 *flag = Value::Bool(true);
+            }
+            if key == "tables"
+                && let Some(included) = object.get_mut("included_tables")
+            {
+                *included = Value::from(kept);
             }
         }
     }

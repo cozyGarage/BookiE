@@ -65,6 +65,7 @@ fn a_catalog_cap_is_reported_when_the_context_limit_is_not_reached() {
     assert!(builder.push(&table("orders"), &columns(1)));
     let context = builder.finish();
     assert_eq!(context["catalog_truncated"], true);
+    assert_eq!(context["table_count_complete"], false);
     assert_eq!(context["truncated"], true);
 }
 
