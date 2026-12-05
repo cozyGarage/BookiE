@@ -1,6 +1,6 @@
 use std::os::unix::net::UnixListener;
 
-use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, TlsConfig, TlsMode};
+use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverCapabilities, DriverError, TlsConfig, TlsMode};
 
 use super::validate_local_socket;
 use crate::TransportError;
@@ -42,6 +42,63 @@ fn a_driver_that_only_supports_a_socket_file_refuses_a_socket_directory() {
 
     assert!(matches!(
         validate_local_socket(&opts, &FileSocketOnlyDriver, false),
+        Err(TransportError::LocalSocketUnsupported(_))
+    ));
+}
+
+struct TypedCapabilitiesDriver;
+
+#[async_trait::async_trait]
+impl DatabaseDriver for TypedCapabilitiesDriver {
+    fn id(&self) -> &'static str {
+        "typed-capabilities"
+    }
+    fn display_name(&self) -> &'static str {
+        "Typed capabilities"
+    }
+    fn default_port(&self) -> u16 {
+        3306
+    }
+    fn supports_local_socket_file(&self) -> bool {
+        true
+    }
+    fn supports_local_socket_directory(&self) -> bool {
+        true
+    }
+    fn capabilities(&self) -> DriverCapabilities {
+        DriverCapabilities::default()
+    }
+    async fn connect(&self, _opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        Err(DriverError::Unsupported("test driver".into()))
+    }
+}
+
+#[test]
+fn local_socket_validation_uses_the_typed_capability_profile() {
+    let directory = tempfile::tempdir().unwrap();
+    let socket = directory.path().join("app.sock");
+    let _listener = UnixListener::bind(&socket).unwrap();
+    let opts = ConnectOptions {
+        host: "localhost".into(),
+        port: 3306,
+        local_socket_path: Some(socket),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+
+    assert!(matches!(
+        validate_local_socket(&opts, &TypedCapabilitiesDriver, false),
+        Err(TransportError::LocalSocketUnsupported(_))
+    ));
+}
+
+#[test]
+fn local_socket_directory_validation_uses_the_typed_capability_profile() {
+    let directory = tempfile::tempdir().unwrap();
+    let _listener = UnixListener::bind(directory.path().join(".s.PGSQL.5432")).unwrap();
+
+    assert!(matches!(
+        validate_local_socket(&directory_opts(directory.path(), 5432), &TypedCapabilitiesDriver, false),
         Err(TransportError::LocalSocketUnsupported(_))
     ));
 }

@@ -13,21 +13,34 @@ pub(super) fn validate_local_socket(
         return invalid("a local endpoint cannot be combined with an SSH-forwarded socket");
     }
     if let Some(path) = opts.local_socket_path.as_deref() {
-        return validate_socket_file(path, driver, has_ssh, opts.tls.mode);
+        return validate_socket_file(
+            path,
+            driver.capabilities().supports_local_socket_file,
+            driver,
+            has_ssh,
+            opts.tls.mode,
+        );
     }
     let Some(directory) = opts.local_socket_dir.as_deref() else {
         return Ok(());
     };
-    validate_postgres_socket_directory(directory, opts, driver, has_ssh)
+    validate_postgres_socket_directory(
+        directory,
+        opts,
+        driver.capabilities().supports_local_socket_directory,
+        driver,
+        has_ssh,
+    )
 }
 
 fn validate_socket_file(
     path: &std::path::Path,
+    supported: bool,
     driver: &dyn DatabaseDriver,
     has_ssh: bool,
     tls_mode: TlsMode,
 ) -> Result<(), TransportError> {
-    check_local_endpoint(driver.supports_local_socket_file(), driver, has_ssh, tls_mode)?;
+    check_local_endpoint(supported, driver, has_ssh, tls_mode)?;
     if !path.is_absolute() {
         return invalid(format!("socket path must be absolute: {}", path.display()));
     }
@@ -43,10 +56,11 @@ fn validate_socket_file(
 fn validate_postgres_socket_directory(
     directory: &std::path::Path,
     opts: &ConnectOptions,
+    supported: bool,
     driver: &dyn DatabaseDriver,
     has_ssh: bool,
 ) -> Result<(), TransportError> {
-    check_local_endpoint(driver.supports_local_socket_directory(), driver, has_ssh, opts.tls.mode)?;
+    check_local_endpoint(supported, driver, has_ssh, opts.tls.mode)?;
     if opts.port == 0 {
         return invalid("PostgreSQL socket port must be greater than zero");
     }
