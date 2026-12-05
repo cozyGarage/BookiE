@@ -1248,4 +1248,14 @@ async fn a_browse_page_larger_than_the_result_budget_is_truncated_not_loaded_who
         "only the documents that fit are kept: {}",
         page.rows.len()
     );
+
+    let known_columns_page = connection
+        .fetch_rows_with_columns(None, "big_page", 0, 100, &page.columns)
+        .await
+        .expect("page with cached columns");
+    assert!(
+        known_columns_page.truncated,
+        "cached-column pages report truncation too"
+    );
+    assert_eq!(known_columns_page.rows.len(), page.rows.len());
 }
