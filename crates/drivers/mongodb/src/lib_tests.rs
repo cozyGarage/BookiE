@@ -22,6 +22,23 @@ async fn bounded_collection_names_select_a_stable_sorted_prefix() {
 }
 
 #[tokio::test]
+async fn bounded_collection_names_reports_boundaries_and_errors() {
+    for (limit, expected_len, truncated) in [(0, 0, true), (2, 2, false), (3, 2, false)] {
+        let stream = futures::stream::iter(["b", "a"].map(|name| Ok(doc! { "name": name })));
+        let listing = bounded_collection_names(stream, "app", limit).await.unwrap();
+        assert_eq!(listing.items.len(), expected_len);
+        assert_eq!(listing.truncated, truncated);
+    }
+    let stream = futures::stream::iter(vec![
+        Ok(doc! { "name": "a" }),
+        Err(mongodb::error::Error::custom("failed")),
+    ]);
+    assert!(bounded_collection_names(stream, "app", 1).await.is_err());
+    let stream = futures::stream::iter(vec![Ok(doc! { "other": "a" })]);
+    assert!(bounded_collection_names(stream, "app", 1).await.is_err());
+}
+
+#[tokio::test]
 async fn sampling_infers_types_one_document_at_a_time_and_marks_a_late_difference() {
     let docs = (0..200).map(|index| {
         let value = if index == 199 {
