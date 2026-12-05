@@ -91,10 +91,13 @@ async fn reconstructed_column_keeps_its_type_when_search_path_changes() {
     let quoted = source.fetch_columns(Some("public"), "quoted_source").await.unwrap();
     let interval = source.fetch_columns(Some("public"), "interval_source").await.unwrap();
     let interval_drafts = interval.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
-    assert!(matches!(
-        build_create_table("postgres", Some("public"), "interval_copy", &interval_drafts, &[], &[]),
-        Err(bookie_core::sql_ddl::BuildDdlError::CatalogTypeIdentityUnavailable)
-    ));
+    let interval_sql =
+        build_create_table("postgres", Some("public"), "interval_copy", &interval_drafts, &[], &[]).unwrap();
+    assert!(
+        interval_sql[0].contains("interval day to second(3)"),
+        "{interval_sql:?}"
+    );
+    source.execute(&interval_sql[0]).await.unwrap();
     let quoted_drafts = quoted.into_iter().map(DraftColumn::from_info).collect::<Vec<_>>();
     let mut batch = None;
     source
