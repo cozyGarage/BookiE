@@ -96,7 +96,7 @@ async fn mysql_keyed_pages_follow_the_key_on_an_insertion_ordered_table() {
         ))
         .await
         .unwrap();
-    let natural = connection.query("SELECT id FROM keyed LIMIT 1").await.unwrap();
+    let natural = connection.query("SELECT id, label FROM keyed LIMIT 1").await.unwrap();
     assert_eq!(
         natural.rows[0][0],
         Value::Int(ROWS),
