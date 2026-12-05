@@ -1134,9 +1134,9 @@ fn boxed_params(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>, DriverError> {
                     ));
                 }
                 Value::Date(d) => Box::new(*d),
-                Value::Time(t) => Box::new(sql_server_precision(*t, t.nanosecond())?),
-                Value::DateTime(dt) => Box::new(sql_server_precision(*dt, dt.nanosecond())?),
-                Value::TimestampTz(ts) => Box::new(sql_server_precision(*ts, ts.nanosecond())?),
+                Value::Time(t) => Box::new(sql_server_precision(*t, chrono::Timelike::nanosecond(t))?),
+                Value::DateTime(dt) => Box::new(sql_server_precision(*dt, chrono::Timelike::nanosecond(dt))?),
+                Value::TimestampTz(ts) => Box::new(sql_server_precision(*ts, chrono::Timelike::nanosecond(ts))?),
                 Value::Decimal(d) => Box::new(*d),
                 Value::Uuid(u) => Box::new(*u),
                 // TDS has no JSON type; SQL Server stores JSON as nvarchar.
