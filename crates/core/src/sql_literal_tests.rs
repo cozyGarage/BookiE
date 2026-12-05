@@ -451,6 +451,9 @@ fn a_rendered_literal_decodes_back_to_the_value_and_ends_where_it_should() {
 /// that ends before the end of the rendered string is a break-out:
 /// whatever follows would be parsed as SQL.
 fn decode_literal(driver_id: &str, rendered: &str) -> Option<(String, usize)> {
+    if driver_id == "mysql" && rendered == "SPACE(0)" {
+        return Some((String::new(), rendered.chars().count()));
+    }
     if let Some(digits) = rendered
         .strip_prefix("_utf8mb4 X'")
         .and_then(|rest| rest.strip_suffix('\''))
