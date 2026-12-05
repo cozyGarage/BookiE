@@ -547,6 +547,11 @@ impl GridView {
             action("drop-table", "Drop table…", self.row_change_enabled()),
             action("go-to-reference", "Go to the referenced row", self.fk_nav_enabled()),
             action("peek-foreign-key", "Peek referenced row", self.fk_nav_enabled()),
+            action(
+                "pick-foreign-key",
+                "Choose a referenced value…",
+                self.fk_nav_enabled() && self.grid.source.editable(),
+            ),
             action("show-referencing", "Show referencing rows", self.fk_nav_enabled()),
             action("show-structure", "Structure", self.structure_info_enabled()),
             action("add-column", "Add a column…", self.row_change_enabled()),
@@ -819,6 +824,7 @@ impl GridView {
             return true;
         }
         match id {
+            "pick-foreign-key" => self.begin_fk_pick(window, cx),
             "first" => self.grid.pager.first(),
             "previous" => self.grid.pager.previous(),
             "next" => self.grid.pager.next(),

@@ -319,6 +319,7 @@ fn table_group(id: &str) -> Option<&'static str> {
             | "show-create-table"
             | "go-to-reference"
             | "peek-foreign-key"
+            | "pick-foreign-key"
             | "show-referencing"
             | "add-column"
             | "rename-column"
