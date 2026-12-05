@@ -123,7 +123,7 @@ const ROUTINE_DEFINITION_SQL: &str = "SELECT o.type, d.definition_text, d.over_c
       AND o.is_ms_shipped = 0 \
       AND s.name = @P1 AND o.name = @P2";
 
-const VIEW_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(v.object_id), @P3) \
+const VIEW_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(v.object_id), @P3 + 1) \
     FROM sys.views v \
     JOIN sys.schemas s ON s.schema_id = v.schema_id \
     WHERE s.name = COALESCE(@P1, SCHEMA_NAME()) AND v.name = @P2";
@@ -141,9 +141,21 @@ pub(crate) async fn view_definition(
     ];
     let result = run_query(client, VIEW_DEFINITION_SQL, &params, 2).await?;
     Ok(match result.rows.first().and_then(|row| row.first()) {
-        Some(Value::Text(text)) => Some(bookie_core::cap_definition_marked(text)),
+        Some(Value::Text(text)) => Some(marked_server_cut(text)),
         _ => None,
     })
+}
+
+fn marked_server_cut(text: &str) -> String {
+    let (definition, cut) = cap_definition(text, ROUTINE_DEFINITION_LIMIT_BYTES);
+    if cut {
+        format!(
+            "{definition}\n\n-- The definition was cut at {} bytes.",
+            definition.len()
+        )
+    } else {
+        definition
+    }
 }
 
 fn routine_kind(object_type: &str) -> &'static str {
@@ -273,5 +285,16 @@ mod tests {
 
         let row_missing_name = vec![Value::Text("sales".into())];
         assert!(object_from_row(CatalogObjectKind::Trigger, &row_missing_name).is_none());
+    }
+
+    #[test]
+    fn a_definition_the_server_cut_is_marked_without_a_total() {
+        let at_limit = "x".repeat(ROUTINE_DEFINITION_LIMIT_BYTES);
+        assert_eq!(marked_server_cut(&at_limit), at_limit);
+        let over = "x".repeat(ROUTINE_DEFINITION_LIMIT_BYTES + 1);
+        assert_eq!(
+            marked_server_cut(&over),
+            format!("{at_limit}\n\n-- The definition was cut at {ROUTINE_DEFINITION_LIMIT_BYTES} bytes.")
+        );
     }
 }
