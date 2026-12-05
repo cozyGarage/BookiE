@@ -401,7 +401,7 @@ impl GridView {
         let expansion = match bookie_app_services::snippets::expand(body) {
             Ok(expansion) => expansion,
             Err(error) => {
-                self.status = format!("Cannot insert snippet: {error}");
+                self.report_error(format!("Cannot insert snippet: {error}"));
                 cx.notify();
                 return;
             }

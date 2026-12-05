@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "../../shared/connect_refusal.rs"]
 mod connect_refusal;
+#[path = "support/keyed_pages.rs"]
+mod keyed_pages;
 #[path = "support/round_trip_budget.rs"]
 mod round_trip_budget;
 

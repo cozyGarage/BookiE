@@ -149,6 +149,20 @@ async fn list_views_includes_non_dbo_views_and_excludes_tables() {
 
     let tables = conn.list_tables().await.unwrap();
     assert!(!tables.iter().any(|t| t.name == "v_orders"));
+
+    let definition = conn
+        .view_definition(Some("sales"), "v_orders")
+        .await
+        .unwrap()
+        .expect("the view has a definition");
+    assert!(definition.contains("CREATE VIEW sales.v_orders"), "{definition}");
+    assert!(
+        conn.view_definition(None, "v_plain")
+            .await
+            .unwrap()
+            .is_some_and(|text| text.contains("1 AS one"))
+    );
+    assert_eq!(conn.view_definition(Some("sales"), "orders").await.unwrap(), None);
 }
 
 #[tokio::test]

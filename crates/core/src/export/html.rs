@@ -35,7 +35,7 @@ impl ResultWriter for HtmlWriter {
         Ok(())
     }
 
-    fn finish(&mut self, output: &mut dyn Write) -> Result<(), ExportError> {
+    fn finish(&mut self, output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
         output.write_all(b"</tbody>\n</table>\n</body>\n</html>\n")?;
         Ok(())
     }

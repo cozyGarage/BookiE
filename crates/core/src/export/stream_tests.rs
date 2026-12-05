@@ -28,7 +28,7 @@ impl Write for Sink {
     }
 }
 
-fn render(format: ResultFormat, output: &mut dyn Write) -> Result<(), ExportError> {
+fn render(format: ResultFormat, output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
     let data = QueryResult {
         columns: vec![column("id"), column("text")],
         rows: vec![vec![Value::Int(i64::MAX), Value::Text("東京 & 'quote'\nnext".into())]].into(),

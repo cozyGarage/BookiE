@@ -78,6 +78,17 @@ class WorkbookOracleTests(unittest.TestCase):
                 else:
                     self.assertEqual(workbook.read_workbook(path), {"A1": ("s", "=1+1 & 東京")})
 
+    def test_xml_reader_accepts_inline_strings_without_a_shared_string_table(self):
+        namespace = workbook.NS["s"]
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "inline.xlsx"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    f'<worksheet xmlns="{namespace}"><sheetData><row><c r="A1" t="inlineStr"><is><t>=1+1 &amp; 東京</t></is></c></row></sheetData></worksheet>',
+                )
+            self.assertEqual(workbook.read_workbook(path), {"A1": ("s", "=1+1 & 東京")})
+
 
 if __name__ == "__main__":
     unittest.main()
