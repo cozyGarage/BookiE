@@ -256,13 +256,51 @@ fn is_unknown_mysql_function(name: &str) -> bool {
     !crate::mysql_functions::is_known_pure_function(name)
 }
 
+const ORACLE_SYNTAX_BEFORE_PAREN: &[&str] = &[
+    "ALL",
+    "AND",
+    "ANY",
+    "AS",
+    "BETWEEN",
+    "BY",
+    "CASE",
+    "ELSE",
+    "EXISTS",
+    "FROM",
+    "HAVING",
+    "IN",
+    "INTERSECT",
+    "IS",
+    "JOIN",
+    "KEEP",
+    "LIKE",
+    "MINUS",
+    "NOT",
+    "OF",
+    "ON",
+    "OR",
+    "OVER",
+    "PARTITION",
+    "SELECT",
+    "SOME",
+    "THEN",
+    "UNION",
+    "USING",
+    "WHEN",
+    "WHERE",
+    "WITH",
+    "WITHIN",
+];
+
 fn oracle_function_requires_guard(tokens: &[Token], index: usize, name: &str) -> bool {
     let qualified = tokens[..index]
         .iter()
         .rev()
         .find(|token| !matches!(token, Token::Whitespace(_)))
         .is_some_and(|token| matches!(token, Token::Period));
-    qualified || !is_known_pure_function(name)
+    let syntax = matches!(tokens.get(index), Some(Token::Word(word)) if word.quote_style.is_none())
+        && ORACLE_SYNTAX_BEFORE_PAREN.contains(&name.to_ascii_uppercase().as_str());
+    qualified || (!syntax && !is_known_pure_function(name))
 }
 
 fn function_prefix_is_system_scoped(tokens: &[Token], index: usize) -> bool {
