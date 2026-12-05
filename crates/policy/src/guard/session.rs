@@ -232,6 +232,9 @@ impl Session for PolicySession {
                 .await
             }
             Some(TransactionControl::Begin | TransactionControl::BeginReadWrite) => self.begin(sql, control).await,
+            Some(TransactionControl::BeginReadOnly) if self.guard.ctx.driver_id == "mysql" => {
+                self.begin_read_only(sql, control, &parsed).await
+            }
             Some(TransactionControl::BeginReadOnly) => {
                 self.refuse_policy(
                     sql,
@@ -756,12 +759,12 @@ impl PolicySession {
         control: &OperationControl,
         parsed: &ParsedSql<'_>,
     ) -> Result<QueryResult, DriverError> {
-        if self.guard.ctx.driver_id != "postgres" {
+        if !matches!(self.guard.ctx.driver_id.as_str(), "postgres" | "mysql") {
             return self
                 .refuse_policy(
                     sql,
                     "snapshot_engine",
-                    "read-only session transactions are currently supported only by PostgreSQL",
+                    "read-only session transactions are not supported by this engine",
                 )
                 .await;
         }
@@ -796,10 +799,28 @@ impl PolicySession {
         );
         self.guard.prepare_governed_read(&operation).await?;
         let start = Instant::now();
-        let result = self
-            .guard
-            .caught_read("BEGIN READ ONLY", self.inner.query_params_controlled(sql, &[], control))
-            .await;
+        let result = if self.guard.ctx.driver_id == "mysql" {
+            let setup = self
+                .guard
+                .caught_read(
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+                    self.inner
+                        .query_params_controlled("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", &[], control),
+                )
+                .await;
+            match setup {
+                Ok(_) => {
+                    self.guard
+                        .caught_read("BEGIN READ ONLY", self.inner.query_params_controlled(sql, &[], control))
+                        .await
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            self.guard
+                .caught_read("BEGIN READ ONLY", self.inner.query_params_controlled(sql, &[], control))
+                .await
+        };
         self.note_disconnect(&result);
         if result.is_ok() {
             self.batch = Some(OpenBatch::new(true));

@@ -1,14 +1,17 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bookie_core::{ConnectOptions, Connection, DatabaseDriver, Environment, TlsConfig, Value};
 use bookie_mcp::{ConnectionProvider, McpBridge, TokenPermissions, TokenStore, WriteMode};
-use bookie_policy::Principal;
+use bookie_policy::{
+    AuditError, AuditEvent, AuditRecordPhase, AuditSink, AuditState, AuditTerminalStatus, AutoApproveSink,
+    GuardContext, PolicyConfig, PolicyGuard, Principal,
+};
 use bookie_storage::SavedConnection;
 use drivers_mysql::MysqlDriver;
-use testcontainers::{ImageExt, runners::AsyncRunner};
+use testcontainers::{ImageExt, core::ExecCommand, runners::AsyncRunner};
 use testcontainers_modules::mysql::Mysql;
 use uuid::Uuid;
 
@@ -36,6 +39,7 @@ struct Fixture {
     token: bookie_mcp::McpToken,
     connection_id: Uuid,
     connection: Arc<dyn Connection>,
+    saved: SavedConnection,
     _directory: tempfile::TempDir,
 }
 
@@ -107,20 +111,187 @@ async fn fixture() -> Fixture {
         .unwrap();
     let bridge = McpBridge::new(
         Arc::new(Provider {
-            saved,
+            saved: saved.clone(),
             connection: connection.clone(),
         }),
         tokens,
     );
     let token = bridge.authenticate(&plaintext).unwrap();
+
     Fixture {
         _container: container,
         bridge,
         token,
         connection_id,
         connection,
+        saved,
         _directory: directory,
     }
+}
+
+struct GuardedProvider {
+    saved: SavedConnection,
+    connection: Arc<dyn Connection>,
+    audit: Arc<TestAudit>,
+}
+
+#[derive(Default)]
+struct TestAudit(Mutex<Vec<AuditEvent>>);
+
+#[async_trait]
+impl AuditSink for TestAudit {
+    async fn record(&self, event: AuditEvent) -> Result<(), AuditError> {
+        self.0.lock().unwrap().push(event);
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ConnectionProvider for GuardedProvider {
+    async fn list_saved_connections(&self) -> Result<Vec<SavedConnection>, String> {
+        Ok(vec![self.saved.clone()])
+    }
+
+    async fn connection(&self, _: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String> {
+        Ok(Arc::new(PolicyGuard::new(
+            self.connection.clone(),
+            GuardContext {
+                connection_id: self.saved.id,
+                connection_name: self.saved.name.clone(),
+                driver_id: "mysql".into(),
+                environment: Environment::Local,
+                read_only: false,
+                principal,
+                policy: Arc::new(PolicyConfig::default()),
+                approval: Arc::new(AutoApproveSink),
+                audit: self.audit.clone(),
+                audit_state: Arc::new(AuditState::new()),
+            },
+        )))
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() {
+    let fixture = fixture().await;
+    fixture
+        .connection
+        .execute("CREATE TABLE side_effect (id INT)")
+        .await
+        .unwrap();
+    let mut setup = fixture
+        ._container
+        .exec(ExecCommand::new([
+            "mysql",
+            "-uroot",
+            "-pbookie_test",
+            "test",
+            "--delimiter=//",
+            "-e",
+            "CREATE FUNCTION side_effect_write() RETURNS INT DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO side_effect VALUES (1); RETURN 1; END//",
+        ]))
+        .await
+        .unwrap();
+    let _ = setup.stdout_to_vec().await.unwrap();
+    let stderr = setup.stderr_to_vec().await.unwrap();
+    assert_eq!(
+        setup.exit_code().await.unwrap(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    fixture
+        .connection
+        .execute("CREATE VIEW side_effect_view AS SELECT side_effect_write() AS id")
+        .await
+        .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
+    let (_, plaintext) = tokens
+        .issue(
+            "read only".into(),
+            TokenPermissions::ReadOnly,
+            vec![fixture.connection_id],
+            None,
+        )
+        .unwrap();
+    let audit = Arc::new(TestAudit::default());
+    let mut bridge = McpBridge::new(
+        Arc::new(GuardedProvider {
+            saved: fixture.saved.clone(),
+            connection: fixture.connection.clone(),
+            audit: audit.clone(),
+        }),
+        tokens,
+    );
+    let token = bridge.authenticate(&plaintext).unwrap();
+
+    let ordinary_read = bridge.execute_query(&token, fixture.connection_id, "SELECT 1").await;
+    assert!(ordinary_read.is_ok(), "{ordinary_read:?}");
+    let rows = bridge
+        .browse_table(&token, fixture.connection_id, None, "modern".into(), 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(rows.rows.len(), 1);
+    bridge.max_rows = 1;
+    let limited = bridge
+        .execute_query(&token, fixture.connection_id, "SELECT 1 UNION ALL SELECT 2")
+        .await
+        .unwrap();
+    assert!(limited.truncated);
+    assert_eq!(limited.result_sets[0].rows.len(), 1);
+    assert!(
+        bridge
+            .execute_query(&token, fixture.connection_id, "SELECT 1")
+            .await
+            .is_ok()
+    );
+    bridge.query_timeout_secs = 1;
+    let started = std::time::Instant::now();
+    let stopped = bridge
+        .execute_query(&token, fixture.connection_id, "SELECT SLEEP(5)")
+        .await;
+    assert!(stopped.is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+    assert!(
+        bridge
+            .execute_query(&token, fixture.connection_id, "SELECT 1")
+            .await
+            .is_ok()
+    );
+
+    assert!(
+        bridge
+            .execute_query(&token, fixture.connection_id, "SELECT side_effect_write()")
+            .await
+            .is_err()
+    );
+    assert!(
+        bridge
+            .browse_table(&token, fixture.connection_id, None, "side_effect_view".into(), 0, 10)
+            .await
+            .is_err()
+    );
+    let result = fixture
+        .connection
+        .query("SELECT COUNT(*) FROM side_effect")
+        .await
+        .unwrap();
+    assert_eq!(result.rows[0][0], Value::Int(0));
+    let events = audit.0.lock().unwrap();
+    assert!(events.iter().any(
+        |event| event.phase == AuditRecordPhase::Outcome && event.terminal_status == AuditTerminalStatus::Succeeded
+    ));
+    assert!(
+        events
+            .iter()
+            .any(|event| event.phase == AuditRecordPhase::Outcome
+                && event.terminal_status == AuditTerminalStatus::Failed)
+    );
+    assert!(events.iter().any(
+        |event| event.phase == AuditRecordPhase::Outcome && event.terminal_status == AuditTerminalStatus::TimedOut
+    ));
 }
 
 #[tokio::test]
