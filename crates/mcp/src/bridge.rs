@@ -378,9 +378,15 @@ impl McpBridge {
                         .await;
                     let result = match begin {
                         Ok(_) => {
-                            session
+                            let result = session
                                 .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
-                                .await
+                                .await;
+                            let rollback = session.query_params_controlled("ROLLBACK", &[], &control).await;
+                            match (result, rollback) {
+                                (Err(error), _) => Err(error),
+                                (Ok(_), Err(error)) => Err(error),
+                                (Ok(result), Ok(_)) => Ok(result),
+                            }
                         }
                         Err(error) => Err(error),
                     };
