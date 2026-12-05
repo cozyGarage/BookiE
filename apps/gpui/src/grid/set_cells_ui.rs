@@ -136,7 +136,7 @@ impl GridView {
                     )
                 };
             }
-            Err(reason) => self.status = format!("No cells were changed: {reason}"),
+            Err(reason) => self.report_error(format!("No cells were changed: {reason}")),
         }
         cx.notify();
     }
