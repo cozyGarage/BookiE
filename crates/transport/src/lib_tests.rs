@@ -690,3 +690,19 @@ fn a_revoked_built_in_ssh_host_key_is_denied_like_the_openssh_backend() {
     let error = bookie_ssh::SshError::HostKeyRevoked("the host key of db:22 is marked @revoked".into());
     assert!(matches!(super::map_ssh_error(error), TransportError::HostKeyRevoked(_)));
 }
+
+#[test]
+fn a_named_pipe_client_certificate_is_refused_instead_of_blocking_the_connect() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("client.pem");
+    let path = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(check_client_tls_file(&pipe)).ok());
+
+    let outcome = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("opening a named pipe must not block");
+
+    assert!(outcome.unwrap_err().to_string().contains("regular files"));
+}
