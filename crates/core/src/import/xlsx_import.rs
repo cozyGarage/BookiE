@@ -139,6 +139,12 @@ fn set_cell(
             limit: MAX_COLUMNS,
         });
     }
+    if let DataRef::Error(error) = value {
+        return Err(ImportError::WorkbookErrorCell {
+            line,
+            error: error.to_string(),
+        });
+    }
     if row.len() <= column {
         row.resize_with(column + 1, WorksheetCell::default);
     }
@@ -455,6 +461,42 @@ mod tests {
         }
         let bytes = output.finish().unwrap().into_inner();
         assert_eq!(xlsx_to_csv(&bytes), Err(ImportError::NotSpreadsheet));
+    }
+
+    #[test]
+    fn a_spreadsheet_error_cell_is_refused_not_imported_as_empty() {
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        let sheet = workbook.add_worksheet();
+        sheet.write_string(0, 0, "n").unwrap();
+        sheet.write_number(1, 0, 42).unwrap();
+        let bytes = workbook.save_to_buffer().unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for index in 0..archive.len() {
+            let mut file = archive.by_index(index).unwrap();
+            let name = file.name().unwrap().into_owned();
+            output
+                .start_file(name.clone(), zip::write::SimpleFileOptions::default())
+                .unwrap();
+            if name == "xl/worksheets/sheet1.xml" {
+                let mut xml = String::new();
+                std::io::Read::read_to_string(&mut file, &mut xml).unwrap();
+                let xml = xml.replace("<c r=\"A2\"><v>42</v></c>", "<c r=\"A2\" t=\"e\"><v>#DIV/0!</v></c>");
+                assert!(xml.contains("#DIV/0!"), "{xml}");
+                std::io::Write::write_all(&mut output, xml.as_bytes()).unwrap();
+            } else {
+                std::io::copy(&mut file, &mut output).unwrap();
+            }
+        }
+        let bytes = output.finish().unwrap().into_inner();
+        assert!(matches!(
+            read_xlsx(&bytes, 10),
+            Err(ImportError::WorkbookErrorCell { .. })
+        ));
+        assert!(matches!(
+            xlsx_to_csv(&bytes),
+            Err(ImportError::WorkbookErrorCell { .. })
+        ));
     }
 
     #[test]
