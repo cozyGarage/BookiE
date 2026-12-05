@@ -64,7 +64,7 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
     rows: &R,
     csv: &CsvOptions,
 ) -> Result<Copied, String> {
-    if payload_bytes(rows) > MAX_COPY_BYTES {
+    if payload_exceeds(rows, MAX_COPY_BYTES) {
         return Err(too_large());
     }
     let copied = render_unbounded(format, context, rows, csv)?;
@@ -74,17 +74,37 @@ pub fn render_with<R: QueryRowSet + ?Sized>(
     Ok(copied)
 }
 
-fn payload_bytes<R: QueryRowSet + ?Sized>(rows: &R) -> usize {
-    (0..rows.row_count())
-        .filter_map(|index| rows.row(index))
-        .flatten()
-        .map(|value| match value {
+fn payload_exceeds<R: QueryRowSet + ?Sized>(rows: &R, limit: usize) -> bool {
+    let mut total = 0usize;
+    for value in (0..rows.row_count()).filter_map(|index| rows.row(index)).flatten() {
+        total = total.saturating_add(match value {
             bookie_core::Value::Text(text) | bookie_core::Value::JsonText(text) => text.len(),
             bookie_core::Value::Bytes(bytes) | bookie_core::Value::TextBytes(bytes) => bytes.len(),
-            bookie_core::Value::Json(json) => serde_json::to_vec(json).map_or(0, |encoded| encoded.len()),
+            bookie_core::Value::Json(json) => {
+                let mut counter = ByteCounter(0);
+                let _ = serde_json::to_writer(&mut counter, json);
+                counter.0
+            }
             _ => 0,
-        })
-        .fold(0, usize::saturating_add)
+        });
+        if total > limit {
+            return true;
+        }
+    }
+    false
+}
+
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self.0.saturating_add(bytes.len());
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 fn render_unbounded<R: QueryRowSet + ?Sized>(

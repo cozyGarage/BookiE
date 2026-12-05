@@ -1,0 +1,1 @@
+DuckDB view and macro lookups ignore other attached databases. Oracle routine source reads stop on the server after 64 KiB. Copy checks large JSON selections without encoding them twice. A disabled SQL Server trigger is listed as "(disabled) on <table>".

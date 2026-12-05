@@ -773,6 +773,7 @@ impl Connection for DuckdbConnection {
 
 const VIEW_DEFINITION_SQL: &str = "SELECT sql FROM duckdb_views() \
     WHERE NOT internal AND view_name = ? AND schema_name = COALESCE(?, current_schema()) \
+    AND database_name IN ('temp', current_database()) \
     ORDER BY database_name = 'temp' DESC, database_name = current_database() DESC LIMIT 1";
 
 fn view_params(schema: Option<&str>, name: &str) -> [Value; 2] {
@@ -1146,11 +1147,12 @@ mod tests;
 
 const MACROS_SQL: &str = "SELECT DISTINCT schema_name, function_name, function_type FROM duckdb_functions() \
     WHERE NOT internal AND function_type IN ('macro', 'table_macro') \
-    AND schema_name = COALESCE(?, current_schema()) ORDER BY 2, 3 LIMIT ?";
+    AND schema_name = COALESCE(?, current_schema()) AND database_name IN ('temp', current_database()) \
+    ORDER BY 2, 3 LIMIT ?";
 
 const MACRO_DEFINITION_SQL: &str = "SELECT function_type, array_to_string(parameters, ', '), macro_definition \
     FROM duckdb_functions() WHERE NOT internal AND function_type IN ('macro', 'table_macro') \
-    AND schema_name = ? AND function_name = ? LIMIT 3";
+    AND schema_name = ? AND function_name = ? AND database_name IN ('temp', current_database()) LIMIT 3";
 
 impl DuckdbConnection {
     async fn list_macros(
