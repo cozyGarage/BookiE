@@ -123,7 +123,37 @@ fn dialect_specific_decimal_and_temporal_literals_stay_with_their_engines() {
     );
     assert_eq!(
         render_sql_literal("mssql", &Value::DateTime(stamp)).unwrap(),
-        "CAST(N'2026-10-10 12:34:56.123400' AS datetime2)"
+        "CAST(N'2026-10-10 12:34:56.1234' AS datetime2)"
+    );
+}
+
+#[test]
+fn sql_server_datetime_literals_carry_at_most_seven_fractional_digits() {
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 10, 10).unwrap();
+    for (nanos, expected) in [
+        (123_456_700, "CAST(N'2026-10-10 12:34:56.1234567' AS datetime2)"),
+        (3_333_333, "CAST(N'2026-10-10 12:34:56.0033333' AS datetime2)"),
+        (123_456_789, "CAST(N'2026-10-10 12:34:56.1234568' AS datetime2)"),
+        (999_999_999, "CAST(N'2026-10-10 12:34:57' AS datetime2)"),
+    ] {
+        let stamp = day.and_hms_nano_opt(12, 34, 56, nanos).unwrap();
+        assert_eq!(
+            render_sql_literal("mssql", &Value::DateTime(stamp)).unwrap(),
+            expected,
+            "{nanos}"
+        );
+    }
+}
+
+#[test]
+fn a_mysql_empty_string_literal_survives_empty_string_is_null_everywhere() {
+    assert_eq!(
+        render_sql_literal("mysql", &Value::Text(String::new())).unwrap(),
+        "SPACE(0)"
+    );
+    assert_eq!(
+        render_sql_literal("postgres", &Value::Text(String::new())).unwrap(),
+        "''"
     );
 }
 
