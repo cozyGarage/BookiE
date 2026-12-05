@@ -307,7 +307,7 @@ impl bookie_core::Session for PgSession {
                 connection.close_on_drop();
             }
         }
-        if let Some(pool) = self.pool_to_close {
+        if let Some(pool) = self.pool_to_close.take() {
             pool.close().await;
         }
         Ok(())
