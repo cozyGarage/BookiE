@@ -55,6 +55,8 @@ mod schema_introspection;
 mod table_default_collation;
 #[path = "support/unicode_identifiers.rs"]
 mod unicode_identifiers;
+#[path = "support/view_definitions.rs"]
+mod view_definitions;
 #[path = "support/views.rs"]
 mod views;
 

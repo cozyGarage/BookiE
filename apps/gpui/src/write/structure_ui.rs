@@ -104,6 +104,9 @@ impl GridView {
             let read = cx
                 .background_executor()
                 .spawn(async move {
+                    if as_script && let Some(definition) = live.view_definition(&table)? {
+                        return Ok(definition);
+                    }
                     let columns = live.table_columns(&table)?;
                     let structure = live.table_structure(&table)?;
                     let indexes = structure.indexes_supported.then_some(structure.indexes.as_slice());

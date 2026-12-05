@@ -4597,3 +4597,34 @@ fn a_save_is_in_flight_while_busy() {
     save.busy = true;
     assert!(save.in_flight());
 }
+
+#[gpui::test]
+fn show_create_on_a_view_shows_the_view_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    assert!(std::process::Command::new("python3")
+        .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('CREATE VIEW big_orders AS SELECT id, customer FROM orders WHERE total > 10'); c.commit()"])
+        .arg(path.as_ref())
+        .status()
+        .expect("add a view to the private fixture")
+        .success());
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.catalog.grid_table = TableInfo {
+                schema: None,
+                name: "big_orders".into(),
+            };
+            view.show_create_table(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        let text = view
+            .structure
+            .info
+            .as_deref()
+            .unwrap_or_else(|| panic!("no panel: {}", view.status));
+        assert!(text.starts_with("CREATE VIEW big_orders"), "{text}");
+        assert!(text.contains("total > 10"), "{text}");
+    });
+}

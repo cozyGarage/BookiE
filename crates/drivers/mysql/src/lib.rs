@@ -295,6 +295,24 @@ impl Connection for MysqlConnection {
         Ok(tables)
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        catalog::view_definition(&mut connection, schema, name).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        stoppable!(self, control, |connection| catalog::view_definition(
+            &mut connection,
+            schema,
+            name
+        ))
+    }
+
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         catalog::list_relations(&mut connection, Some("VIEW")).await
