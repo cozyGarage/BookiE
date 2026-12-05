@@ -435,6 +435,41 @@ async fn a_session_keeps_variables_temp_tables_and_its_transaction_between_state
     }
 }
 
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_pooled_session_reports_a_capped_read_and_hands_back_a_reset_connection() {
+    let (_c, opts) = start_mysql().await;
+    let conn = connect(opts).await;
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(30));
+
+    let mut session = conn.open_pooled_session_controlled(&control).await.unwrap();
+    let capped = session
+        .query_result_sets_bounded_controlled("SELECT 1 UNION ALL SELECT 2", &[], 1, 1 << 20, &control)
+        .await
+        .unwrap();
+    assert!(capped.truncated);
+    assert!(
+        !capped.messages.is_empty(),
+        "a capped read says its warnings may be incomplete"
+    );
+    assert!(!session.is_usable());
+    session.close().await.unwrap();
+
+    let mut session = conn.open_pooled_session_controlled(&control).await.unwrap();
+    session
+        .query_params_controlled("SET @borrowed = 1", &[], &control)
+        .await
+        .unwrap();
+    assert!(session.is_usable());
+    session.close().await.unwrap();
+    for _ in 0..4 {
+        assert_eq!(
+            conn.query("SELECT @borrowed IS NULL").await.unwrap().rows,
+            vec![vec![Value::Int(1)]]
+        );
+    }
+}
+
 async fn tagged_query_is_active(connection: &dyn Connection, tag: &str) -> bool {
     let sql = format!(
         "SELECT count(*) FROM information_schema.processlist \
