@@ -1409,9 +1409,10 @@ fn connection_status_dot(connected: bool, theme: Theme) -> Div {
     )
 }
 
-pub(crate) fn connection_dot(color: u32, selector: &'static str) -> Div {
+pub(crate) fn connection_dot(color: u32, selector: impl Into<String>) -> Div {
+    let selector = selector.into();
     div()
-        .debug_selector(move || selector.into())
+        .debug_selector(move || selector.clone())
         .flex_none()
         .size(px(size::SM))
         .rounded_full()

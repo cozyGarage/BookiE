@@ -29,6 +29,7 @@ pub struct ConnectionSummary {
     pub group: Option<String>,
     pub tags: Vec<String>,
     pub location: ConnectionLocation,
+    pub last_opened_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -70,6 +71,7 @@ pub async fn list_saved_connections() -> Result<Vec<ConnectionSummary>, String> 
                 driver_id: saved.driver_id,
                 read_only: saved.read_only,
                 environment: saved.environment,
+                last_opened_at: saved.last_opened_at,
             }
         })
         .collect())
