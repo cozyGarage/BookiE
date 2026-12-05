@@ -95,11 +95,28 @@ fn selection_and_copy_keep_every_core_value_variant(cx: &mut TestAppContext) {
         );
         view.copy_selection(false, cx);
     });
+    cx.run_until_parked();
 
-    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
-    let expected =
-        bookie_app_services::result_copy::tsv(&bookie_gpui::core_bridge::column_infos_for(&columns), &[values], false);
+    let (copied, metadata) = cx.update(|_, cx| {
+        cx.read_from_clipboard()
+            .map(|item| (item.text(), item.metadata().cloned()))
+            .unwrap_or_default()
+    });
+    let expected = bookie_app_services::result_copy::tsv(
+        &bookie_gpui::core_bridge::column_infos_for(&columns),
+        std::slice::from_ref(&values),
+        false,
+    );
     assert_eq!(copied.as_deref(), Some(expected.as_str()));
+    let expected_grid = values
+        .iter()
+        .map(bookie_core::export::value_to_text)
+        .collect::<Vec<_>>();
+    let parsed = bookie_app_services::clipboard_grid::parse_grid_clipboard(
+        copied.as_deref().unwrap_or_default(),
+        metadata.as_deref(),
+    );
+    assert_eq!(parsed, vec![expected_grid]);
 }
 
 #[gpui::test]

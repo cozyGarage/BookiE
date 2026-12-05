@@ -2051,6 +2051,7 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
             view.copy_selection(false, cx);
         });
     });
+    cx.run_until_parked();
     let item = cx.update(|_, cx| cx.read_from_clipboard()).unwrap();
     let actual = item.text().unwrap();
     let grid = bookie_app_services::clipboard_grid::parse_grid_clipboard(&actual, item.metadata().map(String::as_str));
@@ -2091,6 +2092,7 @@ fn local_sort_keeps_selection_and_pending_edits_attached_to_source_rows(cx: &mut
             view.copy_selection(false, cx);
         });
     });
+    cx.run_until_parked();
     let actual = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     let mut row = bookie_gpui::model::row_at(0);
     row[1] = Cell::Text(value.into());
