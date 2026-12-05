@@ -339,7 +339,8 @@ mod tests {
             "x".repeat(1024)
         )))]];
         let rows = bookie_core::QueryRows::from_rows(rows);
-        assert!(super::payload_bytes(&rows) > 1024);
+        assert!(super::payload_exceeds(&rows, 1024));
+        assert!(!super::payload_exceeds(&rows, 2048));
     }
     use super::*;
     use bookie_core::Value;
