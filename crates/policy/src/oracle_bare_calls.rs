@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
-use sqlparser::ast::{Expr, Ident, ObjectNamePart, Query, SetExpr, Statement, TableFactor, Visit, Visitor};
+use sqlparser::ast::{Expr, Ident, ObjectNamePart, Query, Select, Statement, TableFactor, Visit, Visitor};
 
 const PSEUDO_COLUMNS: [&str; 14] = [
     "DUMMY",
@@ -33,18 +33,26 @@ struct Scope {
 }
 
 impl Scope {
-    fn of(query: &Query) -> Self {
+    fn ctes(query: &Query) -> Self {
         let mut scope = Scope::default();
         if let Some(with) = &query.with {
             for cte in &with.cte_tables {
                 scope.names.insert(folded(&cte.alias.name));
             }
         }
-        let mut factors = Vec::new();
-        collect_factors(&query.body, &mut factors);
-        scope.only_dual = !factors.is_empty();
-        for factor in factors {
-            scope.add(factor);
+        scope
+    }
+
+    fn of(select: &Select) -> Self {
+        let mut scope = Scope {
+            only_dual: !select.from.is_empty(),
+            ..Scope::default()
+        };
+        for table in &select.from {
+            scope.add(&table.relation);
+            for join in &table.joins {
+                scope.add(&join.relation);
+            }
         }
         scope
     }
@@ -79,22 +87,6 @@ impl Scope {
     }
 }
 
-fn collect_factors<'a>(body: &'a SetExpr, factors: &mut Vec<&'a TableFactor>) {
-    match body {
-        SetExpr::Select(select) => {
-            for table in &select.from {
-                factors.push(&table.relation);
-                factors.extend(table.joins.iter().map(|join| &join.relation));
-            }
-        }
-        SetExpr::SetOperation { left, right, .. } => {
-            collect_factors(left, factors);
-            collect_factors(right, factors);
-        }
-        _ => {}
-    }
-}
-
 #[derive(Default)]
 struct BareCalls {
     scopes: Vec<Scope>,
@@ -110,11 +102,21 @@ impl Visitor for BareCalls {
     type Break = ();
 
     fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
-        self.scopes.push(Scope::of(query));
+        self.scopes.push(Scope::ctes(query));
         ControlFlow::Continue(())
     }
 
     fn post_visit_query(&mut self, _query: &Query) -> ControlFlow<()> {
+        self.scopes.pop();
+        ControlFlow::Continue(())
+    }
+
+    fn pre_visit_select(&mut self, select: &Select) -> ControlFlow<()> {
+        self.scopes.push(Scope::of(select));
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_select(&mut self, _select: &Select) -> ControlFlow<()> {
         self.scopes.pop();
         ControlFlow::Continue(())
     }
@@ -171,6 +173,9 @@ mod tests {
             "SELECT delayed_write FROM sys.dual",
             "SELECT audit_pkg.log_and_return FROM dual WHERE EXISTS (SELECT 1 FROM orders audit_pkg)",
             "SELECT x.audit FROM (SELECT 1 AS audit FROM orders) x WHERE audit_pkg.log_and_return = 1",
+            "SELECT delayed_write FROM dual UNION ALL SELECT o.id FROM orders o",
+            "SELECT 1 FROM dual d UNION ALL SELECT d.delayed_write FROM orders o",
+            "SELECT d.delayed_write FROM orders o UNION ALL SELECT 1 FROM dual d",
         ] {
             assert!(classify(sql, "oracle").writes(), "{sql}");
         }
@@ -189,6 +194,7 @@ mod tests {
             "SELECT o.id FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)",
             "WITH c AS (SELECT id FROM orders) SELECT c.id FROM c",
             "SELECT (SELECT max(id) FROM orders) FROM dual",
+            "SELECT o.id FROM orders o UNION ALL SELECT d.dummy FROM dual d",
         ] {
             let facts = classify(sql, "oracle");
             assert!(!facts.writes(), "{sql}: {facts:?}");
