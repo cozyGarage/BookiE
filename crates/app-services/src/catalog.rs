@@ -95,7 +95,9 @@ pub fn trigger_target(object: &bookie_core::CatalogObject) -> Option<(Option<Str
     if object.kind != bookie_core::CatalogObjectKind::Trigger {
         return None;
     }
-    let table = object.detail.as_deref()?.strip_prefix("on ")?.to_owned();
+    let detail = object.detail.as_deref()?.strip_prefix("on ")?;
+    // SQL Server marks a disabled trigger in its listing detail.
+    let table = detail.strip_suffix(" (disabled)").unwrap_or(detail).to_owned();
     Some((object.schema.clone(), table, object.name.clone()))
 }
 
@@ -170,6 +172,15 @@ mod routine_tests {
         let trigger = object(bookie_core::CatalogObjectKind::Trigger, Some("app"), Some("on orders"));
         assert_eq!(
             trigger_target(&trigger),
+            Some((Some("app".into()), "orders".into(), "total".into()))
+        );
+        let disabled = object(
+            bookie_core::CatalogObjectKind::Trigger,
+            Some("app"),
+            Some("on orders (disabled)"),
+        );
+        assert_eq!(
+            trigger_target(&disabled),
             Some((Some("app".into()), "orders".into(), "total".into()))
         );
         assert!(trigger_target(&object(bookie_core::CatalogObjectKind::Trigger, Some("app"), None)).is_none());
