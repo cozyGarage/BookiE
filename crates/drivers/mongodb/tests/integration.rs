@@ -1219,3 +1219,33 @@ async fn csv_document_import_preserves_text_empty_null_and_missing_fields() {
         1
     );
 }
+
+#[tokio::test]
+async fn a_browse_page_larger_than_the_result_budget_is_truncated_not_loaded_whole() {
+    use mongodb::bson::{Document, doc};
+    let (_container, host, port) = start_mongo().await;
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}/appdb"))
+        .await
+        .expect("native MongoDB client");
+    let collection = client.database("appdb").collection::<Document>("big_page");
+    let body = "x".repeat(8 * 1024 * 1024);
+    for id in 0..10 {
+        collection
+            .insert_one(doc! {"_id": id, "body": body.as_str()})
+            .await
+            .expect("seed a large document");
+    }
+    let connection = MongodbDriver
+        .connect(opts(&host, port, "appdb"))
+        .await
+        .expect("connect");
+
+    let page = connection.fetch_rows(None, "big_page", 0, 100).await.expect("page");
+
+    assert!(page.truncated, "a page past the byte budget is reported as truncated");
+    assert!(
+        page.rows.len() < 10 && !page.rows.is_empty(),
+        "only the documents that fit are kept: {}",
+        page.rows.len()
+    );
+}
