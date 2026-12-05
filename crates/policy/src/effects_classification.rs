@@ -262,7 +262,7 @@ fn oracle_function_requires_guard(tokens: &[Token], index: usize, name: &str) ->
         .rev()
         .find(|token| !matches!(token, Token::Whitespace(_)))
         .is_some_and(|token| matches!(token, Token::Period));
-    qualified || !is_known_pure_function(name)
+    qualified || (!name.eq_ignore_ascii_case("EXISTS") && !is_known_pure_function(name))
 }
 
 fn function_prefix_is_system_scoped(tokens: &[Token], index: usize) -> bool {
