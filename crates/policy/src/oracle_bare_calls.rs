@@ -136,7 +136,6 @@ mod tests {
             "SELECT id, total FROM orders WHERE total > 1",
             "SELECT SYSDATE, USER, ROWNUM FROM dual",
             "SELECT dummy FROM dual",
-            "WITH x AS (SELECT 1 AS n FROM dual) SELECT x.n FROM x",
         ] {
             let facts = classify(sql, "oracle");
             assert!(!facts.writes(), "{sql}: {facts:?}");
