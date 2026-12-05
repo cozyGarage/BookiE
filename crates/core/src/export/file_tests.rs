@@ -72,33 +72,6 @@ fn mismatched_materialized_rows_refuse_without_replacing_existing_exports() {
     }
 }
 
-fn workbook_parts(bytes: Vec<u8>) -> (String, String) {
-    use std::io::Read;
-
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-    let mut sheet = String::new();
-    archive
-        .by_name("xl/worksheets/sheet1.xml")
-        .unwrap()
-        .read_to_string(&mut sheet)
-        .unwrap();
-    let mut strings = String::new();
-    archive
-        .by_name("xl/sharedStrings.xml")
-        .unwrap()
-        .read_to_string(&mut strings)
-        .unwrap();
-    (sheet, strings)
-}
-
-fn shared_string_index(strings: &str, value: &str) -> usize {
-    strings
-        .split("<si>")
-        .skip(1)
-        .position(|entry| entry.starts_with(&format!("<t>{value}</t>")))
-        .unwrap()
-}
-
 #[test]
 fn duplicate_column_labels_keep_all_values_in_source_order_across_exports() {
     let data = duplicate_label_result();
@@ -122,14 +95,10 @@ fn duplicate_column_labels_keep_all_values_in_source_order_across_exports() {
         markdown,
         format!("{}\n", crate::export::render_markdown(&data.columns, &data.rows))
     );
-    let (sheet, strings) = workbook_parts(exported_result(&data, ResultFormat::Xlsx));
-    for (column, value) in [("A", "first"), ("B", "second"), ("C", "third")] {
-        let index = shared_string_index(&strings, value);
-        assert!(
-            sheet.contains(&format!("<c r=\"{column}2\" t=\"s\"><v>{index}</v></c>")),
-            "{sheet}"
-        );
-    }
+    assert_eq!(
+        crate::import::xlsx_to_csv(&exported_result(&data, ResultFormat::Xlsx)).unwrap(),
+        b"value,value_2,value_3\nfirst,second,third\n"
+    );
 }
 
 #[test]
@@ -402,8 +371,10 @@ fn sqlite_workbook_escapes_tag_like_text_in_declared_columns() {
         ..CsvOptions::default()
     };
     write_result_file(&path, &data, &plain(ResultFormat::Xlsx, &options), || false, |_| {}).unwrap();
-    let (_, strings) = workbook_parts(std::fs::read(path).unwrap());
-    assert!(strings.contains("bookie:sqlite-any:v1:text:bookie:sqlite-any:v1:integer:42"));
+    assert_eq!(
+        crate::import::xlsx_to_csv(&std::fs::read(path).unwrap()).unwrap(),
+        b"value\nbookie:sqlite-any:v1:text:bookie:sqlite-any:v1:integer:42\n"
+    );
 }
 
 #[test]

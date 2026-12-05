@@ -120,7 +120,10 @@ impl ResultWriter for XlsxWriter {
     fn finish(&mut self, output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
         self.workbook
             .push_worksheet(std::mem::replace(&mut self.sheet, Worksheet::new()));
-        self.workbook.save_to_writer(output)?;
+        self.workbook.save_to_writer(output).map_err(|error| match error {
+            XlsxError::ZipError(zip::result::ZipError::Io(error)) => ExportError::Write(error),
+            error => ExportError::Workbook(error),
+        })?;
         Ok(())
     }
 }
