@@ -658,6 +658,28 @@ fn each_nested_query_is_classified_once() {
         assert_eq!(super::query_walks::count(), 13, "{template}");
     }
 }
+#[test]
+fn mysql_table_comment_fallback_rejects_trailing_or_ambiguous_sql() {
+    for sql in [
+        "ALTER TABLE `sales`.`orders` COMMENT = 'owner''s note'",
+        "ALTER TABLE `sales`.`orders` COMMENT = '' ;",
+        "ALTER TABLE t COMMENT = 'issue #12 -- /* text */'",
+    ] {
+        let facts = classify(sql, "mysql");
+        assert_eq!(facts.class, StatementClass::Ddl, "{sql}: {facts:?}");
+        assert!(facts.contains_ddl());
+    }
+    for sql in [
+        "ALTER TABLE t COMMENT = 'x'; SELECT 1",
+        "ALTER TABLE t COMMENT = 'x' DROP COLUMN secret",
+        "ALTER TABLE a.b.c COMMENT = 'x'",
+        "ALTER TABLE t COMMENT = 'x\\y'",
+        "ALTER TABLE t COMMENT = 'x' /*! , DROP COLUMN secret */",
+        "ALTER TABLE t COMMENT = 'x' # trailing comment",
+    ] {
+        assert_eq!(classify(sql, "mysql").class, StatementClass::Unparseable, "{sql}");
+    }
+}
 
 #[test]
 fn clickhouse_scalar_with_is_a_read() {

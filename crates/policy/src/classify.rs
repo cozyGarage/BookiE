@@ -159,6 +159,11 @@ pub(crate) fn analyze_parsed(
     let statements = match parsed.statements() {
         Ok(s) => s,
         Err(e) => {
+            if driver_id == "mysql"
+                && let Some(analysis) = mysql_table_comment_analysis(trimmed, dialect)
+            {
+                return analysis;
+            }
             return (driver_id == "postgres")
                 .then(|| postgres_alter_sequence_analysis(trimmed, dialect))
                 .flatten()
@@ -208,6 +213,66 @@ pub(crate) fn analyze_parsed(
         sensitive_positions,
         known_statement_rows,
     }
+}
+
+fn mysql_table_comment_analysis(sql: &str, dialect: &dyn Dialect) -> Option<StatementAnalysis> {
+    if sql.contains('\\') {
+        return None;
+    }
+    let tokens = Tokenizer::new(dialect, sql).tokenize().ok()?;
+    if tokens.iter().any(|token| {
+        matches!(
+            token,
+            Token::Whitespace(
+                sqlparser::tokenizer::Whitespace::SingleLineComment { .. }
+                    | sqlparser::tokenizer::Whitespace::MultiLineComment(_)
+            )
+        )
+    }) {
+        return None;
+    }
+    let tokens = tokens
+        .into_iter()
+        .filter(|token| !matches!(token, Token::Whitespace(_) | Token::EOF))
+        .collect::<Vec<_>>();
+    let word_is = |index, expected: &str| matches!(tokens.get(index), Some(Token::Word(word)) if word.quote_style.is_none() && word.value.eq_ignore_ascii_case(expected));
+    if !word_is(0, "ALTER") || !word_is(1, "TABLE") {
+        return None;
+    }
+    let mut index = 2;
+    let mut name = Vec::new();
+    loop {
+        let Some(Token::Word(word)) = tokens.get(index) else {
+            return None;
+        };
+        if word.value.is_empty() || !matches!(word.quote_style, None | Some('`')) {
+            return None;
+        }
+        name.push(word.value.as_str());
+        index += 1;
+        if !matches!(tokens.get(index), Some(Token::Period)) {
+            break;
+        }
+        if name.len() >= 2 {
+            return None;
+        }
+        index += 1;
+    }
+    if !word_is(index, "COMMENT") {
+        return None;
+    }
+    index += 1;
+    if matches!(tokens.get(index), Some(Token::Eq)) {
+        index += 1;
+    }
+    if !matches!(tokens.get(index), Some(Token::SingleQuotedString(_))) {
+        return None;
+    }
+    index += 1;
+    if matches!(tokens.get(index), Some(Token::SemiColon)) {
+        index += 1;
+    }
+    (index == tokens.len()).then(|| sequence_ddl_facts(name))
 }
 
 fn clickhouse_scalar_with_analysis(

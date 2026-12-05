@@ -1,4 +1,7 @@
-use bookie_core::sql_ddl::{BuildDdlError, DraftColumn, StructureOp, build_table_comment, materialize_ops};
+use bookie_core::sql_ddl::{
+    BuildDdlError, CreateTableOptions, DraftColumn, StructureOp, build_create_table_with_table_comment,
+    build_table_comment, materialize_ops,
+};
 use bookie_core::sql_dialect::quote_ident;
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
 
@@ -156,18 +159,19 @@ pub fn plan_create_table(
     table_comment: Option<&str>,
 ) -> Result<StructureChangePlan, StructureChangeError> {
     check_draft_columns(&columns)?;
-    let op = StructureOp::CreateTable {
-        schema: schema.map(str::to_string),
-        table: table.to_string(),
-        columns,
-        indexes: Vec::new(),
-        fks: Vec::new(),
-        default_collation: None,
-    };
-    let mut sql = materialize_ops(&[op], driver_id).map_err(describe)?;
-    if let Some(comment) = table_comment.filter(|text| !text.is_empty()) {
-        sql.push(build_table_comment(driver_id, schema, table, Some(comment)).map_err(describe)?);
-    }
+    let sql = build_create_table_with_table_comment(
+        driver_id,
+        schema,
+        table,
+        &columns,
+        &[],
+        &[],
+        CreateTableOptions {
+            default_collation: None,
+            table_comment,
+        },
+    )
+    .map_err(describe)?;
     Ok(plan_from_sql(sql))
 }
 
@@ -791,6 +795,44 @@ mod tests {
         .unwrap();
         assert_eq!(clear.preview, r#"COMMENT ON TABLE "Sales"."Order Items" IS NULL"#);
         assert!(build_table_comment("sqlite", None, "items", Some("note")).is_err());
+    }
+
+    #[test]
+    fn mysql_table_comment_create_and_edit_use_reviewed_statements() {
+        let plan = plan_create_table(
+            "mysql",
+            Some("sales"),
+            "orders",
+            vec![DraftColumn::from_info(column("id"))],
+            Some("owner's note"),
+        )
+        .unwrap();
+        assert_eq!(plan.statements.len(), 1);
+        assert!(plan.statements[0].0.ends_with("COMMENT = 'owner''s note'"));
+        let edit = plan_structure_change(
+            SaveTarget {
+                driver_id: "mysql",
+                schema: Some("sales"),
+                table: "orders",
+                columns: &[],
+            },
+            StructureChangeKind::EditTableComment,
+            "",
+            &TableStructure::default(),
+        )
+        .unwrap();
+        assert_eq!(edit.preview, "ALTER TABLE `sales`.`orders` COMMENT = ''");
+        for statement in [&plan.statements.last().unwrap().0, &edit.preview] {
+            let facts = bookie_policy::classify(statement, "mysql");
+            assert!(
+                facts.writes(),
+                "comment changes must require write permission: {facts:?}"
+            );
+            assert!(
+                facts.contains_ddl(),
+                "comment changes must be governed as DDL: {facts:?}"
+            );
+        }
     }
 
     #[test]
