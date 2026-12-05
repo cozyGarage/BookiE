@@ -44,7 +44,7 @@ async fn oracle_keyed_pages_follow_the_key_on_an_insertion_ordered_heap() {
     seed_descending(port).await;
     let connection = connected(port).await;
     let natural = connection
-        .query("select id from keyed fetch first 1 rows only")
+        .query("select /*+ FULL(keyed) */ id, label from keyed fetch first 1 rows only")
         .await
         .unwrap();
     assert_eq!(
