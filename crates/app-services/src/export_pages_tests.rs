@@ -156,3 +156,75 @@ fn a_table_larger_than_one_page_exports_to_a_complete_csv_file() {
     assert_eq!(lines[1], "1,row 1");
     assert_eq!(lines[total as usize], format!("{total},row {total}"));
 }
+
+struct ShortPages(Arc<dyn Connection>);
+
+const SHORT_PAGE: usize = 1_000;
+
+fn shortened(mut result: bookie_core::QueryResult) -> bookie_core::QueryResult {
+    let mut rows = std::mem::take(&mut result.rows).into_rows();
+    if rows.len() > SHORT_PAGE {
+        rows.truncate(SHORT_PAGE);
+        result.truncated = true;
+    }
+    result.rows = bookie_core::QueryRows::from_rows(rows);
+    result
+}
+
+#[async_trait::async_trait]
+impl Connection for ShortPages {
+    async fn list_tables(&self) -> Result<Vec<bookie_core::TableInfo>, DriverError> {
+        self.0.list_tables().await
+    }
+
+    async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
+        self.0.fetch_columns(schema, table).await
+    }
+
+    async fn fetch_rows(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        offset: u64,
+        limit: u64,
+    ) -> Result<bookie_core::QueryResult, DriverError> {
+        self.0.fetch_rows(schema, table, offset, limit).await.map(shortened)
+    }
+
+    async fn query(&self, sql: &str) -> Result<bookie_core::QueryResult, DriverError> {
+        self.0.query(sql).await.map(shortened)
+    }
+
+    async fn query_params(&self, sql: &str, params: &[Value]) -> Result<bookie_core::QueryResult, DriverError> {
+        self.0.query_params(sql, params).await.map(shortened)
+    }
+
+    async fn execute(&self, sql: &str) -> Result<bookie_core::ExecResult, DriverError> {
+        self.0.execute(sql).await
+    }
+
+    async fn execute_params(&self, sql: &str, params: &[Value]) -> Result<bookie_core::ExecResult, DriverError> {
+        self.0.execute_params(sql, params).await
+    }
+
+    async fn execute_in_transaction(&self, statements: &[(String, Vec<Value>)]) -> Result<Vec<u64>, DriverError> {
+        self.0.execute_in_transaction(statements).await
+    }
+}
+
+#[test]
+fn a_page_cut_short_by_its_budget_continues_from_the_next_row() {
+    let runtime = runtime();
+    let (_directory, connection) = runtime.block_on(table_with(12_000));
+    let short: Arc<dyn Connection> = Arc::new(ShortPages(connection));
+    let mut fetch = page_fetcher(short, plan(), runner(&runtime), CancellationToken::new());
+    let mut ids = Vec::new();
+    while let Some(page) = fetch().unwrap() {
+        assert!(page.len() <= SHORT_PAGE);
+        ids.extend(page.into_iter().map(|row| match row[0] {
+            Value::Int(id) => id,
+            ref other => panic!("unexpected id {other:?}"),
+        }));
+    }
+    assert_eq!(ids, (1..=12_000).collect::<Vec<_>>());
+}

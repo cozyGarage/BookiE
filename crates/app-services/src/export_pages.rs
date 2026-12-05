@@ -62,6 +62,7 @@ fn page_future(
     plan: &PagePlan,
     offset: u64,
     cancel: &CancellationToken,
+    truncated: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<PageFuture, ExportError> {
     let target = BrowseTarget {
         driver_id: &plan.driver_id,
@@ -95,10 +96,12 @@ fn page_future(
             DriverError::Cancelled => ExportError::Cancelled,
             other => ExportError::Source(other.to_string()),
         })?;
-        if result.truncated {
-            return Err(ExportError::Source("a page of rows exceeded the result limits".into()));
+        let rows = result.rows.into_rows();
+        if result.truncated && rows.is_empty() {
+            return Err(ExportError::Source("a single row exceeded the result limits".into()));
         }
-        Ok(result.rows.into_rows())
+        truncated.store(result.truncated, std::sync::atomic::Ordering::Relaxed);
+        Ok(rows)
     }))
 }
 
@@ -114,8 +117,9 @@ pub fn page_fetcher(
         if finished {
             return Ok(None);
         }
-        let rows = run(page_future(conn.clone(), &plan, offset, &cancel)?)?;
-        finished = (rows.len() as u64) < EXPORT_PAGE_ROWS;
+        let truncated = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let rows = run(page_future(conn.clone(), &plan, offset, &cancel, truncated.clone())?)?;
+        finished = !truncated.load(std::sync::atomic::Ordering::Relaxed) && (rows.len() as u64) < EXPORT_PAGE_ROWS;
         offset += rows.len() as u64;
         Ok((!rows.is_empty()).then_some(rows))
     }
