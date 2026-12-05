@@ -325,6 +325,30 @@ impl ClickhouseConnection {
             .collect())
     }
 
+    async fn read_view_definition(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        query_id: Option<&str>,
+    ) -> Result<Option<String>, DriverError> {
+        let definition = tag_query(
+            self.client
+                .query(
+                    "SELECT create_table_query
+                 FROM system.tables
+                 WHERE database = ? AND name = ?
+                   AND engine IN ('View', 'MaterializedView', 'LiveView', 'WindowView')",
+                )
+                .bind(schema.unwrap_or(self.database.as_str()))
+                .bind(name),
+            query_id,
+        )
+        .fetch_optional::<String>()
+        .await
+        .map_err(map_clickhouse_error)?;
+        Ok(definition.map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
     async fn read_fetch_columns(
         &self,
         schema: Option<&str>,
@@ -562,6 +586,25 @@ impl Connection for ClickhouseConnection {
 
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         self.read_fetch_columns(schema, table, None).await
+    }
+
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        self.read_view_definition(schema, name, None).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let query_id = new_query_id();
+        self.stopped_on_server(
+            control,
+            &query_id,
+            self.read_view_definition(schema, name, Some(&query_id)),
+        )
+        .await
     }
 
     async fn fetch_columns_controlled(

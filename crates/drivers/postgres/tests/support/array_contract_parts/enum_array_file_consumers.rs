@@ -164,16 +164,12 @@ async fn value_contract_custom_enum_array_file_exports_preserve_labels() {
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let xlsx_text = driver_text
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(&xlsx_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 
@@ -336,16 +332,12 @@ async fn value_contract_custom_enum_array_multidimensional_lower_bounds_export_a
     std::io::Read::read_to_string(&mut workbook.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet)
         .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut workbook.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut workbook, &mut shared_strings).unwrap();
     let xml_text = array_text
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;");
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">") && !sheet.contains("<f>"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2") && !sheet.contains("<f>"), "{sheet}");
     assert!(shared_strings.contains(&xml_text), "{shared_strings}");
 
     connection

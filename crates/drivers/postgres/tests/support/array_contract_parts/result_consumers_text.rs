@@ -108,12 +108,8 @@ async fn value_contract_text_array_file_exports_preserve_text_and_escape_markup(
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(
         shared_strings.contains("\"NULL\",NULL,\"\",\"comma,value\""),
         "{shared_strings}"
@@ -261,12 +257,8 @@ async fn value_contract_uuid_array_file_exports_preserve_values_for_calc_reimpor
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
     connection
@@ -385,15 +377,11 @@ async fn value_contract_date_array_file_exports_preserve_boundaries_for_calc_rei
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let Value::Text(driver_text) = &result.rows[0][0] else {
         panic!("date[] result must remain text: {:?}", result.rows[0][0]);
     };
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 }
@@ -563,15 +551,11 @@ async fn value_contract_timestamp_array_file_exports_preserve_boundaries_for_cal
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let Value::Text(driver_text) = &result.rows[0][0] else {
         panic!("timestamp[] result must remain text: {:?}", result.rows[0][0]);
     };
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 }
@@ -642,15 +626,11 @@ async fn value_contract_time_array_file_exports_preserve_boundaries_for_calc_rei
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let Value::Text(driver_text) = &result.rows[0][0] else {
         panic!("time[] result must remain text: {:?}", result.rows[0][0]);
     };
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 }
@@ -878,15 +858,11 @@ async fn value_contract_timetz_array_file_exports_preserve_offsets_for_calc_reim
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let Value::Text(driver_text) = &result.rows[0][0] else {
         panic!("timetz[] result must remain text: {:?}", result.rows[0][0]);
     };
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 }
@@ -1009,12 +985,8 @@ async fn value_contract_boolean_array_file_exports_preserve_values_for_calc_reim
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 }
@@ -1078,15 +1050,11 @@ async fn value_contract_int8_array_file_exports_preserve_precision_for_calc_reim
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let Value::Text(driver_text) = &result.rows[0][0] else {
         panic!("int8[] result must remain text: {:?}", result.rows[0][0]);
     };
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(shared_strings.contains(driver_text), "{shared_strings}");
     assert!(!sheet.contains("<f>"), "{sheet}");
 }
@@ -1162,18 +1130,14 @@ async fn value_contract_integer_arrays_file_exports_preserve_bounds_for_calc_rei
     )
     .unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     let (Value::Text(smallint_text), Value::Text(integer_text)) =
         (&result.rows[0][0], &result.rows[0][1])
     else {
         panic!("integer array results must remain text: {:?}", &result.rows[0]);
     };
     for cell in ["A2", "B2"] {
-        assert!(sheet.contains(&format!("<c r=\"{cell}\" t=\"s\">")), "{sheet}");
+        assert!(crate::xlsx_assertions::has_text_cell(&sheet, cell), "{sheet}");
     }
     assert!(shared_strings.contains(smallint_text), "{shared_strings}");
     assert!(shared_strings.contains(integer_text), "{shared_strings}");

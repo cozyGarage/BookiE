@@ -98,7 +98,7 @@ impl ResultWriter for MarkdownWriter {
         Ok(())
     }
 
-    fn finish(&mut self, _output: &mut dyn Write) -> Result<(), ExportError> {
+    fn finish(&mut self, _output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
         Ok(())
     }
 }
