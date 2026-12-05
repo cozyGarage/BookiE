@@ -112,6 +112,7 @@ impl App {
     ) {
         let connection_service::ActivatedConnection {
             id,
+            catalog_truncated,
             tables,
             views,
             driver_id,
@@ -148,6 +149,11 @@ impl App {
         self.reset_sidebar_catalog();
         self.restore_sidebar_state();
         self.repopulate_sidebar(&tables, sender.clone());
+        if catalog_truncated {
+            self.show_toast(&bookie_app_services::tr!(
+                "Some tables or views are not shown because the catalog reached its listing limit. Hide schemas to narrow the list."
+            ));
+        }
         self.rebuild_schema_filter_popover(&sender);
         self.refresh_schema_index();
         self.refresh_window_title();

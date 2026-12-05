@@ -158,6 +158,24 @@ fn rmcp_transport_serializes_the_same_structured_outcome() {
     assert_eq!(result["structuredContent"], error.structured_content());
 }
 
+#[test]
+fn rmcp_list_tables_keeps_its_array_text_and_reports_truncation_in_meta() {
+    let tables = json!([{"schema": "public", "name": "orders"}]);
+    let mut meta = serde_json::Map::new();
+    meta.insert("com.bookie/catalogTruncated".into(), json!(true));
+    let output = crate::tools::ToolOutput {
+        value: tables.clone(),
+        meta: Some(meta),
+        structured_content: true,
+    };
+
+    let result = serde_json::to_value(tool_success_result(output)).unwrap();
+
+    assert_eq!(result["content"][0]["text"], tables.to_string());
+    assert_eq!(result["structuredContent"], tables);
+    assert_eq!(result["_meta"]["com.bookie/catalogTruncated"], true);
+}
+
 #[tokio::test]
 async fn a_tool_call_with_a_bad_token_is_an_error_result() {
     let mut client = Client::start().await;

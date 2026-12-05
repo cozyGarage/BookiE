@@ -186,6 +186,9 @@ impl GridView {
     pub(crate) fn show_hidden_schemas(&mut self, cx: &mut Context<Self>) {
         let count = self.sidebar.hidden_schemas.len();
         self.clear_workspace_hidden_schemas(cx);
+        if count > 0 {
+            self.refresh_catalog_after_schema_visibility_change(cx);
+        }
         self.status = match count {
             0 => "No schemas are hidden".into(),
             1 => "Showing the hidden schema".into(),
@@ -205,6 +208,7 @@ impl GridView {
             SchemaMenuItem::Hide => {
                 self.sidebar.hidden_schemas.insert(schema.to_string());
                 self.queue_workspace_save(cx);
+                self.refresh_catalog_after_schema_visibility_change(cx);
                 self.status = format!("Hid schema {schema}. Show hidden schemas brings it back");
             }
             SchemaMenuItem::ShowHidden => self.show_hidden_schemas(cx),
@@ -223,6 +227,12 @@ impl GridView {
             }
         }
         cx.notify();
+    }
+
+    fn refresh_catalog_after_schema_visibility_change(&mut self, cx: &mut Context<Self>) {
+        if let Some(live) = self.live.clone() {
+            self.refresh_editor_catalog(live, cx);
+        }
     }
 }
 

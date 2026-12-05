@@ -32,6 +32,86 @@ fn response_budget_keeps_a_prefix_across_result_sets_and_marks_each_cut() {
 }
 
 #[test]
+fn response_budget_keeps_a_table_prefix_and_marks_catalog_output_truncated() {
+    let response = serde_json::json!({
+        "tables": [
+            {"schema": "public", "name": "first"},
+            {"schema": "public", "name": "second"},
+            {"schema": "public", "name": "third"},
+        ],
+        "truncated": false,
+    });
+    let limit = encoded_size(&serde_json::json!({
+        "tables": [{"schema": "public", "name": "first"}],
+        "truncated": true,
+    }))
+    .unwrap();
+
+    let bounded = enforce_response_budget(response, limit).unwrap();
+
+    assert_eq!(
+        bounded["tables"],
+        serde_json::json!([{"schema": "public", "name": "first"}])
+    );
+    assert_eq!(bounded["truncated"], true);
+    assert!(encoded_size(&bounded).unwrap() <= limit);
+}
+
+#[test]
+fn a_response_one_byte_over_budget_drops_a_row_and_marks_truncation() {
+    let response = json!({
+        "rows": [["x"]],
+        "truncated": false,
+    });
+    let limit = encoded_size(&response).unwrap() - 1;
+
+    let bounded = enforce_response_budget(response, limit).unwrap();
+
+    assert_eq!(bounded["rows"], json!([]));
+    assert_eq!(bounded["truncated"], true);
+    assert!(encoded_size(&bounded).unwrap() <= limit);
+}
+
+#[test]
+fn response_budget_keeps_schema_context_table_count_in_sync() {
+    let response = json!({
+        "tables": [
+            {"schema": "public", "name": "first"},
+            {"schema": "public", "name": "second"},
+            {"schema": "public", "name": "third"},
+        ],
+        "table_count": 3,
+        "table_count_complete": true,
+        "included_tables": 3,
+        "skipped_tables": 0,
+        "truncated": false,
+        "catalog_truncated": false,
+        "limit": null,
+    });
+    let expected = json!({
+        "tables": [{"schema": "public", "name": "first"}],
+        "table_count": 3,
+        "table_count_complete": true,
+        "included_tables": 1,
+        "skipped_tables": 0,
+        "truncated": true,
+        "catalog_truncated": false,
+        "limit": "bytes",
+    });
+    let limit = encoded_size(&expected).unwrap();
+
+    let bounded = enforce_response_budget(response, limit).unwrap();
+
+    assert_eq!(bounded["tables"].as_array().unwrap().len(), 1);
+    assert_eq!(bounded["included_tables"], 1);
+    assert_eq!(bounded["table_count"], 3);
+    assert_eq!(bounded["table_count_complete"], true);
+    assert_eq!(bounded["truncated"], true);
+    assert_eq!(bounded["limit"], "bytes");
+    assert!(encoded_size(&bounded).unwrap() <= limit);
+}
+
+#[test]
 fn metadata_that_cannot_fit_is_returned_as_an_error() {
     let response = json!({"columns": ["very long column metadata"]});
 

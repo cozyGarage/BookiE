@@ -10,7 +10,16 @@ fn scripted_session(script: &Arc<Script>) -> Arc<bookie_gpui::live::LiveSession>
 }
 
 fn scripted_session_with_tables(script: &Arc<Script>, names: &[&str]) -> Arc<bookie_gpui::live::LiveSession> {
-    script.set_tables(
+    scripted_session_with_catalog(script, names, false)
+}
+
+fn scripted_session_with_catalog(
+    script: &Arc<Script>,
+    names: &[&str],
+    catalog_truncated: bool,
+) -> Arc<bookie_gpui::live::LiveSession> {
+    scripted_session_with_relations(
+        script,
         names
             .iter()
             .map(|name| TableInfo {
@@ -18,7 +27,16 @@ fn scripted_session_with_tables(script: &Arc<Script>, names: &[&str]) -> Arc<boo
                 name: (*name).into(),
             })
             .collect(),
-    );
+        catalog_truncated,
+    )
+}
+
+fn scripted_session_with_relations(
+    script: &Arc<Script>,
+    tables: Vec<TableInfo>,
+    catalog_truncated: bool,
+) -> Arc<bookie_gpui::live::LiveSession> {
+    script.set_tables(tables);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
@@ -31,10 +49,84 @@ fn scripted_session_with_tables(script: &Arc<Script>, names: &[&str]) -> Arc<boo
         Arc::new(bookie_app_services::database_service::DatabaseService::new_isolated()),
     );
     let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
-    let opened = runtime
+    let mut opened = runtime
         .block_on(sessions.open_scripted_for_tests(&control))
         .expect("scripted session");
+    opened.catalog_truncated = catalog_truncated;
     bookie_gpui::live::LiveSession::from_store(runtime, sessions, opened)
+}
+
+#[gpui::test]
+fn an_incomplete_catalog_is_marked_in_the_sidebar(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    let live = scripted_session_with_catalog(&Script::new(), &["orders"], true);
+    view.update(cx, |view, cx| {
+        view.catalog.tables = live.tables().as_ref().clone();
+        view.live = Some(live);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("catalog-truncated").is_some());
+}
+
+#[gpui::test]
+fn hiding_and_showing_schemas_refetches_the_catalog(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    let script = Script::new();
+    let live = scripted_session_with_relations(
+        &script,
+        ["public", "private"]
+            .into_iter()
+            .map(|schema| TableInfo {
+                schema: Some(schema.into()),
+                name: "items".into(),
+            })
+            .collect(),
+        false,
+    );
+    view.update(cx, |view, cx| {
+        view.catalog.tables = live.tables().as_ref().clone();
+        view.live = Some(live.clone());
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.run_schema_menu_item(crate::sidebar::schema_ui::SchemaMenuItem::Hide, "private", window, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        live.is_current_inventory_refresh(1),
+        "hiding a schema should start a catalog refresh"
+    );
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.is_current_session(&live),
+            "the refresh must still belong to the active session"
+        );
+        assert!(view.sidebar.hidden_schemas.contains("private"));
+        assert!(
+            view.catalog
+                .tables
+                .iter()
+                .all(|table| table.schema.as_deref() != Some("private")),
+            "catalog after hiding a schema still contains it"
+        );
+    });
+
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_hidden_schemas(cx)));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.sidebar.hidden_schemas.is_empty());
+        assert!(
+            view.catalog
+                .tables
+                .iter()
+                .any(|table| table.schema.as_deref() == Some("private"))
+        );
+    });
 }
 
 fn numbers(value: i64) -> Reply {

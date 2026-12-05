@@ -144,12 +144,28 @@ const BOUNDED: &[(&str, &str)] = &[
         "reads the in-process database list; bounded by sqlx's default 5 s busy timeout",
     ),
     (
+        "list_databases_bounded_controlled",
+        "reads the in-process database list with a SQL LIMIT and one-row lookahead",
+    ),
+    (
         "list_tables_controlled",
         "catalog read in process; bounded by schema size and sqlx's default 5 s busy timeout",
     ),
     (
+        "list_tables_bounded_controlled",
+        "catalog query has a SQL LIMIT and one-row lookahead",
+    ),
+    (
+        "list_tables_for_schema_bounded_controlled",
+        "schema-scoped catalog query has a SQL LIMIT and one-row lookahead",
+    ),
+    (
         "list_tables_in",
         "catalog read in process; bounded by schema size and sqlx's default 5 s busy timeout",
+    ),
+    (
+        "list_tables_excluding_bounded_controlled",
+        "schema-filtered catalog query has a SQL LIMIT and one-row lookahead",
     ),
     (
         "list_tables_excluding_controlled",
@@ -162,6 +178,10 @@ const BOUNDED: &[(&str, &str)] = &[
     (
         "list_views_excluding_controlled",
         "catalog read in process; bounded by schema size and sqlx's default 5 s busy timeout",
+    ),
+    (
+        "list_views_excluding_bounded_controlled",
+        "schema-filtered view query has a SQL LIMIT and one-row lookahead",
     ),
     (
         "lexical_settings_controlled",

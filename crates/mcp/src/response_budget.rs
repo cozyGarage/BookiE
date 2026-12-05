@@ -9,18 +9,25 @@ pub(crate) fn enforce_response_budget(mut response: Value, limit: usize) -> Resu
         return Ok(response);
     }
     let row_bytes = row_content_size(&response)?;
+    let (marker_growth, marker_shrink) = truncation_marker_change(&response)?;
     let base_bytes = size.saturating_sub(row_bytes);
     if base_bytes > limit {
         return Err("tool response metadata exceeds the configured byte limit".into());
     }
-    let marker_bytes = truncation_marker_growth(&response)?;
     let mut remaining = limit.saturating_sub(base_bytes);
-    if marker_bytes > remaining {
+    if marker_growth > remaining {
         return Err("tool response metadata exceeds the configured byte limit".into());
     }
-    remaining -= marker_bytes;
+    remaining -= marker_growth;
+    let must_trim = row_bytes > remaining;
+    if must_trim {
+        remaining = remaining.saturating_add(marker_shrink);
+    }
     let mut truncated = false;
     fit_rows(&mut response, &mut remaining, &mut truncated)?;
+    if must_trim && !truncated {
+        truncated = remove_last_row(&mut response);
+    }
     if truncated && let Some(object) = response.as_object_mut() {
         object.insert("truncated".into(), Value::Bool(true));
     }
@@ -30,17 +37,55 @@ pub(crate) fn enforce_response_budget(mut response: Value, limit: usize) -> Resu
     Ok(response)
 }
 
-fn truncation_marker_growth(response: &Value) -> Result<usize, String> {
+fn remove_last_row(value: &mut Value) -> bool {
+    let Some(object) = value.as_object_mut() else {
+        return false;
+    };
+    for (key, child) in object.iter_mut().rev() {
+        if !is_row_array_key(key) && remove_last_row(child) {
+            return true;
+        }
+    }
+    for key in ["tables", "plan_rows", "rows"] {
+        let Some(rows) = object.get_mut(key).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        if rows.pop().is_some() {
+            let row_count = rows.len();
+            if let Some(flag) = object.get_mut("truncated") {
+                *flag = Value::Bool(true);
+            }
+            if key == "tables"
+                && let Some(included) = object.get_mut("included_tables")
+            {
+                *included = Value::from(row_count);
+            }
+            if key == "tables" && object.contains_key("table_count") && object.get("limit").is_some_and(Value::is_null)
+            {
+                object.insert("limit".into(), Value::String("bytes".into()));
+            }
+            return true;
+        }
+    }
+    false
+}
+
+fn truncation_marker_change(response: &Value) -> Result<(usize, usize), String> {
     let Some(object) = response.as_object() else {
-        return Ok(0);
+        return Ok((0, 0));
     };
     let Some(existing) = object.get("truncated") else {
-        return Ok(encoded_size("truncated")?
-            .saturating_add(1)
-            .saturating_add(encoded_size(&true)?)
-            .saturating_add(usize::from(!object.is_empty())));
+        return Ok((
+            encoded_size("truncated")?
+                .saturating_add(1)
+                .saturating_add(encoded_size(&true)?)
+                .saturating_add(usize::from(!object.is_empty())),
+            0,
+        ));
     };
-    Ok(encoded_size(&true)?.saturating_sub(encoded_size(existing)?))
+    let current = encoded_size(existing)?;
+    let next = encoded_size(&true)?;
+    Ok((next.saturating_sub(current), current.saturating_sub(next)))
 }
 
 pub(crate) fn encoded_size<T: Serialize + ?Sized>(value: &T) -> Result<usize, String> {
@@ -87,7 +132,7 @@ fn fit_rows(value: &mut Value, remaining: &mut usize, truncated: &mut bool) -> R
         }
         return Ok(());
     };
-    for key in ["rows", "plan_rows"] {
+    for key in ["rows", "plan_rows", "tables"] {
         let Some(rows) = object.get_mut(key).and_then(Value::as_array_mut) else {
             continue;
         };
@@ -106,6 +151,15 @@ fn fit_rows(value: &mut Value, remaining: &mut usize, truncated: &mut bool) -> R
             if let Some(flag) = object.get_mut("truncated") {
                 *flag = Value::Bool(true);
             }
+            if key == "tables"
+                && let Some(included) = object.get_mut("included_tables")
+            {
+                *included = Value::from(kept);
+            }
+            if key == "tables" && object.contains_key("table_count") && object.get("limit").is_some_and(Value::is_null)
+            {
+                object.insert("limit".into(), Value::String("bytes".into()));
+            }
         }
     }
     for (key, child) in object.iter_mut() {
@@ -117,7 +171,7 @@ fn fit_rows(value: &mut Value, remaining: &mut usize, truncated: &mut bool) -> R
 }
 
 fn is_row_array_key(key: &str) -> bool {
-    matches!(key, "rows" | "plan_rows")
+    matches!(key, "rows" | "plan_rows" | "tables")
 }
 
 #[derive(Default)]

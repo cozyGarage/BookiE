@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use bookie_core::sql_dialect::qualified_table;
 use bookie_core::{
     ColumnInfo, ConnectOptions, Connection, DatabaseDriver, DriverError, DriverMaturity, ExecResult, MAX_QUERY_ROWS,
-    QueryResult, QueryResultBudget, QueryRows, TableInfo, TlsMode, Transport, Value,
+    OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo, TlsMode, Transport, Value,
 };
 use scylla::client::session::Session;
 use scylla::client::session_builder::SessionBuilder;
@@ -223,8 +223,40 @@ impl Connection for CassandraConnection {
         catalog::tables(self, catalog::TABLES_CQL).await
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        bookie_core::run_controlled(catalog::tables_bounded(self, catalog::TABLES_CQL, &[]), control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let schema = schema.to_string();
+        bookie_core::run_controlled(catalog::tables_for_keyspace_bounded(self, &schema), control).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        bookie_core::run_controlled(catalog::tables_bounded(self, catalog::TABLES_CQL, schemas), control).await
+    }
+
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
         catalog::tables(self, catalog::VIEWS_CQL).await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        bookie_core::run_controlled(catalog::tables_bounded(self, catalog::VIEWS_CQL, schemas), control).await
     }
 
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
