@@ -616,6 +616,28 @@ impl LocalListener {
     }
 }
 
+const MAX_PRIVATE_KEY_BYTES: u64 = 1024 * 1024;
+
+fn load_private_key(path: &Path, passphrase: Option<&str>) -> Result<russh::keys::PrivateKey, russh::keys::Error> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > MAX_PRIVATE_KEY_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the private key must be a regular file no larger than 1 MiB",
+        )
+        .into());
+    }
+    let mut text = String::new();
+    file.take(MAX_PRIVATE_KEY_BYTES).read_to_string(&mut text)?;
+    decode_secret_key(&text, passphrase)
+}
+
 async fn connect_and_auth(
     cfg: &SshConfig,
     tcp_host: &str,
@@ -845,28 +867,6 @@ fn unknown_host_key(host: &str, port: u16, fingerprint: String, known_hosts: &Pa
         fingerprint,
         known_hosts: known_hosts.to_path_buf(),
     }
-}
-
-const MAX_PRIVATE_KEY_BYTES: u64 = 1024 * 1024;
-
-fn load_private_key(path: &Path, passphrase: Option<&str>) -> Result<russh::keys::PrivateKey, russh::keys::Error> {
-    use std::io::Read;
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() > MAX_PRIVATE_KEY_BYTES {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "the private key must be a regular file no larger than 1 MiB",
-        )
-        .into());
-    }
-    let mut text = String::new();
-    file.take(MAX_PRIVATE_KEY_BYTES).read_to_string(&mut text)?;
-    decode_secret_key(&text, passphrase)
 }
 
 const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
