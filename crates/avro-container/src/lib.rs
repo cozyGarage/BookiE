@@ -156,7 +156,7 @@ mod tests {
         assert!(matches!(decode_container(&nan), Err(AvroError::Invalid(_))));
         let decimal = single(
             r#"{"type":"bytes","logicalType":"decimal","precision":4,"scale":2}"#,
-            Value::Decimal(apache_avro::Decimal::from(vec![0x04, 0xd2])),
+            Value::Decimal(apache_avro::Decimal::new([0x04, 0xd2]).unwrap()),
         );
         let error = decode_container(&decimal).unwrap_err();
         assert_eq!(
