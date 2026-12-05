@@ -583,12 +583,24 @@ async fn read_only_harness(
     bookie_mcp::McpToken,
     tempfile::TempDir,
 ) {
+    read_only_harness_with_driver(allowlist, "postgres").await
+}
+
+async fn read_only_harness_with_driver(
+    allowlist: Vec<Uuid>,
+    driver_id: &str,
+) -> (
+    Arc<RecordingProvider>,
+    McpBridge,
+    bookie_mcp::McpToken,
+    tempfile::TempDir,
+) {
     let dir = tempfile::TempDir::new().unwrap();
     let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
     let (_metadata, plaintext) = store
         .issue("ro".into(), TokenPermissions::ReadOnly, allowlist, None)
         .unwrap();
-    let provider = Arc::new(RecordingProvider::default());
+    let provider = Arc::new(RecordingProvider::with_driver(driver_id));
     let bridge = McpBridge::new(provider.clone(), store);
     let token = bridge.authenticate(&plaintext).unwrap();
     (provider, bridge, token, dir)
@@ -690,7 +702,7 @@ async fn count_rows_is_denied_for_a_token_with_an_empty_allowlist() {
 
 #[tokio::test]
 async fn browse_table_pages_within_the_row_limit() {
-    let (provider, bridge, token, _dir) = read_only_harness(vec![Uuid::nil()]).await;
+    let (provider, bridge, token, _dir) = read_only_harness_with_driver(vec![Uuid::nil()], "sqlite").await;
 
     let page = bookie_mcp::dispatch(
         &bridge,
@@ -756,7 +768,7 @@ async fn browse_table_refuses_a_negative_page_and_an_unlisted_connection() {
 
 #[tokio::test]
 async fn browse_table_refuses_an_offset_beyond_the_ceiling_before_reaching_the_driver() {
-    let (provider, bridge, token, _dir) = read_only_harness(vec![Uuid::nil()]).await;
+    let (provider, bridge, token, _dir) = read_only_harness_with_driver(vec![Uuid::nil()], "sqlite").await;
 
     for offset in [100_001_u64, 1_000_000_000_000, u64::MAX] {
         let error = bookie_mcp::dispatch(
