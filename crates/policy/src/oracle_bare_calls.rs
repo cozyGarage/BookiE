@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
-use sqlparser::ast::{Expr, Ident, ObjectName, ObjectNamePart, Query, Statement, TableFactor, Visit, Visitor};
+use sqlparser::ast::{Expr, Ident, ObjectNamePart, Query, SetExpr, Statement, TableFactor, Visit, Visitor};
 
 const PSEUDO_COLUMNS: [&str; 14] = [
     "DUMMY",
@@ -21,62 +21,108 @@ const PSEUDO_COLUMNS: [&str; 14] = [
 ];
 
 pub(crate) fn found(statements: &[Statement]) -> bool {
-    statements.iter().any(statement_has_bare_call)
-}
-
-fn statement_has_bare_call(statement: &Statement) -> bool {
-    let mut sources = Sources::default();
-    let _ = statement.visit(&mut sources);
-    statement.visit(&mut BareCalls { sources: &sources }).is_break()
+    statements
+        .iter()
+        .any(|statement| statement.visit(&mut BareCalls::default()).is_break())
 }
 
 #[derive(Default)]
-struct Sources {
+struct Scope {
     names: HashSet<String>,
+    only_dual: bool,
 }
 
-impl Visitor for Sources {
+impl Scope {
+    fn of(query: &Query) -> Self {
+        let mut scope = Scope::default();
+        if let Some(with) = &query.with {
+            for cte in &with.cte_tables {
+                scope.names.insert(folded(&cte.alias.name));
+            }
+        }
+        let mut factors = Vec::new();
+        collect_factors(&query.body, &mut factors);
+        scope.only_dual = !factors.is_empty();
+        for factor in factors {
+            scope.add(factor);
+        }
+        scope
+    }
+
+    fn add(&mut self, factor: &TableFactor) {
+        match factor {
+            TableFactor::Table { name, alias, .. } => {
+                let last = match name.0.last() {
+                    Some(ObjectNamePart::Identifier(last)) => Some(folded(last)),
+                    _ => None,
+                };
+                self.only_dual &= last.as_deref() == Some("DUAL");
+                self.names.extend(last);
+                self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
+            }
+            TableFactor::Derived { alias, .. } => {
+                self.only_dual = false;
+                self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
+            }
+            TableFactor::NestedJoin {
+                table_with_joins,
+                alias,
+            } => {
+                self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
+                self.add(&table_with_joins.relation);
+                for join in &table_with_joins.joins {
+                    self.add(&join.relation);
+                }
+            }
+            _ => self.only_dual = false,
+        }
+    }
+}
+
+fn collect_factors<'a>(body: &'a SetExpr, factors: &mut Vec<&'a TableFactor>) {
+    match body {
+        SetExpr::Select(select) => {
+            for table in &select.from {
+                factors.push(&table.relation);
+                factors.extend(table.joins.iter().map(|join| &join.relation));
+            }
+        }
+        SetExpr::SetOperation { left, right, .. } => {
+            collect_factors(left, factors);
+            collect_factors(right, factors);
+        }
+        _ => {}
+    }
+}
+
+#[derive(Default)]
+struct BareCalls {
+    scopes: Vec<Scope>,
+}
+
+impl BareCalls {
+    fn is_source(&self, name: &str) -> bool {
+        self.scopes.iter().any(|scope| scope.names.contains(name))
+    }
+}
+
+impl Visitor for BareCalls {
     type Break = ();
 
     fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
-        if let Some(with) = &query.with {
-            for cte in &with.cte_tables {
-                self.names.insert(folded(&cte.alias.name));
-            }
-        }
+        self.scopes.push(Scope::of(query));
         ControlFlow::Continue(())
     }
 
-    fn pre_visit_relation(&mut self, relation: &ObjectName) -> ControlFlow<()> {
-        if let Some(ObjectNamePart::Identifier(last)) = relation.0.last() {
-            self.names.insert(folded(last));
-        }
+    fn post_visit_query(&mut self, _query: &Query) -> ControlFlow<()> {
+        self.scopes.pop();
         ControlFlow::Continue(())
     }
-
-    fn pre_visit_table_factor(&mut self, table_factor: &TableFactor) -> ControlFlow<()> {
-        let alias = match table_factor {
-            TableFactor::Table { alias, .. } | TableFactor::Derived { alias, .. } => alias.as_ref(),
-            _ => None,
-        };
-        if let Some(alias) = alias {
-            self.names.insert(folded(&alias.name));
-        }
-        ControlFlow::Continue(())
-    }
-}
-
-struct BareCalls<'a> {
-    sources: &'a Sources,
-}
-
-impl Visitor for BareCalls<'_> {
-    type Break = ();
 
     fn pre_visit_expr(&mut self, expr: &Expr) -> ControlFlow<()> {
         let call = match expr {
-            Expr::CompoundIdentifier(parts) => compound_is_call(parts, self.sources),
-            Expr::Identifier(ident) => bare_is_call(ident, self.sources),
+            Expr::CompoundIdentifier(parts) => compound_is_call(parts, self),
+            Expr::Identifier(ident) => bare_is_call(ident, self.scopes.last()),
             _ => false,
         };
         if call {
@@ -87,18 +133,17 @@ impl Visitor for BareCalls<'_> {
     }
 }
 
-fn compound_is_call(parts: &[Ident], sources: &Sources) -> bool {
+fn compound_is_call(parts: &[Ident], calls: &BareCalls) -> bool {
     let [.., qualifier, last] = parts else {
         return false;
     };
     let last = folded(last);
-    last == "NEXTVAL" || last == "CURRVAL" || !sources.names.contains(&folded(qualifier))
+    last == "NEXTVAL" || last == "CURRVAL" || !calls.is_source(&folded(qualifier))
 }
 
-fn bare_is_call(ident: &Ident, sources: &Sources) -> bool {
+fn bare_is_call(ident: &Ident, scope: Option<&Scope>) -> bool {
     ident.quote_style.is_none()
-        && sources.names.len() == 1
-        && sources.names.contains("DUAL")
+        && scope.is_some_and(|scope| scope.only_dual)
         && !PSEUDO_COLUMNS.contains(&folded(ident).as_str())
 }
 
@@ -122,6 +167,10 @@ mod tests {
             "SELECT bookie_it.delayed_write FROM dual",
             "SELECT delayed_write FROM dual",
             "SELECT o.id FROM orders o WHERE o.id = audit_pkg.log_and_return",
+            "SELECT delayed_write FROM dual d",
+            "SELECT delayed_write FROM sys.dual",
+            "SELECT audit_pkg.log_and_return FROM dual WHERE EXISTS (SELECT 1 FROM orders audit_pkg)",
+            "SELECT x.audit FROM (SELECT 1 AS audit FROM orders) x WHERE audit_pkg.log_and_return = 1",
         ] {
             assert!(classify(sql, "oracle").writes(), "{sql}");
         }
@@ -136,6 +185,10 @@ mod tests {
             "SELECT id, total FROM orders WHERE total > 1",
             "SELECT SYSDATE, USER, ROWNUM FROM dual",
             "SELECT dummy FROM dual",
+            "SELECT d.dummy FROM dual d",
+            "SELECT o.id FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)",
+            "WITH c AS (SELECT id FROM orders) SELECT c.id FROM c",
+            "SELECT (SELECT max(id) FROM orders) FROM dual",
         ] {
             let facts = classify(sql, "oracle");
             assert!(!facts.writes(), "{sql}: {facts:?}");
