@@ -185,6 +185,10 @@ fn stop_cases() -> Vec<StopCase> {
         sends_nothing("list_views_excluding_controlled", |c, control| async move {
             c.list_views_excluding_controlled(&hidden(), &control).await
         }),
+        sends_nothing("view_definition_controlled", |c, control| async move {
+            c.view_definition_controlled(Some("default"), "stop_class_view", &control)
+                .await
+        }),
         sends_nothing("lexical_settings_controlled", |c, control| async move {
             c.lexical_settings_controlled(&control).await
         }),
