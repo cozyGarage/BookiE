@@ -4,7 +4,9 @@ use bookie_core::{QueryCursorId, QueryCursorPage, QueryResultBatch, Session, Ses
 
 use super::*;
 use crate::parsed_sql::ParsedSql;
-use crate::transaction_control::{TransactionControl, hides_transaction_control, transaction_control_parsed};
+use crate::transaction_control::{
+    TransactionControl, hides_transaction_control, mysql_read_only_transaction_is_supported, transaction_control_parsed,
+};
 
 const CLOSE_ROLLBACK_TIMEOUT: Duration = Duration::from_secs(10);
 const CLOSE_CURSOR_TIMEOUT: Duration = Duration::from_secs(5);
@@ -223,6 +225,16 @@ impl Session for PolicySession {
                 .await;
         }
         match transaction_control_parsed(&parsed, &self.guard.ctx.driver_id) {
+            Some(TransactionControl::BeginReadOnly | TransactionControl::BeginReadOnlySnapshot)
+                if self.guard.ctx.driver_id == "mysql" && !mysql_read_only_transaction_is_supported(&parsed) =>
+            {
+                self.refuse_policy(
+                    sql,
+                    "mysql_read_only_transaction_syntax",
+                    "MySQL read-only transactions must use START TRANSACTION READ ONLY",
+                )
+                .await
+            }
             Some(TransactionControl::BeginReadWrite) if self.guard.ctx.read_only => {
                 self.refuse_policy(
                     sql,

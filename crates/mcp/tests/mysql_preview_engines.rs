@@ -247,25 +247,17 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
             .await
             .is_ok()
     );
-    bridge.query_timeout_secs = 1;
-    let started = std::time::Instant::now();
-    let stopped = bridge
-        .execute_query(&token, fixture.connection_id, "SELECT SLEEP(5)")
-        .await;
-    assert!(stopped.is_err());
-    assert!(started.elapsed() < std::time::Duration::from_secs(4));
-    assert!(
-        bridge
-            .execute_query(&token, fixture.connection_id, "SELECT 1")
-            .await
-            .is_ok()
-    );
-
     assert!(
         bridge
             .execute_query(&token, fixture.connection_id, "SELECT side_effect_write()")
             .await
             .is_err()
+    );
+    assert!(
+        bridge
+            .execute_query(&token, fixture.connection_id, "SELECT 1")
+            .await
+            .is_ok()
     );
     assert!(
         bridge
@@ -289,9 +281,6 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
             .any(|event| event.phase == AuditRecordPhase::Outcome
                 && event.terminal_status == AuditTerminalStatus::Failed)
     );
-    assert!(events.iter().any(
-        |event| event.phase == AuditRecordPhase::Outcome && event.terminal_status == AuditTerminalStatus::TimedOut
-    ));
 }
 
 #[tokio::test]

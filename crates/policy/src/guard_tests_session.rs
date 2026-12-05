@@ -1199,6 +1199,7 @@ async fn read_snapshot_refusals_record_one_terminal_outcome_and_keep_the_snapsho
 async fn structural_session_refusals_record_one_terminal_outcome_without_dispatch() {
     for (driver, sql) in [
         ("postgres", "BEGIN READ ONLY"),
+        ("mysql", "BEGIN READ ONLY"),
         ("mysql", "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"),
         ("postgres", "SELECT 1; COMMIT"),
         ("postgres", "COMMIT"),
