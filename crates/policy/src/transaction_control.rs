@@ -89,6 +89,22 @@ pub(crate) fn transaction_control_parsed(parsed: &ParsedSql, driver_id: &str) ->
     parsed_transaction_control(parsed)
 }
 
+pub(crate) fn mysql_read_only_transaction_is_supported(parsed: &ParsedSql) -> bool {
+    let dialect = dialect_for("mysql");
+    let Ok(tokens) = Tokenizer::new(dialect.as_ref(), parsed.sql()).tokenize() else {
+        return false;
+    };
+    let tokens = tokens
+        .into_iter()
+        .filter(|token| !matches!(token, Token::Whitespace(_)))
+        .collect::<Vec<_>>();
+    is_word(tokens.first(), "START")
+        && is_word(tokens.get(1), "TRANSACTION")
+        && is_word(tokens.get(2), "READ")
+        && is_word(tokens.get(3), "ONLY")
+        && tokens.get(4).is_none_or(|token| matches!(token, Token::SemiColon))
+}
+
 pub(crate) fn mysql_statement_is_transaction_safe(parsed: &ParsedSql) -> bool {
     let Ok(statements) = parsed.statements() else {
         return false;

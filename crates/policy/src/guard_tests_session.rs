@@ -523,16 +523,21 @@ async fn a_read_only_begin_without_snapshot_isolation_is_refused_before_dispatch
 }
 
 #[tokio::test]
-async fn a_read_only_begin_is_refused_before_dispatch_on_unsupported_engines() {
+async fn mysql_read_only_begin_sets_snapshot_isolation_before_starting() {
     let h = harness_with_driver(SessionScript::default(), false, "mysql");
     let mut session = h.guard.open_session().await.expect("open session");
 
-    let error = run(&mut session, "START TRANSACTION READ ONLY")
+    run(&mut session, "START TRANSACTION READ ONLY")
         .await
-        .expect_err("read-only transaction mode is not yet supported for MySQL");
-    assert!(matches!(error, DriverError::PolicyDenied(_)), "{error:?}");
-    assert!(!session.transaction_open());
-    assert!(h.script.sent.lock().expect("sent lock").is_empty());
+        .expect("MySQL read-only transaction begins");
+    assert!(session.transaction_open());
+    assert_eq!(
+        *h.script.sent.lock().expect("sent lock"),
+        [
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+            "START TRANSACTION READ ONLY"
+        ]
+    );
 }
 
 async fn run(session: &mut Box<dyn bookie_core::Session>, sql: &str) -> Result<QueryResult, DriverError> {
@@ -1194,6 +1199,7 @@ async fn read_snapshot_refusals_record_one_terminal_outcome_and_keep_the_snapsho
 async fn structural_session_refusals_record_one_terminal_outcome_without_dispatch() {
     for (driver, sql) in [
         ("postgres", "BEGIN READ ONLY"),
+        ("mysql", "BEGIN READ ONLY"),
         ("mysql", "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"),
         ("postgres", "SELECT 1; COMMIT"),
         ("postgres", "COMMIT"),
