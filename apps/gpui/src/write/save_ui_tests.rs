@@ -4628,3 +4628,32 @@ fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut T
         assert_eq!(view.status, "Routine definitions are hidden in privacy mode");
     });
 }
+
+#[gpui::test]
+fn an_older_panel_reply_cannot_replace_a_newer_one_and_privacy_hides_a_shown_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let older = view.begin_info_request();
+            let newer = view.begin_info_request();
+            assert!(view.show_info(newer, "definition of b".into(), true));
+            assert!(!view.show_info(older, "definition of a".into(), true));
+            assert_eq!(view.structure.info.as_deref(), Some("definition of b"));
+
+            view.toggle_privacy(cx);
+            assert!(view.privacy_mode);
+            assert!(view.structure.info.is_none(), "a shown definition is hidden");
+            view.toggle_privacy(cx);
+
+            let summary = view.begin_info_request();
+            assert!(view.show_info(summary, "columns".into(), false));
+            view.toggle_privacy(cx);
+            assert_eq!(
+                view.structure.info.as_deref(),
+                Some("columns"),
+                "a structure summary stays"
+            );
+        })
+    });
+}

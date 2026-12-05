@@ -60,6 +60,7 @@ impl GridView {
         }
         let started_by = session.clone();
         let name = object.name.clone();
+        let request = self.begin_info_request();
         self.status = format!("Reading the definition of {name}…");
         cx.spawn(async move |this, cx| {
             let read = cx
@@ -67,12 +68,13 @@ impl GridView {
                 .spawn(async move { session.routine_definition(&object, &CancellationToken::new()) })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if !this.is_current_session(&started_by) || this.privacy_mode {
+                if !this.is_current_session(&started_by) || this.privacy_mode || this.structure.info_request != request
+                {
                     return;
                 }
                 match read {
                     Ok(text) => {
-                        this.structure.info = Some(text);
+                        this.show_info(request, text, true);
                         this.status = format!("Definition of {name}");
                     }
                     Err(message) => this.report_failure("read the routine definition", &message),

@@ -94,6 +94,10 @@ impl GridView {
             return;
         }
         self.privacy_mode = enabled;
+        if enabled && self.structure.info_private {
+            self.structure.info = None;
+            self.structure.info_private = false;
+        }
         self.refresh_sql_diagnostic(cx);
         cx.notify();
     }
