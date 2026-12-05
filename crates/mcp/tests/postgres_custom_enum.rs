@@ -148,9 +148,10 @@ async fn repeated_small_mcp_reads_reuse_a_postgres_backend() {
         backend_pids.insert(*pid);
     }
 
-    assert!(
-        backend_pids.len() < 8,
-        "complete bounded reads opened a new backend each time: {backend_pids:?}"
+    assert_eq!(
+        backend_pids.len(),
+        1,
+        "complete bounded reads should reuse the pooled PostgreSQL backend: {backend_pids:?}"
     );
 }
 

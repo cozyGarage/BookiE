@@ -369,7 +369,10 @@ impl McpBridge {
         self.with_connection_controlled(token, connection_id, control, move |conn, control| {
             Box::pin(async move {
                 let mut result = if driver_id == "postgres" {
-                    let mut session = conn.open_session().await.map_err(|error| error.to_string())?;
+                    let mut session = conn
+                        .open_pooled_session_controlled(&control)
+                        .await
+                        .map_err(|error| error.to_string())?;
                     let begin = session
                         .query_params_controlled("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", &[], &control)
                         .await;

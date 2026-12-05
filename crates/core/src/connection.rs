@@ -281,6 +281,12 @@ pub trait Connection: Send + Sync {
     async fn open_session(&self) -> Result<Box<dyn crate::Session>, DriverError> {
         Err(DriverError::Unsupported("dedicated sessions".into()))
     }
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn crate::Session>, DriverError> {
+        run_controlled(self.open_session(), control).await
+    }
     async fn lexical_settings_controlled(
         &self,
         _control: &OperationControl,
