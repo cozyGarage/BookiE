@@ -95,12 +95,13 @@ class ValueRunnerTests(unittest.TestCase):
         duplicate = "test value_contract_case ... ok\n" * 2 + "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
         self.assertFalse(runner.completed_tests(duplicate, ["value_contract_case"] * 2))
 
-    def test_completed_test_accepts_stderr_prefix_on_the_result_line(self):
+    def test_completed_test_accepts_stderr_before_the_result_record(self):
+        warning = (
+            'ZipWriter::drop: failed to finalize archive: Io(Custom { kind: Other, error: "fixture write failure" })'
+        )
         output = (
-            "test export::file::stream_tests::value_contract_every_export_propagates_destination_write_failure ... "
-            'ZipWriter::drop: failed to finalize archive: Io(Custom { kind: Other, error: "fixture write failure" })'
-            'ZipWriter::drop: failed to finalize archive: Io(Custom { kind: Other, error: "fixture write failure" })'
-            "ok\n"
+            warning + warning
+            + "test export::file::stream_tests::value_contract_every_export_propagates_destination_write_failure ... ok\n"
             "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out\n"
         )
         self.assertTrue(runner.completed_tests(
