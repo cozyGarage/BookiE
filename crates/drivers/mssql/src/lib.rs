@@ -1104,7 +1104,7 @@ async fn exec_simple(client: &mut MssqlClient, sql: &str) -> Result<(), DriverEr
 }
 
 fn sql_server_precision<T>(value: T, nanosecond: u32) -> Result<T, DriverError> {
-    if nanosecond % 100 != 0 || nanosecond >= 1_000_000_000 {
+    if !nanosecond.is_multiple_of(100) || nanosecond >= 1_000_000_000 {
         return Err(DriverError::Unsupported(
             "SQL Server keeps time to 100 nanoseconds; this value has finer digits or a leap second".into(),
         ));
