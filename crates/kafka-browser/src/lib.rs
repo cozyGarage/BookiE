@@ -7,7 +7,17 @@ pub const MAX_TAIL_RECORDS: usize = 200;
 const MAX_VALUE_BYTES: usize = 4096;
 const FETCH_BYTES: std::ops::Range<i32> = 1..4_000_000;
 const FETCH_WAIT_MS: i32 = 500;
+const PARTITION_CONCURRENCY: usize = 16;
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub const REQUEST_RETRY_DEADLINE: Duration = Duration::from_secs(30);
+
+fn backoff() -> rskafka::BackoffConfig {
+    rskafka::BackoffConfig {
+        max_backoff: Duration::from_secs(2),
+        deadline: Some(REQUEST_RETRY_DEADLINE),
+        ..rskafka::BackoffConfig::default()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KafkaError {
@@ -59,7 +69,9 @@ async fn client(brokers: &[String]) -> Result<Client, KafkaError> {
     if brokers.is_empty() || brokers.iter().any(|b| b.trim().is_empty()) {
         return Err(KafkaError::Request("give at least one broker as host:port".into()));
     }
-    let builder = ClientBuilder::new(brokers.to_vec()).client_id("bookie");
+    let builder = ClientBuilder::new(brokers.to_vec())
+        .client_id("bookie")
+        .backoff_config(backoff());
     match tokio::time::timeout(CONNECT_TIMEOUT, builder.build()).await {
         Ok(Ok(client)) => Ok(client),
         Ok(Err(error)) => Err(KafkaError::Unreachable(error.to_string())),
@@ -80,24 +92,32 @@ pub async fn list_topics(brokers: &[String]) -> Result<Vec<TopicSummary>, KafkaE
     let client = client(brokers).await?;
     let mut topics = client.list_topics().await.map_err(request_error)?;
     topics.sort_by(|a, b| a.name.cmp(&b.name));
-    let mut out = Vec::with_capacity(topics.len());
-    for topic in topics {
-        let mut partitions = Vec::new();
-        for id in topic.partitions {
+    use futures::{StreamExt, TryStreamExt};
+    let client = &client;
+    let requests = topics
+        .iter()
+        .flat_map(|topic| topic.partitions.iter().map(move |id| (topic.name.clone(), *id)));
+    let mut summaries = futures::stream::iter(requests)
+        .map(|(name, id)| async move {
             let partition = client
-                .partition_client(topic.name.clone(), id, UnknownTopicHandling::Error)
+                .partition_client(name, id, UnknownTopicHandling::Error)
                 .await
                 .map_err(request_error)?;
             let earliest = partition.get_offset(OffsetAt::Earliest).await.map_err(request_error)?;
             let latest = partition.get_offset(OffsetAt::Latest).await.map_err(request_error)?;
-            partitions.push(PartitionSummary { id, earliest, latest });
-        }
-        out.push(TopicSummary {
+            Ok::<_, KafkaError>(PartitionSummary { id, earliest, latest })
+        })
+        .buffered(PARTITION_CONCURRENCY)
+        .try_collect::<Vec<_>>()
+        .await?
+        .into_iter();
+    Ok(topics
+        .into_iter()
+        .map(|topic| TopicSummary {
+            partitions: summaries.by_ref().take(topic.partitions.len()).collect(),
             name: topic.name,
-            partitions,
-        });
-    }
-    Ok(out)
+        })
+        .collect())
 }
 
 pub fn first_offset_to_read(earliest: i64, latest: i64, count: usize) -> i64 {
@@ -166,6 +186,13 @@ pub async fn tail(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_stop_retrying_after_a_deadline() {
+        let config = backoff();
+        assert_eq!(config.deadline, Some(REQUEST_RETRY_DEADLINE));
+        assert!(config.max_backoff <= Duration::from_secs(2));
+    }
 
     #[test]
     fn the_tail_starts_count_records_before_the_end_but_never_before_the_start() {

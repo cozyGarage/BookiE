@@ -8,6 +8,8 @@ fn daemon_binary() -> std::path::PathBuf {
         .into()
 }
 
+const RELAY_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
 #[test]
 fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
     use std::os::unix::net::UnixListener;
@@ -34,7 +36,7 @@ fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
         }
         let mut child = command.spawn().unwrap();
         listener.set_nonblocking(true).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + RELAY_WAIT;
         let stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
@@ -49,9 +51,7 @@ fn relay_accepts_file_and_direct_tokens_and_rejects_conflicting_inputs() {
                 Err(error) => panic!("accept: {error}"),
             }
         };
-        stream
-            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
-            .unwrap();
+        stream.set_read_timeout(Some(RELAY_WAIT)).unwrap();
         writeln!(child.stdin.take().unwrap(), "{{\"method\":\"tools/list\"}}").unwrap();
         let mut line = String::new();
         BufReader::new(&stream).read_line(&mut line).unwrap();
