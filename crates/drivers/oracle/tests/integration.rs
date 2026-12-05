@@ -13,6 +13,9 @@ use testcontainers::{
     ContainerAsync, GenericImage, ImageExt, core::IntoContainerPort, core::WaitFor, runners::AsyncRunner,
 };
 
+#[path = "support/routines.rs"]
+mod routines;
+
 const PASSWORD: &str = "bookie_it_admin";
 
 #[tokio::test]
