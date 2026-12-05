@@ -755,6 +755,52 @@ fn a_null_inside_a_float_collection_on_a_read_only_connection_is_ambiguous() {
 }
 
 #[test]
+fn a_null_outside_a_float_position_stays_data_on_a_read_only_connection() {
+    for (raw, data_type) in [
+        (serde_json::json!(["[null]", 1.5]), "Tuple(String, Float64)"),
+        (serde_json::json!([null, 1.5]), "Tuple(Nullable(String), Float64)"),
+        (
+            serde_json::json!({"label": null, "amount": 1.5}),
+            "Tuple(label Nullable(String), amount Float64)",
+        ),
+        (serde_json::json!({"k": 1.5}), "Map(Nullable(String), Float64)"),
+        (
+            serde_json::json!([[null, 1.5]]),
+            "Array(Tuple(Nullable(String), Float64))",
+        ),
+    ] {
+        assert!(
+            matches!(
+                response_cell(RowCell::Json(raw), data_type, true).unwrap(),
+                Value::Json(_)
+            ),
+            "{data_type}"
+        );
+    }
+    for (raw, data_type) in [
+        (serde_json::json!(["a", null]), "Tuple(String, Float64)"),
+        (
+            serde_json::json!({"label": "a", "amount": null}),
+            "Tuple(label String, amount Nullable(Float64))",
+        ),
+        (serde_json::json!([["a", null]]), "Array(Tuple(String, Float32))"),
+        (serde_json::json!("[1.0, null]"), "Array(Float64)"),
+        (
+            serde_json::json!({"a": null}),
+            "Map(String, LowCardinality(Nullable(Float64)))",
+        ),
+    ] {
+        assert!(
+            matches!(
+                response_cell(RowCell::Json(raw), data_type, true).unwrap(),
+                Value::Undecodable(_)
+            ),
+            "{data_type}"
+        );
+    }
+}
+
+#[test]
 fn placeholders_inside_hash_comments_and_heredocs_stay_literal() {
     assert_eq!(
         bind_placeholders("SELECT $$why? $1$$, ?", &[Value::Int(7)]).unwrap(),

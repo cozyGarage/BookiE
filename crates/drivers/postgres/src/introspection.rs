@@ -233,6 +233,25 @@ pub(crate) async fn read_list_databases(connection: &mut sqlx::PgConnection) -> 
     Ok(rows.into_iter().map(|row| row.get::<String, _>(0)).collect())
 }
 
+pub(crate) async fn read_list_databases_bounded(
+    connection: &mut sqlx::PgConnection,
+) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+    let rows = sqlx::query(
+        "SELECT datname FROM pg_catalog.pg_database
+         WHERE datallowconn AND NOT datistemplate AND pg_catalog.has_database_privilege(datname, 'CONNECT')
+         ORDER BY datname LIMIT $1",
+    )
+    .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as i64)
+    .fetch_all(connection)
+    .await
+    .map_err(map_sqlx_error)?;
+    let names = rows.into_iter().map(|row| row.get::<String, _>(0)).collect();
+    Ok(bookie_core::CatalogListing::from_lookahead(
+        names,
+        bookie_core::CATALOG_OBJECT_LIMIT,
+    ))
+}
+
 // Source schema metadata from pg_catalog rather than
 // information_schema:
 //   - pg_attribute.attgenerated ('s' for STORED, '' otherwise)

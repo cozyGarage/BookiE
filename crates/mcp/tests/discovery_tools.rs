@@ -236,6 +236,26 @@ fn small() -> Fixture {
     Fixture { tables: 2, columns: 3 }
 }
 
+#[tokio::test]
+async fn table_listing_keeps_its_array_shape_when_the_catalog_is_capped() {
+    let id = Uuid::nil();
+    let full = harness(
+        TokenPermissions::ReadOnly,
+        vec![id],
+        None,
+        Fixture {
+            tables: bookie_core::CATALOG_OBJECT_LIMIT + 1,
+            columns: 0,
+        },
+    );
+    let result = full.call("list_tables", json!({"connection_id": id})).await.unwrap();
+    assert_eq!(result.as_array().unwrap().len(), bookie_core::CATALOG_OBJECT_LIMIT);
+
+    let small = harness(TokenPermissions::ReadOnly, vec![id], None, small());
+    let result = small.call("list_tables", json!({"connection_id": id})).await.unwrap();
+    assert_eq!(result.as_array().unwrap().len(), 2);
+}
+
 fn routine_args(connection: Uuid, name: &str) -> JsonValue {
     json!({"connection_id": connection.to_string(), "schema": "public", "name": name})
 }

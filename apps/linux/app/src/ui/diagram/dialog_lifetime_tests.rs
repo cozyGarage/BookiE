@@ -20,6 +20,18 @@ fn a_metadata_limited_diagram_says_that_its_contents_are_incomplete() {
 }
 
 #[test]
+fn a_catalog_capped_diagram_does_not_claim_an_exact_total() {
+    let notice = notice_text(&SchemaRead {
+        catalog_truncated: true,
+        ..SchemaRead::default()
+    });
+
+    assert!(notice.contains("10,000-object listing cap"));
+    assert!(notice.contains("may omit tables"));
+    assert!(!notice.contains("of 0 tables"));
+}
+
+#[test]
 #[ignore = "requires an isolated GTK display"]
 fn the_zoom_refresh_tick_does_not_retain_its_dialog_owner() {
     gtk::init().unwrap();

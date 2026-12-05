@@ -66,6 +66,25 @@ pub(crate) async fn read_list_databases(connection: &mut sqlx::MySqlConnection) 
     Ok(rows.into_iter().map(|row| row.get::<String, _>(0)).collect())
 }
 
+pub(crate) async fn read_list_databases_bounded(
+    connection: &mut sqlx::MySqlConnection,
+) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+    let rows = sqlx::query(
+        "SELECT CAST(schema_name AS CHAR) FROM information_schema.schemata
+         WHERE schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
+         ORDER BY schema_name LIMIT ?",
+    )
+    .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as i64)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(map_sqlx_error)?;
+    let names = rows.into_iter().map(|row| row.get::<String, _>(0)).collect();
+    Ok(bookie_core::CatalogListing::from_lookahead(
+        names,
+        bookie_core::CATALOG_OBJECT_LIMIT,
+    ))
+}
+
 pub(crate) async fn read_fetch_columns(
     connection: &mut sqlx::MySqlConnection,
     schema: Option<&str>,

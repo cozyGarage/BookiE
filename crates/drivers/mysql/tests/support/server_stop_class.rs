@@ -83,9 +83,29 @@ fn catalog_cases() -> Vec<StopCase> {
             |c, control| async move { c.list_databases_controlled(&control).await },
         ),
         sends(
+            "list_databases_bounded_controlled",
+            b"information_schema.schemata",
+            |c, control| async move { c.list_databases_bounded_controlled(&control).await },
+        ),
+        sends(
             "list_tables_controlled",
             b"information_schema.tables",
             |c, control| async move { c.list_tables_controlled(&control).await },
+        ),
+        sends(
+            "list_tables_bounded_controlled",
+            b"information_schema.tables",
+            |c, control| async move { c.list_tables_bounded_controlled(&control).await },
+        ),
+        sends(
+            "list_tables_for_schema_bounded_controlled",
+            b"information_schema.tables",
+            |c, control| async move { c.list_tables_for_schema_bounded_controlled("stop", &control).await },
+        ),
+        sends(
+            "list_tables_excluding_bounded_controlled",
+            b"information_schema.tables",
+            |c, control| async move { c.list_tables_excluding_bounded_controlled(&hidden(), &control).await },
         ),
         sends(
             "list_tables_in",
@@ -106,6 +126,11 @@ fn catalog_cases() -> Vec<StopCase> {
             "list_views_excluding_controlled",
             b"information_schema.tables",
             |c, control| async move { c.list_views_excluding_controlled(&hidden(), &control).await },
+        ),
+        sends(
+            "list_views_excluding_bounded_controlled",
+            b"information_schema.tables",
+            |c, control| async move { c.list_views_excluding_bounded_controlled(&hidden(), &control).await },
         ),
         sends(
             "lexical_settings_controlled",

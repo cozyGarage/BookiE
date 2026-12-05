@@ -34,6 +34,18 @@ async fn a_view_is_listed_as_a_view_and_not_as_a_table() {
 
     assert_eq!(tables, ["t"]);
     assert_eq!(views, ["v"]);
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let bounded_tables = connection.list_tables_bounded_controlled(&control).await.unwrap();
+    let bounded_views = connection
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert!(!bounded_tables.truncated);
+    assert!(!bounded_views.truncated);
+    assert_eq!(bounded_tables.items.len(), 1);
+    assert_eq!(bounded_tables.items[0].name, "t");
+    assert_eq!(bounded_views.items.len(), 1);
+    assert_eq!(bounded_views.items[0].name, "v");
     assert_eq!(
         columns.iter().map(|column| column.name.as_str()).collect::<Vec<_>>(),
         ["id", "name"]

@@ -252,6 +252,34 @@ impl ClickhouseConnection {
         Ok(rows.into_iter().map(|row| row.name).collect())
     }
 
+    async fn read_list_databases_bounded(
+        &self,
+        query_id: Option<&str>,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        #[derive(Debug, Deserialize, clickhouse::Row)]
+        struct NameRow {
+            name: String,
+        }
+
+        let rows = tag_query(
+            self.client
+                .query(
+                    "SELECT name FROM system.databases
+                     WHERE name NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')
+                     ORDER BY name LIMIT ?",
+                )
+                .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as u64),
+            query_id,
+        )
+        .fetch_all::<NameRow>()
+        .await
+        .map_err(map_clickhouse_error)?;
+        Ok(bookie_core::CatalogListing::from_lookahead(
+            rows.into_iter().map(|row| row.name).collect(),
+            bookie_core::CATALOG_OBJECT_LIMIT,
+        ))
+    }
+
     async fn read_table_sizes(
         &self,
         schema: Option<&str>,
@@ -323,6 +351,41 @@ impl ClickhouseConnection {
                 name: r.name,
             })
             .collect())
+    }
+
+    async fn read_list_tables_bounded(
+        &self,
+        query_id: Option<&str>,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        #[derive(Debug, Deserialize, clickhouse::Row)]
+        struct Row {
+            database: String,
+            name: String,
+        }
+
+        let rows = tag_query(
+            self.client
+                .query(
+                    "SELECT database, name FROM system.tables
+                     WHERE database = ? AND is_temporary = 0
+                     ORDER BY name LIMIT ?",
+                )
+                .bind(self.database.as_str())
+                .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as u64),
+            query_id,
+        )
+        .fetch_all::<Row>()
+        .await
+        .map_err(map_clickhouse_error)?;
+        Ok(bookie_core::CatalogListing::from_lookahead(
+            rows.into_iter()
+                .map(|row| TableInfo {
+                    schema: Some(row.database),
+                    name: row.name,
+                })
+                .collect(),
+            bookie_core::CATALOG_OBJECT_LIMIT,
+        ))
     }
 
     async fn read_view_definition(
@@ -540,6 +603,15 @@ impl Connection for ClickhouseConnection {
             .await
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        let query_id = new_query_id();
+        self.stopped_on_server(control, &query_id, self.read_list_databases_bounded(Some(&query_id)))
+            .await
+    }
+
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
         self.read_table_sizes(schema, None).await
     }
@@ -561,6 +633,43 @@ impl Connection for ClickhouseConnection {
     async fn list_tables_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         let query_id = new_query_id();
         self.stopped_on_server(control, &query_id, self.read_list_tables(Some(&query_id)))
+            .await
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schema != self.database.as_str() {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        self.list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schemas.iter().any(|schema| schema == &self.database) {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        let query_id = new_query_id();
+        self.stopped_on_server(control, &query_id, self.read_list_tables_bounded(Some(&query_id)))
             .await
     }
 
@@ -1023,7 +1132,9 @@ fn response_cell_with_zones(
                 "ClickHouse returned an ambiguous null for a floating-point value on a read-only connection".into(),
             ))
         }
-        RowCell::Json(raw) if output_settings_forbidden && nested_has_float(data_type) && json_has_null(&raw) => {
+        RowCell::Json(raw)
+            if output_settings_forbidden && nested_has_float(data_type) && float_null_at(&raw, data_type) =>
+        {
             Ok(Value::Undecodable(
                 "ClickHouse returned an ambiguous null inside a floating-point value on a read-only connection".into(),
             ))
@@ -1071,6 +1182,79 @@ fn nested_has_part(type_name: &str, parts: &[&str]) -> bool {
     ) && type_name
         .split(|character: char| !character.is_ascii_alphanumeric())
         .any(|part| parts.contains(&part))
+}
+
+fn float_null_at(value: &serde_json::Value, type_name: &str) -> bool {
+    let type_name = strip_wrappers(type_name);
+    let arguments = type_arguments(type_name);
+    match (base_type(type_name), value) {
+        ("Float32" | "Float64", serde_json::Value::Null) => true,
+        ("JSON" | "Object" | "Variant" | "Dynamic", _) => json_has_null(value),
+        (_, serde_json::Value::String(text))
+            if matches!(base_type(type_name), "Array" | "Map" | "Tuple" | "Nested") =>
+        {
+            serde_json::from_str::<serde_json::Value>(text).is_ok_and(|parsed| float_null_at(&parsed, type_name))
+        }
+        ("Array", serde_json::Value::Array(items)) => arguments
+            .first()
+            .is_some_and(|item| items.iter().any(|value| float_null_at(value, item))),
+        ("Map", serde_json::Value::Object(fields)) => arguments
+            .get(1)
+            .is_some_and(|item| fields.values().any(|value| float_null_at(value, item))),
+        ("Tuple" | "Nested", serde_json::Value::Array(items)) => items
+            .iter()
+            .zip(&arguments)
+            .any(|(value, item)| float_null_at(value, element_type(item))),
+        ("Tuple" | "Nested", serde_json::Value::Object(fields)) => arguments.iter().any(|item| {
+            let (name, item_type) = named_element(item);
+            fields.get(name).is_some_and(|value| float_null_at(value, item_type))
+        }),
+        _ => false,
+    }
+}
+
+fn strip_wrappers(type_name: &str) -> &str {
+    let mut stripped = type_name.trim();
+    while let Some(inner) = unwrap_type(stripped, "LowCardinality").or_else(|| unwrap_type(stripped, "Nullable")) {
+        stripped = inner;
+    }
+    stripped
+}
+
+fn type_arguments(type_name: &str) -> Vec<&str> {
+    let Some(open) = type_name.find('(') else {
+        return Vec::new();
+    };
+    let Some(inner) = type_name[open + 1..].strip_suffix(')') else {
+        return Vec::new();
+    };
+    let mut arguments = Vec::new();
+    let (mut depth, mut start, mut quoted) = (0usize, 0usize, false);
+    for (index, character) in inner.char_indices() {
+        match character {
+            '\'' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth = depth.saturating_sub(1),
+            ',' if !quoted && depth == 0 => {
+                arguments.push(inner[start..index].trim());
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    arguments.push(inner[start..].trim());
+    arguments
+}
+
+fn named_element(item: &str) -> (&str, &str) {
+    match item.split_once(' ') {
+        Some((name, rest)) if !name.contains('(') => (name.trim_matches('`'), rest.trim()),
+        _ => ("", item),
+    }
+}
+
+fn element_type(item: &str) -> &str {
+    named_element(item).1
 }
 
 fn json_has_null(value: &serde_json::Value) -> bool {

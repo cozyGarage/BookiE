@@ -4,7 +4,7 @@ use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use bookie_core::{ConnectOptions, DriverError, DriverRegistry, OperationControl, TableInfo};
+use bookie_core::{ConnectOptions, Connection, DriverError, DriverRegistry, OperationControl, TableInfo};
 use uuid::Uuid;
 
 use crate::database_service::DatabaseService;
@@ -93,6 +93,7 @@ pub struct OpenedSession {
     pub label: String,
     pub driver_id: String,
     pub tables: Vec<bookie_core::TableInfo>,
+    pub catalog_truncated: bool,
     pub supports_snapshot_cursor: bool,
     pub single_result_set: bool,
 }
@@ -260,11 +261,30 @@ impl ReadSessionStore {
     pub async fn read_table_inventory(
         &self,
         id: SessionId,
+        hidden_schemas: &[String],
         control: &OperationControl,
-    ) -> Result<Vec<bookie_core::TableInfo>, DriverError> {
+    ) -> Result<bookie_core::CatalogListing<bookie_core::TableInfo>, DriverError> {
         let session = self.get(id).ok_or(DriverError::Disconnected)?;
         let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
-        crate::catalog::list_tables_excluding(&guard, &[], control).await
+        let tables = guard
+            .list_tables_excluding_bounded_controlled(hidden_schemas, control)
+            .await?;
+        let views = guard
+            .list_views_excluding_bounded_controlled(hidden_schemas, control)
+            .await?;
+        let truncated = tables.truncated || views.truncated;
+        let mut items = tables.items;
+        items.extend(views.items);
+        Ok(bookie_core::CatalogListing { items, truncated })
+    }
+
+    pub fn read_table_inventory_blocking(
+        &self,
+        id: SessionId,
+        hidden_schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<bookie_core::TableInfo>, String> {
+        crate::service_runtime::block_on(self.read_table_inventory(id, hidden_schemas, control))
     }
 
     pub async fn read_view_definition(
@@ -318,9 +338,16 @@ impl ReadSessionStore {
             .registry
             .get(&session.driver_id)
             .ok_or_else(|| DriverError::Unsupported("the database driver is not available".into()))?;
-        let mut tables = crate::catalog::list_tables_excluding(&guard, &[], control).await?;
-        tables.retain(|table| scope.is_none_or(|schema| table.schema.as_deref() == Some(schema)));
-        crate::er_diagram::read::read_schema(&guard, scope, &tables, driver.capabilities(), control, |_, _| {}).await
+        let listing = match scope {
+            Some(schema) => guard.list_tables_for_schema_bounded_controlled(schema, control).await?,
+            None => guard.list_tables_bounded_controlled(control).await?,
+        };
+        let tables = listing.items;
+        let mut read =
+            crate::er_diagram::read::read_schema(&guard, scope, &tables, driver.capabilities(), control, |_, _| {})
+                .await?;
+        read.catalog_truncated = listing.truncated;
+        Ok(read)
     }
 
     pub async fn compare_table_data(
@@ -618,6 +645,7 @@ impl ReadSessionStore {
             label,
             driver_id: session.driver_id.clone(),
             tables: session.tables.clone(),
+            catalog_truncated: session.catalog_truncated,
             supports_snapshot_cursor: session.supports_snapshot_cursor(),
             single_result_set: session.returns_at_most_one_result_set(),
         };
@@ -659,6 +687,36 @@ mod tests {
             store.import_key_values(opened.session_id, "db0", &keys, &control).await,
             Err(DriverFailurePresentation::Unsupported(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn refreshed_catalog_excludes_hidden_schemas_before_the_cap() {
+        use crate::scripted_driver::{Script, ScriptedDriver};
+        let script = Script::new();
+        script.set_tables(vec![
+            bookie_core::TableInfo {
+                schema: Some("visible".into()),
+                name: "orders".into(),
+            },
+            bookie_core::TableInfo {
+                schema: Some("private".into()),
+                name: "secrets".into(),
+            },
+        ]);
+        let mut registry = DriverRegistry::new();
+        registry.register(Arc::new(ScriptedDriver(script)));
+        let store = ReadSessionStore::new(Arc::new(registry), Arc::new(DatabaseService::new_isolated()));
+        let control = OperationControl::with_timeout(Duration::from_secs(5));
+        let opened = store.open_scripted_for_tests(&control).await.unwrap();
+
+        let inventory = store
+            .read_table_inventory(opened.session_id, &["private".into()], &control)
+            .await
+            .unwrap();
+
+        assert_eq!(inventory.items.len(), 1);
+        assert_eq!(inventory.items[0].schema.as_deref(), Some("visible"));
+        assert!(!inventory.truncated);
     }
 
     #[tokio::test]

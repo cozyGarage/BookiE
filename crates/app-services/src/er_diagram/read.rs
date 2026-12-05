@@ -15,11 +15,14 @@ pub struct SchemaRead {
     pub foreign_keys_supported: bool,
     pub skipped: Vec<String>,
     pub metadata_limit_reached: bool,
+    pub catalog_truncated: bool,
 }
 
 impl SchemaRead {
     pub fn truncated(&self) -> bool {
-        self.metadata_limit_reached || self.total_tables > self.reads.len() + self.skipped.len()
+        self.catalog_truncated
+            || self.metadata_limit_reached
+            || self.total_tables > self.reads.len() + self.skipped.len()
     }
 }
 

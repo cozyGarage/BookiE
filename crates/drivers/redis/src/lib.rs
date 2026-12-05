@@ -9,8 +9,8 @@ use tokio::sync::Mutex;
 
 use bookie_core::{
     ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver, DriverError, DriverMaturity, ExecResult,
-    MAX_QUERY_RESULT_BYTES, MAX_QUERY_ROWS, QueryResult, QueryResultBudget, QueryRows, TableInfo, Value,
-    error_chain_text, looks_like_tls_failure,
+    MAX_QUERY_RESULT_BYTES, MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo,
+    Value, error_chain_text, looks_like_tls_failure,
 };
 
 mod pubsub;
@@ -169,6 +169,59 @@ impl Connection for RedisConnection {
                 name: format!("db{i}"),
             })
             .collect())
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        _: &str,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        Ok(bookie_core::CatalogListing {
+            items: Vec::new(),
+            truncated: false,
+        })
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        _schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        bookie_core::run_controlled(
+            async {
+                let mut conn = self.conn.lock().await;
+                let count = match redis::cmd("CONFIG")
+                    .arg("GET")
+                    .arg("databases")
+                    .query_async::<Vec<String>>(&mut *conn)
+                    .await
+                {
+                    Ok(pairs) => pairs
+                        .get(1)
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(self.db_count),
+                    Err(_) => self.db_count,
+                };
+                Ok(bookie_core::CatalogListing::from_lookahead(
+                    (0..count.min(bookie_core::CATALOG_OBJECT_LIMIT + 1))
+                        .map(|index| TableInfo {
+                            schema: None,
+                            name: format!("db{index}"),
+                        })
+                        .collect(),
+                    bookie_core::CATALOG_OBJECT_LIMIT,
+                ))
+            },
+            control,
+        )
+        .await
     }
 
     async fn fetch_columns(&self, _schema: Option<&str>, _table: &str) -> Result<Vec<ColumnInfo>, DriverError> {

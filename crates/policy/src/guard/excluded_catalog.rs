@@ -1,6 +1,82 @@
 use super::*;
 
 impl PolicyGuard {
+    pub(super) async fn governed_list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        check_pre_dispatch(control)?;
+        let operation = self.metadata_operation("LIST VIEWS", Vec::new());
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read(
+                "LIST VIEWS",
+                self.inner.list_views_excluding_bounded_controlled(schemas, control),
+            )
+            .await;
+        let rows = result.as_ref().ok().map(|listing| listing.items.len() as u64);
+        self.audit_read_result(&operation, start, &result, rows).await?;
+        result
+    }
+
+    pub(super) async fn governed_list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        check_pre_dispatch(control)?;
+        let operation = self.metadata_operation("LIST TABLES", Vec::new());
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read(
+                "LIST TABLES",
+                self.inner.list_tables_excluding_bounded_controlled(schemas, control),
+            )
+            .await;
+        let rows = result.as_ref().ok().map(|listing| listing.items.len() as u64);
+        self.audit_read_result(&operation, start, &result, rows).await?;
+        result
+    }
+
+    pub(super) async fn governed_list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        check_pre_dispatch(control)?;
+        let operation = self.metadata_operation("LIST TABLES", Vec::new());
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read("LIST TABLES", self.inner.list_tables_bounded_controlled(control))
+            .await;
+        let rows = result.as_ref().ok().map(|listing| listing.items.len() as u64);
+        self.audit_read_result(&operation, start, &result, rows).await?;
+        result
+    }
+
+    pub(super) async fn governed_list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        check_pre_dispatch(control)?;
+        let operation = self.metadata_operation("LIST TABLES", Vec::new());
+        self.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .caught_read(
+                "LIST TABLES",
+                self.inner.list_tables_for_schema_bounded_controlled(schema, control),
+            )
+            .await;
+        let rows = result.as_ref().ok().map(|listing| listing.items.len() as u64);
+        self.audit_read_result(&operation, start, &result, rows).await?;
+        result
+    }
+
     pub(super) async fn governed_list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {
         let operation = self.metadata_operation("LIST TABLES", Vec::new());
         self.prepare_governed_read(&operation).await?;

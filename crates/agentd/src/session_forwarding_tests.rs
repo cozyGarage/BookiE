@@ -92,8 +92,58 @@ impl Connection for Marker {
         Ok(vec!["marker_db".into()])
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        Ok(bookie_core::CatalogListing {
+            items: vec!["marker_db".into()],
+            truncated: true,
+        })
+    }
+
     async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {
         Ok(tables())
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        Ok(bookie_core::CatalogListing {
+            items: tables(),
+            truncated: true,
+        })
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        _: &str,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        Ok(bookie_core::CatalogListing {
+            items: tables(),
+            truncated: true,
+        })
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        _: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        _: &[String],
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        Ok(bookie_core::CatalogListing {
+            items: Vec::new(),
+            truncated: true,
+        })
     }
 
     async fn fetch_columns(&self, _: Option<&str>, _: &str) -> Result<Vec<ColumnInfo>, DriverError> {
@@ -214,8 +264,43 @@ async fn the_session_returns_what_the_driver_returned_for_every_catalog_and_tran
     let statements = vec![("UPDATE t SET a = 1".to_string(), Vec::new())];
 
     assert_eq!(session.list_databases().await.unwrap(), vec!["marker_db"]);
+    assert_eq!(
+        session.list_databases_bounded_controlled(&control).await.unwrap(),
+        bookie_core::CatalogListing {
+            items: vec!["marker_db".into()],
+            truncated: true,
+        }
+    );
     assert_eq!(session.list_tables().await.unwrap(), tables());
     assert_eq!(session.list_tables_controlled(&control).await.unwrap(), tables());
+    assert_eq!(
+        session.list_tables_bounded_controlled(&control).await.unwrap(),
+        bookie_core::CatalogListing {
+            items: tables(),
+            truncated: true,
+        }
+    );
+    assert!(
+        session
+            .list_tables_for_schema_bounded_controlled("marker_schema", &control)
+            .await
+            .unwrap()
+            .truncated
+    );
+    assert!(
+        session
+            .list_tables_excluding_bounded_controlled(&[], &control)
+            .await
+            .unwrap()
+            .truncated
+    );
+    assert!(
+        session
+            .list_views_excluding_bounded_controlled(&[], &control)
+            .await
+            .unwrap()
+            .truncated
+    );
     assert_eq!(session.fetch_columns(None, "t").await.unwrap(), columns());
     assert_eq!(
         session.fetch_columns_controlled(None, "t", &control).await.unwrap(),

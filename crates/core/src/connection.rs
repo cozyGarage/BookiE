@@ -232,9 +232,63 @@ pub trait Connection: Send + Sync {
     async fn list_databases_controlled(&self, control: &OperationControl) -> Result<Vec<String>, DriverError> {
         run_controlled(self.list_databases(), control).await
     }
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<crate::CatalogListing<String>, DriverError> {
+        let items = self.list_databases_controlled(control).await?;
+        Ok(crate::CatalogListing::from_lookahead(
+            items,
+            crate::CATALOG_OBJECT_LIMIT,
+        ))
+    }
     async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError>;
     async fn list_tables_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         run_controlled(self.list_tables(), control).await
+    }
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<crate::CatalogListing<TableInfo>, DriverError> {
+        let items = self.list_tables_controlled(control).await?;
+        Ok(crate::CatalogListing::from_lookahead(
+            items,
+            crate::CATALOG_OBJECT_LIMIT,
+        ))
+    }
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<crate::CatalogListing<TableInfo>, DriverError> {
+        let mut items = self.list_tables_controlled(control).await?;
+        items.retain(|table| table.schema.as_deref() == Some(schema));
+        Ok(crate::CatalogListing::from_lookahead(
+            items,
+            crate::CATALOG_OBJECT_LIMIT,
+        ))
+    }
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<crate::CatalogListing<TableInfo>, DriverError> {
+        let items = self.list_tables_excluding_controlled(schemas, control).await?;
+        Ok(crate::CatalogListing::from_lookahead(
+            items,
+            crate::CATALOG_OBJECT_LIMIT,
+        ))
+    }
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<crate::CatalogListing<TableInfo>, DriverError> {
+        let items = self.list_views_excluding_controlled(schemas, control).await?;
+        Ok(crate::CatalogListing::from_lookahead(
+            items,
+            crate::CATALOG_OBJECT_LIMIT,
+        ))
     }
     async fn list_tables_scoped(&self, schemas: &[String]) -> Result<Vec<TableInfo>, DriverError> {
         let mut tables = self.list_tables().await?;

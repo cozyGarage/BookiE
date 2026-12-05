@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn bounded_collection_names_select_a_stable_sorted_prefix() {
+    let listing = bounded_collection_names(
+        vec!["zeta".into(), "delta".into(), "alpha".into(), "beta".into()],
+        "app",
+        2,
+    );
+
+    assert_eq!(
+        listing
+            .items
+            .iter()
+            .map(|table| table.name.as_str())
+            .collect::<Vec<_>>(),
+        ["alpha", "beta"]
+    );
+    assert!(listing.truncated);
+}
+
 #[tokio::test]
 async fn sampling_infers_types_one_document_at_a_time_and_marks_a_late_difference() {
     let docs = (0..200).map(|index| {

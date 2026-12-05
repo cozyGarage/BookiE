@@ -83,11 +83,49 @@ impl Connection for CatalogConn {
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
         self.answer(vec!["db".into()])
     }
+    async fn list_databases_bounded_controlled(
+        &self,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        self.answer(bookie_core::CatalogListing {
+            items: vec!["db".into()],
+            truncated: true,
+        })
+    }
     async fn list_collations(&self) -> Result<Vec<bookie_core::CollationInfo>, DriverError> {
         self.answer(Vec::new())
     }
     async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {
         self.answer(vec![table()])
+    }
+    async fn list_tables_bounded_controlled(
+        &self,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.answer(bookie_core::CatalogListing {
+            items: vec![table()],
+            truncated: true,
+        })
+    }
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        _: &str,
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.answer(bookie_core::CatalogListing {
+            items: vec![table()],
+            truncated: true,
+        })
+    }
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        _: &[String],
+        _: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.answer(bookie_core::CatalogListing {
+            items: vec![table()],
+            truncated: true,
+        })
     }
     async fn list_tables_excluding(&self, schemas: &[String]) -> Result<Vec<TableInfo>, DriverError> {
         self.record_exclusion("tables", schemas);
@@ -391,6 +429,31 @@ async fn run_every_read(guard: &PolicyGuard, control: Option<&OperationControl>)
         guard.server_version().await.map(|_| ()),
         guard.ping().await,
     ]
+}
+
+#[tokio::test]
+async fn guarded_bounded_catalog_preserves_truncation() {
+    let (guard, _, _) = catalog_guard(false);
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let databases = guard.list_databases_bounded_controlled(&control).await.unwrap();
+    assert_eq!(databases.items, vec!["db".to_string()]);
+    assert!(databases.truncated);
+    let listing = guard.list_tables_bounded_controlled(&control).await.unwrap();
+    assert_eq!(listing.items, vec![table()]);
+    assert!(listing.truncated);
+    assert!(
+        guard
+            .list_tables_for_schema_bounded_controlled("public", &control)
+            .await
+            .unwrap()
+            .truncated
+    );
+    let views = guard
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert_eq!(views.items, vec![table()]);
+    assert!(views.truncated);
 }
 
 #[tokio::test]

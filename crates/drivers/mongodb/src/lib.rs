@@ -367,6 +367,29 @@ fn query_result_for_docs(columns: Vec<ColumnInfo>, docs: &[Document], truncated:
     }
 }
 
+fn bounded_collection_names(
+    mut names: Vec<String>,
+    database: &str,
+    limit: usize,
+) -> bookie_core::CatalogListing<TableInfo> {
+    let truncated = names.len() > limit;
+    if truncated {
+        names.select_nth_unstable(limit);
+        names.truncate(limit);
+    }
+    names.sort_unstable();
+    bookie_core::CatalogListing {
+        items: names
+            .into_iter()
+            .map(|name| TableInfo {
+                schema: Some(database.to_owned()),
+                name,
+            })
+            .collect(),
+        truncated,
+    }
+}
+
 #[async_trait]
 impl Connection for MongodbConnection {
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
@@ -387,6 +410,52 @@ impl Connection for MongodbConnection {
             .collect();
         tables.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(tables)
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schema != self.database_name.as_str() {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        self.list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schemas.iter().any(|schema| schema == &self.database_name) {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        run_controlled(
+            async {
+                let names = self.db().list_collection_names().await.map_err(map_mongo_error)?;
+                Ok(bounded_collection_names(
+                    names,
+                    &self.database_name,
+                    bookie_core::CATALOG_OBJECT_LIMIT,
+                ))
+            },
+            control,
+        )
+        .await
     }
 
     async fn fetch_columns(&self, _schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
