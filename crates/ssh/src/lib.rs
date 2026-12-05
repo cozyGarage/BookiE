@@ -372,9 +372,7 @@ impl SshTunnel {
         if hops.is_empty() {
             return Err(SshError::EmptyChain);
         }
-        if !peer_uid::tcp_peer_identity_supported()
-            && (hops.len() > 1 || !matches!(&bind, LocalBind::Socket { .. }))
-        {
+        if !peer_uid::tcp_peer_identity_supported() && (hops.len() > 1 || !matches!(&bind, LocalBind::Socket { .. })) {
             return Err(SshError::TcpPeerIdentityUnavailable);
         }
 
