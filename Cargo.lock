@@ -1629,6 +1629,7 @@ name = "bookie-avro-container"
 version = "0.3.0"
 dependencies = [
  "apache-avro",
+ "chrono",
  "serde_json",
 ]
 
