@@ -484,3 +484,62 @@ fn development_builds_keep_their_own_known_hosts_directory() {
     assert_eq!(config_dir_name(None), "bookie");
     assert_eq!(config_dir_name(Some("default")), "bookie");
 }
+
+#[test]
+fn a_host_name_with_known_hosts_syntax_is_refused_and_never_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("known_hosts");
+    for host in [
+        "evil,victim",
+        "evil\nvictim ssh-ed25519 AAAA",
+        "evil victim",
+        "*.corp",
+        "@cert-authority",
+        "!victim",
+        "|1|hash",
+        "evil#victim",
+    ] {
+        let outcome = verify_or_learn(host, 22, &parse_key(KEY_A_BASE64), &path, "fp", UnknownHostKey::Learn);
+        assert!(
+            matches!(outcome, HostKeyOutcome::KnownHostsIo(_)),
+            "{host:?}: {outcome:?}"
+        );
+    }
+    assert!(!path.exists(), "nothing was written to known_hosts");
+    let victim = verify_or_learn(
+        "victim",
+        22,
+        &parse_key(KEY_A_BASE64),
+        &path,
+        "fp",
+        UnknownHostKey::Refuse,
+    );
+    assert!(matches!(victim, HostKeyOutcome::Unknown { .. }), "{victim:?}");
+}
+
+#[tokio::test]
+async fn a_prompted_host_name_with_known_hosts_syntax_is_refused_before_any_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("known_hosts");
+    let (prompter, prompts) = recording_prompter(true);
+    let (events, _receiver) = tokio::sync::mpsc::unbounded_channel();
+    let key = parse_key(KEY_A_BASE64);
+    let outcome = verify_or_prompt(
+        HostKeyCheck {
+            host: "x,prod-bastion.corp",
+            port: 22,
+            key: &key,
+            known_hosts: &path,
+            fingerprint: "fp",
+        },
+        &prompter,
+        &events,
+    )
+    .await;
+    assert!(matches!(outcome, HostKeyOutcome::KnownHostsIo(_)), "{outcome:?}");
+    assert!(
+        prompts.lock().unwrap().is_empty(),
+        "the user is never asked to trust it"
+    );
+    assert!(!path.exists());
+}
