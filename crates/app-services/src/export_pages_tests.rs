@@ -210,6 +210,14 @@ impl Connection for ShortPages {
     async fn execute_in_transaction(&self, statements: &[(String, Vec<Value>)]) -> Result<Vec<u64>, DriverError> {
         self.0.execute_in_transaction(statements).await
     }
+
+    async fn ping(&self) -> Result<(), DriverError> {
+        self.0.ping().await
+    }
+
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
 }
 
 #[test]
