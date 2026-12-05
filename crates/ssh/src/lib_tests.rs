@@ -154,7 +154,7 @@ fn empty_chain_is_rejected() {
     assert!(matches!(result, Err(SshError::EmptyChain)));
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 #[tokio::test]
 async fn tcp_built_in_forwards_are_refused_without_peer_identity_support() {
     let hop = SshConfig {

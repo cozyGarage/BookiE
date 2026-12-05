@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
 pub(crate) const fn tcp_peer_identity_supported() -> bool {
-    cfg!(target_os = "linux")
+    cfg!(any(target_os = "linux", target_os = "macos"))
 }
 
 pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bool {
@@ -20,10 +20,56 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
         .await
         .unwrap_or(false)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        tokio::task::spawn_blocking(move || connected_from_this_process(client, listener))
+            .await
+            .unwrap_or(false)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = (client, listener);
         false
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn connected_from_this_process(client: SocketAddr, listener: SocketAddr) -> bool {
+    let descriptors = unsafe { libc::getdtablesize() }.max(0);
+    (0..descriptors).any(|fd| socket_address(fd, false) == Some(client) && socket_address(fd, true) == Some(listener))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn socket_address(fd: libc::c_int, peer: bool) -> Option<SocketAddr> {
+    let mut storage: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut length = libc::socklen_t::try_from(std::mem::size_of::<libc::sockaddr_storage>()).ok()?;
+    let address = std::ptr::addr_of_mut!(storage).cast::<libc::sockaddr>();
+    let status = unsafe {
+        if peer {
+            libc::getpeername(fd, address, &mut length)
+        } else {
+            libc::getsockname(fd, address, &mut length)
+        }
+    };
+    if status != 0 {
+        return None;
+    }
+    match libc::c_int::from(storage.ss_family) {
+        libc::AF_INET => {
+            let v4 = unsafe { &*std::ptr::addr_of!(storage).cast::<libc::sockaddr_in>() };
+            Some(SocketAddr::from((
+                std::net::Ipv4Addr::from(u32::from_be(v4.sin_addr.s_addr)),
+                u16::from_be(v4.sin_port),
+            )))
+        }
+        libc::AF_INET6 => {
+            let v6 = unsafe { &*std::ptr::addr_of!(storage).cast::<libc::sockaddr_in6>() };
+            Some(SocketAddr::from((
+                std::net::Ipv6Addr::from(v6.sin6_addr.s6_addr),
+                u16::from_be(v6.sin6_port),
+            )))
+        }
+        _ => None,
     }
 }
 
@@ -71,7 +117,26 @@ mod tests {
 
     #[test]
     fn peer_identity_support_matches_the_implemented_platform() {
-        assert_eq!(tcp_peer_identity_supported(), cfg!(target_os = "linux"));
+        assert_eq!(
+            tcp_peer_identity_supported(),
+            cfg!(any(target_os = "linux", target_os = "macos"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_socket_of_this_process_is_found_and_an_unknown_one_is_not() {
+        let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let client = tokio::net::TcpStream::connect(address).await.unwrap();
+        let (_accepted, peer) = listener.accept().await.unwrap();
+        assert_eq!(peer, client.local_addr().unwrap());
+        assert!(
+            tokio::task::spawn_blocking(move || connected_from_this_process(peer, address))
+                .await
+                .unwrap()
+        );
+        let stranger = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
+        assert!(!connected_from_this_process(stranger, address));
     }
 
     #[test]
@@ -100,7 +165,7 @@ mod tests {
         assert!(!owner_matches_user(None, 1000));
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[tokio::test]
     async fn a_connection_from_this_process_is_the_same_user() {
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
@@ -113,7 +178,7 @@ mod tests {
         assert!(is_same_user(peer, address).await);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[tokio::test]
     async fn an_unlisted_connection_is_refused() {
         let listener = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
@@ -121,7 +186,7 @@ mod tests {
         assert!(!is_same_user(client, listener).await);
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[tokio::test]
     async fn tcp_peer_identity_is_not_assumed_without_kernel_support() {
         let listener = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
