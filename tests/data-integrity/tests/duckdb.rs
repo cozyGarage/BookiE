@@ -3,6 +3,64 @@
 use bookie_data_integrity::{duckdb, judge_and_report, load_corpus, routes, runner};
 
 #[tokio::test]
+async fn two_grid_edits_are_saved_together() {
+    use bookie_app_services::cell_save_plan::{CellChange, SaveTarget, plan_cell_saves};
+    use bookie_core::{Connection, Value};
+    use bookie_data_integrity::governed::{control, open_writable};
+
+    let server = duckdb::start("duckdb");
+    server
+        .run_sql("CREATE TABLE grid_edits (id INTEGER PRIMARY KEY, v VARCHAR)")
+        .await
+        .unwrap();
+    server
+        .run_sql("INSERT INTO grid_edits VALUES (1, 'old one'), (2, 'old two')")
+        .await
+        .unwrap();
+    server.referee.release().unwrap();
+    let governed = open_writable("duckdb", server.options.clone()).await;
+    let columns = governed
+        .guard
+        .fetch_columns_controlled(None, "grid_edits", &control())
+        .await
+        .unwrap();
+    let names = columns.iter().map(|column| column.name.clone()).collect::<Vec<_>>();
+    let target = SaveTarget {
+        driver_id: "duckdb",
+        schema: None,
+        table: "grid_edits",
+        columns: &columns,
+    };
+    let changes = [
+        CellChange {
+            original_row: vec![Value::Int(1), Value::Text("old one".into())],
+            column: 1,
+            new_value: Value::Text("new one".into()),
+        },
+        CellChange {
+            original_row: vec![Value::Int(2), Value::Text("old two".into())],
+            column: 1,
+            new_value: Value::Text("new two".into()),
+        },
+    ];
+    let plan = plan_cell_saves(target, &names, &changes).unwrap();
+    assert_eq!(plan.statements.len(), 2);
+    governed
+        .guard
+        .execute_in_transaction_checked_controlled(&plan.statements, &plan.expect_one, &control())
+        .await
+        .unwrap();
+    governed.close().await;
+    assert_eq!(
+        server
+            .run_sql("SELECT string_agg(v, ',' ORDER BY id) FROM grid_edits")
+            .await
+            .unwrap(),
+        "new one,new two"
+    );
+}
+
+#[tokio::test]
 async fn duckdb_workbook_null_is_refused_before_import() {
     let mut corpus = load_corpus("duckdb");
     corpus.cases.retain(|case| case.id == "enum");
