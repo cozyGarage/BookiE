@@ -845,6 +845,29 @@ impl LiveSession {
             .map_or(&[][..], |driver| driver.capabilities().catalog_object_kinds)
     }
 
+    pub fn routine_definition(
+        &self,
+        object: &bookie_core::CatalogObject,
+        cancellation: &CancellationToken,
+    ) -> Result<String, String> {
+        let routine = bookie_app_services::catalog::routine_ref(object)
+            .ok_or("Definitions are available for schema-qualified functions and procedures")?;
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
+        let lookup = self
+            .runtime
+            .block_on(
+                self.sessions
+                    .read_routine_definition(self.session_id, &routine, &control),
+            )
+            .map_err(|error| match error {
+                bookie_core::DriverError::Unsupported(_) => {
+                    "This database does not provide routine definitions".to_owned()
+                }
+                other => other.to_string(),
+            })?;
+        bookie_app_services::catalog::routine_definition_text(lookup)
+    }
+
     pub fn catalog_objects(
         &self,
         kind: bookie_core::CatalogObjectKind,

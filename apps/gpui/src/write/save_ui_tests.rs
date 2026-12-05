@@ -4597,3 +4597,34 @@ fn a_save_is_in_flight_while_busy() {
     save.busy = true;
     assert!(save.in_flight());
 }
+
+#[gpui::test]
+fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let routine = bookie_core::CatalogObject {
+        kind: bookie_core::CatalogObjectKind::Routine,
+        schema: Some("main".into()),
+        name: "total".into(),
+        detail: Some("function(a integer)".into()),
+    };
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_routine_definition(routine.clone(), cx)));
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.structure.info.is_none());
+        assert!(
+            view.status.contains("does not provide routine definitions"),
+            "{}",
+            view.status
+        );
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = true;
+            view.show_routine_definition(routine, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Routine definitions are hidden in privacy mode");
+    });
+}
