@@ -446,3 +446,23 @@ fn mssql_table_comments_only_address_the_table_property() {
         assert_eq!(crate::sql_lex::split_statements(&sql, "mssql"), [sql]);
     }
 }
+
+#[test]
+fn duckdb_changes_only_a_column_comment_and_refuses_other_column_changes() {
+    let mut draft = DraftColumn::from_info(info(None));
+    draft.comment = Some("why it exists".into());
+    assert_eq!(
+        build_alter_column("duckdb", Some("main"), "t", &draft).unwrap(),
+        vec!["COMMENT ON COLUMN \"main\".\"t\".\"x\" IS 'why it exists'".to_string()]
+    );
+    let mut retyped = DraftColumn::from_info(info(None));
+    retyped.data_type = "INTEGER".into();
+    assert!(matches!(
+        build_alter_column("duckdb", Some("main"), "t", &retyped),
+        Err(BuildDdlError::UnsupportedDriver(_))
+    ));
+    assert!(matches!(
+        build_alter_column("duckdb", Some("main"), "t", &DraftColumn::from_info(info(None))),
+        Err(BuildDdlError::NoChange)
+    ));
+}
