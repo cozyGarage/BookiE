@@ -17,7 +17,14 @@ impl XmlWriter {
 
 impl ResultWriter for XmlWriter {
     fn begin(&mut self, output: &mut dyn Write, columns: &[ColumnInfo]) -> Result<(), ExportError> {
-        self.elements = columns.iter().map(|column| element_name(&column.name)).collect();
+        let named: Vec<ColumnInfo> = columns
+            .iter()
+            .map(|column| ColumnInfo {
+                name: element_name(&column.name),
+                ..column.clone()
+            })
+            .collect();
+        self.elements = super::json::json_field_names(&named);
         output.write_all(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rows>\n")?;
         Ok(())
     }
@@ -157,6 +164,22 @@ mod tests {
         assert!(xml.contains(&format!("<value>{text}</value>")), "{xml}");
         assert!(xml.contains("<value></value>"), "{xml}");
         assert!(xml.contains("<value null=\"true\"/>"), "{xml}");
+    }
+
+    #[test]
+    fn duplicate_or_colliding_column_names_get_distinct_elements() {
+        let xml = render(
+            &[column("id"), column("id"), column("first name"), column("first_name")],
+            &[vec![
+                Value::Int(1),
+                Value::Int(2),
+                Value::Bytes(vec![0x41]),
+                Value::Text("\\x41".into()),
+            ]],
+        );
+        assert!(xml.contains("<id>1</id>") && xml.contains("<id_2>2</id_2>"), "{xml}");
+        assert!(xml.contains("<first_name>\\x41</first_name>"), "{xml}");
+        assert!(xml.contains("<first_name_2>\\x41</first_name_2>"), "{xml}");
     }
 
     #[test]
