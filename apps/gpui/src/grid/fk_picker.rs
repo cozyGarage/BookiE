@@ -34,6 +34,8 @@ impl FkTarget {
                 .is_some_and(|source| Arc::ptr_eq(&source, &view.grid.source))
             && view.grid.source.editable()
             && view.grid.compare.is_none()
+            && !view.form_open()
+            && view.grid.cell_edit.active.is_none()
             && self.row < view.grid.source.total()
             && self.column < view.grid.source.columns().len()
     }
