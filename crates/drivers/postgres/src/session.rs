@@ -24,7 +24,6 @@ pub(crate) struct PgSession {
     connection: Option<PoolConnection<Postgres>>,
     pool_to_close: Option<Pool<Postgres>>,
     discard_connection_on_close: bool,
-    open_transaction: bool,
     active_cursor: Option<ActiveCursor>,
 }
 
@@ -42,7 +41,6 @@ pub(crate) async fn open(options: &PgConnectOptions) -> Result<Box<dyn bookie_co
         connection: Some(connection),
         pool_to_close: Some(pool),
         discard_connection_on_close: false,
-        open_transaction: false,
         active_cursor: None,
     }))
 }
@@ -56,7 +54,6 @@ pub(crate) async fn open_from_pool(
         connection: Some(connection),
         pool_to_close: None,
         discard_connection_on_close: false,
-        open_transaction: false,
         active_cursor: None,
     }))
 }
@@ -303,71 +300,18 @@ impl bookie_core::Session for PgSession {
         if let Some(mut connection) = self.connection.take() {
             if close_private_pool {
                 let _ = connection.close().await;
-            } else if self.discard_connection_on_close || self.open_transaction {
+            } else if self.discard_connection_on_close {
                 connection.close_on_drop();
             }
         }
-        if let Some(pool) = self.pool_to_close.take() {
+        if let Some(pool) = self.pool_to_close {
             pool.close().await;
         }
         Ok(())
     }
 }
 
-impl Drop for PgSession {
-    fn drop(&mut self) {
-        if let Some(connection) = self.connection.as_mut()
-            && (self.discard_connection_on_close || self.open_transaction)
-        {
-            connection.close_on_drop();
-        }
-    }
-}
-
-fn transaction_effect(sql: &str) -> Option<bool> {
-    let mut words = sql
-        .split(|character: char| !character.is_ascii_alphabetic())
-        .filter(|word| !word.is_empty());
-    let first = words.next()?.to_ascii_uppercase();
-    let mut second = words.next();
-    if matches!(first.as_str(), "COMMIT" | "END" | "ROLLBACK" | "ABORT")
-        && second.is_some_and(|word| word.eq_ignore_ascii_case("WORK") || word.eq_ignore_ascii_case("TRANSACTION"))
-    {
-        second = words.next();
-    }
-    match first.as_str() {
-        "BEGIN" | "START" => Some(true),
-        "COMMIT" | "END" | "ABORT" if second.is_some_and(|word| word.eq_ignore_ascii_case("AND")) => {
-            Some(match words.next() {
-                Some(word) if word.eq_ignore_ascii_case("CHAIN") => true,
-                Some(word) if word.eq_ignore_ascii_case("NO") => {
-                    !words.next().is_some_and(|word| word.eq_ignore_ascii_case("CHAIN"))
-                }
-                _ => true,
-            })
-        }
-        "COMMIT" | "END" | "ABORT" => Some(second.is_some()),
-        "ROLLBACK" if second.is_some_and(|word| word.eq_ignore_ascii_case("TO")) => None,
-        "ROLLBACK" if second.is_some_and(|word| word.eq_ignore_ascii_case("AND")) => Some(match words.next() {
-            Some(word) if word.eq_ignore_ascii_case("CHAIN") => true,
-            Some(word) if word.eq_ignore_ascii_case("NO") => {
-                !words.next().is_some_and(|word| word.eq_ignore_ascii_case("CHAIN"))
-            }
-            _ => true,
-        }),
-        "ROLLBACK" => Some(second.is_some()),
-        "PREPARE" if second.is_some_and(|word| word.eq_ignore_ascii_case("TRANSACTION")) => Some(false),
-        _ => None,
-    }
-}
-
 impl PgSession {
-    fn track_transaction(&mut self, sql: &str) {
-        if let Some(open) = transaction_effect(sql) {
-            self.open_transaction = open;
-        }
-    }
-
     fn reject_active_cursor(&mut self) -> Result<(), DriverError> {
         if self.active_cursor.as_ref().is_some_and(|cursor| cursor.failed) {
             self.active_cursor = None;
@@ -439,9 +383,6 @@ impl PgSession {
         if self.pool_to_close.is_none() && result.is_err() {
             self.discard_connection_on_close = true;
         }
-        if result.is_ok() {
-            self.track_transaction(sql);
-        }
         if result.as_ref().err().is_some_and(DriverError::is_disconnect) {
             // A lost backend also loses session-local state. Do not let the
             // single-slot pool silently replace it and masquerade as the same
@@ -489,9 +430,6 @@ impl PgSession {
         if self.pool_to_close.is_none() && (result.is_err() || result.as_ref().is_ok_and(|(rows, _, _)| rows.truncated))
         {
             self.discard_connection_on_close = true;
-        }
-        if result.is_ok() {
-            self.track_transaction(sql);
         }
         result
     }
@@ -550,42 +488,7 @@ fn position_in_cursor_query(error: DriverError) -> DriverError {
 mod tests {
     use bookie_core::DriverError;
 
-    use super::{CURSOR_PREFIX, position_in_cursor_query, transaction_effect};
-
-    #[test]
-    fn transaction_control_statements_open_and_close_the_tracked_transaction() {
-        for sql in [
-            "BEGIN",
-            "begin read only",
-            "START TRANSACTION ISOLATION LEVEL SERIALIZABLE",
-        ] {
-            assert_eq!(transaction_effect(sql), Some(true), "{sql}");
-        }
-        for sql in [
-            "COMMIT",
-            "COMMIT AND NO CHAIN",
-            "rollback",
-            "END",
-            "ABORT",
-            "PREPARE TRANSACTION 'x'",
-            "ROLLBACK AND NO CHAIN",
-        ] {
-            assert_eq!(transaction_effect(sql), Some(false), "{sql}");
-        }
-        for sql in ["ROLLBACK TO SAVEPOINT a", "SELECT 1", "PREPARE q AS SELECT 1", ""] {
-            assert_eq!(transaction_effect(sql), None, "{sql}");
-        }
-        for sql in [
-            "COMMIT AND CHAIN",
-            "END TRANSACTION AND CHAIN",
-            "ROLLBACK WORK AND CHAIN",
-            "ABORT AND CHAIN",
-            "COMMIT /* comment */ AND CHAIN",
-            "COMMIT AND missing-token",
-        ] {
-            assert_eq!(transaction_effect(sql), Some(true), "{sql}");
-        }
-    }
+    use super::{CURSOR_PREFIX, position_in_cursor_query};
 
     fn query_error(position: Option<usize>) -> DriverError {
         DriverError::Query {
