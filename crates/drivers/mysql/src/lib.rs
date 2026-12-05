@@ -304,6 +304,7 @@ impl Connection for MysqlConnection {
         kind: bookie_core::CatalogObjectKind,
         schema: Option<&str>,
     ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        catalog::require_supported_kind(kind)?;
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         catalog::list_objects(&mut connection, kind, schema).await
     }
@@ -314,6 +315,7 @@ impl Connection for MysqlConnection {
         schema: Option<&str>,
         control: &OperationControl,
     ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
+        catalog::require_supported_kind(kind)?;
         stoppable!(self, control, |connection| catalog::list_objects(
             &mut connection,
             kind,

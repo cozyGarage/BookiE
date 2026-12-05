@@ -27,14 +27,19 @@ pub(super) async fn list_relations(
 
 pub(super) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[bookie_core::CatalogObjectKind::Routine];
 
+pub(super) fn require_supported_kind(kind: bookie_core::CatalogObjectKind) -> Result<(), DriverError> {
+    if SUPPORTED_KINDS.contains(&kind) {
+        return Ok(());
+    }
+    Err(DriverError::Unsupported(format!("listing {} objects", kind.as_str())))
+}
+
 pub(super) async fn list_objects(
     connection: &mut sqlx::MySqlConnection,
     kind: bookie_core::CatalogObjectKind,
     schema: Option<&str>,
 ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
-    if kind != bookie_core::CatalogObjectKind::Routine {
-        return Err(DriverError::Unsupported(format!("listing {} objects", kind.as_str())));
-    }
+    require_supported_kind(kind)?;
     let limit = i64::try_from(bookie_core::CATALOG_OBJECT_LIMIT).unwrap_or(i64::MAX);
     let rows = sqlx::query(
         "SELECT CAST(routine_schema AS CHAR), CAST(routine_name AS CHAR), LOWER(CAST(routine_type AS CHAR))
