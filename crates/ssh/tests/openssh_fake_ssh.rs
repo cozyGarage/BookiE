@@ -352,8 +352,21 @@ async fn each_forward_gets_its_own_socket_and_is_cancelled_on_drop() {
         panic!("expected a loopback port");
     };
     assert!(address.ip().is_loopback());
-    let spec = format!("-O forward -L 127.0.0.1:{}:db.internal:5432 -- bookie", address.port());
-    assert!(fake.calls().iter().any(|call| call.ends_with(&spec)));
+    let calls = fake.calls();
+    assert!(
+        !calls
+            .iter()
+            .any(|call| call.contains(&format!("-L 127.0.0.1:{}", address.port()))),
+        "OpenSSH never listens on TCP itself, so it cannot accept other local users: {calls:?}"
+    );
+    let socket_forwards = calls
+        .iter()
+        .filter(|call| call.contains("-O forward -L /") && call.ends_with(":db.internal:5432 -- bookie"))
+        .count();
+    assert_eq!(
+        socket_forwards, 3,
+        "the TCP forward is relayed from a private socket: {calls:?}"
+    );
 
     drop(first);
     let cancel = format!("-O cancel -L {}:db.internal:5432 -- bookie", first_socket.display());

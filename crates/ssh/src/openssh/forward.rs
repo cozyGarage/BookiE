@@ -1,4 +1,5 @@
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -22,6 +23,8 @@ pub struct OpenSshForward {
     session: Arc<OpenSshSession>,
     target: ForwardTarget,
     local: LocalEndpoint,
+    ssh_listen: LocalEndpoint,
+    relay: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl OpenSshForward {
@@ -62,12 +65,24 @@ impl OpenSshSession {
         if self.is_closed() {
             return Err(self.master_exited());
         }
-        let local = self.local_endpoint(route)?;
+        let (listener, ssh_listen) = match route {
+            ForwardRoute::LoopbackTcp | ForwardRoute::FixedLoopbackTcp(_) => {
+                let port = match route {
+                    ForwardRoute::FixedLoopbackTcp(port) => port,
+                    _ => 0,
+                };
+                (
+                    Some(bind_loopback(port).await?),
+                    self.local_endpoint(ForwardRoute::UnixSocket)?,
+                )
+            }
+            route => (None, self.local_endpoint(route)?),
+        };
         let request = run_control(
             &self.ssh_program,
             &self.control,
             ControlOp::Forward {
-                listen: &local,
+                listen: &ssh_listen,
                 target: &target,
             },
         );
@@ -87,10 +102,24 @@ impl OpenSshSession {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(classify(output.status.code(), &stderr, &context));
         }
+        let (local, relay) = match (listener, &ssh_listen) {
+            (Some(listener), LocalEndpoint::Unix(socket)) => {
+                let address = listener.local_addr().map_err(|error| OpenSshError::LocalBind {
+                    detail: error.to_string(),
+                })?;
+                (
+                    LocalEndpoint::Tcp(address),
+                    Some(tokio::spawn(relay_same_user(listener, socket.clone()))),
+                )
+            }
+            _ => (ssh_listen.clone(), None),
+        };
         Ok(OpenSshForward {
             session: self.clone(),
             target,
             local,
+            ssh_listen,
+            relay,
         })
     }
 
@@ -101,8 +130,10 @@ impl OpenSshSession {
                 Ok(LocalEndpoint::Unix(self.master_dir.join(format!("f{index}"))))
             }
             ForwardRoute::NamedUnixSocket(name) => self.named_socket(&name),
-            ForwardRoute::LoopbackTcp => free_loopback_port().map(LocalEndpoint::Tcp),
-            ForwardRoute::FixedLoopbackTcp(port) => fixed_loopback_port(port).map(LocalEndpoint::Tcp),
+            ForwardRoute::LoopbackTcp | ForwardRoute::FixedLoopbackTcp(_) => {
+                let index = self.next_forward.fetch_add(1, Ordering::Relaxed);
+                Ok(LocalEndpoint::Unix(self.master_dir.join(format!("f{index}"))))
+            }
         }
     }
 
@@ -123,31 +154,43 @@ impl OpenSshSession {
     }
 }
 
-// `ssh -O forward` does not report the port OpenSSH picks for a local
-// forward requested on port 0, so a free port is chosen here first.
-// ExitOnForwardFailure turns a lost race for that port into a failed request.
-fn free_loopback_port() -> Result<SocketAddr, OpenSshError> {
-    let probe = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-    TcpListener::bind(probe)
-        .and_then(|listener| listener.local_addr())
-        .map_err(|error| OpenSshError::LocalBind {
-            detail: error.to_string(),
-        })
-}
-
-fn fixed_loopback_port(port: u16) -> Result<SocketAddr, OpenSshError> {
+async fn bind_loopback(port: u16) -> Result<tokio::net::TcpListener, OpenSshError> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-    TcpListener::bind(address)
-        .map(|_| address)
+    tokio::net::TcpListener::bind(address)
+        .await
         .map_err(|error| OpenSshError::LocalBind {
             detail: format!("bind {address}: {error}"),
         })
 }
 
+async fn relay_same_user(listener: tokio::net::TcpListener, socket: PathBuf) {
+    let Ok(local) = listener.local_addr() else {
+        return;
+    };
+    loop {
+        let Ok((mut client, peer)) = listener.accept().await else {
+            return;
+        };
+        if !crate::peer_uid::is_same_user(peer, local).await {
+            tracing::warn!(%peer, "refused a local connection to an SSH tunnel from another user");
+            continue;
+        }
+        let socket = socket.clone();
+        tokio::spawn(async move {
+            if let Ok(mut upstream) = tokio::net::UnixStream::connect(&socket).await {
+                let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+            }
+        });
+    }
+}
+
 impl Drop for OpenSshForward {
     fn drop(&mut self) {
+        if let Some(relay) = self.relay.take() {
+            relay.abort();
+        }
         let request = ForwardCancel {
-            listen: self.local.clone(),
+            listen: self.ssh_listen.clone(),
             target: self.target.clone(),
         };
         if self.session.forwards.send(request).is_err() {
@@ -160,10 +203,32 @@ impl Drop for OpenSshForward {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_free_loopback_port_is_on_loopback_and_not_zero() {
-        let address = free_loopback_port().unwrap();
-        assert!(address.ip().is_loopback());
-        assert_ne!(address.port(), 0);
+    #[tokio::test]
+    async fn the_loopback_relay_carries_a_same_user_connection_to_the_private_socket() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let directory = tempfile::tempdir().unwrap();
+        let socket = directory.path().join("f0");
+        let upstream = tokio::net::UnixListener::bind(&socket).unwrap();
+        tokio::spawn(async move {
+            let (mut stream, _) = upstream.accept().await.unwrap();
+            let mut buffer = [0u8; 4];
+            stream.read_exact(&mut buffer).await.unwrap();
+            stream.write_all(&buffer).await.unwrap();
+        });
+        let listener = bind_loopback(0).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        assert!(address.ip().is_loopback() && address.port() != 0);
+        let relay = tokio::spawn(relay_same_user(listener, socket));
+
+        let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+        client.write_all(b"ping").await.unwrap();
+        let mut echoed = [0u8; 4];
+        tokio::time::timeout(std::time::Duration::from_secs(5), client.read_exact(&mut echoed))
+            .await
+            .expect("the relay forwards to the private socket")
+            .unwrap();
+        assert_eq!(&echoed, b"ping");
+        relay.abort();
     }
 }
