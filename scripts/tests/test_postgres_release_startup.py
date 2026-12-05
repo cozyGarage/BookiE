@@ -10,6 +10,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class PostgresReleaseStartupTests(unittest.TestCase):
+    def test_toxiproxy_fixture_uses_a_non_root_user(self):
+        compose = (ROOT / "tests/fixtures/postgres-release/docker-compose.yml").read_text()
+        service = compose.split("  toxiproxy:\n", 1)[1].split("\nnetworks:\n", 1)[0]
+        self.assertIn('user: "65532:65532"', service)
+
     def test_database_readiness_waits_for_the_release_seed(self):
         compose = (ROOT / "tests/fixtures/postgres-release/docker-compose.yml").read_text()
 

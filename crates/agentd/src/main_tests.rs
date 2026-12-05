@@ -155,6 +155,21 @@ fn a_token_file_path_that_is_not_a_regular_file_is_refused() {
 }
 
 #[test]
+fn a_token_file_path_that_is_a_named_pipe_is_refused_without_blocking() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let pipe = dir.path().join("token");
+    let path = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(write_token_file(&pipe, "secret").is_err()).ok());
+
+    let refused = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("opening a named pipe must not block");
+    assert!(refused);
+}
+
+#[test]
 fn rewriting_a_longer_token_file_leaves_no_old_bytes_behind() {
     let dir = tempfile::TempDir::new().unwrap();
     let path = dir.path().join("token");
