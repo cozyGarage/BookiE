@@ -1,12 +1,14 @@
 use super::*;
 
-#[test]
-fn bounded_collection_names_select_a_stable_sorted_prefix() {
+#[tokio::test]
+async fn bounded_collection_names_select_a_stable_sorted_prefix() {
     let listing = bounded_collection_names(
-        vec!["zeta".into(), "delta".into(), "alpha".into(), "beta".into()],
+        futures::stream::iter(["zeta", "delta", "alpha", "beta"].map(|name| Ok(doc! { "name": name }))),
         "app",
         2,
-    );
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         listing
