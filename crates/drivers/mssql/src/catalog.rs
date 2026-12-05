@@ -123,6 +123,32 @@ const ROUTINE_DEFINITION_SQL: &str = "SELECT o.type, d.definition_text, d.over_c
       AND o.is_ms_shipped = 0 \
       AND s.name = @P1 AND o.name = @P2";
 
+const TRIGGER_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(tr.object_id), @P4 + 1) \
+    FROM sys.triggers tr \
+    JOIN sys.objects o ON o.object_id = tr.parent_id \
+    JOIN sys.schemas s ON s.schema_id = o.schema_id \
+    WHERE s.name = COALESCE(@P1, SCHEMA_NAME()) AND o.name = @P2 AND tr.name = @P3";
+
+pub(crate) async fn trigger_definition(
+    client: &mut MssqlClient,
+    schema: Option<&str>,
+    table: &str,
+    name: &str,
+) -> Result<Option<String>, DriverError> {
+    let cap = i64::try_from(ROUTINE_DEFINITION_LIMIT_BYTES).unwrap_or(i64::MAX);
+    let params = [
+        schema.map_or(Value::Null, |schema| Value::Text(schema.to_owned())),
+        Value::Text(table.to_owned()),
+        Value::Text(name.to_owned()),
+        Value::Int(cap),
+    ];
+    let result = run_query(client, TRIGGER_DEFINITION_SQL, &params, 2).await?;
+    Ok(match result.rows.first().and_then(|row| row.first()) {
+        Some(Value::Text(text)) => Some(marked_server_cut(text)),
+        _ => None,
+    })
+}
+
 const VIEW_DEFINITION_SQL: &str = "SELECT LEFT(OBJECT_DEFINITION(v.object_id), @P3 + 1) \
     FROM sys.views v \
     JOIN sys.schemas s ON s.schema_id = v.schema_id \

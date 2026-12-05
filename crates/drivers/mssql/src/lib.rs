@@ -555,6 +555,28 @@ impl Connection for MssqlConnection {
             .await
     }
 
+    async fn trigger_definition(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        let mut client = self.client().await?;
+        catalog::trigger_definition(&mut client, schema, table, name).await
+    }
+
+    async fn trigger_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let mut client = bookie_core::run_controlled_setup(self.client(), control).await??;
+        self.run_abandonable(catalog::trigger_definition(&mut client, schema, table, name), control)
+            .await
+    }
+
     async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
         let mut client = self.client().await?;
         catalog::view_definition(&mut client, schema, name).await

@@ -124,6 +124,14 @@ fn catalog_cases() -> Vec<StopCase> {
                 .await
         }),
         sends(
+            "trigger_definition_controlled",
+            b"information_schema.triggers",
+            |c, control| async move {
+                c.trigger_definition_controlled(None, "stop_class_table", "stop_class_trigger", &control)
+                    .await
+            },
+        ),
+        sends(
             "view_definition_controlled",
             b"information_schema.views",
             |c, control| async move { c.view_definition_controlled(None, "stop_class_view", &control).await },

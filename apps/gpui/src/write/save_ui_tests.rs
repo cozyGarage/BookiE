@@ -4679,7 +4679,7 @@ fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut T
         name: "total".into(),
         detail: Some("function(a integer)".into()),
     };
-    cx.update(|_, cx| view.update(cx, |view, cx| view.show_routine_definition(routine.clone(), cx)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_object_definition(routine.clone(), cx)));
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert!(view.structure.info.is_none());
@@ -4692,11 +4692,11 @@ fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut T
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.privacy_mode = true;
-            view.show_routine_definition(routine, cx);
+            view.show_object_definition(routine, cx);
         })
     });
     view.read_with(cx, |view, _| {
-        assert_eq!(view.status, "Routine definitions are hidden in privacy mode");
+        assert_eq!(view.status, "Definitions are hidden in privacy mode");
     });
 }
 
@@ -4726,5 +4726,34 @@ fn an_older_panel_reply_cannot_replace_a_newer_one_and_privacy_hides_a_shown_def
                 "a structure summary stays"
             );
         })
+    });
+}
+
+#[gpui::test]
+fn a_trigger_in_the_catalog_shows_its_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    assert!(std::process::Command::new("python3")
+        .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute(\"CREATE TRIGGER stamp_orders AFTER UPDATE ON orders BEGIN SELECT 1; END\"); c.commit()"])
+        .arg(path.as_ref())
+        .status()
+        .expect("add a trigger to the private fixture")
+        .success());
+    let (view, cx) = saving_view(cx, &path);
+    let trigger = bookie_core::CatalogObject {
+        kind: bookie_core::CatalogObjectKind::Trigger,
+        schema: None,
+        name: "stamp_orders".into(),
+        detail: Some("on orders".into()),
+    };
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_object_definition(trigger, cx)));
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        let text = view
+            .structure
+            .info
+            .as_deref()
+            .unwrap_or_else(|| panic!("no panel: {}", view.status));
+        assert!(text.starts_with("CREATE TRIGGER stamp_orders"), "{text}");
+        assert!(view.structure.info_private, "a definition is hidden by privacy mode");
     });
 }

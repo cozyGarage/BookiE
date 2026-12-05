@@ -103,6 +103,14 @@ fn catalog_cases() -> Vec<StopCase> {
             },
         ),
         sends(
+            "trigger_definition_controlled",
+            b"pg_get_triggerdef",
+            |c, control| async move {
+                c.trigger_definition_controlled(Some("public"), "stop_class_table", "stop_class_trigger", &control)
+                    .await
+            },
+        ),
+        sends(
             "view_definition_controlled",
             b"pg_get_viewdef",
             |c, control| async move {

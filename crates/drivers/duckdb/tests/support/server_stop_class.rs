@@ -160,6 +160,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "reads duckdb_views() in process through the controlled query path",
     ),
     (
+        "trigger_definition_controlled",
+        "DuckDB uses the default unsupported operation without a database statement",
+    ),
+    (
         "fetch_columns_controlled",
         "reads information_schema in process; bounded by schema size",
     ),

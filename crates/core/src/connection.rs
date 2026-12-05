@@ -337,6 +337,23 @@ pub trait Connection: Send + Sync {
     ) -> Result<Option<String>, DriverError> {
         run_controlled(self.view_definition(schema, name), control).await
     }
+    async fn trigger_definition(
+        &self,
+        _schema: Option<&str>,
+        _table: &str,
+        _name: &str,
+    ) -> Result<Option<String>, DriverError> {
+        Err(DriverError::Unsupported("trigger definitions".into()))
+    }
+    async fn trigger_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        run_controlled(self.trigger_definition(schema, table, name), control).await
+    }
     async fn routine_definition(&self, _routine: &RoutineRef) -> Result<RoutineLookup, DriverError> {
         Err(DriverError::Unsupported("routine definitions".into()))
     }
