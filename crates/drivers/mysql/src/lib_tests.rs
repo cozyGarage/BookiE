@@ -244,3 +244,19 @@ fn use_statements_are_recognized_alone_and_inside_batches() {
         assert!(!contains_use_statement(sql), "{sql}");
     }
 }
+
+#[test]
+fn a_text_column_default_is_reported_as_a_plain_quoted_literal() {
+    for (raw, expected) in [("", "''"), ("it's", "'it''s'"), ("007", "'007'")] {
+        assert_eq!(
+            default_expression(Some(raw.into()), "varchar(20)", "", false).as_deref(),
+            Some(expected),
+            "{raw:?}"
+        );
+    }
+    assert_eq!(
+        default_expression(Some("0".into()), "int", "", false).as_deref(),
+        Some("0")
+    );
+    assert_eq!(default_expression(None, "varchar(20)", "", false), None);
+}
