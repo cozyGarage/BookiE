@@ -352,8 +352,21 @@ async fn each_forward_gets_its_own_socket_and_is_cancelled_on_drop() {
         panic!("expected a loopback port");
     };
     assert!(address.ip().is_loopback());
-    let spec = format!("-O forward -L 127.0.0.1:{}:db.internal:5432 -- bookie", address.port());
-    assert!(fake.calls().iter().any(|call| call.ends_with(&spec)));
+    let calls = fake.calls();
+    assert!(
+        !calls
+            .iter()
+            .any(|call| call.contains(&format!("-L 127.0.0.1:{}", address.port()))),
+        "OpenSSH never listens on TCP itself, so it cannot accept other local users: {calls:?}"
+    );
+    let socket_forwards = calls
+        .iter()
+        .filter(|call| call.contains("-O forward -L /") && call.ends_with(":db.internal:5432 -- bookie"))
+        .count();
+    assert_eq!(
+        socket_forwards, 3,
+        "the TCP forward is relayed from a private socket: {calls:?}"
+    );
 
     drop(first);
     let cancel = format!("-O cancel -L {}:db.internal:5432 -- bookie", first_socket.display());
@@ -462,8 +475,17 @@ async fn a_fixed_loopback_forward_listens_on_the_requested_port() {
         panic!("expected a loopback port");
     };
     assert_eq!(address.port(), port);
-    let spec = format!("-O forward -L 127.0.0.1:{port}:db.internal:5432 -- bookie");
-    assert!(fake.calls().iter().any(|call| call.ends_with(&spec)));
+    assert!(
+        std::net::TcpStream::connect(address).is_ok(),
+        "the relay listens on the requested port"
+    );
+    let calls = fake.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|call| call.contains("-O forward -L /") && call.ends_with(":db.internal:5432 -- bookie")),
+        "OpenSSH forwards from a private socket, not the port: {calls:?}"
+    );
 }
 
 #[tokio::test]
@@ -484,4 +506,20 @@ async fn a_fixed_loopback_forward_on_a_busy_port_is_a_local_bind_error_naming_th
     };
     assert!(detail.contains(&busy.to_string()), "{detail}");
     assert!(!fake.calls().iter().any(|call| call.contains("-O forward")));
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tokio::test]
+async fn tcp_forwards_are_refused_before_open_ssh_when_peer_identity_is_unavailable() {
+    let fake = Fake::new();
+    let session = fake.connect(OpenSshAuth::Agent).await.unwrap();
+    let target = ForwardTarget::new("db.internal", 5432).unwrap();
+
+    for route in [ForwardRoute::LoopbackTcp, ForwardRoute::FixedLoopbackTcp(15432)] {
+        assert!(matches!(
+            session.forward(target.clone(), route).await,
+            Err(OpenSshError::TcpPeerIdentityUnavailable)
+        ));
+    }
+    assert_eq!(forward_calls(&fake), 0);
 }
