@@ -1049,6 +1049,20 @@ impl Connection for PolicyGuard {
         Ok(self.wrap_session(inner))
     }
 
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        check_pre_dispatch(control)?;
+        let inner = self
+            .caught_read(
+                "OPEN POOLED SESSION",
+                self.inner.open_pooled_session_controlled(control),
+            )
+            .await?;
+        Ok(self.wrap_session(inner))
+    }
+
     async fn begin(&self) -> Result<Box<dyn Transaction>, DriverError> {
         let inner = self.caught_write("BEGIN", self.inner.begin()).await;
         self.wrap_begin(inner)

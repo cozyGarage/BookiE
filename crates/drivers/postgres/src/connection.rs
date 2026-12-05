@@ -657,6 +657,13 @@ impl Connection for PgConnection {
         session::open(&self.session_options).await
     }
 
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        session::open_from_pool(&self.pool, control).await
+    }
+
     async fn lexical_settings_controlled(
         &self,
         control: &OperationControl,

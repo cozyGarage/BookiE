@@ -44,6 +44,7 @@ pub(crate) async fn dispatch_structured(
     args: JsonValue,
 ) -> Result<JsonValue, McpToolError> {
     bridge.check_rate(token)?;
+    let _slot = bridge.enter_call(token)?;
     bridge.ensure_tool_allowed(token, name)?;
     let response = match name {
         "list_connections" => {

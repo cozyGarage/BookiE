@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bookie_core::{
     ColumnInfo, Connection, DriverError, ExecResult, ForeignKeyInfo, IndexInfo, OperationControl, QueryResult,
-    QueryResultBatch, TableInfo, Value,
+    QueryResultBatch, Session, TableInfo, Value,
 };
 use bookie_policy::Principal;
 use bookie_storage::SavedConnection;
@@ -583,12 +583,24 @@ async fn read_only_harness(
     bookie_mcp::McpToken,
     tempfile::TempDir,
 ) {
+    read_only_harness_with_driver(allowlist, "postgres").await
+}
+
+async fn read_only_harness_with_driver(
+    allowlist: Vec<Uuid>,
+    driver_id: &str,
+) -> (
+    Arc<RecordingProvider>,
+    McpBridge,
+    bookie_mcp::McpToken,
+    tempfile::TempDir,
+) {
     let dir = tempfile::TempDir::new().unwrap();
     let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
     let (_metadata, plaintext) = store
         .issue("ro".into(), TokenPermissions::ReadOnly, allowlist, None)
         .unwrap();
-    let provider = Arc::new(RecordingProvider::default());
+    let provider = Arc::new(RecordingProvider::with_driver(driver_id));
     let bridge = McpBridge::new(provider.clone(), store);
     let token = bridge.authenticate(&plaintext).unwrap();
     (provider, bridge, token, dir)
@@ -690,7 +702,7 @@ async fn count_rows_is_denied_for_a_token_with_an_empty_allowlist() {
 
 #[tokio::test]
 async fn browse_table_pages_within_the_row_limit() {
-    let (provider, bridge, token, _dir) = read_only_harness(vec![Uuid::nil()]).await;
+    let (provider, bridge, token, _dir) = read_only_harness_with_driver(vec![Uuid::nil()], "sqlite").await;
 
     let page = bookie_mcp::dispatch(
         &bridge,
@@ -756,7 +768,7 @@ async fn browse_table_refuses_a_negative_page_and_an_unlisted_connection() {
 
 #[tokio::test]
 async fn browse_table_refuses_an_offset_beyond_the_ceiling_before_reaching_the_driver() {
-    let (provider, bridge, token, _dir) = read_only_harness(vec![Uuid::nil()]).await;
+    let (provider, bridge, token, _dir) = read_only_harness_with_driver(vec![Uuid::nil()], "sqlite").await;
 
     for offset in [100_001_u64, 1_000_000_000_000, u64::MAX] {
         let error = bookie_mcp::dispatch(
@@ -885,6 +897,7 @@ impl RecordingProvider {
     }
 }
 
+#[derive(Clone)]
 struct StubConn {
     sql_log: Arc<std::sync::Mutex<Vec<String>>>,
     page_log: Arc<std::sync::Mutex<Vec<(u64, u64)>>>,
@@ -932,6 +945,9 @@ impl Connection for StubConn {
             None => QueryResultBatch::single(self.result.clone()),
         })
     }
+    async fn open_session(&self) -> Result<Box<dyn Session>, DriverError> {
+        Ok(Box::new(StubSession(self.clone())))
+    }
     async fn execute(&self, _: &str) -> Result<ExecResult, DriverError> {
         Err(DriverError::PolicyDenied("journalled deny".into()))
     }
@@ -967,6 +983,66 @@ impl Connection for StubConn {
     async fn ping(&self) -> Result<(), DriverError> {
         Ok(())
     }
+    async fn close(self: Box<Self>) -> Result<(), DriverError> {
+        Ok(())
+    }
+}
+
+struct StubSession(StubConn);
+
+#[async_trait]
+impl Session for StubSession {
+    async fn query_params_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResult, DriverError> {
+        if sql.starts_with("BEGIN ") || sql == "ROLLBACK" {
+            return Ok(QueryResult {
+                columns: Vec::new(),
+                rows: Vec::new().into(),
+                truncated: false,
+            });
+        }
+        self.0
+            .query_result_sets_controlled(sql, params, control)
+            .await
+            .map(|batch| {
+                batch.result_sets.into_iter().next().unwrap_or(QueryResult {
+                    columns: Vec::new(),
+                    rows: Vec::new().into(),
+                    truncated: batch.truncated,
+                })
+            })
+    }
+
+    async fn query_result_sets_params_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.0.query_result_sets_controlled(sql, params, control).await
+    }
+
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.0
+            .query_result_sets_bounded_controlled(sql, params, max_rows, max_bytes, control)
+            .await
+    }
+
+    fn is_usable(&self) -> bool {
+        true
+    }
+
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         Ok(())
     }
