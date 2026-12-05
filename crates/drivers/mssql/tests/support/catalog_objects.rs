@@ -27,7 +27,7 @@ async fn connect_list_tables_pk_and_identity() {
     assert!(!bounded.truncated);
     assert!(bounded.items.iter().any(|table| table.name == "pk_demo"));
 
-    conn.execute("CREATE SCHEMA catalog_scope").await.unwrap();
+    conn.execute("EXEC('CREATE SCHEMA catalog_scope')").await.unwrap();
     conn.execute("CREATE TABLE catalog_scope.visible (id int)")
         .await
         .unwrap();

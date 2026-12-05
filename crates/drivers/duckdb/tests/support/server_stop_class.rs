@@ -120,8 +120,24 @@ const BOUNDED: &[(&str, &str)] = &[
         "DuckDB lists no databases; the default answers at once",
     ),
     (
+        "list_databases_bounded_controlled",
+        "DuckDB lists no databases; the default answers at once",
+    ),
+    (
         "list_tables_controlled",
         "reads information_schema in process; bounded by schema size",
+    ),
+    (
+        "list_tables_bounded_controlled",
+        "the catalog query limits rows and reads one extra row to detect truncation",
+    ),
+    (
+        "list_tables_for_schema_bounded_controlled",
+        "the schema-scoped catalog query limits rows and reads one extra to detect truncation",
+    ),
+    (
+        "list_tables_excluding_bounded_controlled",
+        "the filtered catalog query limits rows and reads one extra to detect truncation",
     ),
     (
         "list_tables_in",
@@ -138,6 +154,10 @@ const BOUNDED: &[(&str, &str)] = &[
     (
         "list_views_excluding_controlled",
         "reads information_schema in process; bounded by schema size",
+    ),
+    (
+        "list_views_excluding_bounded_controlled",
+        "the filtered view query limits rows and reads one extra to detect truncation",
     ),
     (
         "lexical_settings_controlled",

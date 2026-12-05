@@ -70,9 +70,30 @@ fn catalog_cases() -> Vec<StopCase> {
         sends("list_databases_controlled", b"datallowconn", |c, control| async move {
             c.list_databases_controlled(&control).await
         }),
+        sends(
+            "list_databases_bounded_controlled",
+            b"datallowconn",
+            |c, control| async move { c.list_databases_bounded_controlled(&control).await },
+        ),
         sends("list_tables_controlled", b"relkind", |c, control| async move {
             c.list_tables_controlled(&control).await
         }),
+        sends("list_tables_bounded_controlled", b"relkind", |c, control| async move {
+            c.list_tables_bounded_controlled(&control).await
+        }),
+        sends(
+            "list_tables_for_schema_bounded_controlled",
+            b"relkind",
+            |c, control| async move { c.list_tables_for_schema_bounded_controlled("public", &control).await },
+        ),
+        sends(
+            "list_tables_excluding_bounded_controlled",
+            b"relkind",
+            |c, control| async move {
+                c.list_tables_excluding_bounded_controlled(&["hidden".into()], &control)
+                    .await
+            },
+        ),
         sends(
             "list_tables_excluding_controlled",
             b"relkind",
@@ -87,6 +108,14 @@ fn catalog_cases() -> Vec<StopCase> {
         sends("list_views_excluding_controlled", b"relkind", |c, control| async move {
             c.list_views_excluding_controlled(&["hidden".into()], &control).await
         }),
+        sends(
+            "list_views_excluding_bounded_controlled",
+            b"relkind",
+            |c, control| async move {
+                c.list_views_excluding_bounded_controlled(&["hidden".into()], &control)
+                    .await
+            },
+        ),
         sends_nothing("insert_text_documents_controlled"),
         sends_nothing("insert_key_values_controlled"),
         sends_nothing("lexical_settings_controlled"),

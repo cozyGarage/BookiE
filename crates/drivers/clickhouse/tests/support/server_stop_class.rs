@@ -78,12 +78,32 @@ fn stop_cases() -> Vec<StopCase> {
             b"system.databases",
             |c, control| async move { c.list_databases_controlled(&control).await },
         ),
+        sends(
+            "list_databases_bounded_controlled",
+            b"system.databases",
+            |c, control| async move { c.list_databases_bounded_controlled(&control).await },
+        ),
         sends("table_sizes_controlled", b"system.parts", |c, control| async move {
             c.table_sizes_controlled(None, &control).await
         }),
         sends("list_tables_controlled", b"system.tables", |c, control| async move {
             c.list_tables_controlled(&control).await
         }),
+        sends(
+            "list_tables_bounded_controlled",
+            b"system.tables",
+            |c, control| async move { c.list_tables_bounded_controlled(&control).await },
+        ),
+        sends(
+            "list_tables_for_schema_bounded_controlled",
+            b"system.tables",
+            |c, control| async move { c.list_tables_for_schema_bounded_controlled("default", &control).await },
+        ),
+        sends(
+            "list_tables_excluding_bounded_controlled",
+            b"system.tables",
+            |c, control| async move { c.list_tables_excluding_bounded_controlled(&hidden(), &control).await },
+        ),
         sends("list_tables_in", b"system.tables", |c, control| async move {
             c.list_tables_in(&hidden(), &control).await
         }),
@@ -184,6 +204,9 @@ fn stop_cases() -> Vec<StopCase> {
         }),
         sends_nothing("list_views_excluding_controlled", |c, control| async move {
             c.list_views_excluding_controlled(&hidden(), &control).await
+        }),
+        sends_nothing("list_views_excluding_bounded_controlled", |c, control| async move {
+            c.list_views_excluding_bounded_controlled(&hidden(), &control).await
         }),
         sends_nothing("view_definition_controlled", |c, control| async move {
             c.view_definition_controlled(Some("default"), "stop_class_view", &control)
