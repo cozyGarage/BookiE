@@ -416,6 +416,19 @@ impl Connection for SqliteConnection {
         .await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let catalog = bookie_core::sql_dialect::quote_ident("sqlite", schema.unwrap_or("main"));
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        let definition: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT sql FROM {catalog}.sqlite_master WHERE type = 'view' AND name = ?"
+        )))
+        .bind(name)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(definition.map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         // PRAGMA table_xinfo includes the `hidden` column which we use
         // to detect virtual / generated columns. Falls back to

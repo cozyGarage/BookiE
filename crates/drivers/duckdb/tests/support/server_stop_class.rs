@@ -147,6 +147,10 @@ const BOUNDED: &[(&str, &str)] = &[
     ("list_objects_excluding_controlled", "DuckDB lists no catalog objects"),
     ("routine_definition_controlled", "DuckDB has no routine definitions"),
     (
+        "view_definition_controlled",
+        "DuckDB uses the default unsupported operation without a database statement",
+    ),
+    (
         "fetch_columns_controlled",
         "reads information_schema in process; bounded by schema size",
     ),

@@ -380,6 +380,17 @@ pub trait Connection: Send + Sync {
     ) -> Result<Vec<CatalogObject>, DriverError> {
         run_controlled(self.list_objects_excluding(kind, schema, excluded_schemas), control).await
     }
+    async fn view_definition(&self, _schema: Option<&str>, _name: &str) -> Result<Option<String>, DriverError> {
+        Err(DriverError::Unsupported("view definitions".into()))
+    }
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        run_controlled(self.view_definition(schema, name), control).await
+    }
     async fn routine_definition(&self, _routine: &RoutineRef) -> Result<RoutineLookup, DriverError> {
         Err(DriverError::Unsupported("routine definitions".into()))
     }

@@ -217,6 +217,24 @@ impl Connection for PgConnection {
         ))
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        catalog::view_definition(&mut connection, schema, name).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        stoppable!(self, control, |connection| catalog::view_definition(
+            &mut connection,
+            schema,
+            name
+        ))
+    }
+
     async fn routine_definition(
         &self,
         routine: &bookie_core::RoutineRef,

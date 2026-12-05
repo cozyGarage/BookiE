@@ -326,6 +326,10 @@ async fn open_table_cursor(
 }
 
 impl ReadSession {
+    pub(crate) fn contains_view(&self, table: &TableInfo) -> bool {
+        self.views.contains(table)
+    }
+
     pub fn supports_snapshot_cursor(&self) -> bool {
         self.supports_snapshot_cursor
     }

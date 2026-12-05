@@ -1483,3 +1483,13 @@ fn duckdb_tables_sort_on_the_server_with_the_key_breaking_ties_across_pages() {
     assert!(super::supports_server_table_sort("duckdb"));
     assert!(!super::supports_server_table_sort("sqlite"));
 }
+
+#[test]
+fn a_table_has_no_view_definition() {
+    let session = LiveSession::open(&fixture()).unwrap();
+    let table = TableInfo {
+        schema: None,
+        name: "orders".into(),
+    };
+    assert_eq!(session.view_definition(&table), Ok(None));
+}
