@@ -1828,6 +1828,7 @@ name = "bookie-driver-oracle"
 version = "0.3.0"
 dependencies = [
  "async-trait",
+ "bookie-app-services",
  "bookie-core",
  "chrono",
  "oracledb",

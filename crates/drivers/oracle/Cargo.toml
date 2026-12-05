@@ -20,6 +20,7 @@ secrecy.workspace = true
 tokio = { workspace = true, features = ["net", "time"] }
 
 [dev-dependencies]
+bookie-app-services = { path = "../../app-services" }
 tokio = { workspace = true, features = ["macros", "rt"] }
 tokio-util.workspace = true
 testcontainers.workspace = true
