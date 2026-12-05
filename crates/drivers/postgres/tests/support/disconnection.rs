@@ -381,10 +381,9 @@ async fn controlled_cancel_stops_server_query_and_keeps_pool_usable() {
     token.cancel();
     let error = task.await.expect("query task").expect_err("query should be cancelled");
     assert!(matches!(error, DriverError::Cancelled));
-    wait_for_tagged_query(observer.as_ref(), "bookie_controlled_cancel", false).await;
-
     let result = connection.query("SELECT 1").await.expect("pool remains usable");
     assert_eq!(result.rows, vec![vec![Value::Int(1)]]);
+    wait_for_tagged_query(observer.as_ref(), "bookie_controlled_cancel", false).await;
 }
 
 #[tokio::test]
@@ -560,10 +559,9 @@ async fn controlled_timeout_stops_server_query_and_keeps_pool_usable() {
         .await
         .expect_err("query should time out");
     assert!(matches!(error, DriverError::TimedOut));
-    wait_for_tagged_query(observer.as_ref(), "bookie_controlled_timeout", false).await;
-
     let result = connection.query("SELECT 1").await.expect("pool remains usable");
     assert_eq!(result.rows, vec![vec![Value::Int(1)]]);
+    wait_for_tagged_query(observer.as_ref(), "bookie_controlled_timeout", false).await;
 }
 
 #[tokio::test]
