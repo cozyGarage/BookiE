@@ -177,7 +177,6 @@ fn mongo_value(value: &Value, data_type: &str) -> Result<Option<serde_json::Valu
                 "subType": "00"
             }
         }),
-        (Value::Json(value), "mixed") if supports_ejson_type(data_type) => value.as_ref().clone(),
         (Value::Json(value), data_type) if supports_ejson_type(data_type) => value.as_ref().clone(),
         _ => return Err(()),
     }))
@@ -456,5 +455,34 @@ mod tests {
 
         assert!(matches!(result, Err(ExportError::MongoShellDocumentTooLarge { .. })));
         assert_eq!(std::fs::read_to_string(path).unwrap(), "previous export");
+    }
+
+    #[test]
+    fn a_later_page_whose_value_no_longer_matches_the_first_page_type_is_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("export.js");
+        let target = MongoShellTarget { collection: "orders" };
+        let mut pages = VecDeque::from([
+            Ok(Some(vec![vec![Value::Text("first".into())]])),
+            Ok(Some(vec![vec![Value::Json(
+                serde_json::json!({"$numberInt": "2"}).into(),
+            )]])),
+            Ok(None),
+        ]);
+
+        let result = write_mongo_shell_paged_file_no_replace(
+            &path,
+            &[column_as("value", "string")],
+            &target,
+            move || pages.pop_front().unwrap_or(Ok(None)),
+            || false,
+            |_| {},
+        );
+
+        assert!(
+            matches!(result, Err(ExportError::MongoShellValue { row: 2, column: 1 })),
+            "{result:?}"
+        );
+        assert!(!path.exists());
     }
 }
