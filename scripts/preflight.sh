@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fast local non-frontend gate. GPUI and historical GTK have their own layers.
+# Fast local non-frontend gate. GPUI has its own layer.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -112,4 +112,3 @@ echo "==> sandbox integration tier"
 echo "Preflight passed. Next:"
 echo "  cargo clippy --locked -p bookie-gpui --all-targets"
 echo "  cargo nextest run --locked -p bookie-gpui"
-echo "  ./scripts/build-deb.sh       # historical GTK package only"

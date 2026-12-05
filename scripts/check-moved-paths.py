@@ -14,7 +14,7 @@ OLD = re.compile(
     r"|^\s*cd\s+['\"]?linux['\"]?\s*(?:#.*)?$"
 )
 SKIP = ("docs/archive/", "CHANGELOG.md",
-        "scripts/check-moved-paths.py", "scripts/tests/test_check_moved_paths.py", "vendor/", "apps/linux/po/")
+        "scripts/check-moved-paths.py", "scripts/tests/test_check_moved_paths.py", "vendor/")
 
 
 def stale(files):

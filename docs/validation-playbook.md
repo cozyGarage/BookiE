@@ -4,7 +4,7 @@ Use this page to select checks and hand off work. The executable catalog is [tes
 
 ## Current desktop target
 
-New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). GTK toolkit requirements apply only to historical `apps/linux/` builds and are recorded in the [packaging archive](archive/gtk/platforms-packaging.md) ([ADR 0021](decisions/archive/0021-toolkit-floor.md)).
+New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The GTK app is no longer in the tree; its toolkit requirements are recorded in the [packaging archive](archive/gtk/platforms-packaging.md) ([ADR 0021](decisions/archive/0021-toolkit-floor.md)).
 
 ## Start here
 
@@ -18,19 +18,19 @@ For a single broad release-style run, use:
 bash scripts/ci-local.sh release
 ```
 
-It runs the fast workspace checks, historical GTK widgets and safety flows, Docker driver and socket fixtures, SSH, app-server tests, TLS, keyring, PostgreSQL release checks, the ClickHouse/MySQL/MongoDB GTK fixtures, DuckDB and dependency checks. GTK checks here are local legacy validation; hosted 0.3.0 gates use GPUI. This command does not run the `values` or `b4-rollback` layers, historical GTK distro-floor and package-upgrade checks, nightly mutation/coverage/soak, or opt-in Kerberos tests. The GTK distro-floor checks are not part of the 0.3 GPUI release gate. Use the named-layer command below when the remaining contract layers are needed; the two paths overlap and do not need to be run together for every change.
+It runs the fast workspace checks, Docker driver and socket fixtures, SSH, app-server tests, TLS, keyring, PostgreSQL release checks, DuckDB and dependency checks. This command does not run the `values` or `b4-rollback` layers, nightly mutation/coverage/soak, or opt-in Kerberos tests. Use the named-layer command below when the remaining contract layers are needed; the two paths overlap and do not need to be run together for every change.
 
 On a local machine with Docker and the required native libraries, run a broad local regression pass before pushing:
 
 ```bash
 set -e
 python3 scripts/run-test-layer.py full app-server values drivers b4-rollback tls \
-  postgres-release ssh keyring security-policy supply-chain widgets ui \
-  workflow-lint harness packaging-contracts change-contracts
+  postgres-release ssh keyring security-policy supply-chain \
+  workflow-lint harness change-contracts
 bash scripts/test-pg-dump.sh
 ```
 
-This covers the fast workspace gate, app-server and cross-driver value contracts, Docker driver/rollback/TLS/PostgreSQL/SSH fixtures, keyring and dependency policy checks, plus the PostgreSQL dump/restore fixture. The named layers run sequentially and save the source revision, worktree state, tracked-diff digest and logs under `target/quality/`; `test-pg-dump.sh` runs separately. This does not cover historical GTK distro-floor and installed-package upgrade/rollback checks, nightly mutation or soak runs, or opt-in Kerberos and specialized GTK database fixtures. Those are separate legacy checks, not 0.3 GPUI release requirements. Store dated run records outside the public source tree.
+This covers the fast workspace gate, app-server and cross-driver value contracts, Docker driver/rollback/TLS/PostgreSQL/SSH fixtures, keyring and dependency policy checks, plus the PostgreSQL dump/restore fixture. The named layers run sequentially and save the source revision, worktree state, tracked-diff digest and logs under `target/quality/`; `test-pg-dump.sh` runs separately. This does not cover installed-package upgrade/rollback checks, nightly mutation or soak runs, or opt-in Kerberos fixtures. Store dated run records outside the public source tree.
 
 Before opening a pull request, also run `bash scripts/preflight.sh` as required by `AGENTS.md`. It repeats unit and sandbox tests but adds the crate-boundary and comment-line checks that `ci-local.sh full` does not run.
 
@@ -43,7 +43,7 @@ python3 scripts/run-test-layer.py quick
 python3 scripts/run-test-layer.py change-contracts
 python3 scripts/run-test-layer.py security-policy supply-chain
 python3 scripts/run-test-layer.py drivers b4-rollback tls postgres-release
-python3 scripts/run-test-layer.py widgets app-server keyring ui
+python3 scripts/run-test-layer.py app-server keyring
 python3 scripts/run-test-layer.py values
 ```
 
@@ -56,7 +56,7 @@ python3 scripts/run-change-contract-tests.py --base origin/main
 
 Use the remote that tracks [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE) for `--base` (often `origin` after cloning BookiE).
 
-Changes under `crates/core/src/`, `crates/core/tests/`, `apps/linux/app/src/`, `crates/mcp/src/`, and database-driver `src/` paths select focused exact regressions where mapped, otherwise the changed package's unit or integration tests. Edit `scripts/change-test-map.json` when adding a focused value regression. Driver integration-test files stay in the Docker `drivers` layer, which executes those server fixtures. The runner fails if Cargo returns success without a passing test summary or if an expected exact test does not appear exactly once as passed, with a single summary, no ignored or measured tests, and matching counts. The named-test runners share `scripts/rust_test_evidence.py`; full workspace summaries allow ignored fixture tests because their owning layers execute them.
+Changes under `crates/core/src/`, `crates/core/tests/`, `crates/mcp/src/`, and database-driver `src/` paths select focused exact regressions where mapped, otherwise the changed package's unit or integration tests. Edit `scripts/change-test-map.json` when adding a focused value regression. Driver integration-test files stay in the Docker `drivers` layer, which executes those server fixtures. The runner fails if Cargo returns success without a passing test summary or if an expected exact test does not appear exactly once as passed, with a single summary, no ignored or measured tests, and matching counts. The named-test runners share `scripts/rust_test_evidence.py`; full workspace summaries allow ignored fixture tests because their owning layers execute them.
 
 Choose the layers affected by the change; the examples are separate invocations, not a requirement to repeat overlapping unit suites. The runner executes selected layers sequentially. Independent steps and later layers still run after a failure; the overall result remains failed. Nothing retries automatically. Layers can compose existing tiers; each test keeps its original tier ownership.
 
@@ -80,11 +80,9 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | --- | --- | --- |
 | `harness` | Failure handling, workflow wiring, test runner and function-size regressions | Python 3; no Cargo build |
 | `workflow-lint` | Action schemas, expressions and embedded shell | actionlint v1.7.12 and ShellCheck |
-| `packaging-contracts` | Candidate archive and Debian package validator behavior | Git, tar, `dpkg-deb`; no actual install or upgrade |
 | `change-contracts` | Focused regressions or package tests selected from changed core, app, MCP and driver source paths | Rust 1.100; changed driver integration tests remain in the Docker `drivers` layer |
 | `quick` | Guards, formatting, shared-crate Clippy, units and sandbox | Rust 1.100 and shared-crate native libraries |
-| `full` | Default workspace checks for GTK and GPUI | GTK and GPUI native development libraries; no display automation or DuckDB |
-| `gtk-app` | GTK app Clippy and library/binary unit tests | GTK 4.24 development stack |
+| `full` | Default workspace checks for GPUI and shared crates | GPUI native development libraries; no display automation or DuckDB |
 | `gpui` | GPUI model and simulated interaction tests (Linux gate job `gpui-tests`; macOS build/test in [gpui-macos.yml](../.github/workflows/gpui-macos.yml) when `apps/gpui` changes) | GPUI native build libraries; no display |
 | `no-default-features` | Shared crates and their test targets compile without the default Kerberos feature (`cargo check`, no tests run) | Native dependencies for shared workspace crates; `test-build` on both providers |
 | `sandbox` | Integration tests without external servers or a display | Local sockets/processes must be allowed |
@@ -96,14 +94,9 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | `postgres-release` | Policy, TLS/SSH, lock, cancellation, rollback and reconnect | Docker Compose, keyring/D-Bus and generated materials |
 | `security-policy` | Policy/MCP permissions, allowlists, bounds and audit behavior | Non-GTK dependencies; does not prove every server authorization mode |
 | `supply-chain` | Advisory, license and dependency-source policy | `cargo-deny`, `cargo-audit`, network; repository exceptions remain explicit |
-| `widgets` | Historical GTK widget regressions in isolated processes; local only | GTK 4.24, Xvfb and private D-Bus |
 | `app-server` | App parser, grid-edit, MCP preview safety and large MySQL text preview contracts | Docker and source-pinned consumers bundle; `consumers` on both providers |
 | `keyring` | Registered Secret Service contracts | Private D-Bus, gnome-keyring and libsecret tools |
-| `ui` | Historical GTK application actions and database postconditions via AT-SPI; local only | GTK 4.24, Xvfb, PyAT-SPI; X11 automation, not Wayland acceptance |
 | `mssql-kerberos` | SQL Server integrated authentication, SPN refusal and verified TLS against an isolated test domain | Docker Compose with privileged-container support; opt-in local fixture |
-| `gtk-clickhouse` | Installed GTK Enum16 grid edit and Structure metadata notices against ClickHouse | GTK 4.24, Docker, Xvfb, Secret Service and AT-SPI; local release layer |
-| `gtk-mysql-approval` | Approval and dispatch behavior against MySQL | GTK 4.24, Docker, Xvfb, Secret Service and AT-SPI; local release layer |
-| `gtk-mongodb` | Installed GTK MongoDB cursor visibility and grid edits | GTK 4.24, Docker, Xvfb, Secret Service and AT-SPI; local release layer |
 
 Build/package, mutation, coverage and acceptance retain their existing entrypoints:
 
@@ -111,8 +104,6 @@ Build/package, mutation, coverage and acceptance retain their existing entrypoin
 | --- | --- | --- |
 | Mutation | The configured mutation workflow | Review selected, caught, missed, timed-out and unviable mutants for the exact source revision |
 | Coverage | The configured coverage workflow | Review the report and configured coverage floor for the exact source revision |
-| Arch / AppImage candidate; Debian staging | [Packaging guide](../apps/linux/packaging/README.md) and packaging scripts | Immutable SHA, package checksum, validator output; Debian staging is not a published release artifact |
-| GTK soak | `bash scripts/test-gtk-safety.sh` | Record the tested revision and outcomes in a private verification record. |
 | Installed acceptance | [Manual feature checklist](archive/gtk/manual-verification-0.2-features.md) | VM/desktop version, Wayland session, package checksum, steps, result and screenshots in a private verification record |
 
 ## Hosted checks
@@ -158,7 +149,7 @@ An agent must read `AGENTS.md`, inspect status and confirm the SHA before editin
 3. Add the lowest-tier reproducer and demonstrate failure before changing code.
 4. Fix the cause; cover valid, invalid and exact-boundary neighbors. Test each affected consumer: decode, binding, formatting, grid editing, export and re-import.
 5. Add real-server or UI evidence where pure tests cannot prove the behavior. Assert database state and returned values, not merely absence of an error.
-6. Register ignored GTK/keyring tests in `isolated-tests.json`; regenerate the ignored-test ledger. New tiers need a catalog entry, local runner and hosted gate.
+6. Register ignored keyring tests in `isolated-tests.json`; regenerate the ignored-test ledger. New tiers need a catalog entry, local runner and hosted gate.
 7. Run focused mutation checks with a nonzero selected count and independent expected values. Document each equivalent survivor with a concrete argument; leave unresolved survivors/timeouts open.
 8. Update scenario evidence and the owning issue or board. Keep the test with the fix.
 
@@ -168,7 +159,7 @@ Use current source behavior and the change acceptance criteria to select value c
 | --- | --- | --- |
 | Rounded wide integers/decimals | Shared value corpus, core XLSX, PostgreSQL numeric contracts | Consumer edits and remaining numeric representations |
 | Time 24:00 became midnight | PostgreSQL temporal units and real-server contracts | Temporal arrays, infinities and intervals |
-| PostgreSQL BC/year 10000 spelling differs between consumers | Core SQL literal and export units, app-services and GTK display tests, PostgreSQL filter round-trip | Remaining driver-specific calendar limits and temporal arrays |
+| PostgreSQL BC/year 10000 spelling differs between consumers | Core SQL literal and export units, app-services tests, PostgreSQL filter round-trip | Remaining driver-specific calendar limits and temporal arrays |
 | Decoder and oracle shared the same bug | Array size literal and numeric variant assertions | Independent oracles for other driver decoders |
 | Green CI omitted eight SSH tests | SSH runner, ignored-test inventory and workflow regression | Audit new ignored targets whenever added |
 | Empty/failed mutation report looked complete | Mutation summary fixtures and workflow regression | Triage survivors and timeouts from the exact run report; counts vary by source revision, so do not carry an old total forward |
@@ -199,7 +190,7 @@ CI is split into fast feedback and slower integration or acceptance checks. Read
 |---|---|
 | Required on every gate: `pin-revision`, `guards`, `clippy`, `test-build`, `unit`, `sandbox`, `gpui-build`, `gpui-tests`, `driver`, `driver-tls`, `b4-rollback`, `security-policy`, `consumers`, `pg-release`, `keyring`, `supply-chain` | pull_request, push, schedule, workflow_dispatch |
 
-GTK and distro-floor scenarios are historical local checks, not hosted gates. GitHub runs GPUI Linux tests on Ubuntu 24.04; the Debian testing image used by shared backend checks is only a build/test environment. Neither establishes compatibility with other distributions or replaces installed-package acceptance.
+GitHub runs GPUI Linux tests on Ubuntu 24.04; the Debian testing image used by shared backend checks is only a build/test environment. Neither establishes compatibility with other distributions or replaces installed-package acceptance.
 | `regression-gate` | always; requires every required job to succeed or be an allowed pull-request skip |
 | `ensure-ci-build-image` | GitHub-only headless build image preparation; not a regression job |
 | `current-stable-clippy` | GitHub-only scheduled/manual check; outside the regression gate |

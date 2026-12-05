@@ -24,17 +24,17 @@ flowchart TD
     Keyring --> GPUI
 ```
 
-Hosted GitHub and Forgejo gates require GPUI build and tests alongside shared driver, security and headless checks. GTK scenarios and the GTK package checks are retained for historical local validation, but are no longer hosted gates. GPUI tests do not yet replace installed-app accessibility, database workflow or packaging acceptance.
+Hosted GitHub and Forgejo gates require GPUI build and tests alongside shared driver, security and headless checks. GPUI tests do not yet replace installed-app accessibility, database workflow or packaging acceptance.
 
-`scripts/ci-local.sh` remains available for local full, widgets and integration modes. Registrations for isolated GTK and keyring tests live in `scripts/isolated-tests.json`; zero selected tests is a failure. Each run saves its HEAD, worktree status, tracked diff digest, untracked input paths and digest, tool versions and logs under `target/quality/`. The runner hashes non-ignored untracked file paths and contents; Git-ignored build outputs are excluded. A clean tree skips the untracked scan. Reports still do not archive untracked file contents, so commit tested changes before handing them off for exact-source acceptance.
+`scripts/ci-local.sh` remains available for local full and integration modes. Registrations for isolated keyring tests live in `scripts/isolated-tests.json`; zero selected tests is a failure. Each run saves its HEAD, worktree status, tracked diff digest, untracked input paths and digest, tool versions and logs under `target/quality/`. The runner hashes non-ignored untracked file paths and contents; Git-ignored build outputs are excluded. A clean tree skips the untracked scan. Reports still do not archive untracked file contents, so commit tested changes before handing them off for exact-source acceptance.
 
-The script harness checks selected documented Rust declarations against source. Latest-package gettext catalog extraction (`bookie.pot`, `POTFILES.in`, `xgettext`): [GTK test archive](archive/gtk/testing-gtk.md#gettext-catalog-check).
+The script harness checks selected documented Rust declarations against source.
 
 Test-layer reports are written under the ignored `target/quality/` directory. They capture the tested revision and command outcomes for local diagnosis; they are not committed run records or release evidence. Public CI results are associated with their exact source revision by the hosting service.
 
 ## What a container run proves
 
-Database fixtures run in containers. Historical GTK and distro-floor scenarios use containers or virtual displays locally and are not hosted gates. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
+Database fixtures run in containers. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
 
 ## Remote lab and connection-fault checks
 
@@ -64,12 +64,12 @@ Container images are not part of that retry rule: a dropped image download is no
 
 ## Local checks and fixtures
 
-Select Cargo test targets deliberately: `bookie-app` puts UI and service tests in the `bookie_app` library, while `agentd` has library, binary and integration tests. DuckDB is part of the default workspace gate; its integration tests run with the other drivers. Contributor lint and test-target rules live in [AGENTS.md](../AGENTS.md).
+Select Cargo test targets deliberately: `agentd` has library, binary and integration tests. DuckDB is part of the default workspace gate; its integration tests run with the other drivers. Contributor lint and test-target rules live in [AGENTS.md](../AGENTS.md).
 
 DuckDB's bundled engine is compiled from C++ by `libduckdb-sys`. On Linux, `cc-rs` can route those compiler invocations through `sccache` when `RUSTC_WRAPPER` names the installed `sccache` executable. For repeated builds, set `RUSTC_WRAPPER=sccache` and keep the sccache directory between runs. Matching C++ compilation units can then be reused when DuckDB's source, compiler, and build flags are unchanged, even if Rust application code changes or Cargo uses a fresh target directory. Cargo still performs the final link for each build, and a DuckDB source, compiler, or flag change requires the affected units to compile again.
 
 
-`scripts/test-harness.sh` checks `apps/linux/packaging/THIRD_PARTY_NOTICES.md` with `cargo-about`, and it takes that tool from `scripts/ensure-cargo-about.sh` the same way: the pinned 0.9.2 release, its SHA-256 checked, cached beside nextest. It ignores any `cargo-about` already on `PATH`, because the notices are generated by that exact version and another one produces different license text. Arch's packaged 0.8.4, for example, makes the check report the notices as stale when they are not. On a machine other than x86_64 Linux, install 0.9.2 yourself and set `CARGO_ABOUT` to it.
+`scripts/test-harness.sh` generates the GPUI third-party notices with `cargo-about`, and it takes that tool from `scripts/ensure-cargo-about.sh` the same way: the pinned 0.9.2 release, its SHA-256 checked, cached beside nextest. It ignores any `cargo-about` already on `PATH`, because the notices are generated by that exact version and another one produces different license text. Arch's packaged 0.8.4, for example, produces different notices. On a machine other than x86_64 Linux, install 0.9.2 yourself and set `CARGO_ABOUT` to it.
 
 Locally, `scripts/test-harness.sh` is faster than it is in CI. It runs the script tests one file per process in parallel (`scripts/run-script-tests.py`, jobs from `BOOKIE_SCRIPT_TEST_JOBS`, at most 8 by default) and reruns any file that failed in parallel once, alone, naming it, so a timing-sensitive test that only fails under load is visible and not hidden. It also skips the license-notice check when the hash of the files that check reads matches a run that already passed on this machine, using a marker under `~/.cache/bookie-tools`. The hash covers every `Cargo.toml` and `Cargo.lock`, every license, copying and notice file, `rust-toolchain` and `.cargo/config` files, `about.toml`, `deny.toml`, the notice file, the script and the `cargo-about` version. A new kind of input to that check has to be added to `input_digest`, or the check stays skipped for it. When `CI`, `GITHUB_ACTIONS`, `GITEA_ACTIONS` or `FORGEJO_ACTIONS` is set the harness runs the serial `unittest discover` and the uncached notice check, as before. Set `BOOKIE_SERIAL_SCRIPT_TESTS=1` to run the serial command locally.
 
@@ -91,7 +91,7 @@ Place focused tests beside the Rust module under `#[cfg(test)]`. Pure parsing, S
 
 Driver value fixtures can live in `tests/support/value_contracts.rs` as modules of `tests/integration.rs`. Keep the module declaration in that target: support files are not independent Cargo test targets. PostgreSQL and MySQL use this layout; SQL Server unit tests live in `src/tests.rs` under `#[cfg(test)]`. Run the ignored-test inventory generator after moving tests so its links stay correct.
 
-The full `--lib --bins` command builds and runs tests from library crates and binary crates. Application service and UI logic tests are included through the `bookie_app` library target.
+The full `--lib --bins` command builds and runs tests from library crates and binary crates.
 
 ## Contract guardrails
 
@@ -261,7 +261,7 @@ It runs `pg_dump` and `pg_restore` from the `postgres:18-alpine` image through w
 
 ## Manual verification
 
-The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed workflows and layouts for the published Latest package line that need visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
+The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed workflows and layouts for the 0.2.x GTK line that needed visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
 
 The [GPUI app](../apps/gpui/README.md) has its own tests. Run them when changing it; headless tests do not replace installed accessibility, packaging or database acceptance. On GitHub, the `gpui` layer runs in the Linux gate; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes.
 

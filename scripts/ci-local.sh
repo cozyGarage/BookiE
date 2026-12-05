@@ -2,9 +2,9 @@
 # Local CI mirror for the repository.
 #
 # Modes:
-#   ./scripts/ci-local.sh           # default: full workspace checks (both frontends)
+#   ./scripts/ci-local.sh           # default: full workspace checks
 #   ./scripts/ci-local.sh quick     # alias for ./scripts/preflight.sh (shared crates)
-#   ./scripts/ci-local.sh full      # fmt + clippy + build + unit tests (GTK and GPUI)
+#   ./scripts/ci-local.sh full      # fmt + clippy + build + unit tests (shared crates and GPUI)
 #   ./scripts/ci-local.sh integration  # driver docker integration tests
 #   ./scripts/ci-local.sh release      # automated gates; manual package/soak approval remains separate
 set -euo pipefail
@@ -61,25 +61,6 @@ run_full() {
   echo "Driver integration: ./scripts/ci-local.sh integration"
 }
 
-run_gtk_app() {
-  echo "==> cargo clippy (GTK app)"
-  cargo clippy --locked -p bookie-app --all-targets -- -D warnings
-
-  echo "==> nextest (GTK app library and binaries)"
-  NEXTEST="$("$ROOT/scripts/ensure-nextest.sh")"
-  if [[ -n "${BOOKIE_TEST_BUNDLE:-}" ]]; then
-    python3 "$ROOT/scripts/ci-test-bundle.py" verify "$BOOKIE_TEST_BUNDLE" "${BOOKIE_SOURCE_COMMIT:-${GITHUB_SHA:?source revision required}}"
-    "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" \
-      --workspace-remap "$ROOT" --profile "${BOOKIE_NEXTEST_PROFILE:-default}" --no-tests=fail \
-      -E 'package(=bookie-app) & (kind(lib) | kind(bin))'
-  elif [[ "${BOOKIE_REQUIRE_PREBUILT:-0}" == 1 ]]; then
-    echo 'a source-matched prebuilt test bundle is required' >&2
-    exit 1
-  else
-    "$NEXTEST" nextest run --locked -p bookie-app --lib --bins --profile "${BOOKIE_NEXTEST_PROFILE:-default}" --no-tests=fail
-  fi
-}
-
 run_integration() {
   export BOOKIE_TEST_RUN_ID="ci-${$}-${RANDOM}"
   cleanup_testcontainers() {
@@ -105,23 +86,12 @@ run_integration() {
 
 run_release() {
   run_full
-  bash "$ROOT/scripts/test-gtk-widgets.sh"
   run_integration
-  python3 scripts/run-isolated-tests.py app-server
   "$ROOT/scripts/test-driver-tls.sh"
   "$ROOT/scripts/test-secret-service.sh"
   echo "==> PostgreSQL release fixture"
   "$ROOT/scripts/test-postgres-release.sh"
-  echo "==> Installed GTK safety flows"
-  "$ROOT/scripts/test-gtk-safety.sh"
-  echo "==> ClickHouse Enum16 GTK edit"
-  python3 scripts/run-test-layer.py gtk-clickhouse
-  echo "==> MySQL-backed GTK approval dialog"
-  python3 scripts/run-test-layer.py gtk-mysql-approval
-  echo "==> MongoDB-backed GTK cursor and edit contract"
-  python3 scripts/run-test-layer.py gtk-mongodb
   cargo test --locked -p bookie-driver-duckdb
-  cargo build --locked -p bookie-app
   cargo deny check
   cargo audit
   echo "Automated release gates passed. Package install/upgrade/rollback, Wayland and candidate soak remain separate."
@@ -134,20 +104,14 @@ case "$MODE" in
   full | "")
     run_full
     ;;
-  gtk-app)
-    run_gtk_app
-    ;;
   integration)
     run_integration
-    ;;
-  widgets)
-    bash "$ROOT/scripts/test-gtk-widgets.sh"
     ;;
   release)
     run_release
     ;;
   *)
-    echo "usage: $0 [quick|full|gtk-app|widgets|integration|release]" >&2
+    echo "usage: $0 [quick|full|integration|release]" >&2
     exit 2
     ;;
 esac

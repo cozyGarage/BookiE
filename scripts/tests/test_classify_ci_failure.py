@@ -38,7 +38,7 @@ class ClassifyCiFailureTests(unittest.TestCase):
         self.assertEqual(self.tag(text), "infra")
 
     def test_a_compiler_crash_is_infrastructure(self):
-        self.assertEqual(self.tag("sccache: Compiler killed by signal 11\nerror: could not compile `bookie-app`"), "infra")
+        self.assertEqual(self.tag("sccache: Compiler killed by signal 11\nerror: could not compile `bookie-gpui`"), "infra")
 
     def test_a_missing_runner_bind_path_is_infrastructure(self):
         text = 'invalid mount config for type "bind": bind source path does not exist: /tmp/.tmp1cLtTA'
@@ -53,7 +53,7 @@ class ClassifyCiFailureTests(unittest.TestCase):
     def test_disk_exhaustion_precedes_a_following_compile_failure(self):
         for message in ("No space left on device", "Out of diskspace"):
             with self.subTest(message=message):
-                text = message + "\nerror: could not compile `bookie-app`\nJob failed"
+                text = message + "\nerror: could not compile `bookie-gpui`\nJob failed"
                 self.assertEqual(self.tag(text), "infra")
 
     def test_runner_below_the_free_space_reserve_is_infrastructure(self):
@@ -100,10 +100,6 @@ class ClassifyCiFailureTests(unittest.TestCase):
     def test_a_fixture_connection_refused_is_infrastructure(self):
         text = "thread 'disconnection::x' panicked at crates/drivers/clickhouse/tests/support/clickhouse.rs:39:42:\nconnect: ConnectionRefused"
         self.assertEqual(self.tag(text), "infra")
-
-    def test_a_startup_layout_abort_is_code_not_a_missing_window(self):
-        text = "AssertionError: application did not expose its expected window: Gtk-CRITICAL **: gtk_widget_measure: assertion 'for_size >= -1' failed"
-        self.assertEqual(self.tag(text), "code")
 
     def test_a_linker_bus_error_is_infrastructure_not_a_lint_failure(self):
         text = "collect2: fatal error: ld terminated with signal 7 [Bus error]\nerror: could not compile `bookie-agentd` (bin \"bookie-agentd\") due to 1 previous error\nJob failed"

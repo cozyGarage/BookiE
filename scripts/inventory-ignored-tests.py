@@ -63,11 +63,7 @@ def test_selector(path, name):
 def docker_activation(path, name, packages):
     package = package_owning(path, packages)
     relative = path.relative_to(root)
-    if package == "bookie-app" and relative.parts[-3:-1] == ("tests", "support"):
-        # Included through #[path] from a cfg(test) app module, rather than a
-        # Cargo integration-test crate. Keep its activation command on --lib.
-        selector = f"--lib {name}"
-    elif relative.parts[-2].endswith("_parts"):
+    if relative.parts[-2].endswith("_parts"):
         module = relative.parts[-2][:-6]
         tests_dir = path.parents[2]
         integration = tests_dir / "integration.rs"
@@ -124,7 +120,6 @@ for path in sorted(
     if source.suffix == ".rs"
     and source.is_file()
     and source.relative_to(root).parts[0] in ("crates", "apps", "tests")
-    and not source.relative_to(root).as_posix().startswith("apps/linux/packaging/arch/src/")
 ):
     source = path.read_text()
     for match in re.finditer(r'#\[ignore(?:\s*=\s*"([^"\n]*)")?\]', source):
@@ -168,14 +163,6 @@ for path in sorted(
             if name not in mapped:
                 raise RuntimeError(f"unmapped keyring test: {name}")
             tier, enable = "Keyring", "scripts/test-secret-service.sh in isolated session"
-        elif "isolated GTK display" in reason:
-            if name not in mapped:
-                raise RuntimeError(f"unmapped GTK test: {name}")
-            tier, enable = "GTK", "scripts/test-gtk-widgets.sh"
-        elif relative.startswith("apps/linux/app/") and "app-server isolated" in reason.lower():
-            if name not in mapped:
-                raise RuntimeError(f"unmapped app-server test: {name}")
-            tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif relative == "crates/mcp/tests/mysql_preview_engines.rs":
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif relative == "crates/app-services/tests/it/value_path/null_default.rs":
@@ -199,10 +186,6 @@ for path in sorted(
             if path.stem not in targets:
                 raise RuntimeError(f"unmapped Docker SSH target: {path.stem}")
             tier, enable = "Driver", "bash scripts/test-ssh.sh (CI integration)"
-        elif "docker" in reason.lower() and relative.startswith("apps/linux/app/"):
-            if name not in mapped:
-                raise RuntimeError(f"unowned app Docker contract: {name}")
-            tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif "docker" in reason.lower():
             tier, enable = "Driver", docker_activation(path, name, packages)
         else:

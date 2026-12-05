@@ -3,7 +3,6 @@ from pathlib import Path
 import re
 import sys
 import tomllib
-import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,21 +36,6 @@ def problems(root):
     entries = [package for package in lock.get("package", []) if package.get("name") == "bookie-gpui"]
     if len(entries) != 1 or entries[0].get("version") != version:
         errors.append(f"{lock_path} bookie-gpui version differs from the workspace version")
-    if "apps/linux/app" in members:
-        errors.extend(gtk_metadata_problems(root, version))
-    return errors
-
-
-def gtk_metadata_problems(root, version):
-    errors = []
-    meson = (root / "meson.build").read_text()
-    match = re.search(r"project\([^,]+,\s*version:\s*['\"]([^'\"]+)['\"]", meson)
-    if not match or match.group(1) != version:
-        errors.append("Meson version differs from the workspace version")
-    metadata = ET.parse(root / "apps/linux/flatpak/com.bookie.linux.metainfo.xml")
-    newest = metadata.find("releases/release")
-    if newest is None or newest.get("version") != version:
-        errors.append("newest AppStream entry differs from the workspace version")
     return errors
 
 
@@ -64,7 +48,7 @@ def main():
             print(release_version(ROOT))
             return 0
         errors = problems(ROOT)
-    except (OSError, ValueError, KeyError, ET.ParseError) as error:
+    except (OSError, ValueError, KeyError) as error:
         print(f"release version check failed: {error}", file=sys.stderr)
         return 1
     if errors:

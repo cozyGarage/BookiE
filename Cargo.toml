@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-    "apps/linux/app",
     "apps/gpui",
     "crates/app-services",
     "crates/core",
@@ -155,7 +154,6 @@ exclusions = [
     "ci/**",
     "scripts/check-ci-jobs.py",
     "scripts/tests/**",
-    "apps/linux/app/tests/**",
     "**/pinned_tests.rs",
 ]
 

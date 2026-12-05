@@ -88,7 +88,6 @@ def commands(bundle, arguments, index=None):
 
 def environment(bundle, index):
     result = os.environ.copy()
-    result['GSETTINGS_SCHEMA_DIR'] = str(bundle.resolve() / 'schemas')
     for name, path in index['binaries'].items():
         if path not in index['files']:
             raise ValueError('unverified helper executable')

@@ -180,7 +180,7 @@ jobs:
           shared-key: linux-clippy
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude bookie-gpui --all-targets -- -D warnings
 
   unit:
     name: Unit tests
@@ -213,7 +213,7 @@ jobs:
           python3 scripts/ci-test-bundle.py verify "$RUNNER_TEMP/bookie-unit-bundle" "$BOOKIE_SOURCE_COMMIT" --expected-group workspace
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           "$NEXTEST" nextest run --archive-file "$RUNNER_TEMP/bookie-unit-bundle/nextest.tar.zst" \
-            --workspace-remap "$GITHUB_WORKSPACE" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'
+            --workspace-remap "$GITHUB_WORKSPACE" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-gpui)'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: bookie-tests-${{ needs.pin-revision.outputs.revision }}-direct
@@ -616,7 +616,7 @@ jobs:
           save-if: ${{ github.event_name != 'workflow_dispatch' || inputs.ref == '' }}
       - name: Clippy on current stable
         # The repository override selects 1.100, so +stable is required here.
-        run: cargo +stable clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
+        run: cargo +stable clippy --workspace --exclude bookie-gpui --all-targets -- -D warnings
 
   driver:
     if: github.event_name != 'push'

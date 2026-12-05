@@ -258,17 +258,17 @@ class LayerRunnerTests(unittest.TestCase):
             "passed: first_scenario (duration: 1.0s)",
             "FAILED: enum_edit (duration: 2.0s)",
             "Traceback (most recent call last):",
-            "  File \"gtk_safety.py\", line 10, in run_scenario",
+            "  File \"ui_safety.py\", line 10, in run_scenario",
             "    scenario()",
             "AssertionError: expected saved enum value 'high'",
             *(f"accessible node {index}" for index in range(80)),
-            "Job 'gtk-server' failed",
+            "Job 'gpui-tests' failed",
         ))
         excerpt = runner.failure_excerpt(output)
 
         self.assertIn("AssertionError: expected saved enum value 'high'", excerpt)
         self.assertIn("... final log lines ...", excerpt)
-        self.assertIn("Job 'gtk-server' failed", excerpt)
+        self.assertIn("Job 'gpui-tests' failed", excerpt)
 
     def test_unknown_duplicate_and_empty_selection_fail(self):
         for args in [[], ["missing"], ["harness", "harness"]]:
@@ -286,21 +286,10 @@ class LayerRunnerTests(unittest.TestCase):
             self.assertEqual(report["layers"]["cancel"]["steps"][1]["status"], "not_run")
 
     def test_every_script_test_is_discovered_or_explicitly_run(self):
-        commands = runner.catalog()["harness"]["steps"] + runner.catalog()["packaging-contracts"]["steps"]
+        commands = runner.catalog()["harness"]["steps"]
         explicit = {arg for step in commands for arg in step["argv"]}
         for path in (ROOT / "scripts/tests").glob("test_*.py"):
             self.assertTrue("unittest.TestCase" in path.read_text() or f"scripts/tests/{path.name}" in explicit, path.name)
-
-    def test_app_support_fixture_inventory_uses_its_library_test_target(self):
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "scripts/inventory-ignored-tests.py")],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.assertIn("../apps/linux/app/tests/support/value_parse.rs)", result.stdout)
-        self.assertIn("value_contract_mongodb_decimal128_grid_edit_preserves_wide_precision", result.stdout)
-        self.assertIn("App server", result.stdout)
 
     def test_hosted_workflows_are_all_registered_for_lint(self):
         github = ROOT / ".github/workflows"
@@ -372,20 +361,8 @@ class LayerRunnerTests(unittest.TestCase):
         self.assertIn("lab-ci / test-build", layer["hosted_gate"])
         self.assertEqual(
             layer["steps"][0]["argv"],
-            ["cargo", "check", "--workspace", "--exclude", "bookie-app", "--exclude", "bookie-gpui", "--all-targets", "--locked", "--no-default-features"],
+            ["cargo", "check", "--workspace", "--exclude", "bookie-gpui", "--all-targets", "--locked", "--no-default-features"],
         )
-
-    def test_gtk_app_layer_targets_only_the_app_unit_and_lint_checks(self):
-        layer = runner.catalog()["gtk-app"]
-        self.assertEqual(layer["steps"][0]["argv"], ["bash", "scripts/ci-local.sh", "gtk-app"])
-        script = (ROOT / "scripts/ci-local.sh").read_text()
-        gtk_app = script.split("run_gtk_app() {", 1)[1].split("run_integration()", 1)[0]
-        self.assertIn("cargo clippy --locked -p bookie-app --all-targets", gtk_app)
-        self.assertIn("nextest run --locked -p bookie-app --lib --bins", gtk_app)
-        self.assertIn('--archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst"', gtk_app)
-        self.assertIn("BOOKIE_REQUIRE_PREBUILT", gtk_app)
-        self.assertIn("package(=bookie-app)", gtk_app)
-        self.assertNotIn("test-sandbox.sh", gtk_app)
 
     def test_gpui_layer_runs_the_headless_package_tests(self):
         step = runner.catalog()["gpui"]["steps"][0]

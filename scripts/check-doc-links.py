@@ -141,7 +141,6 @@ def broken_links(root, files):
 
 def markdown_files(root):
     skipped = {"target", ".git", ".cargo", ".rustup", ".flatpak-builder", "node_modules", "evidence", "vendor"}
-    generated = "apps/linux/packaging/out/"
     if (root / ".git").exists():
         try:
             result = subprocess.run(
@@ -161,7 +160,6 @@ def markdown_files(root):
         if path.suffix.lower() == ".md"
         and path.is_file()
         and not skipped.intersection(path.relative_to(root).parts)
-        and not path.relative_to(root).as_posix().startswith(generated)
     ]
 
 

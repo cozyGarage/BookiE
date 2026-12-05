@@ -18,7 +18,7 @@ The suite reports every failed scenario and exits non-zero. Read the first failu
 
 The grid-search keyboard scenario checks focused, visible rows across a 5,000-row result after accepting and dismissing both search dialogs. It complements the 300-column alignment scenario. On X11, these scenarios also capture successful scroll positions when an artifact directory and either `scrot` or ImageMagick `import` are available. Screenshots supplement the focus and bounds assertions; they do not establish native desktop or package acceptance.
 
-Representative end-to-end scenarios in the suite are listed below; the current registry, including scenarios from the GTK workbook, parameter, XML and UX modules, is in [`gtk_safety.py`](../../../apps/linux/app/tests/gtk_safety.py).
+Representative end-to-end scenarios in the suite are listed below; the current registry, including scenarios from the GTK workbook, parameter, XML and UX modules, is in [`gtk_safety.py`](https://github.com/cozyGarage/BookiE/blob/linux-v0.2.12/apps/linux/app/tests/gtk_safety.py).
 
 1. Dismissing approval for a fixture connection marked production leaves its SQLite database unchanged.
 2. Approving once performs one mutation and prompts again for the next operation.

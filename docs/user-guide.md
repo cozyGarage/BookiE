@@ -286,6 +286,6 @@ Keyboard shortcuts are listed above. Limits are in [known limitations](known-lim
 
 ## Third-party license notices
 
-The Arch package installs generated dependency notices at `/usr/share/doc/bookie/THIRD_PARTY_NOTICES.md`. Read the file with a text editor or `less /usr/share/doc/bookie/THIRD_PARTY_NOTICES.md`. The AppImage carries the notices in its bundled application tree. The generated source copy is [THIRD_PARTY_NOTICES.md](../apps/linux/packaging/THIRD_PARTY_NOTICES.md).
+The GPUI Linux archive carries generated dependency notices in `THIRD_PARTY_NOTICES.md` at its top level, beside `LICENSE.md`. Read the file with a text editor or `less THIRD_PARTY_NOTICES.md` from the extracted directory. The release build generates it with `scripts/update-third-party-notices.py`.
 
 These notices describe the packaged Rust dependency graph. System libraries have their own distribution-provided license records; the generated file is not a complete inventory of those libraries. The About dialog shows BookiE's own license.

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class ReleasePublicationTests(unittest.TestCase):
     def test_publish_preparation_enforces_tag_format_for_source_version(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
-        block = workflow.split("      - id: version\n", 1)[1].split("      - name:", 1)[0]
+        block = re.split(r"\n      - (?:name|uses):", workflow.split("      - id: version\n", 1)[1], maxsplit=1)[0]
         script = "\n".join(line[10:] for line in block.split("        run: |\n", 1)[1].splitlines())
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -30,7 +30,7 @@ class ReleasePublicationTests(unittest.TestCase):
                 ("0.3.0", "v0.3.0", True),
                 ("0.3.0", "linux-v0.3.0", False),
                 ("0.3.0", "v0.3.1", False),
-                ("0.2.12", "linux-v0.2.12", True),
+                ("0.2.12", "linux-v0.2.12", False),
             )
             for version, tag, accepted in cases:
                 (root / "CHANGELOG.md").write_text(f"## [{version}] - 2026-11-29\n\nTest release notes.\n")
@@ -45,13 +45,13 @@ class ReleasePublicationTests(unittest.TestCase):
                                             capture_output=True, text=True)
                     self.assertEqual(result.returncode == 0, accepted, result.stderr)
                     if accepted:
-                        legacy = tag.startswith("linux-v")
-                        self.assertIn(f"legacy={str(legacy).lower()}", (root / "job-output").read_text())
                         notes = (root / "release-notes.md").read_text()
                         self.assertTrue(notes.startswith("Test release notes.\n"))
                         self.assertIn("Linux x86_64 preview tarball", notes)
                         self.assertIn("glibc 2.39 or newer", notes)
-                        self.assertEqual("GTK frontend" in notes, legacy)
+                        self.assertNotIn("GTK frontend", notes)
+                    elif version == "0.2.12":
+                        self.assertIn("built by the release workflow at their own tag", result.stderr)
 
     def test_gpui_binary_validates_smoke_script_changes_on_pull_requests(self):
         workflow = (ROOT / ".github/workflows/gpui-binary.yml").read_text()
@@ -70,7 +70,7 @@ class ReleasePublicationTests(unittest.TestCase):
             for path in ("scripts/stage-gpui-linux.sh", "LICENSE.md", "apps/gpui/assets/icons/LICENSE",
                          "docs/adopted-code-attribution.md", "apps/gpui/themes/One-LICENSE.txt",
                          "apps/gpui/packaging/com.bookie.linux.desktop", "apps/gpui/packaging/com.bookie.linux-duckdb.xml",
-                         "apps/linux/flatpak/icons/scalable/com.bookie.linux.svg"):
+                         "apps/gpui/packaging/com.bookie.linux.svg"):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / path, root / path)
             output = root / "target/release"
@@ -103,34 +103,6 @@ class ReleasePublicationTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("bookie-askpass", result.stderr)
 
-    def test_nested_translation_template_is_collected_with_packages(self):
-        workflow = (ROOT / ".github/workflows/release.yml").read_text()
-        block = workflow.split("      - name: Collect release files\n", 1)[1].split("      - uses:", 1)[0]
-        script = "\n".join(line[10:] for line in block.split("        run: |\n", 1)[1].splitlines())
-        with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
-            artifacts = base / "artifacts"
-            (artifacts / "translations").mkdir(parents=True)
-            for name in (
-                "bookie.AppImage",
-                "bookie.pkg.tar.zst",
-                "bookie-gpui-linux-x86_64-0.2.8.tar.gz",
-                "bookie-gpui-linux-x86_64-0.2.8.tar.gz.sha256",
-                "release-notes.md",
-                "translations/bookie.pot",
-            ):
-                (artifacts / name).write_text(name)
-            archive = "bookie-gpui-linux-x86_64-0.2.8.tar.gz"
-            checksum = subprocess.check_output(["sha256sum", "--", archive], cwd=artifacts, text=True)
-            (artifacts / f"{archive}.sha256").write_text(checksum)
-            result = subprocess.run(["bash", "-e", "-c", "LEGACY_RELEASE=true VERSION=0.2.8\n" + script],
-                                    cwd=base, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual((base / "release/bookie.pot").read_text(), "translations/bookie.pot")
-            self.assertEqual((base / "release" / archive).read_text(), archive)
-            self.assertEqual((base / "release" / f"{archive}.sha256").read_text(), checksum)
-            subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=base / "release", check=True, capture_output=True)
-
     def test_platform_neutral_release_collects_only_gpui_assets(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         block = workflow.split("      - name: Collect release files\n", 1)[1].split("      - uses:", 1)[0]
@@ -144,7 +116,7 @@ class ReleasePublicationTests(unittest.TestCase):
                 (assets / name).write_text(name)
             checksum = subprocess.check_output(["sha256sum", "--", names[0]], cwd=assets, text=True)
             (assets / names[1]).write_text(checksum)
-            result = subprocess.run(["bash", "-e", "-c", "LEGACY_RELEASE=false VERSION=0.3.0\n" + script],
+            result = subprocess.run(["bash", "-e", "-c", "VERSION=0.3.0\n" + script],
                                     cwd=base, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual({path.name for path in (base / "release").iterdir()}, {*names, "SHA256SUMS"})
@@ -166,7 +138,7 @@ class ReleasePublicationTests(unittest.TestCase):
                     (assets / archive).write_bytes(b"changed")
                 (assets / f"{archive}.sha256").write_text(checksum)
                 result = subprocess.run(
-                    ["bash", "-e", "-c", "LEGACY_RELEASE=false VERSION=0.3.0\n" + script],
+                    ["bash", "-e", "-c", "VERSION=0.3.0\n" + script],
                     cwd=base, capture_output=True, text=True,
                 )
                 self.assertNotEqual(result.returncode, 0)
@@ -185,12 +157,13 @@ class ReleasePublicationTests(unittest.TestCase):
         self.assertIn("scripts/smoke-gpui-preview.py", gpui)
         self.assertLess(gpui.index("Smoke-launch the packaged GPUI preview"), gpui.index("name: package-gpui-linux"))
         self.assertIn('name="bookie-gpui-linux-x86_64-${VERSION}"', gpui)
-        self.assertIn("needs: [prepare, appimage, arch, gpui-linux]", publish)
+        self.assertIn("needs: [prepare, gpui-linux]", publish)
         self.assertIn("needs.gpui-linux.result == 'success'", publish)
-        self.assertIn("needs.prepare.outputs.legacy == 'false'", publish)
+        self.assertNotIn("legacy", workflow)
         self.assertIn('archive="bookie-gpui-linux-x86_64-${VERSION}.tar.gz"', publish)
         self.assertIn('cp -- "$archive" "$archive.sha256" ../release/', publish)
-        self.assertIn("GTK frontend: Arch package and AppImage.", workflow)
+        for job in ("appimage", "arch", "aur-recipe"):
+            self.assertNotIn(f"\n  {job}:\n", workflow)
         self.assertIn("GPUI frontend: unsupported Linux x86_64 preview tarball", workflow)
 
     def load_validator(self):
@@ -200,18 +173,16 @@ class ReleasePublicationTests(unittest.TestCase):
         return module
 
     def fixture(self):
-        run = {"head_sha": "a" * 40, "head_branch": "linux-v0.2.0", "event": "push", "path": ".github/workflows/release.yml"}
-        jobs = {"jobs": [{"name": name, "conclusion": "success"} for name in ["Arch package", "AppImage", "GPUI Linux preview"]]}
+        run = {"head_sha": "a" * 40, "head_branch": "v0.3.0", "event": "push", "path": ".github/workflows/release.yml"}
+        jobs = {"jobs": [{"name": "GPUI Linux preview", "conclusion": "success"}]}
         return run, jobs
 
     def test_successful_packages_can_recover_a_failed_publication(self):
         run, jobs = self.fixture()
-        self.load_validator().validate(run, jobs, "linux-v0.2.0", "a" * 40)
+        self.load_validator().validate(run, jobs, "v0.3.0", "a" * 40)
 
     def test_platform_neutral_release_recovery_requires_the_exact_gpui_job(self):
         run, jobs = self.fixture()
-        run["head_branch"] = "v0.3.0"
-        jobs["jobs"] = [job for job in jobs["jobs"] if job["name"] == "GPUI Linux preview"]
         validator = self.load_validator()
         validator.validate(run, jobs, "v0.3.0", "a" * 40)
         jobs["jobs"][0]["conclusion"] = "cancelled"
@@ -220,34 +191,34 @@ class ReleasePublicationTests(unittest.TestCase):
 
     def test_other_source_or_incomplete_packages_are_refused(self):
         validator = self.load_validator()
-        for key, value in [("head_sha", "b" * 40), ("head_branch", "linux-v0.1.5"), ("event", "pull_request"), ("path", ".github/workflows/other.yml")]:
+        for key, value in [("head_sha", "b" * 40), ("head_branch", "v0.2.9"), ("event", "pull_request"), ("path", ".github/workflows/other.yml")]:
             with self.subTest(key=key):
                 run, jobs = self.fixture()
                 run[key] = value
                 with self.assertRaises(ValueError):
-                    validator.validate(run, jobs, "linux-v0.2.0", "a" * 40)
+                    validator.validate(run, jobs, "v0.3.0", "a" * 40)
         for conclusion in ["failure", "skipped", None]:
             with self.subTest(conclusion=conclusion):
                 run, jobs = self.fixture()
                 jobs["jobs"][0]["conclusion"] = conclusion
                 with self.assertRaises(ValueError):
-                    validator.validate(run, jobs, "linux-v0.2.0", "a" * 40)
+                    validator.validate(run, jobs, "v0.3.0", "a" * 40)
         run, jobs = self.fixture()
         jobs["jobs"].pop()
         with self.assertRaises(ValueError):
-            validator.validate(run, jobs, "linux-v0.2.0", "a" * 40)
+            validator.validate(run, jobs, "v0.3.0", "a" * 40)
 
     def test_duplicate_package_jobs_are_refused(self):
         run, jobs = self.fixture()
-        jobs["jobs"].append({"name": "Arch package", "conclusion": "failure"})
+        jobs["jobs"].append({"name": "GPUI Linux preview", "conclusion": "failure"})
         with self.assertRaises(ValueError):
-            self.load_validator().validate(run, jobs, "linux-v0.2.0", "a" * 40)
+            self.load_validator().validate(run, jobs, "v0.3.0", "a" * 40)
 
     def test_old_release_run_missing_gpui_reports_the_missing_job(self):
         run, jobs = self.fixture()
         jobs["jobs"].pop()
         with self.assertRaisesRegex(ValueError, "GPUI Linux preview.*missing"):
-            self.load_validator().validate(run, jobs, "linux-v0.2.0", "a" * 40)
+            self.load_validator().validate(run, jobs, "v0.3.0", "a" * 40)
 
     def test_release_tag_verifier_accepts_only_a_trusted_ssh_signature(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -65,9 +65,9 @@ GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and t
 
 ## Install
 
-Install the Arch package or the AppImage from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). Library requirements, OpenSSL sonames and install acceptance are in [platforms](docs/platforms.md). Older packaging notes: [packaging archive](docs/archive/gtk/platforms-packaging.md).
+Download the GPUI Linux archive from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). Library requirements and install acceptance are in [platforms](docs/platforms.md).
 
-Prefer the Arch package on Arch or Omarchy when OpenSSL 4 is available. Use the AppImage to try BookiE without installing a package, or when the host OpenSSL does not match the Arch package.
+The legacy GTK app is no longer in the source tree. Its last Arch package and AppImage remain on the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) release. Older packaging notes: [packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 To build from source, see [Build and run](#build-and-run).
 
@@ -108,7 +108,7 @@ Every database handle that the desktop apps, the MCP tools and `bookie-agentd` r
 
 ## Development
 
-The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE), and current development is on the `main` branch. BookiE is built with Rust and GPUI. The root Cargo workspace contains `crates/`, `apps/linux/` and `tests/` and requires Rust 1.100. The GPUI application has a separate workspace in `apps/gpui/`.
+The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE), and current development is on the `main` branch. BookiE is built with Rust and GPUI. The root Cargo workspace contains `crates/`, `apps/gpui/` and `tests/` and requires Rust 1.100.
 
 Start with the [documentation map](docs/README.md) and [Project #3](https://github.com/users/cozyGarage/projects/3) for selected work and acceptance criteria.
 
@@ -121,7 +121,7 @@ Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app I
 
 ## Build requirements
 
-Rust 1.100. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets and `pkg-config` checks for the published 0.2.12 GTK line (`bookie-app`) live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+Rust 1.100. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets for the legacy 0.2.12 GTK line, built from the `linux-v0.2.12` tag, live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 ```bash
 rustc --version
@@ -137,16 +137,7 @@ cargo run --locked -p bookie-gpui
 
 The wrapper shares Cargo output across linked BookiE worktrees and uses `sccache` for Rust and DuckDB C/C++ compilation when installed. The first build compiles the bundled DuckDB engine; later builds reuse it while its inputs stay unchanged.
 
-To run the in-tree `bookie-app` binary used by the published Latest package line:
-
-```bash
-cargo run -p bookie-app
-BOOKIE_PROFILE=development cargo run -p bookie-app
-```
-
-A plain `cargo run -p bookie-app` shares settings, saved connections, the keyring entries and the single-instance lock with an installed BookiE. The development profile uses `~/.config/bookie-devel` and its own keyring schema. GPUI settings in `~/.config/bookie-gpui/` are shared across profiles.
-
-Starting a second copy of the same profile asks the running one to show its window and then exits.
+GPUI settings in `~/.config/bookie-gpui/` are shared across profiles.
 
 ### SQL Server Kerberos
 
@@ -162,7 +153,7 @@ Local cheap checks from the repository root:
 bash scripts/preflight.sh
 ```
 
-`preflight.sh` covers size and panic guards, formatting, Clippy, unit tests on the non-`bookie-app` crate list and the sandbox tier. Deeper layers (Docker drivers, widgets, installed safety, release fixture) are documented in [`docs/validation-playbook.md`](docs/validation-playbook.md) and [`docs/testing.md`](docs/testing.md).
+`preflight.sh` covers size and panic guards, formatting, Clippy, unit tests on the shared crate list and the sandbox tier. Deeper layers (Docker drivers, release fixture) are documented in [`docs/validation-playbook.md`](docs/validation-playbook.md) and [`docs/testing.md`](docs/testing.md).
 
 From the repository root:
 
@@ -179,7 +170,7 @@ Pull requests run the required automated checks for the proposed revision. Maint
 
 ## Packaging
 
-See the [packaging guide](apps/linux/packaging/README.md) for candidate builds and validation, and [platforms](docs/platforms.md) for release artifacts and package support.
+See [platforms](docs/platforms.md) for release artifacts and package support.
 
 ## Documentation
 

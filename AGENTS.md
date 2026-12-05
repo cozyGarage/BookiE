@@ -4,7 +4,7 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 
 ## Project
 
-**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.100 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI and the historical GTK app are workspace packages; `Cargo.lock` and workspace configuration at the root govern both. Build a frontend explicitly with `cargo -p bookie-gpui` or `cargo -p bookie-app`.
+**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.100 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI is a workspace package; `Cargo.lock` and workspace configuration at the root govern it. Build the frontend explicitly with `cargo -p bookie-gpui`. The historical GTK app was removed from the tree; its source and packages remain at the `linux-v0.2.12` tag.
 
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
@@ -80,7 +80,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/ssh`: SSH tunnels through built-in `russh` or system OpenSSH.
 - `crates/transport`: connection assembly for the GUI and `agentd`: driver options, SSH chain, tunnel and the service endpoint used for certificate verification.
 - `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values) that depends only on `crates/core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)); `crates/app-services` re-exports it.
-- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of `apps/linux/app/src/services` in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
+- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of the former GTK app's services in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
 - `crates/dump`: vendor-tool supervision and PostgreSQL dump and restore requests. Depends on `core` only.
 - `crates/checks`: TCP reachability checks and their result history. No workspace dependency.
 - `crates/pg-sessions`: the PostgreSQL session list query and its row type. Depends on `core` only.
@@ -90,7 +90,6 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/agentd`: headless MCP process and composition root.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
-- `apps/linux/app`: composition root for the published Latest package line ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)).
 - `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`); the boundary guard also forbids GTK dependencies from this package.
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
@@ -101,7 +100,6 @@ Dependencies point toward `core`. Domain and driver crates never import a GUI to
 - Before changing UI, read [DESIGN.md](DESIGN.md) (sole visual authority) and [docs/ui-design.md](docs/ui-design.md) (building rules, surface placement and review checklist). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
 - Database and blocking work never run on the UI thread. Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
 - Late results never replace state from a newer connection, query or request: use a generation or request id.
-- Latest-package `apps/linux/` UI/async and Relm4 patterns: [GTK archive](docs/archive/gtk/README.md). `scripts/check-gtk-blocking.py` still guards that tree.
 
 ## Security invariants
 
@@ -126,7 +124,6 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
 - Rust edition 2024, Rust 1.100, line width 120.
 - Stack versions (verify in root `Cargo.toml` before calling APIs; do not invent methods):
   sqlx 0.9, russh 0.65, thiserror 2, tokio 1, secrecy 0.10.
-  Latest-package UI crate pins for `apps/linux/`: [packaging archive](docs/archive/gtk/platforms-packaging.md#latest-package-ui-crate-pins).
 - Prefer borrowing (`&str`, `&[T]`) over owned inputs. Do not add `.clone()`, `Arc`, or `Rc`
   only to silence the borrow checker; change the signature or stop and ask.
 - Do not erase types to compile (`serde_json::Value` or `Box<dyn Any>` through a typed
@@ -147,7 +144,7 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
 
 ## Tests
 
-Unit tests sit next to pure logic; integration tests live in each crate's `tests/`. Driver behaviour is tested against a real database (testcontainers or an isolated local database); filesystem tests use `tempfile`. Policy and MCP changes test denied and allowed cases, scopes, allowlists, approval, masking, timeouts and audit terminal states. Latest-package behaviour that automation cannot reach gets manual steps in the [GTK archive](docs/archive/gtk/manual-verification-0.2-features.md). Never change a test to accept incorrect behaviour; confirm a new regression test fails on the unfixed code.
+Unit tests sit next to pure logic; integration tests live in each crate's `tests/`. Driver behaviour is tested against a real database (testcontainers or an isolated local database); filesystem tests use `tempfile`. Policy and MCP changes test denied and allowed cases, scopes, allowlists, approval, masking, timeouts and audit terminal states. Never change a test to accept incorrect behaviour; confirm a new regression test fails on the unfixed code.
 
 [Contract guardrail tests](docs/testing.md#contract-guardrails) pin invariants other code relies on. When one fails, fix the change, not the guardrail; weakening one needs the contract owner's agreement.
 
@@ -173,7 +170,7 @@ Every test belongs to one tier with one script and one gate. Use the [validation
 | release | `tests/release` against PostgreSQL | `scripts/test-postgres-release.sh` |
 | keyring | `#[ignore]` tests listed under `keyring`, after those under `keyring-fresh` (run before any default keyring exists) | `scripts/test-secret-service.sh` |
 
-CI runs these tiers according to the change and acceptance requirements. GTK test scripts and their ignored-test registrations are historical 0.2.x validation only; they are not 0.3 gates. New keyring tests must be added to `isolated-tests.json`, and the ignored-test inventory regenerated, or the tier fails. A new crate goes into the crate lists in `preflight.sh` and `test-sandbox.sh`.
+CI runs these tiers according to the change and acceptance requirements. New keyring tests must be added to `isolated-tests.json`, and the ignored-test inventory regenerated, or the tier fails. A new crate goes into the crate lists in `preflight.sh` and `test-sandbox.sh`.
 
 ## Validation
 
