@@ -1,1 +1,1 @@
-Read-only MCP queries and table browsing use a read-only MySQL transaction to prevent database writes through views and functions.
+Read-only MCP MySQL queries and table browsing run in read-only transactions, blocking persistent-table writes through views and functions.
