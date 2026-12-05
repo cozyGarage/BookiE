@@ -1,31 +1,49 @@
 use super::{connect, start_mariadb, start_mysql};
-use bookie_core::{CatalogObjectKind, Connection, RoutineLookup, RoutineRef};
+use bookie_core::{CatalogObjectKind, ConnectOptions, RoutineLookup, RoutineRef};
+use secrecy::ExposeSecret;
+use sqlx::Connection as _;
+
+async fn create_over_text_protocol(opts: &ConnectOptions, sql: &str) {
+    let options = sqlx::mysql::MySqlConnectOptions::new()
+        .host(&opts.host)
+        .port(opts.port)
+        .database(&opts.database)
+        .username(&opts.username)
+        .password(opts.password.expose_secret())
+        .ssl_mode(sqlx::mysql::MySqlSslMode::Disabled);
+    let mut raw = sqlx::MySqlConnection::connect_with(&options).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
+        .execute(&mut raw)
+        .await
+        .unwrap();
+}
 
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn mysql_lists_routines_and_shows_their_definitions() {
     let (_container, opts) = start_mysql().await;
-    let schema = opts.database.clone();
-    assert_routines(connect(opts).await.as_ref(), &schema).await;
+    assert_routines(opts).await;
 }
 
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn mariadb_lists_routines_and_shows_their_definitions() {
     let (_container, opts) = start_mariadb().await;
-    let schema = opts.database.clone();
-    assert_routines(connect(opts).await.as_ref(), &schema).await;
+    assert_routines(opts).await;
 }
 
-async fn assert_routines(conn: &dyn Connection, schema: &str) {
+async fn assert_routines(opts: ConnectOptions) {
+    let schema = opts.database.clone();
+    let schema = schema.as_str();
     for sql in [
         "CREATE FUNCTION add_tax(amount DECIMAL(10,2)) RETURNS DECIMAL(10,2) DETERMINISTIC RETURN amount * 1.2",
         "CREATE PROCEDURE `odd``name`() SELECT 1",
         "CREATE FUNCTION twin() RETURNS INT DETERMINISTIC RETURN 1",
         "CREATE PROCEDURE twin() SELECT 2",
     ] {
-        conn.execute(sql).await.unwrap();
+        create_over_text_protocol(&opts, sql).await;
     }
+    let conn = connect(opts).await;
     let listed = conn.list_objects(CatalogObjectKind::Routine, None).await.unwrap();
     let names: Vec<(String, Option<String>)> = listed
         .iter()
