@@ -411,6 +411,7 @@ fn handle_tools_list(bridge: &McpBridge, params: &JsonValue) -> Result<JsonValue
     let token = bridge
         .authenticate(token_str)
         .map_err(|_| "authentication failed".to_string())?;
+    bridge.check_rate(&token)?;
     let tools: Vec<_> = TOOL_NAMES
         .iter()
         .filter(|name| token.allows_tool(name))
