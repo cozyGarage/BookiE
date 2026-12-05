@@ -74,6 +74,48 @@ pub(crate) async fn columns(
     Ok(result.rows.iter().map(declared_column).collect())
 }
 
+async fn current_schema(
+    connection: &OracleConnection,
+    control: Option<&OperationControl>,
+) -> Result<String, DriverError> {
+    let result = connection
+        .read_query_with_control(
+            "SELECT sys_context('USERENV', 'CURRENT_SCHEMA') FROM dual",
+            Vec::new(),
+            1,
+            control,
+        )
+        .await?;
+    match result.rows.iter().next().and_then(|row| row.first()) {
+        Some(Value::Text(schema)) => Ok(schema.clone()),
+        _ => Err(DriverError::Internal("oracle did not report the current schema".into())),
+    }
+}
+
+fn text(row: &[Value], index: usize) -> Option<String> {
+    match row.get(index) {
+        Some(Value::Text(value)) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+fn declared_column(row: &[Value]) -> ColumnInfo {
+    ColumnInfo {
+        name: text(row, 0).unwrap_or_default(),
+        data_type: text(row, 1).unwrap_or_default(),
+        nullable: text(row, 2).as_deref() == Some("Y"),
+        primary_key: matches!(row.get(4), Some(Value::Decimal(flag)) if !flag.is_zero()),
+        is_auto_increment: text(row, 5).as_deref() == Some("YES"),
+        default_value: text(row, 3).map(|value| value.trim().to_string()),
+        is_generated: text(row, 6).as_deref() == Some("YES"),
+        comment: text(row, 7),
+        collation: None,
+        ddl_data_type: None,
+        enum_type: None,
+        domain_type: None,
+    }
+}
+
 pub(crate) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[bookie_core::CatalogObjectKind::Routine];
 
 const ROUTINES_SQL: &str = "SELECT o.owner, o.object_name, LOWER(o.object_type) FROM all_objects o \
@@ -161,46 +203,4 @@ pub(crate) async fn routine_definition(
         total_bytes: (line_count <= ROUTINE_LINES).then_some(source.len() as u64),
         truncated: cut || line_count > ROUTINE_LINES,
     }))
-}
-
-async fn current_schema(
-    connection: &OracleConnection,
-    control: Option<&OperationControl>,
-) -> Result<String, DriverError> {
-    let result = connection
-        .read_query_with_control(
-            "SELECT sys_context('USERENV', 'CURRENT_SCHEMA') FROM dual",
-            Vec::new(),
-            1,
-            control,
-        )
-        .await?;
-    match result.rows.iter().next().and_then(|row| row.first()) {
-        Some(Value::Text(schema)) => Ok(schema.clone()),
-        _ => Err(DriverError::Internal("oracle did not report the current schema".into())),
-    }
-}
-
-fn text(row: &[Value], index: usize) -> Option<String> {
-    match row.get(index) {
-        Some(Value::Text(value)) => Some(value.clone()),
-        _ => None,
-    }
-}
-
-fn declared_column(row: &[Value]) -> ColumnInfo {
-    ColumnInfo {
-        name: text(row, 0).unwrap_or_default(),
-        data_type: text(row, 1).unwrap_or_default(),
-        nullable: text(row, 2).as_deref() == Some("Y"),
-        primary_key: matches!(row.get(4), Some(Value::Decimal(flag)) if !flag.is_zero()),
-        is_auto_increment: text(row, 5).as_deref() == Some("YES"),
-        default_value: text(row, 3).map(|value| value.trim().to_string()),
-        is_generated: text(row, 6).as_deref() == Some("YES"),
-        comment: text(row, 7),
-        collation: None,
-        ddl_data_type: None,
-        enum_type: None,
-        domain_type: None,
-    }
 }

@@ -437,6 +437,15 @@ impl Connection for OracleConnection {
         catalog::columns(self, schema, table, None).await
     }
 
+    async fn fetch_columns_controlled(
+        &self,
+        schema: Option<&str>,
+        table: &str,
+        control: &OperationControl,
+    ) -> Result<Vec<ColumnInfo>, DriverError> {
+        catalog::columns(self, schema, table, Some(control)).await
+    }
+
     async fn list_objects(
         &self,
         kind: bookie_core::CatalogObjectKind,
@@ -467,15 +476,6 @@ impl Connection for OracleConnection {
         control: &OperationControl,
     ) -> Result<bookie_core::RoutineLookup, DriverError> {
         catalog::routine_definition(self, routine, Some(control)).await
-    }
-
-    async fn fetch_columns_controlled(
-        &self,
-        schema: Option<&str>,
-        table: &str,
-        control: &OperationControl,
-    ) -> Result<Vec<ColumnInfo>, DriverError> {
-        catalog::columns(self, schema, table, Some(control)).await
     }
 
     async fn fetch_rows(
