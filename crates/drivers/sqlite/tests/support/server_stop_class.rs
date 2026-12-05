@@ -163,8 +163,14 @@ const BOUNDED: &[(&str, &str)] = &[
         "lexical_settings_controlled",
         "sends no statement; the lexical settings are fixed",
     ),
-    ("list_objects_controlled", "SQLite lists no catalog objects"),
-    ("list_objects_excluding_controlled", "SQLite lists no catalog objects"),
+    (
+        "list_objects_controlled",
+        "reads sqlite_master in process; bounded by CATALOG_OBJECT_LIMIT",
+    ),
+    (
+        "list_objects_excluding_controlled",
+        "reads sqlite_master in process; bounded by CATALOG_OBJECT_LIMIT",
+    ),
     ("routine_definition_controlled", "SQLite has no routines"),
     (
         "trigger_definition_controlled",

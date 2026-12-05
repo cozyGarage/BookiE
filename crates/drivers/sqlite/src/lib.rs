@@ -16,9 +16,10 @@ use sqlx::{
 use futures::stream::StreamExt;
 
 use bookie_core::{
-    ColumnInfo, ConnectOptions, Connection, DatabaseDriver, DriverError, DriverValueInputCapabilities, ExecResult,
-    ForeignKeyInfo, InboundForeignKeyInfo, IndexInfo, MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget,
-    QueryRows, TableInfo, Value, check_pre_dispatch, run_controlled_setup, run_server_cancellable,
+    CatalogObject, CatalogObjectKind, ColumnInfo, ConnectOptions, Connection, DatabaseDriver, DriverError,
+    DriverValueInputCapabilities, ExecResult, ForeignKeyInfo, InboundForeignKeyInfo, IndexInfo, MAX_QUERY_ROWS,
+    OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo, Value, check_pre_dispatch,
+    run_controlled_setup, run_server_cancellable,
 };
 
 mod browse;
@@ -35,6 +36,10 @@ pub struct SqliteDriver;
 
 #[async_trait]
 impl DatabaseDriver for SqliteDriver {
+    fn catalog_object_kinds(&self) -> &'static [CatalogObjectKind] {
+        &[CatalogObjectKind::Trigger]
+    }
+
     fn returns_at_most_one_result_set(&self) -> bool {
         true
     }
@@ -273,6 +278,36 @@ impl Connection for SqliteConnection {
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         self.collect_schema_objects(&mut connection, "view").await
+    }
+
+    async fn list_objects(
+        &self,
+        kind: CatalogObjectKind,
+        schema: Option<&str>,
+    ) -> Result<Vec<CatalogObject>, DriverError> {
+        if kind != CatalogObjectKind::Trigger {
+            return Err(DriverError::Unsupported(format!("listing {} objects", kind.as_str())));
+        }
+        let schema = schema.unwrap_or("main");
+        let catalog = bookie_core::sql_dialect::quote_ident("sqlite", schema);
+        let limit = i64::try_from(bookie_core::CATALOG_OBJECT_LIMIT).unwrap_or(i64::MAX);
+        let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+        let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT name, 'on ' || tbl_name FROM {catalog}.sqlite_master WHERE type = 'trigger' ORDER BY name LIMIT ?"
+        )))
+        .bind(limit)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|(name, detail)| CatalogObject {
+                kind,
+                schema: Some(schema.to_owned()),
+                name,
+                detail: Some(detail),
+            })
+            .collect())
     }
 
     async fn trigger_definition(
