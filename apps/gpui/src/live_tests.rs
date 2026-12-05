@@ -1382,3 +1382,52 @@ fn a_side_read_does_not_supersede_the_users_running_read() {
         "the user's read was superseded"
     );
 }
+
+#[test]
+fn duckdb_table_pages_follow_the_primary_key_across_page_boundaries() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("keyed.duckdb");
+    let rows = PAGE_ROWS as i64 + 500;
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let driver = drivers_registry::default_registry().get("duckdb").unwrap();
+        driver.initialize_new_database_file(&path).unwrap();
+        let connection = driver
+            .connect(bookie_core::ConnectOptions {
+                database: path.to_string_lossy().into_owned(),
+                ..bookie_core::ConnectOptions::default()
+            })
+            .await
+            .unwrap();
+        connection
+            .execute("CREATE TABLE keyed (id BIGINT PRIMARY KEY, label VARCHAR)")
+            .await
+            .unwrap();
+        connection
+            .execute(&format!(
+                "INSERT INTO keyed SELECT i, 'row ' || i FROM range({rows}, 0, -1) t(i)"
+            ))
+            .await
+            .unwrap();
+    });
+
+    let session = LiveSession::open(&Origin::File(path.clone())).unwrap();
+    let table = session
+        .tables()
+        .iter()
+        .find(|table| table.name == "keyed")
+        .cloned()
+        .expect("the keyed table is listed");
+    let loaded = session.load_table(&table, rows as u64).unwrap();
+    assert_eq!(loaded.total(), rows as u64);
+    let ids: Vec<i64> = (0..loaded.total())
+        .map(|index| match loaded.row_ref(index).unwrap()[0] {
+            bookie_core::Value::Int(id) => id,
+            ref other => panic!("unexpected id {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        (1..=rows).collect::<Vec<_>>(),
+        "each row once, in key order, across pages"
+    );
+}

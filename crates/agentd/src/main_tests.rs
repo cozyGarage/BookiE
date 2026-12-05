@@ -514,3 +514,50 @@ fn token_inputs_are_not_inherited_by_child_processes() {
         .unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
 }
+
+#[derive(Clone, Default)]
+struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn logged(requested: Option<&str>) -> String {
+    let captured = Captured::default();
+    let writer = captured.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_env_filter(log_filter(requested))
+        .with_writer(move || writer.clone())
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::warn!(target: "sqlx::query", statement = "CREATE ROLE r PASSWORD 'secret-marker'", "slow statement");
+        tracing::debug!(target: "sqlx::query", statement = "SELECT 'debug-marker'", "statement");
+        tracing::error!("ordinary error");
+    });
+    String::from_utf8(captured.0.lock().unwrap().clone()).unwrap()
+}
+
+#[test]
+fn sql_statement_text_never_reaches_the_agent_log_unless_asked_for_by_name() {
+    for requested in [
+        None,
+        Some("warn"),
+        Some("debug"),
+        Some("trace"),
+        Some("not a filter ==="),
+    ] {
+        let output = logged(requested);
+        assert!(output.contains("ordinary error"), "{requested:?}: {output}");
+        assert!(!output.contains("secret-marker"), "{requested:?}: {output}");
+        assert!(!output.contains("debug-marker"), "{requested:?}: {output}");
+    }
+    let output = logged(Some("error,sqlx::query=warn"));
+    assert!(output.contains("secret-marker"), "{output}");
+}

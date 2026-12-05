@@ -23,7 +23,7 @@ impl Default for McpServerConfig {
     }
 }
 
-const MAX_REQUEST_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const DISCARD_CHUNK_BYTES: u64 = 8 * 1024;
 
 /// Revision advertised to a client that does not ask for one, and the
@@ -79,7 +79,7 @@ fn loopback_bind_addr(host: &str, port: u16) -> Result<SocketAddr, String> {
     Ok(SocketAddr::new(ip, port))
 }
 
-async fn discard_rest_of_line<R>(reader: &mut R) -> Result<(), String>
+pub(crate) async fn discard_rest_of_line<R>(reader: &mut R) -> Result<(), String>
 where
     R: tokio::io::AsyncBufRead + Unpin,
 {
