@@ -50,7 +50,7 @@ impl GridView {
             || self
                 .live
                 .as_ref()
-                .is_some_and(|session| session.driver_id != "postgres")
+                .is_some_and(|session| !bookie_gpui::live::supports_server_table_sort(&session.driver_id))
     }
 
     pub(crate) fn sort_current_column(
@@ -100,7 +100,11 @@ impl GridView {
 
     fn sort_current_table(&mut self, keys: SortKeys, cx: &mut Context<Self>) {
         self.table.update(cx, |table, cx| table.refresh(cx));
-        let Some(session) = self.live.clone().filter(|session| session.driver_id == "postgres") else {
+        let Some(session) = self
+            .live
+            .clone()
+            .filter(|session| bookie_gpui::live::supports_server_table_sort(&session.driver_id))
+        else {
             self.status = "Server-side table sorting is not available for this connection".into();
             return;
         };

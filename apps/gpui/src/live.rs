@@ -957,24 +957,31 @@ impl LiveSession {
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
-        if sort.is_some() && !self.supports_snapshot_cursor {
+        if sort.is_some() && !supports_server_table_sort(&self.driver_id) {
             return Err("Server-side table sorting is not available for this connection".into());
         }
-        let epoch = Epoch(0);
-        let current_epoch = AtomicU64::new(epoch.0);
-        let started = std::time::Instant::now();
-        let keyed_columns = if !key.is_empty() && KEYED_PAGE_ORDER_DRIVERS.contains(&self.driver_id.as_str()) {
+        let planned = !self.supports_snapshot_cursor && PLANNED_PAGE_DRIVERS.contains(&self.driver_id.as_str());
+        let page_sort = if planned {
+            sort_order(&table_columns, sort)?
+        } else {
+            Vec::new()
+        };
+        let planned_columns = if planned && !(key.is_empty() && page_sort.is_empty()) {
             table_columns.as_slice()
         } else {
             &[]
         };
+        let epoch = Epoch(0);
+        let current_epoch = AtomicU64::new(epoch.0);
+        let started = std::time::Instant::now();
         let reader = PageReader {
             sessions: &self.sessions,
             session_id: self.session_id,
             epoch,
             current_epoch: &current_epoch,
             driver_id: &self.driver_id,
-            keyed_columns,
+            planned_columns,
+            page_sort: &page_sort,
         };
         let result = self
             .runtime
@@ -1011,7 +1018,7 @@ impl LiveSession {
         if matches!(self.driver_id.as_str(), "mongodb" | "redis") {
             return Err("WHERE filters need a SQL database".into());
         }
-        if sort.is_some_and(|sort| !sort.is_empty()) && !self.supports_snapshot_cursor {
+        if sort.is_some_and(|sort| !sort.is_empty()) && !supports_server_table_sort(&self.driver_id) {
             return Err("Server-side table sorting is not available for this connection".into());
         }
         let tables = self.tables();
@@ -1833,7 +1840,11 @@ fn sort_order(
         .collect()
 }
 
-const KEYED_PAGE_ORDER_DRIVERS: [&str; 5] = ["mysql", "duckdb", "mssql", "clickhouse", "oracle"];
+const PLANNED_PAGE_DRIVERS: [&str; 5] = ["mysql", "duckdb", "mssql", "clickhouse", "oracle"];
+
+pub fn supports_server_table_sort(driver_id: &str) -> bool {
+    driver_id == "postgres" || PLANNED_PAGE_DRIVERS.contains(&driver_id)
+}
 
 #[derive(Clone, Copy)]
 struct PageReader<'a> {
@@ -1842,7 +1853,8 @@ struct PageReader<'a> {
     epoch: Epoch,
     current_epoch: &'a AtomicU64,
     driver_id: &'a str,
-    keyed_columns: &'a [ColumnInfo],
+    planned_columns: &'a [ColumnInfo],
+    page_sort: &'a [(usize, bool)],
 }
 
 async fn read_pages(
@@ -1855,7 +1867,12 @@ async fn read_pages(
     let open_control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
     let mut cursor = reader
         .sessions
-        .open_table_cursor_sorted(reader.session_id, table, sort, &open_control)
+        .open_table_cursor_sorted(
+            reader.session_id,
+            table,
+            sort.filter(|_| reader.planned_columns.is_empty()),
+            &open_control,
+        )
         .await
         .map_err(|failure| driver_failure_message(&failure))?;
     let result = collect_pages(reader, table, max_rows, cancellation, &mut cursor).await;
@@ -1944,10 +1961,10 @@ async fn next_result_page(
                 .map_err(|failure| driver_failure_message(&failure))?;
             Ok((page.result, page.has_next_page))
         }
-        None if reader.keyed_columns.is_empty() => {
+        None if reader.planned_columns.is_empty() => {
             Ok((bridge_read_page(reader, table, offset, limit, &control).await?, false))
         }
-        None => Ok((keyed_page(reader, table, offset, limit, &control).await?, false)),
+        None => Ok((planned_page(reader, table, offset, limit, &control).await?, false)),
     }
 }
 
@@ -2068,7 +2085,7 @@ async fn bridge_query_detailed(
     outcome.map_err(Into::into)
 }
 
-async fn keyed_page(
+async fn planned_page(
     reader: PageReader<'_>,
     table: &TableInfo,
     offset: u64,
@@ -2076,8 +2093,8 @@ async fn keyed_page(
     control: &OperationControl,
 ) -> Result<QueryResult, String> {
     let filter = bookie_core::FilterSet::default();
-    let page = browse_target(reader.driver_id, table, reader.keyed_columns, &filter)
-        .page_ordered(offset, limit, &[], None)
+    let page = browse_target(reader.driver_id, table, reader.planned_columns, &filter)
+        .page_ordered(offset, limit, reader.page_sort, None)
         .map_err(|error| error.to_string())?;
     let bookie_app_services::browse_query::PageQuery::Sql(query) = page else {
         return bridge_read_page(reader, table, offset, limit, control).await;
