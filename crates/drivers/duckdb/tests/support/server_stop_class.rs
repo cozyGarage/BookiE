@@ -157,7 +157,7 @@ const BOUNDED: &[(&str, &str)] = &[
     ),
     (
         "view_definition_controlled",
-        "DuckDB uses the default unsupported operation without a database statement",
+        "reads duckdb_views() in process through the controlled query path",
     ),
     (
         "fetch_columns_controlled",

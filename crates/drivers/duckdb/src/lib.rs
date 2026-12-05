@@ -530,6 +530,25 @@ impl Connection for DuckdbConnection {
         self.list_catalog_objects("VIEW").await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        let result = self
+            .query_with_control(VIEW_DEFINITION_SQL, &view_params(schema, name), None)
+            .await?;
+        Ok(first_text(&result).map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        let result = self
+            .query_with_control(VIEW_DEFINITION_SQL, &view_params(schema, name), Some(control))
+            .await?;
+        Ok(first_text(&result).map(|text| bookie_core::cap_definition_marked(&text)))
+    }
+
     async fn fetch_columns(&self, schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         let schema = schema.map(str::to_string);
         let table = table.to_string();
@@ -739,6 +758,24 @@ impl Connection for DuckdbConnection {
 
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         Ok(())
+    }
+}
+
+const VIEW_DEFINITION_SQL: &str = "SELECT sql FROM duckdb_views() \
+    WHERE NOT internal AND view_name = ? AND schema_name = COALESCE(?, current_schema()) \
+    ORDER BY database_name = 'temp' DESC, database_name = current_database() DESC LIMIT 1";
+
+fn view_params(schema: Option<&str>, name: &str) -> [Value; 2] {
+    [
+        Value::Text(name.to_owned()),
+        schema.map_or(Value::Null, |schema| Value::Text(schema.to_owned())),
+    ]
+}
+
+fn first_text(result: &QueryResult) -> Option<String> {
+    match result.rows.first().and_then(|row| row.first()) {
+        Some(Value::Text(text)) => Some(text.clone()),
+        _ => None,
     }
 }
 
