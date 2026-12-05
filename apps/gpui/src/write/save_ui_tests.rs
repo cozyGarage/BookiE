@@ -194,6 +194,38 @@ fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value
 }
 
 #[gpui::test]
+fn a_cell_value_that_looks_like_sql_is_saved_as_literal_text(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+    let value = "upper('x') || datetime('now'); DROP TABLE orders; --";
+    queue_edit(&view, cx, value);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
+    until(&view, cx, "save review", |view| view.save.pending.is_some());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until(&view, cx, "save finishes", |view| {
+        !view.save.busy && view.save.pending.is_none() && view.grid.cell_edit.edits.is_empty()
+    });
+    assert_eq!(saved_customer(&path, 1), value, "the value is bound, never evaluated");
+    let live =
+        bookie_gpui::live::LiveSession::open(&bookie_gpui::live::Origin::File(path.to_path_buf())).expect("open");
+    use bookie_gpui::source::ResultSource;
+    assert_eq!(
+        live.run_query("SELECT id FROM orders", 100)
+            .expect("the table still exists")
+            .total(),
+        6,
+        "no statement inside the value ran"
+    );
+}
+
+#[gpui::test]
 fn a_write_the_guard_denies_leaves_the_database_unchanged_and_keeps_the_edit(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
@@ -4596,4 +4628,95 @@ fn a_save_is_in_flight_while_busy() {
     assert!(!save.in_flight());
     save.busy = true;
     assert!(save.in_flight());
+}
+
+#[gpui::test]
+fn show_create_on_a_view_shows_the_view_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    assert!(std::process::Command::new("python3")
+        .args(["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('CREATE VIEW big_orders AS SELECT id, customer FROM orders WHERE total > 10'); c.commit()"])
+        .arg(path.as_ref())
+        .status()
+        .expect("add a view to the private fixture")
+        .success());
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.catalog.grid_table = TableInfo {
+                schema: None,
+                name: "big_orders".into(),
+            };
+            view.show_create_table(cx);
+        })
+    });
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        let text = view
+            .structure
+            .info
+            .as_deref()
+            .unwrap_or_else(|| panic!("no panel: {}", view.status));
+        assert!(text.starts_with("CREATE VIEW big_orders"), "{text}");
+        assert!(text.contains("total > 10"), "{text}");
+    });
+}
+
+#[gpui::test]
+fn a_routine_definition_request_on_an_engine_without_routines_says_so(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let routine = bookie_core::CatalogObject {
+        kind: bookie_core::CatalogObjectKind::Routine,
+        schema: Some("main".into()),
+        name: "total".into(),
+        detail: Some("function(a integer)".into()),
+    };
+    cx.update(|_, cx| view.update(cx, |view, cx| view.show_routine_definition(routine.clone(), cx)));
+    settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.structure.info.is_none());
+        assert!(
+            view.status.contains("does not provide routine definitions"),
+            "{}",
+            view.status
+        );
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.privacy_mode = true;
+            view.show_routine_definition(routine, cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Routine definitions are hidden in privacy mode");
+    });
+}
+
+#[gpui::test]
+fn an_older_panel_reply_cannot_replace_a_newer_one_and_privacy_hides_a_shown_definition(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let older = view.begin_info_request();
+            let newer = view.begin_info_request();
+            assert!(view.show_info(newer, "definition of b".into(), true));
+            assert!(!view.show_info(older, "definition of a".into(), true));
+            assert_eq!(view.structure.info.as_deref(), Some("definition of b"));
+
+            view.toggle_privacy(cx);
+            assert!(view.privacy_mode);
+            assert!(view.structure.info.is_none(), "a shown definition is hidden");
+            view.toggle_privacy(cx);
+
+            let summary = view.begin_info_request();
+            assert!(view.show_info(summary, "columns".into(), false));
+            view.toggle_privacy(cx);
+            assert_eq!(
+                view.structure.info.as_deref(),
+                Some("columns"),
+                "a structure summary stays"
+            );
+        })
+    });
 }
