@@ -238,3 +238,38 @@ fn definition_from_row(routine: &RoutineRef, row: &PgRow) -> Result<RoutineLooku
         total_bytes: Some(total_bytes),
     }))
 }
+
+pub(crate) async fn view_definition(
+    connection: &mut sqlx::PgConnection,
+    schema: Option<&str>,
+    name: &str,
+) -> Result<Option<String>, DriverError> {
+    let row = sqlx::query(
+        "SELECT c.relkind = 'm',
+                pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname),
+                pg_catalog.pg_get_viewdef(c.oid, true)
+         FROM pg_catalog.pg_class c
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relkind IN ('v', 'm')
+           AND n.nspname = COALESCE($1, pg_catalog.current_schema())
+           AND c.relname = $2
+           AND pg_catalog.has_table_privilege(c.oid, 'SELECT')",
+    )
+    .bind(schema)
+    .bind(name)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(map_sqlx_error)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let materialized: bool = row.try_get(0).map_err(map_sqlx_error)?;
+    let qualified: String = row.try_get(1).map_err(map_sqlx_error)?;
+    let body: Option<String> = row.try_get(2).map_err(map_sqlx_error)?;
+    let Some(body) = body else {
+        return Ok(None);
+    };
+    let kind = if materialized { "MATERIALIZED VIEW" } else { "VIEW" };
+    let text = format!("CREATE {kind} {qualified} AS\n{}", body.trim_start());
+    Ok(Some(bookie_core::cap_definition_marked(&text)))
+}
