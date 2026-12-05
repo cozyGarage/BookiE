@@ -1229,6 +1229,14 @@ fn a_replacement_over_the_size_budget_leaves_pending_edits_unchanged(cx: &mut Te
             "status: {}",
             view.status
         );
+        assert!(
+            view.notices
+                .items
+                .iter()
+                .any(|notice| notice.kind == crate::notifications::NoticeKind::Error
+                    && notice.text.starts_with("No cells were changed")),
+            "a refused replacement is kept in the notification centre"
+        );
         assert_eq!(view.grid.cell_edit.edits.len(), 1);
         assert_eq!(view.grid.cell_edit.edits.get(&(0, 1)), Some(&oversized));
         assert!(
