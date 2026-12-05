@@ -10,6 +10,7 @@ mod auth;
 mod bridge;
 mod discovery;
 mod errors;
+mod in_flight;
 mod preview_ledger;
 mod rate_limit;
 mod response_budget;

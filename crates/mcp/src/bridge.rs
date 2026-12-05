@@ -60,6 +60,7 @@ pub struct McpBridge {
     auth_rate_limiter: RateLimiter,
     shutdown: CancellationToken,
     previews: PreviewLedger,
+    in_flight: crate::in_flight::InFlight,
     default_token: Option<String>,
     pub max_rows: u64,
     pub max_response_bytes: usize,
@@ -117,6 +118,7 @@ impl McpBridge {
             auth_rate_limiter: RateLimiter::new(limits.requests_per_minute),
             shutdown,
             previews: PreviewLedger::default(),
+            in_flight: crate::in_flight::InFlight::default(),
             default_token: None,
             max_rows: limits.max_rows,
             max_response_bytes: limits.max_response_bytes,
@@ -163,6 +165,11 @@ impl McpBridge {
             self.auth_rate_limiter.check(AUTH_ATTEMPT_KEY)?;
         }
         authenticated
+    }
+
+    pub(crate) fn enter_call(&self, token: &McpToken) -> Result<crate::in_flight::InFlightSlot, String> {
+        self.in_flight
+            .enter(&token.id.to_string(), crate::in_flight::MAX_IN_FLIGHT_PER_TOKEN)
     }
 
     pub fn check_rate(&self, token: &McpToken) -> Result<(), String> {
