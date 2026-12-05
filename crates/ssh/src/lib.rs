@@ -606,7 +606,7 @@ impl LocalListener {
                 if peer_uid::is_same_user(peer, listener.local_addr()?).await {
                     return Ok((LocalStream::Tcp(stream), peer.ip().to_string(), u32::from(peer.port())));
                 }
-                tracing::warn!(%peer, "refused a local connection to an SSH tunnel from another user");
+                tracing::warn!(%peer, "refused a local SSH tunnel connection without verified same-user ownership");
             },
             Self::Socket(listener) => {
                 let (stream, _) = listener.accept().await?;

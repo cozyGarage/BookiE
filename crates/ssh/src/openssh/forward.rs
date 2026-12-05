@@ -183,7 +183,7 @@ async fn relay_same_user(listener: tokio::net::TcpListener, socket: PathBuf) {
         };
         while connections.try_join_next().is_some() {}
         if !crate::peer_uid::is_same_user(peer, local).await {
-            tracing::warn!(%peer, "refused a local connection to an SSH tunnel from another user");
+            tracing::warn!(%peer, "refused a local SSH tunnel connection without verified same-user ownership");
             continue;
         }
         let socket = socket.clone();
@@ -214,6 +214,7 @@ impl Drop for OpenSshForward {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn the_loopback_relay_carries_a_same_user_connection_to_the_private_socket() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};

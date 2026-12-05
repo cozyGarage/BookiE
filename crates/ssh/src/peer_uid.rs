@@ -19,7 +19,7 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (client, listener);
-        true
+        false
     }
 }
 
@@ -94,6 +94,14 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn an_unlisted_connection_is_refused() {
+        let listener = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
+        let client = SocketAddr::from((Ipv4Addr::LOCALHOST, 10));
+        assert!(!is_same_user(client, listener).await);
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[tokio::test]
+    async fn tcp_peer_identity_is_not_assumed_without_kernel_support() {
         let listener = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
         let client = SocketAddr::from((Ipv4Addr::LOCALHOST, 10));
         assert!(!is_same_user(client, listener).await);
