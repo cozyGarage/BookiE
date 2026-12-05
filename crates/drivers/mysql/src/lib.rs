@@ -1438,7 +1438,7 @@ fn default_expression(raw: Option<String>, column_type: &str, extra: &str, maria
     if numeric || temporal_now || extra.contains("default_generated") {
         return Some(raw);
     }
-    bookie_core::sql_literal::render_sql_literal("mysql", &Value::Text(raw)).ok()
+    Some(bookie_core::sql_literal::string_literal("mysql", &raw))
 }
 
 fn row_to_column_info(r: &MySqlRow) -> ColumnInfo {
