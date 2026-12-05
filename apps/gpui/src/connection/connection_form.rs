@@ -1467,6 +1467,16 @@ impl GridView {
         cx.notify();
     }
 
+    pub(crate) fn apply_connection_list(
+        &mut self,
+        list: u64,
+        connections: Vec<bookie_app_services::read_session::ConnectionSummary>,
+    ) {
+        if self.connection_list.is_current(list) {
+            self.connections = connections;
+        }
+    }
+
     pub(crate) fn delete_connection(&mut self, cx: &mut Context<Self>) {
         if self.privacy_mode {
             return;
@@ -1478,6 +1488,7 @@ impl GridView {
             return;
         }
         let generation = self.connection_form.request_generation;
+        let list = self.connection_list.next();
         cx.spawn(async move |this, cx| {
             let (outcome, connections) = cx
                 .background_executor()
@@ -1489,7 +1500,7 @@ impl GridView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(Ok(connections)) = connections {
-                    this.connections = connections;
+                    this.apply_connection_list(list, connections);
                 }
                 this.finish_delete_request(generation, outcome, cx);
                 cx.notify();
@@ -1554,6 +1565,7 @@ impl GridView {
         self.connection_form.saving = true;
         self.connection_form.status = "Saving…".into();
         let generation = self.connection_form.request_generation;
+        let list = self.connection_list.next();
         cx.notify();
         cx.spawn(async move |this, cx| {
             let (result, connections) = cx
@@ -1586,7 +1598,7 @@ impl GridView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(Ok(connections)) = connections {
-                    this.connections = connections;
+                    this.apply_connection_list(list, connections);
                 }
                 let saved = this.finish_connection_save_request(generation, result, cx);
                 if let Some(id) = saved.filter(|_| open) {
