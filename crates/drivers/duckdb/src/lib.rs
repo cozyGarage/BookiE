@@ -565,7 +565,10 @@ impl Connection for DuckdbConnection {
                                       AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
-                                      AND list_contains(con.constraint_column_names, c.column_name)) \
+                                      AND list_contains(con.constraint_column_names, c.column_name)), \
+                            (SELECT dc.comment FROM duckdb_columns() dc \
+                             WHERE dc.database_name = c.table_catalog AND dc.schema_name = c.table_schema \
+                               AND dc.table_name = c.table_name AND dc.column_name = c.column_name) \
                      FROM information_schema.columns c \
                      WHERE c.table_schema = ? AND c.table_name = ? \
                        AND c.table_catalog = (SELECT t.table_catalog FROM information_schema.tables t \
@@ -582,7 +585,10 @@ impl Connection for DuckdbConnection {
                                       AND con.schema_name = c.table_schema \
                                       AND con.table_name = c.table_name \
                                       AND con.constraint_type = 'PRIMARY KEY' \
-                                      AND list_contains(con.constraint_column_names, c.column_name)) \
+                                      AND list_contains(con.constraint_column_names, c.column_name)), \
+                            (SELECT dc.comment FROM duckdb_columns() dc \
+                             WHERE dc.database_name = c.table_catalog AND dc.schema_name = c.table_schema \
+                               AND dc.table_name = c.table_name AND dc.column_name = c.column_name) \
                      FROM information_schema.columns c \
                      WHERE c.table_name = ? \
                        AND c.table_catalog = (SELECT t.table_catalog FROM information_schema.tables t \
@@ -605,7 +611,7 @@ impl Connection for DuckdbConnection {
                         is_auto_increment: false,
                         default_value: row.get(3)?,
                         is_generated: false,
-                        comment: None,
+                        comment: row.get::<_, Option<String>>(5)?.filter(|comment| !comment.is_empty()),
                         collation: None,
                         ddl_data_type: None,
                         enum_type: None,

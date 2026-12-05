@@ -45,7 +45,11 @@ fn every_driver_agrees_with_the_placement_table() {
         column_comment_capability("mssql"),
         ColumnCommentCapability::ExistingAndNewSeparate
     );
-    for unsupported in ["sqlite", "duckdb", "mongodb", "redis", "unknown"] {
+    assert_eq!(
+        column_comment_capability("duckdb"),
+        ColumnCommentCapability::ExistingAndNewSeparate
+    );
+    for unsupported in ["sqlite", "mongodb", "redis", "unknown"] {
         assert_eq!(
             column_comment_capability(unsupported),
             ColumnCommentCapability::Unsupported
