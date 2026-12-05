@@ -348,6 +348,49 @@ async fn a_bare_begin_does_not_leave_a_pooled_session_inside_a_transaction() {
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn a_pooled_session_closed_inside_a_transaction_does_not_return_it_to_the_pool() {
+    let (_c, mut opts) = start_pg().await;
+    let mut observer_opts = opts.clone();
+    observer_opts.application_name = Some("pooled-observer".into());
+    opts.application_name = Some("pooled-probe".into());
+    let conn = connect(opts).await;
+    let observer = connect(observer_opts).await;
+    for close in [true, false] {
+        let mut session = conn.open_pooled_session_controlled(&no_timeout()).await.unwrap();
+        session
+            .query_params_controlled("BEGIN TRANSACTION READ ONLY", &[], &no_timeout())
+            .await
+            .unwrap();
+        if close {
+            session.close().await.unwrap();
+        } else {
+            drop(session);
+        }
+    }
+
+    let mut idle_in_transaction = None;
+    for _ in 0..50 {
+        let result = observer
+            .query(
+                "SELECT count(*)::bigint FROM pg_stat_activity \
+                 WHERE application_name = 'pooled-probe' AND state = 'idle in transaction'",
+            )
+            .await
+            .unwrap();
+        idle_in_transaction = result.rows.iter().next().map(|row| row[0].clone());
+        if idle_in_transaction == Some(Value::Int(0)) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(idle_in_transaction, Some(Value::Int(0)));
+    conn.execute("CREATE TEMP TABLE writable_after_pool_reuse (id int)")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn an_idle_transaction_timeout_retires_its_dedicated_session() {
     let (_c, opts) = start_pg().await;
     let conn = connect(opts).await;

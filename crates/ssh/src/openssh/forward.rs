@@ -222,7 +222,7 @@ impl Drop for OpenSshForward {
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[tokio::test]
     async fn the_loopback_relay_carries_a_same_user_connection_to_the_private_socket() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
