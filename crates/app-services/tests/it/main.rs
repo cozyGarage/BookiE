@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod browse_keyed_pages_engines;
 mod browse_long_text_preview;
 mod browse_long_text_preview_engines;
 mod bulk_import_mysql_baseline;
