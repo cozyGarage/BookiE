@@ -3,6 +3,8 @@ use bookie_core::{FilterSet, TableInfo};
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
 
+const FILTER_KEYWORDS: [&str; 9] = ["AND", "BETWEEN", "ESCAPE", "IN", "IS", "LIKE", "NOT", "NULL", "OR"];
+
 pub(super) fn completion_name(driver_id: &str, column: &str) -> String {
     bookie_core::sql_dialect::quote_ident(driver_id, column)
 }
@@ -77,6 +79,7 @@ impl GridView {
             .columns()
             .iter()
             .map(|column| completion_name(driver_id, &column.name))
+            .chain(FILTER_KEYWORDS.iter().map(|keyword| (*keyword).to_owned()))
             .collect();
         input.update(cx, |input, _| input.set_completions(names));
         if self.grid.server.shown_for.as_ref() != Some(&self.catalog.grid_table) {
