@@ -346,7 +346,6 @@ fn transaction_effect(sql: &str) -> Option<bool> {
                 _ => true,
             })
         }
-        // shortcut: unknown suffixes retire pooled sessions; use a PostgreSQL parser if this becomes a pooling cost.
         "COMMIT" | "END" | "ABORT" => Some(second.is_some()),
         "ROLLBACK" if second.is_some_and(|word| word.eq_ignore_ascii_case("TO")) => None,
         "ROLLBACK" if second.is_some_and(|word| word.eq_ignore_ascii_case("AND")) => Some(match words.next() {
