@@ -48,14 +48,11 @@ async fn postgres_dictionary_matches_catalog_types_comments_and_keys_in_stable_o
     ] {
         connection.execute(statement).await.expect(statement);
     }
-    let tables = connection
-        .list_tables()
-        .await
-        .expect("list tables")
-        .into_iter()
-        .filter(|table| table.schema.as_deref() == Some("dictionary_test"))
-        .collect::<Vec<_>>();
     let first_control = OperationControl::with_timeout(std::time::Duration::from_secs(20));
+    let tables = connection
+        .list_tables_for_schema_bounded_controlled("dictionary_test", &first_control)
+        .await
+        .expect("list tables");
     let first = load(
         connection.as_ref(),
         Some("dictionary_test"),
