@@ -86,13 +86,12 @@ async fn value_contract_mssql_datetimeoffset_grid_edit_preserves_local_time_offs
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     for (index, (stamp, _)) in expected.iter().enumerate() {
-        assert!(sheet.contains(&format!("<c r=\"A{}\" t=\"s\">", index + 2)), "{sheet}");
+        assert!(
+            super::xlsx_assertions::has_text_cell(&sheet, &format!("A{}", index + 2)),
+            "{sheet}"
+        );
         assert!(shared_strings.contains(&format!("<t>{stamp}</t>")), "{shared_strings}");
     }
     assert!(!sheet.contains("<f>"), "{sheet}");

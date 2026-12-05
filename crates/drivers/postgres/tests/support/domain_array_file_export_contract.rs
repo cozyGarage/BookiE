@@ -156,8 +156,8 @@ async fn value_contract_domain_enum_array_file_exports_preserve_values_and_nativ
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut workbook.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut strings = String::new();
-    std::io::Read::read_to_string(&mut workbook.by_name("xl/sharedStrings.xml").unwrap(), &mut strings).unwrap();
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    crate::xlsx_assertions::append_string_data(&mut workbook, &mut strings).unwrap();
+    assert!(crate::xlsx_assertions::has_text_cell(&sheet, "A2"), "{sheet}");
     assert!(
         strings.contains(
             &array_text
