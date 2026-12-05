@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
-use sqlparser::ast::{Expr, Ident, ObjectNamePart, Query, Select, Statement, TableFactor, Visit, Visitor};
+use sqlparser::ast::{Expr, Ident, ObjectNamePart, Select, Statement, TableFactor, Visit, Visitor};
 
 const PSEUDO_COLUMNS: [&str; 14] = [
     "DUMMY",
@@ -26,23 +26,19 @@ pub(crate) fn found(statements: &[Statement]) -> bool {
         .any(|statement| statement.visit(&mut BareCalls::default()).is_break())
 }
 
+/// The sources one `SELECT` brings into scope through its `FROM` clause.
+/// A CTE name only becomes a source where a `FROM` references it, so the
+/// `WITH` list itself adds nothing.
 #[derive(Default)]
 struct Scope {
     names: HashSet<String>,
     only_dual: bool,
+    /// Nonzero while visiting a derived table of this `FROM`, which cannot
+    /// see this `FROM`'s sources.
+    hidden: usize,
 }
 
 impl Scope {
-    fn ctes(query: &Query) -> Self {
-        let mut scope = Scope::default();
-        if let Some(with) = &query.with {
-            for cte in &with.cte_tables {
-                scope.names.insert(folded(&cte.alias.name));
-            }
-        }
-        scope
-    }
-
     fn of(select: &Select) -> Self {
         let mut scope = Scope {
             only_dual: !select.from.is_empty(),
@@ -94,20 +90,37 @@ struct BareCalls {
 
 impl BareCalls {
     fn is_source(&self, name: &str) -> bool {
-        self.scopes.iter().any(|scope| scope.names.contains(name))
+        self.scopes
+            .iter()
+            .any(|scope| scope.hidden == 0 && scope.names.contains(name))
+    }
+
+    /// The enclosing `SELECT` whose `FROM` holds `factor`, when `factor` is a
+    /// derived table that cannot see that `FROM`'s sources. A derived table
+    /// under `APPLY` is isolated too: an outer qualifier inside it then counts
+    /// as a call, which fails closed.
+    fn isolating(&mut self, factor: &TableFactor) -> Option<&mut Scope> {
+        let TableFactor::Derived { lateral: false, .. } = factor else {
+            return None;
+        };
+        self.scopes.last_mut()
     }
 }
 
 impl Visitor for BareCalls {
     type Break = ();
 
-    fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
-        self.scopes.push(Scope::ctes(query));
+    fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
+        if let Some(scope) = self.isolating(factor) {
+            scope.hidden += 1;
+        }
         ControlFlow::Continue(())
     }
 
-    fn post_visit_query(&mut self, _query: &Query) -> ControlFlow<()> {
-        self.scopes.pop();
+    fn post_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
+        if let Some(scope) = self.isolating(factor) {
+            scope.hidden -= 1;
+        }
         ControlFlow::Continue(())
     }
 
@@ -176,6 +189,10 @@ mod tests {
             "SELECT delayed_write FROM dual UNION ALL SELECT o.id FROM orders o",
             "SELECT 1 FROM dual d UNION ALL SELECT d.delayed_write FROM orders o",
             "SELECT d.delayed_write FROM orders o UNION ALL SELECT 1 FROM dual d",
+            "SELECT audit_pkg.v FROM (SELECT audit_pkg.log_and_return AS v FROM dual) audit_pkg",
+            "SELECT x.v FROM (SELECT audit_pkg.log_and_return AS v FROM dual) x, orders audit_pkg",
+            "WITH audit_pkg AS (SELECT 1 AS x FROM dual) SELECT audit_pkg.log_and_return FROM dual",
+            "WITH audit_pkg AS (SELECT audit_pkg.log_and_return AS x FROM dual) SELECT x FROM audit_pkg",
         ] {
             assert!(classify(sql, "oracle").writes(), "{sql}");
         }
@@ -195,6 +212,8 @@ mod tests {
             "WITH c AS (SELECT id FROM orders) SELECT c.id FROM c",
             "SELECT (SELECT max(id) FROM orders) FROM dual",
             "SELECT o.id FROM orders o UNION ALL SELECT d.dummy FROM dual d",
+            "WITH c AS (SELECT id FROM orders) SELECT o.id FROM orders o WHERE o.id IN (SELECT c.id FROM c)",
+            "SELECT x.id FROM (SELECT o.id FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)) x",
         ] {
             let facts = classify(sql, "oracle");
             assert!(!facts.writes(), "{sql}: {facts:?}");
