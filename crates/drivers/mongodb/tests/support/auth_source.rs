@@ -44,3 +44,51 @@ async fn a_user_defined_in_admin_connects_to_another_database_through_the_auth_s
         .expect("authenticating against appdb must fail");
     assert!(matches!(error, DriverError::AuthFailed), "{error:?}");
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn bounded_collection_listing_matches_existing_listing_for_read_role() {
+    use mongodb::bson::doc;
+    let container = Mongo::default()
+        .with_tag(MONGO_TAG)
+        .with_env_var("MONGO_INITDB_ROOT_USERNAME", "bookie")
+        .with_env_var("MONGO_INITDB_ROOT_PASSWORD", "correct-password")
+        .start()
+        .await
+        .expect("start authenticated MongoDB");
+    let host = container.get_host().await.expect("host").to_string();
+    let port = container.get_host_port_ipv4(27017).await.expect("port");
+    let admin = mongodb::Client::with_uri_str(format!(
+        "mongodb://bookie:correct-password@{host}:{port}/?authSource=admin"
+    ))
+    .await
+    .expect("admin client");
+    let db = admin.database("appdb");
+    db.create_collection("visible").await.expect("create collection");
+    db.run_command(
+        doc! { "createUser": "reader", "pwd": "reader-password", "roles": [{ "role": "read", "db": "appdb" }] },
+    )
+    .await
+    .expect("create reader");
+    let mut options = opts(&host, port, "appdb");
+    options.username = "reader".into();
+    options.password = secrecy::SecretString::new("reader-password".to_owned().into());
+    let connection = MongodbDriver.connect(options).await.expect("connect reader");
+    let existing = connection.list_tables().await;
+    let bounded = connection
+        .list_tables_bounded_controlled(&bookie_core::OperationControl::with_timeout(
+            std::time::Duration::from_secs(10),
+        ))
+        .await;
+    match (existing, bounded) {
+        (Ok(existing), Ok(bounded)) => {
+            assert_eq!(
+                existing.iter().map(|table| &table.name).collect::<Vec<_>>(),
+                bounded.items.iter().map(|table| &table.name).collect::<Vec<_>>()
+            );
+            assert!(!bounded.truncated);
+        }
+        (Err(_), Err(_)) => {}
+        (existing, bounded) => panic!("listing outcomes differ: {existing:?} / {bounded:?}"),
+    }
+}
