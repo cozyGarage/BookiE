@@ -59,7 +59,7 @@ fn write_paged_file_with_mode(
     columns: &[ColumnInfo],
     row_count: usize,
     (export, no_replace): (&ResultExport<'_>, bool),
-    mut next_page: impl FnMut() -> Result<Option<RowPage>, ExportError>,
+    next_page: impl FnMut() -> Result<Option<RowPage>, ExportError>,
     cancelled: impl Fn() -> bool,
     progress: impl Fn(usize),
 ) -> Result<(), ExportError> {
@@ -71,8 +71,47 @@ fn write_paged_file_with_mode(
         }
     };
     check()?;
-    let mut writer = writer_for_in(export, row_count, output_directory(path))?;
-    let csv_marker = matches!(export.format, ResultFormat::Csv);
+    let writer = writer_for_in(export, row_count, output_directory(path))?;
+    write_paged_file_with_writer(
+        path,
+        columns,
+        writer,
+        next_page,
+        cancelled,
+        progress,
+        PagedFileOptions {
+            no_replace,
+            csv_options: if matches!(export.format, ResultFormat::Csv) {
+                Some(export.csv)
+            } else {
+                None
+            },
+        },
+    )
+}
+
+pub(super) struct PagedFileOptions<'a> {
+    pub no_replace: bool,
+    pub csv_options: Option<&'a CsvOptions>,
+}
+
+pub(super) fn write_paged_file_with_writer(
+    path: &Path,
+    columns: &[ColumnInfo],
+    mut writer: Box<dyn super::file::ResultWriter>,
+    mut next_page: impl FnMut() -> Result<Option<RowPage>, ExportError>,
+    cancelled: impl Fn() -> bool,
+    progress: impl Fn(usize),
+    options: PagedFileOptions<'_>,
+) -> Result<(), ExportError> {
+    let check = || {
+        if cancelled() {
+            Err(ExportError::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
+    check()?;
     write_atomically_with_mode(
         path,
         |output| {
@@ -82,8 +121,8 @@ fn write_paged_file_with_mode(
                 for row in &page {
                     check()?;
                     validate_row_width(columns, row, index)?;
-                    if csv_marker {
-                        refuse_marker_collision(row, index, export.csv)?;
+                    if let Some(csv) = options.csv_options {
+                        refuse_marker_collision(row, index, csv)?;
                     }
                     writer.write_row(output, index, row)?;
                     index += 1;
@@ -93,7 +132,7 @@ fn write_paged_file_with_mode(
             writer.finish(output)
         },
         check,
-        no_replace,
+        options.no_replace,
     )
 }
 

@@ -2,7 +2,10 @@ use std::{ops::Range, path::PathBuf, sync::Arc};
 
 use bookie_core::TableInfo;
 use bookie_core::export::ExportError;
-use bookie_core::export::{ResultExport, ResultFormat, SqlTarget, offered_formats, write_paged_file_no_replace};
+use bookie_core::export::{
+    MongoShellTarget, ResultExport, ResultFormat, SqlTarget, offered_formats, write_mongo_shell_paged_file_no_replace,
+    write_paged_file_no_replace,
+};
 use bookie_gpui::messages::plural;
 use tokio_util::sync::CancellationToken;
 
@@ -24,6 +27,7 @@ pub(crate) struct ExportFileState {
     pub csv_safe_text: bool,
     pub csv_plain_numbers: bool,
     pub csv_restore_types: bool,
+    pub mongo_collection: Option<Entity<TextInput>>,
     pub error: Option<String>,
     generation: u64,
     cancel: Option<CancellationToken>,
@@ -52,6 +56,7 @@ impl Default for ExportFileState {
             csv_safe_text: true,
             csv_plain_numbers: false,
             csv_restore_types: true,
+            mongo_collection: None,
             error: None,
             generation: 0,
             cancel: None,
@@ -111,6 +116,13 @@ impl GridView {
             self.export.file.csv_null =
                 Some(cx.new(|cx| TextInput::new("Leave empty to write NULL as an empty cell", cx)));
         }
+        let mongo_default = default_mongo_collection(self.grid_is_query, &self.catalog.grid_table.name);
+        let mongo_collection = self
+            .export
+            .file
+            .mongo_collection
+            .get_or_insert_with(|| cx.new(|cx| TextInput::new("MongoDB destination collection", cx)));
+        mongo_collection.update(cx, |input, cx| input.set_content(&mongo_default, cx));
         self.export.file.scope = if self.export_range(ExportScope::Selected).is_some() {
             ExportScope::Selected
         } else if self.grid.source.streamed().is_some() && self.export_range(ExportScope::Full).is_some() {
@@ -212,6 +224,22 @@ impl GridView {
             self.show_export_file_error(self.status.clone(), cx);
             return;
         };
+        let mongo_collection = if format == ResultFormat::MongoShell {
+            let collection = self
+                .export
+                .file
+                .mongo_collection
+                .as_ref()
+                .map(|input| input.read(cx).content().trim().to_string())
+                .unwrap_or_default();
+            if collection.is_empty() || collection.contains('\0') {
+                self.show_export_file_error("Enter a valid MongoDB destination collection".into(), cx);
+                return;
+            }
+            Some(collection)
+        } else {
+            None
+        };
         let scope = self.export.file.scope;
         let Some(range) = self.export_range(scope) else {
             self.show_export_file_error("That row scope is no longer available".into(), cx);
@@ -301,17 +329,17 @@ impl GridView {
                     }
                     _ => None,
                 };
-                write_paged_file_no_replace(
+                write_export_pages(
                     &path,
                     &columns,
                     row_count,
                     &export,
+                    mongo_collection.as_deref(),
                     || match saved_pages.as_mut() {
                         Some(fetch) => next_saved_export_page(fetch, &mut next, end),
                         None => next_export_page(&source, &index_map, &edits, &worker_cancel, &mut next, end),
                     },
                     || worker_cancel.is_cancelled(),
-                    |_| {},
                 )
                 .map_err(|error| error.to_string())
             };
@@ -391,7 +419,7 @@ impl GridView {
             return self.table_sql_columns(target.ok_or("SQL export requires a table")?);
         }
         let mut columns = column_infos_for(self.grid.source.columns());
-        if preserve_sqlite_types && !self.grid_is_query {
+        if copy_source_type_metadata(format, preserve_sqlite_types, self.grid_is_query) {
             for (column, meta) in columns.iter_mut().zip(self.grid.source.columns()) {
                 column.data_type.clone_from(&meta.data_type);
             }
@@ -537,6 +565,24 @@ impl GridView {
                 .child(self.export_scope_row(theme, cx))
                 .child(labelled_row(theme, "Format", format_menu).debug_selector(|| "export-format-row".into()))
                 .children((self.export.file.format == ResultFormat::Csv).then(|| self.csv_export_rows(theme, cx)))
+                .children(
+                    self.export
+                        .file
+                        .mongo_collection
+                        .as_ref()
+                        .filter(|_| self.export.file.format == ResultFormat::MongoShell)
+                        .map(|collection| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(field(theme, "Collection", collection))
+                        .child(crate::surfaces::note(
+                            "Runs in mongosh's current database. Insert batches apply independently; a later error may leave earlier batches written.",
+                            theme,
+                        ))
+                        }),
+                )
                 .child(field(theme, "File", &input))
                 .child(
                     div()
@@ -705,6 +751,41 @@ impl GridView {
 
 fn full_result_available(is_query: bool, partial: bool, snapshot_consistent: bool) -> bool {
     !partial && (is_query || snapshot_consistent)
+}
+
+fn default_mongo_collection(is_query: bool, browsed_collection: &str) -> String {
+    if is_query {
+        String::new()
+    } else {
+        browsed_collection.to_owned()
+    }
+}
+
+fn copy_source_type_metadata(format: ResultFormat, preserve_sqlite_types: bool, is_query: bool) -> bool {
+    format == ResultFormat::MongoShell || (preserve_sqlite_types && !is_query)
+}
+
+fn write_export_pages(
+    path: &std::path::Path,
+    columns: &[bookie_core::ColumnInfo],
+    row_count: usize,
+    export: &ResultExport<'_>,
+    mongo_collection: Option<&str>,
+    next_page: impl FnMut() -> Result<Option<bookie_core::export::RowPage>, ExportError>,
+    cancelled: impl Fn() -> bool,
+) -> Result<(), ExportError> {
+    match (export.format, mongo_collection) {
+        (ResultFormat::MongoShell, Some(collection)) => write_mongo_shell_paged_file_no_replace(
+            path,
+            columns,
+            &MongoShellTarget { collection },
+            next_page,
+            cancelled,
+            |_| {},
+        ),
+        (ResultFormat::MongoShell, None) => Err(ExportError::MissingMongoTarget),
+        _ => write_paged_file_no_replace(path, columns, row_count, export, next_page, cancelled, |_| {}),
+    }
 }
 
 fn range_count(range: &Range<u64>) -> u64 {
@@ -1020,6 +1101,68 @@ mod tests {
             !export_formats("postgres", bookie_core::export::MAX_WORKBOOK_ROWS as u64 + 1, true)
                 .contains(&ResultFormat::Xlsx)
         );
+        let mongodb_query = export_formats("mongodb", 3, false);
+        assert!(mongodb_query.contains(&ResultFormat::MongoShell));
+        assert!(!mongodb_query.contains(&ResultFormat::Sql));
+        assert!(!export_formats("postgres", 3, true).contains(&ResultFormat::MongoShell));
+    }
+
+    #[test]
+    fn mongo_shell_destination_defaults_only_for_a_browsed_collection() {
+        assert_eq!(default_mongo_collection(false, "people"), "people");
+        assert!(default_mongo_collection(true, "people").is_empty());
+    }
+
+    #[test]
+    fn mongo_shell_export_keeps_source_type_metadata_for_queries_and_browses() {
+        assert!(copy_source_type_metadata(ResultFormat::MongoShell, false, true));
+        assert!(copy_source_type_metadata(ResultFormat::MongoShell, false, false));
+        assert!(copy_source_type_metadata(ResultFormat::Csv, true, false));
+        assert!(!copy_source_type_metadata(ResultFormat::Csv, true, true));
+    }
+
+    #[test]
+    fn mongo_shell_page_export_requires_a_target_and_writes_through_the_specialized_writer() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("export.js");
+        let columns = [bookie_core::ColumnInfo {
+            name: "value".into(),
+            data_type: "int".into(),
+            nullable: false,
+            primary_key: false,
+            is_auto_increment: false,
+            default_value: None,
+            is_generated: false,
+            comment: None,
+            collation: None,
+            ddl_data_type: None,
+            enum_type: None,
+            domain_type: None,
+        }];
+        let csv = bookie_core::export::CsvOptions::default();
+        let export = ResultExport {
+            format: ResultFormat::MongoShell,
+            csv: &csv,
+            sql: None,
+        };
+        let error = write_export_pages(&path, &columns, 1, &export, None, || Ok(None), || false).unwrap_err();
+        assert!(matches!(error, ExportError::MissingMongoTarget));
+        assert!(!path.exists());
+
+        let mut pages = [vec![vec![bookie_core::Value::Int(7)]]].into_iter();
+        write_export_pages(
+            &path,
+            &columns,
+            1,
+            &export,
+            Some("items"),
+            || Ok(pages.next()),
+            || false,
+        )
+        .unwrap();
+        let script = std::fs::read_to_string(path).unwrap();
+        assert!(script.contains("db.getCollection(\"items\").insertMany(EJSON.parse("));
+        assert!(script.contains("$numberInt"));
     }
 
     #[test]
