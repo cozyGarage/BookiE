@@ -143,9 +143,18 @@ const BOUNDED: &[(&str, &str)] = &[
         "lexical_settings_controlled",
         "sends no statement; the lexical settings are fixed",
     ),
-    ("list_objects_controlled", "DuckDB lists no catalog objects"),
-    ("list_objects_excluding_controlled", "DuckDB lists no catalog objects"),
-    ("routine_definition_controlled", "DuckDB has no routine definitions"),
+    (
+        "list_objects_controlled",
+        "reads duckdb_functions() in process through the controlled query path",
+    ),
+    (
+        "list_objects_excluding_controlled",
+        "reads duckdb_functions() in process; bounded by CATALOG_OBJECT_LIMIT",
+    ),
+    (
+        "routine_definition_controlled",
+        "reads duckdb_functions() in process through the controlled query path",
+    ),
     (
         "view_definition_controlled",
         "DuckDB uses the default unsupported operation without a database statement",
