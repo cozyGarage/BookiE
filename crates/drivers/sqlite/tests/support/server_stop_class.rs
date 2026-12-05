@@ -167,6 +167,10 @@ const BOUNDED: &[(&str, &str)] = &[
     ("list_objects_excluding_controlled", "SQLite lists no catalog objects"),
     ("routine_definition_controlled", "SQLite has no routines"),
     (
+        "view_definition_controlled",
+        "reads one sqlite_master row; bounded by sqlx's default 5 s busy timeout",
+    ),
+    (
         "fetch_columns_controlled",
         "PRAGMA table_info prepares the table and runs nothing over its rows",
     ),
