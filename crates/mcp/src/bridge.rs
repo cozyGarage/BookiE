@@ -366,10 +366,29 @@ impl McpBridge {
         let sql = sql.to_string();
         self.with_connection_controlled(token, connection_id, control, move |conn, control| {
             Box::pin(async move {
-                let mut result = conn
-                    .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
-                    .await
-                    .map_err(|error| error.to_string())?;
+                let mut result = if driver_id == "postgres" {
+                    let mut session = conn.open_session().await.map_err(|error| error.to_string())?;
+                    let begin = session
+                        .query_params_controlled("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", &[], &control)
+                        .await;
+                    let result = match begin {
+                        Ok(_) => {
+                            session
+                                .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+                                .await
+                        }
+                        Err(error) => Err(error),
+                    };
+                    let close = session.close().await;
+                    match (result, close) {
+                        (Err(error), _) | (Ok(_), Err(error)) => return Err(error.to_string()),
+                        (Ok(result), Ok(())) => result,
+                    }
+                } else {
+                    conn.query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+                        .await
+                        .map_err(|error| error.to_string())?
+                };
                 check_pre_dispatch(&control).map_err(|error| error.to_string())?;
                 let mut remaining = max_rows;
                 let mut bytes_left = max_response_bytes;

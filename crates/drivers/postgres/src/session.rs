@@ -91,6 +91,23 @@ impl bookie_core::Session for PgSession {
             .with_rows_affected(rows_affected))
     }
 
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.reject_active_cursor()?;
+        let (rows, messages, rows_affected) = self
+            .run_bounded_messaged_query_controlled(sql, params, max_rows, max_bytes, control)
+            .await?;
+        Ok(QueryResultBatch::single(rows)
+            .with_messages(messages)
+            .with_rows_affected(rows_affected))
+    }
+
     async fn lexical_settings_controlled(
         &mut self,
         _control: &OperationControl,
@@ -347,6 +364,44 @@ impl PgSession {
             // session on the next statement.
             self.connection = None;
         }
+        result
+    }
+
+    async fn run_bounded_messaged_query_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> MessagedResult {
+        check_pre_dispatch(control)?;
+        if crate::copy_in::parse(sql)?.is_some() {
+            return Err(DriverError::Unsupported("bounded COPY".into()));
+        }
+        let mut connection = self
+            .connection
+            .take()
+            .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
+        let cancel_token = connection.cancel_token();
+        let stop = Some(crate::query::QueryStop {
+            cancel_token: cancel_token.clone(),
+        });
+        crate::notices::discard(&mut connection);
+        let result = run_server_cancellable(
+            async {
+                let (rows, rows_affected) =
+                    crate::query::query_connection_bounded(&mut connection, sql, params, stop, max_rows, max_bytes)
+                        .await?;
+                Ok((rows, crate::notices::drain(&mut connection), rows_affected))
+            },
+            request_cancellation(cancel_token),
+            confirms_cancellation,
+            control,
+        )
+        .await;
+        let (connection, result) = crate::finish_connection(connection, result).await;
+        self.connection = connection;
         result
     }
 

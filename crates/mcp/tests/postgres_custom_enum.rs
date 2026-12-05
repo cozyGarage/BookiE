@@ -666,6 +666,96 @@ impl ConnectionProvider for WriteProvider {
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn a_read_only_mcp_query_cannot_write_through_a_postgres_function() {
+    let (_container, host, port) = start_postgres().await;
+    let driver: Arc<dyn Connection> = Arc::from(
+        PgDriver
+            .connect(ConnectOptions {
+                host: host.clone(),
+                port,
+                database: "postgres".into(),
+                username: "postgres".into(),
+                password: secrecy::SecretString::new("postgres".to_string().into()),
+                tls: TlsConfig::disabled(),
+                ..Default::default()
+            })
+            .await
+            .expect("connect PostgreSQL driver"),
+    );
+    driver
+        .execute("CREATE TABLE mcp_read_only_function_calls (id integer)")
+        .await
+        .expect("create function side-effect table");
+    driver
+        .execute(
+            "CREATE FUNCTION mcp_read_only_write() RETURNS integer LANGUAGE plpgsql AS $$ \
+             BEGIN INSERT INTO mcp_read_only_function_calls VALUES (1); RETURN 1; END $$",
+        )
+        .await
+        .expect("create side-effecting function");
+
+    let connection_id = Uuid::new_v4();
+    let audit = Arc::new(OutcomeAudit(Mutex::new(Vec::new())));
+    let audit_state = Arc::new(AuditState::new());
+    let saved = SavedConnection {
+        auth_source: None,
+        id: connection_id,
+        name: "PostgreSQL read-only MCP fixture".into(),
+        driver_id: "postgres".into(),
+        host,
+        port,
+        socket_dir: None,
+        socket_path: None,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        use_tls: false,
+        tls_mode: None,
+        tls_root_cert: None,
+        tls_client_cert: None,
+        tls_client_key: None,
+        read_only: false,
+        auth_mode: Default::default(),
+        environment: Environment::Local,
+        ssh: None,
+        last_opened_at: None,
+        connect_timeout_secs: None,
+        query_timeout_secs: None,
+        attached_databases: Vec::new(),
+        tls_strict_encryption: false,
+    };
+    let provider = Arc::new(WriteProvider {
+        connection_id,
+        saved,
+        connection: driver.clone(),
+        audit,
+        audit_state,
+    });
+    let directory = tempfile::tempdir().expect("token directory");
+    let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).expect("token store"));
+    let (_metadata, plaintext) = tokens
+        .issue(
+            "PostgreSQL read-only MCP fixture".into(),
+            TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .expect("issue read-only MCP token");
+    let bridge = McpBridge::new(provider, tokens);
+    let token = bridge.authenticate(&plaintext).expect("authenticate MCP token");
+
+    bridge
+        .execute_query(&token, connection_id, "SELECT mcp_read_only_write()")
+        .await
+        .expect_err("the function's write must fail in the read-only transaction");
+    let stored = driver
+        .query("SELECT COUNT(*) FROM mcp_read_only_function_calls")
+        .await
+        .expect("check that the function did not write");
+    assert_eq!(stored.rows[0][0], Value::Int(0));
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn postgres_lost_write_ack_is_structured_and_never_retried() {
     let (_container, host, port) = start_postgres().await;
     let driver: Arc<dyn Connection> = Arc::from(
