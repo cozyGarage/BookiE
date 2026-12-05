@@ -120,11 +120,11 @@ In a focused result grid, find and jump actions are available from the toolbar o
 
 ### Results, streaming and compare
 
-GPUI holds table loads and query results in memory, capped at 100,000 rows within shared decoded-byte and cell budgets. It does not stream or spool result pages; the status marks a result that may be incomplete ([known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview)).
+GPUI table browsing loads bounded pages. SQL results use either bounded materialization or cursor streaming: materialized results stop at 100,000 rows and also obey decoded-byte and cell budgets, while eligible single-statement PostgreSQL `SELECT`s stream from a cursor.
 
-On the published Latest package, single-statement PostgreSQL `SELECT` queries stream progressively into a 64 MiB estimated row window with an encrypted disk spool (up to 4,096 pages, 1 GiB quota) and a shared 256 MiB estimated page budget. Continuous scrolling, Find in all rows over the spool, Show All Rows Equal/Not Equal across saved pages, and Export all rows from the spool are Latest chrome ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](known-limitations.md)).
+Streamed PostgreSQL results show pages as they arrive and keep the complete result in an encrypted spool when it fits the storage limits. Page navigation, Find in all rows, filtering and full-result export use those saved pages without rerunning the query. A cancelled, failed or incomplete stream is reported as incomplete and is not offered as a complete export. The resident-page and spool limits, and the remaining native profiling and lifecycle acceptance, are described in [known limitations](known-limitations.md#data-and-values) and tracked in [#4071](https://github.com/cozyGarage/BookiE/issues/4071).
 
-Find, the loaded-row filter and compare run on loaded rows in GPUI (Find has a 10,000-match cap). **Compare table data…** compares two tables on the same connection by shared primary key where offered ([known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview)). Other statement shapes and engines load capped results.
+For materialized results, Find and local filtering operate on loaded rows; Find caps its matches at 10,000. Whole-result operations on a complete streamed result can scan its saved pages. **Compare table data…** compares two tables on the same connection by shared primary key where offered. Other statement shapes and engines use bounded materialized results.
 
 ### Sessions, explain plans and history
 
