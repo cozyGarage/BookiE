@@ -1025,6 +1025,7 @@ impl GridView {
             PaletteMode::SchemaContext => "Enter a valid schema or database name",
             PaletteMode::Themes => "No matching theme",
             PaletteMode::CompareTarget => "No other table to compare with",
+            PaletteMode::ForeignKeyValue => "No matching referenced value",
         };
         let (count, list, table_limit_reached) = if self.palette.mode == PaletteMode::Commands {
             let (actions, rows_for_palette, _) = self.palette_command_display(cx);

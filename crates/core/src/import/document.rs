@@ -16,6 +16,8 @@ pub enum DocumentPlanError {
     InvalidField,
     #[error("document field names must be unique")]
     DuplicateField,
+    #[error("a field holds an export marker for a value that could not be read, not real data")]
+    UndecodableMarker,
     #[error("the file has rows wider than its header")]
     ExtraFields,
     #[error("workbook cell presence is not available")]
@@ -128,6 +130,12 @@ impl<'a> DocumentPlan<'a> {
             if row.csv_field(sheet.headers.len()) != CsvField::Missing {
                 return Err(DocumentPlanError::ExtraFields);
             }
+            let marker = (0..sheet.headers.len()).any(
+                |index| matches!(row.csv_field(index), CsvField::Present(text) if super::is_undecodable_marker(text)),
+            );
+            if marker {
+                return Err(DocumentPlanError::UndecodableMarker);
+            }
         }
         Ok(Self { sheet, null_marker })
     }
@@ -166,6 +174,20 @@ fn document_fields<'a>(
 mod tests {
     use super::*;
     use crate::import::{CsvImportOptions, read_csv};
+
+    #[test]
+    fn an_export_marker_for_an_unreadable_value_is_refused_as_document_data() {
+        let sheet = read_csv(
+            b"a,b\n1,<undecodable missing BSON field>\n",
+            &CsvImportOptions::default(),
+            None,
+        )
+        .unwrap();
+        assert!(matches!(
+            DocumentPlan::new(&sheet, None),
+            Err(DocumentPlanError::UndecodableMarker)
+        ));
+    }
 
     #[test]
     fn documents_distinguish_missing_empty_and_explicit_null() {

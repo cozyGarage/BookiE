@@ -1,7 +1,9 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use bookie_core::sql_dialect::{IdentError, MAX_IDENT_BYTES, explain_statement, quote_ident, validate_ident};
+use bookie_core::sql_dialect::{
+    IdentError, MAX_IDENT_BYTES, explain_statement, quote_ident, rows_page_sql, validate_ident,
+};
 use bookie_core::{
     ColumnInfo, Connection, DriverError, ForeignKeyInfo, IndexInfo, OperationControl, QueryResult, QueryResultBatch,
     TableInfo, Value, check_pre_dispatch, estimated_row_size,
@@ -60,6 +62,7 @@ pub struct McpBridge {
     auth_rate_limiter: RateLimiter,
     shutdown: CancellationToken,
     previews: PreviewLedger,
+    in_flight: crate::in_flight::InFlight,
     default_token: Option<String>,
     pub max_rows: u64,
     pub max_response_bytes: usize,
@@ -117,6 +120,7 @@ impl McpBridge {
             auth_rate_limiter: RateLimiter::new(limits.requests_per_minute),
             shutdown,
             previews: PreviewLedger::default(),
+            in_flight: crate::in_flight::InFlight::default(),
             default_token: None,
             max_rows: limits.max_rows,
             max_response_bytes: limits.max_response_bytes,
@@ -163,6 +167,11 @@ impl McpBridge {
             self.auth_rate_limiter.check(AUTH_ATTEMPT_KEY)?;
         }
         authenticated
+    }
+
+    pub(crate) fn enter_call(&self, token: &McpToken) -> Result<crate::in_flight::InFlightSlot, String> {
+        self.in_flight
+            .enter(&token.id.to_string(), crate::in_flight::MAX_IN_FLIGHT_PER_TOKEN)
     }
 
     pub fn check_rate(&self, token: &McpToken) -> Result<(), String> {
@@ -366,10 +375,38 @@ impl McpBridge {
         let sql = sql.to_string();
         self.with_connection_controlled(token, connection_id, control, move |conn, control| {
             Box::pin(async move {
-                let mut result = conn
-                    .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
-                    .await
-                    .map_err(|error| error.to_string())?;
+                let mut result = if driver_id == "postgres" {
+                    let mut session = conn
+                        .open_pooled_session_controlled(&control)
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    let begin = session
+                        .query_params_controlled("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", &[], &control)
+                        .await;
+                    let result = match begin {
+                        Ok(_) => {
+                            let result = session
+                                .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+                                .await;
+                            let rollback = session.query_params_controlled("ROLLBACK", &[], &control).await;
+                            match (result, rollback) {
+                                (Err(error), _) => Err(error),
+                                (Ok(_), Err(error)) => Err(error),
+                                (Ok(result), Ok(_)) => Ok(result),
+                            }
+                        }
+                        Err(error) => Err(error),
+                    };
+                    let close = session.close().await;
+                    match (result, close) {
+                        (Err(error), _) | (Ok(_), Err(error)) => return Err(error.to_string()),
+                        (Ok(result), Ok(())) => result,
+                    }
+                } else {
+                    conn.query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+                        .await
+                        .map_err(|error| error.to_string())?
+                };
                 check_pre_dispatch(&control).map_err(|error| error.to_string())?;
                 let mut remaining = max_rows;
                 let mut bytes_left = max_response_bytes;
@@ -484,7 +521,18 @@ impl McpBridge {
         }
         let capped = limit.clamp(1, self.max_rows);
         let max_response_bytes = self.max_response_bytes;
-        self.with_connection(token, connection_id, move |conn, control| {
+        let control = self.start_connection_operation(token, connection_id)?;
+        let driver_id = self.driver_id_for_controlled(connection_id, &control).await?;
+        if driver_id == "postgres" {
+            let sql = rows_page_sql(&driver_id, schema.as_deref(), &table, offset, capped);
+            let mut result = self
+                .execute_query_controlled(token, connection_id, &sql, Some(driver_id), control)
+                .await?
+                .into_first();
+            result.truncated |= limit > capped;
+            return Ok(result);
+        }
+        self.with_connection_controlled(token, connection_id, control, move |conn, control| {
             Box::pin(async move {
                 let mut result = conn
                     .fetch_rows_controlled(schema.as_deref(), &table, offset, capped, &control)

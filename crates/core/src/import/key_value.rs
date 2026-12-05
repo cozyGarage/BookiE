@@ -64,6 +64,8 @@ pub enum KeyValuePlanError {
     MissingField,
     #[error("Redis imports cannot use a null marker")]
     NullField,
+    #[error("a Key or Value holds an export marker for a value that could not be read, not real data")]
+    UndecodableMarker,
     #[error("{0}")]
     InvalidBatch(#[from] KeyValueBatchError),
 }
@@ -105,6 +107,9 @@ pub fn plan_key_values<'a>(
         if null_marker.is_some_and(|marker| key == marker || value == marker) {
             return Err(KeyValuePlanError::NullField);
         }
+        if super::is_undecodable_marker(key) || super::is_undecodable_marker(value) {
+            return Err(KeyValuePlanError::UndecodableMarker);
+        }
         items.push(KeyValueItem {
             key: key.as_bytes(),
             value: value.as_bytes(),
@@ -120,6 +125,16 @@ pub fn plan_key_values<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_export_marker_for_an_unreadable_value_is_refused_as_redis_data() {
+        let options = super::super::CsvImportOptions::default();
+        let sheet = super::super::read_csv(b"Key,Value\none,<undecodable hash>\n", &options, None).unwrap();
+        assert!(matches!(
+            plan_key_values("db1", &sheet, None),
+            Err(KeyValuePlanError::UndecodableMarker)
+        ));
+    }
 
     #[test]
     fn csv_mapping_refuses_missing_and_duplicate_keys() {

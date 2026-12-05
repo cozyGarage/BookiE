@@ -31,6 +31,7 @@ pub(crate) enum Pick {
     Theme(String),
     CompareTarget(TableInfo),
     ToggleColumn(usize),
+    ForeignKeyValue(usize),
 }
 
 impl GridView {
@@ -71,6 +72,7 @@ impl GridView {
             PaletteMode::SchemaContext => self.schema_context_items(needle),
             PaletteMode::Themes => theme_items(needle, cx),
             PaletteMode::CompareTarget => self.compare_target_items(needle),
+            PaletteMode::ForeignKeyValue => self.fk_value_items(needle),
         }
     }
 
@@ -426,6 +428,7 @@ impl GridView {
             Pick::Theme(name) => self.choose_theme(&name, window, cx),
             Pick::ToggleColumn(position) => self.toggle_column(position, window, cx),
             Pick::CompareTarget(table) => self.start_data_compare(table, cx),
+            Pick::ForeignKeyValue(index) => self.pick_fk_value(index, cx),
             Pick::ChartValue(column) => self.edit_chart(
                 |settings| {
                     settings.toggle_value(column);

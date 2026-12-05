@@ -649,3 +649,40 @@ fn binary_takes_hexadecimal_with_or_without_the_engine_prefix() {
         assert_eq!(parse_cell(text, ColumnKind::Bytes), Err(CellError::NotBytes));
     }
 }
+
+#[test]
+fn a_decimal_with_more_places_or_digits_than_its_column_is_refused_not_rounded() {
+    let options = CsvImportOptions::default();
+    for (text, data_type) in [
+        ("1.239", "numeric(10,2)"),
+        ("123456789.1", "DECIMAL(10,2)"),
+        ("'1.239", "numeric(10,2)"),
+    ] {
+        let error = row_to_values(
+            &[text.to_owned()],
+            &[Some(0)],
+            &[column("amount", data_type)],
+            &options,
+            2,
+        )
+        .expect_err(text);
+        assert_eq!(error.reason, CellError::DecimalOutOfRange, "{text} into {data_type}");
+    }
+    for (text, data_type) in [
+        ("1.230", "numeric(10,2)"),
+        ("12345678.91", "numeric(10,2)"),
+        ("1.23456", "numeric"),
+    ] {
+        assert!(
+            row_to_values(
+                &[text.to_owned()],
+                &[Some(0)],
+                &[column("amount", data_type)],
+                &options,
+                2
+            )
+            .is_ok(),
+            "{text} into {data_type}"
+        );
+    }
+}

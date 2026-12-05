@@ -246,6 +246,7 @@ struct ApprovalFixture {
     bridge: Arc<McpBridge>,
     connection_id: uuid::Uuid,
     plaintext: String,
+    tokens: Arc<crate::tokens::TokenStore>,
     requested: Arc<Notify>,
     audit: Arc<RecordingAudit>,
     executions: Arc<AtomicUsize>,
@@ -307,13 +308,14 @@ fn approval_fixture() -> ApprovalFixture {
             saved,
             connection: guarded,
         }),
-        tokens,
+        tokens.clone(),
     ));
     ApprovalFixture {
         _directory: directory,
         bridge,
         connection_id,
         plaintext,
+        tokens,
         requested,
         audit,
         executions,
@@ -330,6 +332,7 @@ async fn disconnecting_during_agent_approval_records_cancellation_and_never_exec
         requested,
         audit,
         executions,
+        ..
     } = approval_fixture();
     let preview_id = mint_preview(&bridge, &plaintext, connection_id, WRITE_SQL);
 
@@ -413,15 +416,31 @@ async fn the_http_transport_refuses_calls_beyond_the_in_flight_limit() {
         bridge,
         connection_id,
         plaintext,
+        tokens,
         ..
     } = approval_fixture();
-    let previews: Vec<uuid::Uuid> = (0..=MAX_IN_FLIGHT_CALLS)
-        .map(|_| mint_preview(&bridge, &plaintext, connection_id, WRITE_SQL))
+    let mut holders = vec![plaintext];
+    for name in ["second holder", "third holder"] {
+        let (_, extra) = tokens
+            .issue(
+                name.into(),
+                crate::auth::TokenPermissions::ReadWrite,
+                vec![connection_id],
+                None,
+            )
+            .unwrap();
+        holders.push(extra);
+    }
+    let previews: Vec<(uuid::Uuid, String)> = (0..=MAX_IN_FLIGHT_CALLS)
+        .map(|index| {
+            let holder = holders[index % holders.len()].clone();
+            (mint_preview(&bridge, &holder, connection_id, WRITE_SQL), holder)
+        })
         .collect();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, http_router(bridge)).await });
-    let request = |preview_id: uuid::Uuid| {
+    let request = |(preview_id, plaintext): &(uuid::Uuid, String)| {
         let body = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
@@ -433,7 +452,7 @@ async fn the_http_transport_refuses_calls_beyond_the_in_flight_limit() {
                     "sql": WRITE_SQL,
                     "preview": false,
                     "preview_id": preview_id.to_string(),
-                    "token": plaintext,
+                    "token": plaintext.as_str(),
                 }
             }
         })
@@ -445,16 +464,16 @@ async fn the_http_transport_refuses_calls_beyond_the_in_flight_limit() {
     };
 
     let mut waiting = Vec::new();
-    for preview_id in &previews[..MAX_IN_FLIGHT_CALLS] {
+    for preview in &previews[..MAX_IN_FLIGHT_CALLS] {
         let mut stream = TcpStream::connect(address).await.unwrap();
-        stream.write_all(request(*preview_id).as_bytes()).await.unwrap();
+        stream.write_all(request(preview).as_bytes()).await.unwrap();
         waiting.push(stream);
     }
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
     let mut extra = TcpStream::connect(address).await.unwrap();
     extra
-        .write_all(request(previews[MAX_IN_FLIGHT_CALLS]).as_bytes())
+        .write_all(request(&previews[MAX_IN_FLIGHT_CALLS]).as_bytes())
         .await
         .unwrap();
     let mut head = [0u8; 12];
