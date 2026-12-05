@@ -299,7 +299,9 @@ fn oracle_function_requires_guard(tokens: &[Token], index: usize, name: &str) ->
         .find(|token| !matches!(token, Token::Whitespace(_)))
         .is_some_and(|token| matches!(token, Token::Period));
     let syntax = matches!(tokens.get(index), Some(Token::Word(word)) if word.quote_style.is_none())
-        && ORACLE_SYNTAX_BEFORE_PAREN.contains(&name.to_ascii_uppercase().as_str());
+        && ORACLE_SYNTAX_BEFORE_PAREN
+            .iter()
+            .any(|keyword| name.eq_ignore_ascii_case(keyword));
     qualified || (!syntax && !is_known_pure_function(name))
 }
 

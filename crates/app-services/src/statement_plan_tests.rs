@@ -250,6 +250,12 @@ fn value_contract_postgres_malformed_dollar_quote_blocks_every_script_consumer()
 }
 
 #[test]
+fn sqlite_script_with_unclosed_comment_is_refused_before_execution() {
+    let sql = "SELECT 1 AS first; SELECT 2 AS second; /* unfinished";
+    assert!(script_statements(sql, "sqlite").is_err());
+}
+
+#[test]
 fn value_contract_sqlite_malformed_tail_blocks_all_script_consumers() {
     let sql = "SELECT :safe AS value; SELECT 'unfinished :tail; SELECT :after AS value";
     let grammar = SqlGrammar::Sqlite;
