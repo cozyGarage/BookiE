@@ -350,8 +350,11 @@ async fn a_bare_begin_does_not_leave_a_pooled_session_inside_a_transaction() {
 #[ignore = "requires docker"]
 async fn a_pooled_session_closed_inside_a_transaction_does_not_return_it_to_the_pool() {
     let (_c, mut opts) = start_pg().await;
+    let mut observer_opts = opts.clone();
+    observer_opts.application_name = Some("pooled-observer".into());
     opts.application_name = Some("pooled-probe".into());
     let conn = connect(opts).await;
+    let observer = connect(observer_opts).await;
     for close in [true, false] {
         let mut session = conn.open_pooled_session_controlled(&no_timeout()).await.unwrap();
         session
@@ -367,7 +370,7 @@ async fn a_pooled_session_closed_inside_a_transaction_does_not_return_it_to_the_
 
     let mut idle_in_transaction = None;
     for _ in 0..50 {
-        let result = conn
+        let result = observer
             .query(
                 "SELECT count(*)::bigint FROM pg_stat_activity \
                  WHERE application_name = 'pooled-probe' AND state = 'idle in transaction'",
