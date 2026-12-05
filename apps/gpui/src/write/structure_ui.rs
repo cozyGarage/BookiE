@@ -7,6 +7,17 @@ use crate::*;
 pub(crate) const STRUCTURE_CHANGE_NOTE: &str = "This changes the table's structure for everyone using the database, and \
 most databases cannot undo it. A connection that needs approval will ask before it runs.";
 
+fn show_create_script(
+    view_definition: Result<Option<String>, String>,
+    table_script: impl FnOnce() -> Result<String, String>,
+) -> Result<String, String> {
+    match view_definition {
+        Ok(Some(definition)) => Ok(definition),
+        Ok(None) => table_script(),
+        Err(message) => Err(message),
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct StructureState {
     pub open: bool,
@@ -104,33 +115,33 @@ impl GridView {
             let read = cx
                 .background_executor()
                 .spawn(async move {
-                    if as_script && let Ok(Some(definition)) = live.view_definition(&table) {
-                        return Ok(definition);
+                    if as_script {
+                        return show_create_script(live.view_definition(&table), || {
+                            let columns = live.table_columns(&table)?;
+                            let structure = live.table_structure(&table)?;
+                            let indexes = structure.indexes_supported.then_some(structure.indexes.as_slice());
+                            let keys = structure
+                                .foreign_keys_supported
+                                .then_some(structure.foreign_keys.as_slice());
+                            bookie_app_services::structure_summary::create_table_script(
+                                &live.driver_id,
+                                table.schema.as_deref(),
+                                &table.name,
+                                &columns,
+                                indexes,
+                                keys,
+                            )
+                        });
                     }
                     let columns = live.table_columns(&table)?;
                     let structure = live.table_structure(&table)?;
-                    let indexes = structure.indexes_supported.then_some(structure.indexes.as_slice());
-                    let keys = structure
-                        .foreign_keys_supported
-                        .then_some(structure.foreign_keys.as_slice());
-                    if as_script {
-                        bookie_app_services::structure_summary::create_table_script(
-                            &live.driver_id,
-                            table.schema.as_deref(),
-                            &table.name,
-                            &columns,
-                            indexes,
-                            keys,
-                        )
-                    } else {
-                        Ok(bookie_app_services::structure_summary::structure_summary(
-                            &columns,
-                            structure.indexes_supported.then_some(structure.indexes.as_slice()),
-                            structure
-                                .foreign_keys_supported
-                                .then_some(structure.foreign_keys.as_slice()),
-                        ))
-                    }
+                    Ok(bookie_app_services::structure_summary::structure_summary(
+                        &columns,
+                        structure.indexes_supported.then_some(structure.indexes.as_slice()),
+                        structure
+                            .foreign_keys_supported
+                            .then_some(structure.foreign_keys.as_slice()),
+                    ))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -270,5 +281,32 @@ impl GridView {
                         .on_click(cx.listener(|this, _, _, cx| this.cancel_structure_bar(cx))),
                 ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::show_create_script;
+    use std::cell::Cell;
+
+    #[test]
+    fn unsupported_or_failed_view_lookup_does_not_fall_back_to_table_ddl() {
+        for message in ["view definitions are unsupported", "permission denied"] {
+            let generated_table_ddl = Cell::new(false);
+            let result = show_create_script(Err(message.into()), || {
+                generated_table_ddl.set(true);
+                Ok("CREATE TABLE orders (id INTEGER)".into())
+            });
+
+            assert_eq!(result, Err(message.into()));
+            assert!(!generated_table_ddl.get());
+        }
+    }
+
+    #[test]
+    fn confirmed_table_uses_generated_table_ddl() {
+        let result = show_create_script(Ok(None), || Ok("CREATE TABLE orders (id INTEGER)".into()));
+
+        assert_eq!(result, Ok("CREATE TABLE orders (id INTEGER)".into()));
     }
 }
