@@ -9,8 +9,9 @@ use sqlx::pool::PoolConnection;
 use sqlx::{Connection as SqlxConnection, Pool};
 
 use crate::{
-    confirms_cancellation, connection_id, map_sqlx_error, params_into_result, prepare_session,
-    refuse_non_utc_timestamps, report_read_only_setup, request_cancellation, session_lexical_settings, timezone_is_utc,
+    confirms_cancellation, connection_id, map_sqlx_error, params_into_result, params_into_result_bounded,
+    prepare_session, refuse_non_utc_timestamps, report_read_only_setup, request_cancellation, session_lexical_settings,
+    timezone_is_utc,
 };
 
 const SESSION_SETUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -154,6 +155,58 @@ impl bookie_core::Session for MysqlSession {
         control: &OperationControl,
     ) -> Result<QueryResultBatch, DriverError> {
         self.run(sql, params, control).await
+    }
+
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        check_pre_dispatch(control)?;
+        let mut connection = self
+            .connection
+            .take()
+            .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
+        let timestamp_is_utc = run_controlled_setup(timezone_is_utc(&mut *connection), control).await??;
+        crate::warnings::discard(&mut connection);
+        let mut result = run_server_cancellable(
+            params_into_result_bounded(&mut connection, sql, params, max_rows, max_bytes, true),
+            request_cancellation(&self.cancellation_pool, self.connection_id),
+            confirms_cancellation,
+            control,
+        )
+        .await;
+        if params.is_empty() && result.as_ref().is_err_and(needs_text_protocol) {
+            result = run_server_cancellable(
+                crate::text_protocol::bounded_text_protocol(&mut connection, sql, max_rows, max_bytes),
+                request_cancellation(&self.cancellation_pool, self.connection_id),
+                confirms_cancellation,
+                control,
+            )
+            .await;
+        }
+        if let Ok(batch) = &mut result {
+            if !timestamp_is_utc {
+                for set in &mut batch.result_sets {
+                    refuse_non_utc_timestamps(set);
+                }
+            }
+            if !batch.truncated {
+                batch.messages.extend(crate::warnings::collect(&mut connection).await);
+            }
+        }
+        if result.as_ref().is_ok_and(|batch| batch.truncated)
+            || result.as_ref().err().is_some_and(DriverError::is_disconnect)
+            || matches!(result, Err(DriverError::OperationOutcomeUnknown { .. }))
+        {
+            let _ = connection.detach().close_hard().await;
+        } else {
+            self.connection = Some(connection);
+        }
+        result
     }
 
     async fn lexical_settings_controlled(

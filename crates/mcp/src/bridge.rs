@@ -379,20 +379,31 @@ impl McpBridge {
         let sql = sql.to_string();
         self.with_connection_controlled(token, connection_id, control, move |conn, control| {
             Box::pin(async move {
-                let mut result = if driver_id == "postgres" {
+                let mut result = if matches!(driver_id.as_str(), "postgres" | "mysql") {
                     let mut session = conn
                         .open_pooled_session_controlled(&control)
                         .await
                         .map_err(|error| error.to_string())?;
-                    let begin = session
-                        .query_params_controlled("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", &[], &control)
-                        .await;
+                    let begin_sql = if driver_id == "postgres" {
+                        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+                    } else {
+                        "START TRANSACTION READ ONLY"
+                    };
+                    let begin = session.query_params_controlled(begin_sql, &[], &control).await;
                     let result = match begin {
                         Ok(_) => {
                             let result = session
                                 .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
                                 .await;
-                            let rollback = session.query_params_controlled("ROLLBACK", &[], &control).await;
+                            let rollback = if result.as_ref().is_ok_and(|batch| batch.truncated) && !session.is_usable()
+                            {
+                                Ok(())
+                            } else {
+                                session
+                                    .query_params_controlled("ROLLBACK", &[], &control)
+                                    .await
+                                    .map(|_| ())
+                            };
                             match (result, rollback) {
                                 (Err(error), _) => Err(error),
                                 (Ok(_), Err(error)) => Err(error),
@@ -527,7 +538,7 @@ impl McpBridge {
         let max_response_bytes = self.max_response_bytes;
         let control = self.start_connection_operation(token, connection_id)?;
         let driver_id = self.driver_id_for_controlled(connection_id, &control).await?;
-        if driver_id == "postgres" {
+        if matches!(driver_id.as_str(), "postgres" | "mysql") {
             let sql = rows_page_sql(&driver_id, schema.as_deref(), &table, offset, capped);
             let mut result = self
                 .execute_query_controlled(token, connection_id, &sql, Some(driver_id), control)
