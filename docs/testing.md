@@ -124,7 +124,8 @@ A guardrail test pins a contract that other code relies on but that no feature t
 | The MCP HTTP body is bounded by the same limit as stdio | `an_http_body_over_the_request_limit_is_refused` | `crates/mcp/src/server.rs` |
 | MCP tool JSON payloads stay within their encoded byte limit, across truncation and result sets | `escaped_text_does_not_exceed_the_serialized_tool_response_budget`, `response_budget_keeps_a_prefix_across_result_sets_and_marks_each_cut` | `crates/mcp/src/response_budget.rs`, `crates/mcp/tests/response_bytes.rs` |
 | Every audited read ends in exactly one terminal outcome, on success and failure, controlled or not | `every_audited_read_ends_in_exactly_one_terminal_outcome`, `no_read_under_a_cancelled_control_writes_two_outcomes` | `crates/policy/src/guard_tests_passthrough.rs` |
-| An undecodable value stays visible and distinct from NULL in every export format and in copy; SQL export refuses it | `value_contract_every_export_keeps_undecodable_distinct_from_null` | `crates/core/src/export/stream_tests.rs` |
+| An undecodable value stays visible and distinct from NULL in generic export formats and in copy; SQL export refuses it | `value_contract_every_export_keeps_undecodable_distinct_from_null` | `crates/core/src/export/stream_tests.rs` |
+| MongoDB shell export keeps BSON scalar and nested types, omits absent fields, preserves explicit NULL, and executes through mongosh | `mongo_shell_export_round_trips_bson_types_through_mongosh` | `crates/core/src/export/mongo_shell.rs`, `crates/drivers/mongodb/tests/support/mongo_shell_export.rs` |
 | Every driver that joins the shared suite refuses writes on a read-only connection and keeps its rows, and returns NULL, empty text and integers beyond 2^53 unchanged | `conformance_*` | `crates/drivers/shared/tests/conformance.rs`, run by `crates/drivers/sqlite/tests/conformance.rs` and `crates/drivers/duckdb/tests/conformance.rs`, and on real PostgreSQL 16, MySQL, ClickHouse and SQL Server containers by `crates/drivers/{postgres,mysql,clickhouse,mssql}/tests/conformance.rs` (docker) |
 | A key-value driver reports exact values, key types, TTL and complete browse pages, and a read-only connection keeps its keys (the Redis driver does not refuse writes itself, so that case checks reads only) | `keyspace_conformance_*` | `crates/drivers/shared/tests/keyspace_conformance.rs`, run on a real Redis 7.4 container by `crates/drivers/redis/tests/conformance.rs` (docker) |
 
@@ -170,6 +171,12 @@ python3 scripts/run-test-layer.py app-server
 ```
 
 The exact driver list and supplementary targets are owned by [`ci-local.sh::run_integration`](../scripts/ci-local.sh). It includes six network drivers, MCP BSON, policy PostgreSQL sessions, Unix sockets and SSH. Reuse that script rather than a copied list that can omit newly registered targets.
+
+Run the MongoDB shell export round-trip on demand with Docker and the MongoDB 7 image's `mongosh`:
+
+```bash
+cargo test -p bookie-driver-mongodb --test integration mongo_shell_export_round_trips_bson_types_through_mongosh -- --ignored
+```
 
 The synthetic SQL completion benchmark measures catalog sizes and script sizes at early, middle and end cursor positions:
 

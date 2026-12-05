@@ -23,6 +23,7 @@ pub enum ResultFormat {
     Xml,
     Sql,
     Xlsx,
+    MongoShell,
 }
 
 pub struct SqlTarget<'a> {
@@ -66,6 +67,7 @@ pub(super) fn writer_for_in(
             Some(target) => Box::new(SqlWriter::new(target)?),
             None => return Err(ExportError::MissingSqlTarget),
         },
+        ResultFormat::MongoShell => return Err(ExportError::MissingMongoTarget),
         ResultFormat::Xlsx => Box::new(XlsxWriter::new_in(
             row_count,
             export.csv.preserve_sqlite_result_types,

@@ -1,0 +1,1 @@
+GPUI can export MongoDB browse and query results as mongosh scripts using Extended JSON, with a collection target, bounded `insertMany` batches, and refusal when sampled metadata cannot preserve a BSON value.

@@ -4,7 +4,7 @@ use super::file::ResultFormat;
 use super::supports_sql_literals;
 
 impl ResultFormat {
-    pub const ALL: [ResultFormat; 8] = [
+    pub const ALL: [ResultFormat; 9] = [
         ResultFormat::Csv,
         ResultFormat::Json,
         ResultFormat::JsonLines,
@@ -13,6 +13,7 @@ impl ResultFormat {
         ResultFormat::Xml,
         ResultFormat::Sql,
         ResultFormat::Xlsx,
+        ResultFormat::MongoShell,
     ];
 
     pub fn label(self) -> &'static str {
@@ -25,6 +26,7 @@ impl ResultFormat {
             Self::Xml => "XML",
             Self::Sql => "SQL INSERT statements",
             Self::Xlsx => "Excel workbook",
+            Self::MongoShell => "MongoDB shell script (Extended JSON)",
         }
     }
 
@@ -38,6 +40,7 @@ impl ResultFormat {
             Self::Xml => "xml",
             Self::Sql => "sql",
             Self::Xlsx => "xlsx",
+            Self::MongoShell => "js",
         }
     }
 
@@ -51,6 +54,7 @@ impl ResultFormat {
             Self::Xml => "application/xml",
             Self::Sql => "application/sql",
             Self::Xlsx => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            Self::MongoShell => "text/javascript",
         }
     }
 
@@ -68,6 +72,7 @@ impl ResultFormat {
             "xml" => Self::Xml,
             "sql" => Self::Sql,
             "xlsx" => Self::Xlsx,
+            "js" => Self::MongoShell,
             _ => return None,
         })
     }
@@ -78,6 +83,7 @@ pub fn offered_formats(driver_id: &str, workbook_fits: bool) -> Vec<ResultFormat
     ResultFormat::ALL
         .into_iter()
         .filter(|format| statements || *format != ResultFormat::Sql)
+        .filter(|format| driver_id == "mongodb" || *format != ResultFormat::MongoShell)
         .filter(|format| workbook_fits || *format != ResultFormat::Xlsx)
         .collect()
 }
