@@ -486,6 +486,13 @@ pub(crate) fn classify_statement_details(stmt: &Statement) -> StatementDetails {
             has_where: true,
             contains_unscoped_dml: false,
         },
+        Statement::StartTransaction { statements, .. } if !statements.is_empty() => StatementDetails {
+            effects: Effects::UNKNOWN,
+            class: StatementClass::Other,
+            tables: Vec::new(),
+            has_where: true,
+            contains_unscoped_dml: false,
+        },
         Statement::StartTransaction { .. } | Statement::Commit { .. } | Statement::Rollback { .. } => {
             StatementDetails {
                 effects: Effects::EMPTY,

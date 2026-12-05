@@ -3,6 +3,9 @@ use sqlparser::tokenizer::{Token, Tokenizer};
 
 pub(crate) fn as_standard_ctes(sql: &str, dialect: &dyn Dialect) -> Option<String> {
     let tokens = Tokenizer::new(dialect, sql).tokenize().ok()?;
+    if tokens.iter().map(ToString::to_string).collect::<String>() != sql {
+        return None;
+    }
     let start = tokens.iter().position(|token| !is_space(token))?;
     if !is_keyword(&tokens[start], "WITH") {
         return None;
@@ -102,5 +105,10 @@ mod tests {
         assert_eq!(rewrite("WITH 1 AS one"), None);
         assert_eq!(rewrite("WITH (1 AS one SELECT one"), None);
         assert_eq!(rewrite("WITH 1 one SELECT one"), None);
+        assert_eq!(
+            rewrite(r"WITH 'x\\' AS a SELECT 1; DROP TABLE t; SELECT 'y' AS b SELECT 2"),
+            None,
+            "text whose tokens do not print back exactly is never rewritten"
+        );
     }
 }
