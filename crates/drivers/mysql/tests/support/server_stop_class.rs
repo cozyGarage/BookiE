@@ -123,6 +123,11 @@ fn catalog_cases() -> Vec<StopCase> {
             c.list_objects_excluding_controlled(CatalogObjectKind::Sequence, None, &hidden(), &control)
                 .await
         }),
+        sends(
+            "view_definition_controlled",
+            b"information_schema.views",
+            |c, control| async move { c.view_definition_controlled(None, "stop_class_view", &control).await },
+        ),
         sends_nothing("routine_definition_controlled", |c, control| async move {
             let routine = RoutineRef {
                 schema: "stop".into(),
