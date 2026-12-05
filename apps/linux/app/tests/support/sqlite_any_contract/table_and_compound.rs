@@ -463,16 +463,12 @@ async fn sqlite_compound_any_result_exports_csv_text_and_xlsx_cell_kinds() {
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     assert!(sheet.contains("<c r=\"B2\"><v>42</v></c>"), "{sheet}");
-    assert!(sheet.contains("<c r=\"B3\" t=\"s\">"), "{sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&sheet, "B3"), "{sheet}");
     assert!(!sheet.contains("r=\"B4\""), "{sheet}");
-    assert!(sheet.contains("<c r=\"B5\" t=\"s\">"), "{sheet}");
-    assert!(sheet.contains("<c r=\"B6\" t=\"s\">"), "{sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&sheet, "B5"), "{sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&sheet, "B6"), "{sheet}");
     assert!(
         !sheet.contains("<f>"),
         "formula-shaped source text must not become an XLSX formula: {sheet}"
@@ -510,16 +506,12 @@ async fn sqlite_compound_any_result_exports_csv_text_and_xlsx_cell_kinds() {
     )
     .unwrap();
     let mut table_shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut table_archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut table_shared_strings,
-    )
-    .unwrap();
+    super::xlsx_assertions::append_string_data(&mut table_archive, &mut table_shared_strings).unwrap();
     assert!(table_sheet.contains("<c r=\"B2\"><v>42</v></c>"), "{table_sheet}");
     assert!(!table_sheet.contains("r=\"B3\""), "{table_sheet}");
-    assert!(table_sheet.contains("<c r=\"B4\" t=\"s\">"), "{table_sheet}");
-    assert!(table_sheet.contains("<c r=\"B5\" t=\"s\">"), "{table_sheet}");
-    assert!(table_sheet.contains("<c r=\"B6\" t=\"s\">"), "{table_sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&table_sheet, "B4"), "{table_sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&table_sheet, "B5"), "{table_sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&table_sheet, "B6"), "{table_sheet}");
     assert!(!table_sheet.contains("<f>"), "{table_sheet}");
     assert!(table_shared_strings.contains("<t>42</t>"), "{table_shared_strings}");
     assert!(table_shared_strings.contains("<t>=1+1</t>"), "{table_shared_strings}");

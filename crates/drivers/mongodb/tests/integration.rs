@@ -15,6 +15,8 @@ mod server_restart;
 mod tls_roots;
 #[path = "support/value_refetch_and_server_info.rs"]
 mod value_refetch_and_server_info;
+#[path = "../../shared/xlsx_assertions.rs"]
+mod xlsx_assertions;
 
 use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, OperationControl, TlsConfig, Value};
 use drivers_mongodb::MongodbDriver;
@@ -705,7 +707,7 @@ async fn mixed_string_decimal128_exports_preserve_bson_kind() {
     .unwrap();
     let value_column = result.columns.iter().position(|column| column.name == "value").unwrap();
     let workbook_values = (2..=3)
-        .map(|row| xlsx_shared_cell_text(&workbook_path, value_column, row).unwrap())
+        .map(|row| xlsx_text_cell_text(&workbook_path, value_column, row).unwrap())
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(
         workbook_values,
@@ -1069,14 +1071,25 @@ fn read_zip_text(path: &std::path::Path, name: &str) -> Result<String, String> {
     Ok(text)
 }
 
-fn xlsx_shared_cell_text(path: &std::path::Path, column: usize, row: u32) -> Result<String, String> {
+fn read_xlsx_string_data(path: &std::path::Path) -> Result<String, String> {
+    let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
+    let mut text = String::new();
+    crate::xlsx_assertions::append_string_data(&mut archive, &mut text)?;
+    Ok(text)
+}
+
+fn xlsx_text_cell_text(path: &std::path::Path, column: usize, row: u32) -> Result<String, String> {
     let sheet = read_zip_text(path, "xl/worksheets/sheet1.xml")?;
-    let strings = read_zip_text(path, "xl/sharedStrings.xml")?;
     let reference = format!("{}{row}", excel_column_name(column));
     let element = worksheet_cell(&sheet, &reference).ok_or_else(|| format!("missing cell {reference}"))?;
+    if element.contains("t=\"inlineStr\"") {
+        return Ok(xml_text_content(element));
+    }
     if !element.contains("t=\"s\"") {
         return Err(format!("cell {reference} is not a shared string: {element}"));
     }
+    let strings = read_zip_text(path, "xl/sharedStrings.xml")?;
     let index =
         shared_string_index(element).ok_or_else(|| format!("cell {reference} has no string index: {element}"))?;
     shared_string_at(&strings, index).ok_or_else(|| format!("shared string {index} missing"))

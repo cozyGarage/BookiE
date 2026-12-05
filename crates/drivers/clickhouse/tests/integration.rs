@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "../../shared/server_restart.rs"]
 mod server_restart;
+#[path = "../../shared/xlsx_assertions.rs"]
+mod xlsx_assertions;
 
 #[path = "../../shared/connect_refusal.rs"]
 mod connect_refusal;
