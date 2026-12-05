@@ -1108,3 +1108,25 @@ async fn list_connections_carries_the_provider_policy_and_no_secrets() {
     let text = entry.to_string();
     assert!(!text.contains(&plaintext) && !text.contains("password"), "{text}");
 }
+
+#[test]
+fn tools_list_counts_against_the_token_rate_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(crate::tokens::TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let (_metadata, plaintext) = store
+        .issue("test".into(), crate::TokenPermissions::ReadOnly, vec![], None)
+        .unwrap();
+    let bridge = McpBridge::with_limits(
+        Arc::new(NoProvider),
+        store,
+        crate::McpLimits {
+            requests_per_minute: 2,
+            ..crate::McpLimits::default()
+        },
+    );
+    let params = serde_json::json!({ "token": plaintext });
+    assert!(handle_tools_list(&bridge, &params).is_ok());
+    assert!(handle_tools_list(&bridge, &params).is_ok());
+    let refused = handle_tools_list(&bridge, &params).expect_err("the third listing in a minute is refused");
+    assert!(refused.to_lowercase().contains("rate"), "{refused}");
+}
