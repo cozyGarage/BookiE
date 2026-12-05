@@ -332,6 +332,7 @@ async fn disconnecting_during_agent_approval_records_cancellation_and_never_exec
         requested,
         audit,
         executions,
+        ..
     } = approval_fixture();
     let preview_id = mint_preview(&bridge, &plaintext, connection_id, WRITE_SQL);
 
