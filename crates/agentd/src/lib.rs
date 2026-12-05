@@ -484,6 +484,13 @@ impl Connection for SessionConnection {
         self.inner.open_session().await
     }
 
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        self.inner.open_pooled_session_controlled(control).await
+    }
+
     async fn query_result_sets_controlled(
         &self,
         sql: &str,

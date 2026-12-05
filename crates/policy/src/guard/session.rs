@@ -298,6 +298,83 @@ impl Session for PolicySession {
         })
     }
 
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        self.require_query_ready(sql).await?;
+        if self.cursor.is_some() {
+            return self
+                .refuse_policy(
+                    sql,
+                    "query_cursor_active",
+                    "close the active query cursor before running another query",
+                )
+                .await;
+        }
+        let Some(batch) = self.batch.filter(|batch| batch.read_only) else {
+            return self
+                .refuse_policy(
+                    sql,
+                    "bounded_query_requires_read_snapshot",
+                    "bounded session queries require an active read-only snapshot",
+                )
+                .await;
+        };
+        let analysis = self.guard.analyze_statement(sql);
+        let external_effects = Effects::SESSION_STATE.union(Effects::HOST_OR_FILE_ACCESS);
+        if !analysis.facts.is_single_read()
+            || analysis.facts.effects.writes()
+            || analysis.facts.effects.intersects(external_effects)
+        {
+            return self
+                .refuse(sql, "read_only_snapshot_refusal", DriverError::ReadOnly)
+                .await;
+        }
+        let authorization = self
+            .guard
+            .authorize_classified(sql, analysis, Some(control), None)
+            .await?;
+        let control = &authorization.rearm(control);
+        let operation = self.guard.operation(
+            sql,
+            Some(batch.id),
+            &authorization.analysis.facts,
+            &authorization.decision,
+            authorization.approval_outcome,
+            authorization.preview_state,
+        );
+        self.guard.prepare_governed_read(&operation).await?;
+        let start = Instant::now();
+        let result = self
+            .guard
+            .caught_read(
+                "BOUNDED SESSION QUERY",
+                self.inner
+                    .query_result_sets_bounded_controlled(sql, params, max_rows, max_bytes, control),
+            )
+            .await
+            .map(|result| {
+                self.guard
+                    .mask_result_batch_for_analysis(&authorization.analysis, result)
+            });
+        let rows = result.as_ref().ok().map(QueryResultBatch::retained_rows);
+        self.guard.audit_read_result(&operation, start, &result, rows).await?;
+        if let Err(error) = &result {
+            self.note_lost_session(error);
+            if self.guard.ctx.driver_id == "postgres"
+                && let Some(batch) = self.batch.as_mut()
+            {
+                batch.aborted = true;
+            }
+        }
+        result
+    }
+
     async fn open_query_cursor_controlled(
         &mut self,
         sql: &str,
@@ -745,7 +822,7 @@ impl PolicySession {
             batch.read_only
                 && (analysis.facts.writes()
                     || analysis.facts.effects.writes()
-                    || analysis.facts.effects.contains(external_effects))
+                    || analysis.facts.effects.intersects(external_effects))
         }) {
             return self
                 .refuse(sql, "read_only_snapshot_refusal", DriverError::ReadOnly)
