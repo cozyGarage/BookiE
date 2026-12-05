@@ -1,1 +1,1 @@
-SSH: TCP tunnels now refuse local peers unless the operating system verifies they belong to the same user.
+SSH: TCP forwarding now fails early on platforms that cannot verify local peer identity.

@@ -75,6 +75,10 @@ pub enum SshError {
     KeyboardInteractiveUnsupported,
     #[error("SSH jump chain requires at least one hop")]
     EmptyChain,
+    #[error(
+        "same-user identity for SSH TCP forwarding cannot be verified on this platform; use a Unix-socket forward or another transport"
+    )]
+    TcpPeerIdentityUnavailable,
     #[error("read private key {path}: {source}")]
     Key {
         path: PathBuf,
@@ -367,6 +371,11 @@ impl SshTunnel {
     ) -> Result<Self, SshError> {
         if hops.is_empty() {
             return Err(SshError::EmptyChain);
+        }
+        if !peer_uid::tcp_peer_identity_supported()
+            && (hops.len() > 1 || !matches!(&bind, LocalBind::Socket { .. }))
+        {
+            return Err(SshError::TcpPeerIdentityUnavailable);
         }
 
         let mut upstream: Vec<SshTunnel> = Vec::new();

@@ -65,6 +65,11 @@ impl OpenSshSession {
         if self.is_closed() {
             return Err(self.master_exited());
         }
+        if !crate::peer_uid::tcp_peer_identity_supported()
+            && matches!(&route, ForwardRoute::LoopbackTcp | ForwardRoute::FixedLoopbackTcp(_))
+        {
+            return Err(OpenSshError::TcpPeerIdentityUnavailable);
+        }
         let (listener, ssh_listen) = match route {
             ForwardRoute::LoopbackTcp | ForwardRoute::FixedLoopbackTcp(_) => {
                 let port = match route {

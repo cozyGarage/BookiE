@@ -507,3 +507,19 @@ async fn a_fixed_loopback_forward_on_a_busy_port_is_a_local_bind_error_naming_th
     assert!(detail.contains(&busy.to_string()), "{detail}");
     assert!(!fake.calls().iter().any(|call| call.contains("-O forward")));
 }
+
+#[cfg(not(target_os = "linux"))]
+#[tokio::test]
+async fn tcp_forwards_are_refused_before_open_ssh_when_peer_identity_is_unavailable() {
+    let fake = Fake::new();
+    let session = fake.connect(OpenSshAuth::Agent).await.unwrap();
+    let target = ForwardTarget::new("db.internal", 5432).unwrap();
+
+    for route in [ForwardRoute::LoopbackTcp, ForwardRoute::FixedLoopbackTcp(15432)] {
+        assert!(matches!(
+            session.forward(target.clone(), route).await,
+            Err(OpenSshError::TcpPeerIdentityUnavailable)
+        ));
+    }
+    assert_eq!(forward_calls(&fake), 0);
+}

@@ -154,6 +154,45 @@ fn empty_chain_is_rejected() {
     assert!(matches!(result, Err(SshError::EmptyChain)));
 }
 
+#[cfg(not(target_os = "linux"))]
+#[tokio::test]
+async fn tcp_built_in_forwards_are_refused_without_peer_identity_support() {
+    let hop = SshConfig {
+        host: "127.0.0.1".into(),
+        port: 22,
+        username: "test".into(),
+        auth: SshAuth::Agent,
+        local_port: None,
+    };
+
+    assert!(matches!(
+        SshTunnel::open(hop.clone(), "db.internal".into(), 5432, UnknownHostKey::Learn).await,
+        Err(SshError::TcpPeerIdentityUnavailable)
+    ));
+    assert!(matches!(
+        SshTunnel::open_chain_on_port(
+            std::slice::from_ref(&hop),
+            "db.internal".into(),
+            5432,
+            15432,
+            UnknownHostKey::Learn
+        )
+        .await,
+        Err(SshError::TcpPeerIdentityUnavailable)
+    ));
+    assert!(matches!(
+        SshTunnel::open_chain_socket(
+            &[hop.clone(), hop],
+            "db.internal".into(),
+            5432,
+            "db.sock",
+            UnknownHostKey::Learn
+        )
+        .await,
+        Err(SshError::TcpPeerIdentityUnavailable)
+    ));
+}
+
 #[test]
 fn open_is_single_hop_wrapper_shape() {
     let cfg = SshConfig {

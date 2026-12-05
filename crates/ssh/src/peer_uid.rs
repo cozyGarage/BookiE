@@ -1,5 +1,9 @@
 use std::net::SocketAddr;
 
+pub(crate) const fn tcp_peer_identity_supported() -> bool {
+    cfg!(target_os = "linux")
+}
+
 pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -63,6 +67,11 @@ mod tests {
 
     fn loopback(port: u16) -> SocketAddrV4 {
         SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)
+    }
+
+    #[test]
+    fn peer_identity_support_matches_the_implemented_platform() {
+        assert_eq!(tcp_peer_identity_supported(), cfg!(target_os = "linux"));
     }
 
     #[test]
