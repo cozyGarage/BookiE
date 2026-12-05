@@ -151,6 +151,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "DuckDB uses the default unsupported operation without a database statement",
     ),
     (
+        "trigger_definition_controlled",
+        "DuckDB uses the default unsupported operation without a database statement",
+    ),
+    (
         "fetch_columns_controlled",
         "reads information_schema in process; bounded by schema size",
     ),
