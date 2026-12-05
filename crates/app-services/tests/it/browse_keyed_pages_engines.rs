@@ -10,6 +10,8 @@ const MYSQL_TEST_TAG: &str = "8.4.13";
 const MSSQL_TEST_TAG: &str = "2022-CU23-ubuntu-22.04";
 const ROWS: i64 = 7_000;
 const PAGE: u64 = 5_000;
+const DIGITS: &str = "(SELECT 0 d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 \
+                      UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
 
 fn columns() -> [ColumnInfo; 2] {
     let column = |name: &str, data_type: &str, primary_key: bool| ColumnInfo {
@@ -88,8 +90,9 @@ async fn mysql_keyed_pages_follow_the_key_on_an_insertion_ordered_table() {
         .unwrap();
     connection
         .execute(&format!(
-            "INSERT INTO keyed WITH RECURSIVE n(i) AS (SELECT {ROWS} UNION ALL SELECT i - 1 FROM n WHERE i > 1) \
-             SELECT i, CONCAT('row ', i) FROM n"
+            "INSERT INTO keyed SELECT n, CONCAT('row ', n) FROM ( \
+             SELECT a.d * 1000 + b.d * 100 + c.d * 10 + e.d + 1 AS n FROM {DIGITS} a, {DIGITS} b, {DIGITS} c, {DIGITS} e \
+             ) numbers WHERE n <= {ROWS} ORDER BY n DESC"
         ))
         .await
         .unwrap();
