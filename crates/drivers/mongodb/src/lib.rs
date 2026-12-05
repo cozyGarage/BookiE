@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::time::Duration;
 
 mod codec;
@@ -367,19 +367,33 @@ fn query_result_for_docs(columns: Vec<ColumnInfo>, docs: &[Document], truncated:
     }
 }
 
-fn bounded_collection_names(
-    mut names: Vec<String>,
+async fn bounded_collection_names<S>(
+    mut cursor: S,
     database: &str,
     limit: usize,
-) -> bookie_core::CatalogListing<TableInfo> {
-    let truncated = names.len() > limit;
-    if truncated {
-        names.select_nth_unstable(limit);
-        names.truncate(limit);
+) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError>
+where
+    S: futures::TryStream<Ok = Document, Error = mongodb::error::Error> + Unpin,
+{
+    let mut names = BinaryHeap::new();
+    let mut truncated = false;
+    while let Some(document) = cursor.try_next().await.map_err(map_mongo_error)? {
+        let name = document
+            .get_str("name")
+            .map_err(|_| DriverError::Internal("missing collection name".into()))?;
+        if names.len() < limit {
+            names.push(name.to_owned());
+        } else {
+            truncated = true;
+            if names.peek().is_some_and(|largest: &String| name < largest.as_str()) {
+                names.pop();
+                names.push(name.to_owned());
+            }
+        }
     }
-    names.sort_unstable();
-    bookie_core::CatalogListing {
+    Ok(bookie_core::CatalogListing {
         items: names
+            .into_sorted_vec()
             .into_iter()
             .map(|name| TableInfo {
                 schema: Some(database.to_owned()),
@@ -387,7 +401,7 @@ fn bounded_collection_names(
             })
             .collect(),
         truncated,
-    }
+    })
 }
 
 #[async_trait]
@@ -446,12 +460,12 @@ impl Connection for MongodbConnection {
         }
         run_controlled(
             async {
-                let names = self.db().list_collection_names().await.map_err(map_mongo_error)?;
-                Ok(bounded_collection_names(
-                    names,
-                    &self.database_name,
-                    bookie_core::CATALOG_OBJECT_LIMIT,
-                ))
+                let cursor = self
+                    .db()
+                    .run_cursor_command(doc! { "listCollections": 1, "nameOnly": true, "cursor": { "batchSize": 128 } })
+                    .await
+                    .map_err(map_mongo_error)?;
+                bounded_collection_names(cursor, &self.database_name, bookie_core::CATALOG_OBJECT_LIMIT).await
             },
             control,
         )
