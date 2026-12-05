@@ -854,8 +854,7 @@ impl LiveSession {
             .ok_or("Definitions are available for schema-qualified functions and procedures")?;
         let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + PAGE_TIMEOUT));
         let lookup = self
-            .runtime
-            .block_on(
+            .run_session_work(
                 self.sessions
                     .read_routine_definition(self.session_id, &routine, &control),
             )
