@@ -259,7 +259,10 @@ fn mysql_refuses_backslash_comments_and_other_dialects_preserve_them() {
 
 #[test]
 fn mysql_table_comments_quote_clear_and_refuse_mode_dependent_text() {
-    use super::{BuildDdlError, build_create_table_with_table_comment, build_table_comment, supports_table_comment};
+    use super::{
+        BuildDdlError, CreateTableOptions, build_create_table_with_table_comment, build_table_comment,
+        supports_table_comment,
+    };
     assert!(supports_table_comment("mysql"));
     assert_eq!(
         build_table_comment("mysql", Some("odd`db"), "t", Some("owner's note")).unwrap(),
@@ -280,8 +283,10 @@ fn mysql_table_comments_quote_clear_and_refuse_mode_dependent_text() {
         &[draft("id", None)],
         &[],
         &[],
-        None,
-        Some("owner's note"),
+        CreateTableOptions {
+            default_collation: None,
+            table_comment: Some("owner's note"),
+        },
     )
     .unwrap();
     assert_eq!(mysql.len(), 1);
@@ -293,8 +298,10 @@ fn mysql_table_comments_quote_clear_and_refuse_mode_dependent_text() {
         &[draft("id", None)],
         &[],
         &[],
-        None,
-        Some("owner's note"),
+        CreateTableOptions {
+            default_collation: None,
+            table_comment: Some("owner's note"),
+        },
     )
     .unwrap();
     assert_eq!(postgres.len(), 2);

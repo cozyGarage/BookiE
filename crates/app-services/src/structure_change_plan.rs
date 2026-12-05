@@ -1,6 +1,6 @@
 use bookie_core::sql_ddl::{
-    BuildDdlError, DraftColumn, StructureOp, build_create_table_with_table_comment, build_table_comment,
-    materialize_ops,
+    BuildDdlError, CreateTableOptions, DraftColumn, StructureOp, build_create_table_with_table_comment,
+    build_table_comment, materialize_ops,
 };
 use bookie_core::sql_dialect::quote_ident;
 use bookie_core::{ColumnInfo, ForeignKeyInfo, IndexInfo};
@@ -159,8 +159,19 @@ pub fn plan_create_table(
     table_comment: Option<&str>,
 ) -> Result<StructureChangePlan, StructureChangeError> {
     check_draft_columns(&columns)?;
-    let sql = build_create_table_with_table_comment(driver_id, schema, table, &columns, &[], &[], None, table_comment)
-        .map_err(describe)?;
+    let sql = build_create_table_with_table_comment(
+        driver_id,
+        schema,
+        table,
+        &columns,
+        &[],
+        &[],
+        CreateTableOptions {
+            default_collation: None,
+            table_comment,
+        },
+    )
+    .map_err(describe)?;
     Ok(plan_from_sql(sql))
 }
 

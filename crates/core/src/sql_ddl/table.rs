@@ -8,6 +8,12 @@ use super::types::{
     sql_literal, validate_table, validated_comment,
 };
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CreateTableOptions<'a> {
+    pub default_collation: Option<&'a str>,
+    pub table_comment: Option<&'a str>,
+}
+
 pub fn supports_table_comment(driver_id: &str) -> bool {
     matches!(driver_id, "postgres" | "mssql" | "mysql")
 }
@@ -129,12 +135,18 @@ pub fn build_create_table_with_table_comment(
     columns: &[DraftColumn],
     indexes: &[IndexInfo],
     fks: &[ForeignKeyInfo],
-    default_collation: Option<&str>,
-    table_comment: Option<&str>,
+    options: CreateTableOptions<'_>,
 ) -> Result<Vec<String>, BuildDdlError> {
-    let mut statements =
-        build_create_table_with_default_collation(driver_id, schema, table, columns, indexes, fks, default_collation)?;
-    if let Some(comment) = table_comment.filter(|comment| !comment.is_empty()) {
+    let mut statements = build_create_table_with_default_collation(
+        driver_id,
+        schema,
+        table,
+        columns,
+        indexes,
+        fks,
+        options.default_collation,
+    )?;
+    if let Some(comment) = options.table_comment.filter(|comment| !comment.is_empty()) {
         if driver_id == "mysql" {
             let option = mysql_table_comment_option(Some(comment))?;
             let Some(create_statement) = statements.first_mut() else {
