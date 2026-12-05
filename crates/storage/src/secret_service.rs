@@ -152,11 +152,8 @@ async fn open_without_creating_a_keyring() -> Result<Option<Keyring>, StorageErr
     Ok(collection.map(Keyring::DBus))
 }
 
-fn open_error(error: oo7::Error) -> StorageError {
-    match keyring_failure(&error) {
-        crate::KeyringFailure::Other(_) => StorageError::Keyring(crate::KeyringFailure::Unavailable),
-        failure => StorageError::Keyring(failure),
-    }
+pub(super) fn open_error(error: oo7::Error) -> StorageError {
+    StorageError::Keyring(keyring_failure(&error))
 }
 
 pub(super) fn map_err(e: oo7::Error) -> StorageError {
