@@ -264,8 +264,16 @@ pub(crate) async fn routine_definition(
     };
     let lines = connection
         .read_query_with_control(
-            "SELECT text FROM all_source WHERE owner = :1 AND name = :2 AND type = :3 ORDER BY line",
-            vec![routine.schema.clone(), routine.name.clone(), kind.clone()],
+            "SELECT text FROM (SELECT text, line, \
+                 SUM(LENGTHB(text)) OVER (ORDER BY line) - LENGTHB(text) AS before_bytes \
+                 FROM all_source WHERE owner = :1 AND name = :2 AND type = :3) \
+             WHERE before_bytes <= :4 ORDER BY line",
+            vec![
+                routine.schema.clone(),
+                routine.name.clone(),
+                kind.clone(),
+                bookie_core::ROUTINE_DEFINITION_LIMIT_BYTES.to_string(),
+            ],
             ROUTINE_LINES + 1,
             control,
         )
@@ -291,7 +299,7 @@ pub(crate) async fn routine_definition(
         kind: kind.to_ascii_lowercase(),
         identity_arguments: String::new(),
         definition,
-        total_bytes: (line_count <= ROUTINE_LINES).then_some(source.len() as u64),
+        total_bytes: (line_count <= ROUTINE_LINES && !cut).then_some(source.len() as u64),
         truncated: cut || line_count > ROUTINE_LINES,
     }))
 }

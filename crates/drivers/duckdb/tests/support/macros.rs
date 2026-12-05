@@ -58,3 +58,37 @@ async fn macros_are_listed_as_routines_and_show_their_definition() {
     );
     assert!(connection.list_objects(CatalogObjectKind::Trigger, None).await.is_err());
 }
+
+#[tokio::test]
+async fn an_attached_database_does_not_lend_its_views_or_macros() {
+    let connection = DuckdbDriver
+        .connect(ConnectOptions {
+            database: ":memory:".into(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    for sql in [
+        "ATTACH ':memory:' AS other",
+        "CREATE MACRO other.main.foreign_macro(x) AS x + 1",
+        "CREATE VIEW other.main.foreign_view AS SELECT 1 AS one",
+    ] {
+        connection.execute(sql).await.unwrap();
+    }
+
+    let listed = connection.list_objects(CatalogObjectKind::Routine, None).await.unwrap();
+    assert!(listed.iter().all(|object| object.name != "foreign_macro"), "{listed:?}");
+    let routine = RoutineRef {
+        schema: "main".into(),
+        name: "foreign_macro".into(),
+        identity_arguments: None,
+    };
+    assert_eq!(
+        connection.routine_definition(&routine).await.unwrap(),
+        RoutineLookup::NotFound
+    );
+    assert_eq!(
+        connection.view_definition(Some("main"), "foreign_view").await.unwrap(),
+        None
+    );
+}
