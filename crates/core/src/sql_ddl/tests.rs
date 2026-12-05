@@ -98,6 +98,43 @@ fn postgres_legacy_metadata_without_type_identity_is_refused() {
 }
 
 #[test]
+fn postgres_interval_precision_and_fields_round_trip_from_catalog_metadata() {
+    for (data_type, ddl_type) in [
+        ("interval", "interval(3)"),
+        ("interval", "interval day to second(3)"),
+        ("interval", "interval year to month"),
+        ("interval[]", "interval(3)[]"),
+    ] {
+        let mut original = mysql_generated_info(data_type);
+        original.is_generated = false;
+        original.ddl_data_type = Some(ddl_type.into());
+        let draft = DraftColumn::from_info(original);
+        let sql = build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).unwrap();
+        assert!(sql[0].contains(ddl_type), "{ddl_type}: {:?}", sql);
+    }
+}
+
+#[test]
+fn postgres_unqualified_catalog_ddl_type_cannot_inject_a_column_constraint() {
+    for candidate in [
+        "interval(3) NOT NULL",
+        "interval(3) DEFAULT '1 day'",
+        "interval(3); DROP TABLE x",
+        "interval(3)/*x*/",
+        "interval(3) -- x",
+    ] {
+        let mut original = mysql_generated_info("interval");
+        original.is_generated = false;
+        original.ddl_data_type = Some(candidate.into());
+        let draft = DraftColumn::from_info(original);
+        assert!(
+            build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err(),
+            "unqualified catalog type metadata must not inject a clause: {candidate}"
+        );
+    }
+}
+
+#[test]
 fn postgres_catalog_ddl_type_cannot_inject_a_column_constraint() {
     for candidate in [
         "text NOT NULL DEFAULT 'injected'",
