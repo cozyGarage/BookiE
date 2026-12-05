@@ -431,7 +431,7 @@ pub fn column_comment_capability(driver_id: &str) -> ColumnCommentCapability {
     match driver_id {
         "mysql" => ColumnCommentCapability::ExistingAndNewInline,
         "clickhouse" => ColumnCommentCapability::NewInlineExistingSeparate,
-        "postgres" | "mssql" => ColumnCommentCapability::ExistingAndNewSeparate,
+        "postgres" | "mssql" | "duckdb" => ColumnCommentCapability::ExistingAndNewSeparate,
         _ => ColumnCommentCapability::Unsupported,
     }
 }

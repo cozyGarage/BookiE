@@ -11,6 +11,8 @@ mod bigint_map;
 mod bigint_struct;
 #[path = "support/catalog_views.rs"]
 mod catalog_views;
+#[path = "support/comments.rs"]
+mod comments;
 #[path = "support/extended_timestamptz.rs"]
 mod extended_timestamptz;
 #[path = "support/uhugeint_fixed_array.rs"]

@@ -15,7 +15,7 @@ pub struct CreateTableOptions<'a> {
 }
 
 pub fn supports_table_comment(driver_id: &str) -> bool {
-    matches!(driver_id, "postgres" | "mssql" | "mysql")
+    matches!(driver_id, "postgres" | "mssql" | "mysql" | "duckdb" | "clickhouse")
 }
 
 pub fn mysql_table_comment_option(comment: Option<&str>) -> Result<String, BuildDdlError> {
@@ -48,6 +48,13 @@ pub fn build_table_comment(
     }
     if driver_id == "mssql" {
         return Ok(mssql_set_comment(driver_id, schema, table, None, comment));
+    }
+    if driver_id == "clickhouse" {
+        return Ok(format!(
+            "ALTER TABLE {} MODIFY COMMENT {}",
+            qualified_table(driver_id, schema, table),
+            string_literal(driver_id, comment.unwrap_or(""))
+        ));
     }
     let table = qualified_table(driver_id, schema, table);
     let value = comment.map_or_else(|| "NULL".to_string(), |text| string_literal(driver_id, text));
