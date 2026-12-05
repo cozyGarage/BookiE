@@ -13,6 +13,7 @@ path = "src/lib.rs"
 [dependencies]
 rskafka = { version = "0.6", default-features = false, features = ["compression-gzip", "compression-lz4", "compression-snappy"] }
 tokio = { workspace = true, features = ["time"] }
+futures.workspace = true
 
 [dev-dependencies]
 chrono.workspace = true

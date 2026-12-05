@@ -1998,6 +1998,7 @@ name = "bookie-kafka-browser"
 version = "0.3.0"
 dependencies = [
  "chrono",
+ "futures",
  "rskafka",
  "testcontainers-modules",
  "tokio",

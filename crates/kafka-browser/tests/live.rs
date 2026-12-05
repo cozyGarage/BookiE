@@ -33,8 +33,34 @@ async fn topics_report_their_offsets_and_a_tail_returns_the_newest_records() {
         })
         .collect();
     producer.produce(records, Compression::NoCompression).await.unwrap();
+    admin
+        .controller_client()
+        .unwrap()
+        .create_topic("payments", 3, 1, 5_000)
+        .await
+        .unwrap();
+    let third = admin
+        .partition_client("payments", 2, UnknownTopicHandling::Retry)
+        .await
+        .unwrap();
+    let payments: Vec<Record> = (0..2)
+        .map(|n| Record {
+            key: None,
+            value: Some(format!("payment {n}").into_bytes()),
+            headers: Default::default(),
+            timestamp: chrono::Utc::now(),
+        })
+        .collect();
+    third.produce(payments, Compression::NoCompression).await.unwrap();
 
     let topics = list_topics(&brokers).await.unwrap();
+    let payments = topics.iter().find(|t| t.name == "payments").expect("payments listed");
+    let offsets: Vec<(i32, i64, i64)> = payments
+        .partitions
+        .iter()
+        .map(|p| (p.id, p.earliest, p.latest))
+        .collect();
+    assert_eq!(offsets, [(0, 0, 0), (1, 0, 0), (2, 0, 2)]);
     let orders = topics.iter().find(|t| t.name == "orders").expect("orders listed");
     assert_eq!(orders.partitions.len(), 1);
     assert_eq!((orders.partitions[0].earliest, orders.partitions[0].latest), (0, 5));
