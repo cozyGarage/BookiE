@@ -475,8 +475,17 @@ async fn a_fixed_loopback_forward_listens_on_the_requested_port() {
         panic!("expected a loopback port");
     };
     assert_eq!(address.port(), port);
-    let spec = format!("-O forward -L 127.0.0.1:{port}:db.internal:5432 -- bookie");
-    assert!(fake.calls().iter().any(|call| call.ends_with(&spec)));
+    assert!(
+        std::net::TcpStream::connect(address).is_ok(),
+        "the relay listens on the requested port"
+    );
+    let calls = fake.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|call| call.contains("-O forward -L /") && call.ends_with(":db.internal:5432 -- bookie")),
+        "OpenSSH forwards from a private socket, not the port: {calls:?}"
+    );
 }
 
 #[tokio::test]
