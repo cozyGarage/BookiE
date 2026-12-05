@@ -115,6 +115,15 @@ fn postgres_interval_precision_and_fields_round_trip_from_catalog_metadata() {
 }
 
 #[test]
+fn postgres_interval_metadata_cannot_retype_a_non_interval_column() {
+    let mut original = mysql_generated_info("text");
+    original.is_generated = false;
+    original.ddl_data_type = Some("interval(3)".into());
+    let draft = DraftColumn::from_info(original);
+    assert!(build_create_table("postgres", Some("public"), "copy", &[draft], &[], &[]).is_err());
+}
+
+#[test]
 fn postgres_unqualified_catalog_ddl_type_cannot_inject_a_column_constraint() {
     for candidate in [
         "interval(3) NOT NULL",

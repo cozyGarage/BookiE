@@ -900,7 +900,10 @@ pub(crate) fn render_column_definition(
             .original
             .as_ref()
             .is_some_and(|original| original.data_type == column.data_type && original.ddl_data_type.is_some());
-    let rendered_type = if catalog_type_from_original && is_postgres_interval_type(ddl_type) {
+    let rendered_type = if catalog_type_from_original
+        && column.data_type.starts_with("interval")
+        && is_postgres_interval_type(ddl_type)
+    {
         ddl_type.to_owned()
     } else if catalog_type_from_original && (ddl_type != column.data_type || ddl_type.contains('.')) {
         render_catalog_ddl_type(ddl_type)?
