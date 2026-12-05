@@ -104,6 +104,10 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "open_pooled_session_controlled",
+        "DuckDB refuses dedicated sessions without dispatching a statement",
+    ),
+    (
         "insert_key_values_controlled",
         "The default refuses typed import without dispatch",
     ),

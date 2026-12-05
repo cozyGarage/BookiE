@@ -124,6 +124,10 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "open_pooled_session_controlled",
+        "opens a dedicated session under the controlled wrapper and runs no user statement",
+    ),
+    (
         "insert_text_documents_controlled",
         "the SQLite trait default rejects typed document imports without executing a statement",
     ),
