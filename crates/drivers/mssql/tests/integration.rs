@@ -1144,12 +1144,9 @@ async fn value_contract_datetimeoffset_keeps_its_offset_through_results_paramete
         }),
         column: 0,
     };
-    let copied = bookie_app_services::result_copy::render(
-        bookie_app_services::result_copy::CopyFormat::Insert,
-        &context,
-        &rows,
-    )
-    .unwrap();
+    let copied =
+        bookie_app_services::result_copy::render(bookie_app_services::result_copy::CopyFormat::Insert, &context, &rows)
+            .unwrap();
     for statement in bookie_core::sql_lex::split_statements(&copied.text, "mssql") {
         conn.execute(&statement).await.unwrap();
     }
