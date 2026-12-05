@@ -8,10 +8,10 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
         };
         let ours = rustix::process::geteuid().as_raw();
         tokio::task::spawn_blocking(move || {
-            std::fs::read_to_string("/proc/net/tcp")
+            let owner = std::fs::read_to_string("/proc/net/tcp")
                 .ok()
-                .and_then(|table| owner_of_connection(&table, client, listener))
-                == Some(ours)
+                .and_then(|table| owner_of_connection(&table, client, listener));
+            owner_matches_user(owner, ours)
         })
         .await
         .unwrap_or(false)
@@ -21,6 +21,11 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
         let _ = (client, listener);
         false
     }
+}
+
+#[cfg(target_os = "linux")]
+fn owner_matches_user(owner: Option<u32>, expected: u32) -> bool {
+    owner == Some(expected)
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -76,6 +81,14 @@ mod tests {
             owner_of_connection("header\ngarbage line", loopback(1), loopback(2)),
             None
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_verified_matching_uid_is_accepted() {
+        assert!(owner_matches_user(Some(1000), 1000));
+        assert!(!owner_matches_user(Some(1001), 1000));
+        assert!(!owner_matches_user(None, 1000));
     }
 
     #[cfg(target_os = "linux")]
