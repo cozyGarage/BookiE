@@ -74,6 +74,36 @@ pub(crate) async fn columns(
     Ok(result.rows.iter().map(declared_column).collect())
 }
 
+pub(crate) async fn view_definition(
+    connection: &OracleConnection,
+    schema: Option<&str>,
+    name: &str,
+    control: Option<&OperationControl>,
+) -> Result<Option<String>, DriverError> {
+    let owner = match schema {
+        Some(schema) => schema.to_string(),
+        None => current_schema(connection, control).await?,
+    };
+    let result = connection
+        .read_query_with_control(
+            "SELECT text FROM all_views WHERE owner = :1 AND view_name = :2",
+            vec![owner.clone(), name.to_string()],
+            1,
+            control,
+        )
+        .await?;
+    let Some(body) = result.rows.iter().next().and_then(|row| text(row, 0)) else {
+        return Ok(None);
+    };
+    let definition = format!(
+        "CREATE OR REPLACE VIEW {}.{} AS\n{}",
+        bookie_core::sql_dialect::quote_ident("oracle", &owner),
+        bookie_core::sql_dialect::quote_ident("oracle", name),
+        body.trim_start()
+    );
+    Ok(Some(bookie_core::cap_definition_marked(&definition)))
+}
+
 async fn current_schema(
     connection: &OracleConnection,
     control: Option<&OperationControl>,
