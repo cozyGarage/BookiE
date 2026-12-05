@@ -1,0 +1,1 @@
+DuckDB view and macro lookups ignore other attached databases; Oracle routine reads stop at 64 KiB; large JSON copy checks no longer encode twice; a decimal 0 imports into NUMERIC(p,p); the foreign-key picker no longer opens over an inline edit.

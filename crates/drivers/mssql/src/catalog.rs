@@ -15,7 +15,7 @@ pub(crate) const SUPPORTED_KINDS: &[CatalogObjectKind] = &[
 
 const TRIGGERS_SQL: &str = "SELECT s.name AS schema_name, \
     tr.name AS trigger_name, \
-    'on ' + o.name + CASE WHEN tr.is_disabled = 1 THEN ' (disabled)' ELSE '' END AS detail \
+    CASE WHEN tr.is_disabled = 1 THEN '(disabled) ' ELSE '' END + 'on ' + o.name AS detail \
     FROM sys.triggers tr \
     JOIN sys.objects o ON o.object_id = tr.parent_id \
     JOIN sys.schemas s ON s.schema_id = o.schema_id \
