@@ -23,6 +23,9 @@ pub(crate) fn cell(value: Option<CqlValue>) -> Value {
         CqlValue::Varint(varint) => exact_number(&decimal_digits(varint.as_signed_bytes_be_slice(), 0)),
         CqlValue::Decimal(decimal) => {
             let (bytes, scale) = decimal.as_signed_be_bytes_slice_and_exponent();
+            if scale.unsigned_abs() > MAX_DECIMAL_SCALE {
+                return Value::Undecodable("decimal".into());
+            }
             exact_number(&decimal_digits(bytes, scale))
         }
         CqlValue::Blob(bytes) => Value::Bytes(bytes),
@@ -51,18 +54,25 @@ pub(crate) fn cell(value: Option<CqlValue>) -> Value {
             "{}mo{}d{}ns",
             duration.months, duration.days, duration.nanoseconds
         )),
-        nested => Value::JsonText(to_json(&nested).to_string()),
+        nested => to_json(&nested).map_or_else(
+            || Value::Undecodable("collection with a value JSON cannot hold".into()),
+            |json| Value::JsonText(json.to_string()),
+        ),
     }
 }
 
+const MAX_DECIMAL_SCALE: u32 = 10_000;
+
 fn exact_number(digits: &str) -> Value {
-    digits
-        .parse::<rust_decimal::Decimal>()
-        .map_or_else(|_| Value::Text(digits.to_string()), Value::Decimal)
+    rust_decimal::Decimal::from_str_exact(digits).map_or_else(|_| Value::Text(digits.to_string()), Value::Decimal)
 }
 
-fn to_json(value: &CqlValue) -> serde_json::Value {
-    match value {
+fn finite(number: f64) -> Option<serde_json::Value> {
+    number.is_finite().then(|| json!(number))
+}
+
+fn to_json(value: &CqlValue) -> Option<serde_json::Value> {
+    Some(match value {
         CqlValue::Empty => serde_json::Value::Null,
         CqlValue::Ascii(text) | CqlValue::Text(text) => json!(text),
         CqlValue::Boolean(flag) => json!(flag),
@@ -71,28 +81,33 @@ fn to_json(value: &CqlValue) -> serde_json::Value {
         CqlValue::Int(number) => json!(number),
         CqlValue::BigInt(number) => big_integer(*number),
         CqlValue::Counter(counter) => big_integer(counter.0),
-        CqlValue::Float(number) => json!(number),
-        CqlValue::Double(number) => json!(number),
+        CqlValue::Float(number) => finite(f64::from(*number))?,
+        CqlValue::Double(number) => finite(*number)?,
         CqlValue::List(items) | CqlValue::Set(items) | CqlValue::Vector(items) => {
-            serde_json::Value::Array(items.iter().map(to_json).collect())
+            serde_json::Value::Array(items.iter().map(to_json).collect::<Option<_>>()?)
         }
         CqlValue::Tuple(items) => serde_json::Value::Array(
             items
                 .iter()
-                .map(|item| item.as_ref().map_or(serde_json::Value::Null, to_json))
-                .collect(),
+                .map(|item| item.as_ref().map_or(Some(serde_json::Value::Null), to_json))
+                .collect::<Option<_>>()?,
         ),
         CqlValue::Map(pairs) => serde_json::Value::Array(
             pairs
                 .iter()
-                .map(|(key, value)| serde_json::Value::Array(vec![to_json(key), to_json(value)]))
-                .collect(),
+                .map(|(key, value)| Some(serde_json::Value::Array(vec![to_json(key)?, to_json(value)?])))
+                .collect::<Option<_>>()?,
         ),
         CqlValue::UserDefinedType { fields, .. } => serde_json::Value::Object(
             fields
                 .iter()
-                .map(|(name, value)| (name.clone(), value.as_ref().map_or(serde_json::Value::Null, to_json)))
-                .collect(),
+                .map(|(name, value)| {
+                    Some((
+                        name.clone(),
+                        value.as_ref().map_or(Some(serde_json::Value::Null), to_json)?,
+                    ))
+                })
+                .collect::<Option<_>>()?,
         ),
         other => match cell(Some(other.clone())) {
             Value::Text(text) => json!(text),
@@ -102,9 +117,10 @@ fn to_json(value: &CqlValue) -> serde_json::Value {
             Value::Time(time) => json!(time.to_string()),
             Value::TimestampTz(timestamp) => json!(timestamp.to_rfc3339()),
             Value::Bytes(bytes) => json!(bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()),
-            _ => serde_json::Value::Null,
+            Value::Null => serde_json::Value::Null,
+            _ => return None,
         },
-    }
+    })
 }
 
 fn big_integer(number: i64) -> serde_json::Value {
@@ -161,6 +177,41 @@ fn decimal_digits(bytes: &[u8], scale: i32) -> String {
 mod tests {
     use super::*;
     use scylla::value::{Counter, CqlDate, CqlDecimal, CqlTime, CqlTimestamp, CqlVarint};
+
+    #[test]
+    fn a_decimal_with_more_digits_than_rust_decimal_holds_stays_exact_text() {
+        let digits = "0.12345678901234567890123456789012";
+        let unscaled: i128 = 12_345_678_901_234_567_890_123_456_789_012;
+        let decimal = CqlDecimal::from_signed_be_bytes_and_exponent(unscaled.to_be_bytes().to_vec(), 32);
+        assert_eq!(cell(Some(CqlValue::Decimal(decimal))), Value::Text(digits.into()));
+    }
+
+    #[test]
+    fn a_decimal_with_an_absurd_scale_is_refused_before_allocating() {
+        let decimal = CqlDecimal::from_signed_be_bytes_and_exponent(vec![1], i32::MIN + 1);
+        assert_eq!(
+            cell(Some(CqlValue::Decimal(decimal))),
+            Value::Undecodable("decimal".into())
+        );
+    }
+
+    #[test]
+    fn a_collection_holding_a_value_json_cannot_hold_is_refused_not_nulled() {
+        for list in [
+            vec![CqlValue::Double(f64::NAN), CqlValue::Double(1.0)],
+            vec![CqlValue::Float(f32::INFINITY)],
+            vec![CqlValue::Timestamp(CqlTimestamp(i64::MAX))],
+        ] {
+            assert!(
+                matches!(cell(Some(CqlValue::List(list.clone()))), Value::Undecodable(_)),
+                "{list:?}"
+            );
+        }
+        assert_eq!(
+            cell(Some(CqlValue::List(vec![CqlValue::Double(1.5)]))),
+            Value::JsonText("[1.5]".into())
+        );
+    }
 
     #[test]
     fn integers_keep_their_width_and_counters_are_integers() {

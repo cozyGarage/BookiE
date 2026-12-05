@@ -1,0 +1,1 @@
+MongoDB, Cassandra and Oracle no longer round decimals beyond 28 digits, turn NaN or unreadable values inside Cassandra collections into null, or store integers beyond 64 bits from MongoDB filters and inserts as rounded doubles.
