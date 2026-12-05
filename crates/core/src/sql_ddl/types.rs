@@ -397,6 +397,7 @@ pub enum ColumnCommentCapability {
     NewColumnOnlyInline,
     ExistingAndNewInline,
     ExistingAndNewSeparate,
+    NewInlineExistingSeparate,
 }
 
 impl ColumnCommentCapability {
@@ -405,13 +406,22 @@ impl ColumnCommentCapability {
     }
 
     pub const fn allows_existing_column_edits(self) -> bool {
-        matches!(self, Self::ExistingAndNewInline | Self::ExistingAndNewSeparate)
+        matches!(
+            self,
+            Self::ExistingAndNewInline | Self::ExistingAndNewSeparate | Self::NewInlineExistingSeparate
+        )
+    }
+
+    pub const fn edits_existing_separately(self) -> bool {
+        matches!(self, Self::ExistingAndNewSeparate | Self::NewInlineExistingSeparate)
     }
 
     pub const fn placement(self) -> CommentPlacement {
         match self {
             Self::Unsupported => CommentPlacement::Unsupported,
-            Self::NewColumnOnlyInline | Self::ExistingAndNewInline => CommentPlacement::Inline,
+            Self::NewColumnOnlyInline | Self::ExistingAndNewInline | Self::NewInlineExistingSeparate => {
+                CommentPlacement::Inline
+            }
             Self::ExistingAndNewSeparate => CommentPlacement::Separate,
         }
     }
@@ -420,7 +430,7 @@ impl ColumnCommentCapability {
 pub fn column_comment_capability(driver_id: &str) -> ColumnCommentCapability {
     match driver_id {
         "mysql" => ColumnCommentCapability::ExistingAndNewInline,
-        "clickhouse" => ColumnCommentCapability::NewColumnOnlyInline,
+        "clickhouse" => ColumnCommentCapability::NewInlineExistingSeparate,
         "postgres" | "mssql" => ColumnCommentCapability::ExistingAndNewSeparate,
         _ => ColumnCommentCapability::Unsupported,
     }
@@ -694,6 +704,24 @@ pub(crate) fn column_comment_statement(
         None => "NULL".to_string(),
     };
     Ok(Some(format!("COMMENT ON COLUMN {target} IS {value}")))
+}
+
+pub(crate) fn existing_column_comment_statement(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    column: &DraftColumn,
+) -> Result<Option<String>, BuildDdlError> {
+    if driver_id != "clickhouse" {
+        return column_comment_statement(driver_id, schema, table, column);
+    }
+    let comment = validated_comment(column.comment.as_deref())?;
+    Ok(Some(format!(
+        "ALTER TABLE {} COMMENT COLUMN {} {}",
+        qualified_table(driver_id, schema, table),
+        quote_ident(driver_id, &column.name),
+        string_literal(driver_id, comment.unwrap_or(""))
+    )))
 }
 
 /// Write, update or drop the `MS_Description` extended property that
