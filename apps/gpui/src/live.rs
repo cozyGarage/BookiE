@@ -722,12 +722,8 @@ impl LiveSession {
         hidden_schemas: &[String],
     ) -> Result<bookie_core::CatalogListing<TableInfo>, String> {
         let control = OperationControl::with_timeout(Duration::from_secs(10));
-        self.runtime
-            .block_on(
-                self.sessions
-                    .read_table_inventory(self.session_id, hidden_schemas, &control),
-            )
-            .map_err(|error| error.to_string())
+        self.sessions
+            .read_table_inventory_blocking(self.session_id, hidden_schemas, &control)
     }
 
     pub fn publish_table_inventory(&self, tables: Vec<TableInfo>, truncated: bool) {

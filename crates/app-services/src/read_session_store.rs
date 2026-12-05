@@ -278,6 +278,15 @@ impl ReadSessionStore {
         Ok(bookie_core::CatalogListing { items, truncated })
     }
 
+    pub fn read_table_inventory_blocking(
+        &self,
+        id: SessionId,
+        hidden_schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<bookie_core::TableInfo>, String> {
+        crate::service_runtime::block_on(self.read_table_inventory(id, hidden_schemas, control))
+    }
+
     pub async fn read_view_definition(
         &self,
         id: SessionId,
