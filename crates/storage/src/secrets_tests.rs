@@ -27,7 +27,18 @@ fn a_missing_secret_service_is_recognised_from_the_dbus_error_text() {
 }
 
 #[cfg(not(target_os = "macos"))]
-use super::secret_service::{keyring_failure, legacy_attrs, map_err, names_missing_service, open};
+#[test]
+fn a_non_absence_keyring_error_does_not_enable_audit_key_fallback() {
+    use oo7::dbus::Error as DBus;
+
+    assert!(matches!(
+        open_error(oo7::Error::DBus(DBus::Deleted)),
+        crate::error::StorageError::Keyring(crate::KeyringFailure::Other(_))
+    ));
+}
+
+#[cfg(not(target_os = "macos"))]
+use super::secret_service::{keyring_failure, legacy_attrs, map_err, names_missing_service, open, open_error};
 use super::*;
 
 #[test]
