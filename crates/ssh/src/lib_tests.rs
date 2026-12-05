@@ -556,3 +556,18 @@ fn the_built_in_client_asks_first_for_the_key_type_it_already_knows() {
         "{rsa_known:?}"
     );
 }
+
+#[test]
+fn a_named_pipe_private_key_is_refused_instead_of_blocking_the_connect() {
+    let dir = tempfile::tempdir().unwrap();
+    let pipe = dir.path().join("id_ed25519");
+    let path = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(load_private_key(&pipe, None).is_err()).ok());
+
+    let refused = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("opening a named pipe must not block");
+    assert!(refused);
+}
