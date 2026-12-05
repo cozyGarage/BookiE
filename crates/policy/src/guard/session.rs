@@ -20,6 +20,9 @@ pub(crate) struct PolicySession {
     cursor: Option<ActiveCursor>,
     retired: Cell<bool>,
     ended_by_server: Cell<bool>,
+    /// The driver dropped the connection itself after a capped read, which
+    /// ends a read-only snapshot without any fault.
+    released_after_cap: bool,
     extra: ExtraSets,
 }
 
@@ -156,6 +159,7 @@ impl PolicyGuard {
             cursor: None,
             retired: Cell::new(false),
             ended_by_server: Cell::new(false),
+            released_after_cap: false,
             extra: ExtraSets::default(),
         })
     }
@@ -379,6 +383,9 @@ impl Session for PolicySession {
             });
         let rows = result.as_ref().ok().map(QueryResultBatch::retained_rows);
         self.guard.audit_read_result(&operation, start, &result, rows).await?;
+        if result.as_ref().is_ok_and(|batch| batch.truncated) && !self.is_usable() {
+            self.released_after_cap = true;
+        }
         if let Err(error) = &result {
             self.note_lost_session(error);
             if self.guard.ctx.driver_id == "postgres"
@@ -598,7 +605,10 @@ impl Session for PolicySession {
             None => Ok(()),
         };
         let cleanup = if let Some(batch) = self.batch {
-            if (!self.is_usable() && batch.read_only && !batch.wrote)
+            if self.released_after_cap && !self.retired.get() && batch.read_only && !batch.wrote {
+                record_released_read_only_batch(&self.guard, batch.id).await;
+                Ok(())
+            } else if (!self.is_usable() && batch.read_only && !batch.wrote)
                 || (!self.is_usable() && self.ended_by_server.get() && !batch.uncertain)
             {
                 record_ended_read_only_batch(&self.guard, batch.id).await;
@@ -1180,6 +1190,19 @@ impl PolicySession {
         pending_write.disarm();
         result.map(|result| (result, transaction_outcome))
     }
+}
+
+async fn record_released_read_only_batch(guard: &PolicyGuard, batch_id: Uuid) {
+    let operation = finish_operation(Finish::Rollback, batch_id);
+    let _ = guard.record_intent(&operation).await;
+    let outcome = AuditOutcome {
+        terminal_status: AuditTerminalStatus::Succeeded,
+        transaction_outcome: AuditTransactionOutcome::RolledBack,
+        rows_affected: None,
+        error_category: None,
+        duration_ms: 0,
+    };
+    let _ = guard.handle_write_outcome_failure(guard.record_outcome(&operation, outcome).await);
 }
 
 async fn record_ended_read_only_batch(guard: &PolicyGuard, batch_id: Uuid) {
