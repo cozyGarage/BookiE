@@ -211,6 +211,7 @@ Terminal audit states: `succeeded`, `failed`, `denied`, `cancelled`, `timed_out`
 - `full_access` on a stored token deserializes as `read_write`.
 - Shared-connection decisions short-circuit categorical evaluation (`shared_connection_decision` in `crates/policy/src/guard.rs`).
 - A dropped UI future is not proof the driver stopped. Cancellation must reach the database (ADR 0005).
+- Drivers can return per-object `ObjectWriteCapabilities` through the guarded metadata API. This is advisory UI metadata, defaults to `Unknown` when unavailable, and does not authorize or deny SQL; every write still passes `PolicyGuard`. PostgreSQL currently supplies this metadata, while the other drivers use the unknown default. Engine/object coverage, freshness and UI integration remain open in [#1065](https://github.com/cozyGarage/BookiE/issues/1065).
 
 ## Trust boundaries
 
