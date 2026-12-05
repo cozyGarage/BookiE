@@ -1205,12 +1205,12 @@ impl GridView {
             && self
                 .live
                 .as_ref()
-                .is_some_and(|session| session.driver_id == "postgres");
+                .is_some_and(|session| bookie_gpui::live::supports_server_table_sort(&session.driver_id));
         let local_sortable = (self.grid_is_query
             || self
                 .live
                 .as_ref()
-                .is_some_and(|session| session.driver_id != "postgres"))
+                .is_some_and(|session| !bookie_gpui::live::supports_server_table_sort(&session.driver_id)))
             && self.grid.compare.is_none()
             && self.dataset_count() <= crate::local_sort::MAX_LOCAL_SORT_ROWS
             && !self.grid.source.is_partial()

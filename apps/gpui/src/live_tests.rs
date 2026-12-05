@@ -1431,3 +1431,55 @@ fn duckdb_table_pages_follow_the_primary_key_across_page_boundaries() {
         "each row once, in key order, across pages"
     );
 }
+
+#[test]
+fn duckdb_tables_sort_on_the_server_with_the_key_breaking_ties_across_pages() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("sorted.duckdb");
+    let rows = PAGE_ROWS as i64 + 500;
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let driver = drivers_registry::default_registry().get("duckdb").unwrap();
+        driver.initialize_new_database_file(&path).unwrap();
+        let connection = driver
+            .connect(bookie_core::ConnectOptions {
+                database: path.to_string_lossy().into_owned(),
+                ..bookie_core::ConnectOptions::default()
+            })
+            .await
+            .unwrap();
+        connection
+            .execute("CREATE TABLE sorted (id BIGINT PRIMARY KEY, bucket BIGINT)")
+            .await
+            .unwrap();
+        connection
+            .execute(&format!(
+                "INSERT INTO sorted SELECT i, i % 3 FROM range(1, {} + 1) t(i)",
+                rows
+            ))
+            .await
+            .unwrap();
+    });
+
+    let session = LiveSession::open(&Origin::File(path.clone())).unwrap();
+    let table = session
+        .tables()
+        .iter()
+        .find(|table| table.name == "sorted")
+        .cloned()
+        .expect("the table is listed");
+    let sort = bookie_app_services::sort_keys::SortKeys::single("bucket", false);
+    let loaded = session
+        .load_table_sorted_controlled(&table, rows as u64, Some(&sort), &CancellationToken::new())
+        .unwrap();
+    let pairs: Vec<(i64, i64)> = (0..loaded.total())
+        .map(|index| match loaded.row_ref(index).unwrap() {
+            [bookie_core::Value::Int(id), bookie_core::Value::Int(bucket)] => (*bucket, *id),
+            other => panic!("unexpected row {other:?}"),
+        })
+        .collect();
+    let mut expected: Vec<(i64, i64)> = (1..=rows).map(|id| (id % 3, id)).collect();
+    expected.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    assert_eq!(pairs, expected, "bucket descending, then id ascending, each row once");
+    assert!(super::supports_server_table_sort("duckdb"));
+    assert!(!super::supports_server_table_sort("sqlite"));
+}
