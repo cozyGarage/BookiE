@@ -132,13 +132,18 @@ impl ReadSessionStore {
             .await?
             .ok_or(ReadSessionStoreError::ConnectionNotFound(id))?;
         let label = saved.name.clone();
-        self.open(saved, label, control, SessionAccess::ReadOnly).await
+        let opened = self.open(saved, label, control, SessionAccess::ReadOnly).await?;
+        if let Err(error) = bookie_storage::touch_last_opened(id).await {
+            tracing::warn!(%error, "the connection's last-used time was not saved");
+        }
+        Ok(opened)
     }
 
     pub async fn saved_connection_stamp(id: Uuid) -> Result<String, ReadSessionStoreError> {
-        let saved = crate::read_session::saved_connection(id)
+        let mut saved = crate::read_session::saved_connection(id)
             .await?
             .ok_or(ReadSessionStoreError::ConnectionNotFound(id))?;
+        saved.last_opened_at = None;
         Ok(serde_json::to_string(&saved)?)
     }
 

@@ -137,6 +137,15 @@ fn home_shortcut(
     )
 }
 
+fn last_used(saved: &bookie_app_services::read_session::ConnectionSummary) -> Option<String> {
+    let opened = saved.last_opened_at?;
+    let seconds = chrono::Utc::now().signed_duration_since(opened).num_seconds().max(0);
+    Some(format!(
+        "Used {}",
+        crate::editor::history_view::ago(seconds.unsigned_abs())
+    ))
+}
+
 impl GridView {
     pub(crate) fn home_stats_row(&self, theme: Theme) -> Div {
         let (connections, connected, database_types) = home_stat_counts(
@@ -204,6 +213,18 @@ impl GridView {
                                     .flex()
                                     .items_center()
                                     .gap_2()
+                                    .children(
+                                        saved
+                                            .color
+                                            .as_deref()
+                                            .and_then(bookie_app_services::read_session::connection_color_rgb)
+                                            .map(|color| {
+                                                crate::chrome::connection_dot(
+                                                    color,
+                                                    format!("home-connection-colour-{index}"),
+                                                )
+                                            }),
+                                    )
                                     .child(
                                         button(
                                             ButtonKind::Ghost,
@@ -237,7 +258,15 @@ impl GridView {
                                             .text_size(px(size::TEXT_SMALL))
                                             .text_color(rgb(theme.muted_foreground)),
                                         )
-                                    }),
+                                    })
+                                    .children(last_used(saved).map(|used| {
+                                        div()
+                                            .debug_selector(move || format!("home-connection-used-{index}"))
+                                            .flex_none()
+                                            .text_size(px(size::TEXT_SMALL))
+                                            .text_color(rgb(theme.muted_foreground))
+                                            .child(used)
+                                    })),
                             )
                             .child(
                                 icon_button(("edit-connection", index), "pencil", "Edit connection", theme)
@@ -589,6 +618,7 @@ mod footer_tests {
             group: None,
             tags: Vec::new(),
             location: Default::default(),
+            last_opened_at: None,
         });
 
         assert_eq!(home_stat_counts(&[], None), (0, 0, 0));
@@ -602,7 +632,21 @@ mod footer_tests {
 mod connection_label_tests {
     use bookie_app_services::read_session::{ConnectionLocation, ConnectionSummary};
 
-    use super::{connection_label, connection_place};
+    use super::{connection_label, connection_place, last_used};
+
+    #[test]
+    fn last_use_reads_as_a_short_relative_time() {
+        let mut saved = summary("postgres", ConnectionLocation::default());
+        assert_eq!(last_used(&saved), None);
+        saved.last_opened_at = Some(chrono::Utc::now() - chrono::Duration::hours(2));
+        assert_eq!(last_used(&saved).as_deref(), Some("Used 2 h ago"));
+        saved.last_opened_at = Some(chrono::Utc::now() + chrono::Duration::hours(1));
+        assert_eq!(
+            last_used(&saved).as_deref(),
+            Some("Used just now"),
+            "a clock skew does not go negative"
+        );
+    }
 
     fn summary(driver_id: &str, location: ConnectionLocation) -> ConnectionSummary {
         ConnectionSummary {
@@ -615,6 +659,7 @@ mod connection_label_tests {
             group: None,
             tags: Vec::new(),
             location,
+            last_opened_at: None,
         }
     }
 

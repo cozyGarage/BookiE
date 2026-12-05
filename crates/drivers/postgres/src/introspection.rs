@@ -41,7 +41,7 @@ const SCHEMA_METADATA_SQL: &str = "WITH requested AS (
                    CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname::text END AS domain_schema,
                    CASE WHEN ty.typtype = 'd' THEN ty.typname::text END AS domain_name,
                    CASE
-                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace AND ty.typname IN ('interval', '_interval') AND a.atttypmod <> -1 THEN NULL
+                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace AND ty.typname IN ('interval', '_interval') AND a.atttypmod <> -1 THEN pg_catalog.format_type(a.atttypid, a.atttypmod)
                        WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace THEN
                            pg_catalog.format('%I.%I', 'pg_catalog', CASE WHEN ty.typcategory = 'A' AND ty.typelem <> 0 AND EXISTS (SELECT 1 FROM pg_catalog.pg_type element WHERE element.oid = ty.typelem AND element.typarray = ty.oid) THEN (SELECT typname FROM pg_catalog.pg_type WHERE oid = ty.typelem) ELSE ty.typname END)
                            || COALESCE(pg_catalog.substring(pg_catalog.format_type(a.atttypid, a.atttypmod), '[(][^)]*[)]'), '')
@@ -277,7 +277,7 @@ const COLUMN_CATALOG_SQL: &str = "SELECT
             CASE WHEN ty.typtype = 'd' THEN domain_ns.nspname END AS domain_schema,
             CASE WHEN ty.typtype = 'd' THEN ty.typname END AS domain_name,
             CASE
-                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace AND ty.typname IN ('interval', '_interval') AND a.atttypmod <> -1 THEN NULL
+                       WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace AND ty.typname IN ('interval', '_interval') AND a.atttypmod <> -1 THEN pg_catalog.format_type(a.atttypid, a.atttypmod)
                        WHEN ty.typnamespace = 'pg_catalog'::pg_catalog.regnamespace THEN
                            pg_catalog.format('%I.%I', 'pg_catalog', CASE WHEN ty.typcategory = 'A' AND ty.typelem <> 0 AND EXISTS (SELECT 1 FROM pg_catalog.pg_type element WHERE element.oid = ty.typelem AND element.typarray = ty.oid) THEN (SELECT typname FROM pg_catalog.pg_type WHERE oid = ty.typelem) ELSE ty.typname END)
                            || COALESCE(pg_catalog.substring(pg_catalog.format_type(a.atttypid, a.atttypmod), '[(][^)]*[)]'), '')
