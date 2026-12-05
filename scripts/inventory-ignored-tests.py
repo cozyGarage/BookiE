@@ -180,6 +180,9 @@ for path in sorted(
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif relative == "crates/app-services/tests/it/value_path/null_default.rs":
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
+        elif (relative == "crates/app-services/tests/it/bulk_import_mysql_baseline.rs"
+              and name == "governed_table_comment_create_and_edit_round_trip"):
+            tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif (
             relative == "crates/app-services/tests/it/browse_long_text_preview_engines.rs"
             and name == "mysql_previews_a_huge_longtext_cell"

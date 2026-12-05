@@ -156,6 +156,21 @@ fn arbitrary_precision_json_numbers_remain_bson_numbers() {
 }
 
 #[test]
+fn integers_beyond_64_bits_become_decimal128_not_a_rounded_double() {
+    let document =
+        serde_json_to_document(r#"{"up":18446744073709551617,"down":-9223372036854775809,"f":1e20}"#).unwrap();
+    let Some(Bson::Decimal128(up)) = document.get("up") else {
+        panic!("a Decimal128: {document:?}");
+    };
+    assert_eq!(up.to_string(), "18446744073709551617");
+    assert!(matches!(document.get("down"), Some(Bson::Decimal128(_))));
+    assert!(
+        matches!(document.get("f"), Some(Bson::Double(_))),
+        "an exponent stays a double"
+    );
+}
+
+#[test]
 fn canonical_extended_json_import_restores_nested_bson_types() {
     use mongodb::bson::{Binary, DateTime, Decimal128, doc, oid::ObjectId, spec::BinarySubtype};
 

@@ -23,11 +23,31 @@ struct CopyRows {
     source: Option<bookie_gpui::source::Source>,
     indices: Vec<u64>,
     edits: HashMap<(u64, usize), Cell>,
+    edited_rows: HashSet<u64>,
     streamed: Option<bookie_gpui::streamed_source::StreamedRows>,
+    projected_column: Option<usize>,
 }
 
 impl CopyRows {
     fn capture(view: &GridView, indices: impl Iterator<Item = u64>, unavailable: &str) -> Result<Self, String> {
+        Self::capture_projected(view, indices, unavailable, None)
+    }
+
+    fn capture_column(
+        view: &GridView,
+        indices: impl Iterator<Item = u64>,
+        column: usize,
+        unavailable: &str,
+    ) -> Result<Self, String> {
+        Self::capture_projected(view, indices, unavailable, Some(column))
+    }
+
+    fn capture_projected(
+        view: &GridView,
+        indices: impl Iterator<Item = u64>,
+        unavailable: &str,
+        projected_column: Option<usize>,
+    ) -> Result<Self, String> {
         let indices: Vec<_> = indices.map(|index| view.source_row(index)).collect();
         let streamed = view
             .grid
@@ -36,70 +56,84 @@ impl CopyRows {
             .map(|source| source.snapshot_rows(&indices).ok_or_else(|| unavailable.to_string()))
             .transpose()?;
         let selected: HashSet<_> = indices.iter().copied().collect();
-        let edits = view
+        let edits: HashMap<(u64, usize), Cell> = view
             .grid
             .cell_edit
             .edits
             .iter()
-            .filter(|((row, _), _)| selected.contains(row))
+            .filter(|((row, column), _)| {
+                selected.contains(row) && projected_column.is_none_or(|selected_column| *column == selected_column)
+            })
             .map(|(key, value)| (*key, value.clone()))
             .collect();
+        let edited_rows: HashSet<u64> = edits.keys().map(|(row, _)| *row).collect();
         Ok(Self {
             source: streamed.is_none().then(|| view.grid.source.clone()),
             indices,
             edits,
+            edited_rows,
             streamed,
+            projected_column,
         })
     }
 
-    fn load(
-        self,
+    fn load<'a>(
+        &'a self,
         cancel: &tokio_util::sync::CancellationToken,
         unavailable: &str,
-    ) -> Result<SelectedRows<'static>, String> {
-        let Self {
-            source,
-            indices,
-            edits,
-            streamed,
-        } = self;
-        let mut rows = Vec::with_capacity(indices.len());
-        for (index, source_row) in indices.into_iter().enumerate() {
+    ) -> Result<SelectedRows<'a>, String> {
+        let mut rows = Vec::with_capacity(self.indices.len());
+        for (index, source_row) in self.indices.iter().copied().enumerate() {
             if cancel.is_cancelled() {
                 return Err("Canceled the copy".into());
             }
-            let mut row = if let Some(streamed) = &streamed {
-                streamed.row(index).ok_or_else(|| unavailable.to_string())?.to_vec()
+            let mut row = if let Some(streamed) = &self.streamed {
+                Cow::Borrowed(streamed.row(index).ok_or_else(|| unavailable.to_string())?)
             } else {
-                source
+                self.source
                     .as_ref()
                     .and_then(|source| source.available_row(source_row))
                     .ok_or_else(|| unavailable.to_string())?
-                    .into_owned()
             };
-            for (column, cell) in row.iter_mut().enumerate() {
-                if let Some(edited) = edits.get(&(source_row, column)) {
-                    *cell = edited.clone();
+            if let Some(column) = self.projected_column {
+                let cell = row.get(column).ok_or_else(|| unavailable.to_string())?;
+                rows.push(Cow::Owned(vec![
+                    self.edits.get(&(source_row, column)).unwrap_or(cell).clone(),
+                ]));
+                continue;
+            }
+            if self.edited_rows.contains(&source_row) {
+                for (column, cell) in row.to_mut().iter_mut().enumerate() {
+                    if let Some(edited) = self.edits.get(&(source_row, column)) {
+                        *cell = edited.clone();
+                    }
                 }
             }
-            rows.push(Cow::Owned(row));
+            rows.push(row);
         }
         Ok(SelectedRows { rows })
     }
 }
 
-fn tsv_clipboard_item(
+fn tsv_clipboard_payload(
     columns: &[ColumnInfo],
     rows: &SelectedRows<'_>,
     with_headers: bool,
-) -> Result<ClipboardItem, String> {
-    let text = result_copy::clipboard_tsv(columns, rows, with_headers)?;
-    Ok(
-        match bookie_app_services::clipboard_grid::exact_grid_metadata(columns, rows, with_headers) {
-            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
-            None => ClipboardItem::new_string(text),
-        },
-    )
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<(String, Option<String>), String> {
+    let text = result_copy::clipboard_tsv_cancellable(columns, rows, with_headers, &|| cancel.is_cancelled())?;
+    let metadata = bookie_app_services::clipboard_grid::exact_grid_metadata(columns, rows, with_headers);
+    if cancel.is_cancelled() {
+        return Err("Canceled the copy".into());
+    }
+    Ok((text, metadata))
+}
+
+fn tsv_clipboard_item(text: String, metadata: Option<String>) -> ClipboardItem {
+    match metadata {
+        Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
+        None => ClipboardItem::new_string(text),
+    }
 }
 
 impl GridView {
@@ -152,19 +186,35 @@ impl GridView {
             return;
         }
         let columns = column_infos_for(self.grid.source.columns());
-        let Some(rows) = self.selected_row_set(selection) else {
-            self.status = "Some selected rows are unavailable. Load their pages before copying".into();
-            return;
+        let unavailable = "Some selected rows are unavailable. Load their pages before copying";
+        let rows = match CopyRows::capture(self, selection.first()..=selection.last(), unavailable) {
+            Ok(rows) => rows,
+            Err(message) => {
+                self.status = message;
+                return;
+            }
         };
-        let item = tsv_clipboard_item(&columns, &rows, with_headers);
-        if !self.write_tsv_clipboard(item, cx) {
-            return;
-        }
-        let noun = if selection.count() == 1 { "row" } else { "rows" };
-        self.status = format!(
-            "Copied {} {noun}{}",
-            selection.count(),
-            if with_headers { " with headers" } else { "" }
+        let count = selection.count();
+        self.status = "Preparing clipboard copy…".into();
+        cx.notify();
+        self.begin_background_with_context(
+            Work::Tool(ToolKind::ClipboardCopy),
+            cx,
+            move |cancel| {
+                let selected = rows.load(&cancel, unavailable)?;
+                tsv_clipboard_payload(&columns, &selected, with_headers, &cancel)
+            },
+            move |this, result, cx| match result {
+                Ok((text, metadata)) => {
+                    cx.write_to_clipboard(tsv_clipboard_item(text, metadata));
+                    let noun = if count == 1 { "row" } else { "rows" };
+                    this.status = format!(
+                        "Copied {count} {noun}{}",
+                        if with_headers { " with headers" } else { "" }
+                    );
+                }
+                Err(message) => this.status = message,
+            },
         );
     }
 
@@ -176,49 +226,43 @@ impl GridView {
         let Some(column) = column_infos_for(self.grid.source.columns()).into_iter().nth(source_col) else {
             return;
         };
-        let Some(set) = self.row_set(page.clone()) else {
-            self.status = "Some rows are unavailable. Load their pages before copying".into();
-            return;
-        };
-        if set.rows.is_empty() {
+        let count = page.end - page.start;
+        if count == 0 {
             self.status = format!("No values to copy from {}", column.name);
             return;
         }
-        let values = SelectedRows {
-            rows: set
-                .rows
-                .into_iter()
-                .map(|row| match row {
-                    Cow::Borrowed(row) => Cow::Borrowed(row.get(source_col).map_or(&[][..], std::slice::from_ref)),
-                    Cow::Owned(row) => Cow::Owned(row.into_iter().nth(source_col).into_iter().collect()),
-                })
-                .collect(),
-        };
-        let count = values.rows.len();
-        let item = tsv_clipboard_item(std::slice::from_ref(&column), &values, false);
-        if !self.write_tsv_clipboard(item, cx) {
-            return;
-        }
-        self.status = format!(
-            "Copied {} {} from {}",
-            count,
-            bookie_gpui::messages::noun(count as u64, "value", "values"),
-            column.name
-        );
-    }
-
-    fn write_tsv_clipboard(&mut self, item: Result<ClipboardItem, String>, cx: &mut Context<Self>) -> bool {
-        match item {
-            Ok(item) => {
-                self.tool_jobs.entry(ToolKind::ClipboardCopy).or_default().invalidate();
-                cx.write_to_clipboard(item);
-                true
-            }
+        let unavailable = "Some rows are unavailable. Load their pages before copying";
+        let rows = match CopyRows::capture_column(self, page.clone(), source_col, unavailable) {
+            Ok(rows) => rows,
             Err(message) => {
                 self.status = message;
-                false
+                return;
             }
-        }
+        };
+        let columns = [column.clone()];
+        let column_name = column.name;
+        self.status = "Preparing clipboard copy…".into();
+        cx.notify();
+        self.begin_background_with_context(
+            Work::Tool(ToolKind::ClipboardCopy),
+            cx,
+            move |cancel| {
+                let selected = rows.load(&cancel, unavailable)?;
+                tsv_clipboard_payload(&columns, &selected, false, &cancel)
+            },
+            move |this, result, cx| match result {
+                Ok((text, metadata)) => {
+                    cx.write_to_clipboard(tsv_clipboard_item(text, metadata));
+                    this.status = format!(
+                        "Copied {} {} from {}",
+                        count,
+                        bookie_gpui::messages::noun(count, "value", "values"),
+                        column_name
+                    );
+                }
+                Err(message) => this.status = message,
+            },
+        );
     }
 
     pub(crate) fn table_sql_columns(&self, table: &TableInfo) -> Result<Vec<ColumnInfo>, &'static str> {
@@ -325,7 +369,7 @@ impl GridView {
             Work::Tool(ToolKind::ClipboardCopy),
             cx,
             move |cancel| {
-                let rows = rows.load(
+                let selected = rows.load(
                     &cancel,
                     "Some selected rows are unavailable. Load their pages before copying",
                 )?;
@@ -335,7 +379,7 @@ impl GridView {
                     target,
                     column,
                 };
-                result_copy::render_with(format, &context, &rows, &csv).map(|copied| (copied.text, copied.note))
+                result_copy::render_with(format, &context, &selected, &csv).map(|copied| (copied.text, copied.note))
             },
             move |this, result, cx| match result {
                 Ok((text, note)) => {
@@ -458,14 +502,14 @@ impl GridView {
             Work::Tool(ToolKind::ClipboardCopy),
             cx,
             move |cancel| {
-                let rows = rows.load(&cancel, "Some rows are unavailable. Load their pages before exporting")?;
+                let selected = rows.load(&cancel, "Some rows are unavailable. Load their pages before exporting")?;
                 let context = CopyContext {
                     columns: &columns,
                     driver_id: &driver_id,
                     target,
                     column,
                 };
-                result_copy::render_with(CopyFormat::Csv, &context, &rows, &csv).map(|copied| copied.text)
+                result_copy::render_with(CopyFormat::Csv, &context, &selected, &csv).map(|copied| copied.text)
             },
             move |this, result, cx| match result {
                 Ok(text) => {

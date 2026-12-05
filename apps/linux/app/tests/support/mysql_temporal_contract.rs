@@ -237,11 +237,7 @@ async fn value_contract_mysql_temporal_parser_keyed_edit_preserves_native_values
     .unwrap();
     let mut archive = zip::ZipArchive::new(std::fs::File::open(workbook_path).unwrap()).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     for value in [
         "12:34:56.123456",
         "2024-01-02 03:04:05.123456",

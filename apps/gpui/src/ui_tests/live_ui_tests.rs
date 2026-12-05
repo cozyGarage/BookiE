@@ -137,6 +137,7 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
         view.click_row(0, false);
         view.copy_selection(false, cx);
     });
+    cx.run_until_parked();
     let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(copied.as_deref(), Some("x".repeat(1024 * 1024 + 1).as_str()));
 }
@@ -168,24 +169,70 @@ fn over_budget_tsv_leaves_the_clipboard_unchanged_for_both_copy_actions(cx: &mut
         });
         assert_eq!(item.as_deref().map(str::len), Some("keep this".len()));
         assert_eq!(item.as_deref(), Some("keep this"));
+        cx.run_until_parked();
+        let item = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+        assert_eq!(item.as_deref(), Some("keep this"));
     }
+}
+
+#[gpui::test]
+fn near_limit_tsv_copy_returns_to_the_ui_before_encoding_finishes(cx: &mut TestAppContext) {
+    let source = Arc::new(BorrowedDetailSource {
+        columns: vec![bookie_gpui::model::synthetic_columns()[1].clone()],
+        cells: vec![Cell::Text("x".repeat(bookie_app_services::result_copy::MAX_COPY_BYTES))],
+        row_copies: Arc::new(AtomicUsize::new(0)),
+    });
+    let (view, cx) = add_rooted_grid(cx, |window, cx| {
+        GridView::with_source(source, Instant::now(), window, cx)
+    });
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("keep until the copy completes".into()));
+    });
+
+    view.update(cx, |view, cx| {
+        view.click_row(0, false);
+        view.copy_selection(false, cx);
+        assert_eq!(view.status, "Preparing clipboard copy…");
+    });
+    assert_eq!(
+        cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .as_deref(),
+        Some("keep until the copy completes")
+    );
+
+    cx.run_until_parked();
+    let copied = cx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+        .expect("near-limit TSV copy completes");
+    assert_eq!(copied.len(), bookie_app_services::result_copy::MAX_COPY_BYTES);
+    assert!(copied.bytes().all(|byte| byte == b'x'));
 }
 
 #[gpui::test]
 fn copy_column_values_copies_one_value_per_line(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let (rows, status) = view.update(cx, |view, cx| {
+    let rows = view.update(cx, |view, cx| {
         let rows = view.page_window().end - view.page_window().start;
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("keep until the copy completes".into()));
         view.copy_column_values(0, cx);
-        (rows, view.status.clone())
+        assert_eq!(view.status, "Preparing clipboard copy…");
+        rows
     });
+    assert_eq!(
+        cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
+            .as_deref(),
+        Some("keep until the copy completes")
+    );
+    cx.run_until_parked();
     let copied = cx
         .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
         .expect("the column is copied");
     assert!(rows > 1, "the fixture page has several rows");
     assert_eq!(copied.lines().count() as u64, rows);
     assert!(!copied.contains('\t'), "one column has no tab separators");
-    assert!(status.starts_with(&format!("Copied {rows} ")), "status was {status}");
+    view.read_with(cx, |view, _| {
+        assert!(view.status.starts_with(&format!("Copied {rows} ")))
+    });
 }
 
 #[gpui::test]
@@ -654,6 +701,7 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
         |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection(false, cx)));
+    cx.run_until_parked();
     assert!(copied(cx).is_some_and(|text| text.starts_with("1\tAda\t10.5\t1\tfirst")));
     cx.update(|_, cx| view.update(cx, |view, cx| view.copy_selection_as(CopyFormat::Csv, cx)));
     cx.run_until_parked();
@@ -991,6 +1039,7 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
             view.copy_selection(false, cx);
         })
     });
+    cx.run_until_parked();
     let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(copied.as_deref(), Some("9223372036854775807\t\\x00ff\t\\N\tedited α"));
 }

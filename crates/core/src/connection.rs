@@ -976,7 +976,7 @@ mod controlled_default_tests {
         assert!(batch.result_sets.iter().all(|set| set.truncated));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_silent_server_version_request_is_bounded_by_the_deadline() {
         let dispatched = Arc::new(AtomicUsize::new(0));
         let connection = SlowConnection {

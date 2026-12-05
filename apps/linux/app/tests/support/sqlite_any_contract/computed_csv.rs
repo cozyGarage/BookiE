@@ -172,16 +172,12 @@ async fn sqlite_coalesce_any_csv_round_trip_preserves_runtime_storage_classes() 
     let mut sheet = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut sheet).unwrap();
     let mut shared_strings = String::new();
-    std::io::Read::read_to_string(
-        &mut archive.by_name("xl/sharedStrings.xml").unwrap(),
-        &mut shared_strings,
-    )
-    .unwrap();
+    super::xlsx_assertions::append_string_data(&mut archive, &mut shared_strings).unwrap();
     assert!(sheet.contains("<c r=\"B2\"><v>42</v></c>"), "{sheet}");
-    assert!(sheet.contains("<c r=\"B3\" t=\"s\">"), "{sheet}");
+    assert!(super::xlsx_assertions::has_text_cell(&sheet, "B3"), "{sheet}");
     assert!(sheet.contains("<c r=\"B4\"><v>1.5</v></c>"), "{sheet}");
     for row in [5, 6, 7] {
-        assert!(sheet.contains(&format!("<c r=\"B{row}\" t=\"s\">")), "{sheet}");
+        assert!(super::xlsx_assertions::has_text_cell(&sheet, &format!("B{row}")), "{sheet}");
     }
     for text in ["fallback", "ready", "\\x00ff", "bookie:sqlite-any:v1:integer:9"] {
         assert!(shared_strings.contains(&format!("<t>{text}</t>")), "{shared_strings}");

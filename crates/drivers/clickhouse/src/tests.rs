@@ -725,3 +725,48 @@ fn a_pending_line_beyond_the_result_budget_is_refused() {
         Err(DriverError::Unsupported(_))
     ));
 }
+
+#[test]
+fn a_null_inside_a_float_collection_on_a_read_only_connection_is_ambiguous() {
+    for (raw, data_type) in [
+        (serde_json::json!([null, 1.0]), "Array(Float64)"),
+        (serde_json::json!({"a": null}), "Map(String, Float32)"),
+        (serde_json::json!([1, [null]]), "Tuple(Int32, Array(Float64))"),
+    ] {
+        assert!(
+            matches!(
+                response_cell(RowCell::Json(raw.clone()), data_type, true).unwrap(),
+                Value::Undecodable(_)
+            ),
+            "{data_type}"
+        );
+        assert!(
+            matches!(
+                response_cell(RowCell::Json(raw), data_type, false).unwrap(),
+                Value::Json(_)
+            ),
+            "a writable connection quotes NaN, so its null is a real null: {data_type}"
+        );
+    }
+    assert!(matches!(
+        response_cell(RowCell::Json(serde_json::json!([1.5, 2.0])), "Array(Float64)", true).unwrap(),
+        Value::Json(_)
+    ));
+}
+
+#[test]
+fn placeholders_inside_hash_comments_and_heredocs_stay_literal() {
+    assert_eq!(
+        bind_placeholders("SELECT $$why? $1$$, ?", &[Value::Int(7)]).unwrap(),
+        "SELECT $$why? $1$$, 7"
+    );
+    assert_eq!(
+        bind_placeholders("SELECT $tag$a?$tag$, ?", &[Value::Int(7)]).unwrap(),
+        "SELECT $tag$a?$tag$, 7"
+    );
+    assert_eq!(
+        bind_placeholders("SELECT ? # really?\n", &[Value::Int(7)]).unwrap(),
+        "SELECT 7 # really?\n"
+    );
+    assert_eq!(bind_placeholders("SELECT $1", &[Value::Int(7)]).unwrap(), "SELECT 7");
+}

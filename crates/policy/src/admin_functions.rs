@@ -1,4 +1,13 @@
 const ADMINISTRATIVE_FUNCTIONS: &[&str] = &[
+    "brin_desummarize_range",
+    "brin_summarize_new_values",
+    "brin_summarize_range",
+    "gin_clean_pending_list",
+    "pg_clear_attribute_stats",
+    "pg_clear_relation_stats",
+    "pg_import_system_collations",
+    "pg_restore_attribute_stats",
+    "pg_restore_relation_stats",
     "lo_create",
     "lo_export",
     "lo_import",

@@ -189,10 +189,14 @@ fn stop_cases() -> Vec<StopCase> {
             c.trigger_definition_controlled(Some("default"), "stop_class_table", "stop_class_trigger", &control)
                 .await
         }),
-        sends_nothing("view_definition_controlled", |c, control| async move {
-            c.view_definition_controlled(Some("default"), "stop_class_view", &control)
-                .await
-        }),
+        sends(
+            "view_definition_controlled",
+            b"create_table_query",
+            |c, control| async move {
+                c.view_definition_controlled(Some("default"), "stop_class_view", &control)
+                    .await
+            },
+        ),
         sends_nothing("lexical_settings_controlled", |c, control| async move {
             c.lexical_settings_controlled(&control).await
         }),

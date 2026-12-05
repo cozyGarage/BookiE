@@ -915,6 +915,7 @@ mod tests {
         cx.run_until_parked();
 
         view.update(cx, |view, cx| view.copy_selection(false, cx));
+        cx.run_until_parked();
         let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
         assert!(copied.as_deref().is_some_and(|text| text.contains(&raw_text)));
         assert!(copied.as_deref().is_some_and(|text| !text.contains("DISPLAY ONLY")));

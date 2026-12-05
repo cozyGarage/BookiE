@@ -3,7 +3,7 @@ from collections import Counter
 
 
 def completed_tests(output, expected):
-    passed = re.findall(r"^test (.+) \.\.\. ok$", output, re.MULTILINE)
+    passed = re.findall(r"^.*?\btest ([A-Za-z0-9_:]+) \.\.\..*\bok$", output, re.MULTILINE)
     summaries = re.findall(
         r"^test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out",
         output, re.MULTILINE,
