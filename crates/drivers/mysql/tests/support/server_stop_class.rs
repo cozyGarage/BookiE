@@ -123,10 +123,14 @@ fn catalog_cases() -> Vec<StopCase> {
             c.list_objects_excluding_controlled(CatalogObjectKind::Sequence, None, &hidden(), &control)
                 .await
         }),
-        sends_nothing("trigger_definition_controlled", |c, control| async move {
-            c.trigger_definition_controlled(None, "stop_class_table", "stop_class_trigger", &control)
-                .await
-        }),
+        sends(
+            "trigger_definition_controlled",
+            b"information_schema.triggers",
+            |c, control| async move {
+                c.trigger_definition_controlled(None, "stop_class_table", "stop_class_trigger", &control)
+                    .await
+            },
+        ),
         sends(
             "view_definition_controlled",
             b"information_schema.views",
