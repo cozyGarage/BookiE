@@ -717,7 +717,11 @@ fn fitting_decimal(value: Decimal, data_type: &str) -> Result<Value, CellError> 
     let normalized = value.normalize();
     let fraction_digits = normalized.scale() as usize;
     let digits = normalized.mantissa().unsigned_abs().to_string().len();
-    let integer_digits = digits.saturating_sub(fraction_digits);
+    let integer_digits = if normalized.is_zero() {
+        0
+    } else {
+        digits.saturating_sub(fraction_digits)
+    };
     if fraction_digits > scale || integer_digits > precision.saturating_sub(scale) {
         return Err(CellError::DecimalOutOfRange);
     }

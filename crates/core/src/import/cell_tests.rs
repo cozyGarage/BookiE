@@ -657,6 +657,7 @@ fn a_decimal_with_more_places_or_digits_than_its_column_is_refused_not_rounded()
         ("1.239", "numeric(10,2)"),
         ("123456789.1", "DECIMAL(10,2)"),
         ("'1.239", "numeric(10,2)"),
+        ("1", "numeric(2,2)"),
     ] {
         let error = row_to_values(
             &[text.to_owned()],
@@ -672,6 +673,9 @@ fn a_decimal_with_more_places_or_digits_than_its_column_is_refused_not_rounded()
         ("1.230", "numeric(10,2)"),
         ("12345678.91", "numeric(10,2)"),
         ("1.23456", "numeric"),
+        ("0", "numeric(2,2)"),
+        ("0.00", "numeric(2,2)"),
+        ("-0.5", "decimal(3,3)"),
     ] {
         assert!(
             row_to_values(

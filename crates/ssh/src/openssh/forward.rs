@@ -193,8 +193,11 @@ async fn relay_same_user(listener: tokio::net::TcpListener, socket: PathBuf) {
         }
         let socket = socket.clone();
         connections.spawn(async move {
-            if let Ok(mut upstream) = tokio::net::UnixStream::connect(&socket).await {
-                let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+            match tokio::net::UnixStream::connect(&socket).await {
+                Ok(mut upstream) => {
+                    let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+                }
+                Err(error) => tracing::warn!(%error, "ssh tunnel relay could not reach the forwarded socket"),
             }
         });
     }
