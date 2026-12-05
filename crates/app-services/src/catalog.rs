@@ -75,3 +75,95 @@ mod tests {
         });
     }
 }
+
+pub fn routine_ref(object: &bookie_core::CatalogObject) -> Option<bookie_core::RoutineRef> {
+    if object.kind != bookie_core::CatalogObjectKind::Routine {
+        return None;
+    }
+    let identity_arguments = object.detail.as_deref().and_then(|detail| {
+        let (_, arguments) = detail.split_once('(')?;
+        arguments.strip_suffix(')').map(str::to_owned)
+    });
+    Some(bookie_core::RoutineRef {
+        schema: object.schema.clone()?,
+        name: object.name.clone(),
+        identity_arguments,
+    })
+}
+
+pub fn routine_definition_text(lookup: bookie_core::RoutineLookup) -> Result<String, String> {
+    match lookup {
+        bookie_core::RoutineLookup::Found(found) if found.truncated => Ok(format!(
+            "{}\n\n-- The definition was cut at {} bytes.",
+            found.definition,
+            found.definition.len()
+        )),
+        bookie_core::RoutineLookup::Found(found) => Ok(found.definition),
+        bookie_core::RoutineLookup::NotFound => Err("The routine no longer exists or is not visible".into()),
+        bookie_core::RoutineLookup::Ambiguous { signatures } => Err(format!(
+            "More than one routine matches; signatures: {}",
+            signatures.join(", ")
+        )),
+    }
+}
+
+#[cfg(test)]
+mod routine_tests {
+    use super::*;
+
+    fn object(
+        kind: bookie_core::CatalogObjectKind,
+        schema: Option<&str>,
+        detail: Option<&str>,
+    ) -> bookie_core::CatalogObject {
+        bookie_core::CatalogObject {
+            kind,
+            schema: schema.map(str::to_owned),
+            name: "total".into(),
+            detail: detail.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_routine_row_keeps_its_identity_arguments_for_overloads() {
+        let routine = routine_ref(&object(
+            bookie_core::CatalogObjectKind::Routine,
+            Some("app"),
+            Some("function(a integer, b text)"),
+        ))
+        .unwrap();
+        assert_eq!(routine.schema, "app");
+        assert_eq!(routine.name, "total");
+        assert_eq!(routine.identity_arguments.as_deref(), Some("a integer, b text"));
+        let no_args = routine_ref(&object(
+            bookie_core::CatalogObjectKind::Routine,
+            Some("app"),
+            Some("procedure()"),
+        ))
+        .unwrap();
+        assert_eq!(no_args.identity_arguments.as_deref(), Some(""));
+    }
+
+    #[test]
+    fn only_schema_qualified_routines_are_looked_up() {
+        assert!(routine_ref(&object(bookie_core::CatalogObjectKind::Trigger, Some("app"), None)).is_none());
+        assert!(
+            routine_ref(&object(
+                bookie_core::CatalogObjectKind::Routine,
+                None,
+                Some("function()")
+            ))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn lookups_read_as_text_or_a_clear_refusal() {
+        assert!(routine_definition_text(bookie_core::RoutineLookup::NotFound).is_err());
+        let ambiguous = routine_definition_text(bookie_core::RoutineLookup::Ambiguous {
+            signatures: vec!["total(integer)".into(), "total(text)".into()],
+        })
+        .unwrap_err();
+        assert!(ambiguous.contains("total(integer), total(text)"), "{ambiguous}");
+    }
+}
