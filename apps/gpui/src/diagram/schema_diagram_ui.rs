@@ -168,13 +168,14 @@ impl GridView {
                         return Err("Canceled the diagram export".to_string());
                     }
                     let incomplete = read.truncated() || !read.skipped.is_empty();
+                    let catalog_truncated = read.catalog_truncated;
                     let diagram = SchemaDiagram::build(read.reads);
                     let text = diagram_text(format, &diagram);
                     if cancel.is_cancelled() {
                         return Err("Canceled the diagram export".to_string());
                     }
                     write_new_file(&path, &text, &phase)?;
-                    Ok::<_, String>((diagram.tables.len(), read.total_tables, incomplete))
+                    Ok::<_, String>((diagram.tables.len(), read.total_tables, catalog_truncated, incomplete))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -183,9 +184,14 @@ impl GridView {
                 }
                 this.search.diagram.export_phase = None;
                 match result {
-                    Ok((tables, total, incomplete)) => {
+                    Ok((tables, total, catalog_truncated, incomplete)) => {
                         this.search.diagram.open = false;
-                        this.status = if incomplete {
+                        this.status = if catalog_truncated {
+                            format!(
+                                "Wrote a partial diagram from a catalog capped at {} objects to {shown}",
+                                bookie_core::CATALOG_OBJECT_LIMIT
+                            )
+                        } else if incomplete {
                             format!("Wrote a partial diagram ({tables} of {total} tables) to {shown}")
                         } else {
                             format!(

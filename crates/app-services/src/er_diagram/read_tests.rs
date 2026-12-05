@@ -353,6 +353,15 @@ async fn a_large_schema_is_cut_at_the_table_limit_and_reports_the_total() {
     assert_eq!(calls.columns.load(Ordering::SeqCst), MAX_TABLES);
 }
 
+#[test]
+fn a_catalog_lookahead_cap_marks_the_diagram_incomplete() {
+    let read = super::read::SchemaRead {
+        catalog_truncated: true,
+        ..Default::default()
+    };
+    assert!(read.truncated());
+}
+
 #[tokio::test]
 async fn metadata_over_the_byte_limit_is_not_retained_or_reported_complete() {
     let calls = Arc::new(Calls::default());

@@ -1,5 +1,5 @@
 use super::{connect, start_mariadb, start_mysql};
-use bookie_core::{Connection, ViewEditability};
+use bookie_core::{Connection, OperationControl, ViewEditability};
 
 #[tokio::test]
 #[ignore = "requires docker"]
@@ -92,6 +92,16 @@ async fn assert_separate_views(conn: &dyn Connection) {
     assert!(tables.iter().any(|item| item.name == "listing_view"));
     assert!(views.iter().any(|item| item.name == "listing_view"));
     assert!(!views.iter().any(|item| item.name == "listing_items"));
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded_tables = conn.list_tables_bounded_controlled(&control).await.unwrap();
+    let bounded_views = conn
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert!(!bounded_tables.truncated);
+    assert!(!bounded_views.truncated);
+    assert!(bounded_tables.items.iter().any(|item| item.name == "listing_items"));
+    assert!(bounded_views.items.iter().any(|item| item.name == "listing_view"));
 }
 
 #[tokio::test]

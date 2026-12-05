@@ -3,8 +3,8 @@ use std::sync::Arc;
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     model::{
-        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult, PaginatedRequestParams,
-        ServerCapabilities, ServerConfig, Tool,
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult, MetaObject,
+        PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
     },
     service::RequestContext,
 };
@@ -44,6 +44,15 @@ fn json_object(value: JsonValue) -> Map<String, JsonValue> {
 fn tool_error_result(error: &crate::errors::McpToolError) -> CallToolResult {
     let mut result = CallToolResult::error(vec![ContentBlock::text(error.message)]);
     result.structured_content = Some(error.structured_content());
+    result
+}
+
+fn tool_success_result(output: tools::ToolOutput) -> CallToolResult {
+    let mut result = CallToolResult::success(vec![ContentBlock::text(output.value.to_string())]);
+    if output.structured_content {
+        result.structured_content = Some(output.value);
+    }
+    result.meta = output.meta.map(MetaObject::from);
     result
 }
 
@@ -101,7 +110,7 @@ impl ServerHandler for BridgeHandler {
             },
         };
         let result = match outcome {
-            Ok(content) => CallToolResult::success(vec![ContentBlock::text(content.to_string())]),
+            Ok(output) => tool_success_result(output),
             Err(error) => tool_error_result(&error),
         };
         Ok(result.into())

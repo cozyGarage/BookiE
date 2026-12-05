@@ -111,6 +111,7 @@ pub struct LiveSession {
     pub driver_id: String,
     pub label: String,
     tables: std::sync::Mutex<Arc<Vec<TableInfo>>>,
+    catalog_truncated: std::sync::atomic::AtomicBool,
     pub saved: Option<(uuid::Uuid, String)>,
     pub writable: Option<uuid::Uuid>,
     pub stamp: Option<String>,
@@ -220,6 +221,7 @@ impl LiveSession {
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: std::sync::Mutex::new(Arc::new(opened.tables)),
+            catalog_truncated: std::sync::atomic::AtomicBool::new(opened.catalog_truncated),
             saved,
             writable,
             stamp,
@@ -245,6 +247,7 @@ impl LiveSession {
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             label: opened.label,
             tables: std::sync::Mutex::new(Arc::new(opened.tables)),
+            catalog_truncated: std::sync::atomic::AtomicBool::new(opened.catalog_truncated),
             saved: None,
             writable: None,
             stamp: None,
@@ -306,6 +309,7 @@ impl LiveSession {
             driver_id: driver_id.to_string(),
             label: self.label.clone(),
             tables: std::sync::Mutex::new(self.tables()),
+            catalog_truncated: std::sync::atomic::AtomicBool::new(self.catalog_truncated()),
             saved: self.saved.clone(),
             writable: self.writable,
             stamp: self.stamp.clone(),
@@ -709,22 +713,21 @@ impl LiveSession {
         self.inventory_epoch.load(Ordering::Relaxed) == epoch
     }
 
-    pub async fn read_table_inventory(self: &Arc<Self>) -> Result<Vec<TableInfo>, String> {
-        let session = self.clone();
-        self.runtime
-            .spawn(async move {
-                let control = OperationControl::with_timeout(Duration::from_secs(10));
-                session
-                    .sessions
-                    .read_table_inventory(session.session_id, &control)
-                    .await
-            })
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())
+    pub fn catalog_truncated(&self) -> bool {
+        self.catalog_truncated.load(Ordering::Relaxed)
     }
 
-    pub fn publish_table_inventory(&self, tables: Vec<TableInfo>) {
+    pub fn read_table_inventory(
+        &self,
+        hidden_schemas: &[String],
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, String> {
+        let control = OperationControl::with_timeout(Duration::from_secs(10));
+        self.sessions
+            .read_table_inventory_blocking(self.session_id, hidden_schemas, &control)
+    }
+
+    pub fn publish_table_inventory(&self, tables: Vec<TableInfo>, truncated: bool) {
+        self.catalog_truncated.store(truncated, Ordering::Relaxed);
         let mut current = self.tables.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if **current != tables {
             *current = Arc::new(tables);

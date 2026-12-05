@@ -152,6 +152,18 @@ async fn exercise(container: &testcontainers::ContainerAsync<GenericImage>, opti
             .all(|t| !t.schema.as_deref().unwrap_or("").starts_with("system")),
         "{tables:?}"
     );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = connection
+        .list_tables_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert!(!bounded.truncated);
+    assert!(
+        bounded
+            .items
+            .iter()
+            .any(|table| table.schema.as_deref() == Some("conf") && table.name == "items")
+    );
 
     let columns = connection.fetch_columns(Some("conf"), "items").await.unwrap();
     assert_eq!(columns[0].name, "id");

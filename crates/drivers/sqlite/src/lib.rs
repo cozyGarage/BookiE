@@ -232,6 +232,39 @@ impl SqliteConnection {
         }
         Ok(objects)
     }
+
+    async fn collect_schema_objects_bounded(
+        &self,
+        connection: &mut SqlxSqliteConnection,
+        obj_type: &str,
+        excluded_schemas: &[String],
+        included_schema: Option<&str>,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let attached: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM pragma_database_list WHERE name NOT IN ('main', 'temp') ORDER BY seq")
+                .fetch_all(&mut *connection)
+                .await
+                .map_err(map_sqlx_error)?;
+        let schemas = std::iter::once(("main".to_string(), None))
+            .chain(attached.into_iter().map(|schema| (schema.clone(), Some(schema))));
+        let mut objects = Vec::new();
+        for (schema, label) in schemas {
+            if excluded_schemas.contains(&schema) || included_schema.is_some_and(|wanted| wanted != schema.as_str()) {
+                continue;
+            }
+            let remaining = bookie_core::CATALOG_OBJECT_LIMIT + 1 - objects.len();
+            objects.extend(
+                query_schema_objects_bounded(connection, label.as_deref(), &schema, obj_type, remaining).await?,
+            );
+            if objects.len() > bookie_core::CATALOG_OBJECT_LIMIT {
+                break;
+            }
+        }
+        Ok(bookie_core::CatalogListing::from_lookahead(
+            objects,
+            bookie_core::CATALOG_OBJECT_LIMIT,
+        ))
+    }
 }
 
 async fn query_schema_objects(
@@ -258,6 +291,32 @@ async fn query_schema_objects(
         .collect())
 }
 
+async fn query_schema_objects_bounded(
+    connection: &mut SqlxSqliteConnection,
+    schema_label: Option<&str>,
+    schema_name: &str,
+    obj_type: &str,
+    limit: usize,
+) -> Result<Vec<TableInfo>, DriverError> {
+    let sql = format!(
+        "SELECT name FROM {}.sqlite_master WHERE type = '{}' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name LIMIT {}",
+        quote_ident(schema_name),
+        obj_type,
+        limit
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .fetch_all(connection)
+        .await
+        .map_err(map_sqlx_error)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| TableInfo {
+            schema: schema_label.map(ToString::to_string),
+            name: row.get::<String, _>(0),
+        })
+        .collect())
+}
+
 #[async_trait]
 impl Connection for SqliteConnection {
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
@@ -270,14 +329,96 @@ impl Connection for SqliteConnection {
         Ok(rows)
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        bookie_core::run_controlled(
+            async {
+                let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+                let rows: Vec<String> = sqlx::query_scalar(
+                    "SELECT name FROM pragma_database_list WHERE name <> 'temp' ORDER BY seq LIMIT ?",
+                )
+                .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as i64)
+                .fetch_all(&mut *connection)
+                .await
+                .map_err(map_sqlx_error)?;
+                Ok(bookie_core::CatalogListing::from_lookahead(
+                    rows,
+                    bookie_core::CATALOG_OBJECT_LIMIT,
+                ))
+            },
+            control,
+        )
+        .await
+    }
+
     async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         self.collect_schema_objects(&mut connection, "table").await
     }
 
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let schema = schema.to_string();
+        bookie_core::run_controlled(
+            async {
+                let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+                self.collect_schema_objects_bounded(&mut connection, "table", &[], Some(&schema))
+                    .await
+            },
+            control,
+        )
+        .await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let schemas = schemas.to_vec();
+        bookie_core::run_controlled(
+            async {
+                let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+                self.collect_schema_objects_bounded(&mut connection, "table", &schemas, None)
+                    .await
+            },
+            control,
+        )
+        .await
+    }
+
     async fn list_views(&self) -> Result<Vec<TableInfo>, DriverError> {
         let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
         self.collect_schema_objects(&mut connection, "view").await
+    }
+
+    async fn list_views_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        let schemas = schemas.to_vec();
+        bookie_core::run_controlled(
+            async {
+                let mut connection = self.pool.acquire().await.map_err(map_sqlx_error)?;
+                self.collect_schema_objects_bounded(&mut connection, "view", &schemas, None)
+                    .await
+            },
+            control,
+        )
+        .await
     }
 
     async fn list_objects(

@@ -283,10 +283,14 @@ impl McpBridge {
             .ok_or_else(|| format!("connection {connection_id} not found"))
     }
 
-    pub async fn list_tables(&self, token: &McpToken, connection_id: Uuid) -> Result<Vec<TableInfo>, String> {
+    pub async fn list_tables(
+        &self,
+        token: &McpToken,
+        connection_id: Uuid,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, String> {
         self.with_connection(token, connection_id, |conn, control| {
             Box::pin(async move {
-                conn.list_tables_controlled(&control)
+                conn.list_tables_bounded_controlled(&control)
                     .await
                     .map_err(|error| error.to_string())
             })

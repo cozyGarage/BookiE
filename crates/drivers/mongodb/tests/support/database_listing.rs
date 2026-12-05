@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::{MongodbDriver, opts, start_mongo};
-use bookie_core::DatabaseDriver;
+use bookie_core::{DatabaseDriver, OperationControl};
 
 #[tokio::test]
 #[ignore = "requires docker"]
@@ -16,4 +16,8 @@ async fn list_databases_returns_databases_with_data_and_hides_internal_ones() {
     for hidden in ["admin", "local", "config"] {
         assert!(!names.contains(&hidden.to_string()), "{hidden} leaked: {names:?}");
     }
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(10));
+    let bounded = conn.list_databases_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded.truncated);
+    assert_eq!(bounded.items, names);
 }

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use bookie_core::{AttachedDatabase, ConnectOptions, DatabaseDriver, Value};
+use bookie_core::{AttachedDatabase, ConnectOptions, DatabaseDriver, OperationControl, Value};
 use drivers_sqlite::SqliteDriver;
 use tempfile::TempDir;
 
@@ -59,12 +59,49 @@ async fn multi_database_attachment_and_schema_listing() {
             .any(|t| t.schema.as_deref() == Some("aux") && t.name == "orders")
     );
 
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let bounded_databases = main_conn.list_databases_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded_databases.truncated);
+    assert!(bounded_databases.items.contains(&"main".to_string()));
+    assert!(bounded_databases.items.contains(&"aux".to_string()));
+    let bounded_tables = main_conn.list_tables_bounded_controlled(&control).await.unwrap();
+    assert!(!bounded_tables.truncated);
+    assert!(
+        bounded_tables
+            .items
+            .iter()
+            .any(|table| table.schema.is_none() && table.name == "users")
+    );
+    assert!(
+        bounded_tables
+            .items
+            .iter()
+            .any(|table| table.schema.as_deref() == Some("aux") && table.name == "orders")
+    );
+
     let views = main_conn.list_views().await.unwrap();
     assert!(views.iter().any(|v| v.schema.is_none() && v.name == "user_names"));
     assert!(
         views
             .iter()
             .any(|v| v.schema.as_deref() == Some("aux") && v.name == "high_orders")
+    );
+    let bounded_views = main_conn
+        .list_views_excluding_bounded_controlled(&[], &control)
+        .await
+        .unwrap();
+    assert!(!bounded_views.truncated);
+    assert!(
+        bounded_views
+            .items
+            .iter()
+            .any(|view| view.schema.is_none() && view.name == "user_names")
+    );
+    assert!(
+        bounded_views
+            .items
+            .iter()
+            .any(|view| view.schema.as_deref() == Some("aux") && view.name == "high_orders")
     );
 }
 

@@ -252,6 +252,34 @@ impl ClickhouseConnection {
         Ok(rows.into_iter().map(|row| row.name).collect())
     }
 
+    async fn read_list_databases_bounded(
+        &self,
+        query_id: Option<&str>,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        #[derive(Debug, Deserialize, clickhouse::Row)]
+        struct NameRow {
+            name: String,
+        }
+
+        let rows = tag_query(
+            self.client
+                .query(
+                    "SELECT name FROM system.databases
+                     WHERE name NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')
+                     ORDER BY name LIMIT ?",
+                )
+                .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as u64),
+            query_id,
+        )
+        .fetch_all::<NameRow>()
+        .await
+        .map_err(map_clickhouse_error)?;
+        Ok(bookie_core::CatalogListing::from_lookahead(
+            rows.into_iter().map(|row| row.name).collect(),
+            bookie_core::CATALOG_OBJECT_LIMIT,
+        ))
+    }
+
     async fn read_table_sizes(
         &self,
         schema: Option<&str>,
@@ -323,6 +351,41 @@ impl ClickhouseConnection {
                 name: r.name,
             })
             .collect())
+    }
+
+    async fn read_list_tables_bounded(
+        &self,
+        query_id: Option<&str>,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        #[derive(Debug, Deserialize, clickhouse::Row)]
+        struct Row {
+            database: String,
+            name: String,
+        }
+
+        let rows = tag_query(
+            self.client
+                .query(
+                    "SELECT database, name FROM system.tables
+                     WHERE database = ? AND is_temporary = 0
+                     ORDER BY name LIMIT ?",
+                )
+                .bind(self.database.as_str())
+                .bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as u64),
+            query_id,
+        )
+        .fetch_all::<Row>()
+        .await
+        .map_err(map_clickhouse_error)?;
+        Ok(bookie_core::CatalogListing::from_lookahead(
+            rows.into_iter()
+                .map(|row| TableInfo {
+                    schema: Some(row.database),
+                    name: row.name,
+                })
+                .collect(),
+            bookie_core::CATALOG_OBJECT_LIMIT,
+        ))
     }
 
     async fn read_view_definition(
@@ -540,6 +603,15 @@ impl Connection for ClickhouseConnection {
             .await
     }
 
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<String>, DriverError> {
+        let query_id = new_query_id();
+        self.stopped_on_server(control, &query_id, self.read_list_databases_bounded(Some(&query_id)))
+            .await
+    }
+
     async fn table_sizes(&self, schema: Option<&str>) -> Result<Vec<bookie_core::TableSize>, DriverError> {
         self.read_table_sizes(schema, None).await
     }
@@ -561,6 +633,43 @@ impl Connection for ClickhouseConnection {
     async fn list_tables_controlled(&self, control: &OperationControl) -> Result<Vec<TableInfo>, DriverError> {
         let query_id = new_query_id();
         self.stopped_on_server(control, &query_id, self.read_list_tables(Some(&query_id)))
+            .await
+    }
+
+    async fn list_tables_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        self.list_tables_excluding_bounded_controlled(&[], control).await
+    }
+
+    async fn list_tables_for_schema_bounded_controlled(
+        &self,
+        schema: &str,
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schema != self.database.as_str() {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        self.list_tables_bounded_controlled(control).await
+    }
+
+    async fn list_tables_excluding_bounded_controlled(
+        &self,
+        schemas: &[String],
+        control: &OperationControl,
+    ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
+        if schemas.iter().any(|schema| schema == &self.database) {
+            return Ok(bookie_core::CatalogListing {
+                items: Vec::new(),
+                truncated: false,
+            });
+        }
+        let query_id = new_query_id();
+        self.stopped_on_server(control, &query_id, self.read_list_tables_bounded(Some(&query_id)))
             .await
     }
 

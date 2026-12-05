@@ -85,7 +85,7 @@ pub enum AppMsg {
     LoadDatabases,
     DatabasesLoaded {
         origin: crate::services::catalog::CatalogOrigin,
-        result: Result<Vec<String>, String>,
+        result: Result<bookie_core::CatalogListing<String>, String>,
     },
     SwitchDatabase(String),
     DeleteConnection(Uuid),
