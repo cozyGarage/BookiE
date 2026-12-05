@@ -329,12 +329,35 @@ fn transaction_effect(sql: &str) -> Option<bool> {
         .split(|character: char| !character.is_ascii_alphabetic())
         .filter(|word| !word.is_empty());
     let first = words.next()?.to_ascii_uppercase();
-    let second = words.next().map(str::to_ascii_uppercase);
+    let mut second = words.next();
+    if matches!(first.as_str(), "COMMIT" | "END" | "ROLLBACK" | "ABORT")
+        && second.is_some_and(|word| word.eq_ignore_ascii_case("WORK") || word.eq_ignore_ascii_case("TRANSACTION"))
+    {
+        second = words.next();
+    }
     match first.as_str() {
         "BEGIN" | "START" => Some(true),
-        "COMMIT" | "END" | "ABORT" => Some(false),
-        "ROLLBACK" if second.as_deref() != Some("TO") => Some(false),
-        "PREPARE" if second.as_deref() == Some("TRANSACTION") => Some(false),
+        "COMMIT" | "END" | "ABORT" if second.is_some_and(|word| word.eq_ignore_ascii_case("AND")) => {
+            Some(match words.next() {
+                Some(word) if word.eq_ignore_ascii_case("CHAIN") => true,
+                Some(word) if word.eq_ignore_ascii_case("NO") => {
+                    !words.next().is_some_and(|word| word.eq_ignore_ascii_case("CHAIN"))
+                }
+                _ => true,
+            })
+        }
+        // shortcut: unknown suffixes retire pooled sessions; use a PostgreSQL parser if this becomes a pooling cost.
+        "COMMIT" | "END" | "ABORT" => Some(second.is_some()),
+        "ROLLBACK" if second.is_some_and(|word| word.eq_ignore_ascii_case("TO")) => None,
+        "ROLLBACK" if second.is_some_and(|word| word.eq_ignore_ascii_case("AND")) => Some(match words.next() {
+            Some(word) if word.eq_ignore_ascii_case("CHAIN") => true,
+            Some(word) if word.eq_ignore_ascii_case("NO") => {
+                !words.next().is_some_and(|word| word.eq_ignore_ascii_case("CHAIN"))
+            }
+            _ => true,
+        }),
+        "ROLLBACK" => Some(second.is_some()),
+        "PREPARE" if second.is_some_and(|word| word.eq_ignore_ascii_case("TRANSACTION")) => Some(false),
         _ => None,
     }
 }
@@ -541,6 +564,7 @@ mod tests {
         }
         for sql in [
             "COMMIT",
+            "COMMIT AND NO CHAIN",
             "rollback",
             "END",
             "ABORT",
@@ -551,6 +575,16 @@ mod tests {
         }
         for sql in ["ROLLBACK TO SAVEPOINT a", "SELECT 1", "PREPARE q AS SELECT 1", ""] {
             assert_eq!(transaction_effect(sql), None, "{sql}");
+        }
+        for sql in [
+            "COMMIT AND CHAIN",
+            "END TRANSACTION AND CHAIN",
+            "ROLLBACK WORK AND CHAIN",
+            "ABORT AND CHAIN",
+            "COMMIT /* comment */ AND CHAIN",
+            "COMMIT AND missing-token",
+        ] {
+            assert_eq!(transaction_effect(sql), Some(true), "{sql}");
         }
     }
 
