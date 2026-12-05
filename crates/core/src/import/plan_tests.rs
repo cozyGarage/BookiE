@@ -827,3 +827,27 @@ fn sqlite_csv_and_workbook_restore_tag_like_text_and_blob_in_text_column() {
         assert_eq!(plan.rows, values);
     }
 }
+
+#[test]
+fn a_workbook_float_beyond_exact_integers_is_refused_for_integer_and_decimal_columns() {
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    let worksheet = workbook.add_worksheet();
+    worksheet.write_string(0, 0, "id").unwrap();
+    worksheet.write_string(0, 1, "amount").unwrap();
+    worksheet.write_number(1, 0, 1_234_567_890_123_456_789.0).unwrap();
+    worksheet.write_number(1, 1, 1_234_567_890_123_456_789.0).unwrap();
+    let bytes = workbook.save_to_buffer().unwrap();
+    let sheet = crate::import::read_xlsx(&bytes, 1).unwrap();
+    for data_type in ["BIGINT", "NUMERIC(30,0)"] {
+        let columns = [column("id", data_type)];
+        let mapping = [Some(0)];
+        let target = ImportTarget {
+            driver_id: "postgres",
+            ..target(&columns, &mapping)
+        };
+        assert!(
+            build_insert_plan(&target, &sheet, &CsvImportOptions::default()).is_err(),
+            "{data_type}"
+        );
+    }
+}

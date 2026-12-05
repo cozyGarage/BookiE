@@ -40,3 +40,9 @@ pub use text_rows::{CsvField, TextRow, TextRows};
 pub use upsert::{ConflictKey, MAX_CONFLICT_KEYS, WriteMode, apply_upsert, conflict_key_candidates};
 pub use xlsx_import::{is_xlsx, read_xlsx, xlsx_to_csv};
 pub use year::is_year_type;
+
+pub(crate) fn is_undecodable_marker(text: &str) -> bool {
+    text.strip_prefix("<undecodable ")
+        .and_then(|value| value.strip_suffix('>'))
+        .is_some()
+}
