@@ -253,13 +253,23 @@ async fn is_base_table(
     guard: &PolicyGuard,
     table: &TableInfo,
     control: &OperationControl,
-) -> Result<bool, DriverFailurePresentation> {
+) -> Result<Option<bool>, DriverFailurePresentation> {
     let listing = match table.schema.as_deref() {
         Some(schema) => guard.list_tables_for_schema_bounded_controlled(schema, control).await,
         None => guard.list_tables_bounded_controlled(control).await,
     }
     .map_err(|error| classify(&error))?;
-    Ok(listing.items.contains(table))
+    Ok(base_table_presence(&listing, table))
+}
+
+fn base_table_presence(listing: &bookie_core::CatalogListing<TableInfo>, table: &TableInfo) -> Option<bool> {
+    if listing.items.contains(table) {
+        Some(true)
+    } else if listing.truncated {
+        None
+    } else {
+        Some(false)
+    }
 }
 
 fn table_select(table: &TableInfo, key: &[String]) -> String {
@@ -439,8 +449,11 @@ impl ReadSession {
         }
         let guard = self.guard()?;
         if !self.supports_updatable_views {
-            if !known_view && is_base_table(&guard, table, control).await? {
-                return Ok(None);
+            if !known_view {
+                match is_base_table(&guard, table, control).await? {
+                    Some(false) => {}
+                    Some(true) | None => return Ok(None),
+                }
             }
             return Ok(Some(ViewEditability::NotUpdatable));
         }
@@ -1151,5 +1164,39 @@ mod group_and_tag_tests {
                 .get(id)
                 .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod bounded_relation_presence_tests {
+    use super::base_table_presence;
+    use bookie_core::{CatalogListing, TableInfo};
+
+    fn relation(name: &str) -> TableInfo {
+        TableInfo {
+            schema: Some("public".into()),
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn a_relation_beyond_a_truncated_catalog_is_not_misclassified_as_a_view() {
+        let listing = CatalogListing {
+            items: vec![relation("first")],
+            truncated: true,
+        };
+
+        assert_eq!(base_table_presence(&listing, &relation("after_cap")), None);
+    }
+
+    #[test]
+    fn a_complete_catalog_can_distinguish_a_missing_relation_from_a_table() {
+        let listing = CatalogListing {
+            items: vec![relation("first")],
+            truncated: false,
+        };
+
+        assert_eq!(base_table_presence(&listing, &relation("first")), Some(true));
+        assert_eq!(base_table_presence(&listing, &relation("missing")), Some(false));
     }
 }

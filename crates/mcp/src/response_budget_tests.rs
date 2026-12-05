@@ -58,6 +58,21 @@ fn response_budget_keeps_a_table_prefix_and_marks_catalog_output_truncated() {
 }
 
 #[test]
+fn a_response_one_byte_over_budget_drops_a_row_and_marks_truncation() {
+    let response = json!({
+        "rows": [["x"]],
+        "truncated": false,
+    });
+    let limit = encoded_size(&response).unwrap() - 1;
+
+    let bounded = enforce_response_budget(response, limit).unwrap();
+
+    assert_eq!(bounded["rows"], json!([]));
+    assert_eq!(bounded["truncated"], true);
+    assert!(encoded_size(&bounded).unwrap() <= limit);
+}
+
+#[test]
 fn response_budget_keeps_schema_context_table_count_in_sync() {
     let response = json!({
         "tables": [
@@ -73,7 +88,7 @@ fn response_budget_keeps_schema_context_table_count_in_sync() {
         "catalog_truncated": false,
         "limit": null,
     });
-    let limit = encoded_size(&json!({
+    let expected = json!({
         "tables": [{"schema": "public", "name": "first"}],
         "table_count": 3,
         "table_count_complete": true,
@@ -81,9 +96,9 @@ fn response_budget_keeps_schema_context_table_count_in_sync() {
         "skipped_tables": 0,
         "truncated": true,
         "catalog_truncated": false,
-        "limit": null,
-    }))
-    .unwrap();
+        "limit": "bytes",
+    });
+    let limit = encoded_size(&expected).unwrap();
 
     let bounded = enforce_response_budget(response, limit).unwrap();
 
@@ -92,6 +107,7 @@ fn response_budget_keeps_schema_context_table_count_in_sync() {
     assert_eq!(bounded["table_count"], 3);
     assert_eq!(bounded["table_count_complete"], true);
     assert_eq!(bounded["truncated"], true);
+    assert_eq!(bounded["limit"], "bytes");
     assert!(encoded_size(&bounded).unwrap() <= limit);
 }
 

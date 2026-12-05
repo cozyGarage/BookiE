@@ -310,16 +310,23 @@ fn immediate_response(bridge: &McpBridge, method: &str, id: JsonValue, params: &
     }
 }
 
-fn call_response(id: JsonValue, result: Result<JsonValue, crate::errors::McpToolError>) -> JsonValue {
+fn tool_success_result(output: crate::tools::ToolOutput) -> JsonValue {
+    let mut result = json!({
+        "content": [{"type": "text", "text": output.value.to_string()}],
+        "isError": false
+    });
+    if output.structured_content {
+        result["structuredContent"] = output.value;
+    }
+    if let Some(meta) = output.meta {
+        result["_meta"] = json!(meta);
+    }
+    result
+}
+
+fn call_response(id: JsonValue, result: Result<crate::tools::ToolOutput, crate::errors::McpToolError>) -> JsonValue {
     match result {
-        Ok(content) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "result": {
-                "content": [{"type": "text", "text": content.to_string()}],
-                "isError": false
-            }
-        }),
+        Ok(output) => json!({"jsonrpc": "2.0", "id": id, "result": tool_success_result(output)}),
         Err(error) => json!({"jsonrpc": "2.0", "id": id, "result": tool_error_result(&error)}),
     }
 }
@@ -355,7 +362,10 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
         .filter(|token| !token.is_empty())
 }
 
-async fn handle_tool_call(bridge: &McpBridge, params: JsonValue) -> Result<JsonValue, crate::errors::McpToolError> {
+async fn handle_tool_call(
+    bridge: &McpBridge,
+    params: JsonValue,
+) -> Result<crate::tools::ToolOutput, crate::errors::McpToolError> {
     let name = params.get("name").and_then(|v| v.as_str()).ok_or("missing tool name")?;
     let args = params.get("arguments").cloned().unwrap_or(json!({}));
     let token_str = extract_token_str(&params).ok_or("missing token")?;
@@ -377,7 +387,7 @@ fn tool_error_result(error: &crate::errors::McpToolError) -> JsonValue {
 mod structured_error_tests {
     use serde_json::json;
 
-    use super::tool_error_result;
+    use super::{call_response, tool_error_result};
     use crate::errors::McpToolError;
 
     #[test]
@@ -399,6 +409,28 @@ mod structured_error_tests {
                 }
             })
         );
+    }
+
+    #[test]
+    fn list_tables_keeps_its_array_text_and_adds_truncation_metadata() {
+        let tables = json!([{"schema": "public", "name": "orders"}]);
+        let response = call_response(
+            json!(1),
+            Ok(crate::tools::ToolOutput {
+                value: tables.clone(),
+                meta: Some(
+                    serde_json::from_value(json!({
+                        "com.bookie/catalogTruncated": true
+                    }))
+                    .unwrap(),
+                ),
+                structured_content: true,
+            }),
+        );
+
+        assert_eq!(response["result"]["content"][0]["text"], tables.to_string());
+        assert_eq!(response["result"]["structuredContent"], tables);
+        assert_eq!(response["result"]["_meta"]["com.bookie/catalogTruncated"], true);
     }
 }
 
@@ -703,10 +735,7 @@ async fn process_http_request(bridge: Arc<McpBridge>, headers: HeaderMap, body: 
     }
     let result = match method {
         "tools/call" => match handle_tool_call(&bridge, params).await {
-            Ok(content) => Ok(json!({
-                "content": [{"type": "text", "text": content.to_string()}],
-                "isError": false
-            })),
+            Ok(output) => Ok(tool_success_result(output)),
             Err(error) => Ok(tool_error_result(&error)),
         },
         "tools/list" => handle_tools_list(&bridge, &params),

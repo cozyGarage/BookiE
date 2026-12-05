@@ -237,7 +237,7 @@ fn small() -> Fixture {
 }
 
 #[tokio::test]
-async fn table_listing_reports_truncation_in_its_response() {
+async fn table_listing_keeps_its_array_shape_when_the_catalog_is_capped() {
     let id = Uuid::nil();
     let full = harness(
         TokenPermissions::ReadOnly,
@@ -249,16 +249,11 @@ async fn table_listing_reports_truncation_in_its_response() {
         },
     );
     let result = full.call("list_tables", json!({"connection_id": id})).await.unwrap();
-    assert_eq!(
-        result["tables"].as_array().unwrap().len(),
-        bookie_core::CATALOG_OBJECT_LIMIT
-    );
-    assert_eq!(result["truncated"], true);
+    assert_eq!(result.as_array().unwrap().len(), bookie_core::CATALOG_OBJECT_LIMIT);
 
     let small = harness(TokenPermissions::ReadOnly, vec![id], None, small());
     let result = small.call("list_tables", json!({"connection_id": id})).await.unwrap();
-    assert_eq!(result["tables"].as_array().unwrap().len(), 2);
-    assert_eq!(result["truncated"], false);
+    assert_eq!(result.as_array().unwrap().len(), 2);
 }
 
 fn routine_args(connection: Uuid, name: &str) -> JsonValue {

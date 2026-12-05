@@ -20,7 +20,7 @@ use bookie_core::export::{
     CsvOptions, unique_csv_null_marker, write_csv_header_with_options, write_csv_row_with_columns_and_options,
 };
 use bookie_core::{ColumnInfo, MessageSeverity, OperationControl, ServerMessages, Value};
-use serde_json::{Value as JsonValue, json};
+use serde_json::{Map as JsonMap, Value as JsonValue, json};
 
 use uuid::Uuid;
 
@@ -34,7 +34,14 @@ const VALUE_FORMAT: &str = "bookie-tagged-v1";
 pub async fn dispatch(bridge: &McpBridge, token: &McpToken, name: &str, args: JsonValue) -> Result<JsonValue, String> {
     dispatch_structured(bridge, token, name, args)
         .await
+        .map(|response| response.value)
         .map_err(|error| error.legacy_diagnostic())
+}
+
+pub(crate) struct ToolOutput {
+    pub value: JsonValue,
+    pub meta: Option<JsonMap<String, JsonValue>>,
+    pub structured_content: bool,
 }
 
 pub(crate) async fn dispatch_structured(
@@ -42,7 +49,7 @@ pub(crate) async fn dispatch_structured(
     token: &McpToken,
     name: &str,
     args: JsonValue,
-) -> Result<JsonValue, McpToolError> {
+) -> Result<ToolOutput, McpToolError> {
     bridge.check_rate(token)?;
     let _slot = bridge.enter_call(token)?;
     bridge.ensure_tool_allowed(token, name)?;
@@ -281,7 +288,27 @@ pub(crate) async fn dispatch_structured(
         "schema_context" => crate::discovery::schema_context(bridge, token, &args).await,
         other => Err(format!("unknown tool: {other}").into()),
     }?;
-    crate::response_budget::enforce_response_budget(response, bridge.max_response_bytes).map_err(Into::into)
+    finish_tool_output(name, response, bridge.max_response_bytes).map_err(Into::into)
+}
+
+fn finish_tool_output(name: &str, response: JsonValue, max_response_bytes: usize) -> Result<ToolOutput, String> {
+    let response = crate::response_budget::enforce_response_budget(response, max_response_bytes)?;
+    if name == "list_tables" {
+        let truncated = response.get("truncated").and_then(JsonValue::as_bool).unwrap_or(false);
+        let value = response.get("tables").cloned().unwrap_or_else(|| json!([]));
+        let mut meta = JsonMap::new();
+        meta.insert("com.bookie/catalogTruncated".into(), JsonValue::Bool(truncated));
+        return Ok(ToolOutput {
+            value,
+            meta: Some(meta),
+            structured_content: true,
+        });
+    }
+    Ok(ToolOutput {
+        value: response,
+        meta: None,
+        structured_content: false,
+    })
 }
 
 fn catalog_listing_value(listing: bookie_core::CatalogListing<bookie_core::TableInfo>) -> JsonValue {
@@ -296,7 +323,7 @@ mod catalog_listing_tests {
     use super::catalog_listing_value;
 
     #[test]
-    fn list_tables_keeps_the_existing_table_array_and_adds_completeness() {
+    fn catalog_budget_payload_carries_table_completeness() {
         let response = catalog_listing_value(bookie_core::CatalogListing {
             items: vec![bookie_core::TableInfo {
                 schema: Some("public".into()),
@@ -312,6 +339,26 @@ mod catalog_listing_tests {
                 "truncated": true,
             })
         );
+    }
+
+    #[test]
+    fn list_tables_keeps_the_array_payload_and_reports_truncation_in_metadata() {
+        let output = super::finish_tool_output(
+            "list_tables",
+            serde_json::json!({
+                "tables": [{"schema": "public", "name": "orders"}],
+                "truncated": true,
+            }),
+            1024,
+        )
+        .unwrap();
+
+        assert_eq!(
+            output.value,
+            serde_json::json!([{"schema": "public", "name": "orders"}])
+        );
+        assert_eq!(output.meta.unwrap()["com.bookie/catalogTruncated"], true);
+        assert!(output.structured_content);
     }
 }
 

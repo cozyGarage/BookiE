@@ -717,22 +717,16 @@ impl LiveSession {
         self.catalog_truncated.load(Ordering::Relaxed)
     }
 
-    pub async fn read_table_inventory(
-        self: &Arc<Self>,
+    pub fn read_table_inventory(
+        &self,
         hidden_schemas: &[String],
     ) -> Result<bookie_core::CatalogListing<TableInfo>, String> {
-        let hidden_schemas = hidden_schemas.to_vec();
-        let session = self.clone();
+        let control = OperationControl::with_timeout(Duration::from_secs(10));
         self.runtime
-            .spawn(async move {
-                let control = OperationControl::with_timeout(Duration::from_secs(10));
-                session
-                    .sessions
-                    .read_table_inventory(session.session_id, &hidden_schemas, &control)
-                    .await
-            })
-            .await
-            .map_err(|error| error.to_string())?
+            .block_on(
+                self.sessions
+                    .read_table_inventory(self.session_id, hidden_schemas, &control),
+            )
             .map_err(|error| error.to_string())
     }
 

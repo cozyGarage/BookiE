@@ -199,9 +199,9 @@ async fn a_restricted_role_sees_only_its_objects_through_every_mcp_metadata_tool
     let s = session(Arc::from(restricted), Arc::from(admin));
     let (r, a) = (s.restricted.as_str(), s.admin.as_str());
 
-    let tables = names(&s.call("list_tables", r, json!({})).await.unwrap()["tables"], "name");
+    let tables = names(&s.call("list_tables", r, json!({})).await.unwrap(), "name");
     assert_eq!(tables, ["shown"], "{tables:?}");
-    let admin_tables = names(&s.call("list_tables", a, json!({})).await.unwrap()["tables"], "name");
+    let admin_tables = names(&s.call("list_tables", a, json!({})).await.unwrap(), "name");
     assert!(admin_tables.contains(&"secret".to_string()) && admin_tables.contains(&"denied".to_string()));
 
     let routines = s

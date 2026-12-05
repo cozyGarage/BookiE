@@ -367,6 +367,29 @@ fn query_result_for_docs(columns: Vec<ColumnInfo>, docs: &[Document], truncated:
     }
 }
 
+fn bounded_collection_names(
+    mut names: Vec<String>,
+    database: &str,
+    limit: usize,
+) -> bookie_core::CatalogListing<TableInfo> {
+    let truncated = names.len() > limit;
+    if truncated {
+        names.select_nth_unstable(limit);
+        names.truncate(limit);
+    }
+    names.sort_unstable();
+    bookie_core::CatalogListing {
+        items: names
+            .into_iter()
+            .map(|name| TableInfo {
+                schema: Some(database.to_owned()),
+                name,
+            })
+            .collect(),
+        truncated,
+    }
+}
+
 #[async_trait]
 impl Connection for MongodbConnection {
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
@@ -423,20 +446,10 @@ impl Connection for MongodbConnection {
         }
         run_controlled(
             async {
-                let mut cursor = self.db().list_collections().await.map_err(map_mongo_error)?;
-                let mut tables = Vec::with_capacity(bookie_core::CATALOG_OBJECT_LIMIT.min(1024));
-                while let Some(collection) = cursor.try_next().await.map_err(map_mongo_error)? {
-                    tables.push(TableInfo {
-                        schema: Some(self.database_name.clone()),
-                        name: collection.name,
-                    });
-                    if tables.len() > bookie_core::CATALOG_OBJECT_LIMIT {
-                        break;
-                    }
-                }
-                tables.sort_by(|left, right| left.name.cmp(&right.name));
-                Ok(bookie_core::CatalogListing::from_lookahead(
-                    tables,
+                let names = self.db().list_collection_names().await.map_err(map_mongo_error)?;
+                Ok(bounded_collection_names(
+                    names,
+                    &self.database_name,
                     bookie_core::CATALOG_OBJECT_LIMIT,
                 ))
             },

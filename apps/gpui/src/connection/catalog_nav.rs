@@ -310,11 +310,15 @@ impl GridView {
         let hidden_schemas = self.sidebar.hidden_schemas.iter().cloned().collect::<Vec<_>>();
         live.forget_columns();
         cx.spawn(async move |this, cx| {
-            let inventory = live.read_table_inventory(&hidden_schemas).await;
+            let current_session = live.clone();
+            let inventory = cx
+                .background_executor()
+                .spawn(async move { live.read_table_inventory(&hidden_schemas) })
+                .await;
             this.update(cx, |this, cx| {
-                if this.is_current_session(&live) && live.is_current_inventory_refresh(epoch) {
-                    live.forget_columns();
-                    this.apply_table_inventory(&live, inventory, cx);
+                if this.is_current_session(&current_session) && current_session.is_current_inventory_refresh(epoch) {
+                    current_session.forget_columns();
+                    this.apply_table_inventory(&current_session, inventory, cx);
                     cx.notify();
                 }
             })

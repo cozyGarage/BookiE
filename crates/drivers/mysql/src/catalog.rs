@@ -41,14 +41,7 @@ pub(super) async fn list_relations_bounded(
     if let Some(schema) = included_schema {
         query.push(" AND table_schema = ").push_bind(schema);
     }
-    if !excluded_schemas.is_empty() {
-        query.push(" AND DATABASE() NOT IN (");
-        let mut separated = query.separated(", ");
-        for schema in excluded_schemas {
-            separated.push_bind(schema);
-        }
-        separated.push_unseparated(")");
-    }
+    exclude_schemas(&mut query, excluded_schemas);
     query
         .push(" ORDER BY table_name LIMIT ")
         .push_bind((bookie_core::CATALOG_OBJECT_LIMIT + 1) as i64);
@@ -68,6 +61,18 @@ pub(super) async fn list_relations_bounded(
         items,
         bookie_core::CATALOG_OBJECT_LIMIT,
     ))
+}
+
+fn exclude_schemas(query: &mut QueryBuilder<MySql>, excluded_schemas: &[String]) {
+    if excluded_schemas.is_empty() {
+        return;
+    }
+    query.push(" AND table_schema NOT IN (");
+    let mut separated = query.separated(", ");
+    for schema in excluded_schemas {
+        separated.push_bind(schema);
+    }
+    separated.push_unseparated(")");
 }
 
 pub(super) async fn view_definition(
@@ -249,4 +254,20 @@ pub(super) async fn routine_definition(
         total_bytes: Some(total_bytes),
         truncated,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exclude_schemas;
+    use sqlx::{MySql, QueryBuilder};
+
+    #[test]
+    fn hidden_schemas_filter_the_catalog_column() {
+        let hidden = vec!["private".to_string()];
+        let mut query = QueryBuilder::<MySql>::new("SELECT table_schema FROM information_schema.tables WHERE 1 = 1");
+
+        exclude_schemas(&mut query, &hidden);
+
+        assert!(query.sql().as_str().contains("AND table_schema NOT IN (?)"));
+    }
 }

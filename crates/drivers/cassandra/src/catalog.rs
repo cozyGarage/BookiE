@@ -36,24 +36,55 @@ pub(crate) async fn tables_bounded(
     cql: &str,
     excluded_schemas: &[String],
 ) -> Result<bookie_core::CatalogListing<TableInfo>, DriverError> {
-    let cql = format!("{cql} LIMIT {}", bookie_core::CATALOG_OBJECT_LIMIT + 1);
-    let result = connection.read(&cql, &[], bookie_core::CATALOG_OBJECT_LIMIT).await?;
-    let items = result
-        .rows
-        .iter()
-        .filter_map(|row| Some((text(row.first()?)?, text(row.get(1)?)?)))
-        .filter(|(keyspace, _)| !SYSTEM_KEYSPACES.contains(&keyspace.as_str()) && !excluded_schemas.contains(keyspace))
-        .map(|(keyspace, name)| TableInfo {
-            schema: Some(keyspace),
-            name,
-        })
-        .collect::<Vec<_>>();
+    let (keyspaces, mut truncated) = keyspaces_bounded(connection, excluded_schemas).await?;
+    let order_column = if cql == VIEWS_CQL { "view_name" } else { "table_name" };
+    let mut items = Vec::with_capacity(bookie_core::CATALOG_OBJECT_LIMIT.min(1024));
+    for keyspace in keyspaces {
+        let remaining = bookie_core::CATALOG_OBJECT_LIMIT.saturating_sub(items.len());
+        let cql = format!(
+            "{cql} WHERE keyspace_name = {} ORDER BY {order_column} LIMIT {}",
+            literal(&keyspace),
+            remaining.saturating_add(1)
+        );
+        let result = connection.read(&cql, &[], remaining).await?;
+        items.extend(result.rows.iter().filter_map(|row| {
+            Some(TableInfo {
+                schema: Some(text(row.first()?)?),
+                name: text(row.get(1)?)?,
+            })
+        }));
+        if result.truncated {
+            truncated = true;
+            break;
+        }
+    }
     let mut listing = bookie_core::CatalogListing::from_lookahead(items, bookie_core::CATALOG_OBJECT_LIMIT);
-    listing.truncated |= result.truncated;
+    listing.truncated |= truncated;
     listing
         .items
         .sort_by(|left, right| (&left.schema, &left.name).cmp(&(&right.schema, &right.name)));
     Ok(listing)
+}
+
+async fn keyspaces_bounded(
+    connection: &CassandraConnection,
+    excluded_schemas: &[String],
+) -> Result<(Vec<String>, bool), DriverError> {
+    let query = format!("{KEYSPACES_CQL} LIMIT {}", bookie_core::CATALOG_OBJECT_LIMIT + 1);
+    let result = connection.read(&query, &[], bookie_core::CATALOG_OBJECT_LIMIT).await?;
+    Ok(visible_keyspaces(&result, excluded_schemas))
+}
+
+fn visible_keyspaces(result: &bookie_core::QueryResult, excluded_schemas: &[String]) -> (Vec<String>, bool) {
+    let mut keyspaces = result
+        .rows
+        .iter()
+        .filter_map(|row| text(row.first()?))
+        .filter(|keyspace| !SYSTEM_KEYSPACES.contains(&keyspace.as_str()) && !excluded_schemas.contains(keyspace))
+        .collect::<Vec<_>>();
+    keyspaces.sort_unstable();
+    keyspaces.dedup();
+    (keyspaces, result.truncated)
 }
 
 pub(crate) async fn tables_for_keyspace_bounded(
@@ -91,6 +122,7 @@ pub(crate) async fn tables_for_keyspace_bounded(
 
 pub(crate) const TABLES_CQL: &str = "SELECT keyspace_name, table_name FROM system_schema.tables";
 pub(crate) const VIEWS_CQL: &str = "SELECT keyspace_name, view_name FROM system_schema.views";
+const KEYSPACES_CQL: &str = "SELECT keyspace_name FROM system_schema.keyspaces";
 
 pub(crate) async fn columns(
     connection: &CassandraConnection,
@@ -160,5 +192,23 @@ mod tests {
     #[test]
     fn string_literals_double_their_quotes() {
         assert_eq!(literal("o'brien"), "'o''brien'");
+    }
+
+    #[test]
+    fn system_and_hidden_keyspaces_are_removed_before_table_limits_are_applied() {
+        let rows: Vec<Vec<bookie_core::Value>> = ["system", "system_schema", "private", "public"]
+            .into_iter()
+            .map(|name| vec![bookie_core::Value::Text(name.into())])
+            .collect();
+        let result = bookie_core::QueryResult {
+            columns: Vec::new(),
+            rows: rows.into(),
+            truncated: false,
+        };
+
+        let (keyspaces, truncated) = visible_keyspaces(&result, &["private".into()]);
+
+        assert_eq!(keyspaces, ["public"]);
+        assert!(!truncated);
     }
 }
