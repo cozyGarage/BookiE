@@ -87,3 +87,47 @@ async fn assert_routines(opts: ConnectOptions) {
         RoutineLookup::NotFound
     );
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn mysql_lists_triggers_and_shows_their_definitions() {
+    let (_container, opts) = start_mysql().await;
+    assert_triggers(opts).await;
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn mariadb_lists_triggers_and_shows_their_definitions() {
+    let (_container, opts) = start_mariadb().await;
+    assert_triggers(opts).await;
+}
+
+async fn assert_triggers(opts: ConnectOptions) {
+    let schema = opts.database.clone();
+    for sql in [
+        "CREATE TABLE orders (id INT PRIMARY KEY, total INT)",
+        "CREATE TRIGGER `odd``trg` BEFORE INSERT ON orders FOR EACH ROW SET NEW.total = NEW.total + 7",
+    ] {
+        create_over_text_protocol(&opts, sql).await;
+    }
+    let conn = connect(opts).await;
+    let listed = conn.list_objects(CatalogObjectKind::Trigger, None).await.unwrap();
+    let trigger = listed
+        .iter()
+        .find(|object| object.name == "odd`trg")
+        .unwrap_or_else(|| panic!("{listed:?}"));
+    assert_eq!(trigger.schema.as_deref(), Some(schema.as_str()));
+    assert_eq!(trigger.detail.as_deref(), Some("on orders"));
+
+    let definition = conn
+        .trigger_definition(None, "orders", "odd`trg")
+        .await
+        .unwrap()
+        .expect("the trigger is found");
+    assert!(
+        definition.contains("CREATE") && definition.contains("NEW.total + 7"),
+        "{definition}"
+    );
+    assert_eq!(conn.trigger_definition(None, "other", "odd`trg").await.unwrap(), None);
+    assert_eq!(conn.trigger_definition(None, "orders", "missing").await.unwrap(), None);
+}

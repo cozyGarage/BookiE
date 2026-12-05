@@ -37,6 +37,9 @@ pub enum ImportError {
     #[error("the file could not be opened")]
     Unreadable,
 
+    #[error("row {line} holds a spreadsheet error ({error}), not a value")]
+    WorkbookErrorCell { line: usize, error: String },
+
     #[error("the file is not valid UTF-8 at byte {offset}")]
     NotUtf8 { offset: usize },
 

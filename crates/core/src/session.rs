@@ -35,6 +35,17 @@ pub trait Session: Send {
             .map(QueryResultBatch::single)
     }
 
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        _sql: &str,
+        _params: &[Value],
+        _max_rows: usize,
+        _max_bytes: usize,
+        _control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        Err(DriverError::Unsupported("bounded session queries".into()))
+    }
+
     async fn open_query_cursor_controlled(
         &mut self,
         _sql: &str,

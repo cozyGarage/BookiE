@@ -23,6 +23,7 @@ pub(crate) enum PaletteMode {
     SchemaContext,
     Themes,
     CompareTarget,
+    ForeignKeyValue,
 }
 
 impl PaletteMode {
@@ -47,6 +48,7 @@ impl PaletteMode {
             PaletteMode::SchemaContext => "Type a target schema or database",
             PaletteMode::Themes => "Choose a color theme",
             PaletteMode::CompareTarget => "Choose the table to compare with",
+            PaletteMode::ForeignKeyValue => "Search the referenced values",
         }
     }
 }

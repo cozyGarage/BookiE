@@ -324,3 +324,28 @@ fn a_reserved_word_column_is_never_completed_bare() {
     );
     assert_eq!(super::server_filter_ui::completion_name("mysql", "group"), "`group`");
 }
+
+#[gpui::test]
+fn the_where_row_completes_null_and_operators_as_well_as_columns(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
+    cx.run_until_parked();
+    cx.simulate_input("custo");
+    cx.simulate_keystrokes("ctrl-space");
+    cx.simulate_input(" IS nu");
+    cx.simulate_keystrokes("ctrl-space");
+    cx.simulate_input(" an");
+    cx.simulate_keystrokes("ctrl-space");
+    cx.run_until_parked();
+    let text = view.read_with(cx, |view, cx| {
+        view.grid
+            .server
+            .input
+            .as_ref()
+            .expect("the WHERE row exists")
+            .read(cx)
+            .content()
+            .to_string()
+    });
+    assert_eq!(text, "\"customer\" IS NULL AND");
+}

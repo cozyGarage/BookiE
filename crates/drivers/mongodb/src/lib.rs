@@ -300,22 +300,21 @@ impl MongodbConnection {
         table: &str,
         page: Option<(u64, u64)>,
         known_columns: Option<&[ColumnInfo]>,
-    ) -> Result<(Vec<ColumnInfo>, Vec<Document>), DriverError> {
+    ) -> Result<(Vec<ColumnInfo>, Vec<Document>, bool), DriverError> {
         let coll = self.db().collection::<Document>(table);
         let mut page_docs = Vec::new();
+        let mut truncated = false;
         if let Some((offset, limit)) = page.filter(|(_, limit)| *limit > 0) {
             let limit = i64::try_from(limit)
                 .map_err(|_| DriverError::Unsupported("MongoDB page size exceeds the server range".into()))?;
-            let mut cursor = coll
+            let cursor = coll
                 .find(doc! {})
                 .sort(doc! { "_id": 1 })
                 .skip(offset)
                 .limit(limit)
                 .await
                 .map_err(map_mongo_error)?;
-            while let Some(doc) = cursor.try_next().await.map_err(map_mongo_error)? {
-                page_docs.push(doc);
-            }
+            (page_docs, truncated) = collect_bounded(cursor).await?;
         }
         let mut columns = match known_columns {
             Some(columns) => columns.to_vec(),
@@ -333,21 +332,38 @@ impl MongodbConnection {
             }
         };
         merge_page_types(&mut columns, &page_docs);
-        Ok((columns, page_docs))
+        Ok((columns, page_docs, truncated))
     }
 }
 
-fn query_result_for_docs(columns: Vec<ColumnInfo>, docs: &[Document]) -> QueryResult {
-    let mut rows = QueryRows::with_capacity(docs.len(), 0);
-    let mut decoded = Vec::with_capacity(columns.len());
-    for doc in docs {
-        document_to_row_into(doc, &columns, &mut decoded);
-        rows.push_row(&mut decoded);
+async fn collect_bounded(mut cursor: mongodb::Cursor<Document>) -> Result<(Vec<Document>, bool), DriverError> {
+    let mut docs = Vec::new();
+    let mut source_bytes = 0usize;
+    let mut source_cells = 0usize;
+    while let Some(doc) = cursor.try_next().await.map_err(map_mongo_error)? {
+        let size = mongodb::bson::to_vec(&doc)
+            .map_err(|_| DriverError::Internal("failed to size BSON result".into()))?
+            .len();
+        let cells = source_cells.saturating_add(doc.len());
+        if docs.len() >= MAX_QUERY_ROWS
+            || source_bytes.saturating_add(size) > MAX_QUERY_RESULT_BYTES
+            || cells > MAX_QUERY_RESULT_CELLS
+        {
+            return Ok((docs, true));
+        }
+        source_bytes += size;
+        source_cells = cells;
+        docs.push(doc);
     }
+    Ok((docs, false))
+}
+
+fn query_result_for_docs(columns: Vec<ColumnInfo>, docs: &[Document], truncated: bool) -> QueryResult {
+    let (rows, row_truncated) = bounded_document_rows(docs, &columns);
     QueryResult {
         columns,
         rows,
-        truncated: false,
+        truncated: truncated || row_truncated,
     }
 }
 
@@ -376,7 +392,7 @@ impl Connection for MongodbConnection {
     async fn fetch_columns(&self, _schema: Option<&str>, table: &str) -> Result<Vec<ColumnInfo>, DriverError> {
         self.columns_and_page(table, None, None)
             .await
-            .map(|(columns, _)| columns)
+            .map(|(columns, _, _)| columns)
     }
 
     async fn fetch_rows(
@@ -386,8 +402,8 @@ impl Connection for MongodbConnection {
         offset: u64,
         limit: u64,
     ) -> Result<QueryResult, DriverError> {
-        let (columns, docs) = self.columns_and_page(table, Some((offset, limit)), None).await?;
-        Ok(query_result_for_docs(columns, &docs))
+        let (columns, docs, truncated) = self.columns_and_page(table, Some((offset, limit)), None).await?;
+        Ok(query_result_for_docs(columns, &docs, truncated))
     }
 
     async fn fetch_rows_with_columns(
@@ -398,10 +414,10 @@ impl Connection for MongodbConnection {
         limit: u64,
         columns: &[ColumnInfo],
     ) -> Result<QueryResult, DriverError> {
-        let (columns, docs) = self
+        let (columns, docs, truncated) = self
             .columns_and_page(table, Some((offset, limit)), Some(columns))
             .await?;
-        Ok(query_result_for_docs(columns, &docs))
+        Ok(query_result_for_docs(columns, &docs, truncated))
     }
 
     async fn fetch_rows_with_columns_controlled(
@@ -678,33 +694,14 @@ impl MongodbConnection {
     }
 
     async fn run_find(&self, q: FindQuery) -> Result<QueryResult, DriverError> {
-        let (mut columns, _) = self.columns_and_page(&q.collection, None, None).await?;
+        let (mut columns, _, _) = self.columns_and_page(&q.collection, None, None).await?;
         let coll = self.db().collection::<Document>(&q.collection);
         let mut find = coll.find(q.filter).skip(q.skip).limit(q.limit);
         if !q.sort.is_empty() {
             find = find.sort(q.sort);
         }
-        let mut cursor = find.await.map_err(map_mongo_error)?;
-        let mut docs = Vec::new();
-        let mut source_bytes = 0usize;
-        let mut source_cells = 0usize;
-        let mut truncated = false;
-        while let Some(doc) = cursor.try_next().await.map_err(map_mongo_error)? {
-            let size = mongodb::bson::to_vec(&doc)
-                .map_err(|_| DriverError::Internal("failed to size BSON result".into()))?
-                .len();
-            let cells = source_cells.saturating_add(doc.len());
-            if docs.len() >= MAX_QUERY_ROWS
-                || source_bytes.saturating_add(size) > MAX_QUERY_RESULT_BYTES
-                || cells > MAX_QUERY_RESULT_CELLS
-            {
-                truncated = true;
-                break;
-            }
-            source_bytes += size;
-            source_cells = cells;
-            docs.push(doc);
-        }
+        let cursor = find.await.map_err(map_mongo_error)?;
+        let (docs, truncated) = collect_bounded(cursor).await?;
         merge_page_types(&mut columns, &docs);
         let (rows, row_truncated) = bounded_document_rows(&docs, &columns);
         Ok(QueryResult {
@@ -716,27 +713,8 @@ impl MongodbConnection {
 
     async fn run_aggregate(&self, q: AggregateQuery) -> Result<QueryResult, DriverError> {
         let coll = self.db().collection::<Document>(&q.collection);
-        let mut cursor = coll.aggregate(q.pipeline).await.map_err(map_mongo_error)?;
-        let mut docs = Vec::new();
-        let mut source_bytes = 0usize;
-        let mut source_cells = 0usize;
-        let mut truncated = false;
-        while let Some(doc) = cursor.try_next().await.map_err(map_mongo_error)? {
-            let size = mongodb::bson::to_vec(&doc)
-                .map_err(|_| DriverError::Internal("failed to size BSON result".into()))?
-                .len();
-            let cells = source_cells.saturating_add(doc.len());
-            if docs.len() >= MAX_QUERY_ROWS
-                || source_bytes.saturating_add(size) > MAX_QUERY_RESULT_BYTES
-                || cells > MAX_QUERY_RESULT_CELLS
-            {
-                truncated = true;
-                break;
-            }
-            source_bytes += size;
-            source_cells = cells;
-            docs.push(doc);
-        }
+        let cursor = coll.aggregate(q.pipeline).await.map_err(map_mongo_error)?;
+        let (docs, truncated) = collect_bounded(cursor).await?;
         let columns = columns_from_docs(&docs);
         let (rows, row_truncated) = bounded_document_rows(&docs, &columns);
         Ok(QueryResult {

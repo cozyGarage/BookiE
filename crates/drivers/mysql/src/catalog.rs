@@ -52,17 +52,56 @@ pub(super) async fn view_definition(
         .fetch_one(&mut *connection)
         .await
         .map_err(super::map_sqlx_error)?;
-    let text = match row.try_get::<Option<String>, _>(1) {
-        Ok(text) => text,
-        Err(_) => row
-            .try_get::<Option<Vec<u8>>, _>(1)
-            .map_err(super::map_sqlx_error)?
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
-    };
+    let text = text_column(&row, 1)?;
     Ok(text.map(|text| bookie_core::cap_definition_marked(&text)))
 }
 
-pub(super) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[bookie_core::CatalogObjectKind::Routine];
+pub(super) async fn trigger_definition(
+    connection: &mut sqlx::MySqlConnection,
+    schema: Option<&str>,
+    table: &str,
+    name: &str,
+) -> Result<Option<String>, DriverError> {
+    let found: Option<String> = sqlx::query_scalar(
+        "SELECT CAST(trigger_schema AS CHAR)
+         FROM information_schema.triggers
+         WHERE trigger_schema = COALESCE(?, DATABASE()) AND event_object_table = ? AND trigger_name = ?",
+    )
+    .bind(schema)
+    .bind(table)
+    .bind(name)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(super::map_sqlx_error)?;
+    let Some(trigger_schema) = found else {
+        return Ok(None);
+    };
+    let target = format!(
+        "{}.{}",
+        bookie_core::sql_dialect::quote_ident("mysql", &trigger_schema),
+        bookie_core::sql_dialect::quote_ident("mysql", name)
+    );
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("SHOW CREATE TRIGGER {target}")))
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(super::map_sqlx_error)?;
+    Ok(text_column(&row, 2)?.map(|text| bookie_core::cap_definition_marked(&text)))
+}
+
+fn text_column(row: &sqlx::mysql::MySqlRow, index: usize) -> Result<Option<String>, DriverError> {
+    match row.try_get::<Option<String>, _>(index) {
+        Ok(text) => Ok(text),
+        Err(_) => Ok(row
+            .try_get::<Option<Vec<u8>>, _>(index)
+            .map_err(super::map_sqlx_error)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())),
+    }
+}
+
+pub(super) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[
+    bookie_core::CatalogObjectKind::Routine,
+    bookie_core::CatalogObjectKind::Trigger,
+];
 
 pub(super) fn require_supported_kind(kind: bookie_core::CatalogObjectKind) -> Result<(), DriverError> {
     if SUPPORTED_KINDS.contains(&kind) {
@@ -78,18 +117,25 @@ pub(super) async fn list_objects(
 ) -> Result<Vec<bookie_core::CatalogObject>, DriverError> {
     require_supported_kind(kind)?;
     let limit = i64::try_from(bookie_core::CATALOG_OBJECT_LIMIT).unwrap_or(i64::MAX);
-    let rows = sqlx::query(
+    let sql = if kind == bookie_core::CatalogObjectKind::Trigger {
+        "SELECT CAST(trigger_schema AS CHAR), CAST(trigger_name AS CHAR), CONCAT('on ', CAST(event_object_table AS CHAR))
+         FROM information_schema.triggers
+         WHERE trigger_schema = COALESCE(?, DATABASE())
+         ORDER BY 1, 2, 3
+         LIMIT ?"
+    } else {
         "SELECT CAST(routine_schema AS CHAR), CAST(routine_name AS CHAR), LOWER(CAST(routine_type AS CHAR))
          FROM information_schema.routines
          WHERE routine_schema = COALESCE(?, DATABASE())
          ORDER BY 1, 2, 3
-         LIMIT ?",
-    )
-    .bind(schema)
-    .bind(limit)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(super::map_sqlx_error)?;
+         LIMIT ?"
+    };
+    let rows = sqlx::query(sql)
+        .bind(schema)
+        .bind(limit)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(super::map_sqlx_error)?;
     rows.iter()
         .map(|row| {
             Ok(bookie_core::CatalogObject {
@@ -141,13 +187,7 @@ pub(super) async fn routine_definition(
         .fetch_one(&mut *connection)
         .await
         .map_err(super::map_sqlx_error)?;
-    let text = match row.try_get::<Option<String>, _>(2) {
-        Ok(text) => text,
-        Err(_) => row
-            .try_get::<Option<Vec<u8>>, _>(2)
-            .map_err(super::map_sqlx_error)?
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
-    };
+    let text = text_column(&row, 2)?;
     let Some(text) = text else {
         return Err(DriverError::Unsupported(
             "routine definitions without the privilege to read this routine's body".into(),

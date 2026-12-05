@@ -185,6 +185,10 @@ fn stop_cases() -> Vec<StopCase> {
         sends_nothing("list_views_excluding_controlled", |c, control| async move {
             c.list_views_excluding_controlled(&hidden(), &control).await
         }),
+        sends_nothing("trigger_definition_controlled", |c, control| async move {
+            c.trigger_definition_controlled(Some("default"), "stop_class_table", "stop_class_trigger", &control)
+                .await
+        }),
         sends(
             "view_definition_controlled",
             b"create_table_query",
@@ -283,8 +287,13 @@ fn controlled_calls(source: &str, contract: &str, prefix: &str) -> BTreeSet<Stri
         .collect()
 }
 
+const BOUNDED: &[(&str, &str)] = &[(
+    "open_pooled_session_controlled",
+    "ClickHouse refuses dedicated sessions without dispatching a statement",
+)];
+
 #[test]
-fn every_controlled_call_of_the_contract_has_a_clickhouse_stop_case() {
+fn every_controlled_call_of_the_contract_is_stoppable_or_bounded_with_a_reason() {
     let declared = controlled_calls(
         include_str!("../../../../core/src/connection.rs"),
         "pub trait Connection",
@@ -292,7 +301,9 @@ fn every_controlled_call_of_the_contract_has_a_clickhouse_stop_case() {
     );
     let cases = stop_cases();
     let covered: BTreeSet<String> = cases.iter().map(|case| case.method.to_string()).collect();
-    assert_eq!(covered, declared);
+    let bounded: BTreeSet<String> = BOUNDED.iter().map(|(name, _)| (*name).to_string()).collect();
+    assert!(covered.is_disjoint(&bounded), "a call is listed as both");
+    assert_eq!(covered.union(&bounded).cloned().collect::<BTreeSet<_>>(), declared);
 }
 
 #[tokio::test]

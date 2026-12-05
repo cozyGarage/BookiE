@@ -75,6 +75,10 @@ pub enum SshError {
     KeyboardInteractiveUnsupported,
     #[error("SSH jump chain requires at least one hop")]
     EmptyChain,
+    #[error(
+        "same-user identity for SSH TCP forwarding cannot be verified on this platform; use a Unix-socket forward or another transport"
+    )]
+    TcpPeerIdentityUnavailable,
     #[error("read private key {path}: {source}")]
     Key {
         path: PathBuf,
@@ -368,6 +372,9 @@ impl SshTunnel {
         if hops.is_empty() {
             return Err(SshError::EmptyChain);
         }
+        if !peer_uid::tcp_peer_identity_supported() && (hops.len() > 1 || !matches!(&bind, LocalBind::Socket { .. })) {
+            return Err(SshError::TcpPeerIdentityUnavailable);
+        }
 
         let mut upstream: Vec<SshTunnel> = Vec::new();
         let mut tcp_host = hops[0].host.clone();
@@ -606,7 +613,7 @@ impl LocalListener {
                 if peer_uid::is_same_user(peer, listener.local_addr()?).await {
                     return Ok((LocalStream::Tcp(stream), peer.ip().to_string(), u32::from(peer.port())));
                 }
-                tracing::warn!(%peer, "refused a local connection to an SSH tunnel from another user");
+                tracing::warn!(%peer, "refused a local SSH tunnel connection without verified same-user ownership");
             },
             Self::Socket(listener) => {
                 let (stream, _) = listener.accept().await?;
@@ -869,9 +876,9 @@ fn unknown_host_key(host: &str, port: u16, fingerprint: String, known_hosts: &Pa
     }
 }
 
-const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
+pub(crate) const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 
-fn is_transient_accept_error(error: &std::io::Error) -> bool {
+pub(crate) fn is_transient_accept_error(error: &std::io::Error) -> bool {
     use std::io::ErrorKind;
     matches!(error.kind(), ErrorKind::ConnectionAborted | ErrorKind::Interrupted)
         || matches!(

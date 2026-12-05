@@ -85,6 +85,10 @@ pub enum OpenSshError {
     MasterExited { status: Option<i32>, detail: String },
     #[error("could not reserve a local port for the SSH forward: {detail}")]
     LocalBind { detail: String },
+    #[error(
+        "same-user identity for SSH TCP forwarding cannot be verified on this platform; use a Unix-socket forward or another transport"
+    )]
+    TcpPeerIdentityUnavailable,
     #[error("OpenSSH failed: {detail}")]
     Protocol { detail: String },
 }

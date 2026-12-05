@@ -75,6 +75,22 @@ async fn catalog_objects_inspect_non_dbo_triggers_and_routines() {
         .unwrap();
     assert_eq!(disabled.len(), 1);
     assert_eq!(disabled[0].detail.as_deref(), Some("on orders (disabled)"));
+    let (schema, table, name) = bookie_app_services::catalog::trigger_target(&disabled[0]).unwrap();
+    let definition = conn
+        .trigger_definition(schema.as_deref(), &table, &name)
+        .await
+        .unwrap()
+        .expect("the disabled trigger's definition is found");
+    assert!(
+        definition.contains("CREATE TRIGGER sales.tr_orders_audit"),
+        "{definition}"
+    );
+    assert_eq!(
+        conn.trigger_definition(Some("sales"), "other", "tr_orders_audit")
+            .await
+            .unwrap(),
+        None
+    );
 
     let routines = conn
         .list_objects(CatalogObjectKind::Routine, Some("sales"))

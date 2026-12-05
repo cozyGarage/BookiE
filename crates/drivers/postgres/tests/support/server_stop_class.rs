@@ -103,6 +103,14 @@ fn catalog_cases() -> Vec<StopCase> {
             },
         ),
         sends(
+            "trigger_definition_controlled",
+            b"pg_get_triggerdef",
+            |c, control| async move {
+                c.trigger_definition_controlled(Some("public"), "stop_class_table", "stop_class_trigger", &control)
+                    .await
+            },
+        ),
+        sends(
             "view_definition_controlled",
             b"pg_get_viewdef",
             |c, control| async move {
@@ -298,8 +306,13 @@ fn stop_cases() -> Vec<StopCase> {
     cases
 }
 
+const BOUNDED: &[(&str, &str)] = &[(
+    "open_pooled_session_controlled",
+    "acquires a pooled connection under the control deadline without issuing SQL",
+)];
+
 #[test]
-fn every_controlled_call_of_the_contract_has_a_stop_case() {
+fn every_controlled_call_of_the_contract_is_stoppable_or_bounded_with_a_reason() {
     let source = include_str!("../../../../core/src/connection.rs");
     let contract = source
         .split("pub trait Connection")
@@ -320,7 +333,9 @@ fn every_controlled_call_of_the_contract_has_a_stop_case() {
         .collect();
     let cases = stop_cases();
     let covered: BTreeSet<&str> = cases.iter().map(|case| case.method).collect();
-    assert_eq!(covered, declared);
+    let bounded: BTreeSet<&str> = BOUNDED.iter().map(|(name, _)| *name).collect();
+    assert!(covered.is_disjoint(&bounded), "a call is listed as both");
+    assert_eq!(covered.union(&bounded).copied().collect::<BTreeSet<_>>(), declared);
 }
 
 #[tokio::test]

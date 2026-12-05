@@ -1,5 +1,9 @@
 use std::net::SocketAddr;
 
+pub(crate) const fn tcp_peer_identity_supported() -> bool {
+    cfg!(target_os = "linux")
+}
+
 pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -8,10 +12,10 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
         };
         let ours = rustix::process::geteuid().as_raw();
         tokio::task::spawn_blocking(move || {
-            std::fs::read_to_string("/proc/net/tcp")
+            let owner = std::fs::read_to_string("/proc/net/tcp")
                 .ok()
-                .and_then(|table| owner_of_connection(&table, client, listener))
-                == Some(ours)
+                .and_then(|table| owner_of_connection(&table, client, listener));
+            owner_matches_user(owner, ours)
         })
         .await
         .unwrap_or(false)
@@ -19,8 +23,13 @@ pub(crate) async fn is_same_user(client: SocketAddr, listener: SocketAddr) -> bo
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (client, listener);
-        true
+        false
     }
+}
+
+#[cfg(target_os = "linux")]
+fn owner_matches_user(owner: Option<u32>, expected: u32) -> bool {
+    owner == Some(expected)
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -61,6 +70,11 @@ mod tests {
     }
 
     #[test]
+    fn peer_identity_support_matches_the_implemented_platform() {
+        assert_eq!(tcp_peer_identity_supported(), cfg!(target_os = "linux"));
+    }
+
+    #[test]
     fn the_owner_is_the_user_of_the_connecting_socket_not_the_listener() {
         assert_eq!(
             owner_of_connection(TABLE, loopback(0xC350), loopback(0x1F90)),
@@ -79,6 +93,14 @@ mod tests {
     }
 
     #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_verified_matching_uid_is_accepted() {
+        assert!(owner_matches_user(Some(1000), 1000));
+        assert!(!owner_matches_user(Some(1001), 1000));
+        assert!(!owner_matches_user(None, 1000));
+    }
+
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_connection_from_this_process_is_the_same_user() {
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
@@ -94,6 +116,14 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn an_unlisted_connection_is_refused() {
+        let listener = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
+        let client = SocketAddr::from((Ipv4Addr::LOCALHOST, 10));
+        assert!(!is_same_user(client, listener).await);
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[tokio::test]
+    async fn tcp_peer_identity_is_not_assumed_without_kernel_support() {
         let listener = SocketAddr::from((Ipv4Addr::LOCALHOST, 9));
         let client = SocketAddr::from((Ipv4Addr::LOCALHOST, 10));
         assert!(!is_same_user(client, listener).await);
