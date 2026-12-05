@@ -17,6 +17,8 @@ mod extended_timestamptz;
 mod fixed_uhugeint_array;
 #[path = "support/interval_csv_import.rs"]
 mod interval_csv_import;
+#[path = "support/macros.rs"]
+mod macros;
 #[path = "support/nested_collection_refusal.rs"]
 mod nested_collection_refusal;
 #[path = "support/oversized_cell.rs"]
