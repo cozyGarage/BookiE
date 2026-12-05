@@ -12,6 +12,16 @@ pub enum ExportError {
     SqlLiteralsUnsupported { driver_id: String },
     #[error("A SQL export needs the table the rows came from")]
     MissingSqlTarget,
+    #[error("A MongoDB shell export needs a destination collection")]
+    MissingMongoTarget,
+    #[error("The MongoDB shell export collection name is empty or contains a null byte")]
+    InvalidMongoShellTarget,
+    #[error("MongoDB shell export cannot preserve row {row}, column {column} as BSON")]
+    MongoShellValue { row: usize, column: usize },
+    #[error("MongoDB shell export could not encode a BSON document")]
+    MongoShellEncode,
+    #[error("MongoDB shell export document at row {row} exceeds the {limit}-byte chunk limit")]
+    MongoShellDocumentTooLarge { row: usize, limit: usize },
     #[error(transparent)]
     Statement(#[from] BuildSqlError),
     #[error("An Excel worksheet holds at most {limit} rows and this result has {rows}")]

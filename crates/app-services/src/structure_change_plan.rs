@@ -85,9 +85,7 @@ impl StructureChangeKind {
 }
 
 pub fn supports_edit_column_comment(driver_id: &str) -> bool {
-    use bookie_core::sql_ddl::{CommentPlacement, column_comment_placement};
-
-    column_comment_placement(driver_id) == CommentPlacement::Separate
+    bookie_core::sql_ddl::column_comment_capability(driver_id).edits_existing_separately()
 }
 
 pub fn plan_structure_change(

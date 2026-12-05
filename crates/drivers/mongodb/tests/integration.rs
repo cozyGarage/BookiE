@@ -7,6 +7,8 @@ mod disconnection;
 mod hostile_scram;
 #[path = "support/metadata_sample_batch_budget.rs"]
 mod metadata_sample_batch_budget;
+#[path = "support/mongo_shell_export.rs"]
+mod mongo_shell_export;
 #[path = "support/round_trip_budget.rs"]
 mod round_trip_budget;
 #[path = "../../shared/server_restart.rs"]
