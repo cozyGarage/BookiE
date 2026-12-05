@@ -197,6 +197,7 @@ impl GridView {
         };
         if !choices.target.is_current(self) {
             self.status = "The result changed; choose the value again".into();
+            cx.notify();
             return;
         }
         let Some((value, _)) = choices.values.get(index) else {
