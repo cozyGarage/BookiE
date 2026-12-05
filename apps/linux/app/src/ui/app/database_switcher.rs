@@ -195,7 +195,7 @@ impl App {
     pub(super) fn on_databases_loaded(
         &self,
         origin: crate::services::catalog::CatalogOrigin,
-        result: Result<Vec<String>, String>,
+        result: Result<bookie_core::CatalogListing<String>, String>,
         sender: ComponentSender<Self>,
     ) {
         if !origin.owns_window(self.connection_id, &self.database) {

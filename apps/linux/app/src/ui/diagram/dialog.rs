@@ -437,7 +437,7 @@ async fn load_dictionary(
     bookie_app_services::data_dictionary::load(
         context.connection.as_ref(),
         context.schema.as_deref(),
-        &listing.items,
+        &listing,
         context.capabilities,
         &control,
     )
