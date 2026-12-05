@@ -34,7 +34,7 @@ flowchart TD
     Request[Request Credential for Connection] --> QueryKeyring[Query platform keyring]
     QueryKeyring --> EvalOutcome{Keyring Result}
     EvalOutcome -->|Item Found| ReturnSecret[Return secrecy::SecretString]
-    EvalOutcome -->|No Item Found| ReturnNone[Return Ok None: Prompt User for Password]
+    EvalOutcome -->|No Item Found| ReturnNone[Return Ok None: No Stored Password]
     EvalOutcome -->|Keyring Locked| ReturnLocked[Error: KeyringLocked]
     EvalOutcome -->|Unlock Cancelled| ReturnCancelled[Error: UnlockCancelled]
     EvalOutcome -->|Service Unavailable| ReturnUnavail[Error: KeyringUnavailable]
@@ -93,7 +93,7 @@ Linux implementation: `crates/storage/src/secret_service.rs`. macOS implementati
 
 `secret_error` maps `StorageError::Keyring(failure)` to `TransportError::Keyring(failure)` and does not continue as if the password were absent.
 
-An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then uses an empty `SecretString` for the database password.
+An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then uses an empty `SecretString` for the database password; this path does not prompt for one.
 
 | Endpoint | Status | errorCode | Message / condition |
 |----------|--------|-----------|---------------------|
