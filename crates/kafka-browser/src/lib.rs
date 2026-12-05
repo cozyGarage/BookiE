@@ -7,8 +7,8 @@ pub const MAX_TAIL_RECORDS: usize = 200;
 const MAX_VALUE_BYTES: usize = 4096;
 const FETCH_BYTES: std::ops::Range<i32> = 1..4_000_000;
 const FETCH_WAIT_MS: i32 = 500;
-pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PARTITION_CONCURRENCY: usize = 16;
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KafkaError {
