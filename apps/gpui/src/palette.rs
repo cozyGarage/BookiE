@@ -100,6 +100,7 @@ pub fn opens_dialog(id: &str) -> bool {
             | "save-snippet"
             | "delete-snippet"
             | "cancel-process-by-id"
+            | "pick-foreign-key"
             | "quick-switcher"
             | "jump-column"
             | "toggle-column"
