@@ -24,6 +24,8 @@ pub(crate) struct StructureState {
     pub kind: Option<StructureChangeKind>,
     pub info: Option<String>,
     pub input: Option<Entity<TextInput>>,
+    pub info_request: u64,
+    pub info_private: bool,
 }
 
 pub(crate) fn is_destructive(kind: StructureChangeKind) -> bool {
@@ -103,10 +105,25 @@ impl GridView {
         self.read_structure_panel(true, cx);
     }
 
+    pub(crate) fn begin_info_request(&mut self) -> u64 {
+        self.structure.info_request += 1;
+        self.structure.info_request
+    }
+
+    pub(crate) fn show_info(&mut self, request: u64, text: String, private: bool) -> bool {
+        if request != self.structure.info_request {
+            return false;
+        }
+        self.structure.info = Some(text);
+        self.structure.info_private = private;
+        true
+    }
+
     fn read_structure_panel(&mut self, as_script: bool, cx: &mut Context<Self>) {
         let Some(live) = self.live.clone().filter(|_| self.structure_info_enabled()) else {
             return;
         };
+        let request = self.begin_info_request();
         let table = self.catalog.grid_table.clone();
         self.status = format!("Reading the structure of {}…", table.name);
         cx.spawn(async move |this, cx| {
@@ -150,8 +167,9 @@ impl GridView {
                 }
                 match read {
                     Ok(text) => {
-                        this.structure.info = Some(text);
-                        this.status = format!("Structure of {}", asked.name);
+                        if this.show_info(request, text, false) {
+                            this.status = format!("Structure of {}", asked.name);
+                        }
                     }
                     Err(message) => this.report_failure("read the structure", &message),
                 }
