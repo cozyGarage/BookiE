@@ -307,6 +307,20 @@ fn a_foreign_key_cell_offers_searchable_referenced_values_and_stages_the_pick(cx
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.begin_fk_pick(window, cx);
+            view.start_edit(0, 2, window, cx);
+        })
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            !view.palette.open,
+            "a lookup that finishes during an inline edit does not take focus"
+        );
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.cancel_active_cell_edit(window, cx);
+            view.begin_fk_pick(window, cx);
         })
     });
     cx.run_until_parked();
