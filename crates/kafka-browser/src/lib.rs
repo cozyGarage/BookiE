@@ -8,6 +8,15 @@ const MAX_VALUE_BYTES: usize = 4096;
 const FETCH_BYTES: std::ops::Range<i32> = 1..4_000_000;
 const FETCH_WAIT_MS: i32 = 500;
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub const REQUEST_RETRY_DEADLINE: Duration = Duration::from_secs(30);
+
+fn backoff() -> rskafka::BackoffConfig {
+    rskafka::BackoffConfig {
+        max_backoff: Duration::from_secs(2),
+        deadline: Some(REQUEST_RETRY_DEADLINE),
+        ..rskafka::BackoffConfig::default()
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KafkaError {
@@ -59,7 +68,9 @@ async fn client(brokers: &[String]) -> Result<Client, KafkaError> {
     if brokers.is_empty() || brokers.iter().any(|b| b.trim().is_empty()) {
         return Err(KafkaError::Request("give at least one broker as host:port".into()));
     }
-    let builder = ClientBuilder::new(brokers.to_vec()).client_id("bookie");
+    let builder = ClientBuilder::new(brokers.to_vec())
+        .client_id("bookie")
+        .backoff_config(backoff());
     match tokio::time::timeout(CONNECT_TIMEOUT, builder.build()).await {
         Ok(Ok(client)) => Ok(client),
         Ok(Err(error)) => Err(KafkaError::Unreachable(error.to_string())),
@@ -166,6 +177,13 @@ pub async fn tail(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_stop_retrying_after_a_deadline() {
+        let config = backoff();
+        assert_eq!(config.deadline, Some(REQUEST_RETRY_DEADLINE));
+        assert!(config.max_backoff <= Duration::from_secs(2));
+    }
 
     #[test]
     fn the_tail_starts_count_records_before_the_end_but_never_before_the_start() {
