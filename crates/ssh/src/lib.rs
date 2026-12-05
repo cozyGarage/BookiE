@@ -846,9 +846,9 @@ fn unknown_host_key(host: &str, port: u16, fingerprint: String, known_hosts: &Pa
     }
 }
 
-const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
+pub(crate) const ACCEPT_RETRY_DELAY: Duration = Duration::from_millis(100);
 
-fn is_transient_accept_error(error: &std::io::Error) -> bool {
+pub(crate) fn is_transient_accept_error(error: &std::io::Error) -> bool {
     use std::io::ErrorKind;
     matches!(error.kind(), ErrorKind::ConnectionAborted | ErrorKind::Interrupted)
         || matches!(

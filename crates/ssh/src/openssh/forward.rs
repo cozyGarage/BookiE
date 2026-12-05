@@ -167,16 +167,27 @@ async fn relay_same_user(listener: tokio::net::TcpListener, socket: PathBuf) {
     let Ok(local) = listener.local_addr() else {
         return;
     };
+    let mut connections = tokio::task::JoinSet::new();
     loop {
-        let Ok((mut client, peer)) = listener.accept().await else {
-            return;
+        let (mut client, peer) = match listener.accept().await {
+            Ok(accepted) => accepted,
+            Err(error) if crate::is_transient_accept_error(&error) => {
+                tracing::warn!(%error, "ssh tunnel accept failed; retrying");
+                tokio::time::sleep(crate::ACCEPT_RETRY_DELAY).await;
+                continue;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "ssh tunnel stopped accepting connections");
+                return;
+            }
         };
+        while connections.try_join_next().is_some() {}
         if !crate::peer_uid::is_same_user(peer, local).await {
             tracing::warn!(%peer, "refused a local connection to an SSH tunnel from another user");
             continue;
         }
         let socket = socket.clone();
-        tokio::spawn(async move {
+        connections.spawn(async move {
             if let Ok(mut upstream) = tokio::net::UnixStream::connect(&socket).await {
                 let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
             }
@@ -215,6 +226,7 @@ mod tests {
             let mut buffer = [0u8; 4];
             stream.read_exact(&mut buffer).await.unwrap();
             stream.write_all(&buffer).await.unwrap();
+            std::future::pending::<()>().await;
         });
         let listener = bind_loopback(0).await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -229,6 +241,12 @@ mod tests {
             .expect("the relay forwards to the private socket")
             .unwrap();
         assert_eq!(&echoed, b"ping");
+
         relay.abort();
+        let mut rest = [0u8; 1];
+        let closed = tokio::time::timeout(std::time::Duration::from_secs(5), client.read(&mut rest))
+            .await
+            .expect("stopping the relay closes its open connections");
+        assert!(matches!(closed, Ok(0) | Err(_)), "{closed:?}");
     }
 }
