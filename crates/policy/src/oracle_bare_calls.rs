@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
-use sqlparser::ast::{Expr, Ident, ObjectNamePart, Select, Statement, TableFactor, Visit, Visitor};
+use sqlparser::ast::{Expr, Ident, ObjectNamePart, Query, Select, SetExpr, Statement, TableFactor, Visit, Visitor};
 
 const PSEUDO_COLUMNS: [&str; 14] = [
     "DUMMY",
@@ -30,7 +30,7 @@ pub(crate) fn found(statements: &[Statement]) -> bool {
 struct Scope {
     names: HashSet<String>,
     only_dual: bool,
-    hidden_inside_derived_tables: usize,
+    awaiting_body: Option<*const Select>,
 }
 
 impl Scope {
@@ -56,8 +56,12 @@ impl Scope {
                     _ => None,
                 };
                 self.only_dual &= last.as_deref() == Some("DUAL");
-                self.names.extend(last);
-                self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
+                match alias {
+                    Some(alias) => {
+                        self.names.insert(folded(&alias.name));
+                    }
+                    None => self.names.extend(last),
+                }
             }
             TableFactor::Derived { alias, .. } => {
                 self.only_dual = false;
@@ -81,36 +85,52 @@ impl Scope {
 #[derive(Default)]
 struct BareCalls {
     scopes: Vec<Scope>,
+    derived_table_starts: Vec<usize>,
 }
 
 impl BareCalls {
     fn is_source(&self, name: &str) -> bool {
-        self.scopes
+        let visible_from = self.derived_table_starts.last().copied().unwrap_or(0);
+        self.scopes[visible_from..]
             .iter()
-            .any(|scope| scope.hidden_inside_derived_tables == 0 && scope.names.contains(name))
+            .any(|scope| scope.names.contains(name))
     }
+}
 
-    fn scope_hidden_from_derived_table(&mut self, factor: &TableFactor) -> Option<&mut Scope> {
-        let TableFactor::Derived { lateral: false, .. } = factor else {
-            return None;
-        };
-        self.scopes.last_mut()
-    }
+fn is_isolated_derived_table(factor: &TableFactor) -> bool {
+    matches!(factor, TableFactor::Derived { lateral: false, .. })
 }
 
 impl Visitor for BareCalls {
     type Break = ();
 
+    fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
+        let awaiting_body = match query.body.as_ref() {
+            SetExpr::Select(select) => Some(std::ptr::from_ref(select.as_ref())),
+            _ => None,
+        };
+        self.scopes.push(Scope {
+            awaiting_body,
+            ..Scope::default()
+        });
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_query(&mut self, _query: &Query) -> ControlFlow<()> {
+        self.scopes.pop();
+        ControlFlow::Continue(())
+    }
+
     fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
-        if let Some(scope) = self.scope_hidden_from_derived_table(factor) {
-            scope.hidden_inside_derived_tables += 1;
+        if is_isolated_derived_table(factor) {
+            self.derived_table_starts.push(self.scopes.len());
         }
         ControlFlow::Continue(())
     }
 
     fn post_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
-        if let Some(scope) = self.scope_hidden_from_derived_table(factor) {
-            scope.hidden_inside_derived_tables -= 1;
+        if is_isolated_derived_table(factor) {
+            self.derived_table_starts.pop();
         }
         ControlFlow::Continue(())
     }
@@ -120,8 +140,13 @@ impl Visitor for BareCalls {
         ControlFlow::Continue(())
     }
 
-    fn post_visit_select(&mut self, _select: &Select) -> ControlFlow<()> {
+    fn post_visit_select(&mut self, select: &Select) -> ControlFlow<()> {
         self.scopes.pop();
+        if let Some(query) = self.scopes.last_mut()
+            && query.awaiting_body == Some(std::ptr::from_ref(select))
+        {
+            *query = Scope::of(select);
+        }
         ControlFlow::Continue(())
     }
 
@@ -184,6 +209,11 @@ mod tests {
             "SELECT x.v FROM (SELECT audit_pkg.log_and_return AS v FROM dual) x, orders audit_pkg",
             "WITH audit_pkg AS (SELECT 1 AS x FROM dual) SELECT audit_pkg.log_and_return FROM dual",
             "WITH audit_pkg AS (SELECT audit_pkg.log_and_return AS x FROM dual) SELECT x FROM audit_pkg",
+            "WITH x AS (SELECT audit_pkg.log_and_return AS v FROM dual) SELECT x.v FROM x, orders audit_pkg",
+            "SELECT 1 FROM orders audit_pkg WHERE EXISTS (SELECT 1 FROM (SELECT audit_pkg.log_and_return v FROM dual) x)",
+            "SELECT * FROM orders audit_pkg WHERE audit_pkg.id IN (SELECT v FROM (SELECT audit_pkg.f v FROM dual))",
+            "SELECT audit_pkg.log_and_return FROM other_schema.audit_pkg t",
+            "SELECT 1 FROM dual ORDER BY delayed_write",
         ] {
             assert!(classify(sql, "oracle").writes(), "{sql}");
         }
@@ -205,6 +235,11 @@ mod tests {
             "SELECT o.id FROM orders o UNION ALL SELECT d.dummy FROM dual d",
             "WITH c AS (SELECT id FROM orders) SELECT o.id FROM orders o WHERE o.id IN (SELECT c.id FROM c)",
             "SELECT x.id FROM (SELECT o.id FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)) x",
+            "WITH c AS (SELECT id FROM orders) SELECT c.id FROM c ORDER BY c.id",
+            "SELECT o.id FROM orders o ORDER BY o.id",
+            "SELECT id FROM orders ORDER BY orders.id",
+            "SELECT x.id FROM (SELECT o.id FROM orders o ORDER BY o.id) x",
+            "SELECT o.id FROM orders o UNION ALL SELECT i.id FROM items i ORDER BY 1",
         ] {
             let facts = classify(sql, "oracle");
             assert!(!facts.writes(), "{sql}: {facts:?}");
