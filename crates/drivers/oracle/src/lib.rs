@@ -433,6 +433,19 @@ impl Connection for OracleConnection {
         catalog::columns(self, schema, table, None).await
     }
 
+    async fn view_definition(&self, schema: Option<&str>, name: &str) -> Result<Option<String>, DriverError> {
+        catalog::view_definition(self, schema, name, None).await
+    }
+
+    async fn view_definition_controlled(
+        &self,
+        schema: Option<&str>,
+        name: &str,
+        control: &OperationControl,
+    ) -> Result<Option<String>, DriverError> {
+        catalog::view_definition(self, schema, name, Some(control)).await
+    }
+
     async fn fetch_columns_controlled(
         &self,
         schema: Option<&str>,
