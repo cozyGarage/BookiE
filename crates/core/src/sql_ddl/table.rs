@@ -15,7 +15,7 @@ pub struct CreateTableOptions<'a> {
 }
 
 pub fn supports_table_comment(driver_id: &str) -> bool {
-    matches!(driver_id, "postgres" | "mssql" | "mysql")
+    matches!(driver_id, "postgres" | "mssql" | "mysql" | "duckdb")
 }
 
 pub fn mysql_table_comment_option(comment: Option<&str>) -> Result<String, BuildDdlError> {

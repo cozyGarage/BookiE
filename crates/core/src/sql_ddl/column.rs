@@ -111,6 +111,7 @@ pub fn build_alter_column(
         "mysql" => alter_column_mysql(driver_id, schema, table, column),
         "postgres" => alter_column_postgres(driver_id, schema, table, column),
         "mssql" => alter_column_mssql(driver_id, schema, table, column),
+        "duckdb" => alter_column_comment_only(driver_id, schema, table, column),
         "sqlite" => Err(BuildDdlError::SqliteNotSupported(
             "ALTER COLUMN (type / nullable / default change)",
         )),
@@ -135,6 +136,24 @@ impl ChangedAttributes {
                 .unwrap_or(column.default_value.is_some()),
         }
     }
+}
+
+fn alter_column_comment_only(
+    driver_id: &str,
+    schema: Option<&str>,
+    table: &str,
+    column: &DraftColumn,
+) -> Result<Vec<String>, BuildDdlError> {
+    let changed = ChangedAttributes::of(column);
+    if changed.data_type || changed.nullable || changed.default_value {
+        return Err(BuildDdlError::UnsupportedDriver(driver_id.to_string()));
+    }
+    if !comment_changed(column) {
+        return Err(BuildDdlError::NoChange);
+    }
+    Ok(column_comment_statement(driver_id, schema, table, column)?
+        .into_iter()
+        .collect())
 }
 
 /// MySQL's MODIFY COLUMN replaces the whole column definition, so one
