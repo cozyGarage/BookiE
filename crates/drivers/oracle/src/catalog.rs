@@ -207,25 +207,6 @@ fn declared_column(row: &[Value]) -> ColumnInfo {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::schema_filters;
-
-    #[test]
-    fn schema_filters_chunk_oracle_exclusions_at_one_thousand() {
-        let excluded = (0..1001).map(|index| format!("SCHEMA_{index}")).collect::<Vec<_>>();
-        let (filters, binds) = schema_filters(&excluded, Some("VISIBLE"));
-
-        assert_eq!(filters.len(), 3);
-        assert!(filters[0].starts_with("owner NOT IN (:1"));
-        assert!(filters[0].ends_with(":1000)"));
-        assert_eq!(filters[1], "owner NOT IN (:1001)");
-        assert_eq!(filters[2], "owner = :1002");
-        assert_eq!(binds.len(), 1002);
-        assert_eq!(binds[1001], "VISIBLE");
-    }
-}
-
 pub(crate) const SUPPORTED_KINDS: &[bookie_core::CatalogObjectKind] = &[bookie_core::CatalogObjectKind::Routine];
 
 const ROUTINES_SQL: &str = "SELECT o.owner, o.object_name, LOWER(o.object_type) FROM all_objects o \
@@ -313,4 +294,23 @@ pub(crate) async fn routine_definition(
         total_bytes: (line_count <= ROUTINE_LINES).then_some(source.len() as u64),
         truncated: cut || line_count > ROUTINE_LINES,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::schema_filters;
+
+    #[test]
+    fn schema_filters_chunk_oracle_exclusions_at_one_thousand() {
+        let excluded = (0..1001).map(|index| format!("SCHEMA_{index}")).collect::<Vec<_>>();
+        let (filters, binds) = schema_filters(&excluded, Some("VISIBLE"));
+
+        assert_eq!(filters.len(), 3);
+        assert!(filters[0].starts_with("owner NOT IN (:1"));
+        assert!(filters[0].ends_with(":1000)"));
+        assert_eq!(filters[1], "owner NOT IN (:1001)");
+        assert_eq!(filters[2], "owner = :1002");
+        assert_eq!(binds.len(), 1002);
+        assert_eq!(binds[1001], "VISIBLE");
+    }
 }
