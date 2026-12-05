@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use russh::client::{self, Config, Handle};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::ssh_key::{Algorithm, EcdsaCurve, HashAlg, PublicKey};
-use russh::keys::{PrivateKeyWithHashAlg, load_secret_key};
+use russh::keys::{PrivateKeyWithHashAlg, decode_secret_key};
 use russh::{ChannelMsg, Preferred};
 
 use crate::openssh::Prompter;
@@ -623,6 +623,28 @@ impl LocalListener {
     }
 }
 
+const MAX_PRIVATE_KEY_BYTES: u64 = 1024 * 1024;
+
+fn load_private_key(path: &Path, passphrase: Option<&str>) -> Result<russh::keys::PrivateKey, russh::keys::Error> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > MAX_PRIVATE_KEY_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "the private key must be a regular file no larger than 1 MiB",
+        )
+        .into());
+    }
+    let mut text = String::new();
+    file.take(MAX_PRIVATE_KEY_BYTES).read_to_string(&mut text)?;
+    decode_secret_key(&text, passphrase)
+}
+
 async fn connect_and_auth(
     cfg: &SshConfig,
     tcp_host: &str,
@@ -693,12 +715,13 @@ async fn connect_and_auth(
                 .await
                 .map_err(SshError::Ssh),
             SshAuth::PrivateKey { path, passphrase } => {
-                let key = load_secret_key(path, passphrase.as_ref().map(ExposeSecret::expose_secret)).map_err(|e| {
-                    SshError::Key {
-                        path: path.clone(),
-                        source: e,
-                    }
-                })?;
+                let key =
+                    load_private_key(path, passphrase.as_ref().map(ExposeSecret::expose_secret)).map_err(|e| {
+                        SshError::Key {
+                            path: path.clone(),
+                            source: e,
+                        }
+                    })?;
                 let hash = session.best_supported_rsa_hash().await?.flatten();
                 session
                     .authenticate_publickey(&cfg.username, PrivateKeyWithHashAlg::new(Arc::new(key), hash))

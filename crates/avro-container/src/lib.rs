@@ -23,26 +23,62 @@ pub fn decode_container(bytes: &[u8]) -> Result<(Vec<serde_json::Value>, bool), 
         if records.len() == MAX_RECORDS {
             return Ok((records, true));
         }
-        records.push(to_json(value));
+        records.push(to_json(value)?);
     }
     Ok((records, false))
 }
 
-fn to_json(value: Value) -> serde_json::Value {
-    match value {
+fn to_json(value: Value) -> Result<serde_json::Value, AvroError> {
+    Ok(match value {
         Value::Null => serde_json::Value::Null,
         Value::Boolean(b) => serde_json::Value::Bool(b),
         Value::Int(n) => serde_json::Value::from(n),
         Value::Long(n) => serde_json::Value::from(n),
-        Value::Float(f) => serde_json::Value::from(f),
-        Value::Double(f) => serde_json::Value::from(f),
+        Value::Float(f) => finite(f64::from(f))?,
+        Value::Double(f) => finite(f)?,
         Value::String(s) => serde_json::Value::String(s),
+        Value::Uuid(id) => serde_json::Value::String(id.to_string()),
         Value::Enum(_, symbol) => serde_json::Value::String(symbol),
-        Value::Union(_, inner) => to_json(*inner),
-        Value::Array(items) => serde_json::Value::Array(items.into_iter().map(to_json).collect()),
-        Value::Map(entries) => serde_json::Value::Object(entries.into_iter().map(|(k, v)| (k, to_json(v))).collect()),
-        Value::Record(fields) => serde_json::Value::Object(fields.into_iter().map(|(k, v)| (k, to_json(v))).collect()),
-        other => serde_json::Value::String(format!("{other:?}")),
+        Value::Union(_, inner) => to_json(*inner)?,
+        Value::Array(items) => serde_json::Value::Array(items.into_iter().map(to_json).collect::<Result<_, _>>()?),
+        Value::Map(entries) => serde_json::Value::Object(
+            entries
+                .into_iter()
+                .map(|(k, v)| Ok((k, to_json(v)?)))
+                .collect::<Result<_, AvroError>>()?,
+        ),
+        Value::Record(fields) => serde_json::Value::Object(
+            fields
+                .into_iter()
+                .map(|(k, v)| Ok((k, to_json(v)?)))
+                .collect::<Result<_, AvroError>>()?,
+        ),
+        other => {
+            return Err(AvroError::Invalid(format!(
+                "an Avro {} value has no exact JSON form",
+                kind(&other)
+            )));
+        }
+    })
+}
+
+fn finite(number: f64) -> Result<serde_json::Value, AvroError> {
+    if number.is_finite() {
+        return Ok(serde_json::Value::from(number));
+    }
+    Err(AvroError::Invalid(
+        "a NaN or infinite Avro float has no exact JSON form".into(),
+    ))
+}
+
+fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Bytes(_) => "bytes",
+        Value::Fixed(..) => "fixed",
+        Value::Date(_) => "date",
+        Value::Decimal(_) | Value::BigDecimal(_) => "decimal",
+        Value::Duration(_) => "duration",
+        _ => "time or timestamp",
     }
 }
 
@@ -71,6 +107,27 @@ mod tests {
             writer.append_value(record).unwrap();
         }
         writer.into_inner().unwrap()
+    }
+
+    fn single(schema: &str, value: Value) -> Vec<u8> {
+        let schema = Schema::parse_str(schema).unwrap();
+        let mut writer = Writer::new(&schema, Vec::new()).unwrap();
+        writer.append_value(value).unwrap();
+        writer.into_inner().unwrap()
+    }
+
+    #[test]
+    fn values_without_an_exact_json_form_are_refused_not_nulled_or_debug_printed() {
+        let nan = single(r#"{"type":"double"}"#, Value::Double(f64::NAN));
+        assert!(matches!(decode_container(&nan), Err(AvroError::Invalid(_))));
+        let date = single(r#"{"type":"int","logicalType":"date"}"#, Value::Date(19723));
+        let error = decode_container(&date).unwrap_err();
+        assert_eq!(
+            error,
+            AvroError::Invalid("an Avro date value has no exact JSON form".into())
+        );
+        let finite = single(r#"{"type":"double"}"#, Value::Double(1.5));
+        assert_eq!(decode_container(&finite).unwrap().0, [serde_json::json!(1.5)]);
     }
 
     #[test]

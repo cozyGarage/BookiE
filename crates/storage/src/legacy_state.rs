@@ -47,7 +47,9 @@ pub(crate) fn migrate_legacy_directories(base: &Path) -> Result<usize, StorageEr
         }
         let staging = base.join(format!(".{name}.migrating-{}", std::process::id()));
         let _ = fs::remove_dir_all(&staging);
-        let result = copy_tree(&legacy, &staging).and_then(|()| fs::rename(&staging, &target));
+        let result = copy_tree(&legacy, &staging)
+            .and_then(|()| fs::rename(&staging, &target))
+            .and_then(|()| bookie_core::atomic_file::sync_parent(&target));
         if let Err(error) = result {
             let _ = fs::remove_dir_all(&staging);
             return Err(error.into());
@@ -72,9 +74,10 @@ fn copy_tree(source: &Path, destination: &Path) -> io::Result<()> {
             copy_tree(&entry.path(), &target)?;
         } else if kind.is_file() {
             fs::copy(entry.path(), &target)?;
+            fs::File::open(&target)?.sync_all()?;
         }
     }
-    Ok(())
+    fs::File::open(destination)?.sync_all()
 }
 
 #[cfg(test)]

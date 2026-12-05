@@ -15,6 +15,9 @@ use testcontainers::{
     ContainerAsync, GenericImage, ImageExt, core::IntoContainerPort, core::WaitFor, runners::AsyncRunner,
 };
 
+#[path = "support/routines.rs"]
+mod routines;
+
 const PASSWORD: &str = "bookie_it_admin";
 
 #[tokio::test]
@@ -187,4 +190,42 @@ async fn a_wrong_password_is_reported_as_an_authentication_failure() {
         .err()
         .unwrap();
     assert!(matches!(error, DriverError::AuthFailed), "{error:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_view_definition_is_a_create_statement_and_a_table_has_none() {
+    let (_container, port) = start_oracle().await;
+    seed(port).await;
+    tokio::task::spawn_blocking(move || {
+        let config = oracledb::Config::default()
+            .set_credentials("system", PASSWORD)
+            .set_connect_string(&format!("127.0.0.1:{port}/FREEPDB1"))
+            .unwrap();
+        oracledb::connect(config)
+            .unwrap()
+            .execute(
+                "create view bookie_it.\"Big Items\" as select id, label from bookie_it.items where amount > 41",
+                &[],
+            )
+            .unwrap();
+    })
+    .await
+    .unwrap();
+    let connection = connected(port).await;
+
+    let definition = connection
+        .view_definition(Some("BOOKIE_IT"), "Big Items")
+        .await
+        .unwrap()
+        .expect("the view has a definition");
+    assert!(
+        definition.starts_with("CREATE OR REPLACE VIEW \"BOOKIE_IT\".\"Big Items\" AS\n")
+            && definition.contains("> 41"),
+        "{definition}"
+    );
+    assert_eq!(
+        connection.view_definition(Some("BOOKIE_IT"), "ITEMS").await.unwrap(),
+        None
+    );
 }

@@ -44,6 +44,19 @@ fn terminal_session_kill_is_disconnected_but_sql_errors_are_preserved() {
 }
 
 #[test]
+fn time_finer_than_100_nanoseconds_is_refused_not_truncated() {
+    let day = chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+    for value in [
+        Value::DateTime(day.and_hms_nano_opt(12, 0, 0, 123_456_789).unwrap()),
+        Value::Time(chrono::NaiveTime::from_hms_nano_opt(12, 0, 0, 1).unwrap()),
+        Value::DateTime(day.and_hms_nano_opt(23, 59, 59, 1_500_000_000).unwrap()),
+    ] {
+        assert!(matches!(boxed_params(&[value]), Err(DriverError::Unsupported(_))));
+    }
+    assert!(boxed_params(&[Value::DateTime(day.and_hms_nano_opt(12, 0, 0, 123_456_700).unwrap())]).is_ok());
+}
+
+#[test]
 fn undecodable_cell_cannot_be_bound_as_null() {
     for value in [Value::Undecodable("geometry".into()), Value::TextBytes(vec![0xff])] {
         assert!(matches!(boxed_params(&[value]), Err(DriverError::Unsupported(_))));

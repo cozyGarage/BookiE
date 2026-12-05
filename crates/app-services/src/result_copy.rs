@@ -81,6 +81,7 @@ fn payload_bytes<R: QueryRowSet + ?Sized>(rows: &R) -> usize {
         .map(|value| match value {
             bookie_core::Value::Text(text) | bookie_core::Value::JsonText(text) => text.len(),
             bookie_core::Value::Bytes(bytes) | bookie_core::Value::TextBytes(bytes) => bytes.len(),
+            bookie_core::Value::Json(json) => serde_json::to_vec(json).map_or(0, |encoded| encoded.len()),
             _ => 0,
         })
         .fold(0, usize::saturating_add)
@@ -311,6 +312,15 @@ impl Write for ClipboardBytes {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn json_values_count_toward_the_copy_budget_before_rendering() {
+        let rows = vec![vec![bookie_core::Value::Json(Box::new(serde_json::json!(
+            "x".repeat(1024)
+        )))]];
+        let rows = bookie_core::QueryRows::from_rows(rows);
+        assert!(super::payload_bytes(&rows) > 1024);
+    }
     use super::*;
     use bookie_core::Value;
 

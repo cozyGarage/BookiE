@@ -495,3 +495,18 @@ fn a_correlation_id_round_trips_and_older_records_without_one_still_parse() {
     let parsed: AuditEvent = serde_json::from_value(older).unwrap();
     assert_eq!(parsed.correlation_id, None);
 }
+
+#[test]
+fn the_first_record_line_is_read_without_loading_the_rest_of_the_journal() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("audit.jsonl");
+    std::fs::write(&path, b"\n  \n{\"first\":1}\n{\"second\":2}\n").unwrap();
+    assert_eq!(
+        first_record_line(&path).unwrap().as_deref(),
+        Some(&b"{\"first\":1}"[..])
+    );
+    std::fs::write(&path, b"{\"only\":1}").unwrap();
+    assert_eq!(first_record_line(&path).unwrap().as_deref(), Some(&b"{\"only\":1}"[..]));
+    std::fs::write(&path, b"\n \n").unwrap();
+    assert_eq!(first_record_line(&path).unwrap(), None);
+}

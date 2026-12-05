@@ -1119,6 +1119,15 @@ async fn exec_simple(client: &mut MssqlClient, sql: &str) -> Result<(), DriverEr
     Ok(())
 }
 
+fn sql_server_precision<T>(value: T, nanosecond: u32) -> Result<T, DriverError> {
+    if !nanosecond.is_multiple_of(100) || nanosecond >= 1_000_000_000 {
+        return Err(DriverError::Unsupported(
+            "SQL Server keeps time to 100 nanoseconds; this value has finer digits or a leap second".into(),
+        ));
+    }
+    Ok(value)
+}
+
 fn boxed_params(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>, DriverError> {
     params
         .iter()
@@ -1141,9 +1150,9 @@ fn boxed_params(params: &[Value]) -> Result<Vec<Box<dyn ToSql>>, DriverError> {
                     ));
                 }
                 Value::Date(d) => Box::new(*d),
-                Value::Time(t) => Box::new(*t),
-                Value::DateTime(dt) => Box::new(*dt),
-                Value::TimestampTz(ts) => Box::new(*ts),
+                Value::Time(t) => Box::new(sql_server_precision(*t, chrono::Timelike::nanosecond(t))?),
+                Value::DateTime(dt) => Box::new(sql_server_precision(*dt, chrono::Timelike::nanosecond(dt))?),
+                Value::TimestampTz(ts) => Box::new(sql_server_precision(*ts, chrono::Timelike::nanosecond(ts))?),
                 Value::Decimal(d) => Box::new(*d),
                 Value::Uuid(u) => Box::new(*u),
                 // TDS has no JSON type; SQL Server stores JSON as nvarchar.

@@ -379,14 +379,14 @@ fn rotate_legacy_journal(path: &Path) -> Result<Option<LegacyJournalRotation>, S
     if !path.exists() || std::fs::metadata(path)?.len() == 0 {
         return Ok(None);
     }
-    let bytes = std::fs::read(path)?;
-    let Some(first_line) = first_record_line(&bytes) else {
+    let Some(first_line) = first_record_line(path)? else {
         return Ok(None);
     };
-    if serde_json::from_slice::<JournalRecord>(first_line).is_ok() {
+    if serde_json::from_slice::<JournalRecord>(&first_line).is_ok() {
         return Ok(None);
     }
 
+    let bytes = std::fs::read(path)?;
     let records = verify_legacy_chain(&bytes)?;
     let legacy_path = sibling_path(path, LEGACY_SUFFIX)?;
     if legacy_path.exists() {
@@ -416,10 +416,21 @@ fn sibling_path(path: &Path, suffix: &str) -> Result<PathBuf, StorageError> {
     Ok(path.with_file_name(suffixed))
 }
 
-fn first_record_line(bytes: &[u8]) -> Option<&[u8]> {
-    bytes
-        .split(|byte| *byte == b'\n')
-        .find(|line| !line.iter().all(u8::is_ascii_whitespace))
+fn first_record_line(path: &Path) -> Result<Option<Vec<u8>>, StorageError> {
+    let mut reader = BufReader::new(File::open(path)?);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            return Ok(None);
+        }
+        if !line.iter().all(u8::is_ascii_whitespace) {
+            if line.last() == Some(&b'\n') {
+                line.pop();
+            }
+            return Ok(Some(line));
+        }
+    }
 }
 
 fn append_locked(
