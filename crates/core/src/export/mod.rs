@@ -91,7 +91,7 @@ pub fn write_atomically<F>(path: &Path, fill: F) -> io::Result<()>
 where
     F: FnOnce(&mut dyn Write) -> io::Result<()>,
 {
-    write_atomically_checked(path, fill, || Ok(()))
+    write_atomically_checked(path, |output| fill(output), || Ok(()))
 }
 
 pub fn write_atomically_no_replace_checked<F>(
@@ -102,7 +102,7 @@ pub fn write_atomically_no_replace_checked<F>(
 where
     F: FnOnce(&mut dyn Write) -> io::Result<()>,
 {
-    write_atomically_with_mode(path, fill, before_publish, true)
+    write_atomically_with_mode(path, |output| fill(output), before_publish, true)
 }
 
 pub(crate) fn write_atomically_checked<E, F>(
@@ -112,7 +112,7 @@ pub(crate) fn write_atomically_checked<E, F>(
 ) -> Result<(), E>
 where
     E: From<io::Error>,
-    F: FnOnce(&mut dyn Write) -> Result<(), E>,
+    F: FnOnce(&mut (dyn Write + Send)) -> Result<(), E>,
 {
     write_atomically_with_mode(path, fill, before_publish, false)
 }
@@ -125,12 +125,9 @@ pub(crate) fn write_atomically_with_mode<E, F>(
 ) -> Result<(), E>
 where
     E: From<io::Error>,
-    F: FnOnce(&mut dyn Write) -> Result<(), E>,
+    F: FnOnce(&mut (dyn Write + Send)) -> Result<(), E>,
 {
-    let directory = match path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
-        Some(parent) => parent,
-        None => Path::new("."),
-    };
+    let directory = output_directory(path);
     let mut temporary = tempfile::Builder::new()
         .prefix(".bookie-export-")
         .tempfile_in(directory)?;
@@ -148,6 +145,12 @@ where
     }
     crate::atomic_file::sync_parent(path)?;
     Ok(())
+}
+
+fn output_directory(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
 }
 
 #[cfg(test)]

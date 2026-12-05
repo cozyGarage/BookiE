@@ -20,12 +20,14 @@ fn workbook_parts(values: &[Value]) -> (String, String) {
         .unwrap()
         .read_to_string(&mut sheet)
         .unwrap();
-    let mut strings = String::new();
-    archive
-        .by_name("xl/sharedStrings.xml")
-        .unwrap()
-        .read_to_string(&mut strings)
-        .unwrap();
+    let strings = match archive.by_name("xl/sharedStrings.xml") {
+        Ok(mut strings) => {
+            let mut xml = String::new();
+            strings.read_to_string(&mut xml).unwrap();
+            xml
+        }
+        Err(_) => sheet.clone(),
+    };
     (sheet, strings)
 }
 
@@ -51,17 +53,12 @@ fn value_contract_workbook_preserves_wide_integers_and_exact_decimals_as_text() 
     for text in corpus["decimals"].as_array().unwrap() {
         values.push(Value::Decimal(text.as_str().unwrap().parse().unwrap()));
     }
-    let (sheet, strings) = workbook_parts(&values);
+    let (sheet, _) = workbook_parts(&values);
     for (index, value) in values.iter().enumerate() {
         let row = index + 2;
         let text = value_to_text(value).unwrap();
-        let string_index = strings
-            .split("<si>")
-            .skip(1)
-            .position(|entry| entry.starts_with(&format!("<t>{text}</t>")))
-            .unwrap();
         assert!(
-            sheet.contains(&format!("<c r=\"A{row}\" t=\"s\"><v>{string_index}</v></c>")),
+            sheet.contains(&format!("<c r=\"A{row}\" t=\"inlineStr\"><is><t>{text}</t></is></c>")),
             "{value:?}: {sheet}"
         );
     }
@@ -78,7 +75,7 @@ fn value_contract_workbook_keeps_text_null_labels_as_strings_and_sql_null_blank(
     ]);
 
     for row in 2..=5 {
-        assert!(sheet.contains(&format!("<c r=\"A{row}\" t=\"s\">")), "{sheet}");
+        assert!(sheet.contains(&format!("<c r=\"A{row}\" t=\"inlineStr\">")), "{sheet}");
     }
     assert!(strings.contains("<t>NULL</t>"), "{strings}");
     assert!(strings.contains("<t>東京</t>"), "{strings}");
@@ -98,6 +95,85 @@ fn xlsx_round_trip_preserves_trailing_all_null_rows() {
     writer.finish(&mut output).unwrap();
 
     assert_eq!(crate::import::xlsx_to_csv(&output).unwrap(), b"id,note\n1,\n,\n");
+}
+
+#[test]
+fn paged_xlsx_export_round_trips_rows_from_separate_pages() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("paged.xlsx");
+    let columns = [column("id"), column("payload")];
+    let csv = crate::export::CsvOptions::default();
+    let export = crate::export::ResultExport {
+        format: crate::export::ResultFormat::Xlsx,
+        csv: &csv,
+        sql: None,
+    };
+    let mut pages = std::collections::VecDeque::from([
+        vec![vec![Value::Int(1), Value::Text("first".into())]],
+        vec![vec![Value::Int(2), Value::Text("second".into())]],
+    ]);
+
+    crate::export::write_paged_file(&path, &columns, 2, &export, || Ok(pages.pop_front()), || false, |_| {}).unwrap();
+
+    let output = std::fs::read(path).unwrap();
+    assert_eq!(
+        crate::import::xlsx_to_csv(&output).unwrap(),
+        b"id,payload\n1,first\n2,second\n"
+    );
+}
+
+#[test]
+fn paged_xlsx_export_writes_two_hundred_thousand_rows() {
+    use std::io::BufRead;
+
+    const ROWS: usize = 200_000;
+    const PAGE_SIZE: usize = 512;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("large-paged.xlsx");
+    let columns = [column("id"), column("payload")];
+    let csv = crate::export::CsvOptions::default();
+    let export = crate::export::ResultExport {
+        format: crate::export::ResultFormat::Xlsx,
+        csv: &csv,
+        sql: None,
+    };
+    let mut next = 0;
+    let written = std::cell::Cell::new(0);
+
+    crate::export::write_paged_file(
+        &path,
+        &columns,
+        ROWS,
+        &export,
+        || {
+            if next == ROWS {
+                return Ok(None);
+            }
+            let end = (next + PAGE_SIZE).min(ROWS);
+            let page = (next..end)
+                .map(|id| vec![Value::Int(i64::try_from(id).unwrap()), Value::Text(format!("row {id}"))])
+                .collect();
+            next = end;
+            Ok(Some(page))
+        },
+        || false,
+        |count| written.set(count),
+    )
+    .unwrap();
+
+    assert_eq!(written.get(), ROWS);
+    let file = std::fs::File::open(&path).unwrap();
+    let mut archive = zip::ZipArchive::new(file).unwrap();
+    let sheet = archive.by_name("xl/worksheets/sheet1.xml").unwrap();
+    let mut sheet = std::io::BufReader::new(sheet);
+    let mut tag = Vec::new();
+    let mut sheet_rows = 0;
+    while sheet.read_until(b'>', &mut tag).unwrap() > 0 {
+        sheet_rows += usize::from(tag.starts_with(b"<row "));
+        tag.clear();
+    }
+    assert_eq!(sheet_rows, ROWS + 1);
 }
 
 #[test]
@@ -160,7 +236,7 @@ fn value_contract_workbook_preserves_temporal_precision_and_timezone_as_text() {
     for (value, expected) in cases {
         let (sheet, strings) = workbook_parts(std::slice::from_ref(&value));
         assert!(strings.contains(&format!("<t>{expected}</t>")), "{value:?}: {strings}");
-        assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{value:?}: {sheet}");
+        assert!(sheet.contains("<c r=\"A2\" t=\"inlineStr\">"), "{value:?}: {sheet}");
     }
 }
 
@@ -193,7 +269,7 @@ fn value_contract_workbook_float_specials_stay_distinct_from_null() {
         assert!(strings.contains(&format!("<t>{text}</t>")), "{strings}");
     }
     for row in [3, 4, 5] {
-        assert!(sheet.contains(&format!("<c r=\"A{row}\" t=\"s\">")), "{sheet}");
+        assert!(sheet.contains(&format!("<c r=\"A{row}\" t=\"inlineStr\">")), "{sheet}");
     }
     assert!(sheet.contains("<c r=\"A6\" s=\""), "{sheet}");
 }
@@ -213,7 +289,7 @@ fn value_contract_workbook_keeps_excel_precision_risk_floats_as_text() {
 
     for (index, value) in values.into_iter().enumerate() {
         let row = index + 2;
-        assert!(sheet.contains(&format!("<c r=\"A{row}\" t=\"s\">")), "{sheet}");
+        assert!(sheet.contains(&format!("<c r=\"A{row}\" t=\"inlineStr\">")), "{sheet}");
         assert!(strings.contains(&format!("<t>{value}</t>")), "{strings}");
     }
 }
@@ -247,7 +323,7 @@ fn value_contract_workbook_preserves_nested_extended_json_as_exact_text() {
     let expected = value_to_text(&value).unwrap();
     let (sheet, strings) = workbook_parts(&[value]);
 
-    assert!(sheet.contains("<c r=\"A2\" t=\"s\">"), "{sheet}");
+    assert!(sheet.contains("<c r=\"A2\" t=\"inlineStr\">"), "{sheet}");
     assert!(strings.contains(&format!("<t>{expected}</t>")), "{strings}");
     assert!(strings.contains("$numberDecimal"), "{strings}");
     assert!(strings.contains("$numberLong"), "{strings}");

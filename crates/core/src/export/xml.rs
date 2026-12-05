@@ -45,7 +45,7 @@ impl ResultWriter for XmlWriter {
         Ok(())
     }
 
-    fn finish(&mut self, output: &mut dyn Write) -> Result<(), ExportError> {
+    fn finish(&mut self, output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
         output.write_all(b"</rows>\n")?;
         Ok(())
     }

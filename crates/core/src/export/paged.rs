@@ -2,9 +2,9 @@ use std::path::Path;
 
 use super::csv::CsvOptions;
 use super::error::ExportError;
-use super::file::{ResultExport, ResultFormat, validate_row_width, writer_for};
+use super::file::{ResultExport, ResultFormat, validate_row_width, writer_for_in};
 use super::value_to_text;
-use super::write_atomically_with_mode;
+use super::{output_directory, write_atomically_with_mode};
 use crate::query::{ColumnInfo, Value};
 
 pub type RowPage = Vec<Vec<Value>>;
@@ -71,7 +71,7 @@ fn write_paged_file_with_mode(
         }
     };
     check()?;
-    let mut writer = writer_for(export, row_count)?;
+    let mut writer = writer_for_in(export, row_count, output_directory(path))?;
     let csv_marker = matches!(export.format, ResultFormat::Csv);
     write_atomically_with_mode(
         path,

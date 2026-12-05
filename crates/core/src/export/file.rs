@@ -7,9 +7,9 @@ use super::html::HtmlWriter;
 use super::json::{JsonLinesWriter, JsonWriter};
 use super::markdown::MarkdownWriter;
 use super::sql::SqlWriter;
-use super::write_atomically_checked;
 use super::xlsx::XlsxWriter;
 use super::xml::XmlWriter;
+use super::{output_directory, write_atomically_checked};
 use crate::QueryResult;
 use crate::query::{ColumnInfo, Value};
 
@@ -42,10 +42,19 @@ pub(crate) trait ResultWriter {
 
     fn write_row(&mut self, output: &mut dyn Write, index: usize, row: &[Value]) -> Result<(), ExportError>;
 
-    fn finish(&mut self, output: &mut dyn Write) -> Result<(), ExportError>;
+    fn finish(&mut self, output: &mut (dyn Write + Send)) -> Result<(), ExportError>;
 }
 
+#[cfg(test)]
 pub(super) fn writer_for(export: &ResultExport<'_>, row_count: usize) -> Result<Box<dyn ResultWriter>, ExportError> {
+    writer_for_in(export, row_count, &std::env::temp_dir())
+}
+
+pub(super) fn writer_for_in(
+    export: &ResultExport<'_>,
+    row_count: usize,
+    tempdir: &Path,
+) -> Result<Box<dyn ResultWriter>, ExportError> {
     Ok(match export.format {
         ResultFormat::Csv => Box::new(CsvWriter::new(export.csv)),
         ResultFormat::Json => Box::new(JsonWriter::new()),
@@ -57,7 +66,11 @@ pub(super) fn writer_for(export: &ResultExport<'_>, row_count: usize) -> Result<
             Some(target) => Box::new(SqlWriter::new(target)?),
             None => return Err(ExportError::MissingSqlTarget),
         },
-        ResultFormat::Xlsx => Box::new(XlsxWriter::new(row_count, export.csv.preserve_sqlite_result_types)?),
+        ResultFormat::Xlsx => Box::new(XlsxWriter::new_in(
+            row_count,
+            export.csv.preserve_sqlite_result_types,
+            tempdir,
+        )?),
     })
 }
 
@@ -91,7 +104,7 @@ pub fn write_result_file(
         }
     };
     check()?;
-    let mut writer = writer_for(export, result.rows.len())?;
+    let mut writer = writer_for_in(export, result.rows.len(), output_directory(path))?;
     write_atomically_checked(
         path,
         |output| {

@@ -227,7 +227,7 @@ impl ResultWriter for JsonWriter {
         Ok(())
     }
 
-    fn finish(&mut self, output: &mut dyn Write) -> Result<(), ExportError> {
+    fn finish(&mut self, output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
         output.write_all(b"\n]\n")?;
         Ok(())
     }
@@ -264,7 +264,7 @@ impl ResultWriter for JsonLinesWriter {
         Ok(())
     }
 
-    fn finish(&mut self, _output: &mut dyn Write) -> Result<(), ExportError> {
+    fn finish(&mut self, _output: &mut (dyn Write + Send)) -> Result<(), ExportError> {
         Ok(())
     }
 }
