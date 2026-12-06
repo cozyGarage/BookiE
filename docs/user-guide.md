@@ -21,7 +21,7 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 
 ## Connect
 
-![Saved connections with environment markers and quick actions](images/connections-light.png)
+![The home screen before any connection is saved, with New connection, shortcuts and query history](images/home-light.png)
 
 1. Click **New connection** (the `+` in the header), or use **Add Connection**, **Import from URL…**, or **Import connections…** on a fresh profile.
 2. Pick the database engine, then enter host, port, database, and user (or select the database file for SQLite / DuckDB).
@@ -53,7 +53,7 @@ BookiE shows aliases for saved connections and hides connection form fields, his
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/browse-dark.png">
-  <img alt="BookiE browsing a table with column types, keys, and cell editors" src="images/browse-light.png" width="100%">
+  <img alt="BookiE browsing a table with column types and a key mark on the primary key" src="images/browse-light.png" width="100%">
 </picture>
 
 Click any table in the sidebar to open it. In GPUI, reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state.
@@ -143,8 +143,6 @@ Open the main menu and choose **Find a value in all tables…** to look for a va
 A search covers at most 200 tables, 24 columns in each table and 25 matching rows per table, and the result says when something was left out. It skips hidden schemas, binary and JSON columns, and never changes data. Each statement follows the connection's policy and is recorded in the audit log, so a policy denial or a timeout ends the search and is recorded. The feature is available on PostgreSQL, MySQL, MariaDB, SQLite, DuckDB and SQL Server.
 
 ## Import and export
-
-![Export scope dialog choosing data scope before format](images/export-wizard.png)
 
 - **Export**: Press `Ctrl+Shift+E`, or use Export Results from a result grid, to export the front tab. Select **Scope** before choosing your format: CSV, JSON, JSON Lines (`.jsonl`), Markdown, HTML, XML, SQL, or Excel (`.xlsx`). For a browse tab, Scope offers the current table page; for a SQL result it offers the visible page or the complete saved result. On PostgreSQL, **All matching table rows** exports the whole table, or the active filter and sort, from one consistent snapshot taken when the export starts. Other engines refuse a full-table export; export the current page or a query result instead.
 - **JSON and JSON Lines** mark JSON cells with a `$bookie` type wrapper. `type: json` keeps parsed JSON nested; `type: json_text` stores the exact source text as a string, preserving whitespace, duplicate keys and number spelling. SQL NULL remains plain `null`. JSON Lines still writes one object per physical line, and the same encoding applies to Copy as JSON Lines.
