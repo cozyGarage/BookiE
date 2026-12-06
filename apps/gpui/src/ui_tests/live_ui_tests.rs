@@ -3966,6 +3966,26 @@ fn canceling_export_file_setup_preserves_the_previous_status(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn mongo_shell_export_warns_that_failed_inserts_can_leave_documents_written(cx: &mut TestAppContext) {
+    let warning = "Runs in mongosh's current database. A failure may leave some documents already inserted. Inspect the collection before rerunning the script.";
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_export_file_bar(cx)));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.export.file.format = bookie_core::export::ResultFormat::MongoShell;
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    assert!(cx.update(|window, _| {
+        gpui_kit::base::test_support::texts(window)
+            .iter()
+            .any(|text| text.visible() && text.text() == warning)
+    }));
+}
+
+#[gpui::test]
 fn cancelling_a_process_asks_first_and_escape_keeps_it_running(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.ask_to_cancel_process(1, cx)));
