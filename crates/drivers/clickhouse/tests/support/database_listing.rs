@@ -65,6 +65,17 @@ async fn table_and_existing_column_comments_are_changed_with_alter() {
         stored.rows.iter().next().unwrap()[0],
         bookie_core::Value::Text("it's the orders".into())
     );
+    conn.execute(&build_table_comment("clickhouse", None, "commented", None).unwrap())
+        .await
+        .unwrap();
+    let cleared_table = conn
+        .query("SELECT comment FROM system.tables WHERE database = currentDatabase() AND name = 'commented'")
+        .await
+        .unwrap();
+    assert_eq!(
+        cleared_table.rows.iter().next().unwrap()[0],
+        bookie_core::Value::Text(String::new())
+    );
 
     let label = |columns: Vec<bookie_core::ColumnInfo>| columns.into_iter().find(|c| c.name == "label").unwrap();
     let mut draft = DraftColumn::from_info(label(conn.fetch_columns(None, "commented").await.unwrap()));

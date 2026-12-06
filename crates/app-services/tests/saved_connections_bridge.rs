@@ -140,7 +140,13 @@ async fn opening_a_saved_connection_records_last_use_without_changing_its_write_
     } else {
         unsafe { std::env::remove_var("XDG_CONFIG_HOME") };
     }
-    assert!(listed[0].last_opened_at.is_some(), "the open is recorded");
+    // Storage keeps one isolated directory per test process, so other tests'
+    // connections can be listed too.
+    let opened = listed
+        .iter()
+        .find(|summary| summary.id == connection.id)
+        .expect("the opened connection is listed");
+    assert!(opened.last_opened_at.is_some(), "the open is recorded");
     assert_eq!(
         stamp_before, stamp_after,
         "last use does not look like an edited connection"

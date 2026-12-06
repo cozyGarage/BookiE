@@ -23,7 +23,7 @@ const TEMPORARY_TABLES_SQL: &str = "SELECT CAST(TABLE_SCHEMA AS CHAR), CAST(TABL
 
 pub(crate) struct MysqlSession {
     connection: Option<PoolConnection<MySql>>,
-    pool: Pool<MySql>,
+    private_pool: Option<Pool<MySql>>,
     cancellation_pool: Pool<MySql>,
     connection_id: u64,
 }
@@ -52,9 +52,27 @@ pub(crate) async fn open(
         .map_err(|_| DriverError::TimedOut)??;
     Ok(Box::new(MysqlSession {
         connection: Some(connection),
-        pool,
+        private_pool: Some(pool),
         cancellation_pool,
         connection_id,
+    }))
+}
+
+pub(crate) async fn open_from_pool(
+    pool: &Pool<MySql>,
+    cancellation_pool: Pool<MySql>,
+    control: &OperationControl,
+) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+    let mut connection = crate::acquire_controlled(pool, control).await?;
+    let connection_id = crate::connection_id_controlled(&mut connection, control).await;
+    if connection_id.is_err() {
+        connection.close_on_drop();
+    }
+    Ok(Box::new(MysqlSession {
+        connection: Some(connection),
+        private_pool: None,
+        cancellation_pool,
+        connection_id: connection_id?,
     }))
 }
 
@@ -165,21 +183,27 @@ impl bookie_core::Session for MysqlSession {
         max_bytes: usize,
         control: &OperationControl,
     ) -> Result<QueryResultBatch, DriverError> {
-        check_pre_dispatch(control)?;
-        let mut connection = self
-            .connection
-            .take()
-            .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
-        let timestamp_is_utc = run_controlled_setup(timezone_is_utc(&mut *connection), control).await??;
+        let (mut connection, timestamp_is_utc) = self.take_connection_checking_utc(control).await?;
         crate::warnings::discard(&mut connection);
-        let mut result = run_server_cancellable(
-            params_into_result_bounded(&mut connection, sql, params, max_rows, max_bytes, true),
-            request_cancellation(&self.cancellation_pool, self.connection_id),
-            confirms_cancellation,
-            control,
-        )
-        .await;
-        if params.is_empty() && result.as_ref().is_err_and(needs_text_protocol) {
+        let call = params.is_empty() && crate::is_call_statement(sql);
+        let mut result = if call {
+            run_server_cancellable(
+                crate::text_protocol::bounded_text_protocol(&mut connection, sql, max_rows, max_bytes),
+                request_cancellation(&self.cancellation_pool, self.connection_id),
+                confirms_cancellation,
+                control,
+            )
+            .await
+        } else {
+            run_server_cancellable(
+                params_into_result_bounded(&mut connection, sql, params, max_rows, max_bytes, true),
+                request_cancellation(&self.cancellation_pool, self.connection_id),
+                confirms_cancellation,
+                control,
+            )
+            .await
+        };
+        if !call && params.is_empty() && result.as_ref().is_err_and(needs_text_protocol) {
             result = run_server_cancellable(
                 crate::text_protocol::bounded_text_protocol(&mut connection, sql, max_rows, max_bytes),
                 request_cancellation(&self.cancellation_pool, self.connection_id),
@@ -194,7 +218,18 @@ impl bookie_core::Session for MysqlSession {
                     refuse_non_utc_timestamps(set);
                 }
             }
-            if !batch.truncated {
+            if batch.truncated {
+                let _ = tokio::time::timeout(
+                    bookie_core::CANCELLATION_DISPATCH_TIMEOUT,
+                    request_cancellation(&self.cancellation_pool, self.connection_id),
+                )
+                .await;
+                batch.messages.push(bookie_core::ServerMessage::new(
+                    bookie_core::MessageSeverity::Info,
+                    None,
+                    "Server warnings may be incomplete because the result was truncated.",
+                ));
+            } else {
                 batch.messages.extend(crate::warnings::collect(&mut connection).await);
             }
         }
@@ -233,37 +268,48 @@ impl bookie_core::Session for MysqlSession {
     }
 
     async fn close(mut self: Box<Self>) -> Result<(), DriverError> {
-        if let Some(connection) = self.connection.take() {
+        if let Some(connection) = self.connection.take()
+            && self.private_pool.is_some()
+        {
             let _ = connection.close().await;
         }
-        self.pool.close().await;
+        if let Some(pool) = self.private_pool {
+            pool.close().await;
+        }
         Ok(())
     }
 }
 
 impl MysqlSession {
-    async fn run(
+    async fn take_connection_checking_utc(
         &mut self,
-        sql: &str,
-        params: &[Value],
         control: &OperationControl,
-    ) -> Result<QueryResultBatch, DriverError> {
+    ) -> Result<(PoolConnection<MySql>, bool), DriverError> {
         check_pre_dispatch(control)?;
         let mut connection = self
             .connection
             .take()
             .ok_or_else(|| DriverError::Internal("the session's connection was lost".into()))?;
-        let timestamp_is_utc = match run_controlled_setup(timezone_is_utc(&mut *connection), control).await {
-            Ok(Ok(timestamp_is_utc)) => timestamp_is_utc,
+        match run_controlled_setup(timezone_is_utc(&mut *connection), control).await {
+            Ok(Ok(timestamp_is_utc)) => Ok((connection, timestamp_is_utc)),
             Ok(Err(error)) | Err(error) => {
                 if error.is_disconnect() {
                     let _ = connection.close().await;
                 } else {
                     self.connection = Some(connection);
                 }
-                return Err(error);
+                Err(error)
             }
-        };
+        }
+    }
+
+    async fn run(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        let (mut connection, timestamp_is_utc) = self.take_connection_checking_utc(control).await?;
         let mut result = query_with_text_fallback(
             &mut connection,
             &self.cancellation_pool,
