@@ -310,10 +310,16 @@ fn controlled_calls(source: &str, contract: &str, prefix: &str) -> BTreeSet<Stri
         .collect()
 }
 
-const BOUNDED: &[(&str, &str)] = &[(
-    "open_pooled_session_controlled",
-    "ClickHouse refuses dedicated sessions without dispatching a statement",
-)];
+const BOUNDED: &[(&str, &str)] = &[
+    (
+        "open_pooled_session_controlled",
+        "ClickHouse refuses dedicated sessions without dispatching a statement",
+    ),
+    (
+        "open_database_snapshot_session",
+        "the default checks cancellation and returns Unsupported without a database call",
+    ),
+];
 
 #[test]
 fn every_controlled_call_of_the_contract_is_stoppable_or_bounded_with_a_reason() {

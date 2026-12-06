@@ -104,6 +104,10 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "open_database_snapshot_session",
+        "the default checks cancellation and returns Unsupported without a database call",
+    ),
+    (
         "open_pooled_session_controlled",
         "DuckDB refuses dedicated sessions without dispatching a statement",
     ),
