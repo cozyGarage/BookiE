@@ -27,6 +27,7 @@ struct FakeSnapshot {
     fail_after_delete_dispatch: bool,
     fail_promote: bool,
     fail_undo: bool,
+    drift_after_promote: bool,
     live_exists: bool,
 }
 
@@ -50,6 +51,7 @@ impl FakeSnapshot {
             fail_after_delete_dispatch: false,
             fail_promote: false,
             fail_undo: false,
+            drift_after_promote: false,
             live_exists: true,
         }
     }
@@ -215,6 +217,9 @@ impl DatabaseSnapshotSession for FakeSnapshot {
             .remove(staging)
             .ok_or_else(|| DriverError::PolicyDenied("staged metadata is missing".into()))?;
         self.objects.retain(|object| object.name != staging);
+        if self.drift_after_promote {
+            self.metadata.payload_json = "{\"drifted\":true}".into();
+        }
         Ok(())
     }
 
@@ -683,7 +688,7 @@ async fn an_uncertain_delete_that_removed_the_object_drops_its_record() {
     .await
     .expect_err("uncertain delete");
 
-    assert!(matches!(error, DriverError::Disconnected));
+    assert!(matches!(error, DriverError::Internal(message) if message.contains("was deleted")));
     let catalog = store.catalog().await.expect("snapshot catalog");
     assert!(catalog.records.is_empty());
     assert!(catalog.intents.is_empty());
@@ -771,5 +776,36 @@ async fn an_unfinished_restore_can_be_recovered_later() {
             .objects
             .iter()
             .all(|object| object.kind == DatabaseSnapshotObjectKind::Snapshot)
+    );
+}
+
+#[tokio::test]
+async fn a_restore_that_promoted_but_failed_its_check_is_recorded_and_reported_as_restored() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    session.drift_after_promote = true;
+
+    let error = restore_database_snapshot_authorized(
+        &mut session,
+        &store,
+        &snapshot.record.name,
+        &control,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect_err("post-promotion metadata check failure");
+
+    assert!(matches!(error, DriverError::Internal(message) if message.contains("was restored")));
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert!(
+        catalog
+            .records
+            .iter()
+            .any(|record| record.kind == DatabaseSnapshotObjectKind::SafetyCopy)
     );
 }

@@ -421,7 +421,7 @@ impl PgSnapshotSession {
             .controlled(control, move |connection| {
                 Box::pin(async move {
                     sqlx::query_scalar::<_, bool>(
-                        "SELECT actor.rolsuper OR (actor.rolcreatedb AND pg_catalog.pg_has_role(current_user, owner_role.oid, CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)) FROM pg_catalog.pg_roles actor CROSS JOIN pg_catalog.pg_roles owner_role WHERE actor.rolname = current_user AND owner_role.rolname = $1",
+                        "SELECT actor.rolsuper OR (actor.rolcreatedb AND pg_catalog.pg_has_role(current_user, owner_role.oid, 'USAGE') AND pg_catalog.pg_has_role(current_user, owner_role.oid, CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)) FROM pg_catalog.pg_roles actor CROSS JOIN pg_catalog.pg_roles owner_role WHERE actor.rolname = current_user AND owner_role.rolname = $1",
                     )
                     .bind(owner)
                     .fetch_optional(&mut **connection)

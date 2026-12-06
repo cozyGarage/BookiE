@@ -40,10 +40,17 @@ pub(super) async fn recover_after_failure<T>(
     failure: DriverError,
 ) -> Result<T, DriverError> {
     let identity = session.identity().clone();
-    let intent = store
-        .catalog()
-        .await
-        .map_err(storage_error)?
+    let catalog = match store.catalog().await {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            return Err(DriverError::OperationOutcomeUnknown {
+                source: Box::new(DriverError::Internal(format!(
+                    "{failure}; the snapshot catalog could not be read for recovery: {error}"
+                ))),
+            });
+        }
+    };
+    let intent = catalog
         .intents
         .into_iter()
         .find(|intent| intent.identity == identity && intent.id == intent_id);
@@ -51,10 +58,14 @@ pub(super) async fn recover_after_failure<T>(
         return Err(failure);
     };
     match recover(session, store, &intent, &cleanup_control()).await {
-        Ok(()) => Err(match failure {
+        Ok(Recovered::RolledBack) => Err(match failure {
             DriverError::OperationOutcomeUnknown { source } => *source,
             failure => failure,
         }),
+        Ok(Recovered::Completed) => Err(DriverError::Internal(match intent.operation {
+            SnapshotIntentOperation::Delete => format!("the snapshot was deleted, but the delete reported: {failure}"),
+            _ => format!("the snapshot was restored and its safety copy kept, but the restore reported: {failure}"),
+        })),
         Err(recovery) => Err(DriverError::OperationOutcomeUnknown {
             source: Box::new(DriverError::Internal(format!(
                 "{failure}; automatic snapshot recovery also failed: {recovery}"
@@ -63,12 +74,17 @@ pub(super) async fn recover_after_failure<T>(
     }
 }
 
+enum Recovered {
+    RolledBack,
+    Completed,
+}
+
 async fn recover(
     session: &mut dyn DatabaseSnapshotSession,
     store: &SnapshotStore,
     intent: &StoredIntent,
     control: &OperationControl,
-) -> Result<(), DriverError> {
+) -> Result<Recovered, DriverError> {
     match intent.operation {
         SnapshotIntentOperation::Create => session.discard(&intent.snapshot_name, control).await?,
         SnapshotIntentOperation::Delete => {
@@ -79,22 +95,24 @@ async fn recover(
                     .advance_intent(&intent.identity, intent.id, SnapshotRecoveryPhase::ServerObjectDeleted)
                     .await
                     .map_err(storage_error)?;
-                return store
+                store
                     .complete_delete(&intent.identity, intent.id)
                     .await
-                    .map_err(storage_error);
+                    .map_err(storage_error)?;
+                return Ok(Recovered::Completed);
             }
         }
         SnapshotIntentOperation::Restore => {
             if recover_restore(session, store, intent, control).await? {
-                return Ok(());
+                return Ok(Recovered::Completed);
             }
         }
     }
     store
         .discard_reconciled(&intent.identity, intent.id)
         .await
-        .map_err(storage_error)
+        .map_err(storage_error)?;
+    Ok(Recovered::RolledBack)
 }
 
 async fn recover_restore(

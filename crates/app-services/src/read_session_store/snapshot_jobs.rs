@@ -290,7 +290,7 @@ async fn create_with_reconnect(
     };
     let close_backend = reconnect.backend.close().await;
     let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
-    let uncertain = matches!(operation, Err(DriverError::OperationOutcomeUnknown { .. }));
+    let uncertain = operation.is_err() && reconnect.policy_dispatched.load(std::sync::atomic::Ordering::Acquire);
     let generation = reconnect.maintenance.reconnect(&cleanup, uncertain).await;
     let generation = generation.and_then(|generation| {
         replace_snapshot_generation(
@@ -331,7 +331,7 @@ async fn restore_with_reconnect(
     };
     let close_backend = reconnect.backend.close().await;
     let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
-    let uncertain = matches!(operation, Err(DriverError::OperationOutcomeUnknown { .. }));
+    let uncertain = operation.is_err() && reconnect.policy_dispatched.load(std::sync::atomic::Ordering::Acquire);
     let generation = reconnect.maintenance.reconnect(&cleanup, uncertain).await;
     let generation = match generation {
         Ok(generation) => replace_snapshot_generation_after_restore(
