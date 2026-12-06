@@ -345,7 +345,7 @@ async fn a_failed_create_drops_the_partial_snapshot_and_clears_the_intent() {
     )
     .await
     .expect_err("unknown result");
-    assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
+    assert!(matches!(error, DriverError::Disconnected));
     let catalog = store.catalog().await.expect("snapshot catalog");
     assert!(catalog.intents.is_empty());
     assert!(catalog.records.is_empty());
@@ -557,7 +557,7 @@ async fn a_failed_staging_drops_the_staging_copy_and_clears_the_intent() {
     .await
     .expect_err("uncertain staging result");
 
-    assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
+    assert!(matches!(error, DriverError::Disconnected));
     let catalog = store.catalog().await.expect("snapshot catalog");
     assert_eq!(catalog.records, vec![snapshot.record]);
     assert!(catalog.intents.is_empty());
@@ -683,7 +683,7 @@ async fn an_uncertain_delete_that_removed_the_object_drops_its_record() {
     .await
     .expect_err("uncertain delete");
 
-    assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
+    assert!(matches!(error, DriverError::Disconnected));
     let catalog = store.catalog().await.expect("snapshot catalog");
     assert!(catalog.records.is_empty());
     assert!(catalog.intents.is_empty());

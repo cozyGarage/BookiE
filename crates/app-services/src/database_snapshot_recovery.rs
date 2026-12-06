@@ -51,7 +51,10 @@ pub(super) async fn recover_after_failure<T>(
         return Err(failure);
     };
     match recover(session, store, &intent, &cleanup_control()).await {
-        Ok(()) => Err(failure),
+        Ok(()) => Err(match failure {
+            DriverError::OperationOutcomeUnknown { source } => *source,
+            failure => failure,
+        }),
         Err(recovery) => Err(DriverError::OperationOutcomeUnknown {
             source: Box::new(DriverError::Internal(format!(
                 "{failure}; automatic snapshot recovery also failed: {recovery}"

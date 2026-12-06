@@ -133,7 +133,10 @@ impl ReadSessionStore {
                     Box::pin(async move {
                         let maintenance = database.begin_snapshot_maintenance(connection_id)?;
                         let backend = connection.open_database_snapshot_session(&operation_control).await?;
-                        check_pre_dispatch(&operation_control)?;
+                        if let Err(error) = check_pre_dispatch(&operation_control) {
+                            let _ = backend.close().await;
+                            return Err(error);
+                        }
                         create_with_reconnect(
                             SnapshotReconnect {
                                 session_id: id,
@@ -287,7 +290,8 @@ async fn create_with_reconnect(
     };
     let close_backend = reconnect.backend.close().await;
     let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
-    let generation = reconnect.maintenance.reconnect(&cleanup).await;
+    let uncertain = matches!(operation, Err(DriverError::OperationOutcomeUnknown { .. }));
+    let generation = reconnect.maintenance.reconnect(&cleanup, uncertain).await;
     let generation = generation.and_then(|generation| {
         replace_snapshot_generation(
             &reconnect.sessions,
@@ -327,7 +331,8 @@ async fn restore_with_reconnect(
     };
     let close_backend = reconnect.backend.close().await;
     let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
-    let generation = reconnect.maintenance.reconnect(&cleanup).await;
+    let uncertain = matches!(operation, Err(DriverError::OperationOutcomeUnknown { .. }));
+    let generation = reconnect.maintenance.reconnect(&cleanup, uncertain).await;
     let generation = match generation {
         Ok(generation) => replace_snapshot_generation_after_restore(
             &reconnect.sessions,

@@ -479,6 +479,15 @@ impl PgSnapshotSession {
     ) -> Result<(), DriverError> {
         let quoted_database = quote_identifier(database);
         self.execute(
+            format!(
+                "ALTER DATABASE {quoted_database} OWNER TO {}",
+                quote_identifier(&metadata.owner)
+            ),
+            control,
+            None,
+        )
+        .await?;
+        self.execute(
             format!("REVOKE ALL ON DATABASE {quoted_database} FROM PUBLIC"),
             control,
             None,
@@ -529,15 +538,7 @@ impl PgSnapshotSession {
             )
             .await?;
         }
-        self.execute(
-            format!(
-                "ALTER DATABASE {quoted_database} OWNER TO {}",
-                quote_identifier(&metadata.owner)
-            ),
-            control,
-            None,
-        )
-        .await
+        Ok(())
     }
 
     async fn setting_value(&self, name: &str, value: &str, control: &OperationControl) -> Result<String, DriverError> {
@@ -634,9 +635,8 @@ impl PgSnapshotSession {
     async fn finish_mutation<T>(&self, operation: Result<T, DriverError>) -> Result<T, DriverError> {
         let unlock = self.release_mutation_lock().await;
         match (operation, unlock) {
-            (Ok(value), Ok(())) => Ok(value),
+            (Ok(value), _) => Ok(value),
             (Err(error), Ok(())) => Err(error),
-            (Ok(_), Err(error)) => Err(error),
             (Err(operation), Err(unlock)) => Err(DriverError::Internal(format!(
                 "snapshot operation failed: {operation}; releasing the PostgreSQL snapshot lock also failed: {unlock}"
             ))),

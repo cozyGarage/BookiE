@@ -286,7 +286,6 @@ impl GridView {
                 match result {
                     Ok(DatabaseSnapshotJobResult::Listed(catalog)) => {
                         this.snapshot_page.catalog = Some(catalog);
-                        this.snapshot_page.error = None;
                     }
                     Ok(_) => {
                         this.snapshot_page.error = Some("The snapshot service returned an unexpected result".into())
@@ -348,7 +347,7 @@ impl GridView {
                             "Restored database snapshot {}.{safety}",
                             restored.snapshot_name
                         ));
-                        this.reload_snapshot_page(cx);
+                        this.refresh_after_database_replaced(cx);
                     }
                     Ok(DatabaseSnapshotJobResult::Deleted(deleted)) => {
                         this.report_success(format!("Deleted database snapshot {}", deleted.object.name));
@@ -356,22 +355,29 @@ impl GridView {
                     }
                     Ok(DatabaseSnapshotJobResult::Recovered) => {
                         this.report_success("Cleaned up the unfinished snapshot operation".into());
-                        this.reload_snapshot_page(cx);
+                        this.refresh_after_database_replaced(cx);
                     }
                     Ok(DatabaseSnapshotJobResult::Listed(catalog)) => this.snapshot_page.catalog = Some(catalog),
                     Err(message) => {
                         let message = this
                             .privacy_text(&message, "The database snapshot operation failed")
                             .to_string();
-                        this.snapshot_page.error = Some(message.clone());
-                        this.push_notice(message, crate::notifications::NoticeKind::Error, cx);
+                        this.push_notice(message.clone(), crate::notifications::NoticeKind::Error, cx);
                         if run != SnapshotRun::Listing {
-                            this.reload_snapshot_page(cx);
+                            this.refresh_after_database_replaced(cx);
                         }
+                        this.snapshot_page.error = Some(message);
                     }
                 }
             },
         );
+    }
+
+    fn refresh_after_database_replaced(&mut self, cx: &mut Context<Self>) {
+        if let Some(live) = self.live.clone() {
+            self.refresh_editor_catalog(live, cx);
+        }
+        self.reload_snapshot_page(cx);
     }
 
     fn create_snapshot(&mut self, cx: &mut Context<Self>) {

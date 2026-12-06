@@ -149,7 +149,7 @@ async fn snapshot_maintenance_fences_handles_and_reactivation_until_released() {
     assert!(service.is_active(id));
     let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(5));
     maintenance
-        .reconnect(&control)
+        .reconnect(&control, false)
         .await
         .expect("restore connection after close refusal");
     assert!(service.handle(id, bookie_policy::Principal::human_gui()).is_none());
@@ -157,6 +157,26 @@ async fn snapshot_maintenance_fences_handles_and_reactivation_until_released() {
 
     drop(maintenance);
     assert!(service.handle(id, bookie_policy::Principal::human_gui()).is_some());
+}
+
+#[tokio::test]
+async fn an_uncertain_snapshot_outcome_keeps_writes_disabled_after_reconnect() {
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    for uncertain in [false, true] {
+        let service = DatabaseService::new_isolated();
+        let id = open_memory_connection(&service, "snapshot outcome").await;
+        let maintenance = service
+            .begin_snapshot_maintenance(id)
+            .expect("start exclusive maintenance");
+        let _ = maintenance.close_connection().await;
+        maintenance
+            .reconnect(&control, uncertain)
+            .await
+            .expect("reconnect after maintenance");
+        drop(maintenance);
+
+        assert_eq!(service.governed_writes_disabled(id), uncertain);
+    }
 }
 
 async fn assert_read_only_write_is_refused(
