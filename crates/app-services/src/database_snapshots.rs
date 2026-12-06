@@ -10,6 +10,8 @@ use bookie_storage::{MAX_SNAPSHOTS_PER_DATABASE, SnapshotCatalog, SnapshotStore,
 use chrono::Utc;
 use uuid::Uuid;
 
+#[path = "database_snapshot_recovery.rs"]
+mod recovery;
 type StoredIntent = DatabaseSnapshotIntent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +69,6 @@ pub async fn list_database_snapshots_authorized(
 ) -> Result<DatabaseSnapshotCatalog, DriverError> {
     let identity = session.identity().clone();
     let preflight = session.preflight(control).await?;
-    ensure_identity(&identity, &preflight.identity)?;
     let server_objects = session.list(control).await?;
     let local = local_catalog_for_identity(store.catalog().await.map_err(storage_error)?, &identity);
     Ok(DatabaseSnapshotCatalog {
@@ -75,6 +76,14 @@ pub async fn list_database_snapshots_authorized(
         server_objects,
         preflight,
     })
+}
+
+pub async fn recover_database_snapshots_authorized(
+    session: &mut dyn DatabaseSnapshotSession,
+    store: &SnapshotStore,
+    control: &OperationControl,
+) -> Result<(), DriverError> {
+    recovery::recover_unfinished(session, store, control).await
 }
 
 pub async fn review_database_snapshot_recovery_authorized(
@@ -201,7 +210,6 @@ async fn create_with_intent(
 ) -> Result<CreatedDatabaseSnapshot, DriverError> {
     let identity = session.identity().clone();
     let preflight = session.preflight(control).await?;
-    ensure_identity(&identity, &preflight.identity)?;
     require_capability(preflight.can_create, &preflight.unavailable_reasons)?;
     ensure_snapshot_capacity(&session.list(control).await?, 1)?;
     let metadata = session.capture_metadata(control).await?;
@@ -231,13 +239,20 @@ async fn create_with_intent(
         &dispatch,
     )
     .await;
-    if result.is_err() && !dispatch.is_dispatched() {
-        store
-            .abandon_before_dispatch(&identity, id)
-            .await
-            .map_err(storage_error)?;
-    }
-    result.map(|record| CreatedDatabaseSnapshot { record, preflight })
+    let record = match result {
+        Ok(record) => record,
+        Err(error) if dispatch.is_dispatched() => {
+            return recovery::recover_after_failure(session, store, id, error).await;
+        }
+        Err(error) => {
+            store
+                .abandon_before_dispatch(&identity, id)
+                .await
+                .map_err(storage_error)?;
+            return Err(error);
+        }
+    };
+    Ok(CreatedDatabaseSnapshot { record, preflight })
 }
 
 pub async fn restore_database_snapshot_authorized(
@@ -249,13 +264,7 @@ pub async fn restore_database_snapshot_authorized(
 ) -> Result<RestoredDatabaseSnapshot, DriverError> {
     let identity = session.identity().clone();
     let preflight = session.preflight(control).await?;
-    ensure_identity(&identity, &preflight.identity)?;
     require_capability(preflight.can_restore, &preflight.unavailable_reasons)?;
-    if session.restore_strategy() != bookie_core::DatabaseSnapshotSupport::TemplateCopy {
-        return Err(DriverError::Unsupported(
-            "this engine's managed restore strategy is not implemented".into(),
-        ));
-    }
     let catalog = store.catalog().await.map_err(storage_error)?;
     let record = find_local_record(&catalog, &identity, name)?;
     if record.kind == DatabaseSnapshotObjectKind::Staging {
@@ -288,13 +297,20 @@ pub async fn restore_database_snapshot_authorized(
     );
     store.begin_intent(intent.clone()).await.map_err(storage_error)?;
     let result = restore_template_copy(session, store, &intent, control, Arc::clone(&policy_dispatched)).await;
-    if result.is_err() && !policy_dispatched.load(Ordering::Acquire) {
-        store
-            .abandon_before_dispatch(&identity, id)
-            .await
-            .map_err(storage_error)?;
-    }
-    result.map(|safety_copy| RestoredDatabaseSnapshot {
+    let safety_copy = match result {
+        Ok(safety_copy) => safety_copy,
+        Err(error) if policy_dispatched.load(Ordering::Acquire) => {
+            return recovery::recover_after_failure(session, store, id, error).await;
+        }
+        Err(error) => {
+            store
+                .abandon_before_dispatch(&identity, id)
+                .await
+                .map_err(storage_error)?;
+            return Err(error);
+        }
+    };
+    Ok(RestoredDatabaseSnapshot {
         snapshot_name: record.name,
         safety_copy: Some(safety_copy),
         preflight,
@@ -310,7 +326,6 @@ pub async fn delete_database_snapshot_authorized(
 ) -> Result<DeletedDatabaseSnapshot, DriverError> {
     let identity = session.identity().clone();
     let preflight = session.preflight(control).await?;
-    ensure_identity(&identity, &preflight.identity)?;
     require_capability(preflight.can_delete, &preflight.unavailable_reasons)?;
     let catalog = store.catalog().await.map_err(storage_error)?;
     let server_objects = session.list(control).await?;
@@ -347,13 +362,20 @@ pub async fn delete_database_snapshot_authorized(
         Arc::clone(&policy_dispatched),
     )
     .await;
-    if result.is_err() && !policy_dispatched.load(Ordering::Acquire) {
-        store
-            .abandon_before_dispatch(&identity, id)
-            .await
-            .map_err(storage_error)?;
+    match result {
+        Ok(()) => {}
+        Err(error) if policy_dispatched.load(Ordering::Acquire) => {
+            return recovery::recover_after_failure(session, store, id, error).await;
+        }
+        Err(error) => {
+            store
+                .abandon_before_dispatch(&identity, id)
+                .await
+                .map_err(storage_error)?;
+            return Err(error);
+        }
     }
-    result.map(|()| DeletedDatabaseSnapshot {
+    Ok(DeletedDatabaseSnapshot {
         object,
         local_record,
         preflight,
@@ -524,7 +546,7 @@ async fn preserve_and_promote(
         .promote_restore(
             &intent.identity.database_name,
             staging,
-            control,
+            &recovery::cleanup_control(),
             &snapshot_dispatch(
                 store,
                 intent,
@@ -685,19 +707,6 @@ fn snapshot_record(
         created_at: info.created_at,
         estimated_size_bytes: info.estimated_size_bytes,
         metadata,
-    }
-}
-
-fn ensure_identity(
-    expected: &bookie_core::DatabaseSnapshotIdentity,
-    actual: &bookie_core::DatabaseSnapshotIdentity,
-) -> Result<(), DriverError> {
-    if expected == actual {
-        Ok(())
-    } else {
-        Err(DriverError::PolicyDenied(
-            "the connected database identity changed during the snapshot operation".into(),
-        ))
     }
 }
 

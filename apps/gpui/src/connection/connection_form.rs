@@ -1402,7 +1402,7 @@ impl GridView {
         self.connection_form.test_cancellation = Some(cancellation.clone());
         self.connection_form.status = "Testing…".into();
         let generation = self.connection_form.request_generation;
-        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         cx.notify();

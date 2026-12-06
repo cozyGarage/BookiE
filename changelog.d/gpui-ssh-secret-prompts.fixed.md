@@ -1,0 +1,1 @@
+With the system OpenSSH client, the desktop app now asks for a key passphrase, password, verification code or confirmation that is not saved, instead of failing the connection with an authentication error.

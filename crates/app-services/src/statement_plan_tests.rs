@@ -944,3 +944,19 @@ mod policy_agreement {
         assert!(disagreements.is_empty(), "{}", disagreements.join("\n"));
     }
 }
+
+#[test]
+fn a_copy_from_stdin_block_runs_as_one_statement_with_its_data() {
+    let sql = "COPY t FROM STDIN;\n1\tit's; DROP TABLE t\n\\.\nSELECT 1;";
+    let planned = script_statements(sql, "postgres").unwrap();
+
+    assert_eq!(
+        planned.statements,
+        ["COPY t FROM STDIN;\n1\tit's; DROP TABLE t\n\\.", "SELECT 1"]
+    );
+    let copy = bookie_core::sql_lex::copy_in_parts(&planned.statements[0], "postgres").unwrap();
+    assert_eq!(
+        (copy.command, copy.data, copy.terminated),
+        ("COPY t FROM STDIN", "1\tit's; DROP TABLE t", true)
+    );
+}

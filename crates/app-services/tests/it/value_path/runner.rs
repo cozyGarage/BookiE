@@ -6,7 +6,7 @@ use bookie_app_services::cell_save_plan::{CellChange, SaveTarget, plan_cell_save
 use bookie_app_services::export_pages::{PagePlan, PageRunner, page_fetcher};
 use bookie_app_services::result_copy::{CopyContext, CopyFormat, render};
 use bookie_app_services::stream_result_spool::StreamResultSpoolManager;
-use bookie_app_services::value_display::{DisplayPrefs, copy_text, format_temporal_for_edit, paint_value};
+use bookie_app_services::value_display::{DisplayPrefs, copy_text, display_text, format_temporal_for_edit, grid_text};
 use bookie_app_services::value_input::{ParseHooks, parse_grid_cell_input_with_style, parse_pasted_cell_with_style};
 use bookie_core::{ColumnInfo, Connection, DatabaseDriver, FilterSet, QueryResult, TableInfo, Value};
 use tokio_util::sync::CancellationToken;
@@ -201,9 +201,9 @@ fn check_cells(run: &mut Run<'_>, cases: &[Case], rows: &BTreeMap<i64, Value>) {
             run.fail("browse", "missing-row", &case.literal);
             continue;
         };
-        let painted = paint_value(value, DisplayPrefs::default());
-        if painted.as_str() != case.cell {
-            run.fail("browse", "cell-mismatch", (&case.literal, &case.cell, painted.as_str()));
+        let shown = display_text(value, DisplayPrefs::default()).unwrap_or_else(|| grid_text(value));
+        if shown != case.cell {
+            run.fail("browse", "cell-mismatch", (&case.literal, &case.cell, shown));
         }
     }
 }

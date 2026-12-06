@@ -128,6 +128,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "opens a separate engine maintenance session under OperationControl; PostgreSQL bounds connection setup",
     ),
     (
+        "open_database_snapshot_recovery_session",
+        "the default checks cancellation and returns Unsupported without a database call",
+    ),
+    (
         "open_pooled_session_controlled",
         "opens a dedicated session under the controlled wrapper and runs no user statement",
     ),

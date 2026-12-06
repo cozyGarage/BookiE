@@ -68,6 +68,7 @@ The [`fix-issue` skill](.claude/skills/fix-issue/SKILL.md) runs these steps in o
 6. Every testable behaviour change needs a regression test.
 7. Keep changes focused. Do not mix unrelated cleanup into a fix.
 8. No feature gates based on accounts, licenses, subscriptions, payment or remote access checks.
+9. Delete what is not used. Code with no caller, code for a frontend or feature that no longer ships, and a test that only repeats another test's case are removed, not kept "just in case". Delete them in the change that made them unused, or in a pull request that only deletes. A test is removed only when another test still asserts the same behaviour; the commit names that test.
 
 ## Workspace architecture
 
@@ -131,7 +132,7 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
   dodge Clippy; fix the code. A narrow `#[expect(lint, reason = "...")]` is the last resort.
 - Done means the Validation scripts that apply to the change have been run (or named as
   blocked). `cargo check` alone is not done. Never hand-edit `Cargo.lock`; regenerate it.
-- No comments or doc comments, except the external-system rule above. A Rust file may not gain comment lines (`check-comment-lines.py`, baselines in `baselines/comment-line-baselines.txt`); after deleting comments run `python3 scripts/check-comment-lines.py --update` to lower them.
+- No comments or doc comments, except the external-system rule above. A Rust file may not gain comment lines (`check-comment-lines.py`, baselines in `baselines/comment-line-baselines.txt`); after deleting comments run `python3 scripts/check-comment-lines.py --update` to lower them. A pull request that deletes code also lowers or removes the function-size, file-size and panic-site baseline entries it shrinks.
 - Early returns; at most three levels of indentation in a function body.
 - A function body is at most 180 lines (`check-function-size.py`, baselines in `baselines/function-size-baselines.txt`: lower a count when you split, never raise one). Rust files stay under 5,000 lines (`check-file-size.sh`, baselines in `baselines/file-size-baselines.txt`: split before growing a listed file).
 - Small public APIs; private by default.
@@ -156,6 +157,7 @@ Rules for pull requests that add tests (any agent):
 - Do not edit sprint text or product rule files (for example `policy/src/rules.rs`); those edits are what conflict.
 - Check the open pull requests for the same files first. When two change the same map or sentinel (for example `change-test-map.json`), say which one lands first and rebase the other.
 - Say in the pull request which validation layers apply; maintainers confirm the exact-head acceptance results.
+- Prefer a new row in an existing table-driven test to a new test function that copies its setup. When tests differ only in input and expected result, merge them into one table that names each case in its failure message.
 
 Every test belongs to one tier with one script and one gate. Use the [validation playbook](docs/validation-playbook.md) to pick layers and `python3 scripts/run-test-layer.py --list` to discover commands.
 

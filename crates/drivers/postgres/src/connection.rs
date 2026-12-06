@@ -782,6 +782,22 @@ impl Connection for PgConnection {
         Ok(Box::new(session))
     }
 
+    async fn open_database_snapshot_recovery_session(
+        &self,
+        target_database: &str,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::DatabaseSnapshotSession>, DriverError> {
+        check_pre_dispatch(control)?;
+        let session = super::snapshot::PgSnapshotSession::open(
+            self.session_options.clone(),
+            target_database.to_owned(),
+            true,
+            control,
+        )
+        .await?;
+        Ok(Box::new(session))
+    }
+
     async fn close_shared(&self) -> Result<(), DriverError> {
         self.pool.close().await;
         Ok(())

@@ -13,7 +13,7 @@ BookiE is a cross-platform native desktop database client for Linux and macOS, b
 | ClickHouse | Stable | Mutations are awaited, so saved edits show up in the grid. |
 | MongoDB | Stable | Collections, find and aggregate, canonical Extended JSON, and keyed grid edits. An optional authentication database can be set. |
 | Redis | Stable | One host and port, keyspace browse, and Redis CLI queries. Sentinel and Cluster are not supported. |
-| DuckDB | Stable | Built in, including pinned read-only flat files (CSV, TSV, JSON, Parquet). |
+| DuckDB | Stable | Built in; pinned read-only flat files (CSV, TSV, JSON, Parquet) require Linux and a writable directory on the same filesystem. |
 | Cassandra / ScyllaDB | Experimental | Read-only browsing and SELECT queries over plain TCP, on the one node you connect to. TLS, writes, row offsets beyond 100,000 and server-side cancel are not available. |
 | Oracle Database | Experimental | Read-only browsing and SELECT queries over plain TCP. TLS, writes and server-side cancel are not available. |
 
@@ -21,7 +21,7 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 
 ## Connect
 
-![The home screen before any connection is saved, with New connection, shortcuts and query history](images/home-light.png)
+![The home screen showing saved connections, shortcuts, and recent query history](images/home-light.png)
 
 1. Click **New connection** (the `+` in the header), or use **Add Connection**, **Import from URL…**, or **Import connections…** on a fresh profile.
 2. Pick the database engine, then enter host, port, database, and user (or select the database file for SQLite / DuckDB).
@@ -193,7 +193,7 @@ From the app menu, choose **Back Up Database…** to save a custom-format `.dump
 
 On a PostgreSQL connection, open the Command Palette and choose **Manage database snapshots**. The tab lists named snapshots and restore safety copies for that database. Enter an optional label and choose **Take snapshot** to create one; choose **Restore** or **Delete** beside an item and confirm the named action.
 
-PostgreSQL requires the source database to have no other active sessions and the current role to have `CREATEDB` plus authority to copy the source and reapply its saved owner, grants and database settings. BookiE refuses actions that the connection policy does not allow, and records the administrative outcome. A restore keeps the database being replaced as a safety copy. A database can have up to five managed snapshots and safety copies combined; deleting is explicit and there is no automatic retention. If a failed operation leaves an unresolved intent, BookiE blocks further mutations and guides recovery: recovery review reconciles only outcomes confirmed by durable phases and exact server inventory, while ambiguous states remain pending and are never retried automatically. The recovery view requires an active connection; a restore interrupted after renaming the configured database may leave it unavailable.
+PostgreSQL requires the source database to have no other active sessions and the current role to have `CREATEDB` plus authority to copy the source and reapply its saved owner, grants and database settings. BookiE refuses actions that the connection policy does not allow, and records the administrative outcome. A restore keeps the database being replaced as a safety copy. A database can have up to five managed snapshots and safety copies combined; deleting is explicit and there is no automatic retention. If an operation is interrupted, BookiE blocks further snapshot mutations and offers recovery review. Recovery review reconciles only outcomes confirmed by durable phases and exact server inventory, while ambiguous states remain pending and are never retried automatically. When the target database cannot be opened, choose **Review snapshot recovery** on the failed saved connection. BookiE connects read-only through a PostgreSQL maintenance database to inspect the exact server inventory; it does not repeat the interrupted operation.
 
 Managed snapshots currently support PostgreSQL. SQL Server and SQLite/DuckDB snapshots are not implemented yet. PostgreSQL logical backup and restore are available separately; see [Back up and restore PostgreSQL](#back-up-and-restore-postgresql). See [ADR 0015](decisions/0015-database-snapshots.md) for engine-specific contracts and recovery requirements.
 

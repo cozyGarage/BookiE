@@ -169,6 +169,14 @@ fn catalog_cases() -> Vec<StopCase> {
             b"pg_control_system",
             |c, control| async move { c.open_database_snapshot_session(&control).await },
         ),
+        sends(
+            "open_database_snapshot_recovery_session",
+            b"pg_control_system",
+            |c, control| async move {
+                c.open_database_snapshot_recovery_session("stop_class_target", &control)
+                    .await
+            },
+        ),
     ]
 }
 

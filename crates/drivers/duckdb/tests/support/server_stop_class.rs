@@ -108,6 +108,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "the default checks cancellation and returns Unsupported without a database call",
     ),
     (
+        "open_database_snapshot_recovery_session",
+        "the default checks cancellation and returns Unsupported without a database call",
+    ),
+    (
         "open_pooled_session_controlled",
         "DuckDB refuses dedicated sessions without dispatching a statement",
     ),

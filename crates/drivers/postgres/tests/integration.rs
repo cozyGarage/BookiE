@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "support/exact_grid_original.rs"]
 mod exact_grid_original;
+#[path = "support/result_files.rs"]
+mod result_files;
 #[path = "../../shared/xlsx_assertions.rs"]
 mod xlsx_assertions;
 use std::str::FromStr;
@@ -63,17 +65,11 @@ mod vector_contract;
 #[path = "support/array_contract.rs"]
 mod array_contract;
 
-#[path = "support/date_array_csv_import.rs"]
-mod date_array_csv_import;
-
 #[path = "support/custom_array_contract.rs"]
 mod custom_array_contract;
 
-#[path = "support/range_array_contract.rs"]
-mod range_array_contract;
-
-#[path = "support/range_scalar_contract.rs"]
-mod range_scalar_contract;
+#[path = "support/range_contract.rs"]
+mod range_contract;
 
 #[path = "support/undecodable_log.rs"]
 mod undecodable_log;
@@ -92,9 +88,6 @@ mod time_contract;
 
 #[path = "support/date_contract.rs"]
 mod date_contract;
-
-#[path = "support/interval_array_csv_import.rs"]
-mod interval_array_csv_import;
 
 #[path = "support/wide_numeric_contract.rs"]
 mod wide_numeric_contract;
@@ -141,9 +134,6 @@ mod domain_contract;
 
 #[path = "support/deep_enum_array_operator_parameters.rs"]
 mod deep_enum_array_operator_parameters;
-
-#[path = "support/domain_array_file_export_contract.rs"]
-mod domain_array_file_export_contract;
 
 #[path = "support/domain_depth_boundary_contract.rs"]
 mod domain_depth_boundary_contract;
