@@ -261,311 +261,81 @@ async fn assert_strict_zero_date_modes_refuse_invalid_dates(options: &ConnectOpt
     session.close().await.unwrap();
 }
 
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mysql_time_fractional_storage_respects_truncate_mode_for_binds_and_literals() {
-    let (_container, options) = start_mysql().await;
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIME(3)",
-        "TIME_TRUNCATE_FRACTIONAL",
-        Value::Time(micros_time(12, 34, 56, 789_900)),
-        790_000,
-        789_000,
-        |microseconds| {
-            (
-                Value::Time(micros_time(12, 34, 56, microseconds)),
-                format!("12:34:56.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
+const FRACTIONAL_STORAGE_CASES: [(&str, u32); 6] = [
+    ("TIME(3)", 789_900),
+    ("TIME(3)", 789_500),
+    ("DATETIME(3)", 789_900),
+    ("DATETIME(3)", 789_500),
+    ("TIMESTAMP(3)", 789_900),
+    ("TIMESTAMP(3)", 789_500),
+];
 
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mariadb_time_fractional_storage_respects_round_mode_for_binds_and_literals() {
-    let (_container, options) = start_mariadb().await;
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIME(3)",
-        "TIME_ROUND_FRACTIONAL",
-        Value::Time(micros_time(12, 34, 56, 789_900)),
-        789_000,
-        790_000,
-        |microseconds| {
-            (
-                Value::Time(micros_time(12, 34, 56, microseconds)),
-                format!("12:34:56.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mysql_time_fractional_half_millisecond_boundary_respects_truncate_mode() {
-    let (_container, options) = start_mysql().await;
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIME(3)",
-        "TIME_TRUNCATE_FRACTIONAL",
-        Value::Time(micros_time(12, 34, 56, 789_500)),
-        790_000,
-        789_000,
-        |microseconds| {
-            (
-                Value::Time(micros_time(12, 34, 56, microseconds)),
-                format!("12:34:56.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mariadb_time_fractional_half_millisecond_boundary_respects_round_mode() {
-    let (_container, options) = start_mariadb().await;
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIME(3)",
-        "TIME_ROUND_FRACTIONAL",
-        Value::Time(micros_time(12, 34, 56, 789_500)),
-        789_000,
-        790_000,
-        |microseconds| {
-            (
-                Value::Time(micros_time(12, 34, 56, microseconds)),
-                format!("12:34:56.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mysql_datetime_fractional_storage_respects_truncate_mode_for_binds_and_literals() {
-    let (_container, options) = start_mysql().await;
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "DATETIME(3)",
-        "TIME_TRUNCATE_FRACTIONAL",
-        Value::DateTime(
-            NaiveDate::from_ymd_opt(2024, 1, 2)
-                .unwrap()
-                .and_time(micros_time(3, 4, 5, 789_900)),
+fn fractional_value(column_type: &str, microseconds: u32) -> (Value, String) {
+    let date_time = NaiveDate::from_ymd_opt(2024, 1, 2)
+        .unwrap()
+        .and_time(micros_time(3, 4, 5, microseconds));
+    let milliseconds = microseconds / 1_000;
+    match column_type {
+        "TIME(3)" => (
+            Value::Time(micros_time(12, 34, 56, microseconds)),
+            format!("12:34:56.{milliseconds:03}"),
         ),
-        790_000,
-        789_000,
-        |microseconds| {
-            (
-                Value::DateTime(NaiveDate::from_ymd_opt(2024, 1, 2).unwrap().and_time(micros_time(
-                    3,
-                    4,
-                    5,
-                    microseconds,
-                ))),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mariadb_datetime_fractional_storage_respects_round_mode_for_binds_and_literals() {
-    let (_container, options) = start_mariadb().await;
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "DATETIME(3)",
-        "TIME_ROUND_FRACTIONAL",
-        Value::DateTime(
-            NaiveDate::from_ymd_opt(2024, 1, 2)
-                .unwrap()
-                .and_time(micros_time(3, 4, 5, 789_900)),
+        "DATETIME(3)" => (
+            Value::DateTime(date_time),
+            format!("2024-01-02 03:04:05.{milliseconds:03}"),
         ),
-        789_000,
-        790_000,
-        |microseconds| {
-            (
-                Value::DateTime(NaiveDate::from_ymd_opt(2024, 1, 2).unwrap().and_time(micros_time(
-                    3,
-                    4,
-                    5,
-                    microseconds,
-                ))),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
+        _ => (
+            Value::TimestampTz(Utc.from_utc_datetime(&date_time)),
+            format!("2024-01-02 03:04:05.{milliseconds:03}"),
+        ),
+    }
 }
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn mysql_datetime_fractional_half_millisecond_boundary_respects_truncate_mode() {
+async fn mysql_fractional_storage_respects_truncate_mode_for_binds_and_literals() {
     let (_container, options) = start_mysql().await;
-    let date = NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "DATETIME(3)",
-        "TIME_TRUNCATE_FRACTIONAL",
-        Value::DateTime(date.and_time(micros_time(3, 4, 5, 789_500))),
-        790_000,
-        789_000,
-        |microseconds| {
-            (
-                Value::DateTime(date.and_time(micros_time(3, 4, 5, microseconds))),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
+    for (column_type, input) in FRACTIONAL_STORAGE_CASES {
+        assert_fractional_storage_mode_for_binds_and_literals(
+            &options,
+            column_type,
+            "TIME_TRUNCATE_FRACTIONAL",
+            input,
+            [790_000, 789_000],
+        )
+        .await;
+    }
 }
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn mariadb_datetime_fractional_half_millisecond_boundary_respects_round_mode() {
+async fn mariadb_fractional_storage_respects_round_mode_for_binds_and_literals() {
     let (_container, options) = start_mariadb().await;
-    let date = NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "DATETIME(3)",
-        "TIME_ROUND_FRACTIONAL",
-        Value::DateTime(date.and_time(micros_time(3, 4, 5, 789_500))),
-        789_000,
-        790_000,
-        |microseconds| {
-            (
-                Value::DateTime(date.and_time(micros_time(3, 4, 5, microseconds))),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
+    for (column_type, input) in FRACTIONAL_STORAGE_CASES {
+        assert_fractional_storage_mode_for_binds_and_literals(
+            &options,
+            column_type,
+            "TIME_ROUND_FRACTIONAL",
+            input,
+            [789_000, 790_000],
+        )
+        .await;
+    }
 }
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn mysql_timestamp_fractional_storage_respects_truncate_mode_for_binds_and_literals() {
-    let (_container, options) = start_mysql().await;
-    let instant = Utc.with_ymd_and_hms(2024, 1, 2, 3, 4, 5).unwrap();
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIMESTAMP(3)",
-        "TIME_TRUNCATE_FRACTIONAL",
-        Value::TimestampTz(instant + chrono::Duration::microseconds(789_900)),
-        790_000,
-        789_000,
-        |microseconds| {
-            let value = instant + chrono::Duration::microseconds(i64::from(microseconds));
-            (
-                Value::TimestampTz(value),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mariadb_timestamp_fractional_storage_respects_round_mode_for_binds_and_literals() {
-    let (_container, options) = start_mariadb().await;
-    let instant = Utc.with_ymd_and_hms(2024, 1, 2, 3, 4, 5).unwrap();
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIMESTAMP(3)",
-        "TIME_ROUND_FRACTIONAL",
-        Value::TimestampTz(instant + chrono::Duration::microseconds(789_900)),
-        789_000,
-        790_000,
-        |microseconds| {
-            let value = instant + chrono::Duration::microseconds(i64::from(microseconds));
-            (
-                Value::TimestampTz(value),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mysql_timestamp_fractional_half_millisecond_boundary_respects_truncate_mode() {
-    let (_container, options) = start_mysql().await;
-    let instant = Utc.with_ymd_and_hms(2024, 1, 2, 3, 4, 5).unwrap();
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIMESTAMP(3)",
-        "TIME_TRUNCATE_FRACTIONAL",
-        Value::TimestampTz(instant + chrono::Duration::microseconds(789_500)),
-        790_000,
-        789_000,
-        |microseconds| {
-            let value = instant + chrono::Duration::microseconds(i64::from(microseconds));
-            (
-                Value::TimestampTz(value),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mariadb_timestamp_fractional_half_millisecond_boundary_respects_round_mode() {
-    let (_container, options) = start_mariadb().await;
-    let instant = Utc.with_ymd_and_hms(2024, 1, 2, 3, 4, 5).unwrap();
-    assert_fractional_storage_mode_for_binds_and_literals(
-        &options,
-        "TIMESTAMP(3)",
-        "TIME_ROUND_FRACTIONAL",
-        Value::TimestampTz(instant + chrono::Duration::microseconds(789_500)),
-        789_000,
-        790_000,
-        |microseconds| {
-            let value = instant + chrono::Duration::microseconds(i64::from(microseconds));
-            (
-                Value::TimestampTz(value),
-                format!("2024-01-02 03:04:05.{:03}", microseconds / 1_000),
-            )
-        },
-    )
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mysql_time_fractional_precision_matrix_respects_truncate_mode() {
+async fn mysql_fractional_precision_matrix_respects_truncate_mode() {
     let (_container, options) = start_mysql().await;
     assert_time_fractional_precision_matrix(&options, "TIME_TRUNCATE_FRACTIONAL", true, false).await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mariadb_time_fractional_precision_matrix_respects_round_mode() {
-    let (_container, options) = start_mariadb().await;
-    assert_time_fractional_precision_matrix(&options, "TIME_ROUND_FRACTIONAL", false, true).await;
-}
-
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn mysql_datetime_and_timestamp_fractional_precision_matrix_respects_truncate_mode() {
-    let (_container, options) = start_mysql().await;
     assert_datetime_and_timestamp_fractional_precision_matrix(&options, "TIME_TRUNCATE_FRACTIONAL", true, false).await;
 }
 
 #[tokio::test]
 #[ignore = "requires docker"]
-async fn mariadb_datetime_and_timestamp_fractional_precision_matrix_respects_round_mode() {
+async fn mariadb_fractional_precision_matrix_respects_round_mode() {
     let (_container, options) = start_mariadb().await;
+    assert_time_fractional_precision_matrix(&options, "TIME_ROUND_FRACTIONAL", false, true).await;
     assert_datetime_and_timestamp_fractional_precision_matrix(&options, "TIME_ROUND_FRACTIONAL", false, true).await;
 }
 
@@ -851,12 +621,12 @@ async fn assert_fractional_storage_mode_for_binds_and_literals(
     options: &ConnectOptions,
     column_type: &str,
     alternate_mode: &str,
-    input: Value,
-    baseline_microseconds: u32,
-    alternate_microseconds: u32,
-    value_and_text_for_microseconds: impl Fn(u32) -> (Value, String),
+    input_microseconds: u32,
+    [baseline_microseconds, alternate_microseconds]: [u32; 2],
 ) {
+    let input = fractional_value(column_type, input_microseconds).0;
     let conn = connect(options.clone()).await;
+    conn.execute("DROP TABLE IF EXISTS fractional_values").await.unwrap();
     conn.execute(&format!(
         "CREATE TABLE fractional_values (id INT PRIMARY KEY, value {column_type} NOT NULL)"
     ))
@@ -915,7 +685,7 @@ async fn assert_fractional_storage_mode_for_binds_and_literals(
         .await
         .unwrap();
     let expected_row = |id, microseconds| {
-        let (value, text) = value_and_text_for_microseconds(microseconds);
+        let (value, text) = fractional_value(column_type, microseconds);
         let mut row = vec![
             Value::Int(id),
             value,
@@ -934,7 +704,8 @@ async fn assert_fractional_storage_mode_for_binds_and_literals(
             expected_row(2, baseline_microseconds),
             expected_row(3, alternate_microseconds),
             expected_row(4, alternate_microseconds),
-        ]
+        ],
+        "{column_type} under {alternate_mode} from {input_microseconds} microseconds"
     );
     session.close().await.unwrap();
 }
