@@ -196,6 +196,33 @@ fn switching_a_hop_from_password_to_key_deletes_the_password() {
 }
 
 #[test]
+fn forgetting_a_stored_jump_passphrase_deletes_it_and_saves_the_key_without_one() {
+    let saved = three_hop_chain().head;
+    let existing = saved.flatten_hops()[1].clone();
+    let forgotten = JumpHopForm {
+        hop_id: Some(existing.hop_id),
+        ..hop("middle")
+    };
+    let mut inner = hop("inner");
+    inner.auth = JumpAuth::Password;
+    inner.stored_password = true;
+    inner.hop_id = Some(saved.flatten_hops()[2].hop_id);
+    let plan = plan_chain(saved.clone(), &[forgotten, inner], Some(&saved)).unwrap();
+    assert!(plan.obsolete.contains(&HopSecretRef {
+        hop_id: existing.hop_id,
+        revision: existing.credential_revision,
+        kind: HopSecretKind::Passphrase,
+    }));
+    assert!(matches!(
+        plan.head.flatten_hops()[1].auth,
+        SavedSshAuth::PrivateKey {
+            has_passphrase: false,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn validation_names_the_hop_that_is_wrong() {
     let cases: [(JumpHopForm, ChainFormError); 4] = [
         (

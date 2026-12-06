@@ -165,7 +165,7 @@ impl GridView {
         }
         let opened_with = live.stamp.clone();
         let approvals = self.approval.tx.clone();
-        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         self.status = format!("Requesting cancellation of server process {pid}…");

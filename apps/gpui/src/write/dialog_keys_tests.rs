@@ -216,7 +216,7 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
         fingerprint: "SHA256:abc".into(),
         respond,
     };
-    cx.update(|_, cx| view.update(cx, |view, _| view.host_key.current = Some(pending)));
+    cx.update(|_, cx| view.update(cx, |view, _| view.host_key.current = Some(pending.into())));
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("host-key-dialog").is_some());
     cx.simulate_keystrokes("enter");
@@ -233,12 +233,15 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
     let (respond, mut trust_answer) = tokio::sync::oneshot::channel();
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.host_key.current = Some(bookie_app_services::ssh_prompt::PendingHostKey {
-                host: "db.example".into(),
-                algorithm: "ssh-ed25519".into(),
-                fingerprint: "SHA256:abc".into(),
-                respond,
-            });
+            view.host_key.current = Some(
+                bookie_app_services::ssh_prompt::PendingHostKey {
+                    host: "db.example".into(),
+                    algorithm: "ssh-ed25519".into(),
+                    fingerprint: "SHA256:abc".into(),
+                    respond,
+                }
+                .into(),
+            );
         })
     });
     cx.update(|window, cx| window.render_frame(cx));
@@ -266,12 +269,15 @@ fn host_key_dialog_keeps_tab_traversal_inside_its_focus_trap(cx: &mut TestAppCon
     let (respond, _answer) = tokio::sync::oneshot::channel();
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.host_key.current = Some(bookie_app_services::ssh_prompt::PendingHostKey {
-                host: "db.example".into(),
-                algorithm: "ssh-ed25519".into(),
-                fingerprint: "SHA256:abc".into(),
-                respond,
-            });
+            view.host_key.current = Some(
+                bookie_app_services::ssh_prompt::PendingHostKey {
+                    host: "db.example".into(),
+                    algorithm: "ssh-ed25519".into(),
+                    fingerprint: "SHA256:abc".into(),
+                    respond,
+                }
+                .into(),
+            );
         })
     });
     cx.update(|window, cx| window.render_frame(cx));
