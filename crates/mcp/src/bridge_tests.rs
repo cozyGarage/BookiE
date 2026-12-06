@@ -23,6 +23,36 @@ impl super::ConnectionProvider for NoProvider {
     }
 }
 
+struct SavedOracleProvider {
+    connection_id: uuid::Uuid,
+}
+
+#[async_trait::async_trait]
+impl super::ConnectionProvider for SavedOracleProvider {
+    async fn list_saved_connections(&self) -> Result<Vec<bookie_storage::SavedConnection>, String> {
+        Ok(vec![
+            serde_json::from_value(serde_json::json!({
+                "id": self.connection_id,
+                "name": "oracle",
+                "driver_id": "oracle",
+                "host": "localhost",
+                "port": 1521,
+                "database": "FREEPDB1",
+                "username": "test"
+            }))
+            .unwrap(),
+        ])
+    }
+
+    async fn connection(
+        &self,
+        _connection_id: uuid::Uuid,
+        _principal: bookie_policy::Principal,
+    ) -> Result<Arc<dyn bookie_core::Connection>, String> {
+        Err("Oracle data connection should not be opened for tools:read".into())
+    }
+}
+
 #[test]
 fn bridge_shutdown_cancels_every_owned_operation_control() {
     let dir = tempfile::tempdir().unwrap();
@@ -484,6 +514,30 @@ async fn a_read_only_token_cannot_query_an_oracle_view_with_hidden_side_effects(
             Some("oracle".into()),
             bridge.operation_control(),
         )
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("tools:write"), "{error}");
+}
+
+#[tokio::test]
+async fn a_read_only_token_cannot_browse_an_oracle_view_with_hidden_side_effects() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "reader".into(),
+            crate::auth::TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let bridge = McpBridge::new(Arc::new(SavedOracleProvider { connection_id }), store);
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let error = bridge
+        .browse_table(&token, connection_id, None, "side_effect_view".into(), 0, 10)
         .await
         .unwrap_err();
 
