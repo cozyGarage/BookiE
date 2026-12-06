@@ -14,6 +14,7 @@ pub enum ScriptTokenKind {
     Punct,
     Directive,
     Unterminated,
+    CopyData,
 }
 
 impl ScriptTokenKind {

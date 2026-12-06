@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
-
-use crate::display_prefs::DisplayPrefs;
+use bookie_app_services::value_display::DisplayPrefs;
 
 pub const MIN_SIZE: f32 = 6.0;
 pub const MAX_SIZE: f32 = 100.0;

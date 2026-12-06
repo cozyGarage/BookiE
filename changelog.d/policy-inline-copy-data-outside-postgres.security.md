@@ -1,0 +1,1 @@
+The policy guard no longer reads `COPY ... FROM STDIN` data on engines other than PostgreSQL as data: on DuckDB, SQL written after such a COPY is run by the engine, so the statement is now treated as unparseable and refused like any other write it cannot inspect.

@@ -8,7 +8,7 @@
   {"data_type": "boolean", "cases": [{"literal": "true", "cell": "true"}, {"literal": "false", "cell": "false"}]},
   {"data_type": "text", "contract": "texts"},
   {"data_type": "varchar(20)", "cases": [{"literal": "'abc'", "cell": "abc"}]},
-  {"data_type": "bytea", "cases": [{"literal": "'\\xdeadbeef'", "cell": "<4 bytes>"}]},
+  {"data_type": "bytea", "cases": [{"literal": "'\\xdeadbeef'", "cell": "\\xdeadbeef"}]},
   {"data_type": "date", "cases": [{"literal": "'2024-02-29'", "cell": "2024-02-29"}]},
   {"data_type": "time", "cases": [{"literal": "'13:45:30'", "cell": "13:45:30"}]},
   {"data_type": "timestamp", "cases": [{"literal": "'2024-02-29 13:45:30'", "cell": "2024-02-29 13:45:30"}]},
