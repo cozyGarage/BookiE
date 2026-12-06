@@ -7,8 +7,8 @@ flowchart TD
     subgraph Personas ["BookiE Target Personas"]
         DBA["🛠️ Database Operator / DBA<br/>Safe production inspection & governed writes"]
         MCP["🤖 AI Agent & MCP Operator<br/>Least-privilege LLM tool access via bookie-agentd"]
-        DEV["💻 Linux Developer & Analyst<br/>Fast local dev, queries, CSV/Excel import/export"]
-        PKG["📦 Linux Package Maintainer<br/>Clean packaging, reproducible builds, zero telemetry"]
+        DEV["💻 Desktop Developer & Analyst<br/>Fast local dev, queries, CSV/Excel import/export"]
+        PKG["📦 Package Maintainer<br/>Clean packaging, reproducible builds, zero telemetry"]
     end
 ```
 
@@ -16,13 +16,13 @@ flowchart TD
 |---|---|---|
 | **Database operator** | Connect to a database, inspect schemas and rows, run SQL, and make controlled changes. | Local operation, explicit query outcomes, preserved values, safe credential storage, and clear limits when the engine cannot provide an exact result. |
 | **MCP operator** | Configure a local agent process to access selected database tools. | Least-privilege token scopes, connection allowlists, rate limits, policy checks, result masking, and auditable outcomes. |
-| **Linux developer** | Query local and staging databases, import datasets, test SQL scripts, prototype data models. | Instant keyboard shortcuts, responsive non-blocking UI, syntax completion, split query editing, and accurate data typing. |
-| **Package maintainer** | Build, inspect, and distribute application packages across Linux distributions. | Reproducible inputs, dependency notices, correct package contents, and compatibility with existing identifiers and user data. |
+| **Desktop developer** | Query local and staging databases, import datasets, test SQL scripts, prototype data models. | Instant keyboard shortcuts, responsive non-blocking UI, syntax completion, line bookmarks, and accurate data typing. |
+| **Package maintainer** | Build, inspect, and distribute application packages for Linux and macOS. | Reproducible inputs, dependency notices, correct package contents, and compatibility with existing identifiers and user data. |
 
 ---
 
 ### 1. Database Operator & DBA
-- **Environment**: A Linux Wayland or X11 desktop using a supported install path from [platforms](platforms.md). Distribution names alone do not establish toolkit compatibility.
+- **Environment**: A Linux (Wayland or X11) or macOS desktop using a supported build or install path from [platforms](platforms.md). OS version names alone do not establish toolkit compatibility.
 - **Workflow**: Manages PostgreSQL, MySQL, ClickHouse, or SQL Server instances over SSH bastions and TLS. Relies heavily on visual environment flags (`[Production]` red header tint) to prevent accidental data destruction.
 - **Critical Requirements**:
   - Destructive statements (`DELETE` without `WHERE`, `DROP TABLE`, `TRUNCATE`) must prompt for human approval.
@@ -37,16 +37,16 @@ flowchart TD
   - Headless daemon must never open raw driver connections or bypass SQL policy.
   - Cell values must use lossless tagging (`bookie-tagged-v1`) so wide 64-bit integers and exact decimals never lose precision.
 
-### 3. Linux Developer & Data Analyst
-- **Environment**: Linux desktop workstation running local Docker containers, SQLite databases, or embedded DuckDB.
+### 3. Desktop Developer & Data Analyst
+- **Environment**: Linux or macOS desktop workstation running local Docker containers, SQLite databases, or embedded DuckDB.
 - **Workflow**: Writes queries, reviews explain plans, pastes tab-separated spreadsheet data directly into table cells, and exports results to CSV or Excel.
 - **Critical Requirements**:
   - Instant startup with zero network dependencies or remote login gates.
   - Keyset-seek table browsing with pending edit review before commit.
-  - Side-by-side SQL query editor with code folding and autocompletion.
+  - SQL query editor with code folding, line bookmarks, and autocompletion.
 
-### 4. Linux Package Maintainer
-- **Environment**: GPUI Linux archive ([platforms](platforms.md)).
+### 4. Package Maintainer
+- **Environment**: GPUI desktop archives and source builds ([platforms](platforms.md)).
 - **Workflow**: Builds reproducible binaries from source tags, packages application metadata, icons, and shell completions.
 - **Critical Requirements**:
   - Adherence to XDG Base Directory specification (`$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`).

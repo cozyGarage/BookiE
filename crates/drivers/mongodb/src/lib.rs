@@ -24,9 +24,9 @@ use shell::{
 use update::{parse_browse_page_select, parse_keyed_delete, parse_keyed_update, parse_keyed_value_select};
 
 use bookie_core::{
-    ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver, DriverError, DriverMaturity,
-    DriverValueInputCapabilities, ExecResult, MAX_QUERY_RESULT_BYTES, MAX_QUERY_RESULT_CELLS, MAX_QUERY_ROWS,
-    OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo, Value, run_controlled,
+    ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver, DriverError, DriverValueInputCapabilities,
+    ExecResult, MAX_QUERY_RESULT_BYTES, MAX_QUERY_RESULT_CELLS, MAX_QUERY_ROWS, OperationControl, QueryResult,
+    QueryResultBudget, QueryRows, TableInfo, Value, run_controlled,
 };
 
 pub struct MongodbDriver;
@@ -64,10 +64,6 @@ impl DatabaseDriver for MongodbDriver {
 
     fn display_name(&self) -> &'static str {
         "MongoDB"
-    }
-
-    fn maturity(&self) -> DriverMaturity {
-        DriverMaturity::Experimental
     }
 
     fn data_model(&self) -> DataModel {

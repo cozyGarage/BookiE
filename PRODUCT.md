@@ -2,14 +2,14 @@
 
 ## Purpose
 
-BookiE is an independent native database client focused on Linux first (with cross-platform desktop underway via GPUI) for local database work. It provides saved connections, optional SSH transport, database browsing, SQL editing, and guarded access for both the desktop applications and the local `bookie-agentd` MCP process.
+BookiE is an independent, cross-platform native database client for Linux and macOS built with GPUI for local database work. It provides saved connections, optional SSH transport, database browsing, SQL editing, and guarded access for both the desktop application and the local `bookie-agentd` MCP process.
 
-Every shipped feature works without an account, license key, subscription, paid tier, or remote entitlement check. Database and SSH credentials use the system Secret Service. Database operations from the GUI, MCP, and agent process use the same policy and audit boundary. BookiE is an independent project with its own architecture and governance.
+Every shipped feature works without an account, license key, subscription, paid tier, or remote entitlement check. Database and SSH credentials use the OS keyring (Linux Secret Service and macOS Keychain). Database operations from the GUI, MCP, and agent process use the same policy and audit boundary. BookiE is an independent project with its own architecture and governance.
 
 ```mermaid
 flowchart TD
     subgraph CorePillars ["BookiE Core Product Pillars"]
-        P1["Linux-First & Modern Desktop<br/>GPUI primary"]
+        P1["Cross-Platform Native Desktop<br/>GPUI on Linux (Vulkan) & macOS (Metal)"]
         P2["PolicyGuard Governance<br/>Local safety rules & audit journal"]
         P3["Zero Accounts / Free<br/>No subscriptions · No remote gates · AGPL-3.0"]
         P4["Type & Value Fidelity<br/>Lossless integers · Exact decimals · Keyset seeks"]
@@ -19,7 +19,7 @@ flowchart TD
 
 ## Product constraints
 
-- GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Tagged releases ship an unsupported GPUI Linux preview ([PRINCIPLES.md](PRINCIPLES.md)).
+- GPUI (`apps/gpui`) is BookiE's desktop frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md); [ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Release artifact status and platform gates stay documented in [platforms](docs/platforms.md).
 - Database drivers are linked at build time and implement shared Rust contracts.
 - Self-contained desktop client with no external telemetry or remote entitlement checks.
 - The GUI and MCP consumers do not receive raw driver connections.
