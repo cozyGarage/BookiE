@@ -14,7 +14,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::auth::{McpScope, authorize_scopes};
+use crate::auth::{McpScope, TokenPermissions, authorize_scopes};
 use crate::errors::McpToolError;
 use crate::preview_ledger::{PreviewBinding, PreviewLedger};
 use crate::rate_limit::RateLimiter;
@@ -364,6 +364,7 @@ impl McpBridge {
             Some(driver_id) => driver_id,
             None => self.driver_id_for_controlled(connection_id, &control).await?,
         };
+        authorize_data_query_scope(token.permissions, &driver_id)?;
         if sql_looks_like_write(sql, &driver_id) {
             authorize_scopes(token.permissions, McpScope::ToolsWrite)?;
             return Err(
@@ -529,6 +530,7 @@ impl McpBridge {
         let max_response_bytes = self.max_response_bytes;
         let control = self.start_connection_operation(token, connection_id)?;
         let driver_id = self.driver_id_for_controlled(connection_id, &control).await?;
+        authorize_data_query_scope(token.permissions, &driver_id)?;
         if matches!(driver_id.as_str(), "postgres" | "mysql") {
             let sql = rows_page_sql(&driver_id, schema.as_deref(), &table, offset, capped);
             let mut result = self
@@ -865,6 +867,15 @@ fn operation_control(cancellation: CancellationToken, timeout_secs: u64) -> Oper
 
 fn operation_control_for(cancellation: CancellationToken, timeout: Duration) -> OperationControl {
     OperationControl::new(cancellation, Some(Instant::now() + timeout))
+}
+
+fn authorize_data_query_scope(permissions: TokenPermissions, driver_id: &str) -> Result<(), String> {
+    if driver_id == "oracle" && permissions == TokenPermissions::ReadOnly {
+        return Err(
+            "Oracle data queries require a tools:write token because SELECT can invoke autonomous PL/SQL code".into(),
+        );
+    }
+    Ok(())
 }
 
 fn sql_looks_like_write(sql: &str, driver_id: &str) -> bool {
