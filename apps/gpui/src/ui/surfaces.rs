@@ -592,11 +592,11 @@ pub(crate) enum ListState<'a> {
 }
 
 impl ListState<'_> {
-    fn icon(self) -> &'static str {
+    fn icon(self) -> Option<&'static str> {
         match self {
-            ListState::Loading(_) => "refresh-cw",
-            ListState::Empty(_) => "search",
-            ListState::Failed(_) => "info",
+            ListState::Loading(_) => None,
+            ListState::Empty(_) => Some("search"),
+            ListState::Failed(_) => Some("info"),
         }
     }
 
@@ -622,7 +622,12 @@ pub(crate) fn list_state(state: ListState<'_>, theme: Theme) -> Div {
         .gap_2()
         .p_4()
         .text_color(rgb(colour))
-        .child(icon(state.icon(), colour))
+        .child(match state.icon() {
+            Some(name) => icon(name, colour).into_any_element(),
+            None => gpui_kit::component::spinner::Spinner::new()
+                .color(gpui::Hsla::from(rgb(colour)))
+                .into_any_element(),
+        })
         .child(state.text())
 }
 

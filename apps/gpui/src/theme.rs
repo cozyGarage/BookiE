@@ -33,6 +33,7 @@ pub mod size {
     pub const STATUS_SQL_PREVIEW_WIDTH: f32 = 320.0;
     pub const DETAIL_SIDEBAR_MIN_WIDTH: f32 = 240.0;
     pub const CONNECTION_SIDEBAR_MIN_WIDTH: f32 = 260.0;
+    pub const CONNECTION_SIDEBAR_MAX_WIDTH: f32 = 480.0;
     pub const GRID_PREFERRED_MIN_WIDTH: f32 = 320.0;
     pub const CHART_COLUMN_WIDTH: f32 = 180.0;
     pub const GUTTER_MARKER_WIDTH: f32 = 3.0;

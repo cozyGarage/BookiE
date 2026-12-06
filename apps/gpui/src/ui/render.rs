@@ -124,7 +124,8 @@ impl GridView {
             self.drag_diagram_card(event, cx);
         }
         if self.sidebar.resizing {
-            self.sidebar.width = f32::from(event.position.x).clamp(size::CONNECTION_SIDEBAR_MIN_WIDTH, 480.0);
+            self.sidebar.width = f32::from(event.position.x)
+                .clamp(size::CONNECTION_SIDEBAR_MIN_WIDTH, size::CONNECTION_SIDEBAR_MAX_WIDTH);
             cx.notify();
         }
         if self.panel.resizing {
@@ -639,112 +640,73 @@ impl GridView {
                     dialog.into_any_element()
                 }
             });
-        let notifications = self.notifications_list(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "notifications-focus-trap",
-                    &self.surface_focus.handles[&Surface::Notifications],
-                )
-                .into_any_element()
+        let connection = self.connection_form.open.then(|| self.connection_dialog(theme, cx));
+        let trapped = [
+            (
+                "notifications-focus-trap",
+                Surface::Notifications,
+                self.notifications_list(theme, cx),
+            ),
+            ("connection-dialog-focus-trap", Surface::ConnectionForm, connection),
+            (
+                "delete-connection-focus-trap",
+                Surface::DeleteConnection,
+                self.delete_connection_overlay(theme, cx),
+            ),
+            (
+                "approval-focus-trap",
+                Surface::Approval,
+                self.approval_overlay(theme, cx),
+            ),
+            (
+                "host-key-focus-trap",
+                Surface::HostKey,
+                self.host_key_overlay(theme, cx),
+            ),
+            (
+                "close-confirm-focus-trap",
+                Surface::CloseConfirm,
+                self.close_confirm_overlay(theme, cx),
+            ),
+            (
+                "cancel-process-focus-trap",
+                Surface::CancelProcess,
+                self.cancel_process_overlay(theme, cx),
+            ),
+            (
+                "transaction-confirm-focus-trap",
+                Surface::TransactionConfirm,
+                self.transaction_confirm_overlay(theme, cx),
+            ),
+            (
+                "replace-query-focus-trap",
+                Surface::ReplaceQuery,
+                self.replace_query_overlay(theme, cx),
+            ),
+            (
+                "discard-draft-focus-trap",
+                Surface::DiscardDraft,
+                self.discard_draft_overlay(theme, cx),
+            ),
+            (
+                "whats-new-focus-trap",
+                Surface::WhatsNew,
+                self.whats_new_overlay(theme, cx),
+            ),
+            (
+                "snapshot-confirm-focus-trap",
+                Surface::SnapshotConfirm,
+                self.snapshot_confirmation(theme, cx),
+            ),
+        ];
+        let trapped = trapped.into_iter().filter_map(|(id, surface, dialog)| {
+            dialog.map(|dialog| {
+                dialog
+                    .focus_trap(id, &self.surface_focus.handles[&surface])
+                    .into_any_element()
+            })
         });
-        let connection = self.connection_form.open.then(|| {
-            self.connection_dialog(theme, cx)
-                .focus_trap(
-                    "connection-dialog-focus-trap",
-                    &self.surface_focus.handles[&Surface::ConnectionForm],
-                )
-                .into_any_element()
-        });
-        let delete_connection = self.delete_connection_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "delete-connection-focus-trap",
-                    &self.surface_focus.handles[&Surface::DeleteConnection],
-                )
-                .into_any_element()
-        });
-        let approval = self.approval_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap("approval-focus-trap", &self.surface_focus.handles[&Surface::Approval])
-                .into_any_element()
-        });
-        let host_key = self.host_key_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap("host-key-focus-trap", &self.surface_focus.handles[&Surface::HostKey])
-                .into_any_element()
-        });
-        let close_confirm = self.close_confirm_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "close-confirm-focus-trap",
-                    &self.surface_focus.handles[&Surface::CloseConfirm],
-                )
-                .into_any_element()
-        });
-        let cancel_process = self.cancel_process_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "cancel-process-focus-trap",
-                    &self.surface_focus.handles[&Surface::CancelProcess],
-                )
-                .into_any_element()
-        });
-        let transaction_confirm = self.transaction_confirm_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "transaction-confirm-focus-trap",
-                    &self.surface_focus.handles[&Surface::TransactionConfirm],
-                )
-                .into_any_element()
-        });
-        let replace_query = self.replace_query_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "replace-query-focus-trap",
-                    &self.surface_focus.handles[&Surface::ReplaceQuery],
-                )
-                .into_any_element()
-        });
-        let discard_draft = self.discard_draft_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "discard-draft-focus-trap",
-                    &self.surface_focus.handles[&Surface::DiscardDraft],
-                )
-                .into_any_element()
-        });
-        let whats_new = self.whats_new_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap("whats-new-focus-trap", &self.surface_focus.handles[&Surface::WhatsNew])
-                .into_any_element()
-        });
-        let snapshot_confirm = self.snapshot_confirmation(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "snapshot-confirm-focus-trap",
-                    &self.surface_focus.handles[&Surface::SnapshotConfirm],
-                )
-                .into_any_element()
-        });
-        vec![
-            full_value,
-            bar,
-            notifications,
-            connection,
-            delete_connection,
-            approval,
-            host_key,
-            close_confirm,
-            cancel_process,
-            transaction_confirm,
-            replace_query,
-            discard_draft,
-            whats_new,
-            snapshot_confirm,
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        [full_value, bar].into_iter().flatten().chain(trapped).collect()
     }
 }
 
