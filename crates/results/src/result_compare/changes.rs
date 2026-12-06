@@ -10,14 +10,6 @@ use crate::value_exact::exact_equal;
 pub struct ChangedCells(HashMap<usize, Vec<usize>>);
 
 impl ChangedCells {
-    pub fn from_cells(cells: impl IntoIterator<Item = (usize, usize)>) -> Self {
-        let mut changed: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (row, column) in cells {
-            changed.entry(row).or_default().push(column);
-        }
-        Self(changed)
-    }
-
     pub fn contains(&self, row: usize, column: usize) -> bool {
         self.0.get(&row).is_some_and(|columns| columns.contains(&column))
     }

@@ -85,20 +85,6 @@ pub enum CursorPageError {
 }
 
 impl StatementCursor {
-    pub async fn fetch_spooled_page(
-        &self,
-        spool: &StreamResultSpool,
-        index: u64,
-        control: &OperationControl,
-    ) -> (Result<SpooledCursorPage, CursorPageError>, Vec<AuditReceipt>) {
-        let (page, receipts) = self.fetch_retained_page(&spool.page_budget(), control).await;
-        let page = match page {
-            Ok(page) => Ok(spool_retained_page(spool, index, page).await),
-            Err(error) => Err(error),
-        };
-        (page, receipts)
-    }
-
     pub async fn fetch_retained_page(
         &self,
         budget: &StreamPageBudget,
@@ -909,8 +895,8 @@ mod tests {
         let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
             .create()
             .unwrap();
-        let (page, _) = cursor.fetch_spooled_page(&spool, 0, &control).await;
-        assert!(page.unwrap().spool_result.is_ok());
+        let (page, _) = cursor.fetch_retained_page(&spool.page_budget(), &control).await;
+        assert!(spool_retained_page(&spool, 0, page.unwrap()).await.spool_result.is_ok());
         cursor.finish_with_audit(true).await.result.unwrap();
         assert_eq!(*events.lock().unwrap(), ["begin", "open", "fetch", "close", "rollback"]);
     }

@@ -11,12 +11,6 @@ pub enum TlsFailureKind {
     Other,
 }
 
-impl TlsFailureKind {
-    pub fn is_verification_failure(self) -> bool {
-        !matches!(self, Self::ServerRefusedTls | Self::Other)
-    }
-}
-
 const SERVER_REFUSED: [&str; 7] = [
     "does not support tls",
     "does not support ssl",
@@ -195,7 +189,6 @@ mod tests {
         ] {
             let kind = classify_tls_failure(text);
             assert_eq!(kind, ServerRefusedTls, "{text}");
-            assert!(!kind.is_verification_failure());
         }
     }
 

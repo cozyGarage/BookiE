@@ -151,10 +151,6 @@ pub fn matches(row: &OperationRow, query: &str, class_text: &str, status_text: &
     .any(|field| field.to_lowercase().contains(&query))
 }
 
-pub fn contains_operation(rows: &[OperationRow], operation_id: Uuid) -> bool {
-    rows.iter().any(|row| row.operation_id == operation_id)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,8 +274,6 @@ mod tests {
             event(requested, AuditRecordPhase::Outcome, AuditTerminalStatus::Denied),
         ]);
 
-        assert!(contains_operation(&rows, requested));
-        assert!(!contains_operation(&rows, Uuid::new_v4()));
         assert!(row_matches(&rows[1], &other.to_string()));
         assert!(!row_matches(&rows[1], &requested.to_string()));
     }

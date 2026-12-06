@@ -38,18 +38,6 @@ pub fn schema_context_for_run(
     schema_context_statement(driver_id, schema).map(Some)
 }
 
-pub fn schema_context_label(session_label: &str, schema: &str, pinned: bool) -> String {
-    let schema = schema.trim();
-    if !pinned || schema.is_empty() {
-        return session_label.to_string();
-    }
-    let mut shown: String = schema.chars().take(32).collect();
-    if schema.chars().count() > shown.chars().count() {
-        shown.push('…');
-    }
-    format!("{session_label} · {shown}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,17 +113,5 @@ mod tests {
             schema_context_for_run("postgres", "a\nb", true),
             Err(SchemaContextError::Invalid(IdentError::ControlCharacter))
         );
-    }
-
-    #[test]
-    fn the_session_label_shows_the_pinned_schema_and_leaves_the_default_alone() {
-        assert_eq!(schema_context_label("Session", "  ", true), "Session");
-        assert_eq!(schema_context_label("Session", "billing", false), "Session");
-        assert_eq!(schema_context_label("Session", "billing", true), "Session · billing");
-        let long = "s".repeat(40);
-        let label = schema_context_label("Session", &long, true);
-        assert!(label.starts_with("Session · "));
-        assert!(label.ends_with('…'));
-        assert!(label.chars().count() < "Session · ".chars().count() + long.chars().count());
     }
 }

@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_PAGE_SIZE: u64 = 1_000;
-pub const MIN_PAGE_SIZE: u64 = 1;
 pub const MAX_PAGE_SIZE: u64 = bookie_core::MAX_QUERY_CURSOR_PAGE_ROWS as u64;
 
 pub fn bounded_page_size(page_size: u64) -> u64 {
