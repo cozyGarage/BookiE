@@ -124,6 +124,10 @@ fn stop_cases() -> Vec<StopCase> {
 
 const BOUNDED: &[(&str, &str)] = &[
     (
+        "open_database_snapshot_session",
+        "opens a separate engine maintenance session under OperationControl; PostgreSQL bounds connection setup",
+    ),
+    (
         "open_pooled_session_controlled",
         "opens a dedicated session under the controlled wrapper and runs no user statement",
     ),

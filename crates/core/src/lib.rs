@@ -9,6 +9,7 @@ pub mod atomic_file;
 mod catalog;
 mod commit;
 mod connection;
+mod database_snapshot;
 mod driver;
 mod error;
 pub mod export;
@@ -54,8 +55,12 @@ pub use connection::{
     AttachedDatabase, AuthMode, CollationInfo, ConnectOptions, Connection, MAX_COLLATIONS, SchemaTableMetadataVisitor,
     SocketOrigin, Transport, uri_host,
 };
+pub use database_snapshot::{
+    DatabaseSnapshotDispatch, DatabaseSnapshotIdentity, DatabaseSnapshotInfo, DatabaseSnapshotMetadata,
+    DatabaseSnapshotObjectKind, DatabaseSnapshotOperation, DatabaseSnapshotPreflight, DatabaseSnapshotSession,
+};
 pub use driver::{
-    ConnectionFormDefaults, DataModel, DatabaseDriver, DriverCapabilities, DriverMaturity,
+    ConnectionFormDefaults, DataModel, DatabaseDriver, DatabaseSnapshotSupport, DriverCapabilities, DriverMaturity,
     DriverValueInputCapabilities, EnumInputStyle, ImportUpsertStyle, connection_form_defaults,
     initial_connection_form_defaults,
 };

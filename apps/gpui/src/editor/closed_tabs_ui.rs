@@ -136,6 +136,7 @@ impl GridView {
             Tab::History => self.tabs.open_history(),
             Tab::AuditLog => self.tabs.open_audit_log(),
             Tab::Diagram => self.open_schema_diagram(cx),
+            Tab::Snapshots => self.open_database_snapshots(cx),
             Tab::Home => return,
         }
         self.sync_grid_owner();

@@ -59,6 +59,7 @@ impl GridView {
             "open-sql-file" => self.open_sql_file_bar(false, cx),
             "save-sql-file" => self.open_sql_file_bar(true, cx),
             "restore-database" => self.open_backup_bar(true, cx),
+            "manage-database-snapshots" => self.open_database_snapshots(cx),
             _ => match health_report_for(id) {
                 Some(report) => self.show_health_report(report, cx),
                 None => return false,

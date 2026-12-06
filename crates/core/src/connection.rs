@@ -795,6 +795,13 @@ pub trait Connection: Send + Sync {
             "begin is not implemented for this driver".into(),
         ))
     }
+    async fn open_database_snapshot_session(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn crate::DatabaseSnapshotSession>, DriverError> {
+        check_pre_dispatch(control)?;
+        Err(DriverError::Unsupported("managed database snapshots".into()))
+    }
     async fn begin_controlled(&self, control: &OperationControl) -> Result<Box<dyn Transaction>, DriverError> {
         run_controlled(self.begin(), control).await
     }
@@ -831,6 +838,9 @@ pub trait Connection: Send + Sync {
         Ok(crate::CommitResolution::Unresolvable)
     }
     async fn ping(&self) -> Result<(), DriverError>;
+    async fn close_shared(&self) -> Result<(), DriverError> {
+        Err(DriverError::Unsupported("closing shared connection owners".into()))
+    }
     async fn close(self: Box<Self>) -> Result<(), DriverError>;
 }
 
@@ -868,6 +878,17 @@ mod controlled_default_tests {
                 .into_iter()
                 .all(|result| matches!(result, Err(DriverError::Unsupported(_))))
         );
+        assert_eq!(connection.dispatched.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_driver_without_snapshot_support_refuses_before_dispatch() {
+        let connection = SlowConnection::default();
+        let control = OperationControl::with_timeout(Duration::from_secs(1));
+
+        let result = connection.open_database_snapshot_session(&control).await;
+
+        assert!(matches!(result, Err(DriverError::Unsupported(_))));
         assert_eq!(connection.dispatched.load(Ordering::SeqCst), 0);
     }
 

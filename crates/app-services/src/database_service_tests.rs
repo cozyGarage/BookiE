@@ -109,6 +109,56 @@ async fn open_memory_connection(service: &DatabaseService, name: &str) -> Uuid {
     id
 }
 
+#[tokio::test]
+async fn close_and_wait_refuses_a_driver_without_shared_close_support() {
+    let service = DatabaseService::new_isolated();
+    let id = open_memory_connection(&service, "shared close refusal").await;
+
+    let error = service
+        .close_and_wait(id)
+        .await
+        .expect_err("unsupported shared close is not complete");
+
+    assert!(matches!(error, bookie_core::DriverError::Unsupported(_)));
+    assert!(!service.is_active(id));
+}
+
+#[tokio::test]
+async fn snapshot_maintenance_fences_handles_and_reactivation_until_released() {
+    let service = DatabaseService::new_isolated();
+    let id = open_memory_connection(&service, "snapshot maintenance fence").await;
+    let original_epoch = service.session_epoch(id).expect("initial connection generation");
+    let maintenance = service
+        .begin_snapshot_maintenance(id)
+        .expect("start exclusive maintenance");
+
+    assert!(service.is_active(id));
+    assert!(service.get(id).is_none());
+    assert!(matches!(
+        service.begin_snapshot_maintenance(id),
+        Err(bookie_core::DriverError::PolicyDenied(_))
+    ));
+    assert!(matches!(
+        service.close_and_wait(id).await,
+        Err(bookie_core::DriverError::PolicyDenied(_))
+    ));
+    assert!(matches!(
+        maintenance.close_connection().await,
+        Err(bookie_core::DriverError::Unsupported(_))
+    ));
+    assert!(service.is_active(id));
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    maintenance
+        .reconnect(&control)
+        .await
+        .expect("restore connection after close refusal");
+    assert!(service.handle(id, bookie_policy::Principal::human_gui()).is_none());
+    assert_ne!(service.session_epoch(id).as_deref(), Some(original_epoch.as_str()));
+
+    drop(maintenance);
+    assert!(service.handle(id, bookie_policy::Principal::human_gui()).is_some());
+}
+
 async fn assert_read_only_write_is_refused(
     connection: &dyn bookie_core::Connection,
     sql: &str,
