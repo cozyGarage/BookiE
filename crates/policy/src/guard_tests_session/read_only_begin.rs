@@ -16,14 +16,14 @@ async fn a_read_only_snapshot_is_refused_before_dispatch_on_an_engine_without_on
 
 #[tokio::test]
 async fn a_mysql_read_only_begin_with_a_trailing_statement_is_refused() {
-    for sql in ["START TRANSACTION READ ONLY; SELECT 1"] {
-        let h = harness_with_driver(SessionScript::default(), false, "mysql");
-        let mut session = h.guard.open_session().await.expect("open session");
+    let h = harness_with_driver(SessionScript::default(), false, "mysql");
+    let mut session = h.guard.open_session().await.expect("open session");
 
-        let error = run(&mut session, sql).await.expect_err(sql);
+    let error = run(&mut session, "START TRANSACTION READ ONLY; SELECT 1")
+        .await
+        .expect_err("a second statement after the read-only begin is refused");
 
-        assert!(matches!(error, DriverError::PolicyDenied(_)), "{sql}: {error:?}");
-        assert!(!session.transaction_open(), "{sql}");
-        assert!(h.script.sent.lock().expect("sent lock").is_empty(), "{sql}");
-    }
+    assert!(matches!(error, DriverError::PolicyDenied(_)), "{error:?}");
+    assert!(!session.transaction_open());
+    assert!(h.script.sent.lock().expect("sent lock").is_empty());
 }

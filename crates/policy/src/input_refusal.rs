@@ -29,7 +29,7 @@ fn contains_unicode_escaped_identifier(sql: &str, dialect: &dyn Dialect) -> bool
     })
 }
 
-fn contains_mysql_executable_comment(sql: &str, dialect: &dyn Dialect) -> bool {
+pub(crate) fn contains_mysql_executable_comment(sql: &str, dialect: &dyn Dialect) -> bool {
     let Ok(tokens) = Tokenizer::new(dialect, sql).tokenize() else {
         return false;
     };
