@@ -213,16 +213,16 @@ impl DatabaseSnapshotSession for FakeSnapshot {
     async fn restore_native(
         &mut self,
         snapshot: &str,
+        metadata: &DatabaseSnapshotMetadata,
         _control: &OperationControl,
         dispatch: &dyn DatabaseSnapshotDispatch,
     ) -> Result<(), DriverError> {
+        if self.object_metadata.get(snapshot) != Some(metadata) {
+            return Err(DriverError::PolicyDenied("restore metadata does not match".into()));
+        }
         dispatch.mark_dispatched().await?;
         self.native_restore_count += 1;
-        self.metadata = self
-            .object_metadata
-            .get(snapshot)
-            .cloned()
-            .ok_or_else(|| DriverError::Internal("fake native snapshot metadata missing".into()))?;
+        self.metadata.clone_from(metadata);
         if self.fail_native_restore_after_dispatch {
             return Err(DriverError::Disconnected);
         }

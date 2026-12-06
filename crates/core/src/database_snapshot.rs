@@ -97,6 +97,7 @@ pub trait DatabaseSnapshotSession: Send {
     async fn restore_native(
         &mut self,
         _snapshot: &str,
+        _metadata: &DatabaseSnapshotMetadata,
         _control: &OperationControl,
         _dispatch: &dyn DatabaseSnapshotDispatch,
     ) -> Result<(), DriverError> {

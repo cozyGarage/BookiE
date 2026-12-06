@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use bookie_core::{
-    DatabaseSnapshotDispatch, DatabaseSnapshotObjectKind, DatabaseSnapshotSession, DriverError, OperationControl, Value,
+    ConnectOptions, DatabaseSnapshotDispatch, DatabaseSnapshotObjectKind, DriverError, OperationControl, Value,
 };
 use chrono::Utc;
 use uuid::Uuid;
@@ -69,6 +69,7 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
     let admin = connect(options.clone()).await;
     let database = format!("bookie_snapshot_{}", Uuid::new_v4().simple());
     let login = format!("bookie_owner_{}", Uuid::new_v4().simple());
+    let owner_login = format!("bookie_db_owner_{}", Uuid::new_v4().simple());
     admin
         .execute(&format!("CREATE DATABASE [{database}]"))
         .await
@@ -76,7 +77,13 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
     admin
         .execute(&format!("CREATE LOGIN [{login}] WITH PASSWORD = 'BookieSnapshot!42'"))
         .await
-        .expect("create metadata test login");
+        .expect("create grants test login");
+    admin
+        .execute(&format!(
+            "CREATE LOGIN [{owner_login}] WITH PASSWORD = 'BookieSnapshot!42'"
+        ))
+        .await
+        .expect("create database owner login");
     admin.close().await.expect("close master connection");
 
     options.database.clone_from(&database);
@@ -90,14 +97,27 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         .expect("seed the source database");
     source
         .execute(&format!(
-            "CREATE USER [{login}] FOR LOGIN [{login}];
+            "ALTER AUTHORIZATION ON DATABASE::[{database}] TO [{owner_login}];
+             CREATE USER [{login}] FOR LOGIN [{login}];
              GRANT SELECT ON dbo.snapshot_probe TO [{login}];
              GRANT CREATE TABLE TO [{login}];
-             ALTER AUTHORIZATION ON DATABASE::[{database}] TO [{login}];
              ALTER DATABASE [{database}] SET RECOVERY FULL;"
         ))
         .await
         .expect("set database metadata before snapshot");
+    let before_snapshot = source
+        .query(&format!(
+            "SELECT SUSER_SNAME(owner_sid), recovery_model_desc FROM sys.databases WHERE name = {}",
+            quote_string(&database)
+        ))
+        .await
+        .expect("read database owner and configuration before snapshot");
+    assert!(
+        matches!(before_snapshot.rows[0].first(), Some(Value::Text(owner)) if owner == &owner_login),
+        "fixture must set owner to {owner_login} before snapshot, got {:?}",
+        before_snapshot.rows[0].first()
+    );
+    assert!(matches!(before_snapshot.rows[0].get(1), Some(Value::Text(model)) if model == "FULL"));
     let unmanaged = format!("external_snapshot_{}", Uuid::new_v4().simple());
     create_unmanaged_snapshot(source.as_ref(), &database, &unmanaged).await;
     let mut session = source
@@ -108,7 +128,6 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         session.restore_mode(),
         bookie_core::DatabaseSnapshotRestoreMode::NativeDestructive
     );
-    source.close().await.expect("close source connection before restore");
 
     let metadata = session
         .capture_metadata(&control())
@@ -144,6 +163,33 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         .create(&first, &metadata, &control(), &TestDispatch::default())
         .await
         .expect("create first native snapshot");
+    let preflight = session
+        .preflight(&control())
+        .await
+        .expect("preflight with BookiE's source connection open");
+    assert_eq!(
+        preflight.active_session_count,
+        Some(0),
+        "the active BookiE connection must not count as an external restore blocker"
+    );
+    assert!(
+        preflight.can_restore,
+        "the only managed snapshot must remain available while BookiE's own connection is open"
+    );
+    let other_source_session = connect(options.clone()).await;
+    let preflight = session
+        .preflight(&control())
+        .await
+        .expect("preflight with another source session open");
+    assert_eq!(preflight.active_session_count, Some(1));
+    assert!(
+        !preflight.can_restore,
+        "a separate SQL Server connection must continue to block snapshot revert"
+    );
+    other_source_session
+        .close()
+        .await
+        .expect("close separate source connection");
     let second = session
         .generated_name(DatabaseSnapshotObjectKind::Snapshot, Uuid::new_v4(), Utc::now())
         .expect("second snapshot name");
@@ -162,7 +208,7 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
     );
     let not_dispatched = TestDispatch::default();
     let error = session
-        .restore_native(&first, &control(), &not_dispatched)
+        .restore_native(&first, &metadata, &control(), &not_dispatched)
         .await
         .expect_err("revert must refuse when a second snapshot exists");
     assert!(matches!(error, DriverError::PolicyDenied(_)));
@@ -195,6 +241,7 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         .expect("verify the grant was changed after snapshot");
     assert!(matches!(revoked.rows[0].first(), Some(Value::Int(0))));
     changed.close().await.expect("close changed source connection");
+    source.close().await.expect("close source connection before restore");
 
     let preflight = session
         .preflight(&control())
@@ -204,9 +251,29 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         preflight.can_restore,
         "the selected snapshot is the only one for the source"
     );
+    let mut missing_owner_metadata = metadata.clone();
+    missing_owner_metadata.payload_json = serde_json::json!({"owner_sid_hex":"0xDEADBEEF"}).to_string();
+    let not_dispatched = TestDispatch::default();
+    let error = session
+        .restore_native(&first, &missing_owner_metadata, &control(), &not_dispatched)
+        .await
+        .expect_err("restore must refuse before revert when the saved owner has no server principal");
+    assert!(matches!(error, DriverError::PolicyDenied(_)));
+    assert!(
+        !not_dispatched.0.load(Ordering::Acquire),
+        "missing owner must be detected before destructive native revert is dispatched"
+    );
+    let unchanged = connect(options.clone()).await;
+    let result = unchanged
+        .query("SELECT marker FROM dbo.snapshot_probe WHERE id = 1")
+        .await
+        .expect("read database after safe restore refusal");
+    assert!(matches!(result.rows[0].first(), Some(Value::Text(marker)) if marker == "after"));
+    unchanged.close().await.expect("close post-refusal source connection");
+
     let dispatched = TestDispatch::default();
     session
-        .restore_native(&first, &control(), &dispatched)
+        .restore_native(&first, &metadata, &control(), &dispatched)
         .await
         .expect("revert the source database to the native snapshot");
     assert!(dispatched.0.load(Ordering::Acquire));
@@ -241,7 +308,11 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         ))
         .await
         .expect("read restored owner and database configuration");
-    assert!(matches!(metadata.rows[0].first(), Some(Value::Text(owner)) if owner == &login));
+    let restored_owner = metadata.rows[0].first();
+    assert!(
+        matches!(restored_owner, Some(Value::Text(owner)) if owner == &owner_login),
+        "expected snapshot owner {owner_login}, got {restored_owner:?}"
+    );
     assert!(matches!(metadata.rows[0].get(1), Some(Value::Text(model)) if model == "FULL"));
     admin.close().await.expect("close metadata connection");
 
@@ -266,5 +337,9 @@ async fn mssql_managed_snapshots_refuse_multiple_revert_targets_and_restore_nati
         .execute(&format!("DROP LOGIN [{login}]"))
         .await
         .expect("drop metadata test login");
+    admin
+        .execute(&format!("DROP LOGIN [{owner_login}]"))
+        .await
+        .expect("drop database owner login");
     admin.close().await.expect("close master connection");
 }

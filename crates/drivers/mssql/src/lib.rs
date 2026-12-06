@@ -1122,11 +1122,33 @@ impl Connection for MssqlConnection {
         control: &OperationControl,
     ) -> Result<Box<dyn bookie_core::DatabaseSnapshotSession>, DriverError> {
         check_pre_dispatch(control)?;
+        let source_session_id = self
+            .run_abandonable(
+                async {
+                    let mut client = self.client().await?;
+                    let result = self
+                        .query_result(&mut client, "SELECT CONVERT(bigint, @@SPID)", &[], 1)
+                        .await?;
+                    result
+                        .rows
+                        .first()
+                        .and_then(|row| as_i64(row.first()))
+                        .filter(|session_id| *session_id > 50)
+                        .ok_or_else(|| DriverError::Internal("SQL Server did not return its session ID".into()))
+                },
+                control,
+            )
+            .await?;
         let options = self.session_options.clone();
         let source_database = options.database.clone();
-        let session =
-            snapshot::MssqlSnapshotSession::open(options, source_database, self.session_options.read_only, control)
-                .await?;
+        let session = snapshot::MssqlSnapshotSession::open(
+            options,
+            source_database,
+            self.session_options.read_only,
+            Some(source_session_id),
+            control,
+        )
+        .await?;
         Ok(Box::new(session))
     }
 
@@ -1140,6 +1162,7 @@ impl Connection for MssqlConnection {
             self.session_options.clone(),
             target_database.to_owned(),
             true,
+            None,
             control,
         )
         .await?;

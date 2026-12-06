@@ -360,7 +360,10 @@ async fn restore_native_snapshot(
         SnapshotRecoveryPhase::NativeRestoreDispatched,
         policy_dispatched,
     );
-    if let Err(error) = session.restore_native(&record.name, control, &dispatch).await {
+    if let Err(error) = session
+        .restore_native(&record.name, &record.metadata, control, &dispatch)
+        .await
+    {
         if dispatch.is_dispatched() {
             return Err(unknown_native_restore(error));
         }

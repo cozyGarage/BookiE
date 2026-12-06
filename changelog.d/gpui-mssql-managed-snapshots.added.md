@@ -1,1 +1,1 @@
-GPUI adds SQL Server native snapshots and destructive restore, which replaces the live database without a BookiE safety copy.
+GPUI adds SQL Server native snapshots and destructive restore, which replaces the live database without a BookiE safety copy. BookiE records and reapplies the database owner after revert; snapshots created by older versions do not have this owner metadata. Preflight also refuses compressed Windows volumes or Windows servers that cannot expose volume-compression state.

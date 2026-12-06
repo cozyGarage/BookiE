@@ -335,7 +335,7 @@ fn restore_confirmation_body(database: &str, snapshot: &str, mode: DatabaseSnaps
             "Replace {database} with snapshot {snapshot}? BookiE will keep the current database as a safety copy."
         ),
         DatabaseSnapshotRestoreMode::NativeDestructive => format!(
-            "Revert {database} to snapshot {snapshot}? SQL Server overwrites the live database and permanently loses changes made after this snapshot. BookiE cannot make a safety copy for this operation. SQL Server requires this to be the database's only snapshot and may continue an interrupted revert after a server restart. Close other sessions and make a full backup first."
+            "Revert {database} to snapshot {snapshot}? SQL Server overwrites the live database and permanently loses changes made after this snapshot. BookiE cannot make a safety copy for this operation. BookiE reapplies the saved owner if that server principal still exists; older snapshots leave the current owner unchanged. SQL Server requires this to be the database's only snapshot and may continue an interrupted revert after a server restart. Close other sessions and make a full backup first."
         ),
     }
 }
@@ -1237,6 +1237,8 @@ mod tests {
         assert!(body.contains("only snapshot"));
         assert!(body.contains("interrupted revert"));
         assert!(body.contains("full backup"));
+        assert!(body.contains("reapplies the saved owner"));
+        assert!(body.contains("older snapshots leave the current owner unchanged"));
     }
 
     #[test]
