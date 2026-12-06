@@ -4,7 +4,6 @@ pub mod core_bridge;
 pub mod counts;
 pub mod csv_delimiter;
 pub mod detail;
-pub mod display_prefs;
 pub mod edit;
 pub mod export_limit;
 pub mod font_settings;

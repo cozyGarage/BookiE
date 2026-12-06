@@ -161,7 +161,7 @@ impl RowMap {
 
 #[derive(Default)]
 pub struct GridDelegate {
-    pub(crate) display: bookie_gpui::display_prefs::DisplayPrefs,
+    pub(crate) display: bookie_app_services::value_display::DisplayPrefs,
     pub(crate) fk_labels: crate::grid::fk_labels::ForeignKeyLabels,
     owner: Option<WeakEntity<GridView>>,
     sortable: bool,
@@ -1807,7 +1807,7 @@ fn labels(
     cells: &[Cell],
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
-    display: bookie_gpui::display_prefs::DisplayPrefs,
+    display: bookie_app_services::value_display::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     cells
         .iter()
@@ -1828,7 +1828,7 @@ fn source_labels(
     numeric: &[bool],
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
-    display: bookie_gpui::display_prefs::DisplayPrefs,
+    display: bookie_app_services::value_display::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     match source.row_ref(index) {
         Some(cells) => labels_with_edits(cells, numeric, index, edits, binary_modes, display),
@@ -1842,7 +1842,7 @@ fn labels_with_edits(
     row: u64,
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
-    display: bookie_gpui::display_prefs::DisplayPrefs,
+    display: bookie_app_services::value_display::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     cells
         .iter()
@@ -1863,7 +1863,7 @@ fn compare_labels(
     row: usize,
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
-    display: bookie_gpui::display_prefs::DisplayPrefs,
+    display: bookie_app_services::value_display::DisplayPrefs,
 ) -> Vec<(String, bool)> {
     let Some(row) = diff.rows.get(row) else {
         return Vec::new();

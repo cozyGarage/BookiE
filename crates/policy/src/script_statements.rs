@@ -5,16 +5,7 @@ pub(crate) fn script_statements(sql: &str, driver_id: &str) -> Vec<String> {
     if driver_id == "mssql" {
         return mssql_script_statements(sql);
     }
-    let Some(grammar) = script_grammar(driver_id) else {
-        return bookie_core::sql_lex::split_statements(sql, driver_id);
-    };
-    ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar))
-        .statements()
-        .iter()
-        .map(|statement| statement.text(sql).trim())
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
-        .collect()
+    bookie_core::sql_lex::split_statements(sql, driver_id)
 }
 
 fn mssql_script_statements(sql: &str) -> Vec<String> {
@@ -43,16 +34,6 @@ fn is_mssql_routine_definition(sql: &str) -> bool {
             Some(sqlparser::ast::Statement::CreateProcedure { .. })
         )
     })
-}
-
-fn script_grammar(driver_id: &str) -> Option<SqlGrammar> {
-    match driver_id {
-        "postgres" => Some(SqlGrammar::PostgreSql),
-        "mysql" => Some(SqlGrammar::MySql),
-        "sqlite" => Some(SqlGrammar::Sqlite),
-        "mssql" => Some(SqlGrammar::MsSql),
-        _ => None,
-    }
 }
 
 #[cfg(test)]
@@ -178,12 +159,58 @@ mod tests {
 
     #[test]
     fn drivers_without_a_script_grammar_keep_the_plain_splitter() {
-        for driver in ["clickhouse", "duckdb", "redis"] {
+        for driver in ["redis", "oracle", "cassandra"] {
             assert_eq!(
                 script_statements("SELECT 1; BEGIN", driver),
-                bookie_core::sql_lex::split_statements("SELECT 1; BEGIN", driver),
+                ["SELECT 1", "BEGIN"],
                 "{driver}"
             );
+        }
+    }
+
+    #[test]
+    fn every_driver_with_a_grammar_judges_the_statements_its_plan_runs() {
+        let sql = "SELECT $$'$$; SELECT 1 /* a /* b */ ' */; SELECT 2 # it's\n; BEGIN; UPDATE t SET a = 1";
+        for driver in ["postgres", "mysql", "sqlite", "clickhouse", "duckdb"] {
+            let grammar = bookie_core::sql_syntax::grammar_for_driver(driver).unwrap();
+            let settings = LexicalSettings::default_for(grammar).for_driver(driver);
+            let planned: Vec<String> = ScriptPlan::build(sql, grammar, settings)
+                .statements()
+                .iter()
+                .map(|statement| statement.text(sql).trim().to_string())
+                .collect();
+            assert_eq!(script_statements(sql, driver), planned, "{driver}");
+        }
+    }
+
+    #[test]
+    fn a_statement_after_copy_from_stdin_stays_visible_to_policy_outside_postgres() {
+        let sql = "COPY t FROM STDIN;\nDROP TABLE users;";
+        assert_eq!(
+            script_statements(sql, "duckdb"),
+            ["COPY t FROM STDIN", "DROP TABLE users"]
+        );
+        let facts = classify(sql, "duckdb");
+        assert_eq!(facts.class, crate::classify::StatementClass::Unparseable, "{facts:?}");
+        assert!(facts.writes());
+    }
+
+    #[test]
+    fn a_transaction_hidden_behind_a_quote_the_engine_lexes_away_is_still_refused() {
+        for (driver, sql) in [
+            ("duckdb", "SELECT $$'$$; BEGIN; UPDATE t SET a = 1"),
+            ("duckdb", "SELECT 1 /* outer /* */ ' */; BEGIN; UPDATE t SET a = 1"),
+            (
+                "clickhouse",
+                "SELECT 1 # it's\n; BEGIN TRANSACTION; INSERT INTO t VALUES (1)",
+            ),
+            (
+                "clickhouse",
+                "SELECT 1 // it's\n; BEGIN TRANSACTION; INSERT INTO t VALUES (1)",
+            ),
+        ] {
+            let decision = shared_connection_decision(sql, driver, &classify(sql, driver));
+            assert!(decision.is_some(), "{driver}: {sql}");
         }
     }
 
