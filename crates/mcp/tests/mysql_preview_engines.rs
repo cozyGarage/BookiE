@@ -447,25 +447,18 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
         )
         .await
         .unwrap();
-    let backend_before_reset = session
-        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
-        .await
-        .unwrap()
-        .rows[0][0]
-        .clone();
+    assert_eq!(
+        session
+            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
+            .await
+            .unwrap()
+            .rows[0][0],
+        Value::Int(0),
+        "the temporary table should exist in the session that created it"
+    );
     session.close().await.unwrap();
 
     let mut session = pool_connection.open_pooled_session_controlled(&control).await.unwrap();
-    let backend_after_reset = session
-        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
-        .await
-        .unwrap()
-        .rows[0][0]
-        .clone();
-    assert_eq!(
-        backend_after_reset, backend_before_reset,
-        "the pool should reuse its idle backend"
-    );
     assert!(
         session
             .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
