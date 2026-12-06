@@ -315,6 +315,16 @@ fn unknown_mysql_and_oracle_functions_require_the_write_scope() {
 }
 
 #[test]
+fn unknown_clickhouse_functions_require_the_write_scope() {
+    for sql in ["SELECT app.purge_old_orders()", "SELECT * FROM app.external_rows()"] {
+        assert!(sql_looks_like_write(sql, "clickhouse"), "{sql}");
+    }
+    for sql in ["SELECT count() FROM orders", "SELECT number FROM numbers(10)"] {
+        assert!(!sql_looks_like_write(sql, "clickhouse"), "{sql}");
+    }
+}
+
+#[test]
 fn a_mysql_preview_is_refused_for_statements_that_implicitly_commit() {
     for sql in [
         "DROP TABLE orders",

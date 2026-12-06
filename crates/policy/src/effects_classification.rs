@@ -213,10 +213,10 @@ pub(crate) fn sql_effects_from_tokens(
             effects = effects.union(Effects::ADMIN);
         }
     }
-    if driver_id == "mysql"
+    if matches!(driver_id, "mysql" | "clickhouse")
         && statements
             .iter()
-            .any(|statement| statement.visit(&mut MysqlUnknownFunctionFinder).is_break())
+            .any(|statement| statement.visit(&mut UnknownFunctionFinder { driver_id }).is_break())
     {
         effects = effects.union(Effects::ADMIN);
         legacy_administrative_call = true;
@@ -224,14 +224,18 @@ pub(crate) fn sql_effects_from_tokens(
     (effects, legacy_administrative_call)
 }
 
-struct MysqlUnknownFunctionFinder;
+struct UnknownFunctionFinder<'a> {
+    driver_id: &'a str,
+}
 
-impl Visitor for MysqlUnknownFunctionFinder {
+impl Visitor for UnknownFunctionFinder<'_> {
     type Break = ();
 
     fn pre_visit_expr(&mut self, expression: &Expr) -> ControlFlow<Self::Break> {
         match expression {
-            Expr::Function(function) if is_unknown_mysql_function(&function.name.to_string()) => ControlFlow::Break(()),
+            Expr::Function(function) if is_unknown_function(self.driver_id, &function.name.to_string()) => {
+                ControlFlow::Break(())
+            }
             _ => ControlFlow::Continue(()),
         }
     }
@@ -244,7 +248,7 @@ impl Visitor for MysqlUnknownFunctionFinder {
             } => Some(name),
             _ => None,
         };
-        if name.is_some_and(|name| is_unknown_mysql_function(&name.to_string())) {
+        if name.is_some_and(|name| is_unknown_function(self.driver_id, &name.to_string())) {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -252,8 +256,12 @@ impl Visitor for MysqlUnknownFunctionFinder {
     }
 }
 
-fn is_unknown_mysql_function(name: &str) -> bool {
-    !crate::mysql_functions::is_known_pure_function(name)
+fn is_unknown_function(driver_id: &str, name: &str) -> bool {
+    match driver_id {
+        "mysql" => !crate::mysql_functions::is_known_pure_function(name),
+        "clickhouse" => !crate::clickhouse_functions::is_known_pure_function(name),
+        _ => false,
+    }
 }
 
 const ORACLE_SYNTAX_BEFORE_PAREN: &[&str] = &[

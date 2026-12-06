@@ -401,6 +401,35 @@ fn sqlite_fileio_functions_are_administrative() {
 }
 
 #[test]
+fn clickhouse_unknown_functions_are_administrative() {
+    for sql in [
+        "SELECT app.purge_old_orders()",
+        "SELECT run_external_script('cleanup')",
+        "SELECT * FROM app.external_rows()",
+    ] {
+        let facts = classify(sql, "clickhouse");
+        assert_eq!(
+            facts.class,
+            StatementClass::Administrative,
+            "SQL: {sql}, facts: {facts:?}"
+        );
+        assert!(facts.writes(), "SQL: {sql}, facts: {facts:?}");
+    }
+    for sql in [
+        "SELECT count() FROM orders",
+        "SELECT lower(name), toString(id) FROM orders",
+        "SELECT getSetting('readonly'), map('a', 1) FROM orders",
+        "SELECT toUnixTimestamp64Milli(ts), toTypeName(ts) FROM orders",
+        "SELECT number FROM numbers(10)",
+        "SELECT URLHierarchy(url) FROM orders",
+    ] {
+        let facts = classify(sql, "clickhouse");
+        assert_eq!(facts.class, StatementClass::Select, "SQL: {sql}, facts: {facts:?}");
+        assert!(!facts.writes(), "SQL: {sql}, facts: {facts:?}");
+    }
+}
+
+#[test]
 fn administrative_function_nested_in_expression_is_detected() {
     let facts = classify("SELECT coalesce(pg_cancel_backend(42), false)", "postgres");
     assert_eq!(facts.class, StatementClass::Administrative);
