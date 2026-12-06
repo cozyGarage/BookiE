@@ -34,7 +34,7 @@ This page describes user-visible behavior and limits in the current source. Curr
 ## Editing and connections
 
 - **View editing is enabled in the app for PostgreSQL, MySQL/MariaDB and SQL Server.** Automatically updatable single-table views must expose the complete primary key and have no INSTEAD OF trigger or rule. MySQL/MariaDB base-table/key discovery was repaired in [#3392](https://github.com/cozyGarage/BookiE/pull/3392). The app path was checked by hand on MySQL 8.4, MariaDB 11.8 and SQL Server 2022 (staged edit, SQL preview, Save, base-table read-back); an aggregate view on MariaDB stayed read-only with its explanation. SQL Server's metadata implementation refuses aggregates, grouped and unsupported query shapes and disables view inserts.
-- **GPUI does not list session temporary tables in the sidebar.** Listing and opening temporary tables through the owning editor session is tracked in [#3783](https://github.com/cozyGarage/BookiE/issues/3783). The shared PostgreSQL, SQLite, and MariaDB discovery paths are recorded in [#3098](https://github.com/cozyGarage/BookiE/issues/3098). Discovery for the remaining engines is tracked in [#3604](https://github.com/cozyGarage/BookiE/issues/3604). Session-aware Structure editing is unavailable.
+- **Session temporary tables are not listed in the sidebar yet.** Listing and opening temporary tables through the owning editor session is tracked in [#3783](https://github.com/cozyGarage/BookiE/issues/3783) and [#3604](https://github.com/cozyGarage/BookiE/issues/3604). Session-aware Structure editing is unavailable.
 - **Grid saves compare only edited cell values, and relational deletes check the key only** ([ADR 0024](decisions/0024-keyed-grid-writes-check-what-they-overwrite.md)). Case-insensitive equality may miss a case-only text change ([#1820](https://github.com/cozyGarage/BookiE/issues/1820)). A value changed and changed back is also not detected. Engines without checked writes save by key and warn after commit when no row matched.
 - **Redis supports a single host/port endpoint.** Sentinel and Cluster topologies are unsupported.
 - **PostgreSQL behind a connection pooler:** PgBouncer in session mode works. Transaction mode requires support for prepared statements (PgBouncer 1.21 or newer with `max_prepared_statements` above 0); otherwise backend switching can cause prepared-statement conflicts. Session features such as `SET`, temporary tables and transactions spanning statements require session pooling.
@@ -51,7 +51,7 @@ This page describes user-visible behavior and limits in the current source. Curr
 
 ## Interface
 
-- GPUI editor limits and multi-cursor support are in the [GPUI README](../apps/gpui/README.md).
+- Editor limits, keybindings, and multi-cursor support are in the [GPUI README](../apps/gpui/README.md).
 - The PostgreSQL catalog lists materialized views, routines, triggers, sequences, extensions and roles. The activity dialog is a plain result grid; it does not provide a typed activity console.
 - **Supplemental sidebar catalogs have a 64 MiB estimated retained-data budget per window.** The estimate counts vector capacity and catalog-object string capacities. A refreshed catalog that exceeds the remaining budget is discarded and the previous cached entries of that kind are removed. This estimate excludes transient driver results and widget-tree allocations; it is not a process-memory limit.
 - Server messages appear in a Messages section under the result of a statement: PostgreSQL notices and warnings (`RAISE`), SQL Server `PRINT` and `RAISERROR` at severity 10 or below, and MySQL or MariaDB warnings read with `SHOW WARNINGS` after a statement that reported any ([#550](https://github.com/cozyGarage/BookiE/issues/550)). A statement keeps at most 100 messages and 64 KiB of text, each message at most 4 KiB, and the section says how many more were not shown. Other engines report none. Streamed PostgreSQL results, transactions held by the changeset Save flow, and statements run through `execute` show no messages. A MySQL or MariaDB script of several statements shows the warnings of its last statement only. Agents and MCP clients never receive messages, because a message can echo row data, and the audit journal stores no message text. The status line shows client run time without approval wait, and its tooltip lists the approval wait. The server does not report its own execution time to BookiE. The tooltip shows time to first row for streamed results, completion time for results with no rows, and transfer time after the first row. Buffered results that contain rows omit the first-row and transfer values.
@@ -62,26 +62,23 @@ This page describes user-visible behavior and limits in the current source. Curr
 
 ## Platforms and packaging
 
-- Toolkit floors and install paths for published artifacts are in [platforms](platforms.md).
-- Windows and macOS have no supported package yet. GPUI is not a supported release until it passes the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) gate.
+- Build details and release artifact status for Linux and macOS are in [platforms](platforms.md).
+- Windows is unsupported. macOS builds and runs GPUI on Metal in CI with Security.framework Keychain support implemented, while pre-built macOS release packages await the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) / [#4048](https://github.com/cozyGarage/BookiE/issues/4048) gate.
 
 ## Operation outcomes
 
 - **PostgreSQL transaction outcome can remain unknown after session loss.** A disconnected session cannot confirm whether its transaction committed. BookiE records an unknown outcome and blocks governed writes for that connection. A fresh session can run reads and end its read-only snapshot with ROLLBACK. Commits and other governed writes stay blocked until the outcome is reconciled. The app has no in-app reconciliation action ([#947](https://github.com/cozyGarage/BookiE/issues/947)).
 
-## GPUI frontend (`apps/gpui`, unsupported preview)
+## GPUI desktop window (`apps/gpui`)
 
-Limits of the GPUI frontend after the DataTable change.
+Limits and details of the GPUI desktop application:
 
 - **Cell selection:** a cell is always selected while rows are shown (the top-left cell at first), so the cursor is always visible.
 - **Sidebar:** the narrow header label clips when the pane is narrow. Connection-bundle import and export are in the toolbar's **Import / Export** menu, not the sidebar. These connection settings bundles are separate from importing table data from a file.
 - **CSV delimiter:** table import accepts CSV and XLSX files through the review flow for eligible saved writable connections. The import preview is capped at 1,000 rows per run, and confirming applies the import in one transaction. Clipboard export writes to the clipboard. The palette command `csv delimiter <text>` (1 to 8 characters, no quote or line break) sets a multi-character delimiter for CSV copies and CSV file export until the app closes, and "Reset the CSV delimiter … to a comma" resets it ([#3096](https://github.com/cozyGarage/BookiE/issues/3096)). File export opens a dialog with formats CSV (comma, semicolon, tab or pipe separator), JSON, JSON Lines, Markdown, HTML, XML, SQL INSERT statements and Excel workbook. SQL is offered only for table results on engines that support SQL literals, and Excel only when the rows fit in one worksheet. Row scopes are Selected rows, Current page, Filtered / loaded rows and Full result; Full result is offered only when the result is complete and, for a table, the load used one snapshot ([#3788](https://github.com/cozyGarage/BookiE/pull/3788)).
 - **GPUI export row limit:** the palette command `export limit <n>` (a whole number of at least 1) caps clipboard Export as CSV and file export to the first n rows of the chosen rows until the app closes, and a notification says when more rows were not exported; "Remove the export limit of n rows" clears it. It never fetches rows that are not loaded ([#3089](https://github.com/cozyGarage/BookiE/issues/3089)).
 - **Settings:** pages for Appearance (color theme and Dark theme switch), Fonts (UI and editor font family and size), Keyboard (shortcuts) and MCP (local server and tokens); the palette opens them. Fonts and theme are saved in `$XDG_CONFIG_HOME/bookie-gpui/settings.json`, and window geometry in `window.json` beside it. These files ignore `BOOKIE_PROFILE`, so development and normal builds share them.
-- **Row cap:** table loads and query results are held in memory and capped at 100,000 rows, within the shared decoded-byte and cell budgets; eligible PostgreSQL `SELECT`s stream instead (see bounded results above). The status marks a result that may be incomplete.
+- **Row cap and streaming:** table loads and buffered query results are held in memory and capped at 100,000 rows, within the shared decoded-byte and cell budgets. Eligible single-statement PostgreSQL `SELECT`s stream through encrypted temporary storage as described above; the status marks a result that may be incomplete.
 - **Writes:** table edits, row inserts and deletes, structure changes and imports go through the guarded review and Save flow on saved connections not marked read-only. Query tabs are read-only outside the explicit transaction flow (Begin transaction, run, then Commit).
 - **Run all:** a buffer is split into at most 64 statements. They run one at a time in one session and the run stops at the first failure. Several statements with parameters are refused; run them one at a time.
 - **Data compare:** **Compare table data…** compares two tables on the same connection by their shared primary key. Tables without one are refused, and key columns cannot be chosen. The sync script is copied to the clipboard; nothing runs ([#3818](https://github.com/cozyGarage/BookiE/issues/3818)).
-
-### Not yet in GPUI
-

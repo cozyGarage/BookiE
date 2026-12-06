@@ -14,9 +14,9 @@ use duckdb::{
 
 use bookie_core::sql_dialect::rows_page_sql;
 use bookie_core::{
-    ColumnInfo, ConnectOptions, Connection, DatabaseDriver, DriverError, DriverMaturity, DriverValueInputCapabilities,
-    EnumInputStyle, ExecResult, MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo,
-    Value, check_pre_dispatch, run_server_cancellable,
+    ColumnInfo, ConnectOptions, Connection, DatabaseDriver, DriverError, DriverValueInputCapabilities, EnumInputStyle,
+    ExecResult, MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo, Value,
+    check_pre_dispatch, run_server_cancellable,
 };
 use tempfile::TempDir;
 
@@ -59,10 +59,6 @@ impl DatabaseDriver for DuckdbDriver {
 
     fn display_name(&self) -> &'static str {
         "DuckDB"
-    }
-
-    fn maturity(&self) -> DriverMaturity {
-        DriverMaturity::Experimental
     }
 
     fn default_port(&self) -> u16 {

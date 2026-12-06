@@ -98,7 +98,7 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 | Endpoint | Status | errorCode | Message / condition |
 |----------|--------|-----------|---------------------|
 | `load_*` | n/a | none | No matching item, or load open finds no collection → `Ok(None)`. |
-| `store_*` | n/a | `Keyring(Unavailable)` | No Secret Service, or unclassified open failure on `Keyring::new`. |
+| `store_*` | n/a | `Keyring(Unavailable)` | No OS keyring (Secret Service on Linux, Keychain on macOS), or unclassified open failure on `Keyring::new`. |
 | `load_*` / `store_*` | n/a | `Keyring(Unavailable)` | Missing-service markers during item ops (load may also surface `Ok(None)` when the collection probe finds nothing). |
 | `load_*` / `store_*` | n/a | `Keyring(Locked)` | Collection locked. |
 | `load_*` / `store_*` | n/a | `Keyring(UnlockCancelled)` | Unlock prompt dismissed. |
@@ -133,7 +133,7 @@ An absent item (`Ok(None)`) is not a keyring failure. `connect_options_for` then
 | Flag | Effect |
 |------|--------|
 | `BOOKIE_PROFILE=development` (compile-time) | `com.bookie.linux.Devel.Password` and `bookie-devel` XDG dir name. |
-| Desktop Secret Service | Required for persistent credentials on Linux sessions that expose it. |
+| OS keyring (Secret Service / Keychain) | Required for persistent credentials on Linux sessions and macOS hosts. |
 | Isolated test state | Test helpers may substitute an in-memory directory; they do not implement a second credential file format. |
 
 ## Edge cases
