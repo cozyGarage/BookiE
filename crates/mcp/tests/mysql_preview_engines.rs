@@ -11,8 +11,8 @@ use bookie_policy::{
 };
 use bookie_storage::SavedConnection;
 use drivers_mysql::MysqlDriver;
-use testcontainers::{ImageExt, core::ExecCommand, runners::AsyncRunner};
-use testcontainers_modules::mysql::Mysql;
+use testcontainers::{ContainerAsync, Image, ImageExt, core::ExecCommand, runners::AsyncRunner};
+use testcontainers_modules::{mariadb::Mariadb, mysql::Mysql};
 use uuid::Uuid;
 
 const MYSQL_TEST_TAG: &str = "8.4.13";
@@ -33,17 +33,19 @@ impl ConnectionProvider for Provider {
     }
 }
 
-struct Fixture {
-    _container: testcontainers::ContainerAsync<Mysql>,
+struct Fixture<I: Image> {
+    _container: ContainerAsync<I>,
     bridge: McpBridge,
     token: bookie_mcp::McpToken,
     connection_id: Uuid,
     connection: Arc<dyn Connection>,
     saved: SavedConnection,
     _directory: tempfile::TempDir,
+    sql_cli: &'static str,
+    sql_password_arg: &'static str,
 }
 
-async fn fixture() -> Fixture {
+async fn fixture() -> Fixture<Mysql> {
     let container = Mysql::default()
         .with_tag(MYSQL_TEST_TAG)
         .with_env_var("MYSQL_ROOT_PASSWORD", "bookie_test")
@@ -54,6 +56,20 @@ async fn fixture() -> Fixture {
         .start()
         .await
         .unwrap();
+    fixture_with_container(container, "bookie_test", "mysql", "-pbookie_test").await
+}
+
+async fn mariadb_fixture() -> Fixture<Mariadb> {
+    let container = Mariadb::default().start().await.unwrap();
+    fixture_with_container(container, "", "mariadb", "--password=").await
+}
+
+async fn fixture_with_container<I: Image>(
+    container: ContainerAsync<I>,
+    password: &str,
+    sql_cli: &'static str,
+    sql_password_arg: &'static str,
+) -> Fixture<I> {
     let host = container.get_host().await.unwrap().to_string();
     let port = container.get_host_port_ipv4(3306).await.unwrap();
     let connection = MysqlDriver
@@ -62,7 +78,7 @@ async fn fixture() -> Fixture {
             port,
             database: "test".into(),
             username: "root".into(),
-            password: secrecy::SecretString::new("bookie_test".to_string().into()),
+            password: secrecy::SecretString::new(password.to_string().into()),
             tls: TlsConfig::disabled(),
             ..Default::default()
         })
@@ -126,6 +142,8 @@ async fn fixture() -> Fixture {
         connection,
         saved,
         _directory: directory,
+        sql_cli,
+        sql_password_arg,
     }
 }
 
@@ -255,7 +273,16 @@ async fn a_timed_out_mcp_read_stops_and_the_connection_keeps_working() {
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() {
-    let fixture = fixture().await;
+    assert_read_only_mcp_query_and_view_cannot_write_through_a_function(fixture().await).await;
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mariadb_function() {
+    assert_read_only_mcp_query_and_view_cannot_write_through_a_function(mariadb_fixture().await).await;
+}
+
+async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: Image>(fixture: Fixture<I>) {
     fixture
         .connection
         .execute("CREATE TABLE side_effect (id INT)")
@@ -264,9 +291,9 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
     let mut setup = fixture
         ._container
         .exec(ExecCommand::new([
-            "mysql",
+            fixture.sql_cli,
             "-uroot",
-            "-pbookie_test",
+            fixture.sql_password_arg,
             "test",
             "--delimiter=//",
             "-e",
@@ -290,9 +317,9 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
     let mut setup = fixture
         ._container
         .exec(ExecCommand::new([
-            "mysql",
+            fixture.sql_cli,
             "-uroot",
-            "-pbookie_test",
+            fixture.sql_password_arg,
             "test",
             "--delimiter=//",
             "-e",
@@ -311,9 +338,9 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
     let mut temp_probe = fixture
         ._container
         .exec(ExecCommand::new([
-            "mysql",
+            fixture.sql_cli,
             "-uroot",
-            "-pbookie_test",
+            fixture.sql_password_arg,
             "test",
             "-N",
             "-B",
@@ -330,7 +357,10 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
         "{}",
         String::from_utf8_lossy(&temp_probe_stderr)
     );
-    assert!(temp_probe_stdout.lines().any(|line| line.trim() == "1"), "{temp_probe_stdout}");
+    assert!(
+        temp_probe_stdout.lines().any(|line| line.trim() == "1"),
+        "{temp_probe_stdout}"
+    );
     fixture
         .connection
         .execute("CREATE VIEW temp_side_effect_view AS SELECT temp_side_effect_write() AS id")
