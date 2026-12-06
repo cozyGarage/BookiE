@@ -1526,7 +1526,7 @@ fn run_saved_snapshot_recovery_openssh_probe() {
     saved.port = 5432;
     saved.database = "app".into();
     saved.username = "postgres".into();
-    saved.auth_mode = bookie_core::AuthMode::Trust;
+    saved.auth_mode = bookie_core::AuthMode::Password;
     saved.ssh = Some(bookie_storage::SavedSshConfig {
         hop_id: uuid::Uuid::new_v4(),
         credential_revision: 0,
