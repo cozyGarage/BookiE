@@ -1,6 +1,6 @@
 name: Bug Report
-description: Report a problem in the Linux application
-labels: ["bug", "linux"]
+description: Report a problem in BookiE
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
@@ -50,6 +50,7 @@ body:
         - Redis
         - MongoDB
         - DuckDB
+        - Cassandra / ScyllaDB
         - Oracle Database
         - N/A
     validations:
@@ -67,23 +68,23 @@ body:
     id: bookie_version
     attributes:
       label: BookiE version or commit
-      placeholder: "0.2.0 or commit SHA"
+      placeholder: "0.3.0 or commit SHA"
     validations:
       required: true
 
   - type: input
-    id: linux
+    id: platform
     attributes:
-      label: Linux distribution and version
-      placeholder: "Fedora 42"
+      label: Operating system and version
+      placeholder: "Fedora 42, Ubuntu 24.04, macOS 15 arm64"
     validations:
       required: true
 
   - type: input
     id: desktop
     attributes:
-      label: Desktop session and display protocol
-      placeholder: "GNOME 48 on Wayland"
+      label: Desktop session and display protocol (or macOS Metal)
+      placeholder: "GNOME 48 on Wayland, Hyprland, or macOS Metal"
     validations:
       required: true
 
@@ -91,7 +92,7 @@ body:
     id: install_method
     attributes:
       label: Install or run method
-      placeholder: "cargo run, Flatpak, deb, or other"
+      placeholder: "cargo run, release tarball, source build, or other"
     validations:
       required: true
 

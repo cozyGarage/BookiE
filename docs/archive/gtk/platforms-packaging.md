@@ -16,7 +16,7 @@ The packaged mark lives at `apps/linux/flatpak/icons/scalable/com.bookie.linux.s
 
 ## Latest-package preferences and updates
 
-Published Latest Preferences can set font family, size and weight independently for the application interface, SQL editor, result grid and error text. Blank family, size 0 and System weight restore each default. Row density modes (compact, comfortable, spacious) configure cell spacing through CSS classes on the result grid. System high-contrast mode (`prefers-contrast: more`) increases border and focus visibility. **Check for Updates** from the primary menu reports whether a newer release is available; a quieter startup check can show a dismissible banner. Live GPUI Settings stay on the [user guide](../../user-guide.md#preferences-and-updates).
+Published Latest Preferences can set font family, size and weight independently for the application interface, SQL editor, result grid and error text. Blank family, size 0 and System weight restore each default. Row density modes (compact, comfortable, spacious) configure cell spacing through CSS classes on the result grid. System high-contrast mode (`prefers-contrast: more`) increases border and focus visibility. **Check for Updates** from the primary menu reports whether a newer release is available; a quieter startup check can show a dismissible banner. Live GPUI Settings stay on the [user guide](../../user-guide.md#settings).
 
 ## Release version sync (Meson and AppStream)
 

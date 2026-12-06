@@ -1,6 +1,6 @@
 # Database workspace
 
-Draft behavior extracted from the GPUI app in `apps/gpui`. [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. Gaps versus the linux-v0.2.12 tree belong in [archive/design/gpui-feature-gaps.md](../../docs/archive/design/gpui-feature-gaps.md), not here ([ADR 0060](../../docs/decisions/0060-erase-gtk-from-live-docs.md)).
+Behavior extracted from the GPUI app in `apps/gpui` ([AGENTS](../../AGENTS.md), [ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0060](../../docs/decisions/0060-erase-gtk-from-live-docs.md)). Accepted ADRs remain authoritative.
 
 ## Purpose
 
@@ -20,7 +20,6 @@ Describe the GPUI window: SQL editor, result tabs, sidebar catalog, grid, export
 - What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - Credential storage ([secret-storage](../secret-storage/spec.md)).
-- Legacy GTK chrome, removed from the tree ([GTK archive](../../docs/archive/gtk/README.md)).
 
 ## Editor
 
@@ -28,7 +27,7 @@ Describe the GPUI window: SQL editor, result tabs, sidebar catalog, grid, export
 
 Live query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback) ([ADR 0057](../../docs/decisions/0057-interactive-transactions-are-tab-owned-sessions.md)). The same statement planner, parameter binding, policy and audit pipeline handles editor execution ([ADR 0016](../../docs/decisions/0016-governed-consumer-seam.md)).
 
-**Ctrl+T** opens or focuses the single Query tab (SQL editor above a draggable split, result pane below). **Ctrl+J** toggles the results panel. Each successful or failed statement of a run that produces a result gets its own result sub-tab within the shared retention budget (at most 64 result tabs and 256 MiB estimated retained bytes across them). Result views include Table data, Summary, Messages and optional Plan/Chart; there is no separate Errors view—failures and server messages land in Messages (with Go to error when a position still maps). The gutter marks the current run target. Matching parentheses, selected-word occurrences and server error positions (when the submitted SQL still matches the buffer) are highlighted. **Ctrl+Space** requests SQL and catalog suggestions.
+**Ctrl+T** opens or focuses the single Query tab (SQL editor above a draggable split, result pane below). **Ctrl+J** toggles the results panel. Each successful or failed statement of a run that produces a result gets its own result sub-tab within the shared retention budget (at most 64 result tabs and 256 MiB estimated retained bytes across them). Result views include Table data, Summary, Messages and optional Plan/Chart; failures and server messages land in Messages (with Go to error when a position still maps). The gutter marks the current run target. Matching parentheses, selected-word occurrences and server error positions (when the submitted SQL still matches the buffer) are highlighted. **Ctrl+Space** requests SQL and catalog suggestions.
 
 ## Navigation
 
@@ -48,7 +47,7 @@ Live table loads and buffered query results are capped at 100,000 rows within de
 
 PostgreSQL table browsing uses a read-only repeatable-read cursor for each load. Other drivers use separate page reads. Browse row counts use exact counts with the active filter when present.
 
-By default the window shows a synthetic `ResultSource` (`Synthetic` in `apps/gpui/src/source.rs`) with no database. `BOOKIE_PROTOTYPE_CONNECTION` / `BOOKIE_PROTOTYPE_FILE` / `BOOKIE_PROTOTYPE_TABLE` select a live or file-backed table through app-services. Production builds still print `PROTOTYPE_FIRST_FRAME` on first paint.
+By default the window opens the Home page showing saved connections and recent query history. `BOOKIE_PROTOTYPE_ROWS` opens a synthetic `ResultSource` (`Synthetic` in `apps/gpui/src/source.rs`), while `BOOKIE_PROTOTYPE_CONNECTION` / `BOOKIE_PROTOTYPE_FILE` / `BOOKIE_PROTOTYPE_TABLE` select a live or file-backed table through app-services. Production builds still print `PROTOTYPE_FIRST_FRAME` on first paint.
 
 Staged edits on an eligible live table show an amber underline and reach the database only through the guarded review and Save flow. Query tabs refuse writes outside the transaction flow. Boolean and enum/set cells use dedicated pickers where the column metadata supplies values. Foreign-key candidate pickers and session temporary tables in the sidebar are not yet exposed in GPUI (see known limitations).
 
@@ -62,7 +61,7 @@ CSV/XLSX import for eligible saved writable connections uses the guarded review 
 
 ## Settings and persistence
 
-Settings pages: Appearance, Fonts, Keyboard, Data and MCP. Data settings control NULL display, date/time display, the default page size for newly opened tables and query-history retention. Fonts, theme and Data preferences are saved in `$XDG_CONFIG_HOME/bookie-gpui/settings.json`, window geometry in `window.json` beside it; these paths ignore `BOOKIE_PROFILE`. Saved connections, policy, history and Secret Service credentials still use the shared `bookie-storage` XDG layout described in [storage](../../docs/storage.md).
+Settings pages: Appearance, Fonts, Keyboard, Data and MCP. Data settings control NULL display, date/time display, the default page size for newly opened tables and query-history retention. Fonts, theme and Data preferences are saved in `$XDG_CONFIG_HOME/bookie-gpui/settings.json`, window geometry in `window.json` beside it; these paths ignore `BOOKIE_PROFILE`. Saved connections, policy, history and platform keyring credentials (Linux Secret Service / macOS Keychain) use the shared `bookie-storage` XDG layout described in [storage](../../docs/storage.md).
 
 ## Validation
 

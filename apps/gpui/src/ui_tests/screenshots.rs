@@ -2,11 +2,15 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
+use bookie_app_services::read_session::{ConnectionLocation, ConnectionSummary};
+use bookie_app_services::statement_history::RecentStatement;
+use bookie_core::Environment;
 use bookie_gpui::live::{LiveTable, Origin};
 use bookie_gpui::shell::table_info;
 use gpui::{AppContext, Entity, HeadlessAppContext, px, size};
+use uuid::Uuid;
 
 use crate::GridView;
 
@@ -18,6 +22,9 @@ enum Step {
     Home,
     Table(&'static str),
     Query(&'static str),
+    FilterRule(&'static str),
+    Export(&'static str),
+    Settings,
 }
 
 struct Scene {
@@ -55,6 +62,23 @@ const SCENES: &[Scene] = &[
         step: Step::Query(
             "SELECT id, username, reputation, is_moderator, preferences\nFROM users\nORDER BY reputation DESC",
         ),
+    },
+    Scene {
+        name: "filter-applied",
+        theme: "BookiE Light",
+        step: Step::FilterRule(
+            "SELECT id, username, display_name, reputation, is_moderator\nFROM users\nORDER BY reputation DESC",
+        ),
+    },
+    Scene {
+        name: "export-dialog",
+        theme: "BookiE Light",
+        step: Step::Export("users"),
+    },
+    Scene {
+        name: "settings-light",
+        theme: "BookiE Light",
+        step: Step::Settings,
     },
 ];
 
@@ -98,6 +122,184 @@ fn wait_for(
     }
 }
 
+fn sample_connections() -> Vec<ConnectionSummary> {
+    let now = chrono::Utc::now();
+    vec![
+        ConnectionSummary {
+            id: Uuid::new_v4(),
+            name: "Orders Primary".into(),
+            driver_id: "postgres".into(),
+            read_only: false,
+            environment: Environment::Prod,
+            color: Some("red".into()),
+            group: None,
+            tags: vec![],
+            location: ConnectionLocation {
+                host: "orders.internal".into(),
+                port: 5432,
+                database: "orders".into(),
+                socket: None,
+            },
+            last_opened_at: Some(now - chrono::Duration::minutes(12)),
+        },
+        ConnectionSummary {
+            id: Uuid::new_v4(),
+            name: "Analytics Warehouse".into(),
+            driver_id: "clickhouse".into(),
+            read_only: true,
+            environment: Environment::Staging,
+            color: Some("orange".into()),
+            group: None,
+            tags: vec![],
+            location: ConnectionLocation {
+                host: "events.internal".into(),
+                port: 8123,
+                database: "telemetry".into(),
+                socket: None,
+            },
+            last_opened_at: Some(now - chrono::Duration::hours(3)),
+        },
+        ConnectionSummary {
+            id: Uuid::new_v4(),
+            name: "Local DuckDB".into(),
+            driver_id: "duckdb".into(),
+            read_only: false,
+            environment: Environment::Local,
+            color: Some("teal".into()),
+            group: None,
+            tags: vec![],
+            location: ConnectionLocation {
+                host: String::new(),
+                port: 0,
+                database: "reporting.duckdb".into(),
+                socket: None,
+            },
+            last_opened_at: Some(now - chrono::Duration::hours(6)),
+        },
+        ConnectionSummary {
+            id: Uuid::new_v4(),
+            name: "Session Cache".into(),
+            driver_id: "redis".into(),
+            read_only: false,
+            environment: Environment::Dev,
+            color: Some("green".into()),
+            group: None,
+            tags: vec![],
+            location: ConnectionLocation {
+                host: "127.0.0.1".into(),
+                port: 6379,
+                database: "0".into(),
+                socket: None,
+            },
+            last_opened_at: Some(now - chrono::Duration::days(1)),
+        },
+    ]
+}
+
+fn sample_history() -> Vec<RecentStatement> {
+    let now = SystemTime::now();
+    vec![
+        RecentStatement {
+            query: "SELECT id, status, total_cents FROM orders WHERE created_at >= CURRENT_DATE ORDER BY id DESC"
+                .into(),
+            connection_name: "Orders Primary".into(),
+            executed_at: now,
+            duration_ms: Some(14),
+            succeeded: true,
+        },
+        RecentStatement {
+            query:
+                "SELECT event_type, count() AS total FROM telemetry.page_views GROUP BY event_type ORDER BY total DESC"
+                    .into(),
+            connection_name: "Analytics Warehouse".into(),
+            executed_at: now,
+            duration_ms: Some(42),
+            succeeded: true,
+        },
+        RecentStatement {
+            query: "SELECT * FROM read_parquet('exports/*.parquet') LIMIT 100".into(),
+            connection_name: "Local DuckDB Mart".into(),
+            executed_at: now,
+            duration_ms: Some(9),
+            succeeded: true,
+        },
+    ]
+}
+
+fn configure_home(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, view: &Entity<GridView>) {
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.connections = sample_connections();
+            view.history = sample_history();
+            view.sync_home_focus(window, cx);
+            cx.notify();
+        })
+    })
+    .expect("populate the home page");
+}
+
+fn run_query_and_wait(
+    cx: &mut HeadlessAppContext,
+    window: gpui::AnyWindowHandle,
+    view: &Entity<GridView>,
+    sql: &'static str,
+) {
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.run_query(cx);
+        })
+    })
+    .expect("start the query");
+    wait_for(cx, window, view, "the query result", |view| {
+        view.panel.running.is_none()
+            && view.run_tabs.slots.last().is_some_and(|slot| {
+                slot.failure.is_none()
+                    && slot
+                        .source
+                        .as_ref()
+                        .is_some_and(|source| source.total() > 0 && !source.is_partial())
+            })
+    });
+}
+
+fn apply_filter_rule_and_wait(
+    cx: &mut HeadlessAppContext,
+    window: gpui::AnyWindowHandle,
+    view: &Entity<GridView>,
+    sql: &'static str,
+) {
+    run_query_and_wait(cx, window, view, sql);
+    let initial = cx.update(|cx| view.read(cx).dataset_count());
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.open_filter_rule_bar(cx);
+            view.set_filter_column("reputation", cx);
+            view.set_filter_operator(5);
+            if let Some(value) = view.grid.rule.value.clone() {
+                value.update(cx, |input, cx| input.set_content("12000", cx));
+            }
+            view.run_filter_rule(cx);
+        })
+    })
+    .expect("apply rule filter");
+    wait_for(cx, window, view, "filtered rows", |view| view.dataset_count() < initial);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.open_filter_rule_bar(cx);
+            view.set_filter_column("reputation", cx);
+            view.set_filter_operator(5);
+            if let Some(value) = view.grid.rule.value.clone() {
+                value.update(cx, |input, cx| input.set_content("12000", cx));
+            }
+            cx.notify();
+        })
+    })
+    .expect("reopen rule filter bar");
+}
+
 fn render(scene: &Scene, database: &Path, out: &Path) {
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(
@@ -117,9 +319,9 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
         );
     });
     let table = match scene.step {
-        Step::Home => None,
-        Step::Table(name) => Some(name),
-        Step::Query(_) => Some("posts"),
+        Step::Home | Step::Settings => None,
+        Step::Table(name) | Step::Export(name) => Some(name),
+        Step::Query(_) | Step::FilterRule(_) => Some("posts"),
     }
     .map(|name| {
         Arc::new(
@@ -145,26 +347,26 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
         .into();
     let view = slot.borrow_mut().take().expect("the app view was created");
     settle(&mut cx, window);
-    if let Step::Query(sql) = scene.step {
-        cx.update_window(window, |_, window, cx| {
-            view.update(cx, |view, cx| {
-                view.tabs.open_query();
-                view.sync_grid_owner();
-                view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
-                view.run_query(cx);
+    match scene.step {
+        Step::Home => configure_home(&mut cx, window, &view),
+        Step::Table(_) => {}
+        Step::Query(sql) => run_query_and_wait(&mut cx, window, &view, sql),
+        Step::FilterRule(sql) => apply_filter_rule_and_wait(&mut cx, window, &view, sql),
+        Step::Export(_) => {
+            cx.update_window(window, |_, _, cx| {
+                view.update(cx, |view, cx| view.open_export_file_bar(cx))
             })
-        })
-        .expect("start the query");
-        wait_for(&mut cx, window, &view, "the query result", |view| {
-            view.panel.running.is_none()
-                && view.run_tabs.slots.last().is_some_and(|slot| {
-                    slot.failure.is_none()
-                        && slot
-                            .source
-                            .as_ref()
-                            .is_some_and(|source| source.total() > 0 && !source.is_partial())
+            .expect("open export dialog");
+        }
+        Step::Settings => {
+            cx.update_window(window, |_, _, cx| {
+                view.update(cx, |view, cx| {
+                    view.tabs.open_settings();
+                    cx.notify();
                 })
-        });
+            })
+            .expect("open settings");
+        }
     }
     settle(&mut cx, window);
     let image = cx.capture_screenshot(window).expect("render the window");

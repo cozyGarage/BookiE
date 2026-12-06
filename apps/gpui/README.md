@@ -1,6 +1,6 @@
 # BookiE GPUI app
 
-The GPUI frontend for BookiE, built with `gpui-pre` 0.3.14. GPUI is the primary frontend for new product work and the 0.3.0 path ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md)). It is a package in the root Cargo workspace. Tagged releases may include an unsupported Linux x86_64 preview; accessibility remains unverified, and the preview is not a platform-support claim.
+The GPUI desktop application for BookiE, built with `gpui-pre` 0.3.14 for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md)). It is a package in the root Cargo workspace. Tagged releases publish the Linux `x86_64` archive while macOS builds and runs headless tests in CI; installed desktop accessibility remains under verification ([platforms](../../docs/platforms.md)).
 
 A normal launch opens the connection screen without sample rows. `BOOKIE_PROTOTYPE_ROWS` enables a synthetic benchmark grid; `BOOKIE_PROTOTYPE_FILE` loads a SQLite or DuckDB table read-only. `BOOKIE_PROTOTYPE_CONNECTION` selects a saved connection, and `BOOKIE_PROTOTYPE_TABLE` selects a table to browse through app-services and a `PolicyGuard`-wrapped session. On a saved connection not marked read-only, supported table edits, row inserts and deletes, structure changes, and CSV/XLSX imports can be reviewed and saved through the guarded app-services write path; database permissions and policy still apply. SQL query tabs are read-only outside the explicit transaction flow. ADR 0043 and 0044 remain as history; ADR 0058 defines the current frontend direction.
 
@@ -10,11 +10,11 @@ It depends on `bookie-core` for typed values, `bookie-results` for paging, bound
 
 The synthetic model in `src/model.rs` has no GPU dependency and is unit tested without a display. Its generator is deterministic (`value` is 9007199254740993 + row, `label` is `Sample N`, `state` is NULL for every third row and alternates true/false otherwise). It defines the filter predicates (`contains`, `=`, `!=`; `!=` keeps NULL) and the result types for Find (10,000-match cap) and whole-row and keyed compare (exact counts, 200 shown differences). Find, filter and compare run in `src/source.rs`. The pager is `bookie_results::result_page`: 500, 1,000, 5,000 or 20,000 rows per page (5,000 by default).
 
-Settings has four pages: Appearance (color theme and dark mode), Fonts, Keyboard (shortcuts) and MCP (local server and tokens). Connection access stays with each connection and export limits stay with the export operation. Global policy defaults and a configurable query row limit are not exposed by this frontend.
+Settings has five pages: Appearance (color theme, Dark theme, FK labels, and approval alerts), Data (NULL display, date/time display, default page size, and history retention), Fonts (UI and editor font family and size), Keyboard (shortcuts), and MCP (local server and tokens). Connection access stays with each connection and export limits stay with the export operation. Global policy defaults and a configurable query row limit are not exposed by this frontend.
 
 The window is drawn by `src/ui/render.rs` (main view and overlays), `src/ui/chrome.rs` (toolbar, sidebar, tab bar, settings and status bar) and one `*_ui.rs` file per feature. It has:
 
-- A result toolbar: progress, a paging menu (500, 1,000, 5,000 or 20,000 rows per page, **Scroll continuously**, or **Append pages**, which keeps earlier pages in view), Previous page, the row range and Next page, an Export menu, Find with Previous and Next match and **Show matching rows only**, **Filter rows**, **Columns** and **More grid actions**. The Export menu copies the page or selection as CSV or opens the file export dialog; formats and row scopes are listed in [known limitations](../../docs/known-limitations.md#gpui-frontend-appsgpui-unsupported-preview). Where each surface opens is set in [docs/ui-design.md](../../docs/ui-design.md#where-content-goes-gpui).
+- A result toolbar: progress, a paging menu (500, 1,000, 5,000 or 20,000 rows per page, **Scroll continuously**, or **Append pages**, which keeps earlier pages in view), Previous page, the row range and Next page, an Export menu, Find with Previous and Next match and **Show matching rows only**, **Filter rows**, **Columns** and **More grid actions**. The Export menu copies the page or selection as CSV or opens the file export dialog; formats and row scopes are listed in [known limitations](../../docs/known-limitations.md#gpui-desktop-window-appsgpui). Where each surface opens is set in [docs/ui-design.md](../../docs/ui-design.md#where-content-goes-gpui).
 - A WHERE row on table tabs: the clause is sent to the database through the shared browse query, so it filters the whole table, not only the loaded rows. Enter or Apply reloads the table, Clear removes the clause, and a chip shows the current sort.
 - A filter row for loaded rows (Ctrl+F): a predicate such as `label contains 7`, Apply and Clear all.
 - A compare bar with Whole row and Key: value.
@@ -116,7 +116,7 @@ The GitHub macOS check builds the GPUI package in the root workspace on a macOS 
 
 ## Desktop entry
 
-The Linux archive carries `share/applications/com.bookie.linux.desktop` and the icon under `share/icons/hicolor/scalable/apps/`. The entry runs `bookie %U`, so a file manager or browser can open SQLite and DuckDB files, `.sql` scripts and `postgres://`, `mysql://` and `sqlite://` links in the app. It shares the GTK app id. The GPUI archive also carries the DuckDB MIME definition in `share/mime/packages/`. The source is `apps/gpui/packaging/com.bookie.linux.desktop`.
+The Linux archive carries `share/applications/com.bookie.linux.desktop` and the icon under `share/icons/hicolor/scalable/apps/`. The entry runs `bookie %U`, so a file manager or browser can open SQLite and DuckDB files, `.sql` scripts and `postgres://`, `mysql://` and `sqlite://` links in the app. It uses the `com.bookie.linux` application ID. The archive also carries the DuckDB MIME definition in `share/mime/packages/`. The source is `apps/gpui/packaging/com.bookie.linux.desktop`.
 
 ## Scroll and memory measurement
 
@@ -133,8 +133,6 @@ The script starts the release binary on the current display, waits for the appli
 The application prints `PROTOTYPE_FIRST_FRAME`, `PROTOTYPE_SCROLL_DONE steps=… elapsed_ms=…` and, in frame mode, `frame_p50_ms`, `frame_p95_ms`, `frame_p99_ms` and `frame_max_ms`.
 
 ## Limits
-
-Features that the linux-v0.2.12 tree or shared services have but GPUI does not yet expose are listed in [archive/design/gpui-feature-gaps.md](../../docs/archive/design/gpui-feature-gaps.md).
 
 - A normal launch opens the connection screen. A saved connection can be opened from the Home page. An empty catalog opens a query tab on the live connection. Set `BOOKIE_PROTOTYPE_TABLE` and either `BOOKIE_PROTOTYPE_FILE` for SQLite or DuckDB or `BOOKIE_PROTOTYPE_CONNECTION` for a saved connection to load a live table through `ReadSession`. A table opened with `BOOKIE_PROTOTYPE_FILE` is read-only; writes need a saved writable connection. Live data is capped at 100,000 rows and subject to the shared decoded-byte and cell budgets. The status marks results that may be incomplete. PostgreSQL table loads use a read-only repeatable-read cursor for the duration of each load. Other drivers use separate page reads, and the status warns that concurrent changes may skip or repeat rows.
 - Cells are `bookie_core::Value` throughout (`Cell` is a type alias), so driver values and synthetic values use the same type. Tests cover typed round trips and bounded JSON previews.

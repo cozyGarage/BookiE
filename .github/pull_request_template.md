@@ -17,4 +17,4 @@ For a behavior change, include the issue's user-visible Given / When / Then scen
 - Unrun, blocked or pending checks:
 - Required acceptance checks: pending / complete
 
-For UI findings, include the Linux distribution, desktop and display protocol, BookiE commit and install method, and database/version when relevant. Redact secrets and private data from logs and screenshots.
+For UI findings, include the operating system, desktop session and display protocol (or macOS Metal), BookiE commit and install method, and database/version when relevant. Redact secrets and private data from logs and screenshots.

@@ -360,3 +360,11 @@ fn bit_budget_counts_decoded_bits_instead_of_storage_bytes() {
     assert_eq!(cell_payload_bytes(&ValueRef::Blob(&[0, 255]), true), 8);
     assert_eq!(cell_payload_bytes(&ValueRef::Blob(&[7, 254]), false), 2);
 }
+
+#[test]
+fn duckdb_declares_stable_maturity() {
+    assert_eq!(
+        DuckdbDriver.capabilities().maturity,
+        bookie_core::DriverMaturity::Stable
+    );
+}

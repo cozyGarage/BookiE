@@ -4,7 +4,7 @@ Use this page to select checks and hand off work. The executable catalog is [tes
 
 ## Current desktop target
 
-New product work targets GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The GTK app is no longer in the tree; its toolkit requirements are recorded in the [packaging archive](archive/gtk/platforms-packaging.md) ([ADR 0021](decisions/archive/0021-toolkit-floor.md)).
+BookiE targets GPUI (`apps/gpui`) across Linux and macOS ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md), [ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)).
 
 ## Start here
 
@@ -92,7 +92,7 @@ Missing tools, nonzero exits, timeouts, cancellations and absent required test s
 | `tls` | CA, hostname, encryption and plaintext refusal against real servers | Docker Compose and generated private fixture certificates |
 | `ssh` | SSH agent authentication and OpenSSH sessions | Docker and OpenSSH client tools |
 | `postgres-release` | Policy, TLS/SSH, lock, cancellation, rollback and reconnect | Docker Compose, keyring/D-Bus and generated materials |
-| `security-policy` | Policy/MCP permissions, allowlists, bounds and audit behavior | Non-GTK dependencies; does not prove every server authorization mode |
+| `security-policy` | Policy/MCP permissions, allowlists, bounds and audit behavior | Headless crate dependencies; does not prove every server authorization mode |
 | `supply-chain` | Advisory, license and dependency-source policy | `cargo-deny`, `cargo-audit`, network; repository exceptions remain explicit |
 | `app-server` | App parser, grid-edit, MCP preview safety and large MySQL text preview contracts | Docker and source-pinned consumers bundle; `consumers` on both providers |
 | `keyring` | Registered Secret Service contracts | Private D-Bus, gnome-keyring and libsecret tools |
@@ -104,7 +104,7 @@ Build/package, mutation, coverage and acceptance retain their existing entrypoin
 | --- | --- | --- |
 | Mutation | The configured mutation workflow | Review selected, caught, missed, timed-out and unviable mutants for the exact source revision |
 | Coverage | The configured coverage workflow | Review the report and configured coverage floor for the exact source revision |
-| Installed acceptance | [Manual feature checklist](archive/gtk/manual-verification-0.2-features.md) | VM/desktop version, Wayland session, package checksum, steps, result and screenshots in a private verification record |
+| Installed acceptance | GPUI desktop acceptance | Linux desktop session or macOS host version, package/build checksum, steps, result and screenshots in a private verification record |
 
 ## Hosted checks
 
@@ -169,13 +169,11 @@ Secure connection coverage is engine-specific. Track valid auth, rejected auth, 
 
 ## Release qualification
 
-For each release candidate, maintainers select the applicable platform checks. Correctness qualification requires regressions for resolved findings; installed-package, Wayland, upgrade/rollback and soak claims require evidence from those environments. Docker supplies deterministic servers and Xvfb supplies automated GTK interaction. Xvfb and widget passes cannot certify native desktop behavior. All required release checks must pass before publication.
+For each release candidate, maintainers select the applicable platform checks. Correctness qualification requires regressions for resolved findings; installed-package, Wayland/Metal windowing, upgrade/rollback and soak claims require evidence from those environments. Docker supplies deterministic servers and headless GPUI tests cover simulated interactions, but headless runs cannot certify native desktop rendering or accessibility. All required release checks must pass before publication.
 
 ## Static-analysis triage
 
 Confirm framework-specific findings against the framework's documented behavior before changing source. Record a concise disposition for confirmed false positives and avoid adding source suppressions unless the analyzer cannot express the exception another way.
-
-Confirmed GTK CSS selector triage for SonarCloud lives in the [GTK test archive](archive/gtk/testing-gtk.md#sonarcloud-gtk-css-node-selectors).
 
 
 ## CI tiers
@@ -197,7 +195,7 @@ GitHub runs GPUI Linux tests on Ubuntu 24.04; the Debian testing image used by s
 
 Changing this table also updates `scripts/check-ci-jobs.py` and `scripts/tests/test_ci_workflow.py` in the same change.
 
-`scripts/forgejo-gate.sh` requires the requested local ref to resolve to the checked-out `HEAD`, ensures that commit exists on its gate ref, then dispatches `ci.yml` for that exact SHA. Check out the exact revision before running it. Before dispatching, it cancels any earlier queued or running gate on the same ref for a different commit, so a branch that moves does not leave stale runs waiting on the serial runner (never on `main`). Because a newer revision supersedes a gate on the same ref, use one gating owner per PR branch. The helper prints the Forgejo run URL and both the repository run number and API id. Do not pipe its output through `tail` or `head`: the script's exit status is the gate verdict, and a pipeline can hide it unless the caller enables `pipefail`. API lookup failures report an unknown verdict and exit non-zero. The workflow's push trigger is limited to `main`, but the helper uses `workflow_dispatch` and always starts a full run, even if a push run for that SHA already succeeded. The helper will not update protected Forgejo `main`; use a task ref to gate a main commit that has not been pushed to Forgejo. Hosted Forgejo gates require GPUI build and tests and retain shared driver, security and headless coverage; they do not run the GTK or distro-floor layers. The Forgejo driver matrix includes every workspace driver crate, with the fixture image list checked against each driver's tests.
+`scripts/forgejo-gate.sh` requires the requested local ref to resolve to the checked-out `HEAD`, ensures that commit exists on its gate ref, then dispatches `ci.yml` for that exact SHA. Check out the exact revision before running it. Before dispatching, it cancels any earlier queued or running gate on the same ref for a different commit, so a branch that moves does not leave stale runs waiting on the serial runner (never on `main`). Because a newer revision supersedes a gate on the same ref, use one gating owner per PR branch. The helper prints the Forgejo run URL and both the repository run number and API id. Do not pipe its output through `tail` or `head`: the script's exit status is the gate verdict, and a pipeline can hide it unless the caller enables `pipefail`. API lookup failures report an unknown verdict and exit non-zero. The workflow's push trigger is limited to `main`, but the helper uses `workflow_dispatch` and always starts a full run, even if a push run for that SHA already succeeded. The helper will not update protected Forgejo `main`; use a task ref to gate a main commit that has not been pushed to Forgejo. Hosted Forgejo gates require GPUI build and tests and retain shared driver, security and headless coverage; they do not run the distro-floor layers. The Forgejo driver matrix includes every workspace driver crate, with the fixture image list checked against each driver's tests.
 
 ### Docker tests no hosted job runs
 
@@ -213,7 +211,7 @@ Other drivers' standalone files (for example ClickHouse `commit_resolution`, Red
 
 ### Pull request hygiene checks
 
-These pull-request checks provide fast feedback for the exact revision and need no database or GTK. Passing them does not certify acceptance tiers they did not run.
+These pull-request checks provide fast feedback for the exact revision and need no database or display server. Passing them does not certify acceptance tiers they did not run.
 
 `scripts/forgejo-gate.sh` posts a `Forgejo regression gate` commit status (success or failure) on the exact head through `gh` when `gh` is signed in, and only warns when it cannot. Set `FORGEJO_GATE_GITHUB_REPO=` to skip posting. The `protect main` ruleset requires no check: GitHub Actions is too slow to gate every pull request, so code changes are accepted through the Forgejo train and `scripts/forgejo-gate.sh`. CodeQL and SonarCloud stay reference scans.
 
