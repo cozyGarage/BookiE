@@ -189,7 +189,7 @@ impl ConnectionProvider for GuardedProvider {
     }
 }
 
-async fn guarded_bridge(fixture: &Fixture, audit: Arc<TestAudit>) -> (McpBridge, bookie_mcp::McpToken) {
+async fn guarded_bridge<I: Image>(fixture: &Fixture<I>, audit: Arc<TestAudit>) -> (McpBridge, bookie_mcp::McpToken) {
     let directory = tempfile::tempdir().unwrap();
     let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
     let (_, plaintext) = tokens
