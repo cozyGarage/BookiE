@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "support/exact_grid_original.rs"]
 mod exact_grid_original;
-#[path = "../../shared/result_files.rs"]
+#[path = "support/result_files.rs"]
 mod result_files;
 #[path = "../../shared/xlsx_assertions.rs"]
 mod xlsx_assertions;
