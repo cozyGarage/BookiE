@@ -1,1 +1,1 @@
-ClickHouse: Edit Comment changes an existing column's comment, and tables can get a comment in Create Table and Edit Comment.
+ClickHouse: Edit Comment changes or clears an existing column's comment and the table's comment.
