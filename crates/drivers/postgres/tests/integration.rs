@@ -68,11 +68,8 @@ mod array_contract;
 #[path = "support/custom_array_contract.rs"]
 mod custom_array_contract;
 
-#[path = "support/range_array_contract.rs"]
-mod range_array_contract;
-
-#[path = "support/range_scalar_contract.rs"]
-mod range_scalar_contract;
+#[path = "support/range_contract.rs"]
+mod range_contract;
 
 #[path = "support/undecodable_log.rs"]
 mod undecodable_log;
