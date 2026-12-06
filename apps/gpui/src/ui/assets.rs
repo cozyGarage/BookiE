@@ -70,31 +70,75 @@ icons!(
     "list-filter",
     "activity",
     "bookmark",
+    "archive-restore",
 );
 
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        Ok(ICONS
-            .iter()
-            .find(|(name, _)| *name == path)
-            .map(|(_, bytes)| Cow::Borrowed(*bytes)))
+        match ICONS.iter().find(|(name, _)| *name == path) {
+            Some((_, bytes)) => Ok(Some(Cow::Borrowed(*bytes))),
+            None => gpui_kit::assets::Assets.load(path),
+        }
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        Ok(ICONS
+        let mut names: Vec<SharedString> = ICONS
             .iter()
             .filter(|(name, _)| name.starts_with(path))
             .map(|(name, _)| SharedString::from(*name))
-            .collect())
+            .collect();
+        for name in gpui_kit::assets::Assets.list(path)? {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Ok(names)
     }
+}
+
+pub fn icon_path(name: &str) -> SharedString {
+    let path = SharedString::from(format!("icons/{name}.svg"));
+    debug_assert!(
+        matches!(Assets.load(&path), Ok(Some(_))),
+        "icon {name:?} is not bundled"
+    );
+    path
 }
 
 pub fn icon(name: &'static str, color: u32) -> gpui::Svg {
     gpui::svg()
-        .path(SharedString::from(format!("icons/{name}.svg")))
+        .path(icon_path(name))
         .size(gpui::px(bookie_gpui::theme::size::ICON))
         .flex_none()
         .text_color(gpui::rgb(color))
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::AssetSource;
+
+    use super::{Assets, ICONS};
+
+    #[test]
+    fn our_icons_win_and_component_icons_fall_back_to_the_kit_bundle() {
+        for (path, bytes) in ICONS {
+            assert_eq!(Assets.load(path).unwrap().as_deref(), Some(*bytes), "{path}");
+        }
+        for name in [
+            "close",
+            "loader",
+            "loader-circle",
+            "eye-off",
+            "circle-x",
+            "chevrons-up-down",
+            "sort-ascending",
+            "sort-descending",
+            "window-close",
+        ] {
+            let path = format!("icons/{name}.svg");
+            assert!(matches!(Assets.load(&path), Ok(Some(_))), "{path} draws blank");
+        }
+    }
 }

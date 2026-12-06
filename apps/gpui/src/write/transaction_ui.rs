@@ -546,7 +546,7 @@ impl GridView {
 }
 
 fn transaction_actions_menu(theme: Theme, cx: &mut Context<GridView>) -> impl IntoElement {
-    use gpui_component::menu::DropdownMenu as _;
+    use gpui_kit::component::menu::DropdownMenu as _;
     let owner = cx.entity().downgrade();
     crate::surfaces::select_button(
         "transaction-actions",

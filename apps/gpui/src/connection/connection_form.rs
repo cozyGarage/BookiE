@@ -9,7 +9,7 @@ use crate::GridView;
 use crate::surfaces::{Button, ButtonKind, button, group, group_rows, segment, segmented, unavailable_button};
 use crate::text_input::TextInput;
 use bookie_gpui::theme::{Theme, size};
-use gpui_component::Disableable as _;
+use gpui_kit::component::Disableable as _;
 
 const UNSUPPORTED_KERBEROS: &str = "Kerberos authentication is unavailable for this database type";
 
@@ -897,7 +897,7 @@ impl GridView {
     }
 
     fn connection_color_row(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::button::{Button, ButtonVariants};
+        use gpui_kit::component::button::{Button, ButtonVariants};
         use gpui_kit::component::{Selectable as _, Sizable as _};
 
         let swatches = std::iter::once(None).chain(
@@ -1135,23 +1135,17 @@ impl GridView {
     }
 
     fn read_only_toggle(&self, _theme: Theme, cx: &mut Context<Self>) -> Div {
-        let on = self.connection_form.read_only;
-        let view = cx.entity();
         div()
             .flex()
             .items_center()
             .gap_2()
-            .child(
-                gpui_kit::component::switch::Switch::new("connection-read-only")
-                    .accessibility_label("Read-only")
-                    .checked(on)
-                    .on_click(move |on, _, cx| {
-                        view.update(cx, |this, cx| {
-                            this.connection_form.read_only = *on;
-                            cx.notify();
-                        });
-                    }),
-            )
+            .child(crate::surfaces::switch(
+                "connection-read-only",
+                "Read-only",
+                self.connection_form.read_only,
+                cx,
+                |this, on| this.connection_form.read_only = on,
+            ))
             .child("Read-only")
     }
 

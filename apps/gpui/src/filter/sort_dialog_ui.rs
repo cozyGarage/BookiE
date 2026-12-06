@@ -1,7 +1,7 @@
 use bookie_app_services::read_session::TableSort;
 use bookie_app_services::sort_keys::{MAX_SORT_KEYS, SortKeys};
 use bookie_core::TableInfo;
-use gpui_component::Disableable as _;
+use gpui_kit::component::Disableable as _;
 
 use crate::surfaces::{ButtonKind, button, icon_button, task_bar, task_bar_frame, task_title};
 use crate::*;
@@ -140,7 +140,7 @@ impl GridView {
     }
 
     fn sort_key_row(&self, index: usize, key: &TableSort, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let last = index + 1 == self.grid.sort.keys.len();
         let names: Vec<gpui::SharedString> = self.sort_dialog_columns().into_iter().map(Into::into).collect();
         let selected: gpui::SharedString = key.column.clone().into();

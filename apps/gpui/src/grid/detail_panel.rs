@@ -1,7 +1,7 @@
 use bookie_gpui::detail::{Detail, detail_of};
 use bookie_gpui::theme::{Theme, size};
 use gpui::{Div, Stateful, StyledImage as _, div, prelude::*, px, relative, rgb};
-use gpui_component::checkbox::Checkbox;
+use gpui_kit::component::checkbox::Checkbox;
 
 use crate::GridView;
 use crate::surfaces::{ListState, list_state, section_header, segment, segmented};

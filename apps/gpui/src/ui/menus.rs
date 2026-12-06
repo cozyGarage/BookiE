@@ -3,9 +3,9 @@ use gpui::{
     App, Context, DismissEvent, Entity, Pixels, Point, SharedString, Subscription, WeakEntity, Window, div, prelude::*,
     px, rgb,
 };
-use gpui_component::Icon;
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::TestSupportExt as _;
+use gpui_kit::component::Icon;
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 
 use crate::GridView;
 use crate::ui_theme::ThemeExt as _;
@@ -180,7 +180,7 @@ pub(crate) fn set_enabled(groups: &mut [Group], id: &str, enabled: bool) {
 }
 
 fn icon_for(name: &str) -> Icon {
-    Icon::empty().path(SharedString::from(format!("icons/{name}.svg")))
+    Icon::empty().path(crate::assets::icon_path(name))
 }
 
 fn row(label: SharedString, shortcut: Option<String>, destructive: bool, cx: &App) -> gpui::AnyElement {

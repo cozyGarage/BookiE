@@ -260,7 +260,7 @@ impl GridView {
     }
 
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let active = self.active_filter_count();
         let clearable = self.can_clear_filters();
         let (by_rule, with_sql) = (self.can_filter_by_rule(), self.shows_server_filter());

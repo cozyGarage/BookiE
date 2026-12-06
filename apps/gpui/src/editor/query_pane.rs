@@ -1,8 +1,8 @@
 use bookie_gpui::keymap::Command;
 use bookie_gpui::messages::MessageKind;
 use gpui::{Context, Div, MouseDownEvent, Stateful, Window, div, prelude::*, px, rgb};
-use gpui_component::RopeExt as _;
-use gpui_component::menu::DropdownMenu as _;
+use gpui_kit::component::RopeExt as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 
 use crate::chrome::{SQL, TOOLBAR_HEIGHT};
 use crate::surfaces::{

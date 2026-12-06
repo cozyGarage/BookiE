@@ -12,8 +12,8 @@ use gpui::{
     Context, Decorations, Div, MouseDownEvent, ScrollStrategy, Stateful, Window, WindowControls, div, prelude::*, px,
     rgb, uniform_list,
 };
-use gpui_component::scroll::ScrollableElement;
 use gpui_kit::TestSupportExt as _;
+use gpui_kit::component::scroll::ScrollableElement;
 
 use crate::GridView;
 use crate::assets::icon;
@@ -201,7 +201,7 @@ impl GridView {
     }
 
     fn overflow_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let groups = crate::menus::command_groups(self, crate::menus::OVERFLOW_GROUPS);
         crate::surfaces::menu_button(
             "more",
@@ -506,7 +506,7 @@ impl GridView {
     }
 
     fn toolbar_import_export_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let owner = cx.entity().downgrade();
         let groups = crate::menus::command_groups(self, crate::menus::IMPORT_EXPORT_GROUPS);
         crate::surfaces::menu_button(
@@ -546,7 +546,7 @@ impl GridView {
     }
 
     fn sidebar_connection_switcher(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+        use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
         let active = self.live.as_deref().and_then(|live| {
             live.saved
@@ -897,7 +897,7 @@ fn tab_icon_name(tab: &Tab) -> &'static str {
         Tab::History => "clock",
         Tab::AuditLog => "shield",
         Tab::Diagram => "database",
-        Tab::Snapshots => "history",
+        Tab::Snapshots => "archive-restore",
         Tab::Query => "terminal",
         Tab::Table(_) => "table",
     }
@@ -952,16 +952,32 @@ impl GridView {
             .child(self.tab_title_for_display(tab))
             .when(dirty, |el| el.child(div().text_color(rgb(theme.warning)).child("•")));
         item = if selected {
-            item.bg(rgb(theme.background))
+            item.relative()
+                .bg(rgb(theme.background))
                 .text_color(rgb(theme.foreground))
-                .border_b_2()
-                .border_color(rgb(theme.foreground))
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(bookie_gpui::theme::size::OPTICAL))
+                        .bg(rgb(theme.foreground)),
+                )
         } else {
             item.text_color(rgb(theme.muted_foreground))
                 .hover(move |style| style.bg(rgb(theme.accent)))
         };
         if index > 0 {
-            item = item.child(tab_close_button(index, theme, cx));
+            item = item.child(tab_close_button(index, theme, cx)).on_mouse_down(
+                gpui::MouseButton::Middle,
+                cx.listener(move |this, _, window, cx| {
+                    this.request_close_tab(index, window, cx);
+                    this.show_current_table(window, cx);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            );
         }
         self.with_tab_menu(item, index, cx)
             .on_click(cx.listener(move |this, _, window, cx| {

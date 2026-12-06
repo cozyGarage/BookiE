@@ -1,11 +1,30 @@
 use bookie_gpui::theme::{Theme, size};
 use gpui::{AnyElement, Div, ElementId, Role, SharedString, Stateful, div, prelude::*, px, rgb};
-pub(crate) use gpui_component::button::Button;
-use gpui_component::button::ButtonVariants as _;
-use gpui_component::{Disableable as _, Selectable as _};
 use gpui_kit::component::Sizable as _;
+pub(crate) use gpui_kit::component::button::Button;
+use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::{Disableable as _, Selectable as _};
 
 use crate::assets::icon;
+
+pub(crate) fn switch(
+    id: &'static str,
+    label: &'static str,
+    checked: bool,
+    cx: &mut gpui::Context<crate::GridView>,
+    set: impl Fn(&mut crate::GridView, bool) + 'static,
+) -> gpui_kit::component::switch::Switch {
+    let view = cx.entity();
+    gpui_kit::component::switch::Switch::new(id)
+        .accessibility_label(label)
+        .checked(checked)
+        .on_click(move |on, _, cx| {
+            view.update(cx, |this, cx| {
+                set(this, *on);
+                cx.notify();
+            });
+        })
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ButtonKind {
@@ -85,7 +104,7 @@ pub(crate) fn tip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let text = text.into();
-    move |window, cx| gpui_component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+    move |window, cx| gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
 }
 
 fn truncation_tooltip(text: &SharedString) -> Option<SharedString> {

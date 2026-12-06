@@ -20,7 +20,7 @@ struct MenuProbe;
 
 impl Render for MenuProbe {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+        use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
         menu_button(
             "probe-menu",
@@ -273,7 +273,7 @@ struct BarMenuProbe;
 
 impl Render for BarMenuProbe {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+        use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
         let theme = Theme::light();
         let long = "A very long schema name that cannot fit in the trigger";
         div()

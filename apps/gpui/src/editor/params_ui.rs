@@ -119,7 +119,7 @@ impl GridView {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let owner = cx.entity().downgrade();
         let options: Vec<(gpui::SharedString, ParameterKind)> = ParameterKind::ALL
             .iter()

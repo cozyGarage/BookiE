@@ -5,7 +5,7 @@ use crate::surfaces::{ButtonKind, button, task_bar_frame};
 use crate::*;
 use bookie_app_services::connection_bundle as bundles;
 use bookie_gpui::messages::plural;
-use gpui_component::scroll::ScrollableElement;
+use gpui_kit::component::scroll::ScrollableElement;
 
 #[derive(Default)]
 pub(crate) struct BundleState {

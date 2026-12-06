@@ -1,6 +1,6 @@
 use bookie_core::CatalogObject;
 use bookie_core::sql_ddl::build_restart_sequence;
-use gpui_component::menu::PopupMenu;
+use gpui_kit::component::menu::PopupMenu;
 
 use crate::ui::palette_state::PaletteMode;
 use crate::*;

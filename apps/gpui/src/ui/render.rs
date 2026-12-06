@@ -8,8 +8,8 @@ use crate::surfaces::{
 };
 use crate::*;
 use gpui::uniform_list;
-use gpui_component::Disableable as _;
-use gpui_component::FocusTrapElement as _;
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::FocusTrapElement as _;
 
 impl GridView {
     fn sync_surface_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -146,7 +146,7 @@ impl GridView {
     }
 
     fn page_options(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
 
         let owner = cx.entity().downgrade();
         let rows = self.grid.pager.rows();
@@ -275,7 +275,7 @@ impl GridView {
     }
 
     fn export_menu_button(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let groups = crate::menus::command_groups(self, crate::menus::EXPORT_GROUPS);
         crate::surfaces::menu_button(
             "grid-export",
@@ -286,7 +286,7 @@ impl GridView {
     }
 
     fn grid_more_menu(&self, hidden: usize, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let mut groups = crate::menus::command_groups(self, crate::menus::GRID_MORE_GROUPS);
         crate::menus::set_enabled(&mut groups, "show-hidden-columns", hidden > 0);
         crate::menus::set_enabled(&mut groups, "compare", self.live.is_none());
@@ -299,7 +299,7 @@ impl GridView {
     }
 
     fn grid_wide_actions(&self, hidden: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let columns = crate::menus::command_groups(self, crate::menus::COLUMN_GROUPS);
         div()
             .flex()
