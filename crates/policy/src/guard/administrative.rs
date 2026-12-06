@@ -14,6 +14,7 @@ pub enum AdministrativeOperation {
     SnapshotList,
     SnapshotRestore,
     SnapshotDelete,
+    SnapshotRecover,
 }
 
 impl AdministrativeOperation {
@@ -26,6 +27,7 @@ impl AdministrativeOperation {
             Self::SnapshotList => "LIST DATABASE SNAPSHOTS",
             Self::SnapshotRestore => "RESTORE DATABASE SNAPSHOT",
             Self::SnapshotDelete => "DELETE DATABASE SNAPSHOT",
+            Self::SnapshotRecover => "RECOVER DATABASE SNAPSHOT STATE",
         }
     }
 
@@ -38,6 +40,7 @@ impl AdministrativeOperation {
             Self::SnapshotList => "administrative_snapshot_list",
             Self::SnapshotRestore => "administrative_snapshot_restore",
             Self::SnapshotDelete => "administrative_snapshot_delete",
+            Self::SnapshotRecover => "administrative_snapshot_recover",
         }
     }
 
@@ -290,7 +293,8 @@ fn administrative_analysis(operation: AdministrativeOperation) -> StatementAnaly
         }
         AdministrativeOperation::Backup
         | AdministrativeOperation::Subscribe
-        | AdministrativeOperation::SnapshotList => Effects::READS.union(Effects::ADMIN),
+        | AdministrativeOperation::SnapshotList
+        | AdministrativeOperation::SnapshotRecover => Effects::READS.union(Effects::ADMIN),
     };
     StatementAnalysis {
         facts: StatementFacts {
