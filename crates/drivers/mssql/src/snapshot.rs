@@ -13,6 +13,7 @@ use crate::{MssqlConnection, as_bool, as_i64, as_text, open_for, run_execute};
 
 const LEGACY_METADATA_ENGINE_ID: &str = "mssql-native-snapshot-v1";
 const METADATA_ENGINE_ID: &str = "mssql-native-snapshot-v2";
+const SQL_SERVER_LINUX_INTRODUCED_MAJOR_VERSION: i64 = 14;
 const DATA_PAGE_BYTES: u64 = 8192;
 const SNAPSHOT_LOCK_TIMEOUT_MS: i32 = 10_000;
 
@@ -220,8 +221,7 @@ impl MssqlSnapshotSession {
         product_major_version: Option<i64>,
         control: &OperationControl,
     ) -> Result<Option<String>, DriverError> {
-        if product_major_version.is_some_and(|version| version < 14) {
-            // SQL Server on Linux begins with SQL Server 2017.
+        if product_major_version.is_some_and(|version| version < SQL_SERVER_LINUX_INTRODUCED_MAJOR_VERSION) {
             return Ok(Some("Windows".into()));
         }
         if product_major_version.is_none() {
