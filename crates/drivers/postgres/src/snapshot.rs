@@ -934,7 +934,11 @@ fn maintenance_database(source: &str) -> &'static str {
 
 fn snapshot_identity_error(error: DriverError) -> DriverError {
     match error {
-        DriverError::Cancelled | DriverError::TimedOut | DriverError::Disconnected => error,
+        DriverError::Cancelled
+        | DriverError::TimedOut
+        | DriverError::Disconnected
+        | DriverError::SessionEndedByServer { .. }
+        | DriverError::OperationOutcomeUnknown { .. } => error,
         _ => DriverError::Unsupported(
             "PostgreSQL managed snapshots require access to the cluster system identifier".into(),
         ),
@@ -995,4 +999,21 @@ fn quote_setting(value: &str) -> Result<String, DriverError> {
         ));
     }
     Ok(value.split('.').map(quote_identifier).collect::<Vec<_>>().join("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identity_lookup_preserves_uncertain_operation_outcomes() {
+        let error = DriverError::OperationOutcomeUnknown {
+            source: Box::new(DriverError::TimedOut),
+        };
+
+        assert!(matches!(
+            snapshot_identity_error(error),
+            DriverError::OperationOutcomeUnknown { .. }
+        ));
+    }
 }
