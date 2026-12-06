@@ -10,7 +10,7 @@ BookiE is a free, open-source database client for data analysts, database admini
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/browse-dark.png">
-    <img alt="BookiE browsing a table of books, with column types, a key mark on the primary key and a link mark on the foreign key" src="docs/images/browse-light.png" width="100%">
+    <img alt="BookiE browsing a table of forum users, with column types and a key mark on the primary key" src="docs/images/browse-light.png" width="100%">
   </picture>
 </p>
 
