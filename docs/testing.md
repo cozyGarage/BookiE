@@ -184,7 +184,7 @@ The synthetic SQL completion benchmark measures catalog sizes and script sizes a
 cargo run --release -p bookie-app-services --example completion_benchmark
 ```
 
-It reports host lookup timings without UI rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive UI latency. Installed-app keyboard path rules and stall monitoring live in the [GTK test archive](archive/gtk/testing-gtk.md).
+It reports host lookup timings without UI rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive UI latency.
 
 Disposable PostgreSQL fixtures use tmpfs and disable `fsync`, `synchronous_commit` and `full_page_writes`. MySQL and MariaDB use tmpfs and disable transaction-log, doublewrite and binlog syncing; SQL Server uses tmpfs with writable permissions for its non-root service account. Lost-ack, crash and restart cases use durable containers so they still exercise persistent storage. The Docker tests assert the database settings and mounted filesystem.
 
@@ -337,8 +337,6 @@ A first `plan` job runs `scripts/ci-nightly-plan.py` and every other job reads i
 ## Other test documents
 
 - [Validation playbook](validation-playbook.md) (executable layer catalog and required checks)
-- [GTK test archive](archive/gtk/testing-gtk.md) (installed safety, profiles, CSS triage, grid abort diagnosis)
-- [GTK manual verification](archive/gtk/manual-verification-0.2-features.md)
 - [Data-integrity suite](data-integrity.md)
 
 ## Recording classification expectations

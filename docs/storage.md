@@ -40,7 +40,6 @@ graph TD
 | Preferences | JSON | `$XDG_CONFIG_HOME/bookie/preferences.json` |
 | Window state | JSON | `$XDG_CONFIG_HOME/bookie/window.json` |
 | GPUI fonts, theme and window geometry | JSON | `$XDG_CONFIG_HOME/bookie-gpui/settings.json` and `window.json` (ignores `BOOKIE_PROFILE`) |
-| Open sessions (multi-window restore keys) | JSON | `$XDG_CONFIG_HOME/bookie/open-sessions.json` |
 | Workspace tabs | JSON | `$XDG_CONFIG_HOME/bookie/workspace_state.json` |
 | Column widths | JSON | `$XDG_CONFIG_HOME/bookie/column_widths.json` |
 | Table filters | JSON | `$XDG_CONFIG_HOME/bookie/filter_settings.json` |
@@ -74,7 +73,9 @@ Connection records contain host, port, database, username, TLS mode, read-only s
 
 Shared application services (`bookie-app-services`) own workspace layout records, closed-draft recovery, named filters, and column-width storage under the shared XDG config directory. Unreadable persisted state must not be assumed to reset safely to defaults. GPUI fonts, theme, data preferences, and window geometry stay under `$XDG_CONFIG_HOME/bookie-gpui/` (see intro).
 
-Per-connection workspace tab records (`workspace_state.json`) remain keyed by saved connection UUID. GPUI multi-session window persistence (`open-sessions.json`) is tracked under [#3715](https://github.com/cozyGarage/BookiE/issues/3715).
+No current build reads or writes `open-sessions.json`; files left by older builds are ignored. GPUI multi-session restore is tracked in [#3715](https://github.com/cozyGarage/BookiE/issues/3715).
+
+Workspace tab records, draft files and the background writer live in `workspace_state` / `workspace_disk` / `tab_mark` ([#4107](https://github.com/cozyGarage/BookiE/issues/4107)). Workspace state is keyed by connection UUID and limited before it is written. Unknown tab variants deserialize as `Unknown` and are dropped during restore. This lets an older build ignore a newer tab kind without rejecting the whole workspace file. Editor bodies are separate private draft files. Individual file replacements are atomic, but a workspace save is not atomic across all draft files and metadata: a later failure can leave an earlier draft updated ([#1821](https://github.com/cozyGarage/BookiE/issues/1821)). Prefetch currently loads all saved connections, so one unreadable draft can prevent restoring an unrelated requested workspace ([#1822](https://github.com/cozyGarage/BookiE/issues/1822)).
 
 ## Query history
 

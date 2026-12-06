@@ -10,7 +10,7 @@ BookiE is a free, open-source, cross-platform desktop database client for Linux 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/browse-dark.png">
-    <img alt="BookiE browsing the users table with column types, a primary key marker, and boolean checkboxes" src="docs/images/browse-light.png" width="100%">
+    <img alt="BookiE browsing the forum.sqlite users table, with column types, a primary key marker, and boolean checkboxes" src="docs/images/browse-light.png" width="100%">
   </picture>
 </p>
 

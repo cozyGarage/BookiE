@@ -593,20 +593,6 @@ impl StatementTarget {
             Self::Retired { .. } => Err(retired_session_error()),
         }
     }
-
-    pub async fn session_state(&self) -> Option<(Uuid, bool, bool)> {
-        match self {
-            Self::Pool(_) | Self::GuardedPool(_) => None,
-            Self::Retired { id } => Some((*id, false, false)),
-            Self::Session { id, shared } => {
-                let session = shared.lock().await;
-                Some(match session.as_ref() {
-                    Some(session) => (*id, session.transaction_open(), session.is_usable()),
-                    None => (*id, false, false),
-                })
-            }
-        }
-    }
 }
 
 pub async fn open_query_cursor_on_target(

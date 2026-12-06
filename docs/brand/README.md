@@ -77,4 +77,4 @@ Descriptions are short, plain and specific. They say what BookiE does and what i
 
 ## Screenshots
 
-Screenshots in [`docs/images/`](../images/) are rendered headlessly from the GPUI desktop app via `scripts/gpui-screenshots.sh` against the synthetic `forum.sqlite` fixture in light and dark themes. Take new screenshots at 1280 by 800, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.
+Screenshots in [`docs/images/`](../images/) are rendered headlessly from the GPUI desktop app via `scripts/gpui-screenshots.sh` against synthetic fixtures (`forum.sqlite` and sample dialog scenes) in light and dark themes. Never include real hostnames, credentials or customer data.

@@ -26,20 +26,6 @@ pub fn type_kind(cell: &Cell) -> Option<TypeKind> {
     }
 }
 
-pub fn type_color(kind: TypeKind, dark: bool) -> u32 {
-    let (light, dark_color) = match kind {
-        TypeKind::Integer => (0x1d4ed8, 0x93c5fd),
-        TypeKind::Numeric => (0x0e7490, 0x67e8f9),
-        TypeKind::String => (0x166534, 0x86efac),
-        TypeKind::Boolean => (0xc2410c, 0xfdba74),
-        TypeKind::Temporal => (0x7e22ce, 0xd8b4fe),
-        TypeKind::Structured => (0xbe185d, 0xf9a8d4),
-        TypeKind::Identifier => (0x92400e, 0xfcd34d),
-        TypeKind::Binary => (0xb91c1c, 0xfca5a5),
-    };
-    if dark { dark_color } else { light }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,24 +59,6 @@ mod tests {
         for (cell, expected) in cases {
             assert_eq!(type_kind(&cell), expected, "{cell:?}");
         }
-    }
-
-    #[test]
-    fn the_light_and_dark_palettes_differ_for_every_kind() {
-        for kind in [
-            TypeKind::Integer,
-            TypeKind::Numeric,
-            TypeKind::String,
-            TypeKind::Boolean,
-            TypeKind::Temporal,
-            TypeKind::Structured,
-            TypeKind::Identifier,
-            TypeKind::Binary,
-        ] {
-            assert_ne!(type_color(kind, false), type_color(kind, true), "{kind:?}");
-        }
-        assert_eq!(type_color(TypeKind::Integer, false), 0x1d4ed8);
-        assert_eq!(type_color(TypeKind::Integer, true), 0x93c5fd);
     }
 
     #[test]

@@ -645,6 +645,7 @@ pub async fn test(
     cancellation: tokio_util::sync::CancellationToken,
     audit: Option<&bookie_transport::TransportAuditFactory>,
     host_key_prompter: Option<std::sync::Arc<dyn bookie_ssh::openssh::Prompter>>,
+    system_openssh_on_demand: bool,
 ) -> Result<String, ConnectionSaveError> {
     validate(draft)?;
     if draft.ssh.is_some() && draft.id.is_none() {
@@ -661,6 +662,7 @@ pub async fn test(
     }
     opts.application_name = Some("BookiE".into());
     let mut environment = bookie_transport::SshEnvironment::builtin(bookie_ssh::UnknownHostKey::Refuse);
+    environment.system_openssh_on_demand = system_openssh_on_demand;
     if let Some(prompter) = host_key_prompter {
         environment.set_builtin_prompter(prompter);
     }
@@ -1100,14 +1102,14 @@ mod tests {
         file.capabilities.is_file_based = true;
         file.database = path.display().to_string();
         assert!(
-            test(&registry, &file, cancel(), None, None)
+            test(&registry, &file, cancel(), None, None, false)
                 .await
                 .unwrap()
                 .starts_with("Connected")
         );
         let mut bad = draft();
         bad.driver_id = "nonesuch".into();
-        assert!(test(&registry, &bad, cancel(), None, None).await.is_err());
+        assert!(test(&registry, &bad, cancel(), None, None, false).await.is_err());
         let mut ssh = draft();
         ssh.ssh = Some(SshDraft {
             head: hop("h", SshAuthKind::Password),
@@ -1115,7 +1117,7 @@ mod tests {
             jumps: Vec::new(),
         });
         assert!(
-            test(&registry, &ssh, cancel(), None, None)
+            test(&registry, &ssh, cancel(), None, None, false)
                 .await
                 .unwrap_err()
                 .to_string()

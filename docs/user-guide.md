@@ -21,7 +21,7 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 
 ## Connect
 
-![Saved connections with environment markers and quick actions](images/connections-light.png)
+![The home screen before any connection is saved, with New connection, shortcuts and query history](images/home-light.png)
 
 1. Click **New connection** (the `+` in the header), or use **Add Connection**, **Import from URL…**, or **Import connections…** on a fresh profile.
 2. Pick the database engine, then enter host, port, database, and user (or select the database file for SQLite / DuckDB).
@@ -31,7 +31,7 @@ You can also pass a SQLite or DuckDB file, a `.sql` script or a connection URL a
 
 ### Screen sharing
 
-In GPUI, choose **More → Privacy mode** or press `Ctrl+Shift+F12` to mask connection details while sharing your screen. The setting survives restart. Other open BookiE windows check for changes once a second. Look for **Privacy mode on** in each window before sharing it.
+Choose **More → Privacy mode** or press `Ctrl+Shift+F12` to mask connection details while sharing your screen. The setting survives restart. Other open BookiE windows check for changes once a second. Look for **Privacy mode on** in each window before sharing it.
 
 BookiE shows aliases for saved connections and hides connection form fields, history and audit previews, diagnostic details, and built-in server activity results. Turn privacy mode off to review the original diagnostic or verify a pending SSH host key. User SQL and ordinary query results remain visible. Clipboard, exports, saved profiles, and SQL execution keep their original values.
 
@@ -45,6 +45,7 @@ BookiE shows aliases for saved connections and hides connection form fields, his
 - **Environment markers**: Tag connections as **Local**, **Dev**, **Staging**, or **Production**. Production connections display a red badge, a tinted header, and `[Production]` in the window title.
 - **Keyring security**: Passwords stay in the desktop keyring (Linux Secret Service or macOS Keychain). Plaintext connection files never store credentials.
 - **Attached SQLite databases**: The SQLite driver can use configured attachments, but the connection form does not currently provide controls to add or edit them. Existing attachment lists are preserved when editing the same connection.
+- **Window connections**: One live connection per window today.
 - **Bundles**: Export or import connections with optional passphrase encryption to share configurations across machines.
 - **Peer import**: Import connection drafts from DBX, DBeaver, DataGrip, Navicat, RESP.app or Another Redis Desktop Manager. DBX import reads connection settings only; saved SQL and credentials are not imported. Other peer importers do not import credentials. Save each draft to store credentials in the platform keyring (Linux Secret Service or macOS Keychain). Unsupported engines and active transport settings are listed in the import preview.
 
@@ -52,7 +53,7 @@ BookiE shows aliases for saved connections and hides connection form fields, his
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/browse-dark.png">
-  <img alt="BookiE browsing a table with column types, keys, and cell editors" src="images/browse-light.png" width="100%">
+  <img alt="BookiE browsing a table with column types and a key mark on the primary key" src="images/browse-light.png" width="100%">
 </picture>
 
 Click any table in the sidebar to open it. Reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state.
@@ -89,7 +90,7 @@ Navigation uses **Previous** and **Next** (and First/Last where the pager offers
 
 ## Show an ER diagram
 
-Open the schema diagram from **Commands** on a live connection to inspect layout, save arrangements per schema scope, export Mermaid/DBML, and create tables, columns or relationships on eligible writable connections ([GPUI README](../apps/gpui/README.md#schema-diagrams)). BookiE reads tables of the chosen scope and draws each as a card with its columns, primary-key and foreign-key badges, and relation links. Engines that do not report foreign keys show tables without relations.
+Open the schema diagram from **Commands** on a live connection to inspect layout, save arrangements per schema scope, export Mermaid/DBML, and create tables, columns or relationships on eligible writable connections ([GPUI README](../apps/gpui/README.md#schema-diagrams)). BookiE reads the tables of that schema (up to 150, with a notice if there are more) and draws each as a card with its columns, primary-key and foreign-key badges, and relation links. Drag to pan; zoom and move with the controls the surface offers. Engines that do not report foreign keys show tables without relations.
 
 ## Run SQL
 
@@ -146,7 +147,6 @@ A search covers at most 200 tables, 24 columns in each table and 25 matching row
 ## Import and export
 
 ![Export dialog choosing row scope, file format, and CSV options](images/export-dialog.png)
-
 - **Export**: Press `Ctrl+Shift+E`, or use Export Results from a result grid, to export the front tab. Select **Scope** before choosing your format: CSV, JSON, JSON Lines (`.jsonl`), Markdown, HTML, XML, SQL, or Excel (`.xlsx`). For a browse tab, Scope offers the current table page; for a SQL result it offers the visible page or the complete saved result. On PostgreSQL, **All matching table rows** exports the whole table, or the active filter and sort, from one consistent snapshot taken when the export starts. Other engines refuse a full-table export; export the current page or a query result instead.
 - **JSON and JSON Lines** mark JSON cells with a `$bookie` type wrapper. `type: json` keeps parsed JSON nested; `type: json_text` stores the exact source text as a string, preserving whitespace, duplicate keys and number spelling. SQL NULL remains plain `null`. JSON Lines still writes one object per physical line, and the same encoding applies to Copy as JSON Lines.
 - **Maximum rows (optional)**: Leave this empty to export the selected scope, or enter a whole number of at least 1. Export writes at most that many rows and reports when more source rows were omitted. This setting does not expand the chosen scope or enable full-table export on another engine. The dialog handles one table or result at a time.
