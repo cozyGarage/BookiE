@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The published Latest release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
+BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The latest release, v0.3.0, ships GPUI as a Linux x86_64 preview; the last GTK release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
 
 <p align="center">
   <picture>
@@ -40,25 +40,25 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 | | |
 |---|---|
-| Platform | Linux. Latest package set: [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). The 0.3.0 path is GPUI; tagged builds may also ship an unsupported GPUI Linux x86_64 preview. |
+| Platform | Linux x86_64: the GPUI preview archive on the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). The last GTK packages stay on [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). |
 | Databases | **11 engines**: PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, and ClickHouse. DuckDB, MongoDB, and Redis. Read-only Oracle Database and Cassandra / ScyllaDB drivers (Experimental). See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
 | Cost | Free and open source under [AGPL-3.0-or-later](LICENSE). No accounts, subscriptions, license keys, paid tiers, or remote entitlement checks. |
 | Credentials | Securely stored in the system keyring (Secret Service via `oo7`). Plaintext files never hold passwords or passphrases. |
 | Safety & Governance | Every operation passes local `PolicyGuard` checks and writes to a local, hash-chained audit journal. Destructive actions require explicit confirmation or terminal code approval (`approve <code>`). |
 | Interoperability | Native connection draft import from **DBX** (`dbx.db`), DBeaver, DataGrip, Navicat, RESP.app, and Another Redis Desktop Manager. |
 | AI agents | Built-in headless `bookie-agentd` server implementing the Model Context Protocol (MCP) over Unix sockets or stdio, guarded by the same safety policy. |
-| Performance | GPUI holds table and query results in memory (100,000-row cap) with fast keyset seeks for table browsing. Progressive streaming, disk spool and continuous scrolling ship on the published Latest package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)). |
+| Performance | GPUI holds table and query results in memory (100,000-row cap) with fast keyset seeks for table browsing. Progressive streaming, disk spool and continuous scrolling ship on the legacy GTK package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)). |
 
 ## Highlights and capabilities
 
-GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and the GPUI preview unless a bullet names the published Latest package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Latest-only chrome lives in the [gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
+GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and the GPUI preview unless a bullet names the legacy GTK package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). legacy-GTK-only chrome lives in the [gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
 
-- **Spreadsheet-grade data grid**: Fast keyset pagination, page sizes from the GPUI paging menu, and page load duration on the status line. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), right-aligned numeric data and sticky row-number gutters. Browse auto-refresh every 15 seconds is Latest chrome.
-- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB. Image previews in the value viewer are Latest chrome.
-- **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters and guarded Save. Split panes, folding, line bookmarks, Open Quickly and saved-query folders are Latest chrome.
+- **Spreadsheet-grade data grid**: Fast keyset pagination, page sizes from the GPUI paging menu, and page load duration on the status line. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), right-aligned numeric data and sticky row-number gutters. Auto-refresh reloads the open table every 15 seconds.
+- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB. Image previews in the value viewer are legacy GTK chrome.
+- **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters, guarded Save and line bookmarks (`Ctrl+F2`). Split panes, folding, Open Quickly and saved-query folders are legacy GTK chrome.
 - **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside supported statement results. See the [delivery limits](docs/known-limitations.md#interface).
-- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; no stream/spool). Progressive PostgreSQL streaming into a 64 MiB window with encrypted disk spool, continuous scrolling and spool-wide Find/Compare ship on the published Latest package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](docs/known-limitations.md)).
-- **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today; multi-connection windows and session restore are Latest chrome ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
+- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; no stream/spool). Progressive PostgreSQL streaming into a 64 MiB window with encrypted disk spool, continuous scrolling and spool-wide Find/Compare ship on the legacy GTK package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](docs/known-limitations.md)).
+- **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today; multi-connection windows and session restore are legacy GTK chrome ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
 - **Enterprise SSH tunneling**: Multi-hop SSH bastion chains with up to 8 jump hosts, individual keyring secrets per hop, custom local port binding, and strict TLS verification.
 - **Multi-file import with upsert**: Process up to 20 CSV, TSV, or Excel `.xlsx` files in one run, with row updating for existing primary keys on supported engines.
 - **Visual schema diagrams & health reports**: Interactive ER diagrams with foreign key links (GPUI: from Commands on a live connection), PostgreSQL table and index bloat/health reports, and one-consistent-snapshot full table exports.
@@ -75,7 +75,7 @@ To build from source, see [Build and run](#build-and-run).
 
 ![BookiE Quickstart Workflow](docs/images/quickstart-flow.svg)
 
-1. Install [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) or build the GPUI app from `main` for 0.3.0 work.
+1. Install the [latest release](https://github.com/cozyGarage/BookiE/releases/latest) or build the GPUI app from `main`.
 2. Add a connection, choose the database type and fill in the fields.
 3. Click **Test**, then **Connect**.
 4. Click a table in the sidebar to browse it, or open a SQL editor.

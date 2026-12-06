@@ -77,4 +77,4 @@ Descriptions are short, plain and specific. They say what BookiE does and what i
 
 ## Screenshots
 
-Screenshots in [`docs/images/`](../images/) show real windows from the published Latest package ([`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)), running on a throw-away demo database of a fictional bookshop (invented authors and titles). Take new screenshots at 1400 by 860, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.
+Screenshots in [`docs/images/`](../images/) show real windows from the legacy GTK package ([`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)), running on a throw-away demo database of a fictional bookshop (invented authors and titles). Take new screenshots at 1400 by 860, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.

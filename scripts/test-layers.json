@@ -113,7 +113,7 @@
     },
     "sandbox": {
       "purpose": "Tests without database containers or a display",
-      "prerequisites": "Rust 1.100; native non-GTK development libraries; local sockets permitted",
+      "prerequisites": "Rust 1.100; native development libraries; local sockets permitted",
       "hosted_gate": "Build Linux / sandbox; lab-ci / sandbox",
       "steps": [
         {
@@ -523,7 +523,7 @@
     },
     "security-policy": {
       "purpose": "Policy and MCP authorization, input limits and audit regressions",
-      "prerequisites": "Rust 1.100; native non-GTK libraries; local sockets permitted",
+      "prerequisites": "Rust 1.100; native development libraries; local sockets permitted",
       "hosted_gate": "Linux Security / security-policy; lab-ci / security-policy",
       "steps": [
         {

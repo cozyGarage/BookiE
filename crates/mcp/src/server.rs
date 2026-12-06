@@ -635,8 +635,8 @@ pub async fn serve_streamable_http(bridge: Arc<McpBridge>, config: McpServerConf
 /// gets to finish its own bounded cancellation and reach a terminal audit
 /// outcome before the runtime hosting it is torn down. A caller that drops
 /// this future's loser branch does not stop an already-spawned request task,
-/// but a caller that also drops the runtime (`bookie-app`'s dedicated MCP
-/// thread) does, so this deadline must never be shorter than the operation
+/// but a caller that also drops the runtime (the dedicated thread of
+/// `RunningMcpServer`) does, so this deadline must never be shorter than the operation
 /// bound `McpBridge` itself already enforces.
 const SHUTDOWN_TEARDOWN_MARGIN: std::time::Duration = std::time::Duration::from_secs(5);
 

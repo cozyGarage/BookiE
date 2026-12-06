@@ -2,7 +2,7 @@
 """Ratchet UI patterns that docs/ui-design.md says to stop growing in the GPUI app.
 
 Counted per file outside test code: `thread_local!` (UI state is passed in), a margin or spacing number written as a
-literal instead of a `ui::spacing` constant, a hand-built `ToolbarView::new()` (use `dialog_shell` for dialogs), and GPUI
+literal instead of a `ui::spacing` constant, GPUI
 `Button::new()` calls outside the shared surfaces module, and GPUI `.on_click(` builder chains with no accessible name
 (no labelled shared part such as `icon_button`, and no `aria_label`, `accessibility_label` or `label`), and a GPUI failure
 written only to the status line with no notice within three lines (docs/ui-design.md: failures reach the notification centre).
@@ -21,7 +21,7 @@ BASELINE = ROOT / "baselines/ui-pattern-baselines.txt"
 SCAN = ("apps/gpui/src",)
 GPUI_PX = re.compile(r"\bpx\(\s*(\d+(?:\.\d*)?)")
 NAMES = r"(?:margin_top|margin_bottom|margin_start|margin_end|spacing|child_spacing|line_spacing|column_spacing|row_spacing)"
-SPACING = re.compile(rf"\b(?:set_)?{NAMES}(?:\((\d+)\)|: (\d+),)|Box::new\(gtk::Orientation::\w+, (\d+)\)")
+SPACING = re.compile(rf"\b(?:set_)?{NAMES}(?:\((\d+)\)|: (\d+),)")
 RAW_COLOUR = re.compile(r"\brgba?\(0x|\bhsla\(")
 TEXT_SIZE_CLASS = re.compile(r"\.text_(?:xs|sm)\(\)")
 EMPTY_LABEL = re.compile(r"\b(?:ghost|button|primary_button)\([^)]*,\s*\"\"")
@@ -37,8 +37,7 @@ SHADOW_ALLOWED = {"surfaces.rs"}
 INFO_ALLOWED = {"surfaces.rs", "ui_theme.rs"}
 PATTERNS = {
     "thread_local": lambda line: "thread_local!" in line,
-    "literal-spacing": lambda line: any(int(a or b or c) != 0 for a, b, c in SPACING.findall(line)),
-    "hand-built-toolbar": lambda line: "ToolbarView::new()" in line,
+    "literal-spacing": lambda line: any(int(a or b) != 0 for a, b in SPACING.findall(line)),
     "gpui-literal-px": lambda line: any(float(number) != 0 for number in GPUI_PX.findall(line)),
 }
 RAW_COUNT = re.compile(
