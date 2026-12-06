@@ -4,6 +4,8 @@ use uuid::Uuid;
 
 use crate::{DatabaseSnapshotSupport, DriverError, OperationControl};
 
+pub const MAX_MANAGED_SNAPSHOTS_PER_DATABASE: usize = 5;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DatabaseSnapshotOperation {

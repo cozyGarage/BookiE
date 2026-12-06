@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{StorageError, data_path, file_access};
 
-pub const MAX_SNAPSHOTS_PER_DATABASE: usize = 5;
+pub use bookie_core::MAX_MANAGED_SNAPSHOTS_PER_DATABASE as MAX_SNAPSHOTS_PER_DATABASE;
 pub const MAX_SNAPSHOT_ENGINE_METADATA_BYTES: usize = 128 * 1024;
 const STORE_VERSION: u16 = 1;
 const MAX_SNAPSHOT_FILE_BYTES: usize = 8 * 1024 * 1024;

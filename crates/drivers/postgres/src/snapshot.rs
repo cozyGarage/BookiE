@@ -6,7 +6,8 @@ use async_trait::async_trait;
 use bookie_core::{
     DatabaseSnapshotDispatch, DatabaseSnapshotIdentity, DatabaseSnapshotInfo, DatabaseSnapshotMetadata,
     DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession, DatabaseSnapshotSupport,
-    DriverError, OperationControl, check_pre_dispatch, run_controlled_setup, run_server_cancellable,
+    DriverError, MAX_MANAGED_SNAPSHOTS_PER_DATABASE, OperationControl, check_pre_dispatch, run_controlled_setup,
+    run_server_cancellable,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -70,6 +71,8 @@ impl PgSnapshotSession {
         let pool = run_controlled_setup(
             PgPoolOptions::new()
                 .max_connections(1)
+                .idle_timeout(None)
+                .max_lifetime(None)
                 .acquire_timeout(MAINTENANCE_CONNECT_TIMEOUT)
                 .connect_with(options),
             control,
@@ -560,6 +563,93 @@ impl PgSnapshotSession {
         Ok(())
     }
 
+    fn mutation_lock_keys(&self) -> (i32, i32) {
+        let mut digest = Sha256::new();
+        digest.update(b"bookie-managed-database-snapshots-v1\0");
+        digest.update(self.identity.server_identity.as_bytes());
+        digest.update([0]);
+        digest.update(self.identity.database_name.as_bytes());
+        let digest = digest.finalize();
+        let mut bytes = [0_u8; 8];
+        for (destination, source) in bytes.iter_mut().zip(digest.iter()) {
+            *destination = *source;
+        }
+        let [a, b, c, d, e, f, g, h] = bytes;
+        (i32::from_be_bytes([a, b, c, d]), i32::from_be_bytes([e, f, g, h]))
+    }
+
+    async fn acquire_mutation_lock(&self, control: &OperationControl) -> Result<(), DriverError> {
+        let (first, second) = self.mutation_lock_keys();
+        self.controlled(control, move |connection| {
+            Box::pin(async move {
+                sqlx::query("SELECT pg_catalog.pg_advisory_lock($1, $2)")
+                    .bind(first)
+                    .bind(second)
+                    .fetch_one(&mut **connection)
+                    .await
+                    .map_err(map_sqlx_error)?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn release_mutation_lock(&self) -> Result<(), DriverError> {
+        let (first, second) = self.mutation_lock_keys();
+        let cleanup = OperationControl::with_timeout(MAINTENANCE_CONNECT_TIMEOUT);
+        let mut connection = super::acquire_controlled(&self.pool, &cleanup).await?;
+        let cancel_token = connection.cancel_token();
+        let result = run_server_cancellable(
+            async {
+                sqlx::query_scalar::<_, bool>("SELECT pg_catalog.pg_advisory_unlock($1, $2)")
+                    .bind(first)
+                    .bind(second)
+                    .fetch_one(&mut *connection)
+                    .await
+                    .map(|_| ())
+                    .map_err(map_sqlx_error)
+            },
+            super::request_cancellation(cancel_token),
+            super::confirms_cancellation,
+            &cleanup,
+        )
+        .await;
+        if result.is_err() {
+            let _ = connection.close().await;
+        }
+        result
+    }
+
+    async fn finish_mutation<T>(&self, operation: Result<T, DriverError>) -> Result<T, DriverError> {
+        let unlock = self.release_mutation_lock().await;
+        match (operation, unlock) {
+            (Ok(value), Ok(())) => Ok(value),
+            (Err(error), Ok(())) => Err(error),
+            (Ok(_), Err(error)) => Err(error),
+            (Err(operation), Err(unlock)) => Err(DriverError::Internal(format!(
+                "snapshot operation failed: {operation}; releasing the PostgreSQL snapshot lock also failed: {unlock}"
+            ))),
+        }
+    }
+
+    fn ensure_snapshot_capacity(objects: &[DatabaseSnapshotInfo], additional: usize) -> Result<(), DriverError> {
+        let current = objects
+            .iter()
+            .filter(|object| {
+                matches!(
+                    object.kind,
+                    DatabaseSnapshotObjectKind::Snapshot | DatabaseSnapshotObjectKind::SafetyCopy
+                )
+            })
+            .count();
+        if current.saturating_add(additional) > MAX_MANAGED_SNAPSHOTS_PER_DATABASE {
+            return Err(DriverError::PolicyDenied(format!(
+                "this database is limited to {MAX_MANAGED_SNAPSHOTS_PER_DATABASE} managed snapshots"
+            )));
+        }
+        Ok(())
+    }
+
     fn object_prefix(&self) -> String {
         let mut digest = Sha256::new();
         digest.update(self.identity.server_identity.as_bytes());
@@ -786,38 +876,44 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
         }
         self.validate_object_name(name, Some(DatabaseSnapshotObjectKind::Snapshot))?;
         let metadata = Self::decode_metadata(metadata)?;
-        self.validate_metadata_roles(&metadata, control).await?;
-        let source_metadata = self.capture_metadata_for(&self.source_database, control).await?;
-        if Self::decode_metadata(&source_metadata)? != metadata {
-            return Err(DriverError::PolicyDenied(
-                "the PostgreSQL source metadata changed before snapshot creation".into(),
-            ));
+        self.acquire_mutation_lock(control).await?;
+        let operation = async {
+            Self::ensure_snapshot_capacity(&self.list(control).await?, 1)?;
+            self.validate_metadata_roles(&metadata, control).await?;
+            let source_metadata = self.capture_metadata_for(&self.source_database, control).await?;
+            if Self::decode_metadata(&source_metadata)? != metadata {
+                return Err(DriverError::PolicyDenied(
+                    "the PostgreSQL source metadata changed before snapshot creation".into(),
+                ));
+            }
+            self.ensure_no_sessions(&self.source_database, control).await?;
+            if self.database_exists(name, control).await? {
+                return Err(DriverError::PolicyDenied(
+                    "the generated snapshot name already exists".into(),
+                ));
+            }
+            self.execute(
+                format!(
+                    "CREATE DATABASE {} WITH TEMPLATE {}",
+                    quote_identifier(name),
+                    quote_identifier(&self.source_database)
+                ),
+                control,
+                Some(dispatch),
+            )
+            .await?;
+            self.apply_metadata(name, &metadata, control).await?;
+            let actual = self.capture_metadata_for(name, control).await?;
+            if Self::decode_metadata(&actual)? == metadata {
+                Ok(())
+            } else {
+                Err(DriverError::PolicyDenied(
+                    "the PostgreSQL snapshot metadata did not match the source".into(),
+                ))
+            }
         }
-        self.ensure_no_sessions(&self.source_database, control).await?;
-        if self.database_exists(name, control).await? {
-            return Err(DriverError::PolicyDenied(
-                "the generated snapshot name already exists".into(),
-            ));
-        }
-        self.execute(
-            format!(
-                "CREATE DATABASE {} WITH TEMPLATE {}",
-                quote_identifier(name),
-                quote_identifier(&self.source_database)
-            ),
-            control,
-            Some(dispatch),
-        )
-        .await?;
-        self.apply_metadata(name, &metadata, control).await?;
-        let actual = self.capture_metadata_for(name, control).await?;
-        if Self::decode_metadata(&actual)? == metadata {
-            Ok(())
-        } else {
-            Err(DriverError::PolicyDenied(
-                "the PostgreSQL snapshot metadata did not match the source".into(),
-            ))
-        }
+        .await;
+        self.finish_mutation(operation).await
     }
 
     async fn stage_restore(
@@ -884,22 +980,28 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
             return Err(DriverError::ReadOnly);
         }
         self.validate_object_name(safety_copy, Some(DatabaseSnapshotObjectKind::SafetyCopy))?;
-        if source != self.source_database || self.database_exists(safety_copy, control).await? {
-            return Err(DriverError::PolicyDenied(
-                "the PostgreSQL restore target changed".into(),
-            ));
+        self.acquire_mutation_lock(control).await?;
+        let operation = async {
+            if source != self.source_database || self.database_exists(safety_copy, control).await? {
+                return Err(DriverError::PolicyDenied(
+                    "the PostgreSQL restore target changed".into(),
+                ));
+            }
+            Self::ensure_snapshot_capacity(&self.list(control).await?, 1)?;
+            self.ensure_no_sessions(source, control).await?;
+            self.execute(
+                format!(
+                    "ALTER DATABASE {} RENAME TO {}",
+                    quote_identifier(source),
+                    quote_identifier(safety_copy)
+                ),
+                control,
+                Some(dispatch),
+            )
+            .await
         }
-        self.ensure_no_sessions(source, control).await?;
-        self.execute(
-            format!(
-                "ALTER DATABASE {} RENAME TO {}",
-                quote_identifier(source),
-                quote_identifier(safety_copy)
-            ),
-            control,
-            Some(dispatch),
-        )
-        .await
+        .await;
+        self.finish_mutation(operation).await
     }
 
     async fn promote_restore(
