@@ -91,7 +91,20 @@ async fn create_with_intent(
         SnapshotRecoveryPhase::CreateDispatched,
         policy_dispatched,
     );
-    let result = create_object(session, store, &identity, id, name, label, metadata, control, &dispatch).await;
+    let result = create_object(
+        session,
+        store,
+        CreateSnapshotPlan {
+            identity: &identity,
+            id,
+            name,
+            label,
+            metadata,
+        },
+        control,
+        &dispatch,
+    )
+    .await;
     if result.is_err() && !dispatch.is_dispatched() {
         store
             .abandon_before_dispatch(&identity, id)
@@ -473,35 +486,39 @@ async fn delete_server_object(
     Ok(())
 }
 
-async fn create_object(
-    session: &mut dyn DatabaseSnapshotSession,
-    store: &SnapshotStore,
-    identity: &bookie_core::DatabaseSnapshotIdentity,
+struct CreateSnapshotPlan<'a> {
+    identity: &'a bookie_core::DatabaseSnapshotIdentity,
     id: Uuid,
     name: String,
     label: Option<String>,
     metadata: DatabaseSnapshotMetadata,
+}
+
+async fn create_object(
+    session: &mut dyn DatabaseSnapshotSession,
+    store: &SnapshotStore,
+    plan: CreateSnapshotPlan<'_>,
     control: &OperationControl,
     dispatch: &StoreDispatch,
 ) -> Result<StoredDatabaseSnapshot, DriverError> {
-    session.create(&name, &metadata, control, dispatch).await?;
+    session.create(&plan.name, &plan.metadata, control, dispatch).await?;
     store
-        .advance_intent(identity, id, SnapshotRecoveryPhase::SnapshotCreated)
+        .advance_intent(plan.identity, plan.id, SnapshotRecoveryPhase::SnapshotCreated)
         .await
         .map_err(storage_error)?;
     let info = session
         .list(control)
         .await?
         .into_iter()
-        .find(|item| item.name == name && item.kind == DatabaseSnapshotObjectKind::Snapshot)
+        .find(|item| item.name == plan.name && item.kind == DatabaseSnapshotObjectKind::Snapshot)
         .ok_or_else(|| DriverError::OperationOutcomeUnknown {
             source: Box::new(DriverError::Internal(
                 "the server did not list the snapshot after creation".into(),
             )),
         })?;
-    let record = snapshot_record(identity, info, label, metadata);
+    let record = snapshot_record(plan.identity, info, plan.label, plan.metadata);
     store
-        .complete_create(identity, id, record.clone())
+        .complete_create(plan.identity, plan.id, record.clone())
         .await
         .map_err(storage_error)?;
     Ok(record)

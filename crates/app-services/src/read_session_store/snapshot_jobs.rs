@@ -120,15 +120,17 @@ impl ReadSessionStore {
                         let backend = connection.open_database_snapshot_session(&operation_control).await?;
                         check_pre_dispatch(&operation_control)?;
                         create_with_reconnect(
-                            id,
-                            &session,
-                            &sessions,
-                            &maintenance,
-                            backend,
-                            &store,
+                            SnapshotReconnect {
+                                session_id: id,
+                                session,
+                                sessions,
+                                maintenance,
+                                backend,
+                                store,
+                                control: operation_control,
+                                policy_dispatched,
+                            },
                             label,
-                            &operation_control,
-                            policy_dispatched,
                         )
                         .await
                     }) as Pin<Box<dyn Future<Output = Result<_, DriverError>> + Send + '_>>
@@ -174,15 +176,17 @@ impl ReadSessionStore {
                             return Err(error);
                         }
                         restore_with_reconnect(
-                            id,
-                            &session,
-                            &sessions,
-                            &maintenance,
-                            backend,
-                            &store,
+                            SnapshotReconnect {
+                                session_id: id,
+                                session,
+                                sessions,
+                                maintenance,
+                                backend,
+                                store,
+                                control: operation_control,
+                                policy_dispatched,
+                            },
                             &name,
-                            &operation_control,
-                            policy_dispatched,
                         )
                         .await
                     }) as Pin<Box<dyn Future<Output = Result<_, DriverError>> + Send + '_>>
@@ -237,59 +241,84 @@ impl ReadSessionStore {
     }
 }
 
-async fn create_with_reconnect(
+struct SnapshotReconnect<'service> {
     session_id: SessionId,
-    session: &Arc<ReadSession>,
-    sessions: &Arc<std::sync::RwLock<std::collections::HashMap<SessionId, Arc<ReadSession>>>>,
-    maintenance: &DatabaseSnapshotMaintenance<'_>,
-    mut backend: Box<dyn bookie_core::DatabaseSnapshotSession>,
-    store: &SnapshotStore,
-    label: Option<String>,
-    control: &OperationControl,
+    session: Arc<ReadSession>,
+    sessions: Arc<std::sync::RwLock<std::collections::HashMap<SessionId, Arc<ReadSession>>>>,
+    maintenance: DatabaseSnapshotMaintenance<'service>,
+    backend: Box<dyn bookie_core::DatabaseSnapshotSession>,
+    store: SnapshotStore,
+    control: OperationControl,
     policy_dispatched: Arc<AtomicBool>,
-) -> Result<CreatedDatabaseSnapshot, DriverError> {
-    let closed = maintenance.close_connection().await;
-    let operation = match closed {
-        Ok(()) => create_database_snapshot_authorized(&mut *backend, store, label, control, policy_dispatched).await,
-        Err(error) => Err(error),
-    };
-    let close_backend = backend.close().await;
-    let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
-    let reconnect = maintenance.reconnect(&cleanup).await;
-    let reconnect = reconnect.and_then(|generation| {
-        replace_snapshot_generation(sessions, session_id, session, generation).map(|()| generation)
-    });
-    combine_snapshot_finish(operation, close_backend, reconnect)
 }
 
-async fn restore_with_reconnect(
-    session_id: SessionId,
-    session: &Arc<ReadSession>,
-    sessions: &Arc<std::sync::RwLock<std::collections::HashMap<SessionId, Arc<ReadSession>>>>,
-    maintenance: &DatabaseSnapshotMaintenance<'_>,
-    mut backend: Box<dyn bookie_core::DatabaseSnapshotSession>,
-    store: &SnapshotStore,
-    name: &str,
-    control: &OperationControl,
-    policy_dispatched: Arc<AtomicBool>,
-) -> Result<RestoredDatabaseSnapshot, DriverError> {
-    let closed = maintenance.close_connection().await;
+async fn create_with_reconnect(
+    mut reconnect: SnapshotReconnect<'_>,
+    label: Option<String>,
+) -> Result<CreatedDatabaseSnapshot, DriverError> {
+    let closed = reconnect.maintenance.close_connection().await;
     let operation = match closed {
-        Ok(()) => restore_database_snapshot_authorized(&mut *backend, store, name, control, policy_dispatched).await,
-        Err(error) => Err(error),
-    };
-    let close_backend = backend.close().await;
-    let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
-    let reconnect = maintenance.reconnect(&cleanup).await;
-    let reconnect = match reconnect {
-        Ok(generation) => {
-            replace_snapshot_generation_after_restore(sessions, session_id, session, generation, &cleanup)
-                .await
-                .map(|()| generation)
+        Ok(()) => {
+            create_database_snapshot_authorized(
+                &mut *reconnect.backend,
+                &reconnect.store,
+                label,
+                &reconnect.control,
+                Arc::clone(&reconnect.policy_dispatched),
+            )
+            .await
         }
         Err(error) => Err(error),
     };
-    combine_snapshot_finish(operation, close_backend, reconnect)
+    let close_backend = reconnect.backend.close().await;
+    let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
+    let generation = reconnect.maintenance.reconnect(&cleanup).await;
+    let generation = generation.and_then(|generation| {
+        replace_snapshot_generation(
+            &reconnect.sessions,
+            reconnect.session_id,
+            &reconnect.session,
+            generation,
+        )
+        .map(|()| generation)
+    });
+    combine_snapshot_finish(operation, close_backend, generation)
+}
+
+async fn restore_with_reconnect(
+    mut reconnect: SnapshotReconnect<'_>,
+    name: &str,
+) -> Result<RestoredDatabaseSnapshot, DriverError> {
+    let closed = reconnect.maintenance.close_connection().await;
+    let operation = match closed {
+        Ok(()) => {
+            restore_database_snapshot_authorized(
+                &mut *reconnect.backend,
+                &reconnect.store,
+                name,
+                &reconnect.control,
+                Arc::clone(&reconnect.policy_dispatched),
+            )
+            .await
+        }
+        Err(error) => Err(error),
+    };
+    let close_backend = reconnect.backend.close().await;
+    let cleanup = OperationControl::with_timeout(Duration::from_secs(30));
+    let generation = reconnect.maintenance.reconnect(&cleanup).await;
+    let generation = match generation {
+        Ok(generation) => replace_snapshot_generation_after_restore(
+            &reconnect.sessions,
+            reconnect.session_id,
+            &reconnect.session,
+            generation,
+            &cleanup,
+        )
+        .await
+        .map(|()| generation),
+        Err(error) => Err(error),
+    };
+    combine_snapshot_finish(operation, close_backend, generation)
 }
 
 async fn replace_snapshot_generation_after_restore(
