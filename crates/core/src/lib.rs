@@ -57,7 +57,7 @@ pub use connection::{
 };
 pub use database_snapshot::{
     DatabaseSnapshotDispatch, DatabaseSnapshotIdentity, DatabaseSnapshotInfo, DatabaseSnapshotMetadata,
-    DatabaseSnapshotObjectKind, DatabaseSnapshotOperation, DatabaseSnapshotPreflight, DatabaseSnapshotSession,
+    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession,
 };
 pub use driver::{
     ConnectionFormDefaults, DataModel, DatabaseDriver, DatabaseSnapshotSupport, DriverCapabilities, DriverMaturity,

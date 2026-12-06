@@ -195,7 +195,9 @@ async fn snapshot_creation_preserves_database_owner_grants_and_settings() {
         "CREATE DATABASE snapshot_source OWNER snapshot_owner",
         "GRANT CONNECT ON DATABASE snapshot_source TO snapshot_reader WITH GRANT OPTION",
         "ALTER DATABASE snapshot_source SET statement_timeout = '17s'",
+        "ALTER DATABASE snapshot_source SET search_path = \"$user\", public, 'odd,name'",
         "ALTER ROLE snapshot_reader IN DATABASE snapshot_source SET work_mem = '12MB'",
+        "ALTER ROLE snapshot_reader IN DATABASE snapshot_source SET search_path = app, public",
     ] {
         admin.execute(sql).await.unwrap();
     }
@@ -441,4 +443,54 @@ async fn staged_restore_refuses_missing_metadata_roles_before_creating_staging_o
         .unwrap();
     assert_eq!(live.rows, vec![vec![Value::Text("live".into())]]);
     source.close().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_renamed_live_database_can_be_put_back_and_a_staging_copy_dropped() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let admin_options = ConnectOptions {
+        host: host.clone(),
+        port,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: secrecy::SecretString::new("postgres".to_string().into()),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver.connect(admin_options.clone()).await.unwrap();
+    admin.execute("CREATE DATABASE snapshot_source").await.unwrap();
+    let mut source_options = admin_options.clone();
+    source_options.database = "snapshot_source".into();
+    let source = PgDriver.connect(source_options).await.unwrap();
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let mut session = source.open_database_snapshot_session(&control).await.unwrap();
+    let id = Uuid::new_v4();
+    let safety_copy = session
+        .generated_name(DatabaseSnapshotObjectKind::SafetyCopy, id, Utc::now())
+        .unwrap();
+    let staging = session
+        .generated_name(DatabaseSnapshotObjectKind::Staging, id, Utc::now())
+        .unwrap();
+    source.close().await.unwrap();
+    admin.execute(&format!("CREATE DATABASE \"{staging}\"")).await.unwrap();
+    session
+        .preserve_live_database("snapshot_source", &safety_copy, &control, &SnapshotDispatch)
+        .await
+        .unwrap();
+    assert!(!session.object_exists("snapshot_source", &control).await.unwrap());
+
+    session
+        .undo_live_rename("snapshot_source", &safety_copy, &control)
+        .await
+        .unwrap();
+    session.discard(&staging, &control).await.unwrap();
+
+    assert!(session.object_exists("snapshot_source", &control).await.unwrap());
+    assert!(!session.object_exists(&safety_copy, &control).await.unwrap());
+    assert!(!session.object_exists(&staging, &control).await.unwrap());
+    assert!(session.object_exists("postgres", &control).await.is_err());
+    session.close().await.unwrap();
 }

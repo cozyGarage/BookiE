@@ -13,7 +13,7 @@ use crate::database_service::DatabaseSnapshotMaintenance;
 use crate::database_snapshots::{
     CreatedDatabaseSnapshot, DatabaseSnapshotCatalog, DeletedDatabaseSnapshot, RestoredDatabaseSnapshot,
     create_database_snapshot_authorized, delete_database_snapshot_authorized, list_database_snapshots_authorized,
-    restore_database_snapshot_authorized,
+    recover_database_snapshots_authorized, restore_database_snapshot_authorized,
 };
 use crate::read_session::ReadSession;
 
@@ -25,6 +25,7 @@ pub enum DatabaseSnapshotJob {
     Create { label: Option<String> },
     Restore { name: String },
     Delete { name: String },
+    Recover,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +34,7 @@ pub enum DatabaseSnapshotJobResult {
     Created(CreatedDatabaseSnapshot),
     Restored(RestoredDatabaseSnapshot),
     Deleted(DeletedDatabaseSnapshot),
+    Recovered,
 }
 
 impl ReadSessionStore {
@@ -53,7 +55,20 @@ impl ReadSessionStore {
         match job {
             DatabaseSnapshotJob::List => self.list_snapshots(session, control).await,
             DatabaseSnapshotJob::Create { label } => self.create_snapshot(id, session, label, control).await,
-            DatabaseSnapshotJob::Restore { name } => self.restore_snapshot(id, session, name, control).await,
+            DatabaseSnapshotJob::Restore { name } => {
+                self.restore_snapshot(id, session, Some(name), control)
+                    .await
+                    .map(|restored| {
+                        restored.map_or(
+                            DatabaseSnapshotJobResult::Recovered,
+                            DatabaseSnapshotJobResult::Restored,
+                        )
+                    })
+            }
+            DatabaseSnapshotJob::Recover => self
+                .restore_snapshot(id, session, None, control)
+                .await
+                .map(|_| DatabaseSnapshotJobResult::Recovered),
             DatabaseSnapshotJob::Delete { name } => self.delete_snapshot(session, name, control).await,
         }
     }
@@ -144,9 +159,9 @@ impl ReadSessionStore {
         &self,
         id: SessionId,
         session: Arc<ReadSession>,
-        name: String,
+        name: Option<String>,
         control: &OperationControl,
-    ) -> Result<DatabaseSnapshotJobResult, DriverError> {
+    ) -> Result<Option<RestoredDatabaseSnapshot>, DriverError> {
         let (connection_id, writable) = session.backup_identity();
         if !writable
             || self
@@ -186,14 +201,14 @@ impl ReadSessionStore {
                                 control: operation_control,
                                 policy_dispatched,
                             },
-                            &name,
+                            name.as_deref(),
                         )
                         .await
                     }) as Pin<Box<dyn Future<Output = Result<_, DriverError>> + Send + '_>>
                 },
             )
             .await?;
-        Ok(DatabaseSnapshotJobResult::Restored(restored))
+        Ok(restored)
     }
 
     async fn delete_snapshot(
@@ -287,21 +302,28 @@ async fn create_with_reconnect(
 
 async fn restore_with_reconnect(
     mut reconnect: SnapshotReconnect<'_>,
-    name: &str,
-) -> Result<RestoredDatabaseSnapshot, DriverError> {
+    name: Option<&str>,
+) -> Result<Option<RestoredDatabaseSnapshot>, DriverError> {
     let closed = reconnect.maintenance.close_connection().await;
-    let operation = match closed {
-        Ok(()) => {
-            restore_database_snapshot_authorized(
-                &mut *reconnect.backend,
-                &reconnect.store,
-                name,
-                &reconnect.control,
-                Arc::clone(&reconnect.policy_dispatched),
-            )
-            .await
+    let operation = match (closed, name) {
+        (Ok(()), Some(name)) => restore_database_snapshot_authorized(
+            &mut *reconnect.backend,
+            &reconnect.store,
+            name,
+            &reconnect.control,
+            Arc::clone(&reconnect.policy_dispatched),
+        )
+        .await
+        .map(Some),
+        (Ok(()), None) => {
+            reconnect
+                .policy_dispatched
+                .store(true, std::sync::atomic::Ordering::Release);
+            recover_database_snapshots_authorized(&mut *reconnect.backend, &reconnect.store, &reconnect.control)
+                .await
+                .map(|()| None)
         }
-        Err(error) => Err(error),
+        (Err(error), _) => Err(error),
     };
     let close_backend = reconnect.backend.close().await;
     let cleanup = OperationControl::with_timeout(Duration::from_secs(30));

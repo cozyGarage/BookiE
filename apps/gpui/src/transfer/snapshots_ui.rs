@@ -12,6 +12,7 @@ enum SnapshotOperation {
     Create,
     Restore,
     Delete,
+    Recover,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -26,6 +27,7 @@ enum SnapshotRun {
     Creating,
     Restoring,
     Deleting,
+    Recovering,
 }
 
 pub(crate) struct SnapshotPage {
@@ -151,6 +153,13 @@ fn disabled_reason(
     if busy {
         return Some("A database snapshot operation is already in progress".into());
     }
+    if operation == SnapshotOperation::Recover {
+        return catalog
+            .local
+            .intents
+            .is_empty()
+            .then(|| "No unfinished snapshot operation needs cleaning up".into());
+    }
     if !catalog.local.intents.is_empty() {
         return Some("An unfinished snapshot operation needs recovery before another operation".into());
     }
@@ -166,6 +175,7 @@ fn disabled_reason(
         SnapshotOperation::Create => catalog.preflight.can_create,
         SnapshotOperation::Restore => catalog.preflight.can_restore,
         SnapshotOperation::Delete => catalog.preflight.can_delete,
+        SnapshotOperation::Recover => true,
     };
     if allowed {
         None
@@ -344,6 +354,10 @@ impl GridView {
                         this.report_success(format!("Deleted database snapshot {}", deleted.object.name));
                         this.reload_snapshot_page(cx);
                     }
+                    Ok(DatabaseSnapshotJobResult::Recovered) => {
+                        this.report_success("Cleaned up the unfinished snapshot operation".into());
+                        this.reload_snapshot_page(cx);
+                    }
                     Ok(DatabaseSnapshotJobResult::Listed(catalog)) => this.snapshot_page.catalog = Some(catalog),
                     Err(message) => {
                         let message = this
@@ -397,6 +411,7 @@ impl GridView {
                 DatabaseSnapshotJob::Delete { name: pending.name },
                 SnapshotRun::Deleting,
             ),
+            SnapshotOperation::Recover => (DatabaseSnapshotJob::Recover, SnapshotRun::Recovering),
         };
         self.start_snapshot_job(job, run, cx);
     }
@@ -407,6 +422,38 @@ impl GridView {
             self.status = "Cancellation requested for the snapshot operation".into();
             cx.notify();
         }
+    }
+
+    fn snapshot_recovery_notice(
+        &self,
+        catalog: &bookie_app_services::database_snapshots::DatabaseSnapshotCatalog,
+        busy: bool,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let action = match disabled_reason(catalog, SnapshotOperation::Recover, true, busy) {
+            Some(reason) => unavailable_button(
+                ButtonKind::Primary,
+                "recover-snapshot-operation",
+                "Clean up",
+                reason,
+                theme,
+            ),
+            None => button(ButtonKind::Primary, "recover-snapshot-operation", "Clean up", theme).on_click(
+                cx.listener(|this, _, _, cx| this.ask_snapshot_action(SnapshotOperation::Recover, String::new(), cx)),
+            ),
+        };
+        div()
+            .p_3()
+            .rounded(px(theme.radius))
+            .bg(rgb(theme.muted))
+            .text_color(rgb(theme.warning))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child("An earlier snapshot operation is unfinished.")
+            .child(div().child(action))
     }
 
     fn snapshot_entry(&self, entry: &SnapshotEntry, theme: Theme, cx: &mut Context<Self>) -> Div {
@@ -526,6 +573,13 @@ impl GridView {
                 format!("Permanently delete snapshot {} from {database}?", pending.name),
                 "Delete",
             ),
+            SnapshotOperation::Recover => (
+                "Clean up unfinished snapshot operation",
+                format!(
+                    "Clean up the unfinished snapshot operation on {database}? BookiE puts the database back under its own name if a restore stopped halfway and drops leftover staging copies. Make sure no other BookiE window is running a snapshot operation on it."
+                ),
+                "Clean up",
+            ),
             SnapshotOperation::Create => return None,
         };
         Some(
@@ -589,16 +643,7 @@ impl GridView {
                 .unwrap_or_else(|| "not available".into());
             body = body.child(note(format!("Estimated database size: {estimate}"), theme));
             if !catalog.local.intents.is_empty() {
-                body = body.child(
-                    div()
-                        .p_3()
-                        .rounded(px(theme.radius))
-                        .bg(rgb(theme.muted))
-                        .text_color(rgb(theme.warning))
-                        .child(
-                            "An earlier snapshot operation is unfinished. Review the recovery state before retrying.",
-                        ),
-                );
+                body = body.child(self.snapshot_recovery_notice(catalog, busy, theme, cx));
             }
             if !preflight.unavailable_reasons.is_empty() {
                 body = body.child(note(preflight.unavailable_reasons.join(" · "), theme));
@@ -625,6 +670,7 @@ impl GridView {
                 Some(SnapshotRun::Creating) => "Creating database snapshot…",
                 Some(SnapshotRun::Restoring) => "Restoring database snapshot…",
                 Some(SnapshotRun::Deleting) => "Deleting database snapshot…",
+                Some(SnapshotRun::Recovering) => "Cleaning up the unfinished snapshot operation…",
                 None => "Loading database snapshots…",
             };
             body = body.child(list_state(ListState::Loading(message), theme));
@@ -860,6 +906,7 @@ mod tests {
         assert!(disabled_reason(&catalog, SnapshotOperation::Create, true, false).is_some());
         assert!(disabled_reason(&catalog, SnapshotOperation::Restore, true, false).is_some());
         assert_eq!(disabled_reason(&catalog, SnapshotOperation::Delete, true, false), None);
+        assert!(disabled_reason(&catalog, SnapshotOperation::Recover, true, false).is_some());
     }
 
     #[test]

@@ -6,8 +6,7 @@ use std::sync::atomic::AtomicBool;
 use async_trait::async_trait;
 use bookie_core::{
     DatabaseSnapshotDispatch, DatabaseSnapshotIdentity, DatabaseSnapshotInfo, DatabaseSnapshotMetadata,
-    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession, DatabaseSnapshotSupport,
-    DriverError, OperationControl,
+    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession, DriverError, OperationControl,
 };
 use bookie_storage::{SnapshotRecoveryPhase, SnapshotStore};
 use chrono::{DateTime, Utc};
@@ -15,7 +14,7 @@ use uuid::Uuid;
 
 use super::{
     StoreDispatch, available_snapshot_slots, create_with_intent, delete_database_snapshot_authorized,
-    list_database_snapshots_authorized, restore_database_snapshot_authorized,
+    list_database_snapshots_authorized, recover_database_snapshots_authorized, restore_database_snapshot_authorized,
 };
 
 struct FakeSnapshot {
@@ -26,6 +25,9 @@ struct FakeSnapshot {
     fail_before_dispatch: bool,
     fail_after_dispatch: bool,
     fail_after_delete_dispatch: bool,
+    fail_promote: bool,
+    fail_undo: bool,
+    live_exists: bool,
 }
 
 impl FakeSnapshot {
@@ -46,6 +48,9 @@ impl FakeSnapshot {
             fail_before_dispatch: false,
             fail_after_dispatch: false,
             fail_after_delete_dispatch: false,
+            fail_promote: false,
+            fail_undo: false,
+            live_exists: true,
         }
     }
 
@@ -75,10 +80,6 @@ impl FakeSnapshot {
 impl DatabaseSnapshotSession for FakeSnapshot {
     fn identity(&self) -> &DatabaseSnapshotIdentity {
         &self.identity
-    }
-
-    fn restore_strategy(&self) -> DatabaseSnapshotSupport {
-        DatabaseSnapshotSupport::TemplateCopy
     }
 
     fn generated_name(
@@ -190,6 +191,7 @@ impl DatabaseSnapshotSession for FakeSnapshot {
         if source != self.identity.database_name {
             return Err(DriverError::PolicyDenied("wrong live database".into()));
         }
+        self.live_exists = false;
         Ok(())
     }
 
@@ -204,6 +206,10 @@ impl DatabaseSnapshotSession for FakeSnapshot {
             return Err(DriverError::PolicyDenied("wrong live database".into()));
         }
         dispatch.mark_dispatched().await?;
+        if self.fail_promote {
+            return Err(DriverError::Disconnected);
+        }
+        self.live_exists = true;
         self.metadata = self
             .object_metadata
             .remove(staging)
@@ -212,13 +218,35 @@ impl DatabaseSnapshotSession for FakeSnapshot {
         Ok(())
     }
 
-    async fn restore_native(
+    async fn object_exists(&mut self, name: &str, _control: &OperationControl) -> Result<bool, DriverError> {
+        if name == self.identity.database_name {
+            return Ok(self.live_exists);
+        }
+        Ok(self.objects.iter().any(|object| object.name == name))
+    }
+
+    async fn undo_live_rename(
         &mut self,
-        _snapshot: &str,
+        source: &str,
+        safety_copy: &str,
         _control: &OperationControl,
-        _dispatch: &dyn DatabaseSnapshotDispatch,
     ) -> Result<(), DriverError> {
-        Err(DriverError::Unsupported("restore is not part of this test".into()))
+        if self.fail_undo || source != self.identity.database_name || self.live_exists {
+            return Err(DriverError::Disconnected);
+        }
+        self.objects.retain(|object| object.name != safety_copy);
+        self.metadata = self
+            .object_metadata
+            .remove(safety_copy)
+            .ok_or_else(|| DriverError::PolicyDenied("safety copy metadata is missing".into()))?;
+        self.live_exists = true;
+        Ok(())
+    }
+
+    async fn discard(&mut self, name: &str, _control: &OperationControl) -> Result<(), DriverError> {
+        self.objects.retain(|object| object.name != name);
+        self.object_metadata.remove(name);
+        Ok(())
     }
 
     async fn delete(
@@ -304,7 +332,7 @@ async fn failure_before_dispatch_removes_the_intent() {
 }
 
 #[tokio::test]
-async fn uncertain_result_after_dispatch_keeps_the_recovery_intent() {
+async fn a_failed_create_drops_the_partial_snapshot_and_clears_the_intent() {
     let (_directory, store) = store();
     let mut session = FakeSnapshot::new();
     session.fail_after_dispatch = true;
@@ -319,9 +347,9 @@ async fn uncertain_result_after_dispatch_keeps_the_recovery_intent() {
     .expect_err("unknown result");
     assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
     let catalog = store.catalog().await.expect("snapshot catalog");
-    assert_eq!(catalog.intents.len(), 1);
-    assert_eq!(catalog.intents[0].phase, SnapshotRecoveryPhase::CreateDispatched);
+    assert!(catalog.intents.is_empty());
     assert!(catalog.records.is_empty());
+    assert!(session.objects.is_empty());
 }
 
 #[tokio::test]
@@ -486,7 +514,7 @@ async fn restore_clears_an_intent_only_when_no_restore_step_was_dispatched() {
 }
 
 #[tokio::test]
-async fn uncertain_staging_keeps_a_recovery_intent() {
+async fn a_failed_staging_drops_the_staging_copy_and_clears_the_intent() {
     let (_directory, store) = store();
     let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
     let mut session = FakeSnapshot::new();
@@ -508,8 +536,13 @@ async fn uncertain_staging_keeps_a_recovery_intent() {
     assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
     let catalog = store.catalog().await.expect("snapshot catalog");
     assert_eq!(catalog.records, vec![snapshot.record]);
-    assert_eq!(catalog.intents.len(), 1);
-    assert_eq!(catalog.intents[0].phase, SnapshotRecoveryPhase::StageDispatched);
+    assert!(catalog.intents.is_empty());
+    assert!(
+        !session
+            .objects
+            .iter()
+            .any(|object| object.kind == DatabaseSnapshotObjectKind::Staging)
+    );
 }
 
 #[tokio::test]
@@ -607,7 +640,7 @@ async fn delete_can_remove_a_managed_server_snapshot_without_local_metadata() {
 }
 
 #[tokio::test]
-async fn uncertain_delete_keeps_the_intent_until_server_state_is_reconciled() {
+async fn an_uncertain_delete_that_removed_the_object_drops_its_record() {
     let (_directory, store) = store();
     let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
     let mut session = FakeSnapshot::new();
@@ -628,7 +661,91 @@ async fn uncertain_delete_keeps_the_intent_until_server_state_is_reconciled() {
 
     assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
     let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.records.is_empty());
+    assert!(catalog.intents.is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_promotion_puts_the_live_database_back() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    session.metadata.payload_json = "{\"live\":true}".into();
+    session.fail_promote = true;
+
+    let error = restore_database_snapshot_authorized(
+        &mut session,
+        &store,
+        &snapshot.record.name,
+        &control,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect_err("promotion failure");
+
+    assert!(matches!(error, DriverError::Disconnected));
+    assert!(session.live_exists);
+    assert_eq!(session.metadata.payload_json, "{\"live\":true}");
+    assert_eq!(
+        session
+            .objects
+            .iter()
+            .map(|object| object.name.clone())
+            .collect::<Vec<_>>(),
+        vec![snapshot.record.name.clone()]
+    );
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
     assert_eq!(catalog.records, vec![snapshot.record]);
-    assert_eq!(catalog.intents.len(), 1);
-    assert_eq!(catalog.intents[0].phase, SnapshotRecoveryPhase::DeleteDispatched);
+}
+
+#[tokio::test]
+async fn an_unfinished_restore_can_be_recovered_later() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    session.fail_promote = true;
+    session.fail_undo = true;
+
+    let error = restore_database_snapshot_authorized(
+        &mut session,
+        &store,
+        &snapshot.record.name,
+        &control,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect_err("promotion and rollback failure");
+
+    assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
+    assert!(!session.live_exists);
+    let pending = store.catalog().await.expect("snapshot catalog").intents;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].phase, SnapshotRecoveryPhase::PromotionDispatched);
+
+    session.fail_promote = false;
+    session.fail_undo = false;
+    recover_database_snapshots_authorized(&mut session, &store, &control)
+        .await
+        .expect("recover the unfinished restore");
+    let created = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot after recovery");
+
+    assert!(session.live_exists);
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert_eq!(catalog.records, vec![snapshot.record, created.record]);
+    assert!(
+        session
+            .objects
+            .iter()
+            .all(|object| object.kind == DatabaseSnapshotObjectKind::Snapshot)
+    );
 }

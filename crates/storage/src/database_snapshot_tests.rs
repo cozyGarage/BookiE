@@ -70,21 +70,6 @@ fn restore_intent(identity: DatabaseSnapshotIdentity, id: Uuid) -> DatabaseSnaps
     }
 }
 
-fn native_restore_intent(identity: DatabaseSnapshotIdentity, id: Uuid) -> DatabaseSnapshotIntent {
-    DatabaseSnapshotIntent {
-        id,
-        identity,
-        operation: SnapshotIntentOperation::Restore,
-        snapshot_name: "snapshot_1".into(),
-        label: None,
-        staging_name: None,
-        safety_copy_name: None,
-        phase: SnapshotRecoveryPhase::IntentWritten,
-        metadata: Some(metadata()),
-        safety_metadata: None,
-    }
-}
-
 fn stored_snapshot(
     identity: DatabaseSnapshotIdentity,
     name: &str,
@@ -245,33 +230,6 @@ async fn staged_restore_requires_and_records_the_safety_copy() {
 }
 
 #[tokio::test]
-async fn native_restore_does_not_record_a_safety_copy_that_the_engine_cannot_make() {
-    let (_directory, store) = test_store();
-    let identity = identity();
-    let id = Uuid::new_v4();
-    store
-        .begin_intent(native_restore_intent(identity.clone(), id))
-        .await
-        .expect("persist native restore intent");
-    store
-        .advance_intent(&identity, id, SnapshotRecoveryPhase::NativeRestoreDispatched)
-        .await
-        .expect("record native restore dispatch");
-    store
-        .advance_intent(&identity, id, SnapshotRecoveryPhase::NativeRestoreCompleted)
-        .await
-        .expect("record native restore completion");
-    store
-        .complete_restore(&identity, id, None)
-        .await
-        .expect("complete native restore without an extra database object");
-
-    let catalog = store.catalog().await.expect("read native restore catalog");
-    assert!(catalog.intents.is_empty());
-    assert!(catalog.records.is_empty());
-}
-
-#[tokio::test]
 async fn per_database_snapshot_limit_is_enforced_before_server_dispatch() {
     let (_directory, store) = test_store();
     let identity = identity();
@@ -315,23 +273,6 @@ async fn per_database_snapshot_limit_is_enforced_before_server_dispatch() {
             .await,
         Err(StorageError::Schema(_))
     ));
-    let id = Uuid::new_v4();
-    store
-        .begin_intent(native_restore_intent(identity.clone(), id))
-        .await
-        .expect("a native restore does not add another managed object");
-    store
-        .advance_intent(&identity, id, SnapshotRecoveryPhase::NativeRestoreDispatched)
-        .await
-        .expect("record native restore dispatch");
-    store
-        .advance_intent(&identity, id, SnapshotRecoveryPhase::NativeRestoreCompleted)
-        .await
-        .expect("record native restore completion");
-    store
-        .complete_restore(&identity, id, None)
-        .await
-        .expect("complete native restore at the retained-snapshot limit");
 }
 
 #[tokio::test]
