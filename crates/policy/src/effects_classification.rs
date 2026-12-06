@@ -269,6 +269,7 @@ const ORACLE_SYNTAX_BEFORE_PAREN: &[&str] = &[
     "FROM",
     "HAVING",
     "IN",
+    "INSERT",
     "INTERSECT",
     "IS",
     "JOIN",
@@ -282,10 +283,12 @@ const ORACLE_SYNTAX_BEFORE_PAREN: &[&str] = &[
     "OVER",
     "PARTITION",
     "SELECT",
+    "SET",
     "SOME",
     "THEN",
     "UNION",
     "USING",
+    "VALUES",
     "WHEN",
     "WHERE",
     "WITH",
@@ -302,7 +305,22 @@ fn oracle_function_requires_guard(tokens: &[Token], index: usize, name: &str) ->
         && ORACLE_SYNTAX_BEFORE_PAREN
             .iter()
             .any(|keyword| name.eq_ignore_ascii_case(keyword));
-    qualified || (!syntax && !is_known_pure_function(name))
+    !is_insert_target(tokens, index) && (qualified || (!syntax && !is_known_pure_function(name)))
+}
+
+fn is_insert_target(tokens: &[Token], index: usize) -> bool {
+    let mut previous = tokens[..index]
+        .iter()
+        .rev()
+        .filter(|token| !matches!(token, Token::Whitespace(_)));
+    while let Some(token) = previous.next() {
+        match token {
+            Token::Word(word) if word.quote_style.is_none() && word.value.eq_ignore_ascii_case("INTO") => return true,
+            Token::Period if matches!(previous.next(), Some(Token::Word(_))) => {}
+            _ => return false,
+        }
+    }
+    false
 }
 
 fn function_prefix_is_system_scoped(tokens: &[Token], index: usize) -> bool {

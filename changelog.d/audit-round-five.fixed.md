@@ -1,0 +1,1 @@
+Oracle DML with qualified columns or an INSERT column list counts as a write, not an administrative call; Oracle CTE scopes no longer hide bare package calls; a MySQL read-only BEGIN with an executable comment is refused.

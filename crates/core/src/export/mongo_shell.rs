@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::{collections::HashSet, io::Write};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -113,6 +113,10 @@ impl MongoShellWriter {
 
 impl ResultWriter for MongoShellWriter {
     fn begin(&mut self, _output: &mut dyn Write, columns: &[ColumnInfo]) -> Result<(), ExportError> {
+        let mut names = HashSet::with_capacity(columns.len());
+        if columns.iter().any(|column| !names.insert(column.name.as_str())) {
+            return Err(ExportError::MongoShellDuplicateColumn);
+        }
         self.columns = columns.to_vec();
         Ok(())
     }
@@ -386,6 +390,26 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_column_names_refuse_mongo_documents_without_publishing_output() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("export.js");
+        let columns = [column_as("value", "string"), column_as("value", "string")];
+
+        let result = export(
+            &path,
+            &columns,
+            vec![vec![Value::Text("first".into()), Value::Text("second".into())]],
+            "people",
+        );
+
+        assert!(
+            matches!(result, Err(ExportError::MongoShellDuplicateColumn)),
+            "{result:?}"
+        );
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn shell_double_encoding_keeps_negative_zero_and_non_finite_values() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("export.js");
@@ -458,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    fn a_later_page_whose_value_no_longer_matches_the_first_page_type_is_refused() {
+    fn a_later_page_value_that_does_not_match_the_declared_column_type_is_refused() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("export.js");
         let target = MongoShellTarget { collection: "orders" };

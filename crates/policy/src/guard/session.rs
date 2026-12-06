@@ -604,12 +604,12 @@ impl Session for PolicySession {
         };
         let cleanup = if let Some(batch) = self.batch {
             if self.released_after_cap && !self.retired.get() && batch.read_only && !batch.wrote {
-                record_released_read_only_batch(&self.guard, batch.id).await;
+                record_rolled_back_read_only_batch(&self.guard, batch.id, None).await;
                 Ok(())
             } else if (!self.is_usable() && batch.read_only && !batch.wrote)
                 || (!self.is_usable() && self.ended_by_server.get() && !batch.uncertain)
             {
-                record_ended_read_only_batch(&self.guard, batch.id).await;
+                record_rolled_back_read_only_batch(&self.guard, batch.id, Some(&DriverError::Disconnected)).await;
                 Ok(())
             } else if self.is_usable() && !batch.uncertain {
                 let control = OperationControl::with_timeout(CLOSE_ROLLBACK_TIMEOUT);
@@ -618,7 +618,12 @@ impl Session for PolicySession {
                     && let Some(open_batch) = self.batch
                 {
                     if open_batch.read_only && !open_batch.wrote {
-                        record_ended_read_only_batch(&self.guard, open_batch.id).await;
+                        record_rolled_back_read_only_batch(
+                            &self.guard,
+                            open_batch.id,
+                            Some(&DriverError::Disconnected),
+                        )
+                        .await;
                     } else {
                         record_abandoned_transaction(&self.guard, open_batch.id).await;
                     }
@@ -1190,27 +1195,18 @@ impl PolicySession {
     }
 }
 
-async fn record_released_read_only_batch(guard: &PolicyGuard, batch_id: Uuid) {
+async fn record_rolled_back_read_only_batch(guard: &PolicyGuard, batch_id: Uuid, failure: Option<&DriverError>) {
     let operation = finish_operation(Finish::Rollback, batch_id);
     let _ = guard.record_intent(&operation).await;
     let outcome = AuditOutcome {
-        terminal_status: AuditTerminalStatus::Succeeded,
+        terminal_status: if failure.is_some() {
+            AuditTerminalStatus::Failed
+        } else {
+            AuditTerminalStatus::Succeeded
+        },
         transaction_outcome: AuditTransactionOutcome::RolledBack,
         rows_affected: None,
-        error_category: None,
-        duration_ms: 0,
-    };
-    let _ = guard.handle_write_outcome_failure(guard.record_outcome(&operation, outcome).await);
-}
-
-async fn record_ended_read_only_batch(guard: &PolicyGuard, batch_id: Uuid) {
-    let operation = finish_operation(Finish::Rollback, batch_id);
-    let _ = guard.record_intent(&operation).await;
-    let outcome = AuditOutcome {
-        terminal_status: AuditTerminalStatus::Failed,
-        transaction_outcome: AuditTransactionOutcome::RolledBack,
-        rows_affected: None,
-        error_category: Some(error_category(&DriverError::Disconnected)),
+        error_category: failure.map(error_category),
         duration_ms: 0,
     };
     let _ = guard.handle_write_outcome_failure(guard.record_outcome(&operation, outcome).await);
