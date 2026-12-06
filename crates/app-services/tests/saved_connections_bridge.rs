@@ -140,8 +140,6 @@ async fn opening_a_saved_connection_records_last_use_without_changing_its_write_
     } else {
         unsafe { std::env::remove_var("XDG_CONFIG_HOME") };
     }
-    // Storage keeps one isolated directory per test process, so other tests'
-    // connections can be listed too.
     let opened = listed
         .iter()
         .find(|summary| summary.id == connection.id)

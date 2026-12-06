@@ -187,13 +187,8 @@ impl bookie_core::Session for MysqlSession {
         crate::warnings::discard(&mut connection);
         let call = params.is_empty() && crate::is_call_statement(sql);
         let mut result = if call {
-            run_server_cancellable(
-                crate::text_protocol::bounded_text_protocol(&mut connection, sql, max_rows, max_bytes),
-                request_cancellation(&self.cancellation_pool, self.connection_id),
-                confirms_cancellation,
-                control,
-            )
-            .await
+            self.bounded_text(&mut connection, sql, max_rows, max_bytes, control)
+                .await
         } else {
             run_server_cancellable(
                 params_into_result_bounded(&mut connection, sql, params, max_rows, max_bytes, true),
@@ -204,13 +199,9 @@ impl bookie_core::Session for MysqlSession {
             .await
         };
         if !call && params.is_empty() && result.as_ref().is_err_and(needs_text_protocol) {
-            result = run_server_cancellable(
-                crate::text_protocol::bounded_text_protocol(&mut connection, sql, max_rows, max_bytes),
-                request_cancellation(&self.cancellation_pool, self.connection_id),
-                confirms_cancellation,
-                control,
-            )
-            .await;
+            result = self
+                .bounded_text(&mut connection, sql, max_rows, max_bytes, control)
+                .await;
         }
         if let Ok(batch) = &mut result {
             if !timestamp_is_utc {
@@ -268,19 +259,38 @@ impl bookie_core::Session for MysqlSession {
     }
 
     async fn close(mut self: Box<Self>) -> Result<(), DriverError> {
-        if let Some(connection) = self.connection.take()
-            && self.private_pool.is_some()
-        {
-            let _ = connection.close().await;
-        }
-        if let Some(pool) = self.private_pool {
-            pool.close().await;
+        let connection = self.connection.take();
+        match self.private_pool {
+            Some(pool) => {
+                if let Some(connection) = connection {
+                    let _ = connection.close().await;
+                }
+                pool.close().await;
+            }
+            None => drop(connection),
         }
         Ok(())
     }
 }
 
 impl MysqlSession {
+    async fn bounded_text(
+        &self,
+        connection: &mut PoolConnection<MySql>,
+        sql: &str,
+        max_rows: usize,
+        max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<QueryResultBatch, DriverError> {
+        run_server_cancellable(
+            crate::text_protocol::bounded_text_protocol(connection, sql, max_rows, max_bytes),
+            request_cancellation(&self.cancellation_pool, self.connection_id),
+            confirms_cancellation,
+            control,
+        )
+        .await
+    }
+
     async fn take_connection_checking_utc(
         &mut self,
         control: &OperationControl,
@@ -327,8 +337,6 @@ impl MysqlSession {
         if matches!(result, Err(DriverError::OperationOutcomeUnknown { .. })) {
             let _ = connection.detach().close_hard().await;
         } else if result.as_ref().err().is_some_and(DriverError::is_disconnect) {
-            // Do not let the one-slot pool reconnect behind this session
-            // handle after its server-side state has disappeared.
             let _ = connection.close().await;
         } else {
             self.connection = Some(connection);
