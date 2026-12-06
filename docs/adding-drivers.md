@@ -102,13 +102,13 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 | Driver | Overrides from the defaults |
 | --- | --- |
 | ClickHouse | `enum_input_style = SqlQuotedLabel`, database listing, no affected-row count, index metadata, column comments on new columns only |
-| DuckDB | `enum_input_style = SqlQuotedLabel`, `Experimental`, file-based, transactional DDL |
-| MongoDB | `Experimental`, database listing |
+| DuckDB | `enum_input_style = SqlQuotedLabel`, file-based, transactional DDL |
+| MongoDB | `data_model = Document`, database listing |
 | MySQL | `enum_input_style = DeclaredMemberList`, database listing, index and foreign-key metadata, client TLS auth, local socket and socket-file support, explicit auto-increment values, inline comments on new and existing columns |
 | PostgreSQL | transactional DDL, database listing, index and foreign-key metadata, view metadata and catalog kinds, client TLS auth, local socket and socket-directory support, explicit auto-increment values, separate comments on new and existing columns |
 | Cassandra / ScyllaDB | `Experimental`, read-only |
 | Oracle Database | `Experimental`, read-only |
-| Redis | `Experimental` |
+| Redis | `data_model = KeyValue` |
 | SQL Server | database listing, transactional DDL, index and foreign-key metadata, integrated authentication, separate comments on new and existing columns |
 | SQLite | file-based, transactional DDL, index and foreign-key metadata, explicit auto-increment values |
 
@@ -154,9 +154,9 @@ Every registered driver reports a `DriverMaturity` (`Stable` or `Experimental`).
 | SQLite | Stable | yes | yes | SQL | yes | yes | yes | File-based |
 | SQL Server | Stable | yes | yes | SQL | yes | yes | no interactive begin | Tiberius; custom CA implemented; driver TLS fixture; Verify CA and Verify Full are identical; server cancellation through TDS Attention for queries and statements |
 | ClickHouse | Stable | yes | yes | SQL | yes | yes | no | Waits for asynchronous mutations to finish; no row counts; driver TLS fixture |
-| Redis | Experimental | yes | DBs / SCAN | Redis CLI | via query | one bound key for the Value read | no | See [known limitations](known-limitations.md#editing-and-connections) for topology support; driver TLS fixture; Verify CA behaves as Verify Full |
-| MongoDB | Experimental | yes | collections | find / aggregate | insertOne / deleteMany / drop; keyed grid edits use bound values | no | no | TLS fixture coverage; Verify CA behaves as Verify Full; integration coverage includes browse, find, aggregate, stale-edit and stale-delete checks |
-| DuckDB | Experimental | yes | yes | SQL | yes | yes | no | built in; CSV/TSV/JSON/Parquet files; bundled JSON/Parquet; dedicated CI job |
+| Redis | Stable | yes | DBs / SCAN | Redis CLI | via query | one bound key for the Value read | no | See [known limitations](known-limitations.md#editing-and-connections) for topology support; driver TLS fixture; Verify CA behaves as Verify Full |
+| MongoDB | Stable | yes | collections | find / aggregate | insertOne / deleteMany / drop; keyed grid edits use bound values | no | no | TLS fixture coverage; Verify CA behaves as Verify Full; integration coverage includes browse, find, aggregate, stale-edit and stale-delete checks |
+| DuckDB | Stable | yes | yes | SQL | yes | yes | no | built in; CSV/TSV/JSON/Parquet files; bundled JSON/Parquet; dedicated CI job |
 | Cassandra / ScyllaDB | Experimental | yes | keyspaces and tables | SELECT only (one statement) | refused | no | no | Read-only; plain TCP only (TLS refused); stays on the one node you connect to (peer addresses are translated to it, so a container or tunnel works); no row offset, pages past the first 100,000 rows are refused; collections and user-defined types show as JSON; integration tests use the `cassandra:5.0` and `scylladb/scylla:2025.1` images and run only locally with Docker |
 | Oracle Database | Experimental | yes | schemas and tables | SELECT and WITH only | refused | no | no | Read-only; plain TCP only (TLS refused, not downgraded); no server-side cancel, a call timeout retires the connection; TIMESTAMP WITH TIME ZONE and NUMBER wider than 28 digits show as undecodable; driver library is a pre-release; integration tests use the `gvenzl/oracle-free` image and run only in the local integration tier |
 
@@ -171,4 +171,4 @@ Transport and TLS behaviour per driver is tracked in [connections.md](connection
 
 ### Order the engines were added
 
-ClickHouse (Stable), Redis (Experimental), DuckDB (Experimental), MongoDB (Experimental). SSH jump-host chains belong in `crates/ssh` as sequential tunnels, not in drivers.
+ClickHouse (Stable), Redis (Stable), DuckDB (Stable), MongoDB (Stable), Cassandra / ScyllaDB (Experimental, read-only), Oracle Database (Experimental, read-only). SSH jump-host chains belong in `crates/ssh` as sequential tunnels, not in drivers.

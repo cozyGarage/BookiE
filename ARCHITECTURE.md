@@ -1,6 +1,6 @@
 # Architecture
 
-**BookiE** is an independent native database client. GPUI (`apps/gpui`) is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Frontends and the headless MCP daemon share one governed path: resolve credentials → open a tunnel if needed → wrap the driver in `PolicyGuard` → classify and evaluate → approve when required → write required audit intent → execute → mask eligible returned results → write terminal audit → return bounded results. There is no browser UI, no runtime driver plugin ABI, and no remote entitlement gate.
+**BookiE** is an independent, cross-platform native desktop database client for Linux and macOS, built with GPUI (`apps/gpui`) ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The desktop app and the headless MCP daemon share one governed path: resolve credentials → open a tunnel if needed → wrap the driver in `PolicyGuard` → classify and evaluate → approve when required → write required audit intent → execute → mask eligible returned results → write terminal audit → return bounded results. There is no browser UI, no runtime driver plugin ABI, and no remote entitlement gate.
 
 The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). BookiE is a fully autonomous project with its own architecture, development lifecycle, and product roadmap.
 
@@ -8,10 +8,10 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
 - **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie` (the `bookie-gpui` package), `bookie-agentd`, `bookie-askpass` and `bookie-audit`.
-- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass`. The GPUI preview tarball contains `bookie`.
+- **Packaging**: Linux release archives ship `bookie`, icons, and desktop metadata ([platforms](docs/platforms.md)).
 - **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
-- **Secret Service schema**: `com.bookie.linux.Password`
+- **Keyring schema**: `com.bookie.linux.Password` (`oo7` Secret Service on Linux; Security.framework Keychain on macOS).
 
 Legacy `tablepro` paths and keyring entries are copied forward on first start and left in place for rollback; do not reintroduce them as current identifiers.
 
@@ -24,7 +24,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | UI-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser` and `drivers/*`. None depends on a GUI toolkit. |
-| `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)); build from the root workspace with `cargo -p bookie-gpui`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
+| `apps/gpui/` | GPUI native desktop app for Linux and macOS ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)); build from the root workspace with `cargo -p bookie-gpui`. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
 | root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. |
@@ -32,7 +32,7 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 
 Root Cargo default members are the shared crates and headless tools. The frontend package stays out of the default build: use `-p bookie-gpui` when the frontend is intended.
 
-Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
+Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in `apps/gpui`.
 
 This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constrain behaviour; [AGENTS.md](./AGENTS.md) owns contributor rules; [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own sequencing. Capability behaviour extracted from code lives under [`specs/`](specs/README.md).
 
@@ -52,9 +52,9 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 
 | Mode | Process | Notes |
 |---|---|---|
-| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases may include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
+| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Cross-platform desktop app ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Tagged releases include the Linux `x86_64` tarball; macOS builds and runs headless tests on Metal CI. |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
-| Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; the GPUI archive does not install it |
+| Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Built via Cargo (`bookie-audit`). |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
 | Development profile | Any binary built with `BOOKIE_PROFILE=development` | Uses `bookie-devel` XDG paths and a separate keyring schema. GPUI's settings and window files under `$XDG_CONFIG_HOME/bookie-gpui/` ignore the profile |
 | Validation | Scripts under `scripts/` | Local checks and required CI checks ([playbook](docs/validation-playbook.md#ci-tiers)) |
@@ -67,26 +67,21 @@ One actor: the person at their desktop or an MCP client they run. BookiE stays o
 
 ```mermaid
 flowchart LR
-    user["Local user<br/>DBA / developer"]
+    user["Local user<br/>DBA / developer (Linux & macOS)"]
     mcpClient["MCP client<br/>agent / IDE"]
-    bookie["bookie<br/>desktop (linux-v0.2.12)"]
-    gpui["bookie-gpui<br/>GPUI"]
+    bookie["bookie<br/>GPUI desktop app"]
     agentd["bookie-agentd<br/>MCP host"]
-    keyring["Secret Service / Keyring"]
+    keyring["OS Keyring<br/>(Secret Service / Keychain)"]
     bastion["SSH bastion"]
     db["Database engines"]
 
     user --> bookie
-    user --> gpui
     mcpClient --> agentd
     bookie --> keyring
-    gpui --> keyring
     agentd --> keyring
     bookie --> bastion
-    gpui --> bastion
     agentd --> bastion
     bookie --> db
-    gpui --> db
     agentd --> db
     bastion --> db
 ```
@@ -193,13 +188,13 @@ flowchart TB
 | `bookie-policy` | Classify, rules, approval, masking, blast radius, audit types, `PolicyGuard`. Production dependency: `core`. |
 | `bookie-results` | Pure result logic: compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool and exact values. Depends only on `core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)). |
 | `bookie-app-services` | UI-free application state and service logic used by GPUI, headless consumers and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
-| `bookie-storage` | Saved connections, Secret Service, query history, audit journal. |
-| `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend. |
+| `bookie-storage` | Saved connections, OS keyring (Secret Service / Keychain), query history, audit journal. |
+| `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend (Linux). |
 | `bookie-transport` | Saved-connection → dial options, SSH chain, tunnel, TLS service identity. |
 | `bookie-dump` | UI-free vendor-tool supervision, private password files and PostgreSQL dump/restore requests. Application services run backup and restore through `PolicyGuard::run_administrative`. Depends on `core`; [ADR 0019](docs/decisions/0019-database-tooling-without-sidecars.md) governs the feature. |
 | `bookie-mcp` | MCP auth, scopes, connection allowlists, rate limits, tools. Never exposes a raw driver connection. |
 | `bookie-driver-*` | One static crate per engine. |
-| `bookie-driver-registry` | Registers every static driver in one `default_registry()` for the three composition roots (`app`, `agentd`, `apps/gpui`). Also re-exports the PostgreSQL LISTEN and Redis pub/sub sampling helpers. |
+| `bookie-driver-registry` | Registers every static driver in one `default_registry()` for the two composition roots (`bookie-gpui` and `bookie-agentd`). Also re-exports the PostgreSQL LISTEN and Redis pub/sub sampling helpers. |
 | `bookie-checks` | TCP reachability checks and their rolling result history; re-exported by `app-services`, through which `apps/gpui` uses it. |
 | `bookie-pg-sessions` | The PostgreSQL session list query and its row type; re-exported by `app-services`, through which `apps/gpui` uses it. |
 | `bookie-kafka-browser` | Read-only Kafka topic listing and bounded record tail through `rskafka`; re-exported by `app-services`, through which `apps/gpui` uses it. |
@@ -223,7 +218,7 @@ These traits are the seams that keep engines and UI replaceable. Behaviour detai
 
 Adding an engine means implementing `DatabaseDriver` + `Connection` behind those traits, not teaching the UI a new driver id ([ADR 0001](docs/decisions/0001-no-plugin-system.md)).
 
-The optional cursor path is governed by `PolicyGuard`: it accepts one read statement in a read-only session snapshot, masks and audits each fetched page under the same operation, and closes the cursor on terminal outcomes. PostgreSQL is the only driver that supports it today. The linux-v0.2.12 SQL editor uses this path for supported single-statement PostgreSQL `SELECT`s and retains pages within a 64 MiB estimated-row budget, except that the newest page remains when it alone exceeds the budget. The cache budget applies per streamed result. A process-local encrypted spool makes fetched pages revisitable after eviction, with a shared 1 GiB quota and 4,096 pages per result ([ADR 0025](docs/decisions/0025-transient-result-page-spool.md)). Pinned results and overlapping snapshots can retain additional pages. Other engines and unsupported query shapes use materialized results and their existing caps ([ADR 0011](docs/decisions/0011-paged-query-results.md)). GPUI does not use the query cursor path or its page spool. Its table loads and query results are materialized and capped at 100,000 rows (`ROW_CAP` in `apps/gpui/src/live.rs`).
+The optional cursor path is governed by `PolicyGuard`: it accepts one read statement in a read-only session snapshot, masks and audits each fetched page under the same operation, and closes the cursor on terminal outcomes. PostgreSQL is the only driver that supports it today. GPUI uses this cursor path for eligible single-statement PostgreSQL `SELECT`s and retains streamed pages in a process-local encrypted spool with shared decoded-page budgets ([ADR 0025](docs/decisions/0025-transient-result-page-spool.md)). Other engines and query shapes use materialized results (`100,000`-row cap and shared byte/cell budgets; [ADR 0011](docs/decisions/0011-paged-query-results.md)).
 
 ## Governed request pipeline
 
@@ -266,7 +261,7 @@ sequenceDiagram
 
 | Stage | Owner | Invariant |
 |---|---|---|
-| Resolve | `storage` | Saved database and SSH secrets stay in Secret Service / `secrecy` until their driver or SSH boundary. MCP token delivery follows its issuance path in [storage](docs/storage.md). |
+| Resolve | `storage` | Saved database and SSH secrets stay in the OS keyring (`oo7` / Security.framework) and `secrecy` wrappers until their driver or SSH boundary. MCP token delivery follows its issuance path in [storage](docs/storage.md). |
 | Assemble route | `transport` | Dial endpoint and TLS service identity are separate fields. |
 | Guard | `policy` | No raw driver handle leaves MCP or agentd. |
 | Statement | `policy` | Preview, transaction, retry and batch use the same checks as direct execution. |
@@ -368,13 +363,13 @@ MCP may ask policy whether a statement needs write capability for a scope check;
 |---|---|
 | Audit durability | Intent before driver execution; terminal outcome after. Fail-closed on required audit write failures. |
 | Driver panic | Guard catches unwind: reads → `Internal`, writes → `OperationOutcomeUnknown`. Payload withheld from errors, audit fields and the guard's `tracing` event (operation + message length only). Unwinding strategy: [ADR 0006](docs/decisions/0006-driver-panic-containment.md). |
-| Fault sink | Optional `ConnectionFaultSink`. `app` wakes the connection monitor; `agentd` marks the session unusable for replacement; `mcp` installs no sink. Fault path skips ping. |
+| Fault sink | Optional `ConnectionFaultSink`. `bookie-gpui` wakes the connection monitor; `agentd` marks the session unusable for replacement; `mcp` installs no sink. Fault path skips ping. |
 
 ## State ownership
 
 | State | Owner |
 |---|---|
-| Saved connections + Secret Service refs | `bookie-storage` |
+| Saved connections + OS keyring refs | `bookie-storage` |
 | Live tunnel / dial target + TLS identity | `bookie-transport` / `bookie-ssh` |
 | Policy decision + audit terminal outcome | `bookie-policy` + audit journal |
 | MCP token hash, scopes, allowlist | `bookie-mcp` |
@@ -412,8 +407,8 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 | SQLite | SQLx | Local and installed-app tests |
 | SQL Server | Tiberius | Driver + TLS fixtures; cancel sends a TDS Attention through `cancel_query` and keeps the connection usable; Kerberos optional |
 | ClickHouse | `clickhouse` | Driver + TLS fixtures |
-| Redis | `redis` | Experimental; one host and port. Sentinel and Cluster are unsupported. |
-| MongoDB | `mongodb` | Experimental |
+| Redis | `redis` | One host and port; Sentinel and Cluster are unsupported |
+| MongoDB | `mongodb` | Document collections, find/aggregate, canonical Extended JSON |
 | DuckDB | DuckDB | Built in |
 | Cassandra / ScyllaDB | `scylla` | Experimental, read-only; plain TCP only |
 | Oracle Database | `oracledb` | Experimental, read-only; plain TCP only |
@@ -428,7 +423,7 @@ In GPUI, `GridView` starts background work through `begin_background` in `apps/g
 
 ## Persistence
 
-Config and history live under `$XDG_CONFIG_HOME/bookie/` (or `bookie-devel` in development builds). The audit journal is under `$XDG_DATA_HOME/bookie/`. Passwords and SSH secrets stay in Secret Service through `oo7`. Schema: `com.bookie.linux.Password` (`com.bookie.linux.Devel.Password` in development builds).
+Config and history live under `$XDG_CONFIG_HOME/bookie/` (or `bookie-devel` in development builds). The audit journal is under `$XDG_DATA_HOME/bookie/`. Passwords and SSH secrets stay in the OS keyring (Secret Service on Linux via `oo7`; Keychain on macOS via Security.framework). Schema: `com.bookie.linux.Password` (`com.bookie.linux.Devel.Password` in development builds).
 
 GPUI shares saved connections, history, the audit journal and keyring entries under the BookiE XDG paths. It also writes its own files:
 
@@ -445,12 +440,12 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 
 | Limit | Why |
 |---|---|
-| GPUI is the 0.3.0 path | Tagged releases ship an unsupported Linux x86_64 preview until it passes the [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md) gate. UI-free crates serve GPUI, the headless daemon and tests. |
+| GPUI cross-platform targets | Built for Linux (`Vulkan`) and macOS (`Metal`), sharing UI-free core crates with `bookie-agentd`. Release artifact status stays gated under [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md). |
 | Static drivers | Compile-time registration; no plugin ABI. |
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Tagged releases ship the GPUI Linux archive. Artifact table and release process: [platforms](docs/platforms.md). |
+| Packaging | Linux `v*` release tags ship the GPUI `x86_64` archive; macOS packaging awaits the acceptance gate. Details: [platforms](docs/platforms.md). |
 
 ## How to read this architecture map
 
