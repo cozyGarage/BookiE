@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::sql_syntax::SqlGrammar;
 use crate::sql_syntax::script::compound_tracker::CompoundTracker;
+use crate::sql_syntax::script::copy_data::{CopyTracker, copy_data_end};
 use crate::sql_syntax::script::directive_scan::{delimiter_line, go_line};
 use crate::sql_syntax::script::lexer::{LexedToken, Lexer};
 use crate::sql_syntax::script::script_rules::{Boundary, ScriptRules, rules_for};
@@ -35,6 +36,7 @@ struct ParserCheckpoint {
     open: Option<Range<usize>>,
     delimiter: Arc<str>,
     tracker: CompoundTracker,
+    copy: CopyTracker,
     at_line_start: bool,
 }
 
@@ -144,6 +146,7 @@ struct Builder<'a> {
     grammar: SqlGrammar,
     settings: LexicalSettings,
     tracker: CompoundTracker,
+    copy: CopyTracker,
     delimiter: Arc<str>,
     open: Option<Range<usize>>,
     tokens: Vec<ScriptToken>,
@@ -167,6 +170,7 @@ impl<'a> Builder<'a> {
             grammar,
             settings,
             tracker: CompoundTracker::new(rules.compound, rules.parens_hold_semicolons),
+            copy: CopyTracker::default(),
             delimiter: Arc::from(";"),
             open: None,
             tokens: Vec::new(),
@@ -203,6 +207,7 @@ impl<'a> Builder<'a> {
             grammar,
             settings,
             tracker: checkpoint.tracker,
+            copy: checkpoint.copy,
             delimiter: checkpoint.delimiter,
             open: checkpoint.open,
             tokens: prefix.tokens,
@@ -293,11 +298,16 @@ impl<'a> Builder<'a> {
             let terminates = kind == ScriptTokenKind::Semicolon
                 && self.rules.boundary != Boundary::GoBatch
                 && (self.delimiter.as_ref() != ";" || self.tracker.semicolon_ends_statement());
+            if terminates && self.rules.copy_from_stdin && self.copy.reads_stdin() {
+                self.accept_copy_data(range, local.end);
+                return;
+            }
             if terminates {
                 self.finish_statement(Some(range.end), NonZeroU32::MIN);
             } else {
                 if kind != ScriptTokenKind::Semicolon {
-                    self.tracker.observe(kind, &self.text[local]);
+                    self.tracker.observe(kind, &self.text[local.clone()]);
+                    self.copy.observe(kind, &self.text[local]);
                 }
                 self.open = Some(match self.open.take() {
                     Some(open) => open.start..range.end,
@@ -306,6 +316,19 @@ impl<'a> Builder<'a> {
             }
         }
         self.push_token(kind, range);
+    }
+
+    fn accept_copy_data(&mut self, semicolon: Range<usize>, data_start: usize) {
+        self.push_token(ScriptTokenKind::Semicolon, semicolon.clone());
+        let data_end = copy_data_end(self.text, data_start);
+        let data = self.absolute(data_start..data_end);
+        if !data.is_empty() {
+            self.push_token(ScriptTokenKind::CopyData, data.clone());
+        }
+        self.lexer.skip_to(data_end);
+        let start = self.open.take().map_or(semicolon.start, |open| open.start);
+        self.open = Some(start..data.end);
+        self.finish_statement(Some(data.end), NonZeroU32::MIN);
     }
 
     fn push_token(&mut self, kind: ScriptTokenKind, range: Range<usize>) {
@@ -318,6 +341,7 @@ impl<'a> Builder<'a> {
 
     fn finish_statement(&mut self, terminator_end: Option<usize>, repeat: NonZeroU32) {
         self.tracker.reset();
+        self.copy = CopyTracker::default();
         let Some(range) = self.open.take() else {
             return;
         };
@@ -395,6 +419,7 @@ impl<'a> Builder<'a> {
             open: self.open.clone(),
             delimiter: self.delimiter.clone(),
             tracker: self.tracker.clone(),
+            copy: self.copy,
             at_line_start: self.lexer.at_line_start(),
         });
         self.last_checkpoint = offset;
@@ -598,6 +623,58 @@ mod tests {
                 apply_incremental_edit(&mut source, &mut plan, before, after, grammar, settings);
             }
         }
+    }
+
+    #[test]
+    fn postgres_copy_from_stdin_keeps_its_data_rows_out_of_the_sql() {
+        let sql = "COPY t (id, note) FROM STDIN;\n1\tit's; DROP TABLE t\n\\.\nSELECT 1;";
+        let grammar = SqlGrammar::PostgreSql;
+        let plan = ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar));
+        let statements: Vec<_> = plan.statements().iter().map(|statement| statement.text(sql)).collect();
+
+        assert_eq!(
+            statements,
+            ["COPY t (id, note) FROM STDIN;\n1\tit's; DROP TABLE t\n\\.", "SELECT 1"]
+        );
+        assert!(plan.diagnostics().is_empty(), "{:?}", plan.diagnostics());
+        let data: Vec<_> = plan
+            .tokens(0..sql.len())
+            .filter(|token| token.kind == ScriptTokenKind::CopyData)
+            .map(|token| &sql[token.range])
+            .collect();
+        assert_eq!(data, ["\n1\tit's; DROP TABLE t\n\\."]);
+        for other in [
+            SqlGrammar::MySql,
+            SqlGrammar::Sqlite,
+            SqlGrammar::MsSql,
+            SqlGrammar::ClickHouse,
+        ] {
+            let plan = ScriptPlan::build(sql, other, LexicalSettings::default_for(other));
+            assert!(
+                plan.tokens(0..sql.len())
+                    .all(|token| token.kind != ScriptTokenKind::CopyData),
+                "{other:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn incremental_reparse_inside_copy_data_matches_a_full_build() {
+        let grammar = SqlGrammar::PostgreSql;
+        let settings = LexicalSettings::default_for(grammar);
+        let rows = "1\tvalue\n".repeat(200);
+        let mut source = format!("SELECT 1;\nCOPY t FROM STDIN;\n{rows}\\.\nSELECT 2;");
+        let mut plan = ScriptPlan::build_incremental(&source, grammar, settings);
+        apply_incremental_edit(
+            &mut source,
+            &mut plan,
+            "1\tvalue\n\\.",
+            "1\t'open\n\\.",
+            grammar,
+            settings,
+        );
+        apply_incremental_edit(&mut source, &mut plan, "STDIN", "STDOUT", grammar, settings);
+        apply_incremental_edit(&mut source, &mut plan, "STDOUT", "STDIN", grammar, settings);
     }
 
     #[test]

@@ -26,7 +26,7 @@ fn skip_span_returns_exact_byte_lengths_for_representative_spans() {
 fn mysql_block_comments_close_at_the_first_terminator() {
     assert_eq!(
         split_statements("SELECT 1 /* outer /* inner */ ; SELECT 2", "mysql"),
-        vec!["SELECT 1 /* outer /* inner */", "SELECT 2"]
+        vec!["SELECT 1", "SELECT 2"]
     );
 }
 
@@ -42,7 +42,6 @@ fn escaped_quotes_and_nested_comments_keep_statement_boundaries() {
         ("mysql", "SELECT 'a\\';b'"),
         ("clickhouse", "SELECT 'a\\';b'"),
         ("postgres", "SELECT E'a\\';b'"),
-        ("postgres", "SELECT 1 /* outer /* x */ ; still outer */"),
         ("mssql", "SELECT [a]];b]"),
         ("mysql", "SELECT `a``;b`"),
     ];
@@ -54,6 +53,10 @@ fn escaped_quotes_and_nested_comments_keep_statement_boundaries() {
             Some(first.into())
         );
     }
+    assert_eq!(
+        split_statements("SELECT 1 /* outer /* x */ ; still outer */; SELECT 2", "postgres"),
+        vec!["SELECT 1", "SELECT 2"]
+    );
     assert_eq!(
         split_statements("SELECT '\\'; SELECT 2", "postgres"),
         vec!["SELECT '\\'", "SELECT 2"]
@@ -103,20 +106,16 @@ fn scanner_progress_makes_bounded_inputs_finish() {
             (
                 "/* outer /* inner */ still outer */; SELECT 1",
                 "postgres",
-                vec!["/* outer /* inner */ still outer */", "SELECT 1"],
+                vec!["SELECT 1"],
             ),
             (
                 "SELECT 1 /* outer /* x */ ; still outer */; SELECT 2",
                 "postgres",
-                vec!["SELECT 1 /* outer /* x */ ; still outer */", "SELECT 2"],
+                vec!["SELECT 1", "SELECT 2"],
             ),
             ("SELECT 'a;b'; SELECT 2", "postgres", vec!["SELECT 'a;b'", "SELECT 2"]),
             ("SELECT [a;b]; SELECT 2", "mssql", vec!["SELECT [a;b]", "SELECT 2"]),
-            (
-                "SELECT 1 /* a;b */; SELECT 2",
-                "postgres",
-                vec!["SELECT 1 /* a;b */", "SELECT 2"],
-            ),
+            ("SELECT 1 /* a;b */; SELECT 2", "postgres", vec!["SELECT 1", "SELECT 2"]),
             ("SELECT 1; SELECT 2", "postgres", vec!["SELECT 1", "SELECT 2"]),
             ("SELECT '東京'; SELECT 2", "postgres", vec!["SELECT '東京'", "SELECT 2"]),
             (
@@ -171,19 +170,13 @@ fn a_mysql_double_dash_needs_whitespace_to_start_a_comment() {
     assert_eq!(skip_span("-- note\nSELECT 1", "mysql"), Some(8));
     assert_eq!(skip_span("--\tnote", "mysql"), Some(7));
     assert_eq!(skip_span("--", "mysql"), Some(2));
-    assert_eq!(
-        split_statements("SELECT 5--2; SELECT 1", "postgres"),
-        ["SELECT 5--2; SELECT 1"]
-    );
+    assert_eq!(split_statements("SELECT 5--2; SELECT 1", "postgres"), ["SELECT 5"]);
 }
 
 #[test]
 fn a_mysql_hash_comment_does_not_end_a_statement() {
     let sql = "SELECT 1 # note ; here\n; SELECT 2";
-    assert_eq!(
-        split_statements(sql, "mysql"),
-        vec!["SELECT 1 # note ; here", "SELECT 2"]
-    );
+    assert_eq!(split_statements(sql, "mysql"), vec!["SELECT 1", "SELECT 2"]);
 }
 
 #[test]
@@ -291,4 +284,93 @@ fn a_copy_unit_splits_into_its_command_and_its_data() {
     assert_eq!(copy_in_parts("COPY t TO STDOUT", "postgres"), None);
     assert_eq!(copy_in_parts("SELECT 1", "postgres"), None);
     assert_eq!(copy_in_parts(unit, "mysql"), None);
+}
+
+#[test]
+fn drivers_with_a_grammar_split_where_their_engine_ends_a_statement() {
+    let cases: [(&str, &str, &[&str]); 15] = [
+        (
+            "postgres",
+            "CREATE RULE r AS ON INSERT TO t DO ALSO (INSERT INTO a VALUES (1); INSERT INTO b VALUES (2)); SELECT 1",
+            &[
+                "CREATE RULE r AS ON INSERT TO t DO ALSO (INSERT INTO a VALUES (1); INSERT INTO b VALUES (2))",
+                "SELECT 1",
+            ],
+        ),
+        (
+            "postgres",
+            "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END; SELECT 2",
+            &[
+                "CREATE FUNCTION f() RETURNS int LANGUAGE sql BEGIN ATOMIC SELECT 1; END",
+                "SELECT 2",
+            ],
+        ),
+        ("postgres", "SELECT $$a$$$$b; SELECT 2", &["SELECT $$a$$$$b; SELECT 2"]),
+        (
+            "mysql",
+            "CREATE PROCEDURE p() BEGIN SELECT 1; END; SELECT 2",
+            &["CREATE PROCEDURE p() BEGIN SELECT 1; END", "SELECT 2"],
+        ),
+        (
+            "mysql",
+            "DELIMITER //\nSELECT 1; SELECT 2//\nDELIMITER ;\nSELECT 3;",
+            &["SELECT 1; SELECT 2", "SELECT 3"],
+        ),
+        (
+            "sqlite",
+            "CREATE TRIGGER t AFTER INSERT ON a BEGIN UPDATE b SET n = 1; END; SELECT 1",
+            &[
+                "CREATE TRIGGER t AFTER INSERT ON a BEGIN UPDATE b SET n = 1; END",
+                "SELECT 1",
+            ],
+        ),
+        (
+            "sqlite",
+            "SELECT [a;b], `c;d` FROM t; SELECT 2",
+            &["SELECT [a;b], `c;d` FROM t", "SELECT 2"],
+        ),
+        (
+            "mssql",
+            "UPDATE t SET n = 1\nGO\nSELECT 2; SELECT [x;y] -- ; z\n",
+            &["UPDATE t SET n = 1", "SELECT 2", "SELECT [x;y]"],
+        ),
+        ("clickhouse", "SELECT 1 # it's\n; SELECT 2", &["SELECT 1", "SELECT 2"]),
+        ("clickhouse", "SELECT 1 // it's\n; SELECT 2", &["SELECT 1", "SELECT 2"]),
+        (
+            "clickhouse",
+            "SELECT 1 /* outer /* inner */ ; */; SELECT 2",
+            &["SELECT 1", "SELECT 2"],
+        ),
+        ("clickhouse", "SELECT x$$; SELECT 2", &["SELECT x$$; SELECT 2"]),
+        (
+            "duckdb",
+            "SELECT $$'$$; BEGIN; UPDATE t SET a = 1",
+            &["SELECT $$'$$", "BEGIN", "UPDATE t SET a = 1"],
+        ),
+        ("duckdb", "SELECT 1 /* outer /* */ ' */; BEGIN", &["SELECT 1", "BEGIN"]),
+        (
+            "oracle",
+            "SELECT 1 /* a ; b */; SELECT 'c;d'",
+            &["SELECT 1 /* a ; b */", "SELECT 'c;d'"],
+        ),
+    ];
+    for (driver, sql, expected) in cases {
+        assert_eq!(split_statements(sql, driver), expected, "{driver}: {sql:?}");
+    }
+}
+
+#[test]
+fn the_cursor_picks_the_statement_that_starts_at_or_before_it() {
+    let sql = "  SELECT 1; SELECT 2 -- tail";
+    assert_eq!(statement_at_cursor(sql, "postgres", 0).as_deref(), Some("SELECT 1"));
+    assert_eq!(statement_at_cursor(sql, "postgres", 10).as_deref(), Some("SELECT 1"));
+    assert_eq!(statement_at_cursor(sql, "postgres", 12).as_deref(), Some("SELECT 2"));
+    assert_eq!(
+        statement_at_cursor(sql, "postgres", sql.len()).as_deref(),
+        Some("SELECT 2")
+    );
+    assert_eq!(
+        statement_at_cursor("SELECT 1\nGO\nSELECT 2; SELECT 3", "mssql", 15).as_deref(),
+        Some("SELECT 2")
+    );
 }
