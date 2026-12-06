@@ -101,6 +101,9 @@ fn available_formats(scope: ExportScope, driver_id: &str, paged: Option<&PagedEx
         return vec![ExportFormat::Csv, ExportFormat::Markdown];
     }
     offered_formats(driver_id, paged.is_none_or(|paged| paged.total_rows.is_some()))
+        .into_iter()
+        .filter(|format| *format != ExportFormat::MongoShell)
+        .collect()
 }
 
 fn selected_format(formats: &[ExportFormat], index: u32) -> ExportFormat {

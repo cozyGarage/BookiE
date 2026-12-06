@@ -7,6 +7,7 @@ use bookie_core::export::{
     write_paged_file_no_replace,
 };
 use bookie_gpui::messages::plural;
+use gpui_kit::base::TestTextExt as _;
 use tokio_util::sync::CancellationToken;
 
 use crate::connection_form::{field, labelled_row};
@@ -572,15 +573,13 @@ impl GridView {
                         .as_ref()
                         .filter(|_| self.export.file.format == ResultFormat::MongoShell)
                         .map(|collection| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(field(theme, "Collection", collection))
-                        .child(crate::surfaces::note(
-                            "Runs in mongosh's current database. Insert batches apply independently; a later error may leave earlier batches written.",
-                            theme,
-                        ))
+                            let warning = "Runs in mongosh's current database. A failure may leave some documents already inserted. Inspect the collection before rerunning the script.";
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .child(field(theme, "Collection", collection))
+                                .child(crate::surfaces::note(warning, theme).test_text(warning))
                         }),
                 )
                 .child(field(theme, "File", &input))

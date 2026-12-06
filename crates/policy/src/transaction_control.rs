@@ -98,11 +98,16 @@ pub(crate) fn mysql_read_only_transaction_is_supported(parsed: &ParsedSql) -> bo
         .into_iter()
         .filter(|token| !matches!(token, Token::Whitespace(_)))
         .collect::<Vec<_>>();
-    is_word(tokens.first(), "START")
-        && is_word(tokens.get(1), "TRANSACTION")
-        && is_word(tokens.get(2), "READ")
-        && is_word(tokens.get(3), "ONLY")
+    let keyword = |index: usize, expected: &str| {
+        matches!(tokens.get(index), Some(Token::Word(word)) if word.quote_style.is_none())
+            && is_word(tokens.get(index), expected)
+    };
+    keyword(0, "START")
+        && keyword(1, "TRANSACTION")
+        && keyword(2, "READ")
+        && keyword(3, "ONLY")
         && tokens.get(4).is_none_or(|token| matches!(token, Token::SemiColon))
+        && tokens.get(5).is_none()
 }
 
 pub(crate) fn mysql_statement_is_transaction_safe(parsed: &ParsedSql) -> bool {
@@ -331,6 +336,20 @@ mod tests {
             ("SET autocommit = 0", "postgres"),
         ] {
             assert!(implicit_transaction_starter(sql, driver).is_none(), "{driver}: {sql}");
+        }
+    }
+
+    #[test]
+    fn only_the_plain_mysql_read_only_spelling_is_supported() {
+        for (sql, supported) in [
+            ("START TRANSACTION READ ONLY", true),
+            ("start transaction read only;", true),
+            ("START TRANSACTION READ `ONLY`", false),
+            ("START TRANSACTION READ ONLY; SELECT 1", false),
+            ("START TRANSACTION READ ONLY, WITH CONSISTENT SNAPSHOT", false),
+        ] {
+            let parsed = ParsedSql::new(sql, "mysql");
+            assert_eq!(mysql_read_only_transaction_is_supported(&parsed), supported, "{sql}");
         }
     }
 }

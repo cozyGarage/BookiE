@@ -819,6 +819,13 @@ impl Connection for MysqlConnection {
         session::open(&self.session_options, self.cancellation_pool.clone(), self.read_only).await
     }
 
+    async fn open_pooled_session_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::Session>, DriverError> {
+        session::open_from_pool(&self.pool, self.cancellation_pool.clone(), control).await
+    }
+
     async fn lexical_settings_controlled(
         &self,
         control: &OperationControl,
@@ -1205,7 +1212,7 @@ fn rows_page_sql(schema: Option<&str>, table: &str, offset: u64, limit: u64) -> 
     bookie_core::sql_dialect::rows_page_sql("mysql", schema, table, offset, limit)
 }
 
-async fn acquire_controlled(
+pub(crate) async fn acquire_controlled(
     pool: &Pool<MySql>,
     control: &OperationControl,
 ) -> Result<PoolConnection<MySql>, DriverError> {
@@ -1215,7 +1222,7 @@ async fn acquire_controlled(
         .map_err(map_sqlx_error)
 }
 
-async fn connection_id_controlled(
+pub(crate) async fn connection_id_controlled(
     connection: &mut PoolConnection<MySql>,
     control: &OperationControl,
 ) -> Result<u64, DriverError> {

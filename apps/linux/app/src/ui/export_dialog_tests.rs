@@ -95,9 +95,14 @@ fn a_connection_without_sql_literals_is_not_offered_the_statement_format() {
         );
         assert_eq!(
             available_formats(ExportScope::QueryResult, driver_id, None).len(),
-            ExportFormat::ALL.len() - 1
+            ExportFormat::ALL.len() - 2
         );
     }
+}
+
+#[test]
+fn the_mongodb_shell_format_is_not_offered_without_a_collection_field() {
+    assert!(!available_formats(ExportScope::QueryResult, "mongodb", None).contains(&ExportFormat::MongoShell));
 }
 
 #[test]

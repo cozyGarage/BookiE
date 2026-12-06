@@ -395,8 +395,7 @@ impl McpBridge {
                             let result = session
                                 .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
                                 .await;
-                            let rollback = if result.as_ref().is_ok_and(|batch| batch.truncated) && !session.is_usable()
-                            {
+                            let rollback = if !session.is_usable() {
                                 Ok(())
                             } else {
                                 session

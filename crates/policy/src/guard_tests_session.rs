@@ -3,10 +3,14 @@ use bookie_core::sql_syntax::script::LexicalSettings;
 
 #[path = "guard_tests_session/blast_radius.rs"]
 mod blast_radius;
+#[path = "guard_tests_session/capped_read.rs"]
+mod capped_read;
 #[path = "guard_tests_session/completion_metadata.rs"]
 mod completion_metadata;
 #[path = "guard_tests_session/prod_commit_approval.rs"]
 mod prod_commit_approval;
+#[path = "guard_tests_session/read_only_begin.rs"]
+mod read_only_begin;
 #[path = "guard_tests_session/savepoint_recovery.rs"]
 mod savepoint_recovery;
 #[path = "guard_tests_session/server_ended_session.rs"]
@@ -33,6 +37,7 @@ struct SessionScript {
     lexical_settings: Option<LexicalSettings>,
     lexical_settings_reads: std::sync::atomic::AtomicUsize,
     honor_deadline: bool,
+    capped_releasing_on: Option<&'static str>,
 }
 
 struct ScriptedSession {
@@ -112,6 +117,22 @@ impl bookie_core::Session for ScriptedSession {
             messages: Default::default(),
             rows_affected: self.script.query_rows_affected,
         })
+    }
+
+    async fn query_result_sets_bounded_controlled(
+        &mut self,
+        sql: &str,
+        params: &[Value],
+        _max_rows: usize,
+        _max_bytes: usize,
+        control: &OperationControl,
+    ) -> Result<bookie_core::QueryResultBatch, DriverError> {
+        let mut batch = self.query_result_sets_params_controlled(sql, params, control).await?;
+        if self.script.capped_releasing_on == Some(sql) {
+            batch.truncated = true;
+            self.usable = false;
+        }
+        Ok(batch)
     }
 
     async fn fetch_completion_columns_controlled(

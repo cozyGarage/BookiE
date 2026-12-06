@@ -171,6 +171,87 @@ impl ConnectionProvider for GuardedProvider {
     }
 }
 
+async fn guarded_bridge(fixture: &Fixture, audit: Arc<TestAudit>) -> (McpBridge, bookie_mcp::McpToken) {
+    let directory = tempfile::tempdir().unwrap();
+    let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
+    let (_, plaintext) = tokens
+        .issue(
+            "read only".into(),
+            TokenPermissions::ReadOnly,
+            vec![fixture.connection_id],
+            None,
+        )
+        .unwrap();
+    let bridge = McpBridge::new(
+        Arc::new(GuardedProvider {
+            saved: fixture.saved.clone(),
+            connection: fixture.connection.clone(),
+            audit,
+        }),
+        tokens,
+    );
+    let token = bridge.authenticate(&plaintext).unwrap();
+    (bridge, token)
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_capped_mcp_read_is_audited_without_a_failure_and_the_connection_keeps_working() {
+    let fixture = fixture().await;
+    let audit = Arc::new(TestAudit::default());
+    let (mut bridge, token) = guarded_bridge(&fixture, audit.clone()).await;
+    bridge.max_rows = 1;
+
+    let limited = bridge
+        .execute_query(&token, fixture.connection_id, "SELECT 1 UNION ALL SELECT 2")
+        .await
+        .unwrap();
+    assert!(limited.truncated);
+    assert_eq!(limited.result_sets[0].rows.len(), 1);
+    let next = bridge.execute_query(&token, fixture.connection_id, "SELECT 1").await;
+    assert!(next.is_ok(), "{next:?}");
+
+    let events = audit.0.lock().unwrap();
+    assert!(
+        events
+            .iter()
+            .filter(|event| event.phase == AuditRecordPhase::Outcome)
+            .all(|event| event.terminal_status == AuditTerminalStatus::Succeeded),
+        "{events:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_timed_out_mcp_read_stops_and_the_connection_keeps_working() {
+    let fixture = fixture().await;
+    let audit = Arc::new(TestAudit::default());
+    let (mut bridge, token) = guarded_bridge(&fixture, audit.clone()).await;
+    bridge.query_timeout_secs = 1;
+
+    let started = std::time::Instant::now();
+    let slow = bridge
+        .execute_query(
+            &token,
+            fixture.connection_id,
+            "SELECT COUNT(*) FROM information_schema.columns a, information_schema.columns b, information_schema.columns c",
+        )
+        .await;
+    assert!(slow.is_err(), "{slow:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    let next = bridge.execute_query(&token, fixture.connection_id, "SELECT 1").await;
+    assert!(next.is_ok(), "{next:?}");
+
+    let events = audit.0.lock().unwrap();
+    assert!(
+        events
+            .iter()
+            .any(|event| event.phase == AuditRecordPhase::Outcome
+                && event.terminal_status != AuditTerminalStatus::Succeeded),
+        "{events:?}"
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() {
