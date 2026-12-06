@@ -501,6 +501,13 @@ impl DatabaseService {
             .openssh = Some(openssh);
     }
 
+    pub fn enable_system_openssh_on_demand(&self) {
+        self.ssh_environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .system_openssh_on_demand = true;
+    }
+
     pub fn enable_builtin_ssh_prompter(&self, prompter: Arc<dyn bookie_ssh::openssh::Prompter>) {
         self.ssh_environment
             .lock()

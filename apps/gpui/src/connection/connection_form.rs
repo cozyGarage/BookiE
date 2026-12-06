@@ -1418,6 +1418,7 @@ impl GridView {
                         cancellation,
                         Some(&audit),
                         Some(prompter),
+                        true,
                     ))
                 })
                 .await;
