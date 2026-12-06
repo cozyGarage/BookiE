@@ -131,11 +131,6 @@ impl TabMark {
     pub fn with_color(&self, color: Option<TabColor>) -> Self {
         Self { color, ..self.clone() }
     }
-
-    #[must_use]
-    pub fn with_tags<'a>(&self, tags: impl IntoIterator<Item = &'a str>) -> Self {
-        Self::new(self.name().unwrap_or(""), self.color, tags)
-    }
 }
 
 fn clean(text: &str, max_chars: usize) -> Option<String> {

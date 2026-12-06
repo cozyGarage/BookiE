@@ -54,7 +54,7 @@ if [[ "${GITHUB_JOB:-}" == pg-release && "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${
   rm -rf -- "$BOOKIE_FIXTURE_TOXIPROXY_CONFIG" || status=$?
 fi
 
-for entry in src gtk-artifact test-bundles floor-artifact floor-package floor-package-path; do
+for entry in src test-bundles; do
   rm -rf -- "$workspace/$entry" || status=$?
 done
 rm -rf -- "$workspace"/coverage*.json "$workspace"/mutants-* "$workspace"/soak-*.log || status=$?

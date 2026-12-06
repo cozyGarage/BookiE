@@ -53,6 +53,7 @@ pub struct SshEnvironment {
     pub unknown_host_key: UnknownHostKey,
     pub builtin_prompter: Option<Arc<dyn Prompter>>,
     pub openssh: Option<OpenSshEnvironment>,
+    pub system_openssh_on_demand: bool,
     pub audit: Option<super::TransportAuditContext>,
 }
 
@@ -62,6 +63,7 @@ impl SshEnvironment {
             unknown_host_key,
             builtin_prompter: None,
             openssh: None,
+            system_openssh_on_demand: false,
             audit: None,
         }
     }
@@ -136,10 +138,10 @@ pub(crate) async fn open_openssh(
     socket_name: Option<String>,
     cancel: CancellationToken,
 ) -> Result<OpenSshForward, TransportError> {
-    let openssh = environment
-        .openssh
-        .as_ref()
-        .ok_or_else(|| TransportError::Ssh("the system OpenSSH client is not available in this process".into()))?;
+    let openssh = tokio::select! {
+        openssh = openssh_for(environment, shared_system_openssh_context()) => openssh?,
+        () = cancel.cancelled() => return Err(TransportError::Cancelled),
+    };
     let session = OpenSshSession::connect(config, &openssh.context, openssh.prompter.clone(), cancel)
         .await
         .map_err(map_openssh_error)?;
@@ -182,7 +184,42 @@ fn map_openssh_error(error: bookie_ssh::openssh::OpenSshError) -> TransportError
 
 const ASKPASS_PROGRAM: &str = "bookie-askpass";
 
+static SHARED_OPENSSH_CONTEXT: tokio::sync::OnceCell<OpenSshContext> = tokio::sync::OnceCell::const_new();
+
+async fn shared_system_openssh_context() -> Result<OpenSshContext, TransportError> {
+    SHARED_OPENSSH_CONTEXT
+        .get_or_try_init(system_openssh_context)
+        .await
+        .cloned()
+}
+
+async fn openssh_for(
+    environment: &SshEnvironment,
+    shared_context: impl std::future::Future<Output = Result<OpenSshContext, TransportError>>,
+) -> Result<OpenSshEnvironment, TransportError> {
+    match (&environment.openssh, environment.system_openssh_on_demand) {
+        (Some(openssh), _) => Ok(openssh.clone()),
+        (None, true) => Ok(OpenSshEnvironment {
+            context: shared_context.await?,
+            prompter: environment
+                .builtin_prompter
+                .clone()
+                .unwrap_or_else(|| Arc::new(bookie_ssh::openssh::UnattendedPrompter)),
+        }),
+        (None, false) => Err(TransportError::Ssh(
+            "the system OpenSSH client is not available in this process".into(),
+        )),
+    }
+}
+
 pub async fn system_openssh(prompter: Arc<dyn Prompter>) -> Result<OpenSshEnvironment, TransportError> {
+    Ok(OpenSshEnvironment {
+        context: system_openssh_context().await?,
+        prompter,
+    })
+}
+
+async fn system_openssh_context() -> Result<OpenSshContext, TransportError> {
     let ssh = |error: bookie_ssh::openssh::OpenSshError| TransportError::Ssh(error.to_string());
     let ssh_program = find_in_path("ssh", std::env::var_os("PATH").as_deref())
         .ok_or_else(|| TransportError::Ssh("the ssh program was not found on PATH".into()))?;
@@ -192,14 +229,11 @@ pub async fn system_openssh(prompter: Arc<dyn Prompter>) -> Result<OpenSshEnviro
     let base = bookie_ssh::openssh::OpenSshRuntime::default_base().map_err(ssh)?;
     let runtime = bookie_ssh::openssh::OpenSshRuntime::acquire(&base).map_err(ssh)?;
     bookie_ssh::openssh::sweep_stale_masters(&runtime, &ssh_program).await;
-    Ok(OpenSshEnvironment {
-        context: OpenSshContext {
-            runtime,
-            ssh_program,
-            askpass_program,
-            timeouts: Default::default(),
-        },
-        prompter,
+    Ok(OpenSshContext {
+        runtime,
+        ssh_program,
+        askpass_program,
+        timeouts: Default::default(),
     })
 }
 
@@ -285,6 +319,55 @@ exec sleep 300
         false
     }
 
+    fn fake_context(dir: &Path, name: &str) -> OpenSshContext {
+        let base = dir.join(name);
+        std::fs::create_dir(&base).unwrap();
+        OpenSshContext {
+            runtime: bookie_ssh::openssh::OpenSshRuntime::acquire(&base).unwrap(),
+            ssh_program: dir.join(format!("{name}-ssh")),
+            askpass_program: dir.join("askpass"),
+            timeouts: Default::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_system_client_comes_from_the_process_only_when_provided_or_allowed_on_demand() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = fake_context(dir.path(), "shared");
+        let explicit = OpenSshEnvironment {
+            context: fake_context(dir.path(), "explicit"),
+            prompter: Arc::new(bookie_ssh::openssh::UnattendedPrompter),
+        };
+        let gui_prompter: Arc<dyn Prompter> = Arc::new(bookie_ssh::openssh::UnattendedPrompter);
+        let unavailable = || async { Err(TransportError::Ssh("ssh is missing".into())) };
+        let available = || async { Ok(shared.clone()) };
+        let mut environment = SshEnvironment::builtin(bookie_ssh::UnknownHostKey::Refuse);
+
+        let refused = openssh_for(&environment, available()).await.err().unwrap();
+        assert!(
+            refused.to_string().contains("not available in this process"),
+            "{refused}"
+        );
+
+        environment.system_openssh_on_demand = true;
+        let fallback = openssh_for(&environment, available()).await.unwrap();
+        assert_eq!(fallback.context.ssh_program, shared.ssh_program);
+
+        environment.builtin_prompter = Some(gui_prompter.clone());
+        let prompted = openssh_for(&environment, available()).await.unwrap();
+        assert!(std::ptr::addr_eq(
+            Arc::as_ptr(&prompted.prompter),
+            Arc::as_ptr(&gui_prompter)
+        ));
+
+        let missing = openssh_for(&environment, unavailable()).await.err().unwrap();
+        assert!(missing.to_string().contains("ssh is missing"), "{missing}");
+
+        environment.openssh = Some(explicit.clone());
+        let chosen = openssh_for(&environment, unavailable()).await.unwrap();
+        assert_eq!(chosen.context.ssh_program, explicit.context.ssh_program);
+    }
+
     #[tokio::test]
     async fn cancelling_while_open_openssh_is_connecting_stops_the_master_and_removes_its_directory() {
         let dir = tempfile::Builder::new()
@@ -318,6 +401,7 @@ exec sleep 300
                 context,
                 prompter: Arc::new(bookie_ssh::openssh::UnattendedPrompter),
             }),
+            system_openssh_on_demand: false,
             audit: None,
         };
         let config = OpenSshConfig {

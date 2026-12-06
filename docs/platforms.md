@@ -1,10 +1,10 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted). The GTK app is no longer in the source tree; [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) remains its rollback release. Toolkit floor, AppImage host notes, AUR recipe and TLS runtime-library notes for the GTK package line: [GTK packaging archive](archive/gtk/platforms-packaging.md).
+BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted).
 
 ## Published artifacts
 
-[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (Arch package and AppImage). From 0.3.0, release tags are platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)); the release workflow builds the GPUI Linux x86_64 archive as the primary artifact for those tags and does not build the GTK Arch package or AppImage. Keep `linux-v0.2.12` available for rollback; do not retag it. Artifact names follow `bookie-<version>-1-x86_64.pkg.tar.zst`, `BookiE-<version>-x86_64.AppImage` (legacy `linux-v*` only) and `bookie-gpui-linux-x86_64-<version>.tar.gz`.
+Release tags are platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)); the release workflow builds the GPUI Linux x86_64 archive `bookie-gpui-linux-x86_64-<version>.tar.gz`. Do not retag older `linux-v*` releases.
 
 | Target | Architecture | Artifact pattern | Install or launch |
 |---|---|---|---|
@@ -13,8 +13,6 @@ BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decis
 | GPUI Linux (`v*` from 0.3.0) | x86_64 | `bookie-gpui-linux-x86_64-<version>.tar.gz` | Verify the adjacent `.sha256` file, extract, enter the directory, then run `./bookie` |
 
 The GPUI Linux archive is a plain tarball, not an AppImage. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Supported-platform status for a `vX.Y.Z` release waits on the [#4048](https://github.com/cozyGarage/BookiE/issues/4048) installed acceptance gate. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
-
-The legacy Arch package was built against Arch packages and the AppImage against Debian testing; their build scripts and release jobs remain only at the `linux-v0.2.12` tag. AppImage requires glibc 2.43 or newer; portal, keyring, launch constraints and stopped Debian/Flatpak publishing notes are in the [packaging archive](archive/gtk/platforms-packaging.md).
 
 ## Rust toolchain
 
@@ -31,17 +29,13 @@ In this repository, the pin selects 1.100. Use `cargo +stable clippy ...` for th
 
 ## Package builds
 
-The GTK Arch package and AppImage cannot be built from `main`. To rebuild a 0.2.x package, check out its `linux-v*` tag and follow the packaging guide and release workflow in that tree. AppImage staging inputs: [packaging archive](archive/gtk/platforms-packaging.md#stopped-debian-and-flatpak-publishing).
-
-The 0.2.x Arch package installs `bookie`, `bookie-agentd` and `bookie-askpass`. It replaces the legacy `tablepro` package; the first start copies legacy state, as described in the [storage guide](storage.md). Community AUR recipe, post-tag refresh and TLS runtime-library notes: [packaging archive](archive/gtk/platforms-packaging.md).
-
 ## Accessibility
 
-GPUI accessibility is part of the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) supported-release gate. Manual checks for the published Latest package line are in the [GTK archive](archive/gtk/manual-verification-0.2-features.md).
+GPUI accessibility is part of the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) supported-release gate.
 
 ## Current release work
 
-The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI. [ADR 0059](decisions/0059-gpui-030-cutover.md) locks the cutover shape; the GTK tree was removed from `main` on 2026-12-05, as recorded in that ADR. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
+The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI. [ADR 0059](decisions/0059-gpui-030-cutover.md) locks the cutover shape. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
 
 GPUI becomes a supported release only after it passes the ADR 0058 gate and the ADR 0059 cutover checklist.
 
@@ -51,7 +45,7 @@ Once the selected changes land, qualify one immutable candidate through the [val
 
 ## Release process
 
-From 0.3.0, tags are platform-neutral `vX.Y.Z` and the release workflow ships the GPUI Linux archive as the primary artifact ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Keep `linux-v0.2.12` available for rollback; do not retag it. Rebuilding a legacy `linux-v*` release means checking out that tag, whose own workflow builds the GTK Arch and AppImage assets.
+From 0.3.0, tags are platform-neutral `vX.Y.Z` and the release workflow ships the GPUI Linux archive as the primary artifact ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Do not retag older `linux-v*` releases.
 
 The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
 
@@ -67,7 +61,7 @@ Finish the selected [release scope](#current-release-work) before cutting a cand
 
 Use one immutable source revision and checksum-identified package for a candidate pass. Record the source, package, toolchain, engine versions, fixture sizes, platform/session and commands in private verification records. Keep clean and dirty source runs separate. If a fix changes the candidate, re-run the affected acceptance layers and start a new measurement record.
 
-Follow the [release qualification rules](validation-playbook.md#release-qualification), [manual checklist](archive/gtk/manual-verification-0.2-features.md) and [testing and profiling procedures](testing.md#real-driver-integration-tests). Verify connect, browse, edit/save, query/cancel, import/export, session switching and close on disposable data before interpreting performance results. Run the relevant driver and release layers; an Xvfb pass does not certify native Wayland, focus or accessibility.
+Follow the [release qualification rules](validation-playbook.md#release-qualification), [testing and profiling procedures](testing.md#real-driver-integration-tests). Verify connect, browse, edit/save, query/cancel, import/export, session switching and close on disposable data before interpreting performance results. Run the relevant driver and release layers; an Xvfb pass does not certify native Wayland, focus or accessibility.
 
 Measure cold and warm startup, first-page latency, large-catalog search, wide/large-cell results and repeated run/pin/export/close retention separately. Report median and tail latency, process RSS/peak and decoded-payload estimates as distinct quantities. Use the same source, dataset, engine settings and run count for comparisons. Driver-only or headless measurements do not establish GUI responsiveness. Source-pinned CI passes remain required; benchmarks do not replace correctness checks.
 
@@ -85,7 +79,7 @@ The preview release job launches the extracted archive under Xvfb, opens a dispo
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
-Artifact naming is in the table above. Older Arch, AppImage, Debian and Flatpak assets and the AUR recipe for legacy GTK releases: [packaging archive](archive/gtk/platforms-packaging.md).
+Artifact naming is in the table above.
 
 ### Recovering publication after successful package builds
 

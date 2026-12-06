@@ -3,6 +3,7 @@
 - **Status**: Accepted (2026-11-29)
 - **Date**: 2026-11-29
 - **Supersedes**: [0045](archive/0045-network-checks-crate.md), [0046](archive/0046-pg-sessions-crate.md), [0047](archive/0047-redis-pubsub-sample.md), [0048](archive/0048-kafka-browser-crate.md), [0050](archive/0050-avro-container-decode.md)
+- **Amended**: 2026-12-06: `bookie-avro-container` was removed because no frontend or headless consumer used it. Avro container decode returns as a dedicated crate under decision 1 when a consumer needs it.
 - **Related**: [0019](0019-database-tooling-without-sidecars.md), [0056](0056-audited-reconciliation-of-unknown-write-outcomes.md), [0058](0058-gpui-primary-gtk-historical.md), [0059](0059-gpui-030-cutover.md), [0061](0061-unified-workspace-and-gpui-architecture.md)
 
 ## Context

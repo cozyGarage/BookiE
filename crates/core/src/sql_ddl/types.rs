@@ -405,13 +405,6 @@ impl ColumnCommentCapability {
         !matches!(self, Self::Unsupported)
     }
 
-    pub const fn allows_existing_column_edits(self) -> bool {
-        matches!(
-            self,
-            Self::ExistingAndNewInline | Self::ExistingAndNewSeparate | Self::NewInlineExistingSeparate
-        )
-    }
-
     pub const fn edits_existing_separately(self) -> bool {
         matches!(self, Self::ExistingAndNewSeparate | Self::NewInlineExistingSeparate)
     }

@@ -53,7 +53,7 @@ The prototype is deliberately isolated (ADR 0028) and has its own synthetic `mod
 | `palette` | `app-services::quick_switcher` (objects) | there is no command registry yet; the palette would define one |
 | `selection` copy | `bookie_core::export::render_tsv` | the Tauri prototype already uses it |
 | `edit` | `bookie_core::import::parse_cell` | the Tauri prototype already uses it |
-| `theme` | the GTK application's colour scheme in `apps/linux/app/src/services` | tokens only; no sharing is wired |
+| `theme` | the former GTK application's colour scheme | tokens only; no sharing is wired |
 | column widths | `app-services::column_widths` | |
 
 Suggested order, each step small and reversible:

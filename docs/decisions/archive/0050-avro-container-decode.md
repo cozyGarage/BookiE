@@ -1,6 +1,6 @@
 # 0050: Avro object container files are decoded with their own schema
 
-- **Status**: Superseded by 0064; archived under `docs/decisions/archive/`
+- **Status**: Superseded by 0064; archived under `docs/decisions/archive/`. The `bookie-avro-container` crate was removed on 2026-12-06 with no consumer.
 - **Date**: 2026-11-10
 
 ## Context
