@@ -73,7 +73,7 @@ impl ReadSessionStore {
         let dispatched = Arc::new(AtomicBool::new(false));
         let report = guard
             .run_administrative_with_connection(
-                AdministrativeOperation::SnapshotList,
+                AdministrativeOperation::SnapshotRecover,
                 control,
                 dispatched,
                 move |connection| {
