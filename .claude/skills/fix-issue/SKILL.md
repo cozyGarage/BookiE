@@ -69,7 +69,7 @@ In Full mode a `critic` role attacks the plan before you implement.
 1. Write the test. Run it and keep the failing output.
 2. Fix the cause. Keep the change focused; no unrelated cleanup.
 3. Run the test again and keep the passing output.
-4. A new ignored GTK or keyring test goes into `scripts/isolated-tests.json` and the ignored-test inventory.
+4. A new keyring test goes into `scripts/isolated-tests.json`; regenerate the ignored-test inventory for any new ignored test.
 
 ## Phase 4: Verify
 
@@ -77,7 +77,7 @@ Run unpiped, narrow first, from the tree (`AGENTS.md`, Validation):
 
 ```bash
 bash scripts/preflight.sh
-bash scripts/test-gtk-widgets.sh                                        # GTK code changed
+python3 scripts/run-test-layer.py gpui                                  # GPUI code changed
 python3 scripts/check-doc-links.py                                          # docs changed
 cargo deny check                                                        # dependencies changed
 ```

@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "baselines/driver-id-branch-baselines.txt"
-SCAN = ("apps/linux/app/src", "apps/gpui/src", "crates/app-services/src")
+SCAN = ("apps/gpui/src", "crates/app-services/src")
 ENGINES = "postgres|postgresql|mysql|mariadb|sqlite|duckdb|redis|mongodb|mssql|clickhouse"
 BRANCH = re.compile(rf'(driver[^\n"]*(==|!=|eq_ignore_ascii_case)|matches!\([^\n]*driver)[^\n]*"({ENGINES})"')
 FIELD_INIT = re.compile(rf'^\s*driver(_id)?: "({ENGINES})"')

@@ -11,8 +11,8 @@ use bookie_policy::{
 };
 use bookie_storage::SavedConnection;
 use drivers_mysql::MysqlDriver;
-use testcontainers::{ImageExt, core::ExecCommand, runners::AsyncRunner};
-use testcontainers_modules::mysql::Mysql;
+use testcontainers::{ContainerAsync, Image, ImageExt, core::ExecCommand, runners::AsyncRunner};
+use testcontainers_modules::{mariadb::Mariadb, mysql::Mysql};
 use uuid::Uuid;
 
 const MYSQL_TEST_TAG: &str = "8.4.13";
@@ -33,17 +33,19 @@ impl ConnectionProvider for Provider {
     }
 }
 
-struct Fixture {
-    _container: testcontainers::ContainerAsync<Mysql>,
+struct Fixture<I: Image> {
+    _container: ContainerAsync<I>,
     bridge: McpBridge,
     token: bookie_mcp::McpToken,
     connection_id: Uuid,
     connection: Arc<dyn Connection>,
     saved: SavedConnection,
     _directory: tempfile::TempDir,
+    sql_cli: &'static str,
+    sql_password_arg: &'static str,
 }
 
-async fn fixture() -> Fixture {
+async fn fixture() -> Fixture<Mysql> {
     let container = Mysql::default()
         .with_tag(MYSQL_TEST_TAG)
         .with_env_var("MYSQL_ROOT_PASSWORD", "bookie_test")
@@ -54,6 +56,20 @@ async fn fixture() -> Fixture {
         .start()
         .await
         .unwrap();
+    fixture_with_container(container, "bookie_test", "mysql", "-pbookie_test").await
+}
+
+async fn mariadb_fixture() -> Fixture<Mariadb> {
+    let container = Mariadb::default().start().await.unwrap();
+    fixture_with_container(container, "", "mariadb", "--password=").await
+}
+
+async fn fixture_with_container<I: Image>(
+    container: ContainerAsync<I>,
+    password: &str,
+    sql_cli: &'static str,
+    sql_password_arg: &'static str,
+) -> Fixture<I> {
     let host = container.get_host().await.unwrap().to_string();
     let port = container.get_host_port_ipv4(3306).await.unwrap();
     let connection = MysqlDriver
@@ -62,7 +78,7 @@ async fn fixture() -> Fixture {
             port,
             database: "test".into(),
             username: "root".into(),
-            password: secrecy::SecretString::new("bookie_test".to_string().into()),
+            password: secrecy::SecretString::new(password.to_string().into()),
             tls: TlsConfig::disabled(),
             ..Default::default()
         })
@@ -126,6 +142,8 @@ async fn fixture() -> Fixture {
         connection,
         saved,
         _directory: directory,
+        sql_cli,
+        sql_password_arg,
     }
 }
 
@@ -171,7 +189,7 @@ impl ConnectionProvider for GuardedProvider {
     }
 }
 
-async fn guarded_bridge(fixture: &Fixture, audit: Arc<TestAudit>) -> (McpBridge, bookie_mcp::McpToken) {
+async fn guarded_bridge<I: Image>(fixture: &Fixture<I>, audit: Arc<TestAudit>) -> (McpBridge, bookie_mcp::McpToken) {
     let directory = tempfile::tempdir().unwrap();
     let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
     let (_, plaintext) = tokens
@@ -255,7 +273,16 @@ async fn a_timed_out_mcp_read_stops_and_the_connection_keeps_working() {
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() {
-    let fixture = fixture().await;
+    assert_read_only_mcp_query_and_view_cannot_write_through_a_function(fixture().await).await;
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mariadb_function() {
+    assert_read_only_mcp_query_and_view_cannot_write_through_a_function(mariadb_fixture().await).await;
+}
+
+async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: Image>(fixture: Fixture<I>) {
     fixture
         .connection
         .execute("CREATE TABLE side_effect (id INT)")
@@ -264,9 +291,9 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
     let mut setup = fixture
         ._container
         .exec(ExecCommand::new([
-            "mysql",
+            fixture.sql_cli,
             "-uroot",
-            "-pbookie_test",
+            fixture.sql_password_arg,
             "test",
             "--delimiter=//",
             "-e",
@@ -345,6 +372,83 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
             .browse_table(&token, fixture.connection_id, None, "side_effect_view".into(), 0, 10)
             .await
             .is_err()
+    );
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut held_sessions = Vec::with_capacity(3);
+    for _ in 0..3 {
+        held_sessions.push(
+            fixture
+                .connection
+                .open_pooled_session_controlled(&control)
+                .await
+                .unwrap(),
+        );
+    }
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
+        .await
+        .unwrap();
+    session
+        .query_params_controlled(
+            "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY",
+            &[],
+            &control,
+        )
+        .await
+        .unwrap();
+    session
+        .query_params_controlled("INSERT INTO mcp_temp_side_effect VALUES (1)", &[], &control)
+        .await
+        .unwrap();
+    let backend_before = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
+    assert_eq!(
+        session
+            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
+            .await
+            .unwrap()
+            .rows[0][0],
+        Value::Int(1),
+        "the temporary table should exist in the session that created it"
+    );
+    session.close().await.unwrap();
+
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
+        .await
+        .unwrap();
+    let backend_after = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
+    assert_eq!(
+        backend_after, backend_before,
+        "the test must reacquire the released backend"
+    );
+    assert!(
+        session
+            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
+            .await
+            .is_err(),
+        "the temporary table must not survive the pool reset"
+    );
+    session.close().await.unwrap();
+    for session in held_sessions {
+        session.close().await.unwrap();
+    }
+    assert!(
+        bridge
+            .execute_query(&token, fixture.connection_id, "SELECT 1")
+            .await
+            .is_ok()
     );
     let result = fixture
         .connection

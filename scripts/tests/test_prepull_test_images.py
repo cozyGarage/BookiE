@@ -28,9 +28,21 @@ GROUP_SOURCES = {
     "mongodb": "crates/drivers/mongodb/tests",
     "oracle": "crates/drivers/oracle/tests",
     "cassandra": "crates/drivers/cassandra/tests",
-    "app-server": "apps/linux/app",
+    "app-server": "crates/mcp/tests/mysql_preview_engines.rs",
 }
-GROUP_EXTRA_SOURCES = {"app-server": ("crates/policy/tests/session_mssql.rs",)}
+# The consumers job: its fixture step and the app-server test layer.
+GROUP_EXTRA_SOURCES = {"app-server": (
+    "crates/mcp/tests/mongodb_extended_json.rs",
+    "crates/mcp/tests/postgres_custom_enum.rs",
+    "crates/policy/tests/session_postgres.rs",
+    "crates/policy/tests/session_mssql.rs",
+    "crates/app-services/tests/it/value_search_postgres.rs",
+    "crates/app-services/tests/it/snapshot_export_postgres.rs",
+    "crates/app-services/tests/it/browse_long_text_preview_engines.rs",
+    "crates/app-services/tests/it/data_dictionary_postgres.rs",
+    "crates/app-services/tests/it/value_path/null_default.rs",
+    "crates/app-services/tests/it/bulk_import_mysql_baseline.rs",
+)}
 PINNED_TEST_SOURCES = tuple(GROUP_SOURCES.values()) + (
     "crates/mcp/tests",
     "crates/policy/tests",
@@ -261,19 +273,9 @@ class PrepullTestImagesTests(unittest.TestCase):
         group = (ROOT / "scripts/run-driver-group.sh").read_text()
         self.assertIn('if [[ "$driver" != duckdb ]]; then\n    bash scripts/prepull-test-images.sh "$driver"', group)
 
-    def test_distro_floor_package_builds_pre_pull_their_base_image(self):
-        self.assertEqual(listed_groups().get("distro-floor"), {"debian:testing"})
-        for name, needle in (
-            ("test-deb-package.sh", "bash scripts/prepull-test-images.sh distro-floor"),
-            ("distro-floor-package.sh", 'bash "$root/scripts/prepull-test-images.sh" distro-floor'),
-        ):
-            with self.subTest(script=name):
-                script = (ROOT / "scripts" / name).read_text()
-                self.assertLess(script.index(needle), script.index("docker build"))
-
     def test_the_github_consumers_job_pre_pulls_before_its_database_fixtures(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        consumers = workflow.split("  consumers:\n", 1)[1].split("  gtk-build:\n", 1)[0]
+        consumers = workflow.split("  consumers:\n", 1)[1].split("\n  keyring:\n", 1)[0]
         prepull = consumers.index("bash scripts/prepull-test-images.sh app-server")
         self.assertLess(prepull, consumers.index("MCP and policy session fixtures"))
         self.assertLess(prepull, consumers.index("run-test-layer.py app-server"))

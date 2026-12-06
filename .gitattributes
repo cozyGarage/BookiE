@@ -10,9 +10,6 @@
 *.yml text
 *.yaml text
 *.desktop text
-*.metainfo.xml text
-*.po text
-*.pot text
 
 *.png binary
 *.jpg binary
@@ -36,10 +33,7 @@
 *.xz binary
 *.deb binary
 *.rpm binary
-*.AppImage binary
-*.flatpak binary
 
-apps/linux/po/*.po linguist-generated=true
 vendor/** linguist-vendored
 vendor/patches/*.patch whitespace=-blank-at-eol
 .github/workflows/*.lock.yml linguist-generated=true merge=ours

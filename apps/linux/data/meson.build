@@ -1,1 +1,0 @@
-gnome.compile_schemas()

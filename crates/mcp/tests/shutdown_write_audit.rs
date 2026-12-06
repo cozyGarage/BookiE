@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! MCP shutdown must never truncate a write's audit trail. Production
-//! (`bookie-app`'s `RunningMcpServer`) runs the streamable-HTTP server on a
+//! (`RunningMcpServer` in app-services) runs the streamable-HTTP server on a
 //! dedicated single-thread runtime and drops that runtime once
 //! `serve_streamable_http_until` returns. If a write is still in flight when
 //! that happens, its future is dropped mid-poll, and unless it has already

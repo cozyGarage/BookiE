@@ -401,6 +401,54 @@ fn sqlite_fileio_functions_are_administrative() {
 }
 
 #[test]
+fn clickhouse_unknown_functions_are_administrative() {
+    for sql in [
+        "SELECT app.purge_old_orders()",
+        "SELECT run_external_script('cleanup')",
+        "SELECT * FROM app.external_rows()",
+    ] {
+        let facts = classify(sql, "clickhouse");
+        assert_eq!(
+            facts.class,
+            StatementClass::Administrative,
+            "SQL: {sql}, facts: {facts:?}"
+        );
+        assert!(facts.writes(), "SQL: {sql}, facts: {facts:?}");
+    }
+    for sql in [
+        "SELECT count() FROM orders",
+        "SELECT lower(name), toString(id) FROM orders",
+        "SELECT getSetting('readonly'), map('a', 1) FROM orders",
+        "SELECT toUnixTimestamp64Milli(ts), toTypeName(ts) FROM orders",
+        "SELECT number FROM numbers(10)",
+        "SELECT URLHierarchy(url) FROM orders",
+    ] {
+        let facts = classify(sql, "clickhouse");
+        assert_eq!(facts.class, StatementClass::Select, "SQL: {sql}, facts: {facts:?}");
+        assert!(!facts.writes(), "SQL: {sql}, facts: {facts:?}");
+    }
+}
+
+#[test]
+fn clickhouse_unregistered_function_alias_is_administrative() {
+    let facts = classify("SELECT to_date('2025-01-01')", "clickhouse");
+
+    assert_eq!(facts.class, StatementClass::Administrative);
+    assert!(facts.writes());
+}
+
+#[test]
+fn clickhouse_table_function_allowlist_does_not_allow_scalar_calls() {
+    let table_function = classify("SELECT number FROM numbers(10)", "clickhouse");
+    assert_eq!(table_function.class, StatementClass::Select);
+    assert!(!table_function.writes());
+
+    let scalar_function = classify("SELECT numbers(10)", "clickhouse");
+    assert_eq!(scalar_function.class, StatementClass::Administrative);
+    assert!(scalar_function.writes());
+}
+
+#[test]
 fn administrative_function_nested_in_expression_is_detected() {
     let facts = classify("SELECT coalesce(pg_cancel_backend(42), false)", "postgres");
     assert_eq!(facts.class, StatementClass::Administrative);

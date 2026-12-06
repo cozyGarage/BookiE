@@ -15,5 +15,5 @@ directory="$cache/$revision-$group"
 python3 "$ROOT/scripts/ci-bundle-registry.py" fetch "$directory" "$revision" "$group"
 python3 "$ROOT/scripts/ci-test-bundle.py" verify "$directory" "$revision" --expected-group "$group"
 find "$directory" -type f \( -path "$directory/tests/*" -o -path "$directory/bin/*" \) -exec chmod u+x {} +
-printf 'BOOKIE_TEST_BUNDLE=%s\nBOOKIE_REQUIRE_PREBUILT=1\nBOOKIE_SOURCE_COMMIT=%s\nGSETTINGS_SCHEMA_DIR=%s/schemas\n' \
-  "$(realpath "$directory")" "$revision" "$(realpath "$directory")" >> "${GITHUB_ENV:?job environment file required}"
+printf 'BOOKIE_TEST_BUNDLE=%s\nBOOKIE_REQUIRE_PREBUILT=1\nBOOKIE_SOURCE_COMMIT=%s\n' \
+  "$(realpath "$directory")" "$revision" >> "${GITHUB_ENV:?job environment file required}"

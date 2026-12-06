@@ -84,23 +84,10 @@ class DocLinkTests(unittest.TestCase):
     def test_links_into_generated_target_output_are_plain_text(self):
         self.assertEqual(self.broken({"a.md": "[r](../target/quality/x/report.json)"}), [])
 
-    def test_markdown_in_generated_package_output_is_not_indexed(self):
+    def test_ignored_vendor_markdown_is_excluded_but_new_docs_are_checked(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            generated = root / "apps/linux/packaging/out/pkg/usr/share/doc/app/LICENSE.md"
-            source = root / "docs/source.md"
-            generated.parent.mkdir(parents=True)
-            source.parent.mkdir(parents=True)
-            generated.write_text("[missing](../not-shipped.md)")
-            source.write_text("source")
-            files = checker.markdown_files(root)
-            self.assertIn(source, files)
-            self.assertNotIn(generated, files)
-
-    def test_ignored_arch_vendor_markdown_is_excluded_but_new_docs_are_checked(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / ".gitignore").write_text("apps/linux/packaging/arch/src/\n")
+            (root / ".gitignore").write_text("generated/src/\n")
             tracked = root / "docs/tracked.md"
             tracked.parent.mkdir(parents=True)
             tracked.write_text("[target](target.md)\n")
@@ -115,7 +102,7 @@ class DocLinkTests(unittest.TestCase):
                 subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
             new_doc = root / "docs/new.md"
             new_doc.write_text("[missing](missing.md)\n")
-            vendor_doc = root / "apps/linux/packaging/arch/src/BookiE/cargo-vendor/crate/README.md"
+            vendor_doc = root / "generated/src/BookiE/cargo-vendor/crate/README.md"
             vendor_doc.parent.mkdir(parents=True)
             vendor_doc.write_text("[third party link](missing-vendor.md)\n")
 

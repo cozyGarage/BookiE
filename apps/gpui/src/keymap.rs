@@ -531,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn closing_and_reopening_a_tab_use_the_same_chords_as_the_gtk_app() {
+    fn closing_and_reopening_a_tab_use_ctrl_w_and_ctrl_shift_t() {
         let keymap = Keymap::default();
         assert_eq!(
             keymap.resolve(&Chord::parse("ctrl-w").unwrap()),
@@ -546,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    fn bookmark_commands_use_the_same_chords_as_the_gtk_app() {
+    fn bookmark_commands_use_ctrl_f2_and_ctrl_shift_arrows() {
         let keymap = Keymap::default();
         for (spec, command) in [
             ("ctrl-f2", Command::ToggleBookmark),

@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-    "apps/linux/app",
     "apps/gpui",
     "crates/app-services",
     "crates/core",
@@ -120,7 +119,6 @@ aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"]
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 zeroize = { version = "1", features = ["alloc"] }
 hex = "0.4"
-unicode-width = "0.2"
 glob = "0.3"
 libc = "0.2"
 regex = "1"
@@ -155,7 +153,6 @@ exclusions = [
     "ci/**",
     "scripts/check-ci-jobs.py",
     "scripts/tests/**",
-    "apps/linux/app/tests/**",
     "**/pinned_tests.rs",
 ]
 

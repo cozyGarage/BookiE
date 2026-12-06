@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = json.loads((ROOT / "isolated-tests.json").read_text())["gtk"][0][2]
+NAME = json.loads((ROOT / "isolated-tests.json").read_text())["keyring"][0][2]
 SUMMARY = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n"
 
 
@@ -26,7 +26,7 @@ class IsolatedRunnerTests(unittest.TestCase):
             scripts.mkdir()
             for name in ('run-isolated-tests.py', 'run-prebuilt-tests.py', 'ci-test-bundle.py', 'ci-test-bundle-groups.json', 'rust_test_evidence.py'):
                 shutil.copy2(ROOT / name, scripts / name)
-            (scripts / 'isolated-tests.json').write_text(json.dumps({'gtk': [['sample', 'integration', 'example']]}))
+            (scripts / 'isolated-tests.json').write_text(json.dumps({'sample': [['sample', 'integration', 'example']]}))
             package = root / 'crates/sample'
             package.mkdir(parents=True)
             bundle = root / 'bundle'
@@ -39,7 +39,7 @@ class IsolatedRunnerTests(unittest.TestCase):
                      'files': {'test-program': {'sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'size': binary.stat().st_size}},
                      'binaries': {}, 'package_directories': {'sample': 'crates/sample'}}
             (bundle / 'index.json').write_text(json.dumps(index))
-            result = subprocess.run(['/usr/bin/python3', str(scripts / 'run-isolated-tests.py'), 'gtk'],
+            result = subprocess.run(['/usr/bin/python3', str(scripts / 'run-isolated-tests.py'), 'sample'],
                                     env=os.environ | {'BOOKIE_TEST_BUNDLE': str(bundle), 'BOOKIE_SOURCE_COMMIT': revision,
                                                       'EXPECTED_CWD': str(package.resolve())}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -67,7 +67,7 @@ class IsolatedRunnerTests(unittest.TestCase):
                 }
             )
             return subprocess.run(
-                ["/usr/bin/python3", str(ROOT / "run-isolated-tests.py"), "gtk"],
+                ["/usr/bin/python3", str(ROOT / "run-isolated-tests.py"), "keyring"],
                 env=environment,
                 capture_output=True, text=True,
             )

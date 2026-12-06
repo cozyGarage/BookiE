@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Source this when system -dev packages for gtksourceview5/libsecret are unavailable.
+# Source this when system -dev packages such as libsecret are unavailable.
 # Extract the package payloads under <repo>/.local-deps/root first, then:
 #   source scripts/dev-env.sh
 # Every variable below is namespaced and unset again so sourcing does not

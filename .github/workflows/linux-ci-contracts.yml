@@ -3,10 +3,10 @@ name: Linux CI contracts
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "apps/linux/packaging/**", "docs/**", "**.md"]
+    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "docs/**", "**.md"]
   pull_request:
     branches: [main]
-    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "apps/linux/packaging/**", "docs/**", "**.md"]
+    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "docs/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -78,7 +78,7 @@ jobs:
       - name: Fetch locked application dependencies
         run: cargo fetch --locked
       - name: Test runner failures and workflow contracts
-        run: python3 scripts/run-test-layer.py harness packaging-contracts
+        run: python3 scripts/run-test-layer.py harness
       - name: Retain evidence even after failure
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f

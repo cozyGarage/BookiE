@@ -112,7 +112,7 @@ Forgejo runs the model and simulated interaction tests without a display. Native
 
 The window needs a Wayland or X11 session with a Vulkan driver that can present.
 
-The GitHub macOS check builds the GPUI package in the root workspace on a macOS 15 arm64 runner with Rust 1.100 and Xcode command line tools. GPUI uses Metal on macOS. The check compiles the application and runs headless tests; it does not verify native rendering, accessibility, clipboard behavior, packaging or macOS support. The Arch package remains a separate build of `bookie-app` for the published Latest line.
+The GitHub macOS check builds the GPUI package in the root workspace on a macOS 15 arm64 runner with Rust 1.100 and Xcode command line tools. GPUI uses Metal on macOS. The check compiles the application and runs headless tests; it does not verify native rendering, accessibility, clipboard behavior, packaging or macOS support.
 
 ## Desktop entry
 

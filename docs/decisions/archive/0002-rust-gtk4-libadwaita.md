@@ -19,7 +19,7 @@ Changing the GUI stack after product development starts would require a large re
 
 ## Decision
 
-BookiE uses Rust and the gtk-rs stack for its historical supported Linux application. Rust bindings come from the gtk-rs project, and Rust 1.98 is the language floor. The native-library floor is one line, set by [ADR 0021](0021-toolkit-floor.md): GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 ([platforms](../../platforms.md), [packaging](../../../apps/linux/packaging/README.md)). GPUI is the primary frontend for new work ([ADR 0058](../0058-gpui-primary-gtk-historical.md)).
+BookiE uses Rust and the gtk-rs stack for its historical supported Linux application. Rust bindings come from the gtk-rs project, and Rust 1.98 is the language floor. The native-library floor is one line, set by [ADR 0021](0021-toolkit-floor.md): GTK 4.24, libadwaita 1.10 and GtkSourceView 5.22 ([platforms](../../platforms.md), [packaging](https://github.com/cozyGarage/BookiE/blob/linux-v0.2.12/apps/linux/packaging/README.md)). GPUI is the primary frontend for new work ([ADR 0058](../0058-gpui-primary-gtk-historical.md)).
 
 ## Rationale
 

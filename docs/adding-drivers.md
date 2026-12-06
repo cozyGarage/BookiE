@@ -11,7 +11,6 @@ flowchart LR
     C --> D["Wrap in PolicyGuard"]
     D --> E["Register in Composition Roots"]
     E --> H["bookie-gpui (GPUI)"]
-    E --> F["bookie-app (linux-v0.2.12 tree)"]
     E --> G["bookie-agentd (MCP)"]
 ```
 
