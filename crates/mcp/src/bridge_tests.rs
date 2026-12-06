@@ -23,21 +23,22 @@ impl super::ConnectionProvider for NoProvider {
     }
 }
 
-struct SavedOracleProvider {
+struct SavedDataQueryProvider {
     connection_id: uuid::Uuid,
+    driver_id: &'static str,
 }
 
 #[async_trait::async_trait]
-impl super::ConnectionProvider for SavedOracleProvider {
+impl super::ConnectionProvider for SavedDataQueryProvider {
     async fn list_saved_connections(&self) -> Result<Vec<bookie_storage::SavedConnection>, String> {
         Ok(vec![
             serde_json::from_value(serde_json::json!({
                 "id": self.connection_id,
-                "name": "oracle",
-                "driver_id": "oracle",
+                "name": self.driver_id,
+                "driver_id": self.driver_id,
                 "host": "localhost",
-                "port": 1521,
-                "database": "FREEPDB1",
+                "port": if self.driver_id == "oracle" { 1521 } else { 9000 },
+                "database": "test",
                 "username": "test"
             }))
             .unwrap(),
@@ -49,7 +50,10 @@ impl super::ConnectionProvider for SavedOracleProvider {
         _connection_id: uuid::Uuid,
         _principal: bookie_policy::Principal,
     ) -> Result<Arc<dyn bookie_core::Connection>, String> {
-        Err("Oracle data connection should not be opened for tools:read".into())
+        Err(format!(
+            "{} data connection should not be opened for tools:read",
+            self.driver_id
+        ))
     }
 }
 
@@ -497,7 +501,69 @@ fn a_quote_in_a_mysql_table_name_is_escaped_in_the_engine_check() {
 fn oracle_data_queries_need_write_scope_but_other_read_queries_do_not() {
     assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "oracle").is_err());
     assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadWrite, "oracle").is_ok());
+    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "clickhouse").is_err());
+    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadWrite, "clickhouse").is_ok());
     assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "postgres").is_ok());
+}
+
+#[tokio::test]
+async fn a_read_only_token_cannot_execute_clickhouse_data_queries() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "reader".into(),
+            crate::auth::TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let bridge = McpBridge::new(Arc::new(NoProvider), store);
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let error = bridge
+        .execute_query_controlled(
+            &token,
+            connection_id,
+            "SELECT * FROM app.safe_view",
+            Some("clickhouse".into()),
+            bridge.operation_control(),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("tools:write"), "{error}");
+}
+
+#[tokio::test]
+async fn a_read_only_token_cannot_browse_clickhouse_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "reader".into(),
+            crate::auth::TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let bridge = McpBridge::new(
+        Arc::new(SavedDataQueryProvider {
+            connection_id,
+            driver_id: "clickhouse",
+        }),
+        store,
+    );
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let error = bridge
+        .browse_table(&token, connection_id, None, "safe_table".into(), 0, 10)
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("tools:write"), "{error}");
 }
 
 #[tokio::test]
@@ -543,7 +609,13 @@ async fn a_read_only_token_cannot_browse_an_oracle_view_with_hidden_side_effects
             None,
         )
         .unwrap();
-    let bridge = McpBridge::new(Arc::new(SavedOracleProvider { connection_id }), store);
+    let bridge = McpBridge::new(
+        Arc::new(SavedDataQueryProvider {
+            connection_id,
+            driver_id: "oracle",
+        }),
+        store,
+    );
     let token = bridge.authenticate(&bearer).unwrap();
 
     let error = bridge
