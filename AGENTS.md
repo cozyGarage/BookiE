@@ -4,7 +4,7 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 
 ## Project
 
-**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.100 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI is a workspace package; `Cargo.lock` and workspace configuration at the root govern it. Build the frontend explicitly with `cargo -p bookie-gpui`. The historical GTK app was removed from the tree; its source and packages remain at the `linux-v0.2.12` tag.
+**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs describe the GPUI app only ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.100 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI is a workspace package; `Cargo.lock` and workspace configuration at the root govern it. Build the frontend explicitly with `cargo -p bookie-gpui`.
 
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
@@ -80,7 +80,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/ssh`: SSH tunnels through built-in `russh` or system OpenSSH.
 - `crates/transport`: connection assembly for the GUI and `agentd`: driver options, SSH chain, tunnel and the service endpoint used for certificate verification.
 - `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool and exact values) that depends only on `crates/core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)); `crates/app-services` re-exports it.
-- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of the former GTK app's services in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
+- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`) ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on a GUI toolkit or `gpui`.
 - `crates/dump`: vendor-tool supervision and PostgreSQL dump and restore requests. Depends on `core` only.
 - `crates/checks`: TCP reachability checks and their result history. No workspace dependency.
 - `crates/pg-sessions`: the PostgreSQL session list query and its row type. Depends on `core` only.
@@ -89,7 +89,7 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/agentd`: headless MCP process and composition root.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
-- `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`); the boundary guard also forbids GTK dependencies from this package.
+- `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
 Dependencies point toward `core`. Domain and driver crates never import a GUI toolkit. A new engine is a driver crate implementing the `core` contracts, added to `crates/registry`, with documented maturity ([adding drivers](docs/adding-drivers.md)) and tests against a real engine.

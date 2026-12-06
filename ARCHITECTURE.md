@@ -8,7 +8,7 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
 - **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie` (the `bookie-gpui` package), `bookie-agentd`, `bookie-askpass` and `bookie-audit`.
-- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Latest-line layout: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie`.
+- **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass`. The GPUI preview tarball contains `bookie`.
 - **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
 - **Secret Service schema**: `com.bookie.linux.Password`
@@ -27,10 +27,10 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)); build from the root workspace with `cargo -p bookie-gpui`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
-| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line packaging entry points: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
+| root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
-Root Cargo default members are the shared crates and headless tools. The frontend package stays out of the default build: use `-p bookie-gpui` when the frontend is intended. The GTK app was removed from the tree; its source remains at the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/tree/linux-v0.2.12) tag.
+Root Cargo default members are the shared crates and headless tools. The frontend package stays out of the default build: use `-p bookie-gpui` when the frontend is intended.
 
 Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
 
@@ -54,7 +54,7 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 |---|---|---|
 | Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases may include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
-| Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Latest packaging does not install it ([packaging archive](docs/archive/gtk/platforms-packaging.md)) |
+| Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; the GPUI archive does not install it |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
 | Development profile | Any binary built with `BOOKIE_PROFILE=development` | Uses `bookie-devel` XDG paths and a separate keyring schema. GPUI's settings and window files under `$XDG_CONFIG_HOME/bookie-gpui/` ignore the profile |
 | Validation | Scripts under `scripts/` | Local checks and required CI checks ([playbook](docs/validation-playbook.md#ci-tiers)) |
@@ -301,7 +301,7 @@ bookie-driver-*   ──► core
 bookie-core       ──► (no workspace crate)
 ```
 
-`scripts/check-crate-boundaries.py` enforces these edges for every root-workspace crate, refuses any dependency on a frontend package or on a GTK crate, and limits `apps/gpui` to `core`, `results`, `app-services` and `driver-registry`.
+`scripts/check-crate-boundaries.py` enforces these edges for every root-workspace crate, refuses any dependency on a frontend package or on a GUI toolkit crate, and limits `apps/gpui` to `core`, `results`, `app-services` and `driver-registry`.
 
 Rules that keep this sound:
 
@@ -450,7 +450,7 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Tagged releases ship the GPUI Linux archive; the last GTK Arch package and AppImage remain on the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) release. Artifact table and release process: [platforms](docs/platforms.md). Toolkit floor and AppImage host notes: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
+| Packaging | Tagged releases ship the GPUI Linux archive. Artifact table and release process: [platforms](docs/platforms.md). |
 
 ## How to read this architecture map
 
@@ -468,6 +468,5 @@ The workspace graph shows allowed dependency direction. The trait table identifi
 | Paged query results | [ADR 0011](docs/decisions/0011-paged-query-results.md) |
 | Adding a driver | [adding-drivers.md](docs/adding-drivers.md) |
 | Connections and TLS | [connections.md](docs/connections.md) |
-| Latest-package UI state (archive) | [state-management.md](docs/archive/gtk/state-management.md) |
 | Error handling | [error-handling.md](docs/error-handling.md) |
 | Code conventions | [code-conventions.md](docs/code-conventions.md) |

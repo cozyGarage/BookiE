@@ -81,7 +81,7 @@ jobs:
           python3 scripts/check-release-version.py
           expected_tag="$(python3 scripts/release-notes.py tag "$version")"
           if [[ "$expected_tag" == linux-v* ]]; then
-            echo "GTK releases ($expected_tag) are built by the release workflow at their own tag; this source has no GTK app" >&2
+            echo "Releases tagged $expected_tag are built by the release workflow at their own tag, not from this source" >&2
             exit 1
           fi
           publish=false

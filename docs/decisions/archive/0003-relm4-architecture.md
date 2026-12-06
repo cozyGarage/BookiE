@@ -1,6 +1,6 @@
 # 0003: Relm4 for application architecture
 
-- **Status**: Accepted; archived under `docs/decisions/archive/`
+- **Status**: Superseded: GTK frontend removed in [#4913](https://github.com/cozyGarage/BookiE/pull/4913); archived under `docs/decisions/archive/`
 - **Date**: 2026-04-26
 
 ## Context

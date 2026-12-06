@@ -19,7 +19,7 @@ flowchart TD
 
 ## Product constraints
 
-- GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Tagged releases ship an unsupported GPUI Linux preview ([PRINCIPLES.md](PRINCIPLES.md)). Published Latest remains [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
+- GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Tagged releases ship an unsupported GPUI Linux preview ([PRINCIPLES.md](PRINCIPLES.md)).
 - Database drivers are linked at build time and implement shared Rust contracts.
 - Self-contained desktop client with no external telemetry or remote entitlement checks.
 - The GUI and MCP consumers do not receive raw driver connections.

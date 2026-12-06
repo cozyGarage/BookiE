@@ -34,7 +34,7 @@ Test-layer reports are written under the ignored `target/quality/` directory. Th
 
 ## What a container run proves
 
-Database fixtures run in containers. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
+Database fixtures run in containers. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session.
 
 ## Remote lab and connection-fault checks
 
@@ -184,7 +184,7 @@ The synthetic SQL completion benchmark measures catalog sizes and script sizes a
 cargo run --release -p bookie-app-services --example completion_benchmark
 ```
 
-It reports host lookup timings without UI rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive UI latency. Installed-app keyboard path rules and stall monitoring live in the [GTK test archive](archive/gtk/testing-gtk.md).
+It reports host lookup timings without UI rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive UI latency.
 
 Disposable PostgreSQL fixtures use tmpfs and disable `fsync`, `synchronous_commit` and `full_page_writes`. MySQL and MariaDB use tmpfs and disable transaction-log, doublewrite and binlog syncing; SQL Server uses tmpfs with writable permissions for its non-root service account. Lost-ack, crash and restart cases use durable containers so they still exercise persistent storage. The Docker tests assert the database settings and mounted filesystem.
 
@@ -231,7 +231,7 @@ BOOKIE_SIDEBAR_PROFILE_OUTPUT="$PWD/target/quality/sidebar-search-50000.jsonl" \
   cargo bench --locked -p bookie-app-services --bench sidebar_search -- 50000
 ```
 
-It runs 101 samples for a specific match, a schema-prefix match, and a broad match. The output includes the number of visible nodes and median/p95 time in nanoseconds. It measures the tree algorithm only. End-to-end catalog and multi-table export profiles for the linux-v0.2.12 app live in the [GTK test archive](archive/gtk/testing-gtk.md).
+It runs 101 samples for a specific match, a schema-prefix match, and a broad match. The output includes the number of visible nodes and median/p95 time in nanoseconds. It measures the tree algorithm only.
 
 ## Local PostgreSQL smoke test
 
@@ -261,7 +261,7 @@ It runs `pg_dump` and `pg_restore` from the `postgres:18-alpine` image through w
 
 ## Manual verification
 
-The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed workflows and layouts for the 0.2.x GTK line that needed visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
+Unit and headless GPUI tests do not establish installed desktop behavior. Keep run results in private verification records.
 
 The [GPUI app](../apps/gpui/README.md) has its own tests. Run them when changing it; headless tests do not replace installed accessibility, packaging or database acceptance. On GitHub, the `gpui` layer runs in the Linux gate; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes.
 
@@ -339,8 +339,6 @@ A first `plan` job runs `scripts/ci-nightly-plan.py` and every other job reads i
 ## Other test documents
 
 - [Validation playbook](validation-playbook.md) (executable layer catalog and required checks)
-- [GTK test archive](archive/gtk/testing-gtk.md) (installed safety, profiles, CSS triage, grid abort diagnosis)
-- [GTK manual verification](archive/gtk/manual-verification-0.2-features.md)
 - [Data-integrity suite](data-integrity.md)
 
 ## Recording classification expectations
