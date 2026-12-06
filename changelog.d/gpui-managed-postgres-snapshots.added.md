@@ -1,1 +1,1 @@
-GPUI adds a PostgreSQL Snapshots tab for guarded named snapshots, restore with a safety copy, and explicit deletion.
+GPUI adds a PostgreSQL Snapshots tab for guarded named snapshots, restore with a safety copy, and explicit deletion; concurrent clients are serialized and the five-object limit is checked before database changes.

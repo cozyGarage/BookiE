@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{StorageError, data_path, file_access};
 
-pub const MAX_SNAPSHOTS_PER_DATABASE: usize = 5;
+pub use bookie_core::MAX_MANAGED_SNAPSHOTS_PER_DATABASE as MAX_SNAPSHOTS_PER_DATABASE;
 pub const MAX_SNAPSHOT_ENGINE_METADATA_BYTES: usize = 128 * 1024;
 const STORE_VERSION: u16 = 1;
 const MAX_SNAPSHOT_FILE_BYTES: usize = 8 * 1024 * 1024;
@@ -127,14 +127,6 @@ impl SnapshotStore {
             if file.intents.iter().any(|existing| existing.identity == intent.identity) {
                 return Err(StorageError::Schema(
                     "an unresolved snapshot operation blocks this database".into(),
-                ));
-            }
-            if (intent.operation == SnapshotIntentOperation::Create
-                || intent.operation == SnapshotIntentOperation::Restore && intent.safety_copy_name.is_some())
-                && snapshot_count(file, &intent.identity) >= MAX_SNAPSHOTS_PER_DATABASE
-            {
-                return Err(StorageError::Schema(
-                    "the database snapshot limit has been reached".into(),
                 ));
             }
             file.intents.push(intent);
@@ -609,13 +601,6 @@ fn validate_metadata(metadata: &DatabaseSnapshotMetadata) -> Result<(), StorageE
     }
     serde_json::from_str::<serde_json::Value>(&metadata.payload_json)?;
     Ok(())
-}
-
-fn snapshot_count(file: &SnapshotFile, identity: &DatabaseSnapshotIdentity) -> usize {
-    file.records
-        .iter()
-        .filter(|record| record.identity == *identity && record.kind != DatabaseSnapshotObjectKind::Staging)
-        .count()
 }
 
 fn ensure_unique_record(

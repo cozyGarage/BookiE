@@ -3,7 +3,7 @@
   "driver_suites": {
     "mssql": {"driver": ["integration", "conformance"]},
     "mysql": {"driver": ["integration", "conformance"], "integrity": true},
-    "postgres": {"driver": ["integration", "conformance"], "integrity": true},
+    "postgres": {"driver": ["integration", "conformance", "snapshot_template_contract"], "integrity": true},
     "clickhouse": {"driver": ["integration", "conformance"], "integrity": true},
     "mongodb": {"driver": ["integration"]},
     "redis": {"driver": ["integration", "conformance"], "integrity": true},
