@@ -1526,21 +1526,18 @@ fn run_saved_snapshot_recovery_openssh_probe() {
     saved.port = 5432;
     saved.database = "app".into();
     saved.username = "postgres".into();
-    saved.auth_mode = bookie_core::AuthMode::Password;
-    saved.ssh = Some(bookie_storage::SavedSshConfig {
-        hop_id: uuid::Uuid::new_v4(),
-        credential_revision: 0,
-        host: "bastion.example".into(),
-        port: 22,
-        username: "ops".into(),
-        auth: bookie_storage::SavedSshAuth::Password,
-        jump: None,
-        client: bookie_storage::SshClient::OpenSsh,
-        agent: true,
-        agent_identity: None,
-        local_port: None,
-    });
     let connection_id = saved.id;
+    let mut saved = serde_json::to_value(saved).unwrap();
+    saved["ssh"] = serde_json::json!({
+        "hop_id": uuid::Uuid::new_v4(),
+        "credential_revision": 0,
+        "host": "bastion.example",
+        "port": 22,
+        "username": "ops",
+        "auth": {"kind": "password"},
+        "client": "open_ssh",
+        "agent": true
+    });
     let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
         "bookie-devel"
     } else {
