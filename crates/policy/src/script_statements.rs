@@ -173,13 +173,24 @@ mod tests {
         let sql = "SELECT $$'$$; SELECT 1 /* a /* b */ ' */; SELECT 2 # it's\n; BEGIN; UPDATE t SET a = 1";
         for driver in ["postgres", "mysql", "sqlite", "clickhouse", "duckdb"] {
             let grammar = bookie_core::sql_syntax::grammar_for_driver(driver).unwrap();
-            let planned: Vec<String> = ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar))
+            let settings = LexicalSettings::default_for(grammar).for_driver(driver);
+            let planned: Vec<String> = ScriptPlan::build(sql, grammar, settings)
                 .statements()
                 .iter()
                 .map(|statement| statement.text(sql).trim().to_string())
                 .collect();
             assert_eq!(script_statements(sql, driver), planned, "{driver}");
         }
+    }
+
+    #[test]
+    fn a_statement_after_copy_from_stdin_stays_visible_to_policy_outside_postgres() {
+        let sql = "COPY t FROM STDIN;\nDROP TABLE users;";
+        assert_eq!(
+            script_statements(sql, "duckdb"),
+            ["COPY t FROM STDIN", "DROP TABLE users"]
+        );
+        assert!(classify(sql, "duckdb").writes());
     }
 
     #[test]

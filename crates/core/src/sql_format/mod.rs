@@ -92,8 +92,13 @@ mod tests {
     #[test]
     fn copy_from_stdin_data_is_kept_byte_for_byte() {
         let source = "copy t from stdin;\n1\t  two;  three\n\n\\.\nselect a, b from t where a = 1;";
+        let grammar = SqlGrammar::PostgreSql;
 
-        let out = format(source, SqlGrammar::PostgreSql);
+        let out = format_script(
+            source,
+            grammar,
+            LexicalSettings::default_for(grammar).for_driver("postgres"),
+        );
 
         assert!(
             out.starts_with("copy t from stdin;\n1\t  two;  three\n\n\\.\n"),

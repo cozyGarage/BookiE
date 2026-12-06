@@ -125,12 +125,33 @@ fn dollar_quote_length(rest: &str, driver_id: &str) -> Option<usize> {
 
 fn postgres_plan(sql: &str) -> ScriptPlan {
     let grammar = SqlGrammar::PostgreSql;
+    ScriptPlan::build(
+        sql,
+        grammar,
+        LexicalSettings::default_for(grammar).for_driver("postgres"),
+    )
+}
+
+pub fn has_executable_comment(sql: &str, driver_id: &str) -> bool {
+    let Some(grammar @ SqlGrammar::MySql) = grammar_for_driver(driver_id) else {
+        return false;
+    };
     ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar))
+        .tokens(0..sql.len())
+        .filter(|token| token.kind == ScriptTokenKind::BlockComment)
+        .any(|token| {
+            let text = &sql[token.range];
+            text.starts_with("/*!") || text.starts_with("/*M!")
+        })
 }
 
 pub fn is_copy_from_stdin(head: &str, driver_id: &str) -> bool {
     let grammar = grammar_for_driver(driver_id).unwrap_or(SqlGrammar::PostgreSql);
-    let plan = ScriptPlan::build(head, grammar, LexicalSettings::default_for(grammar));
+    let plan = ScriptPlan::build(
+        head,
+        grammar,
+        LexicalSettings::default_for(grammar).for_driver(driver_id),
+    );
     let mut tracker = CopyTracker::default();
     for token in plan.tokens(0..head.len()).filter(|token| !token.kind.is_trivia()) {
         tracker.observe(token.kind, &head[token.range]);
@@ -164,7 +185,11 @@ fn statement_ranges(sql: &str, driver_id: &str) -> Vec<Range<usize>> {
     let Some(grammar) = grammar_for_driver(driver_id) else {
         return legacy_statement_spans(sql, driver_id);
     };
-    let plan = ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar));
+    let plan = ScriptPlan::build(
+        sql,
+        grammar,
+        LexicalSettings::default_for(grammar).for_driver(driver_id),
+    );
     if grammar != SqlGrammar::MsSql {
         return plan
             .statements()

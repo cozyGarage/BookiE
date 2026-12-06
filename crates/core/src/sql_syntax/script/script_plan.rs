@@ -298,7 +298,7 @@ impl<'a> Builder<'a> {
             let terminates = kind == ScriptTokenKind::Semicolon
                 && self.rules.boundary != Boundary::GoBatch
                 && (self.delimiter.as_ref() != ";" || self.tracker.semicolon_ends_statement());
-            if terminates && self.rules.copy_from_stdin && self.copy.reads_stdin() {
+            if terminates && self.rules.copy_from_stdin && self.settings.copy_from_stdin && self.copy.reads_stdin() {
                 self.accept_copy_data(range, local.end);
                 return;
             }
@@ -629,7 +629,11 @@ mod tests {
     fn postgres_copy_from_stdin_keeps_its_data_rows_out_of_the_sql() {
         let sql = "COPY t (id, note) FROM STDIN;\n1\tit's; DROP TABLE t\n\\.\nSELECT 1;";
         let grammar = SqlGrammar::PostgreSql;
-        let plan = ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar));
+        let plan = ScriptPlan::build(
+            sql,
+            grammar,
+            LexicalSettings::default_for(grammar).for_driver("postgres"),
+        );
         let statements: Vec<_> = plan.statements().iter().map(|statement| statement.text(sql)).collect();
 
         assert_eq!(

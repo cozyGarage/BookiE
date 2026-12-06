@@ -1,4 +1,4 @@
-use super::{skip_span, split_statements, statement_at_cursor};
+use super::{has_executable_comment, skip_span, split_statements, statement_at_cursor};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -373,4 +373,27 @@ fn the_cursor_picks_the_statement_that_starts_at_or_before_it() {
         statement_at_cursor("SELECT 1\nGO\nSELECT 2; SELECT 3", "mssql", 15).as_deref(),
         Some("SELECT 2")
     );
+}
+
+#[test]
+fn only_postgres_reads_copy_data_and_duckdb_still_splits_what_follows_a_copy() {
+    let sql = "COPY t FROM STDIN;\nDROP TABLE users;";
+    assert_eq!(
+        split_statements(sql, "duckdb"),
+        ["COPY t FROM STDIN", "DROP TABLE users"]
+    );
+    assert_eq!(split_statements(sql, "postgres").len(), 1);
+}
+
+#[test]
+fn a_mysql_executable_comment_is_found_but_a_plain_comment_or_string_is_not() {
+    for (sql, driver, expected) in [
+        ("UPDATE t SET a = 1; /*!50000 DROP TABLE t */", "mysql", true),
+        ("UPDATE t SET a = 1 /*M! , b = 2 */", "mysql", true),
+        ("UPDATE t SET a = 1 /* note */", "mysql", false),
+        ("UPDATE t SET a = '/*!50000 x */'", "mysql", false),
+        ("UPDATE t SET a = 1 /*!50000 x */", "postgres", false),
+    ] {
+        assert_eq!(has_executable_comment(sql, driver), expected, "{driver}: {sql}");
+    }
 }

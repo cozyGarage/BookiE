@@ -22,7 +22,9 @@ impl<'a> From<&'a str> for Lexing<'a> {
 
 impl Lexing<'_> {
     pub fn settings_for(&self, grammar: SqlGrammar) -> LexicalSettings {
-        self.settings.unwrap_or_else(|| LexicalSettings::default_for(grammar))
+        self.settings
+            .unwrap_or_else(|| LexicalSettings::default_for(grammar))
+            .for_driver(self.driver)
     }
 
     fn plan(&self, text: &str) -> Option<ScriptPlan> {
@@ -72,9 +74,9 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
         statements.push(trimmed.to_string());
     }
     let settings_dependent = statements.len() > 1
-        && LexicalSettings::ALL
-            .iter()
-            .any(|other| ScriptPlan::build(text, grammar, *other).statements() != plan.statements());
+        && LexicalSettings::ALL.iter().any(|other| {
+            ScriptPlan::build(text, grammar, other.for_driver(lexing.driver)).statements() != plan.statements()
+        });
     Ok(PlannedStatements {
         statements,
         source_ranges,
