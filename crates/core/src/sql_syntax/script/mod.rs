@@ -1,5 +1,6 @@
 mod batch_error_policy;
 mod compound_tracker;
+mod copy_data;
 mod directive_scan;
 mod lexer;
 mod lexical_settings;
@@ -13,6 +14,7 @@ mod script_token;
 mod script_token_kind;
 
 pub use batch_error_policy::BatchErrorPolicy;
+pub(crate) use copy_data::CopyTracker;
 pub use lexical_settings::LexicalSettings;
 pub use open_construct::OpenConstruct;
 pub use script_batch::ScriptBatch;

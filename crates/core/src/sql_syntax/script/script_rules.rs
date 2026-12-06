@@ -77,6 +77,7 @@ pub(crate) struct ScriptRules {
     pub boundary: Boundary,
     pub compound: CompoundRule,
     pub parens_hold_semicolons: bool,
+    pub copy_from_stdin: bool,
     pub batch_error: BatchErrorPolicy,
     pub syntax: ScriptSyntax,
 }
@@ -89,6 +90,7 @@ const POSTGRESQL: ScriptRules = ScriptRules {
     boundary: Boundary::Semicolon,
     compound: CompoundRule::RoutineBody,
     parens_hold_semicolons: true,
+    copy_from_stdin: true,
     batch_error: BatchErrorPolicy::StopScript,
     syntax: ScriptSyntax {
         single_quote: quote(QuoteKind::StringLiteral, BackslashPolicy::WhenEnabled),
@@ -110,6 +112,7 @@ const MYSQL: ScriptRules = ScriptRules {
     boundary: Boundary::DelimiterDirectives,
     compound: CompoundRule::StoredProgramBody,
     parens_hold_semicolons: false,
+    copy_from_stdin: false,
     batch_error: BatchErrorPolicy::StopScript,
     syntax: ScriptSyntax {
         single_quote: quote(QuoteKind::StringLiteral, BackslashPolicy::WhenEnabled),
@@ -131,6 +134,7 @@ const SQLITE: ScriptRules = ScriptRules {
     boundary: Boundary::Semicolon,
     compound: CompoundRule::TriggerBody,
     parens_hold_semicolons: false,
+    copy_from_stdin: false,
     batch_error: BatchErrorPolicy::StopScript,
     syntax: ScriptSyntax {
         single_quote: quote(QuoteKind::StringLiteral, BackslashPolicy::Never),
@@ -152,6 +156,7 @@ const MSSQL: ScriptRules = ScriptRules {
     boundary: Boundary::GoBatch,
     compound: CompoundRule::None,
     parens_hold_semicolons: false,
+    copy_from_stdin: false,
     batch_error: BatchErrorPolicy::ContinueNextBatch,
     syntax: ScriptSyntax {
         single_quote: quote(QuoteKind::StringLiteral, BackslashPolicy::Never),
@@ -173,6 +178,7 @@ const CLICKHOUSE: ScriptRules = ScriptRules {
     boundary: Boundary::Semicolon,
     compound: CompoundRule::None,
     parens_hold_semicolons: false,
+    copy_from_stdin: false,
     batch_error: BatchErrorPolicy::StopScript,
     syntax: ScriptSyntax {
         single_quote: quote(QuoteKind::StringLiteral, BackslashPolicy::Always),

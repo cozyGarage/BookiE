@@ -329,7 +329,7 @@ fn block_after<'a>(source: &'a str, start_marker: &str) -> &'a str {
 
 #[test]
 fn the_session_wrapper_forwards_every_connection_method_except_the_documented_ones() {
-    const NOT_FORWARDED: [(&str, &str); 5] = [
+    const NOT_FORWARDED: [(&str, &str); 6] = [
         ("attach_fault_notify", "the agent has no subscription sampler"),
         ("close_shared", "the session cache owns shared connection lifetime"),
         (
@@ -343,6 +343,10 @@ fn the_session_wrapper_forwards_every_connection_method_except_the_documented_on
         (
             "open_database_snapshot_session",
             "agents cannot run database snapshot administration",
+        ),
+        (
+            "open_database_snapshot_recovery_session",
+            "agents cannot review database snapshot recovery",
         ),
     ];
     let declared = method_names(block_after(

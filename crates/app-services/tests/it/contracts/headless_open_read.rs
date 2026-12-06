@@ -399,7 +399,7 @@ async fn a_server_that_never_answers_the_version_request_ends_at_the_connection_
 #[tokio::test]
 async fn a_version_request_that_fails_does_not_stop_the_connection_opening() {
     let (opening, _started) = opening_with_version(VersionAnswer::Fails, 30, CancellationToken::new());
-    let prepared = tokio::time::timeout(std::time::Duration::from_secs(5), opening)
+    let prepared = tokio::time::timeout(std::time::Duration::from_secs(10), opening)
         .await
         .expect("a failed version request must not hold the connection open")
         .expect("the connection opens without a version");

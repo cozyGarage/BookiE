@@ -89,7 +89,7 @@ fn an_ordinary_read_stays_a_read_on_every_engine() {
 fn stable_reads_keep_following_mutations_denied() {
     for (driver, read) in [
         ("mysql", "SELECT 'a;b'"),
-        ("postgres", "SELECT 1 /* outer /* inner */ ; outer */"),
+        ("postgres", "SELECT /* outer /* inner */ ; outer */ 1"),
     ] {
         let sql = format!("{read}; DELETE FROM protected_items");
         let statements = bookie_core::sql_lex::split_statements(&sql, driver);

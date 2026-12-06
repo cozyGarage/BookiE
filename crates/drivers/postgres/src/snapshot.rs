@@ -5,8 +5,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bookie_core::{
     DatabaseSnapshotDispatch, DatabaseSnapshotIdentity, DatabaseSnapshotInfo, DatabaseSnapshotMetadata,
-    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession, DatabaseSnapshotSupport,
-    DriverError, MAX_MANAGED_SNAPSHOTS_PER_DATABASE, OperationControl, check_pre_dispatch, run_controlled_setup,
+    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession, DriverError,
+    MAX_MANAGED_SNAPSHOTS_PER_DATABASE, OperationControl, check_pre_dispatch, run_controlled_setup,
     run_server_cancellable,
 };
 use chrono::{DateTime, Utc};
@@ -103,11 +103,7 @@ impl PgSnapshotSession {
             })
             .await
             .map_err(snapshot_identity_error)?;
-        session.identity = DatabaseSnapshotIdentity {
-            driver_id: "postgres".into(),
-            server_identity: identity,
-            database_name: session.source_database.clone(),
-        };
+        session.identity = snapshot_identity(identity, &session.source_database);
         Ok(session)
     }
 
@@ -165,7 +161,7 @@ impl PgSnapshotSession {
             .controlled(control, move |connection| {
                 Box::pin(async move {
                     sqlx::query_scalar::<_, i64>(
-                        "SELECT count(*)::bigint FROM pg_catalog.pg_stat_activity WHERE datname = $1 AND pid <> pg_catalog.pg_backend_pid()",
+                        "SELECT count(*)::bigint FROM pg_catalog.pg_stat_activity WHERE datname = $1 AND pid <> pg_catalog.pg_backend_pid() AND backend_type = 'client backend'",
                     )
                     .bind(database)
                     .fetch_one(&mut **connection)
@@ -196,7 +192,7 @@ impl PgSnapshotSession {
         self.controlled(control, move |connection| {
             Box::pin(async move {
                 let count = sqlx::query_scalar::<_, i64>(
-                    "SELECT count(*)::bigint FROM pg_catalog.pg_stat_activity WHERE datname = $1 AND pid <> pg_catalog.pg_backend_pid()",
+                    "SELECT count(*)::bigint FROM pg_catalog.pg_stat_activity WHERE datname = $1 AND pid <> pg_catalog.pg_backend_pid() AND backend_type = 'client backend'",
                 )
                 .bind(name)
                 .fetch_one(&mut **connection)
@@ -421,7 +417,7 @@ impl PgSnapshotSession {
             .controlled(control, move |connection| {
                 Box::pin(async move {
                     sqlx::query_scalar::<_, bool>(
-                        "SELECT actor.rolsuper OR (actor.rolcreatedb AND pg_catalog.pg_has_role(current_user, owner_role.oid, CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)) FROM pg_catalog.pg_roles actor CROSS JOIN pg_catalog.pg_roles owner_role WHERE actor.rolname = current_user AND owner_role.rolname = $1",
+                        "SELECT actor.rolsuper OR (actor.rolcreatedb AND pg_catalog.pg_has_role(current_user, owner_role.oid, 'USAGE') AND pg_catalog.pg_has_role(current_user, owner_role.oid, CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)) FROM pg_catalog.pg_roles actor CROSS JOIN pg_catalog.pg_roles owner_role WHERE actor.rolname = current_user AND owner_role.rolname = $1",
                     )
                     .bind(owner)
                     .fetch_optional(&mut **connection)
@@ -479,6 +475,15 @@ impl PgSnapshotSession {
     ) -> Result<(), DriverError> {
         let quoted_database = quote_identifier(database);
         self.execute(
+            format!(
+                "ALTER DATABASE {quoted_database} OWNER TO {}",
+                quote_identifier(&metadata.owner)
+            ),
+            control,
+            None,
+        )
+        .await?;
+        self.execute(
             format!("REVOKE ALL ON DATABASE {quoted_database} FROM PUBLIC"),
             control,
             None,
@@ -503,7 +508,7 @@ impl PgSnapshotSession {
             .await?;
         }
         for setting in &metadata.settings {
-            let value = self.quote_literal(&setting.value, control).await?;
+            let value = self.setting_value(&setting.name, &setting.value, control).await?;
             self.execute(
                 format!(
                     "ALTER DATABASE {quoted_database} SET {} TO {}",
@@ -516,7 +521,7 @@ impl PgSnapshotSession {
             .await?;
         }
         for setting in &metadata.role_settings {
-            let value = self.quote_literal(&setting.value, control).await?;
+            let value = self.setting_value(&setting.name, &setting.value, control).await?;
             self.execute(
                 format!(
                     "ALTER ROLE {} IN DATABASE {quoted_database} SET {} TO {}",
@@ -529,15 +534,18 @@ impl PgSnapshotSession {
             )
             .await?;
         }
-        self.execute(
-            format!(
-                "ALTER DATABASE {quoted_database} OWNER TO {}",
-                quote_identifier(&metadata.owner)
-            ),
-            control,
-            None,
-        )
-        .await
+        Ok(())
+    }
+
+    async fn setting_value(&self, name: &str, value: &str, control: &OperationControl) -> Result<String, DriverError> {
+        if !LIST_SETTINGS.contains(&name.to_ascii_lowercase().as_str()) {
+            return self.quote_literal(value, control).await;
+        }
+        let mut quoted = Vec::new();
+        for element in split_list_setting(value)? {
+            quoted.push(self.quote_literal(&element, control).await?);
+        }
+        Ok(quoted.join(", "))
     }
 
     async fn quote_literal(&self, value: &str, control: &OperationControl) -> Result<String, DriverError> {
@@ -623,9 +631,8 @@ impl PgSnapshotSession {
     async fn finish_mutation<T>(&self, operation: Result<T, DriverError>) -> Result<T, DriverError> {
         let unlock = self.release_mutation_lock().await;
         match (operation, unlock) {
-            (Ok(value), Ok(())) => Ok(value),
+            (Ok(value), _) => Ok(value),
             (Err(error), Ok(())) => Err(error),
-            (Ok(_), Err(error)) => Err(error),
             (Err(operation), Err(unlock)) => Err(DriverError::Internal(format!(
                 "snapshot operation failed: {operation}; releasing the PostgreSQL snapshot lock also failed: {unlock}"
             ))),
@@ -748,10 +755,6 @@ impl PgSnapshotSession {
 impl DatabaseSnapshotSession for PgSnapshotSession {
     fn identity(&self) -> &DatabaseSnapshotIdentity {
         &self.identity
-    }
-
-    fn restore_strategy(&self) -> DatabaseSnapshotSupport {
-        DatabaseSnapshotSupport::TemplateCopy
     }
 
     fn generated_name(
@@ -1035,15 +1038,60 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
         .await
     }
 
-    async fn restore_native(
+    async fn object_exists(&mut self, name: &str, control: &OperationControl) -> Result<bool, DriverError> {
+        if name != self.source_database {
+            self.validate_object_name(name, None)?;
+        }
+        self.database_exists(name, control).await
+    }
+
+    async fn undo_live_rename(
         &mut self,
-        _snapshot: &str,
-        _control: &OperationControl,
-        _dispatch: &dyn DatabaseSnapshotDispatch,
+        source: &str,
+        safety_copy: &str,
+        control: &OperationControl,
     ) -> Result<(), DriverError> {
-        Err(DriverError::Unsupported(
-            "PostgreSQL snapshots use a staged template restore".into(),
-        ))
+        if self.read_only {
+            return Err(DriverError::ReadOnly);
+        }
+        self.validate_object_name(safety_copy, Some(DatabaseSnapshotObjectKind::SafetyCopy))?;
+        if source != self.source_database
+            || self.database_exists(source, control).await?
+            || !self.database_exists(safety_copy, control).await?
+        {
+            return Err(DriverError::PolicyDenied(
+                "the PostgreSQL restore target cannot be put back automatically".into(),
+            ));
+        }
+        self.ensure_no_sessions(safety_copy, control).await?;
+        self.execute(
+            format!(
+                "ALTER DATABASE {} RENAME TO {}",
+                quote_identifier(safety_copy),
+                quote_identifier(source)
+            ),
+            control,
+            None,
+        )
+        .await
+    }
+
+    async fn discard(&mut self, name: &str, control: &OperationControl) -> Result<(), DriverError> {
+        if self.read_only {
+            return Err(DriverError::ReadOnly);
+        }
+        self.validate_object_name(name, None)?;
+        if name == self.source_database || !self.database_exists(name, control).await? {
+            return Ok(());
+        }
+        if !self.database_owner_authority(name, control).await? {
+            return Err(DriverError::PolicyDenied(
+                "the current PostgreSQL role does not own this managed snapshot".into(),
+            ));
+        }
+        self.ensure_no_sessions(name, control).await?;
+        self.execute(format!("DROP DATABASE {}", quote_identifier(name)), control, None)
+            .await
     }
 
     async fn delete(
@@ -1078,6 +1126,14 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         self.pool.close().await;
         Ok(())
+    }
+}
+
+fn snapshot_identity(server_identity: String, source_database: &str) -> DatabaseSnapshotIdentity {
+    DatabaseSnapshotIdentity {
+        driver_id: "postgres".into(),
+        server_identity,
+        database_name: source_database.into(),
     }
 }
 
@@ -1144,6 +1200,46 @@ fn parse_configuration_setting(setting: String) -> Result<ConfigurationSetting, 
     })
 }
 
+const LIST_SETTINGS: &[&str] = &[
+    "local_preload_libraries",
+    "search_path",
+    "session_preload_libraries",
+    "shared_preload_libraries",
+    "temp_tablespaces",
+    "unix_socket_directories",
+];
+
+fn split_list_setting(value: &str) -> Result<Vec<String>, DriverError> {
+    let invalid = || DriverError::Unsupported("PostgreSQL snapshot metadata contains an invalid list setting".into());
+    let mut elements = Vec::new();
+    let mut characters = value.chars().peekable();
+    loop {
+        while characters.next_if(|character| character.is_whitespace()).is_some() {}
+        let mut element = String::new();
+        if characters.next_if_eq(&'"').is_some() {
+            loop {
+                match characters.next().ok_or_else(invalid)? {
+                    '"' if characters.next_if_eq(&'"').is_some() => element.push('"'),
+                    '"' => break,
+                    character => element.push(character),
+                }
+            }
+        } else {
+            while let Some(character) = characters.next_if(|character| *character != ',') {
+                element.push(character);
+            }
+            element.truncate(element.trim_end().len());
+        }
+        while characters.next_if(|character| character.is_whitespace()).is_some() {}
+        elements.push(element);
+        match characters.next() {
+            None => return Ok(elements),
+            Some(',') => {}
+            Some(_) => return Err(invalid()),
+        }
+    }
+}
+
 fn valid_setting(name: &str) -> bool {
     !name.is_empty() && !name.split('.').any(str::is_empty) && !name.chars().any(char::is_control)
 }
@@ -1175,6 +1271,32 @@ mod tests {
             snapshot_identity_error(error),
             DriverError::OperationOutcomeUnknown { .. }
         ));
+    }
+
+    #[test]
+    fn recovery_identity_keeps_the_original_target_database_name() {
+        let identity = snapshot_identity("cluster-1".into(), "orders");
+
+        assert_eq!(identity.driver_id, "postgres");
+        assert_eq!(identity.server_identity, "cluster-1");
+        assert_eq!(identity.database_name, "orders");
+    }
+
+    #[test]
+    fn list_settings_split_like_the_server_stores_them() {
+        assert_eq!(
+            split_list_setting("\"$user\", public").expect("search path"),
+            vec!["$user".to_owned(), "public".to_owned()]
+        );
+        assert_eq!(
+            split_list_setting("a, \"b,\"\"c\"").expect("quoted element"),
+            vec!["a".to_owned(), "b,\"c".to_owned()]
+        );
+        assert_eq!(
+            split_list_setting("public").expect("one element"),
+            vec!["public".to_owned()]
+        );
+        assert!(split_list_setting("\"open").is_err());
     }
 
     #[test]

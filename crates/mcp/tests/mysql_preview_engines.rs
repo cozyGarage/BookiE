@@ -16,6 +16,7 @@ use testcontainers_modules::{mariadb::Mariadb, mysql::Mysql};
 use uuid::Uuid;
 
 const MYSQL_TEST_TAG: &str = "8.4.13";
+const MARIADB_TEST_TAG: &str = "11.3";
 
 struct Provider {
     saved: SavedConnection,
@@ -60,7 +61,7 @@ async fn fixture() -> Fixture<Mysql> {
 }
 
 async fn mariadb_fixture() -> Fixture<Mariadb> {
-    let container = Mariadb::default().start().await.unwrap();
+    let container = Mariadb::default().with_tag(MARIADB_TEST_TAG).start().await.unwrap();
     fixture_with_container(container, "", "mariadb", "--password=").await
 }
 
@@ -373,77 +374,18 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
             .await
             .is_err()
     );
-    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
-    let mut held_sessions = Vec::with_capacity(3);
-    for _ in 0..3 {
-        held_sessions.push(
-            fixture
-                .connection
-                .open_pooled_session_controlled(&control)
-                .await
-                .unwrap(),
-        );
-    }
-    let mut session = fixture
-        .connection
-        .open_pooled_session_controlled(&control)
-        .await
-        .unwrap();
-    session
-        .query_params_controlled(
-            "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY",
-            &[],
-            &control,
-        )
-        .await
-        .unwrap();
-    session
-        .query_params_controlled("INSERT INTO mcp_temp_side_effect VALUES (1)", &[], &control)
-        .await
-        .unwrap();
-    let backend_before = session
-        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
-        .await
-        .unwrap()
-        .rows[0][0]
-        .clone();
-    assert_eq!(
-        session
-            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
-            .await
-            .unwrap()
-            .rows[0][0],
-        Value::Int(1),
-        "the temporary table should exist in the session that created it"
-    );
-    session.close().await.unwrap();
-
-    let mut session = fixture
-        .connection
-        .open_pooled_session_controlled(&control)
-        .await
-        .unwrap();
-    let backend_after = session
-        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
-        .await
-        .unwrap()
-        .rows[0][0]
-        .clone();
-    assert_eq!(
-        backend_after, backend_before,
-        "the test must reacquire the released backend"
-    );
     assert!(
-        session
-            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
+        bridge
+            .execute_query(
+                &token,
+                fixture.connection_id,
+                "CREATE TEMPORARY TABLE mcp_bridge_temp (id INT) ENGINE=MEMORY"
+            )
             .await
             .is_err(),
-        "the temporary table must not survive the pool reset"
+        "a read-only token must not create a temporary table"
     );
-    session.close().await.unwrap();
-    for session in held_sessions {
-        session.close().await.unwrap();
-    }
+    assert_pool_reset_drops_temporary_tables(&fixture).await;
     assert!(
         bridge
             .execute_query(&token, fixture.connection_id, "SELECT 1")
@@ -606,5 +548,79 @@ async fn a_preview_is_refused_for_a_myisam_table_in_another_database() {
             format!("{allowed:?}").contains("rolled_back: true"),
             "{sql}: {allowed:?}"
         );
+    }
+}
+
+async fn assert_pool_reset_drops_temporary_tables<I: Image>(fixture: &Fixture<I>) {
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut held_sessions = Vec::with_capacity(3);
+    for _ in 0..3 {
+        held_sessions.push(
+            fixture
+                .connection
+                .open_pooled_session_controlled(&control)
+                .await
+                .unwrap(),
+        );
+    }
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
+        .await
+        .unwrap();
+    session
+        .query_params_controlled(
+            "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY",
+            &[],
+            &control,
+        )
+        .await
+        .unwrap();
+    session
+        .query_params_controlled("INSERT INTO mcp_temp_side_effect VALUES (1)", &[], &control)
+        .await
+        .unwrap();
+    let backend_before = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
+    assert_eq!(
+        session
+            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
+            .await
+            .unwrap()
+            .rows[0][0],
+        Value::Int(1),
+        "the temporary table should exist in the session that created it"
+    );
+    session.close().await.unwrap();
+
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
+        .await
+        .unwrap();
+    let backend_after = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
+    assert_eq!(
+        backend_after, backend_before,
+        "the test must reacquire the released backend"
+    );
+    assert!(
+        session
+            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
+            .await
+            .is_err(),
+        "the temporary table must not survive the pool reset"
+    );
+    session.close().await.unwrap();
+    for session in held_sessions {
+        session.close().await.unwrap();
     }
 }

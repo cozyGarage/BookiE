@@ -1,3 +1,8 @@
+use std::ops::Range;
+
+use crate::sql_syntax::script::{CopyTracker, LexicalSettings, ScriptPlan, ScriptTokenKind};
+use crate::sql_syntax::{SqlGrammar, grammar_for_driver};
+
 pub fn skip_span(rest: &str, driver_id: &str) -> Option<usize> {
     if rest.starts_with("--") && (driver_id != "mysql" || rest[2..].chars().next().is_none_or(char::is_whitespace)) {
         return Some(rest.find('\n').map_or(rest.len(), |offset| offset + 1));
@@ -118,115 +123,109 @@ fn dollar_quote_length(rest: &str, driver_id: &str) -> Option<usize> {
     }
 }
 
+fn postgres_plan(sql: &str) -> ScriptPlan {
+    let grammar = SqlGrammar::PostgreSql;
+    ScriptPlan::build(
+        sql,
+        grammar,
+        LexicalSettings::default_for(grammar).for_driver("postgres"),
+    )
+}
+
+pub fn has_executable_comment(sql: &str, driver_id: &str) -> bool {
+    let Some(grammar @ SqlGrammar::MySql) = grammar_for_driver(driver_id) else {
+        return false;
+    };
+    ScriptPlan::build(sql, grammar, LexicalSettings::default_for(grammar))
+        .tokens(0..sql.len())
+        .filter(|token| token.kind == ScriptTokenKind::BlockComment)
+        .any(|token| {
+            let text = &sql[token.range];
+            text.starts_with("/*!") || text.starts_with("/*M!")
+        })
+}
+
 pub fn is_copy_from_stdin(head: &str, driver_id: &str) -> bool {
-    let mut words: Vec<String> = Vec::new();
-    let mut word = String::new();
-    let mut index = 0usize;
-    while index < head.len() {
-        if let Some(length) = skip_span_at(head, index, driver_id).filter(|length| *length > 0) {
-            if !word.is_empty() {
-                words.push(std::mem::take(&mut word));
-            }
-            let quoted = head
-                .get(index..index + length)
-                .is_some_and(|span| !span.starts_with("--") && !span.starts_with("/*"));
-            if quoted {
-                words.push("\"".into());
-            }
-            index += length;
-            continue;
-        }
-        let Some(character) = head[index..].chars().next() else {
-            break;
-        };
-        if character.is_alphanumeric() || character == '_' {
-            word.push(character.to_ascii_lowercase());
-        } else if !word.is_empty() {
-            words.push(std::mem::take(&mut word));
-        }
-        index += character.len_utf8();
+    let grammar = grammar_for_driver(driver_id).unwrap_or(SqlGrammar::PostgreSql);
+    let plan = ScriptPlan::build(
+        head,
+        grammar,
+        LexicalSettings::default_for(grammar).for_driver(driver_id),
+    );
+    let mut tracker = CopyTracker::default();
+    for token in plan.tokens(0..head.len()).filter(|token| !token.kind.is_trivia()) {
+        tracker.observe(token.kind, &head[token.range]);
     }
-    if !word.is_empty() {
-        words.push(word);
-    }
-    words.first().is_some_and(|first| first == "copy")
-        && words.windows(2).any(|pair| pair[0] == "from" && pair[1] == "stdin")
+    tracker.reads_stdin()
 }
 
-fn copy_data_end(sql: &str, after_semicolon: usize) -> usize {
-    let mut position = sql[after_semicolon..]
-        .find('\n')
-        .map_or(sql.len(), |offset| after_semicolon + offset + 1);
-    while position < sql.len() {
-        let line_end = sql[position..].find('\n').map_or(sql.len(), |offset| position + offset);
-        if sql[position..line_end].trim_end_matches('\r') == "\\." {
-            return line_end;
-        }
-        position = (line_end + 1).min(sql.len());
-    }
-    sql.len()
-}
-
-fn statement_spans(sql: &str, driver_id: &str) -> Vec<(usize, usize)> {
-    let mut spans: Vec<(usize, usize)> = Vec::new();
+fn legacy_statement_spans(sql: &str, driver_id: &str) -> Vec<Range<usize>> {
+    let mut spans = Vec::new();
     let bytes = sql.as_bytes();
     let mut start = 0usize;
     let mut index = 0usize;
     while index < bytes.len() {
-        let rest = &sql[index..];
         if let Some(length) = skip_span_at(sql, index, driver_id).filter(|length| *length > 0) {
             index += length;
             continue;
         }
         if bytes[index] == b';' {
-            if driver_id == "postgres" && is_copy_from_stdin(&sql[start..index], driver_id) {
-                let end = copy_data_end(sql, index + 1);
-                spans.push((start, end));
-                index = end;
-                start = end;
-                continue;
-            }
-            spans.push((start, index));
+            spans.push(start..index);
             index += 1;
             start = index;
             continue;
         }
-        index += rest.chars().next().map_or(1, char::len_utf8);
+        index += sql[index..].chars().next().map_or(1, char::len_utf8);
     }
-    spans.push((start, sql.len()));
+    spans.push(start..sql.len());
     spans
+}
+
+fn statement_ranges(sql: &str, driver_id: &str) -> Vec<Range<usize>> {
+    let Some(grammar) = grammar_for_driver(driver_id) else {
+        return legacy_statement_spans(sql, driver_id);
+    };
+    let plan = ScriptPlan::build(
+        sql,
+        grammar,
+        LexicalSettings::default_for(grammar).for_driver(driver_id),
+    );
+    if grammar != SqlGrammar::MsSql {
+        return plan
+            .statements()
+            .iter()
+            .map(|statement| statement.range.clone())
+            .collect();
+    }
+    plan.statements()
+        .iter()
+        .flat_map(|batch| batch_statement_ranges(&plan, batch.range.clone()))
+        .collect()
+}
+
+fn batch_statement_ranges(plan: &ScriptPlan, batch: Range<usize>) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut current: Option<Range<usize>> = None;
+    for token in plan.tokens(batch) {
+        if token.kind == ScriptTokenKind::Semicolon {
+            ranges.extend(current.take());
+        } else if !token.kind.is_trivia() {
+            current = Some(current.map_or(token.range.clone(), |open| open.start..token.range.end));
+        }
+    }
+    ranges.extend(current);
+    ranges
 }
 
 pub(crate) fn copy_data_ranges(sql: &str, driver_id: &str) -> Vec<(usize, usize)> {
     if driver_id != "postgres" {
         return Vec::new();
     }
-    statement_spans(sql, driver_id)
-        .into_iter()
-        .filter_map(|(start, end)| {
-            let unit = sql.get(start..end)?;
-            let lead = unit.len() - unit.trim_start().len();
-            let semicolon = first_semicolon(unit.trim_start(), driver_id)?;
-            copy_in_parts(unit, driver_id)?;
-            Some((start + lead + semicolon + 1, end))
-        })
+    postgres_plan(sql)
+        .tokens(0..sql.len())
+        .filter(|token| token.kind == ScriptTokenKind::CopyData)
+        .map(|token| (token.range.start, token.range.end))
         .collect()
-}
-
-fn first_semicolon(sql: &str, driver_id: &str) -> Option<usize> {
-    let bytes = sql.as_bytes();
-    let mut index = 0usize;
-    while index < bytes.len() {
-        if let Some(length) = skip_span_at(sql, index, driver_id).filter(|length| *length > 0) {
-            index += length;
-            continue;
-        }
-        if bytes[index] == b';' {
-            return Some(index);
-        }
-        index += sql[index..].chars().next().map_or(1, char::len_utf8);
-    }
-    None
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -241,7 +240,11 @@ pub fn copy_in_parts<'a>(unit: &'a str, driver_id: &str) -> Option<CopyIn<'a>> {
         return None;
     }
     let trimmed = unit.trim();
-    let end = first_semicolon(trimmed, driver_id)?;
+    let end = postgres_plan(trimmed)
+        .tokens(0..trimmed.len())
+        .find(|token| token.kind == ScriptTokenKind::Semicolon)?
+        .range
+        .start;
     let command = trimmed.get(..end)?.trim();
     if !is_copy_from_stdin(command, driver_id) {
         return None;
@@ -265,9 +268,9 @@ pub fn copy_in_parts<'a>(unit: &'a str, driver_id: &str) -> Option<CopyIn<'a>> {
 }
 
 pub fn split_statements(sql: &str, driver_id: &str) -> Vec<String> {
-    statement_spans(sql, driver_id)
+    statement_ranges(sql, driver_id)
         .into_iter()
-        .filter_map(|(start, end)| sql.get(start..end))
+        .filter_map(|range| sql.get(range))
         .map(str::trim)
         .filter(|statement| !statement.is_empty())
         .map(str::to_string)
@@ -275,14 +278,11 @@ pub fn split_statements(sql: &str, driver_id: &str) -> Vec<String> {
 }
 
 pub fn statement_at_cursor(sql: &str, driver_id: &str, cursor_byte: usize) -> Option<String> {
-    let spans = statement_spans(sql, driver_id);
+    let ranges = statement_ranges(sql, driver_id);
     let cursor = cursor_byte.min(sql.len());
-    let pick = spans
-        .iter()
-        .find(|(start, end)| cursor >= *start && cursor <= *end)
-        .copied()
-        .or_else(|| spans.last().copied())?;
-    let trimmed = sql.get(pick.0..pick.1)?.trim();
+    let following = ranges.partition_point(|range| range.start <= cursor);
+    let pick = ranges.get(following.saturating_sub(1))?;
+    let trimmed = sql.get(pick.clone())?.trim();
     if trimmed.is_empty() {
         return None;
     }
@@ -420,8 +420,7 @@ mod migrated_editor_cursor_tests {
     fn cursor_in_block_comment_with_semicolon_inside() {
         let sql = "SELECT 1 /* hi ; bye */; SELECT 2";
         let r = statement_at_cursor(sql, "postgres", 16).unwrap();
-        assert!(r.starts_with("SELECT 1"));
-        assert!(r.contains("/* hi ; bye */"));
+        assert_eq!(r, "SELECT 1");
     }
 
     #[test]

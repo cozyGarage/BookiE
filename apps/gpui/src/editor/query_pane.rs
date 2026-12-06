@@ -35,7 +35,7 @@ impl GridView {
         if text.trim().is_empty() {
             return;
         }
-        let settings = bookie_core::sql_syntax::script::LexicalSettings::default_for(grammar);
+        let settings = bookie_core::sql_syntax::script::LexicalSettings::default_for(grammar).for_driver(&driver);
         let formatted = bookie_core::sql_format::format_script(&text, grammar, settings);
         if formatted != text {
             let recovered_context = self.recovered_query_context.take();

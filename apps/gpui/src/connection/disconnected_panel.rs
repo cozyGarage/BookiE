@@ -15,6 +15,21 @@ impl GridView {
             Origin::Saved(id) => uuid::Uuid::parse_str(id).ok(),
             Origin::File(_) => None,
         });
+        let recovery_profile = saved_id.and_then(|id| {
+            self.connections
+                .iter()
+                .find(|connection| {
+                    connection.id == id
+                        && drivers_registry::default_registry()
+                            .get(&connection.driver_id)
+                            .is_some_and(|driver| {
+                                driver
+                                    .snapshot_recovery_maintenance_database(&connection.location.database)
+                                    .is_some()
+                            })
+                })
+                .map(|connection| (id, connection.name.clone()))
+        });
         let heading = if failure.is_some() {
             "Could not connect"
         } else {
@@ -46,6 +61,15 @@ impl GridView {
                         .on_click(cx.listener(move |this, _, _, cx| this.edit_connection_then(id, true, cx))),
                 )
         });
+        let recovery = recovery_profile.map(|(id, name)| {
+            button(
+                ButtonKind::Ghost,
+                "review-saved-snapshot-recovery",
+                "Review snapshot recovery",
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.review_saved_snapshot_profile(id, name.clone(), cx)))
+        });
         Some(
             div()
                 .debug_selector(|| "sidebar-disconnected".into())
@@ -62,7 +86,15 @@ impl GridView {
                         .text_color(rgb(theme.muted_foreground))
                         .child(detail),
                 )
-                .child(div().flex().flex_wrap().gap_1().children(retry).children(manage)),
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .children(retry)
+                        .children(recovery)
+                        .children(manage),
+                ),
         )
     }
 }
@@ -104,6 +136,57 @@ mod tests {
         cx.simulate_click(retry.center(), Default::default());
         cx.run_until_parked();
         view.read_with(cx, |view, _| assert!(view.sidebar.failed_connect.is_some()));
+    }
+
+    #[gpui::test]
+    fn a_failed_saved_profile_with_recovery_support_offers_snapshot_recovery(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let id = uuid::Uuid::new_v4();
+        view.update(cx, |view, _| {
+            view.connections = vec![bookie_app_services::read_session::ConnectionSummary {
+                id,
+                name: "Production profile".into(),
+                driver_id: "postgres".into(),
+                location: bookie_app_services::read_session::ConnectionLocation {
+                    database: "orders".into(),
+                    ..Default::default()
+                },
+                read_only: false,
+                environment: bookie_core::Environment::Prod,
+                color: None,
+                group: None,
+                tags: Vec::new(),
+                last_opened_at: None,
+            }];
+            view.sidebar.failed_connect = Some((Origin::Saved(id.to_string()), "database unavailable".into()));
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+
+        assert!(cx.debug_bounds("review-saved-snapshot-recovery").is_some());
+    }
+
+    #[gpui::test]
+    fn a_failed_non_postgres_profile_does_not_offer_snapshot_recovery(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let id = uuid::Uuid::new_v4();
+        view.update(cx, |view, _| {
+            view.connections = vec![bookie_app_services::read_session::ConnectionSummary {
+                id,
+                name: "MySQL profile".into(),
+                driver_id: "mysql".into(),
+                read_only: false,
+                environment: bookie_core::Environment::Local,
+                color: None,
+                group: None,
+                tags: Vec::new(),
+                location: Default::default(),
+                last_opened_at: None,
+            }];
+            view.sidebar.failed_connect = Some((Origin::Saved(id.to_string()), "database unavailable".into()));
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+
+        assert!(cx.debug_bounds("review-saved-snapshot-recovery").is_none());
     }
 
     #[gpui::test]

@@ -36,25 +36,7 @@ impl CellText for Cell {
     }
 
     fn display(&self) -> String {
-        match self {
-            Cell::Null => "NULL".into(),
-            Cell::Bool(value) => value.to_string(),
-            Cell::Int(value) => value.to_string(),
-            Cell::Float(value) => value.to_string(),
-            Cell::Bytes(value) | Cell::TextBytes(value) => {
-                let hex: String = value.iter().map(|byte| format!("{byte:02x}")).collect();
-                format!("\\x{hex}")
-            }
-            Cell::Undecodable(type_name) => format!("<undecodable {type_name}>"),
-            Cell::Date(value) => value.to_string(),
-            Cell::Time(value) => value.to_string(),
-            Cell::DateTime(value) => value.to_string(),
-            Cell::TimestampTz(value) => value.to_rfc3339(),
-            Cell::Decimal(value) => value.to_string(),
-            Cell::Uuid(value) => value.to_string(),
-            Cell::Json(value) => value.to_string(),
-            Cell::JsonText(value) | Cell::Text(value) => value.clone(),
-        }
+        bookie_app_services::value_display::grid_text(self)
     }
 }
 
@@ -95,10 +77,8 @@ mod tests {
     }
 
     #[test]
-    fn sqlite_text_bytes_keep_a_distinct_kind_and_hex_display() {
-        let value = Cell::TextBytes(vec![0xff]);
-        assert_eq!(value.kind(), "text_bytes");
-        assert_eq!(value.display(), "\\xff");
+    fn sqlite_text_bytes_keep_a_distinct_kind() {
+        assert_eq!(Cell::TextBytes(vec![0xff]).kind(), "text_bytes");
     }
 }
 
