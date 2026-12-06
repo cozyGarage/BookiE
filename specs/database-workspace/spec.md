@@ -1,6 +1,6 @@
 # Database workspace
 
-Draft behavior extracted from the GPUI app in `apps/gpui`. [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative. Gaps versus the linux-v0.2.12 tree belong in [archive/design/gpui-feature-gaps.md](../../docs/archive/design/gpui-feature-gaps.md), not here ([ADR 0060](../../docs/decisions/0060-erase-gtk-from-live-docs.md)).
+Draft behavior extracted from the GPUI app in `apps/gpui`. [AGENTS](../../AGENTS.md) and accepted ADRs remain authoritative.
 
 ## Purpose
 
@@ -20,7 +20,6 @@ Describe the GPUI window: SQL editor, result tabs, sidebar catalog, grid, export
 - What SQL may run after connect ([governed-sql](../governed-sql/spec.md)).
 - SSH host-key trust ([ssh-transport](../ssh-transport/spec.md)).
 - Credential storage ([secret-storage](../secret-storage/spec.md)).
-- Legacy GTK chrome, removed from the tree ([GTK archive](../../docs/archive/gtk/README.md)).
 
 ## Editor
 

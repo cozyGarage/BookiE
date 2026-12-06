@@ -1,6 +1,6 @@
 # BookiE user guide
 
-BookiE is a native database client. This guide describes shared product behaviour (engines, connect, browse, query, policy and transfer) for the GPUI 0.3.0 path ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Preview limits and chrome that GPUI does not yet expose are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview), the [GPUI README](../apps/gpui/README.md) and the [gap inventory](archive/design/gpui-feature-gaps.md). Screenshots may still match the legacy GTK package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). Published artifacts and package requirements are in [platforms](platforms.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
+BookiE is a native database client. This guide describes shared product behaviour (engines, connect, browse, query, policy and transfer) for the GPUI 0.3.0 path ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). Preview limits are in [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview) and the [GPUI README](../apps/gpui/README.md). Published artifacts and package requirements are in [platforms](platforms.md). Per-engine capability detail is in the [driver maturity table](adding-drivers.md#driver-maturity). Developer documentation starts at [docs/README.md](README.md).
 
 ## Databases
 
@@ -21,7 +21,7 @@ Drivers are linked at build time. There is no plugin system ([ADR 0001](decision
 
 ## Connect
 
-![Saved connections with environment markers and quick actions](images/connections-light.png)
+![The home screen before any connection is saved, with New connection, shortcuts and query history](images/home-light.png)
 
 1. Click **New connection** (the `+` in the header), or use **Add Connection**, **Import from URL…**, or **Import connections…** on a fresh profile.
 2. Pick the database engine, then enter host, port, database, and user (or select the database file for SQLite / DuckDB).
@@ -45,7 +45,7 @@ BookiE shows aliases for saved connections and hides connection form fields, his
 - **Environment markers**: Tag connections as **Local**, **Dev**, **Staging**, or **Production**. Production connections display a red badge, a tinted header, and `[Production]` in the window title.
 - **Keyring security**: Passwords stay in the desktop keyring (Linux Secret Service or macOS Keychain). Plaintext connection files never store credentials.
 - **Attached SQLite databases**: The SQLite driver can use configured attachments, but the connection form does not currently provide controls to add or edit them. Existing attachment lists are preserved when editing the same connection.
-- Multi-connection windows and CLI `bookie …` launch live on the legacy GTK package; GPUI opens one live connection per window today ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
+- GPUI opens one live connection per window today.
 - **Bundles**: Export or import connections with optional passphrase encryption to share configurations across machines.
 - **Peer import**: Import connection drafts from DBX, DBeaver, DataGrip, Navicat, RESP.app or Another Redis Desktop Manager. DBX import reads connection settings only; saved SQL and credentials are not imported. Other peer importers do not import credentials. Save each draft to enter credentials through Secret Service. Unsupported engines and active transport settings are listed in the import preview.
 
@@ -53,14 +53,12 @@ BookiE shows aliases for saved connections and hides connection form fields, his
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/browse-dark.png">
-  <img alt="BookiE browsing a table with column types, keys, and cell editors" src="images/browse-light.png" width="100%">
+  <img alt="BookiE browsing a table with column types and a key mark on the primary key" src="images/browse-light.png" width="100%">
 </picture>
 
-Click any table in the sidebar to open it. In GPUI, reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state. Preview tabs and **Keep Tab** belong to the legacy GTK package ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-only-interface-notes)).
+Click any table in the sidebar to open it. In GPUI, reopening a table that is already open reloads from the live session rather than restoring prior filter, sort, page or cursor state.
 
-Navigation uses **Previous** and **Next** (and First/Last where the pager offers them). In GPUI, choose a page size from the paging menu (500, 1,000, 5,000 or 20,000 rows). Shared default page size on the legacy GTK package is a product preference (1 to 5,000). The status line shows how long the current page took to load beside its row count. Unsorted tables with primary keys use fast keyset seeks where the path supports them.
-
-![Earlier structured filter builder (before the GPUI funnel)](images/filter-builder.png)
+Navigation uses **Previous** and **Next** (and First/Last where the pager offers them). In GPUI, choose a page size from the paging menu (500, 1,000, 5,000 or 20,000 rows). The status line shows how long the current page took to load beside its row count. Unsorted tables with primary keys use fast keyset seeks where the path supports them.
 
 ### Grid operations
 
@@ -84,13 +82,13 @@ Navigation uses **Previous** and **Next** (and First/Last where the pager offers
 - **Copy as upsert**: On PostgreSQL or SQLite, select rows and choose **Copy as SQL** → **Copy as upsert**. The generated statement inserts the row or updates by its full primary key. Primary-key values are preserved and the destination computes generated columns.
 - **Paste rows**: Paste tab-separated spreadsheet data (`Ctrl+V`) directly into cells. Each value is type-checked before staging.
 - **ENUM & SET pickers**: Double-click an ENUM or SET cell to open a dedicated item selection popover with an **Apply** button.
-- **Long values & JSON**: Cells over 8 KiB show a preview and size. Right-click to **View Value** (up to 64 KiB text / 16 KiB hex) or **Edit Full Value…** (up to 1 MiB) with automated JSON formatting. **View Value** includes decoded previews for MessagePack and schema-less Protobuf payloads. Image previews for PNG, JPEG, GIF and WebP bytes are on the legacy GTK package ([gap inventory](archive/design/gpui-feature-gaps.md)).
+- **Long values & JSON**: Cells over 8 KiB show a preview and size. Right-click to **View Value** (up to 64 KiB text / 16 KiB hex) or **Edit Full Value…** (up to 1 MiB) with automated JSON formatting. **View Value** includes decoded previews for MessagePack and schema-less Protobuf payloads.
 - **Sticky gutter**: The sticky row-number gutter remains visible while scrolling wide tables horizontally.
 - **Row inspector & statistics**: View all columns and data types in the side inspector where the chrome offers it. Select multiple rows to view aggregate count, sum, average, min, and max.
 
 ## Show an ER diagram
 
-In GPUI, open the schema diagram from **Commands** on a live connection (layout save, Mermaid/DBML export, and guarded create/add actions on eligible writable connections: [GPUI README](../apps/gpui/README.md#schema-diagrams)). On the legacy GTK package, right-click a schema or table in the sidebar and choose **Show ER Diagram**; that window also offers **Export Data Dictionary…**. BookiE reads the tables of that schema (up to 150, with a notice if there are more) and draws each as a card with its columns, primary-key and foreign-key badges, and a line for every foreign key. Cancel the read with **Cancel** or by closing the window. Drag to pan; zoom and move with the controls the surface offers. Engines that do not report foreign keys show the tables without relations.
+In GPUI, open the schema diagram from **Commands** on a live connection (layout save, Mermaid/DBML export, and guarded create/add actions on eligible writable connections: [GPUI README](../apps/gpui/README.md#schema-diagrams)). BookiE reads the tables of that schema (up to 150, with a notice if there are more) and draws each as a card with its columns, primary-key and foreign-key badges, and a line for every foreign key. Cancel the read with **Cancel** or by closing the window. Drag to pan; zoom and move with the controls the surface offers. Engines that do not report foreign keys show the tables without relations.
 
 ## Run SQL
 
@@ -99,18 +97,17 @@ In GPUI, open the schema diagram from **Commands** on a live connection (layout 
   <img alt="BookiE SQL editor with query results in the light theme" src="images/sql-editor-light.png" width="100%">
 </picture>
 
-In a focused result grid, find and jump actions are available from the toolbar or shortcuts (Find, Jump to Column where the chrome offers them). Match case, whole words, regular expressions and column scope apply where the find dialog supports them. **Ctrl+Home** and **Ctrl+End** navigate to the first and last loaded rows on the current page. Find/replace in cells and other legacy-GTK-only grid chrome: [gap inventory](archive/design/gpui-feature-gaps.md).
+In a focused result grid, find and jump actions are available from the toolbar or shortcuts (Find, Jump to Column where the chrome offers them). Match case, whole words, regular expressions and column scope apply where the find dialog supports them. **Ctrl+Home** and **Ctrl+End** navigate to the first and last loaded rows on the current page.
 
 ### Editor controls
 
 - **Tab menu**: Right-click a tab for **Close tab**, **Close other tabs** and **Close tabs to the right**. The Home tab stays.
-- **Open editor**: In GPUI, `Ctrl+T` opens or focuses the single Query tab. `Ctrl+E` opens a new SQL tab on the legacy GTK package.
+- **Open editor**: In GPUI, `Ctrl+T` opens or focuses the single Query tab.
 - **Sequences and processes**: Right-click a sequence in the sidebar catalog (PostgreSQL) and choose **Set next value…** to write an `ALTER SEQUENCE … RESTART WITH` statement into the editor for you to review and run. **Cancel a server query by process id…** (command palette; PostgreSQL and MySQL) asks for the id and then asks you to confirm.
 - **Snippets**: **Insert a saved snippet…** (command palette) inserts one. **Save the editor text as a snippet…** asks for a name and saves the editor text; saving under an existing name replaces that snippet. **Delete a saved snippet…** removes one. Use `$0` for the final cursor position and `${1:default}` / `${1}` for tab stops. Escape a literal dollar sign by doubling it: `$$1` inserts `$1`, and `$$$$` inserts PostgreSQL's `$$` delimiter.
 - **Autocompletion**: Context-aware suggestions for keywords, schemas, tables, and columns (`Ctrl+Space` in GPUI).
 - **Bound parameters**: Write `:name` in your query; BookiE prompts for typed values before execution without string concatenation.
 - **Line bookmarks**: `Ctrl+F2` bookmarks the current line; `Ctrl+Shift+Up` and `Ctrl+Shift+Down` jump between bookmarks. A reopened closed query keeps them.
-- Tab rename/tags, split panes, code folding and Open Quickly folders are legacy GTK editor chrome ([gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
 
 ### Query execution
 
@@ -130,10 +127,10 @@ For materialized results, Find and local filtering operate on loaded rows; Find 
 ### Sessions, explain plans and history
 
 - **Transactions**: In GPUI, query tabs are read-only outside the explicit transaction flow (Begin, run, then Commit or Rollback). Browse of session temporary tables in the GPUI sidebar is tracked in [#3783](https://github.com/cozyGarage/BookiE/issues/3783).
-- **Explain plans**: Use **Explain** where the chrome offers it. PostgreSQL can show a visual tree alongside raw text on the legacy GTK package; GPUI surfaces plan output in the result views when available.
+- **Explain plans**: Use **Explain** where the chrome offers it. GPUI surfaces plan output in the result views when available.
 - **Clear history**: **Clear history…** on the History tab asks first, then deletes every statement that is not pinned.
-- **Query history**: History is available from the Home tab and shortcuts in GPUI; the docked bottom history drawer is legacy GTK chrome. Statements containing secrets are excluded. Statements larger than 1 MiB are also excluded, including inline PostgreSQL COPY data. The history limit does not change whether a statement can run.
-- **Saved queries**: GPUI can save, load and delete favorites; folders, rename and Open Quickly across tabs/connections are legacy GTK chrome ([gap inventory](archive/design/gpui-feature-gaps.md)).
+- **Query history**: History is available from the Home tab and shortcuts in GPUI. Statements containing secrets are excluded. Statements larger than 1 MiB are also excluded, including inline PostgreSQL COPY data. The history limit does not change whether a statement can run.
+- **Saved queries**: GPUI can save, load and delete favorites.
 
 ## Find a value in all tables
 
@@ -147,8 +144,6 @@ A search covers at most 200 tables, 24 columns in each table and 25 matching row
 
 ## Import and export
 
-![Export scope dialog choosing data scope before format](images/export-wizard.png)
-
 - **Export**: Press `Ctrl+Shift+E`, or use Export Results from a result grid, to export the front tab. Select **Scope** before choosing your format: CSV, JSON, JSON Lines (`.jsonl`), Markdown, HTML, XML, SQL, or Excel (`.xlsx`). For a browse tab, Scope offers the current table page; for a SQL result it offers the visible page or the complete saved result. On PostgreSQL, **All matching table rows** exports the whole table, or the active filter and sort, from one consistent snapshot taken when the export starts. Other engines refuse a full-table export; export the current page or a query result instead.
 - **JSON and JSON Lines** mark JSON cells with a `$bookie` type wrapper. `type: json` keeps parsed JSON nested; `type: json_text` stores the exact source text as a string, preserving whitespace, duplicate keys and number spelling. SQL NULL remains plain `null`. JSON Lines still writes one object per physical line, and the same encoding applies to Copy as JSON Lines.
 - **Maximum rows (optional)**: Leave this empty to export the selected scope, or enter a whole number of at least 1. Export writes at most that many rows and reports when more source rows were omitted. This setting does not expand the chosen scope or enable full-table export on another engine. The dialog handles one table or result at a time.
@@ -161,7 +156,7 @@ A search covers at most 200 tables, 24 columns in each table and 25 matching row
 
 In GPUI, open **Settings** from the palette or the chrome menu. Pages cover Appearance (colour theme and Dark theme), Fonts (UI and editor family and size), Keyboard (shortcuts) and MCP (local server and tokens). Fonts and theme save under `$XDG_CONFIG_HOME/bookie-gpui/`; details and limits: [known limitations](known-limitations.md#gpui-frontend-appsgpui-unsupported-preview).
 
-GPUI chooses page size from the paging menu. Shared default page size (1 to 5,000 rows for a new browse tab) remains a legacy GTK product preference. Legacy GTK Preferences chrome, row density, contrast queries, Check for Updates and What's-new: [packaging archive](archive/gtk/platforms-packaging.md#latest-package-preferences-and-updates).
+GPUI chooses page size from the paging menu.
 
 ## Safety
 
@@ -201,7 +196,7 @@ Managed snapshots are currently supported only in GPUI for PostgreSQL. SQL Serve
 
 ## AI agents (MCP)
 
-BookiE can let an AI assistant use your saved connections through the Model Context Protocol. In GPUI, open **Settings → MCP** to create a token and choose whether it is read-only or can also write. On the legacy GTK package the same controls live under Preferences → MCP. A token created there covers the connections that exist at that moment and may call every tool its scope allows. `bookie-agentd --issue-token` can narrow a token to chosen connections with `--connection` and to chosen tools with `--tool`; a token with a tool list is refused every other tool, and the tool list shows it only those.
+BookiE can let an AI assistant use your saved connections through the Model Context Protocol. In GPUI, open **Settings → MCP** to create a token and choose whether it is read-only or can also write. A token created there covers the connections that exist at that moment and may call every tool its scope allows. `bookie-agentd --issue-token` can narrow a token to chosen connections with `--connection` and to chosen tools with `--tool`; a token with a tool list is refused every other tool, and the tool list shows it only those.
 
 ```mermaid
 flowchart LR
@@ -234,8 +229,6 @@ For either agentd mode, `BOOKIE_MCP_TOKEN_FILE` may name a regular UTF-8 file co
 
 Open **Audit Log** from the main menu to review persisted operation records. Each record shows its connection, principal, kind, outcome, row count and duration, and expands to its operation id, policy rule, stored statement and error. Statement text appears in the redacted form the journal keeps. A Local or Dev policy may allow a human write to continue after audit-intent failure without a persisted record; see [Safety](#safety).
 
-On the legacy GTK package, the Audit Log, Server Activity, Explain plan, Table and Index Health and Catalog windows zoom their result view (not the buttons or headers) with Ctrl+scroll, Ctrl+plus, Ctrl+minus and Ctrl+0; the zoom applies to that window only and is not saved.
-
 MCP query and export responses include `server_messages`, containing an `items` array of severity, optional code and text, and an `omitted` count for messages the provider releases. In the standard agent service, PolicyGuard suppresses server messages and their counts because they may contain sensitive data. An empty array and zero count therefore do not prove the database sent no messages. Messages are separate from the `truncated` result flag. A response whose metadata exceeds the configured response budget is refused.
 
 The MCP `list_tables` tool returns `{ "tables": [...], "truncated": false }` and caps the listing at 10,000 tables. Check `truncated` before treating the returned list as complete. `schema_context` has its own smaller output limits and also reports when the underlying catalog listing was capped.
@@ -264,7 +257,7 @@ In GPUI, open **Settings → Keyboard** for overrides and the command palette (`
 | Ctrl+S | Save pending changes (or the SQL file) |
 | Ctrl+Z / Ctrl+Y | Undo / redo a pending change |
 | Ctrl+F | Find in the SQL editor when it has focus; otherwise filter loaded rows |
-| Ctrl+Space | SQL/catalog suggestions (GPUI); column selection on some legacy GTK grids |
+| Ctrl+Space | SQL/catalog suggestions |
 | Ctrl+B | Toggle the sidebar (GPUI). In a window too narrow for the sidebar, the grid and the detail panel together, the sidebar steps aside while the detail panel is open; showing it again closes the detail panel. |
 | Ctrl+J | Toggle the results panel |
 | Ctrl+D | Save query as favorite |
@@ -274,11 +267,9 @@ In GPUI, open **Settings → Keyboard** for overrides and the command palette (`
 | F5 | Refresh the table |
 | Ctrl+W | Close the tab |
 
-Legacy-GTK-only chords (Open Quickly, fold, Jump to Column, Results/Errors focus chords, Ctrl+?): [gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
-
 ### Results panel
 
-Each SQL editor keeps a bottom results area. **Ctrl+J** hides or shows it; hiding preserves loaded rows and selection and does not run SQL. In GPUI, failures and server messages land in the Messages result view (with **Go to error** when a position still maps); there is no separate Errors switcher. Drag the divider to resize. Panel size is retained within the open editor, not across an application restart. legacy GTK Results/Errors switcher and maximize chrome: [gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
+Each SQL editor keeps a bottom results area. **Ctrl+J** hides or shows it; hiding preserves loaded rows and selection and does not run SQL. In GPUI, failures and server messages land in the Messages result view (with **Go to error** when a position still maps); there is no separate Errors switcher. Drag the divider to resize. Panel size is retained within the open editor, not across an application restart.
 
 ## What BookiE does not include
 

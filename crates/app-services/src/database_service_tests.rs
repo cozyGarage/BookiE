@@ -766,3 +766,13 @@ async fn the_session_epoch_is_stable_until_the_policy_reloads_or_the_connection_
         "a closed connection has no epoch to match"
     );
 }
+
+#[test]
+fn system_openssh_on_demand_is_off_until_the_service_enables_it() {
+    let database = DatabaseService::new();
+    assert!(!database.ssh_environment().system_openssh_on_demand);
+
+    database.enable_system_openssh_on_demand();
+
+    assert!(database.ssh_environment().system_openssh_on_demand);
+}

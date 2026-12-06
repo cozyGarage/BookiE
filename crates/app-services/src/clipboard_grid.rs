@@ -2,7 +2,6 @@ use bookie_core::QueryRowSet;
 
 const GRID_METADATA_PREFIX: &str = "bookie-grid-v1:";
 const MAX_GRID_METADATA_BYTES: usize = 1024 * 1024;
-pub const MAX_ENCODED_GRID_BYTES: usize = MAX_GRID_METADATA_BYTES + GRID_METADATA_PREFIX.len();
 
 pub fn exact_grid_metadata<R: QueryRowSet + ?Sized>(
     columns: &[bookie_core::ColumnInfo],

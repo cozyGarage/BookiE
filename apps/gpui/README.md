@@ -116,7 +116,7 @@ The GitHub macOS check builds the GPUI package in the root workspace on a macOS 
 
 ## Desktop entry
 
-The Linux archive carries `share/applications/com.bookie.linux.desktop` and the icon under `share/icons/hicolor/scalable/apps/`. The entry runs `bookie %U`, so a file manager or browser can open SQLite and DuckDB files, `.sql` scripts and `postgres://`, `mysql://` and `sqlite://` links in the app. It shares the GTK app id. The GPUI archive also carries the DuckDB MIME definition in `share/mime/packages/`. The source is `apps/gpui/packaging/com.bookie.linux.desktop`.
+The Linux archive carries `share/applications/com.bookie.linux.desktop` and the icon under `share/icons/hicolor/scalable/apps/`. The entry runs `bookie %U`, so a file manager or browser can open SQLite and DuckDB files, `.sql` scripts and `postgres://`, `mysql://` and `sqlite://` links in the app. The GPUI archive also carries the DuckDB MIME definition in `share/mime/packages/`. The source is `apps/gpui/packaging/com.bookie.linux.desktop`.
 
 ## Scroll and memory measurement
 
@@ -134,7 +134,6 @@ The application prints `PROTOTYPE_FIRST_FRAME`, `PROTOTYPE_SCROLL_DONE steps=…
 
 ## Limits
 
-Features that the linux-v0.2.12 tree or shared services have but GPUI does not yet expose are listed in [archive/design/gpui-feature-gaps.md](../../docs/archive/design/gpui-feature-gaps.md).
 
 - A normal launch opens the connection screen. A saved connection can be opened from the Home page. An empty catalog opens a query tab on the live connection. Set `BOOKIE_PROTOTYPE_TABLE` and either `BOOKIE_PROTOTYPE_FILE` for SQLite or DuckDB or `BOOKIE_PROTOTYPE_CONNECTION` for a saved connection to load a live table through `ReadSession`. A table opened with `BOOKIE_PROTOTYPE_FILE` is read-only; writes need a saved writable connection. Live data is capped at 100,000 rows and subject to the shared decoded-byte and cell budgets. The status marks results that may be incomplete. PostgreSQL table loads use a read-only repeatable-read cursor for the duration of each load. Other drivers use separate page reads, and the status warns that concurrent changes may skip or repeat rows.
 - Cells are `bookie_core::Value` throughout (`Cell` is a type alias), so driver values and synthetic values use the same type. Tests cover typed round trips and bounded JSON previews.

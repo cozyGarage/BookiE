@@ -286,7 +286,6 @@ pub struct DatabaseService {
     unresolved_connection_ids: Arc<HashSet<Uuid>>,
     approval: Mutex<Arc<dyn bookie_policy::ApprovalSink>>,
     ssh_environment: Mutex<SshEnvironment>,
-    stream_result_spools: crate::stream_result_spool::StreamResultSpoolManager,
     #[cfg(any(test, feature = "test-support"))]
     _audit_temp_dir: Option<tempfile::TempDir>,
 }
@@ -364,7 +363,6 @@ impl DatabaseService {
             unresolved_connection_ids: audit.unresolved_connection_ids,
             approval: Mutex::new(Arc::new(DenyApprovalSink)),
             ssh_environment: Mutex::new(SshEnvironment::builtin(bookie_ssh::UnknownHostKey::Refuse)),
-            stream_result_spools: crate::stream_result_spool::StreamResultSpoolManager::from_environment(),
             #[cfg(any(test, feature = "test-support"))]
             _audit_temp_dir: audit_temp_dir,
         }
@@ -380,10 +378,6 @@ impl DatabaseService {
 
     pub fn audit_available(&self) -> bool {
         self.audit_available
-    }
-
-    pub fn stream_result_spool_manager(&self) -> crate::stream_result_spool::StreamResultSpoolManager {
-        self.stream_result_spools.clone()
     }
 
     pub fn policy_available(&self) -> bool {
@@ -511,6 +505,13 @@ impl DatabaseService {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .openssh = Some(openssh);
+    }
+
+    pub fn enable_system_openssh_on_demand(&self) {
+        self.ssh_environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .system_openssh_on_demand = true;
     }
 
     pub fn enable_builtin_ssh_prompter(&self, prompter: Arc<dyn bookie_ssh::openssh::Prompter>) {

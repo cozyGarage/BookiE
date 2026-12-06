@@ -46,7 +46,7 @@ flowchart TD
   - Side-by-side SQL query editor with code folding and autocompletion.
 
 ### 4. Linux Package Maintainer
-- **Environment**: GPUI Linux archive ([platforms](platforms.md)). Legacy GTK build notes: [packaging archive](archive/gtk/platforms-packaging.md).
+- **Environment**: GPUI Linux archive ([platforms](platforms.md)).
 - **Workflow**: Builds reproducible binaries from source tags, packages application metadata, icons, and shell completions.
 - **Critical Requirements**:
   - Adherence to XDG Base Directory specification (`$XDG_CONFIG_HOME`, `$XDG_DATA_HOME`).

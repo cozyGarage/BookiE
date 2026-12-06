@@ -1371,6 +1371,7 @@ async fn open_session(
 ) -> Result<OpenedParts, String> {
     let registry = Arc::new(drivers_registry::default_registry());
     let database = bookie_app_services::database_service::DatabaseService::new();
+    database.enable_system_openssh_on_demand();
     if let Some(prompter) = prompter {
         database.enable_builtin_ssh_prompter(prompter);
     }
@@ -1494,6 +1495,7 @@ impl WriteSession {
             return Err("Canceled the operation".into());
         }
         let database = bookie_app_services::database_service::DatabaseService::new();
+        database.enable_system_openssh_on_demand();
         if let Some(prompter) = prompter {
             database.enable_builtin_ssh_prompter(prompter);
         }

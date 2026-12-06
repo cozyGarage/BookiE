@@ -103,21 +103,6 @@ fn is_keyword(value: &str) -> bool {
         .any(|keyword| keyword == value)
 }
 
-pub fn completion_plan(sql: &str, grammar: SqlGrammar, settings: Option<LexicalSettings>) -> ScriptPlan {
-    let settings = settings.unwrap_or_else(|| LexicalSettings::default_for(grammar));
-    plan_with(sql, Some(grammar), Some(settings))
-}
-
-pub fn candidates_with_plan(
-    sql: &str,
-    cursor: usize,
-    index: &SchemaIndex,
-    settings: Option<LexicalSettings>,
-    plan: &ScriptPlan,
-) -> Candidates {
-    candidates_with_plan_and_scope(sql, cursor, index, settings, plan).0
-}
-
 fn candidates_with_plan_and_scope(
     sql: &str,
     cursor: usize,
@@ -309,9 +294,8 @@ mod tests {
         let prefix = "SELECT * FROM bookie_completion_target WHERE bookie_completion_target.";
         let statement = format!("{prefix} /*{}*/;\n", "x".repeat(120));
         let sql = statement.repeat(18_000);
-        let plan = completion_plan(&sql, SqlGrammar::PostgreSql, None);
         let cursor = 9_000 * statement.len() + prefix.len();
-        let candidates = candidates_with_plan(&sql, cursor, &index, None, &plan);
+        let candidates = candidates_with(&sql, cursor, &index, None);
         assert!(candidates.values.iter().any(|(label, _)| label == "alpha_only"));
     }
 

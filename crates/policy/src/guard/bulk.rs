@@ -96,10 +96,6 @@ impl BulkInsertScope {
         self.committed
     }
 
-    pub fn skipped_rows(&self) -> u64 {
-        self.skipped
-    }
-
     pub fn row_budget(&self) -> u64 {
         self.row_budget
     }

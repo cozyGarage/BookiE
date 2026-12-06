@@ -84,7 +84,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   coverage:
     runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
@@ -131,7 +131,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   docker-coverage:
     runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
@@ -190,7 +190,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   mutation:
     runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
@@ -246,7 +246,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   values:
     runs-on: ${{ vars.NIGHTLY_LABEL || 'any-host' }}
@@ -280,5 +280,5 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi

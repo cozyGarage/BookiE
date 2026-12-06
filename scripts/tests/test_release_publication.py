@@ -49,7 +49,6 @@ class ReleasePublicationTests(unittest.TestCase):
                         self.assertTrue(notes.startswith("Test release notes.\n"))
                         self.assertIn("Linux x86_64 preview tarball", notes)
                         self.assertIn("glibc 2.39 or newer", notes)
-                        self.assertNotIn("GTK frontend", notes)
                     elif version == "0.2.12":
                         self.assertIn("built by the release workflow at their own tag", result.stderr)
 

@@ -525,12 +525,6 @@ impl HistoryStore {
         Ok(affected as usize)
     }
 
-    pub async fn clear_all(&self) -> Result<usize, StorageError> {
-        let pool = &self.pool;
-        let affected = sqlx::query("DELETE FROM history").execute(pool).await?.rows_affected();
-        Ok(affected as usize)
-    }
-
     pub async fn prune_older_than(&self, retention_days: u32) -> Result<usize, StorageError> {
         if retention_days == 0 {
             return Ok(0);

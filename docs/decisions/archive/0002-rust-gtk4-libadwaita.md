@@ -1,6 +1,6 @@
 # 0002: Rust, GTK4, and libadwaita
 
-- **Status**: Accepted; native-library floors superseded by [0021](0021-toolkit-floor.md); frontend direction superseded by [0058](../0058-gpui-primary-gtk-historical.md); archived under `docs/decisions/archive/`
+- **Status**: Superseded: GTK frontend removed in [#4913](https://github.com/cozyGarage/BookiE/pull/4913); native-library floors superseded by [0021](0021-toolkit-floor.md); frontend direction superseded by [0058](../0058-gpui-primary-gtk-historical.md); archived under `docs/decisions/archive/`
 - **Date**: 2026-04-26
 - **Updated**: 2026-11-29
 
