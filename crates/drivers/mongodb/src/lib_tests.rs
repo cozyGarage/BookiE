@@ -360,6 +360,14 @@ fn mongodb_declares_a_document_data_model() {
 }
 
 #[test]
+fn mongodb_declares_stable_maturity() {
+    assert_eq!(
+        MongodbDriver.capabilities().maturity,
+        bookie_core::DriverMaturity::Stable
+    );
+}
+
+#[test]
 fn text_import_prepares_nulls_and_refuses_duplicate_or_oversized_fields() {
     use bookie_core::import::DocumentField;
     use mongodb::bson::{Bson, doc};

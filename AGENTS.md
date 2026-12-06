@@ -163,7 +163,7 @@ Every test belongs to one tier with one script and one gate. Use the [validation
 
 | Tier | Contents | Script |
 |---|---|---|
-| unit | `--lib --bins` on the shared-crate list in `preflight.sh` (skips the GPUI app), run by nextest | `scripts/preflight.sh` |
+| unit | `--lib --bins` on the shared-crate list in `preflight.sh` (skips `bookie-gpui`), run by nextest | `scripts/preflight.sh` |
 | gpui | GPUI model and headless interaction tests | `python3 scripts/run-test-layer.py gpui` |
 | sandbox | integration targets needing no Docker, database or display, run by nextest | `scripts/test-sandbox.sh` |
 | driver | `crates/drivers/*/tests/integration.rs`, SSH and socket fixtures | `scripts/ci-local.sh integration` |

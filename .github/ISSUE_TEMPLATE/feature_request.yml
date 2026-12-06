@@ -1,6 +1,6 @@
 name: Feature Request
-description: Suggest a feature for the Linux application
-labels: ["enhancement", "linux"]
+description: Suggest a feature for BookiE
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
@@ -76,6 +76,7 @@ body:
         - Redis
         - MongoDB
         - DuckDB
+        - Cassandra / ScyllaDB
         - Oracle Database
         - N/A / General
     validations:
