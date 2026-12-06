@@ -575,6 +575,37 @@ fn oracle_syntax_keywords_before_a_parenthesis_are_not_function_calls() {
 }
 
 #[test]
+fn oracle_insert_and_update_syntax_before_a_parenthesis_is_not_a_call() {
+    for (sql, class) in [
+        ("INSERT INTO orders (id) VALUES (1)", StatementClass::Insert),
+        (
+            "INSERT INTO app.orders (id, total) VALUES (1, 2)",
+            StatementClass::Insert,
+        ),
+        ("INSERT INTO orders (id) SELECT id FROM items", StatementClass::Insert),
+        (
+            "UPDATE orders SET (id, total) = (SELECT 1, 2 FROM dual)",
+            StatementClass::Update,
+        ),
+        (
+            "MERGE INTO orders o USING items s ON (o.id = s.order_id) WHEN NOT MATCHED THEN INSERT (id) VALUES (s.order_id)",
+            StatementClass::Other,
+        ),
+    ] {
+        let facts = classify(sql, "oracle");
+        assert_eq!(facts.class, class, "SQL: {sql}, facts: {facts:?}");
+    }
+    for sql in [
+        "INSERT INTO orders (id) VALUES (audit_pkg.log_and_return(1))",
+        "INSERT INTO orders (id) VALUES (app.audit(1))",
+        "UPDATE orders SET total = audit(1)",
+        "INSERT INTO orders (id) SELECT app.into(1) FROM dual",
+    ] {
+        assert_eq!(classify(sql, "oracle").class, StatementClass::Administrative, "{sql}");
+    }
+}
+
+#[test]
 fn common_oracle_builtins_remain_reads_but_qualified_calls_need_governance() {
     for sql in [
         "SELECT COUNT(*) FROM dual",

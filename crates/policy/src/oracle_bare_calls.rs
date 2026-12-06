@@ -2,7 +2,8 @@ use std::collections::HashSet;
 use std::ops::ControlFlow;
 
 use sqlparser::ast::{
-    Expr, Ident, ObjectNamePart, Query, Select, SelectItem, SetExpr, Statement, TableFactor, Visit, Visitor,
+    Expr, FromTable, Ident, ObjectNamePart, Query, Select, SelectItem, SetExpr, Statement, TableFactor, TableWithJoins,
+    UpdateTableFromKind, Visit, Visitor,
 };
 
 const PSEUDO_COLUMNS: [&str; 14] = [
@@ -42,13 +43,42 @@ impl Scope {
             columns: (!select.from.is_empty()).then(HashSet::new),
             ..Scope::default()
         };
-        for table in &select.from {
-            scope.add(&table.relation);
+        scope.add_tables(&select.from);
+        scope
+    }
+
+    fn of_dml(statement: &Statement) -> Option<Self> {
+        let mut scope = Scope::default();
+        match statement {
+            Statement::Update(update) => {
+                scope.add_tables(std::slice::from_ref(&update.table));
+                if let Some(UpdateTableFromKind::BeforeSet(tables) | UpdateTableFromKind::AfterSet(tables)) =
+                    &update.from
+                {
+                    scope.add_tables(tables);
+                }
+            }
+            Statement::Delete(delete) => {
+                let (FromTable::WithFromKeyword(tables) | FromTable::WithoutKeyword(tables)) = &delete.from;
+                scope.add_tables(tables);
+                scope.add_tables(delete.using.as_deref().unwrap_or_default());
+            }
+            Statement::Merge(merge) => {
+                scope.add(&merge.table);
+                scope.add(&merge.source);
+            }
+            _ => return None,
+        }
+        Some(scope)
+    }
+
+    fn add_tables(&mut self, tables: &[TableWithJoins]) {
+        for table in tables {
+            self.add(&table.relation);
             for join in &table.joins {
-                scope.add(&join.relation);
+                self.add(&join.relation);
             }
         }
-        scope
     }
 
     fn for_order_by(select: &Select) -> Self {
@@ -100,10 +130,7 @@ impl Scope {
                 alias,
             } => {
                 self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
-                self.add(&table_with_joins.relation);
-                for join in &table_with_joins.joins {
-                    self.add(&join.relation);
-                }
+                self.add_tables(std::slice::from_ref(table_with_joins));
             }
             _ => self.columns = None,
         }
@@ -162,6 +189,23 @@ fn is_isolated_derived_table(factor: &TableFactor) -> bool {
 
 impl Visitor for BareCalls {
     type Break = ();
+
+    fn pre_visit_statement(&mut self, statement: &Statement) -> ControlFlow<()> {
+        if let Some(scope) = Scope::of_dml(statement) {
+            self.scopes.push(scope);
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_statement(&mut self, statement: &Statement) -> ControlFlow<()> {
+        if matches!(
+            statement,
+            Statement::Update(_) | Statement::Delete(_) | Statement::Merge(_)
+        ) {
+            self.scopes.pop();
+        }
+        ControlFlow::Continue(())
+    }
 
     fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
         if self.cte_bodies.contains(&std::ptr::from_ref(query)) {
@@ -268,6 +312,7 @@ fn folded(ident: &Ident) -> String {
 #[cfg(test)]
 mod tests {
     use crate::classify::classify;
+    use crate::effects::Effects;
 
     #[test]
     fn oracle_calls_without_parentheses_are_not_reads() {
@@ -300,6 +345,40 @@ mod tests {
             "SELECT d.x FROM (SELECT x FROM (SELECT 1 x FROM dual)) d WHERE delayed_write = 1",
         ] {
             assert!(classify(sql, "oracle").writes(), "{sql}");
+        }
+    }
+
+    #[test]
+    fn qualified_oracle_dml_columns_are_writes_not_calls() {
+        for sql in [
+            "UPDATE orders o SET o.total = 1 WHERE o.id = 2",
+            "UPDATE orders SET total = orders.total + 1 WHERE orders.id = 2",
+            "UPDATE app.orders SET total = 1 WHERE app.orders.id = 2",
+            "DELETE FROM orders o WHERE o.id = 2",
+            "DELETE orders o WHERE o.id = 2",
+            "DELETE FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)",
+            "UPDATE orders o SET o.total = (SELECT sum(i.price) FROM items i WHERE i.order_id = o.id)",
+            "MERGE INTO orders o USING items i ON (o.id = i.order_id) WHEN MATCHED THEN UPDATE SET o.total = i.price",
+            "MERGE INTO orders o USING (SELECT order_id, price FROM items) s ON (o.id = s.order_id) \
+             WHEN NOT MATCHED THEN INSERT (id, total) VALUES (s.order_id, s.price)",
+        ] {
+            let facts = classify(sql, "oracle");
+            assert!(facts.writes(), "{sql}: {facts:?}");
+            assert!(!facts.effects.contains(Effects::ADMIN), "{sql}: {facts:?}");
+        }
+    }
+
+    #[test]
+    fn oracle_package_calls_inside_dml_are_administrative() {
+        for sql in [
+            "UPDATE orders o SET o.total = audit_pkg.log_and_return WHERE o.id = 2",
+            "DELETE FROM orders o WHERE o.id = audit_pkg.log_and_return",
+            "UPDATE orders o SET o.id = orders_seq.nextval",
+            "MERGE INTO orders o USING items i ON (o.id = i.order_id) WHEN MATCHED THEN UPDATE SET o.total = audit_pkg.f",
+            "DELETE FROM orders o WHERE o.id IN (SELECT v FROM (SELECT o.id v FROM dual))",
+        ] {
+            let facts = classify(sql, "oracle");
+            assert!(facts.effects.contains(Effects::ADMIN), "{sql}: {facts:?}");
         }
     }
 
