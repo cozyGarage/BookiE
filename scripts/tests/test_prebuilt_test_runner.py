@@ -208,7 +208,7 @@ class PrebuiltTestRunnerTests(unittest.TestCase):
         values = environment.read_text()
         self.assertIn(f'BOOKIE_TEST_BUNDLE={bundle_directory}', values)
         self.assertIn(f'BOOKIE_SOURCE_COMMIT={revision}', values)
-        self.assertIn(f'GSETTINGS_SCHEMA_DIR={bundle_directory}/schemas', values)
+        self.assertNotIn('GSETTINGS_SCHEMA_DIR', values)
         self.assertIn('BOOKIE_REQUIRE_PREBUILT=1', values)
         self.assertTrue((bundle_directory / self.binary.name).stat().st_mode & 0o100)
 

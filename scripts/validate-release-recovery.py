@@ -10,8 +10,6 @@ def validate(run, jobs, tag, source):
     if any(run.get(key) != value for key, value in expected.items()):
         raise ValueError("The package run does not match the release tag and workflow")
     required = {"GPUI Linux preview"}
-    if tag.startswith("linux-v"):
-        required.update({"Arch package", "AppImage"})
     for name in sorted(required):
         matches = [job for job in jobs.get("jobs", []) if job.get("name") == name]
         if not matches:

@@ -6,7 +6,7 @@ Deterministic PostgreSQL environment for release acceptance. Run it from the wor
 ./scripts/test-postgres-release.sh
 ```
 
-The script generates materials, builds and starts the containers, waits for each path, and runs agentd SSH/mTLS tests, the `bookie-release-tests` suite, and a GTK saved-mTLS connection scenario. The Rust suites run with `--include-ignored --test-threads=1`. Set `BOOKIE_FIXTURE_KEEP_UP=1` to leave the containers running after the suite.
+The script generates materials, builds and starts the containers, waits for each path, and runs agentd SSH/mTLS tests and the `bookie-release-tests` suite. The Rust suites run with `--include-ignored --test-threads=1`. Set `BOOKIE_FIXTURE_KEEP_UP=1` to leave the containers running after the suite.
 
 ## Requirements
 
@@ -47,7 +47,7 @@ Regenerate with `./generate-materials.sh --force`. The runner script points `XDG
 - `VerifyFull` through SSH rejects a service identity the certificate does not name
 - `VerifyFull` over a TCP-forwarded tunnel fails instead of verifying the local dial address
 - A server-enforced client-certificate role accepts valid saved mTLS credentials directly and through SSH, rejects missing or untrusted client identities, and accepts rotated credentials
-- The GTK app opens a saved mTLS connection and queries the fixture database; agentd exercises saved mTLS directly and over its saved SSH route and rejects an untrusted identity
+- agentd exercises saved mTLS directly and over its saved SSH route and rejects an untrusted identity
 - Read-only denies a data-changing CTE and an administrative function
 - Batch and interactive rollback leave no rows behind
 - Activity templates run, and the blocking-lock query reports a contended row

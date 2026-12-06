@@ -41,11 +41,6 @@ class GpuiDesktopEntryTests(unittest.TestCase):
             self.assertIn(expected, types)
         self.assertTrue(fields()["MimeType"].endswith(";"), "a desktop list ends with a semicolon")
 
-    def test_the_gpui_entry_preserves_gtk_types(self):
-        gtk = (ROOT / "apps/linux/flatpak/com.bookie.linux.desktop").read_text(encoding="utf-8")
-        gtk_types = re.search(r"^MimeType=(.*)$", gtk, re.M).group(1)
-        self.assertEqual(set(fields()["MimeType"].split(";")) - {"application/vnd.duckdb"}, set(gtk_types.split(";")))
-
     def test_the_staging_script_installs_the_entry_and_the_icon(self):
         script = (ROOT / "scripts/stage-gpui-linux.sh").read_text(encoding="utf-8")
         self.assertIn("apps/gpui/packaging/com.bookie.linux.desktop", script)

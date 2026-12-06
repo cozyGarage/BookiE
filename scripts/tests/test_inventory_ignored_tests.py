@@ -54,7 +54,7 @@ class InventoryIgnoredTestsTests(unittest.TestCase):
             inventory = scripts / "inventory-ignored-tests.py"
             inventory.write_text(SCRIPT.read_text())
             (scripts / "isolated-tests.json").write_text(
-                '{"gtk": [["tablepro-app", "--lib", "test_name"]]}\n'
+                '{"keyring": [["tablepro-app", "--lib", "test_name"]]}\n'
             )
             subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
             subprocess.run(

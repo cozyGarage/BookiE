@@ -1,6 +1,6 @@
 # 0059: 0.3.0 GPUI release cutover
 
-- **Status**: Accepted (2026-11-30)
+- **Status**: Accepted (2026-11-30); amended 2026-12-05
 - **Date**: 2026-11-29
 - **Amends**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (release artifacts and cutover)
 - **Related**: [ADR 0060](0060-erase-gtk-from-live-docs.md) (live-doc erase only), [ADR 0061](0061-unified-workspace-and-gpui-architecture.md), [ADR 0062](0062-cross-platform-credential-store.md), [ADR 0063](0063-gpui-design-system.md), [ADR 0064](0064-auxiliary-tools.md)
@@ -53,3 +53,7 @@ A single cutover record keeps tag, package, tree and gate rules together so ADR 
 - A failing GPUI installed acceptance check blocks publishing the affected supported artifact.
 - This record is Accepted as the locked cutover decision. Execution (package and CI switch, GTK job removal, and `apps/linux/` deletion) remains gated by the cutover checklist on [#4328](https://github.com/cozyGarage/BookiE/pull/4328) and installed acceptance [#4048](https://github.com/cozyGarage/BookiE/issues/4048). Accepting does not merge that pull request, publish packages, or delete the GTK tree.
 - Implementation stays on the dedicated cutover change; ordinary docs or feature pull requests must not delete `apps/linux/` “because 0059 exists.”
+
+## Amendment (2026-12-05): GTK tree removed before installed acceptance closed
+
+The maintainer removed `apps/linux/` and its GTK-only scripts, CI steps and packaging from the active workspace on 2026-12-05, before the installed-acceptance checklist in [#4048](https://github.com/cozyGarage/BookiE/issues/4048) closed. v0.3.0 had already shipped only the GPUI Linux archive, and CI no longer built the GTK app. This departs from decision items 5 and 8 and the gating in Consequences. Rollback for GTK users remains the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) tag, whose own release workflow rebuilds its packages.

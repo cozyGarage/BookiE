@@ -238,7 +238,7 @@ jobs:
         run: |
           exec 9>>/target/.bookie-build-cache.lock
           flock --exclusive 9
-          cd src && cargo clippy --workspace --exclude bookie-app --exclude bookie-gpui --all-targets -- -D warnings
+          cd src && cargo clippy --workspace --exclude bookie-gpui --all-targets -- -D warnings
       - name: Clean builder scratch
         if: always()
         run: |
@@ -466,7 +466,7 @@ jobs:
           NEXTEST="$(bash scripts/ensure-nextest.sh)"
           mkdir -p "$CARGO_TARGET_DIR"
           export TMPDIR="$CARGO_TARGET_DIR"
-          "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" --workspace-remap "$PWD" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'
+          "$NEXTEST" nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst" --workspace-remap "$PWD" --profile ci --no-tests=fail -E '(kind(lib) | kind(bin)) & !package(=bookie-gpui)'
       - name: Prepare source-pinned direct test bundle
         env:
           BOOKIE_REGISTRY_TOKEN: ${{ secrets.BOOKIE_REGISTRY_TOKEN }}

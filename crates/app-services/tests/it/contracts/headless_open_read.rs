@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! A frontend without GTK opens a saved connection and reads through the
-//! policy guard, the path ADR 0043 gives the GPUI experiment.
+//! A frontend with no GUI toolkit opens a saved connection and reads through
+//! the policy guard, the path ADR 0043 gives GPUI.
 
 use std::sync::Arc;
 

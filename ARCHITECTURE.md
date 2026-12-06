@@ -7,7 +7,7 @@ The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/Bo
 ### Product and system identifiers
 
 BookiE is completely decoupled from any external projects and operates independently. After [ADR 0027](docs/decisions/0027-complete-bookie-rename.md), current system and storage identifiers are `bookie` / `com.bookie.linux`:
-- **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie-app`, `bookie` (the `bookie-gpui` package), `bookie-agentd`, `bookie-askpass` and `bookie-audit`.
+- **Crate & binary names**: Workspace crates use `bookie-*`. Cargo binaries are `bookie` (the `bookie-gpui` package), `bookie-agentd`, `bookie-askpass` and `bookie-audit`.
 - **Packaging names**: Distro packages install `bookie`, `bookie-agentd` and `bookie-askpass` (Latest-line layout: [packaging archive](docs/archive/gtk/platforms-packaging.md)). The GPUI preview tarball contains `bookie`.
 - **Application ID & D-Bus**: `com.bookie.linux`.
 - **XDG storage paths**: `$XDG_CONFIG_HOME/bookie/` and `$XDG_DATA_HOME/bookie/`. GPUI also keeps settings under `$XDG_CONFIG_HOME/bookie-gpui/` ([persistence](#persistence)).
@@ -24,14 +24,13 @@ DuckDB is a built-in driver. The diagrams below give the detail.
 | Path | Holds |
 | --- | --- |
 | `crates/` | UI-free workspace crates: `core`, `policy`, `storage`, `ssh`, `transport`, `results`, `app-services`, `dump`, `mcp`, `agentd`, `audit`, `registry`, `checks`, `pg-sessions`, `kafka-browser`, `avro-container` and `drivers/*`. None depends on a GUI toolkit. |
-| `apps/linux/` | Desktop tree for the published Latest package line (`app/`, `data/`, `po/`, `packaging/`). |
 | `apps/gpui/` | Primary GPUI frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)); build from the root workspace with `cargo -p bookie-gpui`. Tagged releases may attach an unsupported Linux x86_64 preview tarball. |
 | `tests/` | Cross-crate test crates (`release/`, `driver-tls/`), fixtures and shared test data (`data/`). Unit tests stay beside their code; per-crate integration tests stay in `crates/<name>/tests`. |
 | `scripts/`, `ci/`, `vendor/`, `docs/` | Tooling, CI helpers, vendored patches and documentation. |
 | root | `Cargo.toml` workspace, toolchain and lint config, this file, `AGENTS.md`, `README.md`. Latest-line packaging entry points: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 | `baselines/` | Ratchet ceilings for comment lines, function size, file size, panic sites, and the coverage floor. |
 
-Root Cargo default members are the shared crates and headless tools. Both frontend packages stay out of the default build: use `-p bookie-gpui` or `-p bookie-app` when a frontend is intended. The GTK app remains in the workspace until the installed-GPUI acceptance gate allows its source retirement.
+Root Cargo default members are the shared crates and headless tools. The frontend package stays out of the default build: use `-p bookie-gpui` when the frontend is intended. The GTK app was removed from the tree; its source remains at the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/tree/linux-v0.2.12) tag.
 
 Shared crates own typed values, governed database operations and common persistence. UI-only presentation stays in each frontend tree.
 
@@ -54,7 +53,6 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 | Mode | Process | Notes |
 |---|---|---|
 | Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Primary frontend ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md)). Tagged releases may include an unsupported Linux x86_64 preview tarball. On macOS, CI only compiles it and runs headless tests |
-| Desktop (`bookie`) | `bookie` (`bookie-app`) | Binary from `apps/linux/`; published Latest is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
 | Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). A Cargo binary; Latest packaging does not install it ([packaging archive](docs/archive/gtk/platforms-packaging.md)) |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
@@ -93,16 +91,15 @@ flowchart LR
     bastion --> db
 ```
 
-All three composition roots (`bookie-app`, GPUI and `bookie-agentd`) register the same static drivers through `default_registry()` and must obtain a `PolicyGuard` before any consumer sees a live database handle.
+Both composition roots (GPUI and `bookie-agentd`) register the same static drivers through `default_registry()` and must obtain a `PolicyGuard` before any consumer sees a live database handle.
 
 ## Containers (crates)
 
-Production dependencies point downward. `bookie-core` is the contract layer and depends on no other workspace crate. UI code reaches engines only through the driver registry; in production, only `bookie-driver-registry` and the composition roots depend on driver crates. `app` and `agentd` also list some driver crates directly: for tests, for the SQL Server `kerberos` feature and, in `app`, for a MongoDB display helper. The graph omits those edges. Crate tests also use selected drivers to verify real engine behavior. `bookie-avro-container` has no workspace dependencies and no dependents yet, so the graph omits it.
+Production dependencies point downward. `bookie-core` is the contract layer and depends on no other workspace crate. UI code reaches engines only through the driver registry; in production, only `bookie-driver-registry` and the composition roots depend on driver crates. `agentd` also lists some driver crates directly: for tests and for the SQL Server `kerberos` feature. The graph omits those edges. Crate tests also use selected drivers to verify real engine behavior. `bookie-avro-container` has no workspace dependencies and no dependents yet, so the graph omits it.
 
 ```mermaid
 flowchart TB
     subgraph roots["Composition roots"]
-        app["bookie-app<br/>bookie (apps/linux)"]
         gpui["bookie-gpui<br/>apps/gpui"]
         agentd["bookie-agentd<br/>bookie-agentd (MCP)"]
     end
@@ -146,14 +143,7 @@ flowchart TB
         drv["10 static drivers:<br/>postgres · mysql · sqlite · mssql<br/>clickhouse · redis · mongodb · duckdb<br/>cassandra · oracle"]
     end
 
-    app --> mcp
     agentd --> mcp
-    app --> app_services
-    app --> core
-    app --> policy
-    app --> storage
-    app --> ssh
-    app --> results
     gpui --> app_services
     gpui --> registry
     gpui --> core
@@ -172,7 +162,6 @@ flowchart TB
     app_services --> mcp
     results --> core
     pg_sessions --> core
-    app --> transport
     agentd --> core
     agentd --> policy
     agentd --> storage
@@ -192,20 +181,18 @@ flowchart TB
     registry --> drv
     registry --> core
     drv --> core
-    app --> registry
     agentd --> registry
 ```
 
 | Crate | Role |
 |---|---|
-| `bookie-app` | Composition root for the published Latest package line. Cargo binary `bookie-app`; installed as `bookie`. |
 | `bookie-gpui` | Primary GPUI composition root (`apps/gpui`). Cargo binary `bookie`. Depends on `core`, `results`, `app-services` and `driver-registry` only. |
 | `bookie-agentd` | Headless MCP composition root. Cargo binary `bookie-agentd`; installed as `bookie-agentd`. |
 | `bookie-audit` | Local, non-MCP command that lists unknown write outcomes in the audit journal and records a person's decision on one ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). It is the only route for a global (all-connection) block when no GUI is running. Depends on `app-services`; starts no server. |
 | `bookie-core` | Domain types, driver traits, values, filters, transactions and the `DriverRegistry` type. No workspace dependency. Drivers are registered in `bookie-driver-registry`. |
 | `bookie-policy` | Classify, rules, approval, masking, blast radius, audit types, `PolicyGuard`. Production dependency: `core`. |
 | `bookie-results` | Pure result logic: compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values. Depends only on `core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)). |
-| `bookie-app-services` | UI-free application state and service logic used by GPUI, the Latest package composition root, headless consumers and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
+| `bookie-app-services` | UI-free application state and service logic used by GPUI, headless consumers and `bookie-audit`. Depends on `core`, `results`, `checks`, `pg-sessions`, `kafka-browser`, `dump`, `mcp`, `policy`, `ssh`, `storage` and `transport`. |
 | `bookie-storage` | Saved connections, Secret Service, query history, audit journal. |
 | `bookie-ssh` | Built-in `russh` tunnels and optional system OpenSSH backend. |
 | `bookie-transport` | Saved-connection → dial options, SSH chain, tunnel, TLS service identity. |
@@ -241,7 +228,7 @@ The optional cursor path is governed by `PolicyGuard`: it accepts one read state
 
 ## Governed request pipeline
 
-One path for GPUI, the Latest package composition root, MCP tools and `bookie-agentd`:
+One path for GPUI, MCP tools and `bookie-agentd`:
 
 ![The request path: resolve, route, connect, guard, execute, record](docs/images/request-path.svg)
 
@@ -292,7 +279,6 @@ sequenceDiagram
 Nothing points back up. Cycles are forbidden. Composition roots sit at the top; `core` is the leaf.
 
 ```text
-bookie-app        ──► app-services, results, mcp, policy, storage, transport, ssh, registry, drivers, core
 bookie-gpui       ──► app-services, results, registry, core
 bookie-agentd     ──► mcp, policy, storage, transport, ssh, registry, drivers (mssql, sqlite), core
 bookie-audit      ──► app-services
@@ -316,11 +302,11 @@ bookie-driver-*   ──► core
 bookie-core       ──► (no workspace crate)
 ```
 
-`scripts/check-crate-boundaries.py` enforces these edges for every root-workspace crate except `bookie-app`, refuses any dependency on `bookie-app` or, outside it, on its GUI crates, and limits `apps/gpui` to `core`, `results`, `app-services` and `driver-registry`.
+`scripts/check-crate-boundaries.py` enforces these edges for every root-workspace crate, refuses any dependency on a frontend package or on a GTK crate, and limits `apps/gpui` to `core`, `results`, `app-services` and `driver-registry`.
 
 Rules that keep this sound:
 
-1. **Three production composition roots.** `app`, `agentd` and `apps/gpui` register drivers and assemble services. Domain crates do not construct desktop widgets. Test crates may assemble drivers to exercise their contracts against real engines.
+1. **Two production composition roots.** `agentd` and `apps/gpui` register drivers and assemble services. Domain crates do not construct desktop widgets. Test crates may assemble drivers to exercise their contracts against real engines.
 2. **One governance seam.** Every live database handle a consumer sees is a `PolicyGuard`. Token scopes and connection allowlists never replace it.
 3. **Static drivers.** Engines are linked at build time and registered in code. There is no plugin discovery ABI ([ADR 0001](docs/decisions/0001-no-plugin-system.md)).
 4. **Trust at the edges.** MCP input, saved connection files, imported files, environment variables and database metadata are untrusted input.
@@ -330,7 +316,6 @@ Rules that keep this sound:
 | You are changing | Put it here |
 |---|---|
 | New UI feature, design change or frontend architecture | `apps/gpui` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); look and language: [DESIGN.md](DESIGN.md)) |
-| Fix in the published Latest `bookie-app` package line | `apps/linux/app` |
 | Application state or service logic shared by consumers | `crates/app-services` (no GUI toolkit or GPUI dependency) |
 | Pure result logic (paging, find, filter, compare, spool) | `crates/results` |
 | Headless MCP process wiring | `crates/agentd` |
@@ -466,7 +451,7 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Latest GitHub release [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) provides the Arch package and AppImage; tagged runs may also attach the unsupported GPUI Linux preview tarball. Artifact table and release process: [platforms](docs/platforms.md). Toolkit floor and AppImage host notes: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
+| Packaging | Tagged releases ship the GPUI Linux archive; the last GTK Arch package and AppImage remain on the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) release. Artifact table and release process: [platforms](docs/platforms.md). Toolkit floor and AppImage host notes: [packaging archive](docs/archive/gtk/platforms-packaging.md). |
 
 ## How to read this architecture map
 

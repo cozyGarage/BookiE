@@ -19,11 +19,11 @@ oracle gvenzl/oracle-free:slim-faststart
 cassandra cassandra:5.0
 cassandra scylladb/scylla:2025.1
 app-server postgres:16-alpine
+app-server postgres:18-alpine
+app-server edoburu/pgbouncer:v1.24.1-p1
 app-server mysql:8.4.13
 app-server mariadb:11
 app-server mcr.microsoft.com/mssql/server:2022-CU23-ubuntu-22.04
-app-server clickhouse/clickhouse-server:24.8
-app-server redis:7.4.12-alpine3.22
 app-server mongo:7
 pg-release postgres:16-alpine
 pg-release alpine:3.21
@@ -37,7 +37,6 @@ driver-tls redis:7.4.12-alpine3.22
 driver-tls postgres:16-alpine
 driver-tls mcr.microsoft.com/mssql/server:2022-CU23-ubuntu-22.04
 driver-tls alpine:3.22
-distro-floor debian:testing
 b4-rollback mysql:8.4.13
 b4-rollback mariadb:11
 b4-rollback postgres:16-alpine

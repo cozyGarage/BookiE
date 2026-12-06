@@ -21,7 +21,7 @@ rustc --version
 cargo check --locked -p bookie-gpui
 ```
 
-Building or packaging the published Latest (`bookie-app`) line: [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+The legacy GTK app is no longer in the tree; build it from the `linux-v0.2.12` tag ([GTK packaging archive](docs/archive/gtk/platforms-packaging.md)).
 
 ## Validation
 
