@@ -619,7 +619,7 @@ impl GridView {
                     }
                     Err(message) => {
                         if navigation_unchanged {
-                            this.status = message;
+                            this.report_failure("open table", &message);
                         } else if this.status == loading_status {
                             this.status.clear();
                         }

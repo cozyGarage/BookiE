@@ -1676,7 +1676,10 @@ fn a_failed_table_switch_keeps_the_current_table(cx: &mut TestAppContext) {
             view.tabs.current(),
             &bookie_gpui::shell::Tab::Table(table_info("alpha"))
         );
-        assert!(!view.status.is_empty());
+        assert!(view.status.starts_with("Could not open table"));
+        assert!(view.notices.items.iter().any(|notice| {
+            notice.kind == crate::notifications::NoticeKind::Error && !notice.read && notice.text == view.status
+        }));
     });
 }
 
