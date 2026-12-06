@@ -1,7 +1,8 @@
-use bookie_gpui::theme::{Theme, size};
+use bookie_gpui::theme::Theme;
+use bookie_gpui::theme::Tokens as _;
 use gpui::{
     App, Context, DismissEvent, Entity, Pixels, Point, SharedString, Subscription, WeakEntity, Window, div, prelude::*,
-    px, rgb,
+    rgb,
 };
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::Icon;
@@ -201,13 +202,7 @@ fn row(label: SharedString, shortcut: Option<String>, destructive: bool, cx: &Ap
         .gap_3()
         .text_color(rgb(colour))
         .child(label)
-        .children(shortcut.map(|keys| {
-            div()
-                .flex_none()
-                .text_size(px(size::TEXT_SMALL))
-                .text_color(rgb(theme.muted_foreground))
-                .child(keys)
-        }))
+        .children(shortcut.map(|keys| div().flex_none().caption().muted_text(theme).child(keys)))
         .test_support()
         .into_any_element()
 }

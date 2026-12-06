@@ -1,4 +1,5 @@
 use bookie_core::{FilterSet, TableInfo};
+use bookie_gpui::theme::Tokens as _;
 
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
@@ -367,7 +368,7 @@ impl GridView {
                 .flex_none()
                 .flex()
                 .items_center()
-                .text_color(rgb(theme.muted_foreground))
+                .muted_text(theme)
                 .child(truncated("sort-chip-column", column).max_w(px(size::FIND_WIDTH)))
                 .child(
                     div()

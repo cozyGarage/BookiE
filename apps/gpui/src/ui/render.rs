@@ -7,6 +7,7 @@ use crate::surfaces::{
     scrim, segment, segmented, shortcut, truncated, truncated_with,
 };
 use crate::*;
+use bookie_gpui::theme::Tokens as _;
 use gpui::uniform_list;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::FocusTrapElement as _;
@@ -240,8 +241,8 @@ impl GridView {
             .px_2()
             .py_1()
             .border_t_1()
-            .border_color(rgb(theme.border))
-            .text_color(rgb(theme.muted_foreground))
+            .hairline(theme)
+            .muted_text(theme)
             .children(can_page.then_some(previous))
             .child(crate::surfaces::truncated("page-summary", label))
             .children(can_page.then_some(next))
@@ -375,7 +376,7 @@ impl GridView {
             .py_1()
             .bg(rgb(theme.chrome))
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .children(self.sort_chip_view(theme, cx))
             .child(self.grid_action_buttons(theme, cx))
     }
@@ -493,7 +494,7 @@ impl GridView {
                     .min_w_0()
                     .min_h_0()
                     .border_1()
-                    .border_color(rgb(theme.border))
+                    .hairline(theme)
                     .child(self.data_table(cx)),
             )
             .child(self.grid_pager(theme, cx));
@@ -573,7 +574,7 @@ impl GridView {
                             .flex_1()
                             .min_h_0()
                             .border_1()
-                            .border_color(rgb(theme.border))
+                            .hairline(theme)
                             .child(
                                 gpui_kit::component::input::Editor::new(&self.grid.cell_edit.value_editor)
                                     .h(gpui::relative(1.0)),
@@ -587,7 +588,7 @@ impl GridView {
                             .child(
                                 div()
                                     .min_w_0()
-                                    .text_color(rgb(theme.muted_foreground))
+                                    .muted_text(theme)
                                     .child(self.status_for_display(&self.status).to_owned()),
                             )
                             .child(
@@ -995,7 +996,7 @@ impl GridView {
                         div()
                             .flex_none()
                             .whitespace_nowrap()
-                            .text_color(rgb(theme.muted_foreground))
+                            .muted_text(*theme)
                             .child(item.subtitle.clone())
                             .into_any_element(),
                     )
@@ -1087,17 +1088,14 @@ impl GridView {
                     )
                     .children(empty)
                     .children(table_limit_reached.then(|| {
-                        div()
-                            .text_size(px(size::TEXT_SMALL))
-                            .text_color(rgb(theme.muted_foreground))
-                            .child(format!(
-                                "Showing up to {}. Type to narrow the results.",
-                                bookie_gpui::counts::count_noun(
-                                    bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
-                                    "table",
-                                    "tables",
-                                )
-                            ))
+                        div().caption().muted_text(theme).child(format!(
+                            "Showing up to {}. Type to narrow the results.",
+                            bookie_gpui::counts::count_noun(
+                                bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
+                                "table",
+                                "tables",
+                            )
+                        ))
                     })),
             )
     }

@@ -1,4 +1,5 @@
 use bookie_core::TableInfo;
+use bookie_gpui::theme::Tokens as _;
 use gpui::{Context, Div, div, prelude::*, px, rgb};
 use gpui_kit::TestSupportExt as _;
 
@@ -73,7 +74,7 @@ impl GridView {
                 .py_0()
                 .pr(px(size::SM))
                 .pl(px(indent + size::CHEVRON))
-                .text_size(px(size::TEXT_SMALL))
+                .caption()
         };
         let line = |marker: Option<&'static str>, name: String, detail: String| {
             div()
@@ -85,7 +86,7 @@ impl GridView {
                 .pl(px(indent))
                 .pr(px(size::SM))
                 .gap_1()
-                .text_size(px(size::TEXT_SMALL))
+                .caption()
                 .text_color(rgb(theme.foreground))
                 .child(
                     div()
@@ -94,7 +95,7 @@ impl GridView {
                         .children(marker.map(|name| icon(name, theme.muted_foreground))),
                 )
                 .child(truncated(id.clone(), name).flex_1())
-                .child(div().text_color(rgb(theme.muted_foreground)).child(detail))
+                .child(div().muted_text(theme).child(detail))
         };
         match state {
             FieldState::Loading(_) => Some(note(ListState::Loading("Loading fields…"))),

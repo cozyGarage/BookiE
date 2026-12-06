@@ -1,5 +1,6 @@
 use bookie_app_services::audit_view::{self, OperationRow};
 use bookie_app_services::service_runtime::block_on;
+use bookie_gpui::theme::Tokens as _;
 use bookie_gpui::theme::{Theme, size};
 use gpui::{Context, Div, Entity, div, prelude::*, px, rgb};
 
@@ -120,7 +121,7 @@ impl GridView {
                     .flex_col()
                     .child(
                         truncated(("audit-sql", index), preview)
-                            .text_size(px(size::TEXT_SMALL))
+                            .caption()
                             .font_family("monospace"),
                     )
                     .child(
@@ -128,17 +129,14 @@ impl GridView {
                             ("audit-meta", index),
                             format!("{status} · {}", meta(row, connection, principal)),
                         )
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground)),
+                        .caption()
+                        .muted_text(theme),
                     )
                     .children(row.error.as_ref().map(|error| {
-                        div()
-                            .text_size(px(size::TEXT_SMALL))
-                            .text_color(rgb(theme.destructive))
-                            .child(one_line_sql(
-                                self.privacy_text(error, "Error details hidden"),
-                                MAX_STATEMENT_CHARS,
-                            ))
+                        div().caption().text_color(rgb(theme.destructive)).child(one_line_sql(
+                            self.privacy_text(error, "Error details hidden"),
+                            MAX_STATEMENT_CHARS,
+                        ))
                     })),
             )
             .test_support()

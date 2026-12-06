@@ -4,6 +4,7 @@ use bookie_app_services::er_diagram::scene::Rect;
 use bookie_app_services::er_diagram::zoom;
 use bookie_app_services::er_diagram::{DiagramTable, SchemaDiagram};
 use bookie_core::TableInfo;
+use bookie_gpui::theme::Tokens as _;
 use gpui::{MouseDownEvent, PathBuilder, canvas, point};
 use std::collections::BTreeSet;
 
@@ -443,7 +444,7 @@ impl GridView {
             .p_2()
             .flex_none()
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(self.diagram_scope_menu(theme, cx));
         if let Some(view) = &state.view {
             toolbar = toolbar
@@ -536,7 +537,7 @@ impl GridView {
             .p_2()
             .gap_2()
             .border_l_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .children(find.cloned());
         if let Some(table) = selected {
             inspector = inspector.child(self.diagram_card_actions(view, table, theme, cx));
@@ -597,7 +598,7 @@ impl GridView {
                     .child(crate::surfaces::truncated(("diagram-column-name", index), column.name.clone()).flex_1())
                     .child(
                         crate::surfaces::truncated(("diagram-column-type", index), column.type_name.clone())
-                            .text_color(rgb(theme.muted_foreground)),
+                            .muted_text(theme),
                     )
             }))
             .child(crate::surfaces::section_header("Relationships", theme))
@@ -818,11 +819,7 @@ fn card_rows(
                         .child(marker),
                 )
                 .child(div().flex_1().child(column.name.clone()))
-                .child(
-                    div()
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(column.type_name.clone()),
-                )
+                .child(div().muted_text(theme).child(column.type_name.clone()))
         })
         .collect()
 }

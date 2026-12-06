@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
 use bookie_core::TableInfo;
@@ -558,8 +559,8 @@ impl GridView {
                         .child(
                             div()
                                 .debug_selector(|| "export-info".into())
-                                .text_size(px(size::TEXT_SMALL))
-                                .text_color(rgb(theme.muted_foreground))
+                                .caption()
+                                .muted_text(theme)
                                 .child(info),
                         ),
                 )

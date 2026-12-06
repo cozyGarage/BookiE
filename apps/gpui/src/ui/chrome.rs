@@ -2,6 +2,7 @@ use bookie_core::Environment;
 use bookie_gpui::font_settings;
 use bookie_gpui::keymap::Command;
 use bookie_gpui::shell::{SidebarFilter, Tab, TreeRow, tree_rows_grouped_hiding, tree_rows_in};
+use bookie_gpui::theme::Tokens as _;
 const FONT_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(250);
 pub(crate) const SQL: [&str; 3] = [
     "SELECT value, label, state, typed",
@@ -69,22 +70,15 @@ fn toolbar_window_controls(decorations: Decorations, supported: WindowControls) 
 pub(crate) use crate::surfaces::environment_color;
 
 pub(crate) fn environment_tint(environment: Environment, theme: Theme) -> u32 {
-    environment_color(environment, theme).map_or(theme.background, |color| mix(theme.background, color, 0.18))
+    environment_color(environment, theme).map_or(theme.background, |color| {
+        bookie_gpui::theme::mix(theme.background, color, 0.18)
+    })
 }
 
 pub(crate) fn environment_chip(environment: Environment, theme: Theme) -> Option<Div> {
     environment_color(environment, theme).map(|color| {
         badge(environment.display_name().to_uppercase(), color).debug_selector(|| "environment-chip".into())
     })
-}
-
-pub(crate) fn mix(base: u32, color: u32, amount: f32) -> u32 {
-    let channel = |value: u32, shift: u32| ((value >> shift) & 0xff) as f32;
-    let blend = |shift: u32| {
-        let mixed = channel(base, shift) + (channel(color, shift) - channel(base, shift)) * amount.clamp(0.0, 1.0);
-        (mixed.round() as u32) << shift
-    };
-    blend(16) | blend(8) | blend(0)
 }
 
 impl GridView {
@@ -99,7 +93,7 @@ impl GridView {
 
     fn window_tint(&self, theme: Theme) -> u32 {
         match self.live_color() {
-            Some(color) => mix(theme.background, color, 0.18),
+            Some(color) => bookie_gpui::theme::mix(theme.background, color, 0.18),
             None => environment_tint(self.live_environment(), theme),
         }
     }
@@ -119,8 +113,8 @@ mod environment_tests {
 
     #[test]
     fn a_tint_moves_part_of_the_way_towards_the_environment_colour() {
-        assert_eq!(mix(0xffffff, 0x000000, 0.5), 0x808080);
-        assert_eq!(mix(0x102030, 0x102030, 0.7), 0x102030);
+        assert_eq!(bookie_gpui::theme::mix(0xffffff, 0x000000, 0.5), 0x808080);
+        assert_eq!(bookie_gpui::theme::mix(0x102030, 0x102030, 0.7), 0x102030);
         let theme = Theme::light();
         assert_eq!(environment_tint(Environment::Local, theme), theme.background);
         assert_ne!(environment_tint(Environment::Prod, theme), theme.background);
@@ -160,7 +154,7 @@ impl GridView {
             .flex_none()
             .bg(rgb(self.window_tint(theme)))
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(
                 div()
                     .flex()
@@ -346,8 +340,8 @@ impl GridView {
                             .debug_selector(move || format!("sidebar-size-{name}"))
                             .flex_none()
                             .pr_1()
-                            .text_size(px(size::TEXT_SMALL))
-                            .text_color(rgb(theme.muted_foreground))
+                            .caption()
+                            .muted_text(theme)
                             .child(bookie_app_services::table_sizes::size_label(stats.bytes))
                             .children(stats.estimated_rows.map(|rows| {
                                 let name = table.name.clone();
@@ -474,7 +468,7 @@ impl GridView {
         let empty = (!search.trim().is_empty() && !shows_a_table && self.sidebar_matches(search) == 0).then(|| {
             div()
                 .p_3()
-                .text_color(rgb(theme.muted_foreground))
+                .muted_text(theme)
                 .debug_selector(|| "sidebar-no-match".into())
                 .child("No matching table")
         });
@@ -639,8 +633,8 @@ impl GridView {
             .py_1()
             .px_2()
             .border_b_1()
-            .border_color(rgb(theme.border))
-            .text_color(rgb(theme.muted_foreground))
+            .hairline(theme)
+            .muted_text(theme)
             .child(
                 div()
                     .flex_1()
@@ -785,7 +779,7 @@ impl GridView {
             .h_full()
             .bg(rgb(theme.sidebar))
             .border_r_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(self.sidebar_header(theme, cx))
             .children(self.disconnected_panel(theme, cx))
             .when(has_catalog, |sidebar| sidebar.child(self.sidebar_search_bar(theme, cx)))
@@ -795,8 +789,8 @@ impl GridView {
                     sidebar.child(
                         div()
                             .px_2()
-                            .text_size(px(size::TEXT_SMALL))
-                            .text_color(rgb(theme.muted_foreground))
+                            .caption()
+                            .muted_text(theme)
                             .debug_selector(|| "catalog-truncated".into())
                             .child(format!(
                                 "Some tables or views are not shown; each listing is limited to {} objects. Hide schemas from their menu to narrow the list.",
@@ -885,7 +879,7 @@ impl GridView {
             .track_scroll(&self.tab_scroll)
             .bg(rgb(theme.chrome))
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .children(tabs)
     }
 }
@@ -933,7 +927,7 @@ impl GridView {
             .h_full()
             .px_3()
             .border_r_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .cursor_pointer()
             .child(icon(
                 tab_icon_name(tab),
@@ -965,8 +959,7 @@ impl GridView {
                         .bg(rgb(theme.foreground)),
                 )
         } else {
-            item.text_color(rgb(theme.muted_foreground))
-                .hover(move |style| style.bg(rgb(theme.accent)))
+            item.muted_text(theme).hover(move |style| style.bg(rgb(theme.accent)))
         };
         if index > 0 {
             item = item.child(tab_close_button(index, theme, cx)).on_mouse_down(

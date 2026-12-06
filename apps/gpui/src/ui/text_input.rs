@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use bookie_gpui::theme::size;
 use std::borrow::Cow;
 use std::ops::Range;
@@ -712,8 +713,7 @@ impl Render for TextInput {
             .line_height(px(size::COMPACT_CONTROL))
             .text_size(px(size::TEXT))
             .when(self.compact, |root| {
-                root.text_size(px(size::TEXT_SMALL))
-                    .line_height(px(size::COMPACT_CONTROL))
+                root.caption().line_height(px(size::COMPACT_CONTROL))
             })
             .child({
                 let frame = div()
@@ -723,7 +723,7 @@ impl Render for TextInput {
                     .bg(rgb(theme.background))
                     .rounded(px(size::CONTROL_RADIUS))
                     .border_1()
-                    .border_color(rgb(theme.border));
+                    .hairline(theme);
                 let frame = if self.compact {
                     frame.flex().items_center()
                 } else {

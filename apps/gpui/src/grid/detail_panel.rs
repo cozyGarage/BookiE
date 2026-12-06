@@ -1,4 +1,5 @@
 use bookie_gpui::detail::{Detail, detail_of};
+use bookie_gpui::theme::Tokens as _;
 use bookie_gpui::theme::{Theme, size};
 use gpui::{Div, Stateful, StyledImage as _, div, prelude::*, px, relative, rgb};
 use gpui_kit::component::checkbox::Checkbox;
@@ -149,7 +150,7 @@ impl GridView {
                 .flex_col()
                 .min_h_0()
                 .border_l_1()
-                .border_color(rgb(theme.border))
+                .hairline(theme)
                 .bg(rgb(theme.muted))
                 .children(panels),
         )
@@ -161,10 +162,7 @@ impl GridView {
         }
         let (header, detail) = match self.detail_target() {
             None => (None, None),
-            Some((name, detail)) => (
-                Some(div().text_color(rgb(theme.muted_foreground)).child(name)),
-                Some(detail),
-            ),
+            Some((name, detail)) => (Some(div().muted_text(theme).child(name)), Some(detail)),
         };
         let truncated = matches!(&detail, Some(Detail::TruncatedText(_)));
         let muted = theme.muted_foreground;
@@ -188,12 +186,7 @@ impl GridView {
                                 .into_any_element()
                         }),
                 )
-                .child(
-                    div()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(label),
-                )
+                .child(div().caption().muted_text(theme).child(label))
         });
         let body = detail.map_or_else(
             || {
@@ -217,8 +210,8 @@ impl GridView {
                 .id("cell-detail-preview-note")
                 .debug_selector(|| "cell-detail-preview-note".into())
                 .mt_2()
-                .text_size(px(size::TEXT_SMALL))
-                .text_color(rgb(theme.muted_foreground))
+                .caption()
+                .muted_text(theme)
                 .child(message)
         });
         Some(
@@ -264,13 +257,8 @@ impl GridView {
                                 .flex_col()
                                 .py_1()
                                 .border_b_1()
-                                .border_color(rgb(theme.border))
-                                .child(
-                                    div()
-                                        .text_size(px(size::TEXT_SMALL))
-                                        .text_color(rgb(theme.muted_foreground))
-                                        .child(name),
-                                )
+                                .hairline(theme)
+                                .child(div().caption().muted_text(theme).child(name))
                                 .child(div().min_w_0().child(value))
                         }))
                 },
@@ -367,7 +355,7 @@ impl GridView {
                         .gap_2()
                         .py_1()
                         .border_b_1()
-                        .border_color(rgb(theme.border))
+                        .hairline(theme)
                         .when(clickable, |row| {
                             row.cursor_pointer()
                                 .text_color(rgb(crate::surfaces::link_colour(theme)))
@@ -376,7 +364,7 @@ impl GridView {
                         .child(
                             div()
                                 .flex_none()
-                                .text_color(rgb(theme.muted_foreground))
+                                .muted_text(theme)
                                 .child(crate::row_inspector_ui::count_label(&reference.count)),
                         )
                         .when(clickable, |row| {
@@ -419,7 +407,7 @@ fn filtered_fields(
 
 fn detail_body(detail: Detail, theme: Theme) -> Div {
     match detail {
-        Detail::Null => div().child("NULL").italic().text_color(rgb(theme.muted_foreground)),
+        Detail::Null => div().child("NULL").italic().muted_text(theme),
         Detail::Text(text) => div().child(text),
         Detail::TruncatedText(text) => div().child(text),
         Detail::Json { pretty } => div().font_family(MONO).child(pretty),
@@ -438,17 +426,12 @@ fn detail_body(detail: Detail, theme: Theme) -> Div {
                     .map(|line| div().child(format!("{:08x}  {:<47}  {}", line.offset, line.hex, line.ascii))),
             )
             .when_some(decoded, |panel, (label, decoded)| {
-                panel.child(
-                    div()
-                        .mt_2()
-                        .child(div().text_color(rgb(theme.muted_foreground)).child(label))
-                        .child(decoded),
-                )
+                panel.child(div().mt_2().child(div().muted_text(theme).child(label)).child(decoded))
             })
             .when(shown < total, |panel| {
                 panel.child(
                     div()
-                        .text_color(rgb(theme.muted_foreground))
+                        .muted_text(theme)
                         .child(format!("showing {shown} of {total} bytes")),
                 )
             }),

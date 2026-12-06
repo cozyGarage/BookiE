@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::collections::HashMap;
 
 use bookie_app_services::query_parameters::{bind_statement, collect_values, statement_names};
@@ -157,11 +158,7 @@ impl GridView {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .child(
-                        div()
-                            .text_color(rgb(theme.muted_foreground))
-                            .child(format!(":{}", row.name)),
-                    )
+                    .child(div().muted_text(theme).child(format!(":{}", row.name)))
                     .child(self.param_kind_menu(index, row.kind, theme, cx))
                     .child(div().w(px(size::FORM_CONTROL * 4.0)).child(row.input.clone()))
             })
@@ -169,8 +166,8 @@ impl GridView {
         Some(
             task_bar("Parameters", theme).flex_wrap().children(fields).child(
                 div()
-                    .text_size(px(size::TEXT_SMALL))
-                    .text_color(rgb(theme.muted_foreground))
+                    .caption()
+                    .muted_text(theme)
                     .child(
                         "Auto reads numbers and true/false; choose Text to keep values like 007. Press Enter to submit the pending statement.",
                     ),

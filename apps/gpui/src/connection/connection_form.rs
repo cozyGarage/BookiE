@@ -1,6 +1,7 @@
 use bookie_app_services::connection_save::{self, ConnectionDraft};
 use bookie_app_services::service_runtime::block_on;
 use bookie_core::{AuthMode, DriverCapabilities, Environment, TlsMode};
+use bookie_gpui::theme::Tokens as _;
 use gpui::{Context, Div, Entity, Focusable, Stateful, Window, div, prelude::*, px, rgb};
 use secrecy::SecretString;
 use std::path::PathBuf;
@@ -260,7 +261,7 @@ pub(crate) fn field(theme: Theme, label: impl Into<gpui::SharedString>, input: &
         .child(
             div()
                 .w(px(size::FORM_LABEL_WIDTH))
-                .text_color(rgb(theme.muted_foreground))
+                .muted_text(theme)
                 .child(label.into()),
         )
         .child(div().flex_1().h(px(size::FORM_CONTROL)).child(input.clone()))
@@ -282,8 +283,8 @@ pub(crate) fn collapsible_section(
         .items_center()
         .gap_1()
         .cursor_pointer()
-        .text_size(px(size::TEXT_SMALL))
-        .text_color(rgb(theme.muted_foreground))
+        .caption()
+        .muted_text(theme)
         .child(crate::assets::icon(
             if open { "chevron-down" } else { "chevron-right" },
             theme.muted_foreground,
@@ -303,7 +304,7 @@ pub(crate) fn labelled_row(theme: Theme, label: impl Into<gpui::SharedString>, c
         .child(
             div()
                 .w(px(size::FORM_LABEL_WIDTH))
-                .text_color(rgb(theme.muted_foreground))
+                .muted_text(theme)
                 .child(label.into()),
         )
         .child(div().flex_1().min_w_0().flex().child(control))
@@ -604,12 +605,7 @@ impl GridView {
                                     .flex()
                                     .flex_col()
                                     .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(title))
-                                    .child(
-                                        div()
-                                            .text_size(px(size::TEXT_SMALL))
-                                            .text_color(rgb(theme.muted_foreground))
-                                            .child(driver),
-                                    ),
+                                    .child(div().caption().muted_text(theme).child(driver)),
                             )
                             .child(
                                 crate::surfaces::icon_button("close-connection", "x", "Close", theme)
@@ -836,7 +832,7 @@ impl GridView {
             .px_4()
             .py_3()
             .border_t_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .children(status)
             .child(
                 div()
@@ -886,12 +882,7 @@ impl GridView {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(
-                    div()
-                        .w(px(size::FORM_LABEL_WIDTH))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child("Access"),
-                )
+                .child(div().w(px(size::FORM_LABEL_WIDTH)).muted_text(theme).child("Access"))
                 .child(self.read_only_toggle(theme, cx)),
         ]
     }
@@ -910,12 +901,7 @@ impl GridView {
             .flex()
             .items_center()
             .gap_2()
-            .child(
-                div()
-                    .w(px(size::FORM_LABEL_WIDTH))
-                    .text_color(rgb(theme.muted_foreground))
-                    .child("Color"),
-            )
+            .child(div().w(px(size::FORM_LABEL_WIDTH)).muted_text(theme).child("Color"))
             .child(
                 div()
                     .flex()

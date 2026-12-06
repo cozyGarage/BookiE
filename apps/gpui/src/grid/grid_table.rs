@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -549,7 +550,7 @@ impl TableDelegate for GridDelegate {
                         div()
                             .debug_selector(move || format!("column-sort-rank-{col_ix}"))
                             .flex_none()
-                            .text_size(px(bookie_gpui::theme::size::TEXT_SMALL))
+                            .caption()
                             .text_color(gpui::rgb(theme.muted_foreground))
                             .child(rank.to_string())
                     }))
@@ -568,7 +569,7 @@ impl TableDelegate for GridDelegate {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_size(px(bookie_gpui::theme::size::TEXT_SMALL))
+                                .caption()
                                 .text_color(gpui::rgb(theme.muted_foreground))
                                 .child(kind),
                         )

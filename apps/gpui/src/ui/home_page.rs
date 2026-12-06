@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use gpui::{
     Bounds, Context, Div, FocusHandle, Pixels, ScrollHandle, Stateful, Subscription, Window, div, prelude::*, px, rgb,
 };
@@ -95,7 +96,7 @@ pub(crate) fn card_title(text: &str, theme: Theme) -> Div {
         .px_4()
         .py_3()
         .border_b_1()
-        .border_color(rgb(theme.border))
+        .hairline(theme)
 }
 
 fn home_shortcut(
@@ -153,11 +154,7 @@ impl GridView {
                             .flex_col()
                             .items_start()
                             .gap_3()
-                            .child(
-                                div()
-                                    .text_color(rgb(theme.muted_foreground))
-                                    .child("No saved connections yet."),
-                            )
+                            .child(div().muted_text(theme).child("No saved connections yet."))
                             .child(
                                 button(ButtonKind::Primary, "home-new-connection", "New connection", theme).on_click(
                                     cx.listener(|this, _, _, cx| {
@@ -234,16 +231,16 @@ impl GridView {
                                                 ("saved-connection-place", index),
                                                 connection_place(saved),
                                             )
-                                            .text_size(px(size::TEXT_SMALL))
-                                            .text_color(rgb(theme.muted_foreground)),
+                                            .caption()
+                                            .muted_text(theme),
                                         )
                                     })
                                     .children(last_used(saved).map(|used| {
                                         div()
                                             .debug_selector(move || format!("home-connection-used-{index}"))
                                             .flex_none()
-                                            .text_size(px(size::TEXT_SMALL))
-                                            .text_color(rgb(theme.muted_foreground))
+                                            .caption()
+                                            .muted_text(theme)
                                             .child(used)
                                     })),
                             )
@@ -345,7 +342,7 @@ impl GridView {
                         .px_2()
                         .py_1()
                         .rounded(px(theme.radius))
-                        .text_size(px(size::TEXT_SMALL))
+                        .caption()
                         .font_family("monospace")
                         .text_color(rgb(if ok { theme.foreground } else { theme.destructive }))
                         .child(text)
@@ -360,7 +357,7 @@ impl GridView {
             .flex()
             .items_center()
             .justify_center()
-            .text_color(rgb(theme.muted_foreground))
+            .muted_text(theme)
             .child(format!(
                 "No data loaded for {name}. Select an active table or run a query."
             ))
@@ -455,9 +452,9 @@ impl GridView {
             .overflow_hidden()
             .bg(rgb(theme.chrome))
             .border_t_1()
-            .border_color(rgb(theme.border))
-            .text_size(px(size::TEXT_SMALL))
-            .text_color(rgb(theme.muted_foreground))
+            .hairline(theme)
+            .caption()
+            .muted_text(theme)
             .child(connection)
             .when(self.privacy_mode, |bar| bar.child("Privacy mode on"))
             .children(filter)
