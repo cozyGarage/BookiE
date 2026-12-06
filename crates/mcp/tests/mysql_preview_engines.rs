@@ -41,6 +41,7 @@ struct Fixture<I: Image> {
     connection: Arc<dyn Connection>,
     saved: SavedConnection,
     _directory: tempfile::TempDir,
+    password: String,
     sql_cli: &'static str,
     sql_password_arg: &'static str,
 }
@@ -142,6 +143,7 @@ async fn fixture_with_container<I: Image>(
         connection,
         saved,
         _directory: directory,
+        password: password.to_owned(),
         sql_cli,
         sql_password_arg,
     }
@@ -431,7 +433,7 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
             port: fixture.saved.port,
             database: "test".into(),
             username: "root".into(),
-            password: secrecy::SecretString::new("bookie_test".to_string().into()),
+            password: secrecy::SecretString::new(fixture.password.clone().into()),
             tls: TlsConfig::disabled(),
             ..Default::default()
         })
