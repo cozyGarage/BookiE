@@ -254,20 +254,20 @@ fn escape_closes_the_full_value_editor_without_staging_what_was_typed(cx: &mut T
 }
 
 #[gpui::test]
-fn a_value_with_a_very_long_line_opens_unwrapped_and_wrapping_can_be_turned_back_on(cx: &mut TestAppContext) {
+fn a_one_mib_value_opens_unwrapped_and_wrapping_can_be_turned_back_on(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let long_line = "QUJD".repeat(2048);
+    let value = "x".repeat(1024 * 1024);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((2, 1), Cell::Text(format!("short\n{long_line}")));
+            view.grid.cell_edit.edits.insert((2, 1), Cell::Text(value.clone()));
             view.start_edit(2, 1, window, cx);
         });
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert!(!view.grid.cell_edit.value_wrap));
+    view.read_with(cx, |view, cx| {
+        assert!(!view.grid.cell_edit.value_wrap);
+        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), value);
+    });
     cx.update(|window, cx| view.update(cx, |view, cx| view.toggle_value_wrap(window, cx)));
     view.read_with(cx, |view, _| assert!(view.grid.cell_edit.value_wrap));
     cx.update(|window, cx| {
