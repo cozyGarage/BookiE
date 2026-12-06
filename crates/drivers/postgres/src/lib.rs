@@ -37,6 +37,7 @@ mod pool_saturation;
 mod query;
 mod relations;
 mod session;
+mod snapshot;
 mod temporal;
 #[cfg(test)]
 mod test_rng;
@@ -61,6 +62,8 @@ use query::{
 struct PgConnection {
     pool: Pool<Postgres>,
     session_options: PgConnectOptions,
+    source_database: String,
+    read_only: bool,
 }
 
 struct PgTransaction {

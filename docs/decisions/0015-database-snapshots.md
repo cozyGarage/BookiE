@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-10-08
-- **Implementation**: The managed Snapshots panel, `snapshot_support` capability and restore flow described below are not built. PostgreSQL logical backup and restore exist separately under [ADR 0019](0019-database-tooling-without-sidecars.md); they do not provide this snapshot lifecycle.
+- **Implementation**: PostgreSQL now has an initial template-copy driver session, capability declaration and preflight, plus a bounded local catalog and durable operation-intent store. These backend primitives are not yet wired into application-service operations or a Snapshots panel; the complete create/list/restore/delete lifecycle and SQL Server support remain unbuilt. PostgreSQL logical backup and restore exist separately under [ADR 0019](0019-database-tooling-without-sidecars.md); they do not provide this snapshot lifecycle.
 
 ## Context
 
@@ -10,16 +10,16 @@ Analysts want to try changes on real data and go back if the result is wrong, wi
 
 ## Decision
 
-The planned feature is a per-connection **Snapshots** panel: take a snapshot, list snapshots, restore one, and delete one. It is not implemented in 0.2.0. The user never types SQL.
+The feature is a per-connection **Snapshots** panel: take a snapshot, list snapshots, restore one, and delete one. It is not yet available in the application. The user never types SQL.
 
-1. **Capability per engine.** The planned `DatabaseDriver::snapshot_support()` method in `core` reports `Unsupported`, `TemplateCopy`, `NativeSnapshot` or `FileCopy`. The panel is shown only when the engine supports it and a preflight check proves the account has the privilege; otherwise it explains what is missing.
+1. **Capability per engine.** `DatabaseDriver::snapshot_support()` in `core` reports `Unsupported`, `TemplateCopy`, `NativeSnapshot` or `FileCopy`. PostgreSQL declares `TemplateCopy`; other drivers remain unsupported. The future panel is shown only when the engine supports it and a preflight check proves the account has the privilege; otherwise it explains what is missing.
 
    - PostgreSQL, `TemplateCopy`: create the snapshot with `CREATE DATABASE <name> TEMPLATE <db>` from the maintenance database. PostgreSQL requires no other session to be connected to the source, so BookiE releases its own pool first and refuses when other sessions remain.
    - **PostgreSQL metadata is part of the snapshot contract.** `CREATE DATABASE ... TEMPLATE` does not copy the database owner, database-level ACLs or database settings. A snapshot therefore needs a versioned, durable metadata record for the source owner, database-level grants (including grant options), `ALTER DATABASE ... SET` settings and `ALTER ROLE ... IN DATABASE ... SET` settings. Object-level grants and database contents are part of the template copy. Restore preflights every referenced role and the authority to reapply this metadata, then restores it to the replacement database before reconnecting. If the record is missing, invalid or cannot be applied, restore must stop before replacing the live database. The record must remain discoverable after an app restart and must not overwrite user-owned comments or objects.
    - SQL Server, `NativeSnapshot`: use `CREATE DATABASE … AS SNAPSHOT OF` with one sparse file per data file, then restore with `RESTORE DATABASE … FROM DATABASE_SNAPSHOT`. This is limited to supported editions, and restore requires that no other snapshot of the database exists.
    - SQLite and DuckDB, `FileCopy`: make a consistent copy of the database file; SQLite uses `VACUUM INTO`.
    - MySQL, ClickHouse, MongoDB and Redis: unsupported until a tested design exists.
-2. **Names are generated.** Snapshot names are `<db>__bookie_<UTC timestamp>` and validated against the engine's identifier rules before use; a user label is stored separately and never enters SQL.
+2. **Names are generated.** The driver generates and validates names using a source-derived slug, a stable database-identity digest, an object-kind code, a UTC timestamp and a short operation ID. A user label is stored separately and never enters SQL.
 3. **Restore keeps a safety copy.** PostgreSQL restore renames the current database aside, creates it again from the snapshot, reconnects, and drops the aside copy only after the user confirms. SQL Server restore is a native operation and is preceded by a confirm dialog naming what will be replaced.
 4. **Guarded and audited.** Each snapshot, restore and delete runs as one administrative operation through `PolicyGuard`: refused on read-only connections and for agent principals, approval required where the environment's rules ask for it, an ADR 0010 intent written before and an outcome after, with no database names, paths or secrets in events. Long operations carry an `OperationControl` (ADR 0005).
 5. **Bounded.** A per-database snapshot limit of 5, a size estimate shown before taking a snapshot, and no automatic retention: deleting is explicit.

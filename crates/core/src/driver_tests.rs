@@ -43,6 +43,7 @@ fn a_driver_that_declares_nothing_claims_no_structure_metadata() {
     assert_eq!(capabilities.import_upsert, ImportUpsertStyle::Unsupported);
     assert!(!capabilities.supports_value_search);
     assert!(!capabilities.supports_reverse_keyset);
+    assert_eq!(driver.snapshot_support(), DatabaseSnapshotSupport::Unsupported);
     assert_eq!(driver.default_database(), "");
     assert_eq!(driver.default_username(), "");
 }
@@ -96,6 +97,10 @@ impl DatabaseDriver for DeclaredCapabilitiesDriver {
     }
 
     fn supports_view_metadata(&self) -> bool {
+        true
+    }
+
+    fn supports_snapshot_export(&self) -> bool {
         true
     }
 
@@ -163,6 +168,11 @@ fn the_static_capability_profile_reflects_driver_declarations() {
     assert!(capabilities.supports_local_socket_directory);
     assert!(capabilities.supports_client_tls_auth);
     assert!(capabilities.supports_explicit_auto_increment_values);
+    assert!(capabilities.supports_snapshot_export);
+    assert_eq!(
+        DeclaredCapabilitiesDriver.snapshot_support(),
+        DatabaseSnapshotSupport::Unsupported
+    );
 }
 
 struct NamedDriver {

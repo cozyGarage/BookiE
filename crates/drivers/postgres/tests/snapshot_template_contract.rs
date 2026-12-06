@@ -1,12 +1,28 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use bookie_core::{ConnectOptions, DatabaseDriver, TlsConfig, Value};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use bookie_core::{
+    ConnectOptions, DatabaseDriver, DatabaseSnapshotDispatch, DatabaseSnapshotObjectKind, DriverError,
+    OperationControl, TlsConfig, Value,
+};
+use chrono::Utc;
 use drivers_postgres::PgDriver;
 use testcontainers::ImageExt;
 use testcontainers_modules::postgres::Postgres as PostgresImage;
 use testcontainers_modules::testcontainers::runners::AsyncRunner;
+use uuid::Uuid;
 
-// This verifies the server constraint behind ADR 0015; it does not implement snapshots.
+struct SnapshotDispatch;
+
+#[async_trait]
+impl DatabaseSnapshotDispatch for SnapshotDispatch {
+    async fn mark_dispatched(&self) -> Result<(), DriverError> {
+        Ok(())
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires docker"]
 async fn template_copy_does_not_preserve_database_owner_acl_or_settings() {
@@ -95,4 +111,105 @@ async fn template_copy_refuses_an_active_source_session() {
         .unwrap();
     assert_eq!(result.rows, vec![vec![Value::Int(0)]]);
     drop(source);
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn snapshot_preflight_requires_createdb_and_source_template_authority() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let admin_options = ConnectOptions {
+        host: host.clone(),
+        port,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: secrecy::SecretString::new("postgres".to_string().into()),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver.connect(admin_options.clone()).await.unwrap();
+    for sql in [
+        "CREATE ROLE snapshot_owner LOGIN",
+        "CREATE ROLE snapshot_creator LOGIN CREATEDB PASSWORD 'snapshot-secret'",
+        "CREATE DATABASE snapshot_owned OWNER snapshot_owner",
+        "CREATE DATABASE snapshot_template OWNER snapshot_owner IS_TEMPLATE true",
+    ] {
+        admin.execute(sql).await.unwrap();
+    }
+    let mut owned_options = admin_options.clone();
+    owned_options.database = "snapshot_owned".into();
+    owned_options.username = "snapshot_creator".into();
+    owned_options.password = secrecy::SecretString::new("snapshot-secret".to_string().into());
+    let owned = PgDriver.connect(owned_options).await.unwrap();
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let mut owned_session = owned.open_database_snapshot_session(&control).await.unwrap();
+    let owned_preflight = owned_session.preflight(&control).await.unwrap();
+    assert!(!owned_preflight.can_create);
+    assert_eq!(owned_preflight.active_session_count, Some(1));
+    owned_session.close().await.unwrap();
+    drop(owned);
+
+    let mut template_options = admin_options;
+    template_options.database = "snapshot_template".into();
+    template_options.username = "snapshot_creator".into();
+    template_options.password = secrecy::SecretString::new("snapshot-secret".to_string().into());
+    let template = PgDriver.connect(template_options).await.unwrap();
+    let mut template_session = template.open_database_snapshot_session(&control).await.unwrap();
+    let template_preflight = template_session.preflight(&control).await.unwrap();
+    assert!(template_preflight.can_create);
+    assert_eq!(template_preflight.active_session_count, Some(1));
+    template_session.close().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn snapshot_creation_preserves_database_owner_grants_and_settings() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let admin_options = ConnectOptions {
+        host: host.clone(),
+        port,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: secrecy::SecretString::new("postgres".to_string().into()),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver.connect(admin_options.clone()).await.unwrap();
+    for sql in [
+        "CREATE ROLE snapshot_owner LOGIN",
+        "CREATE ROLE snapshot_reader LOGIN",
+        "CREATE DATABASE snapshot_source OWNER snapshot_owner",
+        "GRANT CONNECT ON DATABASE snapshot_source TO snapshot_reader WITH GRANT OPTION",
+        "ALTER DATABASE snapshot_source SET statement_timeout = '17s'",
+        "ALTER ROLE snapshot_reader IN DATABASE snapshot_source SET work_mem = '12MB'",
+    ] {
+        admin.execute(sql).await.unwrap();
+    }
+    let mut source_options = admin_options.clone();
+    source_options.database = "snapshot_source".into();
+    let source = PgDriver.connect(source_options).await.unwrap();
+    let control = OperationControl::with_timeout(Duration::from_secs(30));
+    let mut session = source.open_database_snapshot_session(&control).await.unwrap();
+    let identity = session.identity().clone();
+    let metadata = session.capture_metadata(&control).await.unwrap();
+    let snapshot_name = session
+        .generated_name(DatabaseSnapshotObjectKind::Snapshot, Uuid::new_v4(), Utc::now())
+        .unwrap();
+    source.close().await.unwrap();
+    session
+        .create(&snapshot_name, &metadata, &control, &SnapshotDispatch)
+        .await
+        .unwrap();
+    let mut snapshot_options = admin_options.clone();
+    snapshot_options.database = snapshot_name;
+    let snapshot = PgDriver.connect(snapshot_options).await.unwrap();
+    let mut snapshot_session = snapshot.open_database_snapshot_session(&control).await.unwrap();
+    assert_eq!(snapshot_session.identity().server_identity, identity.server_identity);
+    let copied_metadata = snapshot_session.capture_metadata(&control).await.unwrap();
+    assert_eq!(copied_metadata, metadata);
+    snapshot_session.close().await.unwrap();
+    snapshot.close().await.unwrap();
 }

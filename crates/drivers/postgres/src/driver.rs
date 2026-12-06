@@ -43,6 +43,11 @@ impl DatabaseDriver for PgDriver {
     fn supports_snapshot_export(&self) -> bool {
         true
     }
+
+    fn snapshot_support(&self) -> bookie_core::DatabaseSnapshotSupport {
+        bookie_core::DatabaseSnapshotSupport::TemplateCopy
+    }
+
     fn supports_reverse_keyset(&self) -> bool {
         true
     }
@@ -122,11 +127,18 @@ impl DatabaseDriver for PgDriver {
     async fn connect(&self, opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
         let pg_opts = full_connect_options(&opts)?;
         let session_options = pg_opts.clone();
+        let source_database = opts.database.clone();
+        let read_only = opts.read_only;
         let pool = pool::options(opts.pool_acquire_timeout())
             .connect_with(pg_opts)
             .await
             .map_err(map_sqlx_connect_error)?;
-        Ok(Box::new(PgConnection { pool, session_options }))
+        Ok(Box::new(PgConnection {
+            pool,
+            session_options,
+            source_database,
+            read_only,
+        }))
     }
 }
 

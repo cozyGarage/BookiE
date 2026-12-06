@@ -118,11 +118,44 @@ async fn a_subscription_on_a_read_only_connection_runs_without_approval_and_is_a
 }
 
 #[tokio::test]
+async fn snapshot_listing_is_read_only_and_audited() {
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let approval = Arc::new(CountingApprovalSink { calls: calls.clone() });
+    let guard = guard(
+        Principal::human_gui(),
+        true,
+        approval,
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    let ran = Arc::new(AtomicUsize::new(0));
+
+    run(&guard, AdministrativeOperation::SnapshotList, &ran)
+        .await
+        .expect("snapshot list");
+
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        statuses(&audit),
+        [
+            (AuditRecordPhase::Intent, AuditTerminalStatus::Pending),
+            (AuditRecordPhase::Outcome, AuditTerminalStatus::Succeeded),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn agents_cannot_back_up_restore_or_subscribe() {
     for operation in [
         AdministrativeOperation::Backup,
         AdministrativeOperation::Restore,
         AdministrativeOperation::Subscribe,
+        AdministrativeOperation::SnapshotCreate,
+        AdministrativeOperation::SnapshotList,
+        AdministrativeOperation::SnapshotRestore,
+        AdministrativeOperation::SnapshotDelete,
     ] {
         let audit = Arc::new(SequenceAuditSink::new(vec![]));
         let guard = guard(
@@ -135,6 +168,39 @@ async fn agents_cannot_back_up_restore_or_subscribe() {
         let ran = Arc::new(AtomicUsize::new(0));
 
         let error = run(&guard, operation, &ran).await.expect_err("agent refused");
+
+        assert!(
+            matches!(error, DriverError::PolicyDenied(_)),
+            "{operation:?}: {error:?}"
+        );
+        assert_eq!(ran.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            statuses(&audit),
+            [(AuditRecordPhase::Outcome, AuditTerminalStatus::Denied)]
+        );
+    }
+}
+
+#[tokio::test]
+async fn snapshot_mutations_on_read_only_connections_are_refused_before_dispatch() {
+    for operation in [
+        AdministrativeOperation::SnapshotCreate,
+        AdministrativeOperation::SnapshotRestore,
+        AdministrativeOperation::SnapshotDelete,
+    ] {
+        let audit = Arc::new(SequenceAuditSink::new(vec![]));
+        let guard = guard(
+            Principal::human_gui(),
+            true,
+            Arc::new(AutoApproveSink),
+            audit.clone(),
+            Arc::new(AuditState::new()),
+        );
+        let ran = Arc::new(AtomicUsize::new(0));
+
+        let error = run(&guard, operation, &ran)
+            .await
+            .expect_err("read-only snapshot mutation refused");
 
         assert!(
             matches!(error, DriverError::PolicyDenied(_)),
@@ -296,6 +362,90 @@ async fn a_cancelled_restore_after_dispatch_is_unknown_and_disables_governed_wri
             (AuditRecordPhase::Intent, AuditTerminalStatus::Pending),
             (AuditRecordPhase::Outcome, AuditTerminalStatus::Unknown),
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_dispatched_snapshot_mutation_with_a_failed_outcome_is_unknown() {
+    for operation in [
+        AdministrativeOperation::SnapshotCreate,
+        AdministrativeOperation::SnapshotRestore,
+        AdministrativeOperation::SnapshotDelete,
+    ] {
+        let audit = Arc::new(SequenceAuditSink::new(vec![]));
+        let state = Arc::new(AuditState::new());
+        let guard = guard(
+            Principal::human_gui(),
+            false,
+            Arc::new(AutoApproveSink),
+            audit.clone(),
+            state.clone(),
+        );
+        let dispatched = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mark_dispatched = dispatched.clone();
+
+        let error = guard
+            .run_administrative_with_dispatch(operation, &control(), dispatched, async move {
+                mark_dispatched.store(true, std::sync::atomic::Ordering::Release);
+                Err::<(), _>(DriverError::Internal("server acknowledgement lost".into()))
+            })
+            .await
+            .expect_err("the mutation outcome is unknown");
+
+        assert!(
+            matches!(error, DriverError::OperationOutcomeUnknown { .. }),
+            "{operation:?}: {error:?}"
+        );
+        assert!(state.governed_writes_disabled());
+        assert_eq!(
+            statuses(&audit),
+            [
+                (AuditRecordPhase::Intent, AuditTerminalStatus::Pending),
+                (AuditRecordPhase::Outcome, AuditTerminalStatus::Unknown),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn read_only_snapshot_action_is_refused_before_raw_connection_access() {
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let ran = Arc::new(AtomicUsize::new(0));
+    let guard = guard(
+        Principal::human_gui(),
+        true,
+        Arc::new(AutoApproveSink),
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    let called = ran.clone();
+    let dispatched = Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    let error = guard
+        .run_administrative_with_connection(
+            AdministrativeOperation::SnapshotCreate,
+            &control(),
+            dispatched,
+            move |connection| {
+                Box::pin(async move {
+                    let _ = connection.supports_server_cancellation();
+                    called.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                })
+            },
+        )
+        .await
+        .expect_err("read-only connections cannot take snapshots");
+
+    assert!(matches!(error, DriverError::PolicyDenied(_)));
+    assert_eq!(ran.load(Ordering::SeqCst), 0);
+    assert!(
+        audit
+            .events
+            .lock()
+            .expect("event lock")
+            .iter()
+            .any(|event| event.terminal_status == AuditTerminalStatus::Denied)
     );
 }
 

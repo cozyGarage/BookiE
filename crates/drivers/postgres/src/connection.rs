@@ -767,6 +767,26 @@ impl Connection for PgConnection {
         stoppable!(self, control, |connection| read_server_version(&mut connection))
     }
 
+    async fn open_database_snapshot_session(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::DatabaseSnapshotSession>, DriverError> {
+        check_pre_dispatch(control)?;
+        let session = super::snapshot::PgSnapshotSession::open(
+            self.session_options.clone(),
+            self.source_database.clone(),
+            self.read_only,
+            control,
+        )
+        .await?;
+        Ok(Box::new(session))
+    }
+
+    async fn close_shared(&self) -> Result<(), DriverError> {
+        self.pool.close().await;
+        Ok(())
+    }
+
     async fn close(self: Box<Self>) -> Result<(), DriverError> {
         self.pool.close().await;
         Ok(())
