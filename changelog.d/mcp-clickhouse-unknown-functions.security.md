@@ -1,1 +1,1 @@
-Unrecognized ClickHouse functions require write authorization.
+ClickHouse functions outside the server's built-in catalog, and built-ins that reach files, dictionaries or remote hosts, require write authorization; ordinary built-in functions such as uniq, quantile and toStartOfDay stay reads.
