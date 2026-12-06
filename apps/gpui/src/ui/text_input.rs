@@ -1211,6 +1211,14 @@ mod editing_tests {
         (input, cx)
     }
 
+    fn by_word(keys: &str) -> String {
+        let modifier = if cfg!(target_os = "macos") { "alt" } else { "ctrl" };
+        keys.split(' ')
+            .map(|key| format!("{modifier}-{key}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     fn text(input: &Entity<TextInput>, cx: &mut VisualTestContext) -> String {
         input.read_with(cx, |input, _| input.content().to_owned())
     }
@@ -1265,12 +1273,12 @@ mod editing_tests {
     fn ctrl_arrows_and_ctrl_backspace_work_by_word(cx: &mut TestAppContext) {
         let (input, cx) = host(cx, false);
         cx.simulate_input("select name from users");
-        cx.simulate_keystrokes("ctrl-backspace");
+        cx.simulate_keystrokes(&by_word("backspace"));
         assert_eq!(text(&input, cx), "select name from ");
-        cx.simulate_keystrokes("ctrl-left ctrl-left ctrl-shift-right");
+        cx.simulate_keystrokes(&by_word("left left shift-right"));
         let selected = input.read_with(cx, |input, _| input.content[input.selected_range.clone()].to_owned());
         assert_eq!(selected, "name");
-        cx.simulate_keystrokes("ctrl-delete");
+        cx.simulate_keystrokes(&by_word("delete"));
         assert_eq!(text(&input, cx), "select  from ");
     }
 
@@ -1281,7 +1289,7 @@ mod editing_tests {
         cx.simulate_keystrokes("ctrl-z");
         assert_eq!(text(&input, cx), "correct horse");
         input.read_with(cx, |input, _| assert!(input.undo.is_empty()));
-        cx.simulate_keystrokes("ctrl-left");
+        cx.simulate_keystrokes(&by_word("left"));
         input.read_with(cx, |input, _| assert_eq!(input.selected_range, 0..0));
     }
 
@@ -1337,7 +1345,7 @@ mod editing_tests {
     fn an_edit_that_changes_nothing_keeps_the_redo_step(cx: &mut TestAppContext) {
         let (input, cx) = host(cx, false);
         cx.simulate_input("abc");
-        cx.simulate_keystrokes("ctrl-z backspace delete ctrl-backspace ctrl-y");
+        cx.simulate_keystrokes(&format!("ctrl-z backspace delete {} ctrl-y", by_word("backspace")));
         assert_eq!(text(&input, cx), "abc");
     }
 
