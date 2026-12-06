@@ -1493,3 +1493,77 @@ fn a_table_has_no_view_definition() {
     };
     assert_eq!(session.view_definition(&table), Ok(None));
 }
+
+#[test]
+fn live_database_service_enables_system_openssh_on_demand() {
+    assert!(
+        super::live_database_service(None)
+            .ssh_environment()
+            .system_openssh_on_demand
+    );
+}
+
+#[test]
+fn review_saved_snapshot_recovery_enables_system_openssh_on_demand() {
+    if std::env::var_os("BOOKIE_SNAPSHOT_OPENSSH_CHILD").is_some() {
+        run_saved_snapshot_recovery_openssh_probe();
+        return;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--exact")
+        .arg("live::tests::review_saved_snapshot_recovery_enables_system_openssh_on_demand")
+        .env("BOOKIE_SNAPSHOT_OPENSSH_CHILD", "1")
+        .env("PATH", "")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn run_saved_snapshot_recovery_openssh_probe() {
+    let mut saved = bookie_app_services::scripted_driver::saved_connection();
+    saved.driver_id = "postgres".into();
+    saved.host = "127.0.0.1".into();
+    saved.port = 5432;
+    saved.database = "app".into();
+    saved.username = "postgres".into();
+    saved.auth_mode = bookie_core::AuthMode::Trust;
+    saved.ssh = Some(bookie_storage::SavedSshConfig {
+        hop_id: uuid::Uuid::new_v4(),
+        credential_revision: 0,
+        host: "bastion.example".into(),
+        port: 22,
+        username: "ops".into(),
+        auth: bookie_storage::SavedSshAuth::Password,
+        jump: None,
+        client: bookie_storage::SshClient::OpenSsh,
+        agent: true,
+        agent_identity: None,
+        local_port: None,
+        host_key_policy: Default::default(),
+    });
+    let connection_id = saved.id;
+    let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
+        "bookie-devel"
+    } else {
+        "bookie"
+    };
+    let state = bookie_app_services::isolated_test_state_dir().unwrap();
+    let config = state.join("config").join(profile);
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("connections.json"),
+        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [saved]})).unwrap(),
+    )
+    .unwrap();
+
+    let error = LiveSession::review_saved_snapshot_recovery_controlled(connection_id, &CancellationToken::new(), None)
+        .expect_err("empty PATH should stop after enabling system OpenSSH on demand");
+    assert!(
+        error.contains("the ssh program was not found on PATH"),
+        "expected system OpenSSH lookup instead of disabled OpenSSH error: {error}"
+    );
+    assert!(
+        !error.contains("not available in this process"),
+        "system_openssh_on_demand must be enabled for recovery: {error}"
+    );
+}
