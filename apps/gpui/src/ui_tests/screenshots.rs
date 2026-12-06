@@ -218,7 +218,7 @@ fn sample_history() -> Vec<RecentStatement> {
         },
         RecentStatement {
             query: "SELECT * FROM read_parquet('exports/*.parquet') LIMIT 100".into(),
-            connection_name: "Local DuckDB Mart".into(),
+            connection_name: "Local DuckDB".into(),
             executed_at: now,
             duration_ms: Some(9),
             succeeded: true,
