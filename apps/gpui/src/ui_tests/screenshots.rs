@@ -156,7 +156,14 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
         })
         .expect("start the query");
         wait_for(&mut cx, window, &view, "the query result", |view| {
-            !view.run_tabs.slots.is_empty() && view.grid.source.total() > 0
+            view.panel.running.is_none()
+                && view.run_tabs.slots.last().is_some_and(|slot| {
+                    slot.failure.is_none()
+                        && slot
+                            .source
+                            .as_ref()
+                            .is_some_and(|source| source.total() > 0 && !source.is_partial())
+                })
         });
     }
     settle(&mut cx, window);
