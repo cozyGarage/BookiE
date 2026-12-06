@@ -5,12 +5,12 @@ use bookie_core::{
     DatabaseSnapshotDispatch, DatabaseSnapshotInfo, DatabaseSnapshotMetadata, DatabaseSnapshotObjectKind,
     DatabaseSnapshotPreflight, DatabaseSnapshotSession, DriverError, OperationControl,
 };
-use bookie_storage::{
-    DatabaseSnapshotIntent as StoredIntent, MAX_SNAPSHOTS_PER_DATABASE, SnapshotCatalog, SnapshotIntentOperation,
-    SnapshotRecoveryPhase, SnapshotStore, StoredDatabaseSnapshot,
-};
+pub use bookie_storage::{DatabaseSnapshotIntent, SnapshotIntentOperation, SnapshotRecoveryPhase};
+use bookie_storage::{MAX_SNAPSHOTS_PER_DATABASE, SnapshotCatalog, SnapshotStore, StoredDatabaseSnapshot};
 use chrono::Utc;
 use uuid::Uuid;
+
+type StoredIntent = DatabaseSnapshotIntent;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatabaseSnapshotCatalog {
@@ -39,6 +39,27 @@ pub struct DeletedDatabaseSnapshot {
     pub preflight: DatabaseSnapshotPreflight,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotRecoveryResolution {
+    ClearedBeforeDispatch,
+    RecordedCreatedSnapshot,
+    RecordedDeletedSnapshot,
+    RecordedRestoredSnapshot,
+    NeedsManualReview,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SnapshotRecoveryItem {
+    pub intent: bookie_storage::DatabaseSnapshotIntent,
+    pub server_objects: Vec<DatabaseSnapshotInfo>,
+    pub resolution: SnapshotRecoveryResolution,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DatabaseSnapshotRecoveryReport {
+    pub items: Vec<SnapshotRecoveryItem>,
+}
+
 pub async fn list_database_snapshots_authorized(
     session: &mut dyn DatabaseSnapshotSession,
     store: &SnapshotStore,
@@ -54,6 +75,111 @@ pub async fn list_database_snapshots_authorized(
         server_objects,
         preflight,
     })
+}
+
+pub async fn review_database_snapshot_recovery_authorized(
+    session: &mut dyn DatabaseSnapshotSession,
+    store: &SnapshotStore,
+    control: &OperationControl,
+) -> Result<DatabaseSnapshotRecoveryReport, DriverError> {
+    let identity = session.identity().clone();
+    let server_objects = session.list(control).await?;
+    let local = store.catalog().await.map_err(storage_error)?;
+    let mut items = Vec::new();
+    for intent in local.intents.into_iter().filter(|intent| intent.identity == identity) {
+        let names = [
+            Some(intent.snapshot_name.as_str()),
+            intent.staging_name.as_deref(),
+            intent.safety_copy_name.as_deref(),
+        ];
+        let observed: Vec<_> = server_objects
+            .iter()
+            .filter(|object| names.contains(&Some(object.name.as_str())))
+            .cloned()
+            .collect();
+        let resolution = match (intent.operation, intent.phase) {
+            (_, SnapshotRecoveryPhase::IntentWritten) => {
+                store
+                    .abandon_before_dispatch(&identity, intent.id)
+                    .await
+                    .map_err(storage_error)?;
+                SnapshotRecoveryResolution::ClearedBeforeDispatch
+            }
+            (SnapshotIntentOperation::Create, SnapshotRecoveryPhase::SnapshotCreated) => {
+                let record = intent.metadata.clone().and_then(|metadata| {
+                    server_objects
+                        .iter()
+                        .find(|object| {
+                            object.name == intent.snapshot_name && object.kind == DatabaseSnapshotObjectKind::Snapshot
+                        })
+                        .cloned()
+                        .map(|object| snapshot_record(&identity, object, intent.label.clone(), metadata))
+                });
+                if let Some(record) = record {
+                    store
+                        .complete_create(&identity, intent.id, record)
+                        .await
+                        .map_err(storage_error)?;
+                    SnapshotRecoveryResolution::RecordedCreatedSnapshot
+                } else {
+                    SnapshotRecoveryResolution::NeedsManualReview
+                }
+            }
+            (SnapshotIntentOperation::Delete, SnapshotRecoveryPhase::ServerObjectDeleted)
+                if !server_objects.iter().any(|object| object.name == intent.snapshot_name) =>
+            {
+                store
+                    .complete_delete(&identity, intent.id)
+                    .await
+                    .map_err(storage_error)?;
+                SnapshotRecoveryResolution::RecordedDeletedSnapshot
+            }
+            (SnapshotIntentOperation::Restore, SnapshotRecoveryPhase::TargetPromoted) => {
+                let staging_absent = intent
+                    .staging_name
+                    .as_deref()
+                    .is_some_and(|staging| !server_objects.iter().any(|object| object.name == staging));
+                let safety_copy = intent.safety_copy_name.as_deref().and_then(|name| {
+                    server_objects
+                        .iter()
+                        .find(|object| object.name == name && object.kind == DatabaseSnapshotObjectKind::SafetyCopy)
+                        .cloned()
+                });
+                let actual_metadata = if staging_absent && safety_copy.is_some() {
+                    session.capture_metadata(control).await.ok()
+                } else {
+                    None
+                };
+                let safety_record = match (
+                    actual_metadata.as_ref(),
+                    intent.metadata.as_ref(),
+                    safety_copy,
+                    intent.safety_metadata.clone(),
+                ) {
+                    (Some(actual), Some(expected), Some(info), Some(metadata)) if actual == expected => {
+                        Some(snapshot_record(&identity, info, None, metadata))
+                    }
+                    _ => None,
+                };
+                if let Some(record) = safety_record {
+                    store
+                        .complete_restore(&identity, intent.id, Some(record))
+                        .await
+                        .map_err(storage_error)?;
+                    SnapshotRecoveryResolution::RecordedRestoredSnapshot
+                } else {
+                    SnapshotRecoveryResolution::NeedsManualReview
+                }
+            }
+            _ => SnapshotRecoveryResolution::NeedsManualReview,
+        };
+        items.push(SnapshotRecoveryItem {
+            intent,
+            server_objects: observed,
+            resolution,
+        });
+    }
+    Ok(DatabaseSnapshotRecoveryReport { items })
 }
 
 pub async fn create_database_snapshot_authorized(

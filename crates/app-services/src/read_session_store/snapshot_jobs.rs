@@ -11,9 +11,10 @@ use uuid::Uuid;
 
 use crate::database_service::DatabaseSnapshotMaintenance;
 use crate::database_snapshots::{
-    CreatedDatabaseSnapshot, DatabaseSnapshotCatalog, DeletedDatabaseSnapshot, RestoredDatabaseSnapshot,
-    create_database_snapshot_authorized, delete_database_snapshot_authorized, list_database_snapshots_authorized,
-    restore_database_snapshot_authorized,
+    CreatedDatabaseSnapshot, DatabaseSnapshotCatalog, DatabaseSnapshotRecoveryReport, DeletedDatabaseSnapshot,
+    RestoredDatabaseSnapshot, create_database_snapshot_authorized, delete_database_snapshot_authorized,
+    list_database_snapshots_authorized, restore_database_snapshot_authorized,
+    review_database_snapshot_recovery_authorized,
 };
 use crate::read_session::ReadSession;
 
@@ -22,6 +23,7 @@ use super::{ReadSessionStore, SessionId};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DatabaseSnapshotJob {
     List,
+    ReviewRecovery,
     Create { label: Option<String> },
     Restore { name: String },
     Delete { name: String },
@@ -30,6 +32,7 @@ pub enum DatabaseSnapshotJob {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DatabaseSnapshotJobResult {
     Listed(DatabaseSnapshotCatalog),
+    RecoveryReviewed(DatabaseSnapshotRecoveryReport),
     Created(CreatedDatabaseSnapshot),
     Restored(RestoredDatabaseSnapshot),
     Deleted(DeletedDatabaseSnapshot),
@@ -52,10 +55,40 @@ impl ReadSessionStore {
         }
         match job {
             DatabaseSnapshotJob::List => self.list_snapshots(session, control).await,
+            DatabaseSnapshotJob::ReviewRecovery => self.review_snapshot_recovery(session, control).await,
             DatabaseSnapshotJob::Create { label } => self.create_snapshot(id, session, label, control).await,
             DatabaseSnapshotJob::Restore { name } => self.restore_snapshot(id, session, name, control).await,
             DatabaseSnapshotJob::Delete { name } => self.delete_snapshot(session, name, control).await,
         }
+    }
+
+    async fn review_snapshot_recovery(
+        &self,
+        session: Arc<ReadSession>,
+        control: &OperationControl,
+    ) -> Result<DatabaseSnapshotJobResult, DriverError> {
+        let guard = session.guard().map_err(|_| DriverError::Disconnected)?;
+        let store = SnapshotStore::open_default().map_err(snapshot_storage_error)?;
+        let operation_control = control.clone();
+        let dispatched = Arc::new(AtomicBool::new(false));
+        let report = guard
+            .run_administrative_with_connection(
+                AdministrativeOperation::SnapshotRecover,
+                control,
+                dispatched,
+                move |connection| {
+                    Box::pin(async move {
+                        let mut backend = connection.open_database_snapshot_session(&operation_control).await?;
+                        let review =
+                            review_database_snapshot_recovery_authorized(&mut *backend, &store, &operation_control)
+                                .await;
+                        let close = backend.close().await;
+                        combine_close(review, close)
+                    }) as Pin<Box<dyn Future<Output = Result<_, DriverError>> + Send + '_>>
+                },
+            )
+            .await?;
+        Ok(DatabaseSnapshotJobResult::RecoveryReviewed(report))
     }
 
     async fn list_snapshots(
