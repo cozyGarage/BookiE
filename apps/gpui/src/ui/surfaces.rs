@@ -24,8 +24,14 @@ impl ButtonKind {
     pub(crate) fn colors(self, theme: Theme) -> ButtonColors {
         match self {
             ButtonKind::Primary => ButtonColors {
-                fill: Some(theme.foreground),
-                text: theme.background,
+                fill: Some(theme.focus_ring),
+                text: [0xffffff, 0x000000]
+                    .into_iter()
+                    .max_by(|a, b| {
+                        bookie_gpui::theme::contrast(*a, theme.focus_ring)
+                            .total_cmp(&bookie_gpui::theme::contrast(*b, theme.focus_ring))
+                    })
+                    .unwrap_or(theme.background),
             },
             ButtonKind::Ghost => ButtonColors {
                 fill: None,

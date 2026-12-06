@@ -26,9 +26,9 @@ fn a_version_without_a_changelog_section_still_gets_a_heading() {
 }
 
 #[test]
-fn headings_lose_their_markdown_hashes() {
+fn headings_and_bullets_lose_their_markdown() {
     assert_eq!(
         plain_headings("### Added\n- one\n\n### Fixed\n- two"),
-        "Added\n- one\n\nFixed\n- two"
+        "Added\n• one\n\nFixed\n• two"
     );
 }

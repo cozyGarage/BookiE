@@ -148,8 +148,8 @@ fn button_kinds_look_different() {
         let primary = ButtonKind::Primary.colors(theme);
         let ghost = ButtonKind::Ghost.colors(theme);
         let destructive = ButtonKind::Destructive.colors(theme);
-        assert_eq!(primary.fill, Some(theme.foreground));
-        assert_eq!(primary.text, theme.background);
+        assert_eq!(primary.fill, Some(theme.focus_ring));
+        assert!(bookie_gpui::theme::contrast(primary.text, theme.focus_ring) >= 4.5);
         assert_eq!(ghost.fill, None);
         assert_eq!(ghost.text, theme.foreground);
         assert_eq!(destructive.fill, None);
@@ -160,7 +160,7 @@ fn button_kinds_look_different() {
         let mut flat = button(ButtonKind::Ghost, "ghost", "Cancel", theme);
         assert_eq!(
             filled.style().background,
-            Some(gpui::Fill::from(gpui::Hsla::from(rgb(theme.foreground))))
+            Some(gpui::Fill::from(gpui::Hsla::from(rgb(theme.focus_ring))))
         );
         assert!(flat.style().background.is_none());
     }

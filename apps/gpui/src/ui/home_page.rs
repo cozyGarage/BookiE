@@ -98,28 +98,6 @@ pub(crate) fn card_title(text: &str, theme: Theme) -> Div {
         .border_color(rgb(theme.border))
 }
 
-pub(crate) fn home_stat_card(label: &str, icon_name: &'static str, value: &str, theme: Theme) -> Div {
-    card(theme)
-        .flex_1()
-        .p_4()
-        .gap_1()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_color(rgb(theme.muted_foreground))
-                .child(icon(icon_name, theme.muted_foreground))
-                .child(label.to_string()),
-        )
-        .child(
-            div()
-                .text_size(px(size::STAT_TEXT))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .child(value.to_string()),
-        )
-}
-
 fn home_shortcut(
     id: &'static str,
     icon_name: &'static str,
@@ -147,29 +125,6 @@ fn last_used(saved: &bookie_app_services::read_session::ConnectionSummary) -> Op
 }
 
 impl GridView {
-    pub(crate) fn home_stats_row(&self, theme: Theme) -> Div {
-        let (connections, connected, database_types) = home_stat_counts(
-            &self.connections,
-            self.live.as_ref().map(|live| live.driver_id.as_str()),
-        );
-        div()
-            .flex()
-            .gap_4()
-            .child(home_stat_card(
-                "Connections",
-                "database",
-                &connections.to_string(),
-                theme,
-            ))
-            .child(home_stat_card("Connected", "plug", &connected.to_string(), theme))
-            .child(home_stat_card(
-                "Database types",
-                "package",
-                &database_types.to_string(),
-                theme,
-            ))
-    }
-
     pub(crate) fn home_quick_start_card(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let query = self
             .home_focus
@@ -189,6 +144,30 @@ impl GridView {
                 .flex()
                 .flex_col()
                 .children(search.map(|input| div().pb_2().debug_selector(|| "home-search".into()).child(input)))
+                .when(self.connections.is_empty(), |section| {
+                    section.child(
+                        div()
+                            .debug_selector(|| "home-no-connections".into())
+                            .p_2()
+                            .flex()
+                            .flex_col()
+                            .items_start()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_color(rgb(theme.muted_foreground))
+                                    .child("No saved connections yet."),
+                            )
+                            .child(
+                                button(ButtonKind::Primary, "home-new-connection", "New connection", theme).on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.open_connection_dialog(cx);
+                                        cx.notify();
+                                    }),
+                                ),
+                            ),
+                    )
+                })
                 .children(self.connections.iter().enumerate().filter_map(|(index, saved)| {
                     if !query.is_empty() {
                         let shown_name = self.connection_name_for_display(Some(saved.id), &saved.name);
@@ -500,19 +479,6 @@ impl GridView {
     }
 }
 
-fn home_stat_counts(
-    connections: &[bookie_app_services::read_session::ConnectionSummary],
-    live_driver: Option<&str>,
-) -> (usize, usize, usize) {
-    let database_types = connections
-        .iter()
-        .map(|connection| connection.driver_id.as_str())
-        .chain(live_driver)
-        .collect::<std::collections::HashSet<_>>()
-        .len();
-    (connections.len(), usize::from(live_driver.is_some()), database_types)
-}
-
 fn footer_status(banner: Option<&(String, bool)>, status: &str) -> String {
     match banner {
         Some((text, false)) => text.clone(),
@@ -598,33 +564,12 @@ fn footer_columns(columns: usize) -> String {
 
 #[cfg(test)]
 mod footer_tests {
-    use super::{footer_columns, home_stat_counts};
+    use super::footer_columns;
 
     #[test]
     fn the_footer_counts_columns_without_repeating_the_row_count() {
         assert_eq!(footer_columns(8), "8 columns");
         assert_eq!(footer_columns(1), "1 column");
-    }
-
-    #[test]
-    fn home_stats_count_saved_connections_live_connections_and_database_types() {
-        let saved = ["postgres", "postgres"].map(|driver_id| bookie_app_services::read_session::ConnectionSummary {
-            id: uuid::Uuid::default(),
-            name: String::new(),
-            driver_id: driver_id.into(),
-            read_only: false,
-            environment: bookie_core::Environment::Local,
-            color: None,
-            group: None,
-            tags: Vec::new(),
-            location: Default::default(),
-            last_opened_at: None,
-        });
-
-        assert_eq!(home_stat_counts(&[], None), (0, 0, 0));
-        assert_eq!(home_stat_counts(&[], Some("sqlite")), (0, 1, 1));
-        assert_eq!(home_stat_counts(&saved, None), (2, 0, 1));
-        assert_eq!(home_stat_counts(&saved, Some("postgres")), (2, 1, 1));
     }
 }
 
