@@ -445,6 +445,30 @@ async fn server_owned_objects_count_toward_the_five_snapshot_limit() {
 }
 
 #[tokio::test]
+async fn server_inventory_allows_creation_after_an_external_snapshot_deletion() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    for _ in 0..bookie_core::MAX_MANAGED_SNAPSHOTS_PER_DATABASE {
+        create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+            .await
+            .expect("fill the server and local snapshot catalogs");
+    }
+
+    session.objects.pop().expect("server snapshot object");
+    let created = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("server inventory has one available slot");
+
+    assert_eq!(created.record.kind, DatabaseSnapshotObjectKind::Snapshot);
+    assert_eq!(session.objects.len(), bookie_core::MAX_MANAGED_SNAPSHOTS_PER_DATABASE);
+    assert_eq!(
+        store.catalog().await.expect("snapshot catalog").records.len(),
+        bookie_core::MAX_MANAGED_SNAPSHOTS_PER_DATABASE + 1
+    );
+}
+
+#[tokio::test]
 async fn restore_preserves_the_live_database_as_a_recoverable_safety_copy() {
     let (_directory, store) = store();
     let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));

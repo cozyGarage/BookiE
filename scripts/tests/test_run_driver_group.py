@@ -92,6 +92,8 @@ class ConformanceTargetTests(unittest.TestCase):
         tests = root / "crates" / "drivers" / driver / "tests"
         tests.mkdir(parents=True)
         (tests / "integration.rs").touch()
+        if driver == "postgres":
+            (tests / "snapshot_template_contract.rs").touch()
         if driver == "duckdb":
             (tests / "read_only.rs").touch()
             (tests / "missing_file.rs").touch()
@@ -148,6 +150,8 @@ class ConformanceTargetTests(unittest.TestCase):
             tests = root / "crates" / "drivers" / driver / "tests"
             tests.mkdir(parents=True)
             (tests / "integration.rs").touch()
+            if driver == "postgres":
+                (tests / "snapshot_template_contract.rs").touch()
             if driver == "oracle":
                 policy = root / "crates" / "policy" / "tests"
                 policy.mkdir(parents=True)
@@ -167,7 +171,9 @@ class ConformanceTargetTests(unittest.TestCase):
     def test_a_driver_with_a_conformance_file_runs_its_conformance_target(self):
         for driver in ("postgres", "mysql", "mssql", "clickhouse", "redis"):
             commands = self.run_in_scratch_tree(driver, with_conformance=True, with_integrity=driver != "mssql")
-            self.assertIn(f"-p bookie-driver-{driver} --test integration --test conformance -- ", commands[0])
+            self.assertIn(f"-p bookie-driver-{driver} --test integration --test conformance", commands[0])
+            if driver == "postgres":
+                self.assertIn("--test snapshot_template_contract", commands[0])
 
     def test_a_driver_without_a_conformance_file_runs_only_its_integration_target(self):
         for driver in ("mongodb", "cassandra", "oracle"):

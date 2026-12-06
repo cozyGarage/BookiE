@@ -230,7 +230,7 @@ async fn staged_restore_requires_and_records_the_safety_copy() {
 }
 
 #[tokio::test]
-async fn per_database_snapshot_limit_is_enforced_before_server_dispatch() {
+async fn local_catalog_does_not_enforce_the_server_snapshot_limit() {
     let (_directory, store) = test_store();
     let identity = identity();
     for index in 0..crate::MAX_SNAPSHOTS_PER_DATABASE {
@@ -262,17 +262,24 @@ async fn per_database_snapshot_limit_is_enforced_before_server_dispatch() {
             .expect("complete allowed snapshot");
     }
 
-    let result = store
-        .begin_intent(create_intent(identity.clone(), Uuid::new_v4()))
-        .await;
-
-    assert!(matches!(result, Err(StorageError::Schema(_))));
-    assert!(matches!(
-        store
-            .begin_intent(restore_intent(identity.clone(), Uuid::new_v4()))
-            .await,
-        Err(StorageError::Schema(_))
-    ));
+    let create_id = Uuid::new_v4();
+    store
+        .begin_intent(create_intent(identity.clone(), create_id))
+        .await
+        .expect("the server checks capacity while holding its mutation lock");
+    store
+        .abandon_before_dispatch(&identity, create_id)
+        .await
+        .expect("abandon the unissued create");
+    let restore_id = Uuid::new_v4();
+    store
+        .begin_intent(restore_intent(identity.clone(), restore_id))
+        .await
+        .expect("the server checks safety-copy capacity while holding its mutation lock");
+    store
+        .abandon_before_dispatch(&identity, restore_id)
+        .await
+        .expect("abandon the unissued restore");
 }
 
 #[tokio::test]
