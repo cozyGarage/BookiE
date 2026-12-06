@@ -681,10 +681,10 @@ impl ReadSession {
                 "this session was opened for reading and cannot save changes".into(),
             ));
         }
-        if let Some(index) = statements
-            .iter()
-            .position(|(sql, _)| bookie_core::sql_lex::split_statements(sql, &self.driver_id).len() != 1)
-        {
+        if let Some(index) = statements.iter().position(|(sql, _)| {
+            bookie_core::sql_lex::split_statements(sql, &self.driver_id).len() != 1
+                || bookie_core::sql_lex::has_executable_comment(sql, &self.driver_id)
+        }) {
             return Err(DriverFailurePresentation::Unsupported(format!(
                 "change {} is not a single statement",
                 index + 1

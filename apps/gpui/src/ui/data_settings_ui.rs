@@ -1,5 +1,5 @@
 use bookie_app_services::preferences::{DateFormatPref, NullDisplayPref};
-use bookie_gpui::display_prefs::date_text;
+use bookie_app_services::value_display::{date_text, null_text};
 use bookie_gpui::model::{Cell, PAGE_SIZES};
 use bookie_gpui::theme::Theme;
 use chrono::{NaiveDate, NaiveTime};
@@ -26,14 +26,6 @@ fn date_label(format: DateFormatPref) -> &'static str {
         DateFormatPref::UsShort => "US short",
         DateFormatPref::EuLong => "EU long",
         DateFormatPref::EuShort => "EU short",
-    }
-}
-
-fn null_label(pref: NullDisplayPref) -> &'static str {
-    match pref {
-        NullDisplayPref::Standard => "NULL",
-        NullDisplayPref::Symbol => "\u{2205}",
-        NullDisplayPref::Parenthesized => "(NULL)",
     }
 }
 
@@ -103,7 +95,7 @@ impl GridView {
         let view = cx.entity();
         let nulls = NullDisplayPref::ALL
             .into_iter()
-            .map(|pref| (SharedString::from(null_label(pref)), pref))
+            .map(|pref| (SharedString::from(null_text(pref)), pref))
             .collect();
         let dates = DateFormatPref::ALL
             .into_iter()
@@ -188,7 +180,6 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bookie_gpui::display_prefs::null_text;
 
     #[test]
     fn every_choice_has_a_distinct_label_and_the_date_example_follows_the_format() {
@@ -197,9 +188,6 @@ mod tests {
         assert_eq!(date_example(DateFormatPref::Iso), "2026-12-01 16:05:09");
         assert_eq!(date_example(DateFormatPref::UsLong), "12/01/2026 04:05:09 PM");
         assert_eq!(date_example(DateFormatPref::EuShort), "01/12/2026");
-        for pref in NullDisplayPref::ALL {
-            assert_eq!(null_label(pref), null_text(pref));
-        }
         assert!(
             RETENTION_CHOICES.iter().any(|(_, days)| *days == 30),
             "the default is offered"
