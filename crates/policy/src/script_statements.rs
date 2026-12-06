@@ -190,7 +190,9 @@ mod tests {
             script_statements(sql, "duckdb"),
             ["COPY t FROM STDIN", "DROP TABLE users"]
         );
-        assert!(classify(sql, "duckdb").writes());
+        let facts = classify(sql, "duckdb");
+        assert_eq!(facts.class, crate::classify::StatementClass::Unparseable, "{facts:?}");
+        assert!(facts.writes());
     }
 
     #[test]

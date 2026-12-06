@@ -74,7 +74,7 @@ impl<'a> ParsedSql<'a> {
                     .with_tokens_with_locations(tokens)
                     .parse_statements()
             }
-            _ => Parser::parse_sql(dialect.as_ref(), self.trimmed()),
+            _ => without_inline_copy_data(Parser::parse_sql(dialect.as_ref(), self.trimmed())?),
         }
     }
 
@@ -145,6 +145,18 @@ fn lexical_mode_changes_before_later_statement(sql: &str, plan: &ScriptPlan) -> 
                 word.eq_ignore_ascii_case("sql_mode") || word.eq_ignore_ascii_case("standard_conforming_strings")
             })
     })
+}
+
+fn without_inline_copy_data(statements: Vec<Statement>) -> Result<Vec<Statement>, ParserError> {
+    if statements
+        .iter()
+        .any(|statement| matches!(statement, Statement::Copy { payload: Some(_), .. }))
+    {
+        return Err(ParserError::ParserError(
+            "inline COPY data is read only by PostgreSQL; this engine runs it as SQL".into(),
+        ));
+    }
+    Ok(statements)
 }
 
 #[cfg(test)]
