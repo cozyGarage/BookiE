@@ -1,6 +1,8 @@
 use super::*;
 use crate::approval::AutoApproveSink;
 use crate::guard::AdministrativeOperation;
+use std::sync::atomic::AtomicBool;
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 fn agent() -> Principal {
@@ -212,6 +214,51 @@ async fn snapshot_mutations_on_read_only_connections_are_refused_before_dispatch
             [(AuditRecordPhase::Outcome, AuditTerminalStatus::Denied)]
         );
     }
+}
+
+#[tokio::test]
+async fn connection_administration_finishes_cleanup_after_cancellation() {
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let guard = guard(
+        Principal::human_gui(),
+        true,
+        Arc::new(AutoApproveSink),
+        audit,
+        Arc::new(AuditState::new()),
+    );
+    let control = control();
+    let started = Arc::new(Notify::new());
+    let cleanup_finished = Arc::new(AtomicBool::new(false));
+    let operation_control = control.clone();
+    let inner_control = operation_control.clone();
+    let operation_started = Arc::clone(&started);
+    let operation_cleanup_finished = Arc::clone(&cleanup_finished);
+
+    let task = tokio::spawn(async move {
+        guard
+            .run_administrative_with_connection(
+                AdministrativeOperation::SnapshotList,
+                &operation_control,
+                Arc::new(AtomicBool::new(false)),
+                move |_connection| {
+                    let cancellation = inner_control.cancellation_token().clone();
+                    Box::pin(async move {
+                        operation_started.notify_one();
+                        cancellation.cancelled().await;
+                        operation_cleanup_finished.store(true, Ordering::SeqCst);
+                        Err::<(), DriverError>(DriverError::Cancelled)
+                    })
+                },
+            )
+            .await
+    });
+
+    started.notified().await;
+    control.cancellation_token().cancel();
+    let result = task.await.expect("administrative operation task");
+
+    assert!(matches!(result, Err(DriverError::Cancelled)));
+    assert!(cleanup_finished.load(Ordering::SeqCst));
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-10-08
-- **Implementation**: PostgreSQL now has an initial template-copy driver session, capability declaration and preflight, plus a bounded local catalog and durable operation-intent store. These backend primitives are not yet wired into application-service operations or a Snapshots panel; the complete create/list/restore/delete lifecycle and SQL Server support remain unbuilt. PostgreSQL logical backup and restore exist separately under [ADR 0019](0019-database-tooling-without-sidecars.md); they do not provide this snapshot lifecycle.
+- **Implementation**: PostgreSQL has a template-copy driver session, capability declaration and preflight, plus a bounded local catalog and durable operation-intent store. `ReadSessionStore` now exposes guarded list/create/restore/delete operations; PostgreSQL restore stages and verifies the target, keeps the replaced database as a safety copy, and refreshes the service catalog after reconnect. The GPUI/GTK Snapshots panel, real-engine restore-contract coverage, SQL Server support and SQLite/DuckDB file copies remain unbuilt. PostgreSQL logical backup and restore exist separately under [ADR 0019](0019-database-tooling-without-sidecars.md); they do not provide this snapshot lifecycle.
 
 ## Context
 

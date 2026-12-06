@@ -418,7 +418,7 @@ impl PgSnapshotSession {
             .controlled(control, move |connection| {
                 Box::pin(async move {
                     sqlx::query_scalar::<_, bool>(
-                        "SELECT actor.rolsuper OR (actor.rolcreatedb AND pg_catalog.pg_has_role(current_user, owner_role.oid, 'SET')) FROM pg_catalog.pg_roles actor CROSS JOIN pg_catalog.pg_roles owner_role WHERE actor.rolname = current_user AND owner_role.rolname = $1",
+                        "SELECT actor.rolsuper OR (actor.rolcreatedb AND pg_catalog.pg_has_role(current_user, owner_role.oid, CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END)) FROM pg_catalog.pg_roles actor CROSS JOIN pg_catalog.pg_roles owner_role WHERE actor.rolname = current_user AND owner_role.rolname = $1",
                     )
                     .bind(owner)
                     .fetch_optional(&mut **connection)
@@ -612,6 +612,46 @@ impl PgSnapshotSession {
         }
         Ok(())
     }
+
+    fn validate_restore_source_name(&self, name: &str) -> Result<(), DriverError> {
+        self.validate_snapshot_or_safety_copy_name(name, "the restore source must be a managed snapshot or safety copy")
+    }
+
+    fn validate_delete_target_name(&self, name: &str) -> Result<(), DriverError> {
+        self.validate_snapshot_or_safety_copy_name(name, "only a managed snapshot or safety copy can be deleted")
+    }
+
+    fn validate_snapshot_or_safety_copy_name(&self, name: &str, error: &str) -> Result<(), DriverError> {
+        self.validate_object_name(name, None)?;
+        if snapshot_or_safety_copy_kind_is_allowed(self.object_kind(name)) {
+            Ok(())
+        } else {
+            Err(DriverError::PolicyDenied(error.into()))
+        }
+    }
+
+    fn object_kind(&self, name: &str) -> Option<DatabaseSnapshotObjectKind> {
+        name.strip_prefix(&self.object_prefix())
+            .and_then(|suffix| suffix.chars().next())
+            .and_then(kind_from_code)
+    }
+
+    async fn database_owner_authority(&self, database: &str, control: &OperationControl) -> Result<bool, DriverError> {
+        let database = database.to_owned();
+        self.controlled(control, move |connection| {
+            Box::pin(async move {
+                sqlx::query_scalar::<_, bool>(
+                    "SELECT role.rolsuper OR pg_catalog.pg_has_role(role.oid, database.datdba, 'USAGE') FROM pg_catalog.pg_database database CROSS JOIN pg_catalog.pg_roles role WHERE database.datname = $1 AND role.rolname = current_user",
+                )
+                .bind(database)
+                .fetch_optional(&mut **connection)
+                .await
+                .map_err(map_sqlx_error)
+                .map(|authority| authority.unwrap_or(false))
+            })
+        })
+        .await
+    }
 }
 
 #[async_trait]
@@ -650,18 +690,21 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
             ));
         }
         let database = self.source_database.clone();
-        let (can_create, estimated_size_bytes) = self
+        let prefix = self.object_prefix();
+        let (can_create, can_delete, estimated_size_bytes) = self
             .controlled(control, move |connection| {
                 Box::pin(async move {
                     let row = sqlx::query(
-                        "SELECT (role.rolsuper OR (role.rolcreatedb AND (database.datistemplate OR pg_catalog.pg_has_role(role.oid, database.datdba, 'USAGE')))) AS can_create, pg_catalog.pg_database_size(database.oid)::bigint AS size_bytes FROM pg_catalog.pg_database database CROSS JOIN pg_catalog.pg_roles role WHERE database.datname = $1 AND role.rolname = current_user",
+                        "SELECT (role.rolsuper OR (role.rolcreatedb AND (database.datistemplate OR pg_catalog.pg_has_role(role.oid, database.datdba, 'USAGE')) AND pg_catalog.pg_has_role(role.oid, database.datdba, CASE WHEN pg_catalog.current_setting('server_version_num')::integer >= 160000 THEN 'SET' ELSE 'MEMBER' END))) AS can_create, (role.rolsuper OR EXISTS (SELECT 1 FROM pg_catalog.pg_database managed WHERE pg_catalog.left(managed.datname, pg_catalog.char_length($2)) = $2 AND pg_catalog.substr(managed.datname, pg_catalog.char_length($2) + 1, 1) IN ('s', 'b') AND pg_catalog.pg_has_role(role.oid, managed.datdba, 'USAGE'))) AS can_delete, pg_catalog.pg_database_size(database.oid)::bigint AS size_bytes FROM pg_catalog.pg_database database CROSS JOIN pg_catalog.pg_roles role WHERE database.datname = $1 AND role.rolname = current_user",
                     )
                     .bind(database)
+                    .bind(prefix)
                     .fetch_one(&mut **connection)
                     .await
                     .map_err(map_sqlx_error)?;
                     Ok((
                         row.try_get("can_create").map_err(map_sqlx_error)?,
+                        row.try_get("can_delete").map_err(map_sqlx_error)?,
                         u64::try_from(row.try_get::<i64, _>("size_bytes").map_err(map_sqlx_error)?).ok(),
                     ))
                 })
@@ -669,23 +712,26 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
             .await?;
         let active_sessions = self.source_active_sessions(control).await?;
         let permitted = can_create && !self.read_only;
+        let can_delete = can_delete && !self.read_only;
         let mut unavailable_reasons = Vec::new();
         if !permitted {
             unavailable_reasons.push(if self.read_only {
                 "this connection is read-only".into()
             } else {
-                "the current PostgreSQL role needs CREATEDB or superuser privilege".into()
+                "the current PostgreSQL role needs CREATEDB and authority to clone the source and restore its metadata"
+                    .into()
             });
         }
         if active_sessions > 0 {
             unavailable_reasons
                 .push("the source database must have no active sessions before it can be copied or replaced".into());
         }
+        let source_is_idle = active_sessions == 0;
         Ok(DatabaseSnapshotPreflight {
             identity: self.identity.clone(),
-            can_create: permitted,
-            can_restore: permitted,
-            can_delete: permitted,
+            can_create: permitted && source_is_idle,
+            can_restore: permitted && source_is_idle,
+            can_delete,
             active_session_count: Some(active_sessions),
             size_estimate_bytes: estimated_size_bytes,
             unavailable_reasons,
@@ -697,7 +743,7 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
         self.controlled(control, move |connection| {
             Box::pin(async move {
                 let rows = sqlx::query(
-                    "SELECT datname::text AS name, pg_catalog.pg_database_size(oid)::bigint AS size_bytes FROM pg_catalog.pg_database WHERE datname LIKE $1 || '%' ORDER BY datname",
+                    "SELECT datname::text AS name, pg_catalog.pg_database_size(oid)::bigint AS size_bytes FROM pg_catalog.pg_database WHERE pg_catalog.left(datname, pg_catalog.char_length($1)) = $1 ORDER BY datname",
                 )
                 .bind(&prefix)
                 .fetch_all(&mut **connection)
@@ -785,7 +831,7 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
         if self.read_only {
             return Err(DriverError::ReadOnly);
         }
-        self.validate_object_name(snapshot, Some(DatabaseSnapshotObjectKind::Snapshot))?;
+        self.validate_restore_source_name(snapshot)?;
         self.validate_object_name(staging, Some(DatabaseSnapshotObjectKind::Staging))?;
         let metadata = Self::decode_metadata(metadata)?;
         self.validate_metadata_roles(&metadata, control).await?;
@@ -907,10 +953,15 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
         if self.read_only {
             return Err(DriverError::ReadOnly);
         }
-        self.validate_object_name(name, None)?;
+        self.validate_delete_target_name(name)?;
         if name == self.source_database || !self.database_exists(name, control).await? {
             return Err(DriverError::PolicyDenied(
                 "the managed snapshot no longer exists".into(),
+            ));
+        }
+        if !self.database_owner_authority(name, control).await? {
+            return Err(DriverError::PolicyDenied(
+                "the current PostgreSQL role does not own this managed snapshot".into(),
             ));
         }
         self.ensure_no_sessions(name, control).await?;
@@ -960,6 +1011,13 @@ fn kind_from_code(code: char) -> Option<DatabaseSnapshotObjectKind> {
         'r' => Some(DatabaseSnapshotObjectKind::Staging),
         _ => None,
     }
+}
+
+fn snapshot_or_safety_copy_kind_is_allowed(kind: Option<DatabaseSnapshotObjectKind>) -> bool {
+    matches!(
+        kind,
+        Some(DatabaseSnapshotObjectKind::Snapshot | DatabaseSnapshotObjectKind::SafetyCopy)
+    )
 }
 
 fn created_at_from_name(name: &str, prefix: &str) -> Option<String> {
@@ -1015,5 +1073,19 @@ mod tests {
             snapshot_identity_error(error),
             DriverError::OperationOutcomeUnknown { .. }
         ));
+    }
+
+    #[test]
+    fn snapshot_and_safety_copy_kinds_exclude_staging_databases() {
+        assert!(snapshot_or_safety_copy_kind_is_allowed(Some(
+            DatabaseSnapshotObjectKind::Snapshot
+        )));
+        assert!(snapshot_or_safety_copy_kind_is_allowed(Some(
+            DatabaseSnapshotObjectKind::SafetyCopy
+        )));
+        assert!(!snapshot_or_safety_copy_kind_is_allowed(Some(
+            DatabaseSnapshotObjectKind::Staging
+        )));
+        assert!(!snapshot_or_safety_copy_kind_is_allowed(None));
     }
 }

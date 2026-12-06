@@ -71,7 +71,8 @@ impl PolicyGuard {
     where
         F: Future<Output = Result<T, DriverError>>,
     {
-        self.run_administrative_inner(operation, control, None, work).await
+        self.run_administrative_inner(operation, control, None, false, work)
+            .await
     }
 
     pub async fn run_administrative_with_dispatch<T, F>(
@@ -84,7 +85,7 @@ impl PolicyGuard {
     where
         F: Future<Output = Result<T, DriverError>>,
     {
-        self.run_administrative_inner(operation, control, Some(dispatched), work)
+        self.run_administrative_inner(operation, control, Some(dispatched), false, work)
             .await
     }
 
@@ -101,7 +102,7 @@ impl PolicyGuard {
             + Send,
     {
         let connection = self.inner.clone();
-        self.run_administrative_with_dispatch(operation, control, dispatched, async move {
+        self.run_administrative_inner(operation, control, Some(dispatched), true, async move {
             work(connection.as_ref()).await
         })
         .await
@@ -112,6 +113,7 @@ impl PolicyGuard {
         operation: AdministrativeOperation,
         control: &OperationControl,
         dispatched: Option<Arc<AtomicBool>>,
+        finish_work_after_cancellation: bool,
         work: F,
     ) -> Result<T, DriverError>
     where
@@ -128,8 +130,15 @@ impl PolicyGuard {
                 Some(control),
             )
             .await?;
-        self.run_authorized_administrative(operation, control, dispatched, authorization, work)
-            .await
+        self.run_authorized_administrative(
+            operation,
+            control,
+            dispatched,
+            authorization,
+            finish_work_after_cancellation,
+            work,
+        )
+        .await
     }
 
     async fn run_authorized_administrative<T, F>(
@@ -138,6 +147,7 @@ impl PolicyGuard {
         control: &OperationControl,
         dispatched: Option<Arc<AtomicBool>>,
         authorization: Authorization,
+        finish_work_after_cancellation: bool,
         work: F,
     ) -> Result<T, DriverError>
     where
@@ -165,14 +175,18 @@ impl PolicyGuard {
             ))
         })?;
         let started = Instant::now();
-        let result = tokio::select! {
-            biased;
-            _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
-            _ = wait_for_control_deadline(control) => {
-                control.cancellation_token().cancel();
-                Err(DriverError::TimedOut)
-            },
-            result = work => result,
+        let result = if finish_work_after_cancellation {
+            run_work_with_cleanup(control, work).await
+        } else {
+            tokio::select! {
+                biased;
+                _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+                _ = wait_for_control_deadline(control) => {
+                    control.cancellation_token().cancel();
+                    Err(DriverError::TimedOut)
+                },
+                result = work => result,
+            }
         };
         let result = self.resolve_restore_outcome(operation, dispatched.as_ref(), result);
         let outcome = AuditOutcome {
@@ -247,6 +261,22 @@ impl PolicyGuard {
             },
             preview: None,
         }
+    }
+}
+
+async fn run_work_with_cleanup<T, F>(control: &OperationControl, work: F) -> Result<T, DriverError>
+where
+    F: Future<Output = Result<T, DriverError>>,
+{
+    let mut work = Box::pin(work);
+    tokio::select! {
+        biased;
+        result = work.as_mut() => result,
+        _ = control.cancellation_token().cancelled() => work.await,
+        _ = wait_for_control_deadline(control) => {
+            control.cancellation_token().cancel();
+            work.await
+        },
     }
 }
 
