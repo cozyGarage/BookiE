@@ -23,7 +23,10 @@ struct ExportCase {
     absent: &'static [&'static str],
     sibling: Option<&'static str>,
     sql_replay: bool,
+    string_modes: bool,
     csv_import: bool,
+    schema: Option<&'static str>,
+    prelude: &'static [&'static str],
 }
 
 const EXPORT_CASE: ExportCase = ExportCase {
@@ -42,8 +45,21 @@ const EXPORT_CASE: ExportCase = ExportCase {
     absent: &[],
     sibling: None,
     sql_replay: false,
+    string_modes: false,
     csv_import: false,
+    schema: None,
+    prelude: &[],
 };
+
+const STRING_MODES: [[(&str, &str); 2]; 4] = [
+    [
+        ("standard_conforming_strings", "on"),
+        ("backslash_quote", "safe_encoding"),
+    ],
+    [("standard_conforming_strings", "on"), ("backslash_quote", "off")],
+    [("standard_conforming_strings", "off"), ("backslash_quote", "off")],
+    [("standard_conforming_strings", "off"), ("backslash_quote", "on")],
+];
 
 const SQL_DMY: &[(&str, &str)] = &[("DateStyle", "SQL, DMY")];
 const ISO_MDY: &[(&str, &str)] = &[("DateStyle", "ISO, MDY")];
@@ -410,6 +426,40 @@ const EXPORT_CASES: &[ExportCase] = &[
         native_text: NativeText::Exact("[0:3]={0.0.0.0/0,192.0.2.0/24,2001:db8::/32,2001:db8::1/128}"),
         ..EXPORT_CASE
     },
+    ExportCase {
+        name: "enum_labels",
+        kind: "value_contract_file_enum[]",
+        expression: "ARRAY['NULL'::value_contract_file_enum, ''::value_contract_file_enum, \
+            ' leading'::value_contract_file_enum, 'trailing '::value_contract_file_enum, \
+            '東京'::value_contract_file_enum, 'a,b'::value_contract_file_enum, 'a\"b'::value_contract_file_enum, \
+            '<tag>&'::value_contract_file_enum, '=1+1'::value_contract_file_enum, \
+            'slash\\path'::value_contract_file_enum, NULL]",
+        pg_type: "value_contract_file_enum[]",
+        json: r#"["NULL",""," leading","trailing ","東京","a,b","a\"b","<tag>&","=1+1","slash\\path",null]"#,
+        markers: &["NULL"],
+        sibling: Some("ARRAY['sibling'::value_contract_file_enum]"),
+        sql_replay: true,
+        string_modes: true,
+        prelude: &["CREATE TYPE value_contract_file_enum AS ENUM \
+            ('NULL', '', ' leading', 'trailing ', '東京', 'a,b', 'a\"b', '<tag>&', '=1+1', 'slash\\path', 'sibling')"],
+        ..EXPORT_CASE
+    },
+    ExportCase {
+        name: "enum_workbook_shapes",
+        kind: "value_contract_enum_array_workbook_shapes.label[]",
+        expression: r#"'[0:1][-4:1]={{"NULL",""," leading","trailing ","東京","a,b"},{"a\"b","<tag>&","=1+1","slash\\path",NULL,"sibling"}}'::value_contract_enum_array_workbook_shapes.label[]"#,
+        pg_type: "value_contract_enum_array_workbook_shapes.label[]",
+        json: r#"[["NULL",""," leading","trailing ","東京","a,b"],["a\"b","<tag>&","=1+1","slash\\path",null,"sibling"]]"#,
+        sibling: Some("ARRAY['sibling'::value_contract_enum_array_workbook_shapes.label]"),
+        sql_replay: true,
+        schema: Some("value_contract_enum_array_workbook_shapes"),
+        prelude: &[
+            "CREATE SCHEMA value_contract_enum_array_workbook_shapes",
+            "CREATE TYPE value_contract_enum_array_workbook_shapes.label AS ENUM \
+             ('NULL', '', ' leading', 'trailing ', '東京', 'a,b', 'a\"b', '<tag>&', '=1+1', 'slash\\path', 'sibling')",
+        ],
+        ..EXPORT_CASE
+    },
 ];
 
 fn fingerprint(source: &str) -> String {
@@ -445,8 +495,9 @@ async fn assert_restored(
     case: &ExportCase,
     table: &str,
     sibling: Option<&[Value]>,
+    expected: &[Value],
 ) {
-    let expected = native_fingerprint(tx, case.expression).await;
+    let expected = expected.to_vec();
     let rows = table_fingerprints(tx, table).await;
     assert_eq!(
         rows.len(),
@@ -524,10 +575,60 @@ async fn assert_driver_text(
     native
 }
 
+async fn replay_sql_export(
+    tx: &mut dyn bookie_core::Transaction,
+    case: &ExportCase,
+    table: &str,
+    result: &QueryResult,
+    directory: &std::path::Path,
+) {
+    let sibling = insert_sibling(tx, case, table).await;
+    let expected = native_fingerprint(tx, case.expression).await;
+    let path = directory.join(format!("{}.sql", case.name));
+    let unqualified = table.rsplit('.').next().unwrap();
+    let sql = crate::result_files::export_sql(result, &path, "postgres", case.schema, unqualified);
+    if !case.string_modes {
+        tx.execute(&sql).await.unwrap();
+        assert_restored(tx, case, table, sibling.as_deref(), &expected).await;
+        return;
+    }
+    for modes in &STRING_MODES {
+        tx.execute("SAVEPOINT string_mode").await.unwrap();
+        apply_settings(tx, modes, case.name).await;
+        tx.execute(&sql).await.unwrap();
+        assert_restored(tx, case, table, sibling.as_deref(), &expected).await;
+        tx.execute("ROLLBACK TO SAVEPOINT string_mode").await.unwrap();
+    }
+}
+
+async fn import_csv_export(
+    connection: &dyn Connection,
+    tx: &mut dyn bookie_core::Transaction,
+    case: &ExportCase,
+    table: &str,
+    result: &QueryResult,
+    directory: &std::path::Path,
+) {
+    let sibling = insert_sibling(tx, case, table).await;
+    let expected = native_fingerprint(tx, case.expression).await;
+    let path = directory.join(format!("{}.csv", case.name));
+    let csv = crate::result_files::export_text(result, &path, bookie_core::export::ResultFormat::Csv);
+    let unqualified = table.rsplit('.').next().unwrap();
+    let schema = case.schema.unwrap_or("public");
+    let columns = connection.fetch_columns(Some(schema), unqualified).await.unwrap();
+    let plan = crate::result_files::csv_import_plan(csv.as_bytes(), &columns, "postgres", Some(schema), unqualified);
+    tx.execute_params(&plan.statement, &plan.rows[0]).await.unwrap();
+    assert_restored(tx, case, table, sibling.as_deref(), &expected).await;
+}
+
 async fn run_export_case(connection: &dyn Connection, case: &ExportCase, directory: &std::path::Path) -> QueryResult {
     let (name, kind) = (case.name, case.kind);
-    let replay_table = format!("{name}_replay");
-    let import_table = format!("{name}_import");
+    for statement in case.prelude {
+        connection.execute(statement).await.unwrap();
+    }
+    let prefix = case.schema.map(|schema| format!("{schema}.")).unwrap_or_default();
+    let replay_table = format!("{prefix}{name}_replay");
+    let import_table = format!("{prefix}{name}_import");
     for table in [&replay_table, &import_table] {
         connection
             .execute(&format!("CREATE TABLE {table} (value {kind})"))
@@ -552,21 +653,10 @@ async fn run_export_case(connection: &dyn Connection, case: &ExportCase, directo
     assert_eq!(rebound.rows[0][3], native[3], "{name}: wire after settings change");
 
     if case.sql_replay {
-        let sibling = insert_sibling(tx.as_mut(), case, &replay_table).await;
-        let path = directory.join(format!("{name}.sql"));
-        let sql = crate::result_files::export_sql(&result, &path, "postgres", None, &replay_table);
-        tx.execute(&sql).await.unwrap();
-        assert_restored(tx.as_mut(), case, &replay_table, sibling.as_deref()).await;
+        replay_sql_export(tx.as_mut(), case, &replay_table, &result, directory).await;
     }
     if case.csv_import {
-        let sibling = insert_sibling(tx.as_mut(), case, &import_table).await;
-        let path = directory.join(format!("{name}.csv"));
-        let csv = crate::result_files::export_text(&result, &path, bookie_core::export::ResultFormat::Csv);
-        let columns = connection.fetch_columns(None, &import_table).await.unwrap();
-        let plan =
-            crate::result_files::csv_import_plan(csv.as_bytes(), &columns, "postgres", Some("public"), &import_table);
-        tx.execute_params(&plan.statement, &plan.rows[0]).await.unwrap();
-        assert_restored(tx.as_mut(), case, &import_table, sibling.as_deref()).await;
+        import_csv_export(connection, tx.as_mut(), case, &import_table, &result, directory).await;
     }
     tx.rollback().await.unwrap();
     for table in [&replay_table, &import_table] {
