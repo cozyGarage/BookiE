@@ -391,24 +391,16 @@ impl McpBridge {
                     };
                     let begin = session.query_params_controlled(begin_sql, &[], &control).await;
                     let result = match begin {
-                        Ok(_) => {
-                            let result = session
-                                .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
-                                .await;
-                            let rollback = if !session.is_usable() {
-                                Ok(())
-                            } else {
-                                session
-                                    .query_params_controlled("ROLLBACK", &[], &control)
-                                    .await
-                                    .map(|_| ())
-                            };
-                            match (result, rollback) {
-                                (Err(error), _) => Err(error),
-                                (Ok(_), Err(error)) => Err(error),
-                                (Ok(result), Ok(_)) => Ok(result),
-                            }
-                        }
+                        Ok(_) => match session
+                            .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+                            .await
+                        {
+                            Ok(result) if session.is_usable() => session
+                                .query_params_controlled("ROLLBACK", &[], &control)
+                                .await
+                                .map(|_| result),
+                            other => other,
+                        },
                         Err(error) => Err(error),
                     };
                     let close = session.close().await;
