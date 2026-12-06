@@ -13,7 +13,7 @@ The lead gives each role the path of `<tree>/.analysis/<slug>/problem.md` (and `
 ## trace
 
 1. The files, types and functions involved, with `path:line`.
-2. The real call path for the reported scenario: GTK message, `app-services`, `PolicyGuard`, transport, driver. When several paths exist, prove which one runs.
+2. The real call path for the reported scenario: GPUI action or message, `app-services`, `PolicyGuard`, transport, driver. When several paths exist, prove which one runs.
 3. The mechanism, apart from the symptom.
 4. The blast radius: other engines, value types, consumers (grid, export, MCP, agentd) and sibling paths with the same cause.
 5. The invariants in `AGENTS.md`, the governing ADR and the spec that this area touches.
@@ -22,7 +22,7 @@ The lead gives each role the path of `<tree>/.analysis/<slug>/problem.md` (and `
 ## research
 
 - **Engine or dependency behaviour:** the engine documentation and the dependency source at the shipped version, including what a call returns when it cannot do the job. Where the source does not settle it, run a probe against the linked dependency version and report its output verbatim.
-- **UI or interaction:** the GNOME Human Interface Guidelines section, quoted, and the GTK or libadwaita API with its version against the GNOME 50 floor.
+- **UI or interaction:** the relevant GPUI or `gpui-component` API at the pinned version, the platform behavior it relies on, and the interaction test that covers the path.
 - **New behaviour:** derive the recommendation from BookiE's accepted ADRs, current behavior and authoritative platform or engine documentation. Mark claims confirmed or inferred, and end with a concrete recommendation.
 
 End with a concrete recommendation.

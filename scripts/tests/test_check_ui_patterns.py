@@ -20,14 +20,11 @@ class UiPatternTests(unittest.TestCase):
         self.assertEqual(self.counted(".margin_top(spacing::MD)\n.spacing(0)"), {})
 
     def test_a_spacing_literal_counts_in_every_form(self):
-        source = ".margin_top(10)\n.spacing(6)\nset_margin_end: 8,\nBox::new(gtk::Orientation::Vertical, 4)"
-        self.assertEqual(self.counted(source), {"literal-spacing": 4})
+        source = ".margin_top(10)\n.spacing(6)\nset_margin_end: 8,"
+        self.assertEqual(self.counted(source), {"literal-spacing": 3})
 
-    def test_thread_local_and_toolbar_count(self):
-        self.assertEqual(
-            self.counted("thread_local! { }\nlet t = adw::ToolbarView::new();"),
-            {"thread_local": 1, "hand-built-toolbar": 1},
-        )
+    def test_thread_local_counts(self):
+        self.assertEqual(self.counted("thread_local! { }"), {"thread_local": 1})
 
     def test_test_code_after_the_cfg_marker_does_not_count(self):
         self.assertEqual(self.counted("#[cfg(test)]\nmod t { fn f() { thread_local! {} } }"), {})

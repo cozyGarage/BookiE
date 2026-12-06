@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run each display/keyring test in its own process and reject empty selections."""
+"""Run each keyring test in its own process and reject empty selections."""
 import importlib.util
 import os
 import json

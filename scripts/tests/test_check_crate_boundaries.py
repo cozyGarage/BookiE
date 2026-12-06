@@ -21,20 +21,18 @@ def graph(workspace, external, edges):
     }
 
 
-BASE = ["bookie-core", "bookie-policy", "bookie-driver-postgres", "bookie-app-services", "bookie-app", "bookie-gpui"]
+BASE = ["bookie-core", "bookie-policy", "bookie-driver-postgres", "bookie-app-services", "bookie-gpui"]
 
 
 class CrateBoundaryTests(unittest.TestCase):
     def test_the_documented_direction_passes(self):
         metadata = graph(
             BASE,
-            ["gtk4", "gpui-pre"],
+            ["gpui-pre"],
             [
                 ("bookie-policy", "bookie-core", None),
                 ("bookie-driver-postgres", "bookie-core", None),
                 ("bookie-app-services", "bookie-core", None),
-                ("bookie-app", "bookie-app-services", None),
-                ("bookie-app", "gtk4", None),
                 ("bookie-gpui", "bookie-app-services", None),
                 ("bookie-gpui", "gpui-pre", None),
             ],
@@ -58,10 +56,9 @@ class CrateBoundaryTests(unittest.TestCase):
 
     def test_no_crate_may_depend_on_the_application(self):
         for kind in (None, "dev"):
-            for frontend in ("bookie-app", "bookie-gpui"):
-                with self.subTest(frontend=frontend, kind=kind):
-                    metadata = graph(BASE, [], [("bookie-policy", frontend, kind)])
-                    self.assertTrue(checker.check(metadata), kind)
+            with self.subTest(kind=kind):
+                metadata = graph(BASE, [], [("bookie-policy", "bookie-gpui", kind)])
+                self.assertTrue(checker.check(metadata), kind)
 
     def test_core_depends_on_no_workspace_crate(self):
         metadata = graph(BASE, [], [("bookie-core", "bookie-policy", None)])
@@ -94,7 +91,7 @@ class CrateBoundaryTests(unittest.TestCase):
             [("bookie-app-services", "helper", None), ("helper", "gettext-sys", "build")],
         )
         self.assertIn(
-            "bookie-app-services reaches native gettext package gettext-sys; GTK owns gettext",
+            "bookie-app-services reaches native gettext package gettext-sys",
             checker.check(metadata),
         )
 
@@ -141,25 +138,18 @@ class CrateBoundaryTests(unittest.TestCase):
         )
         self.assertEqual(checker.check(metadata), [])
 
-    def test_each_frontend_may_use_its_gui_in_each_dependency_kind(self):
-        for frontend, gui in (("bookie-app", "gtk4"), ("bookie-gpui", "gpui-pre")):
-            for kind in (None, "build", "dev"):
-                with self.subTest(frontend=frontend, kind=kind):
-                    metadata = graph(BASE, [gui], [(frontend, gui, kind)])
-                    self.assertEqual(checker.check(metadata), [])
+    def test_the_frontend_may_use_gpui_in_each_dependency_kind(self):
+        for kind in (None, "build", "dev"):
+            with self.subTest(kind=kind):
+                metadata = graph(BASE, ["gpui-pre"], [("bookie-gpui", "gpui-pre", kind)])
+                self.assertEqual(checker.check(metadata), [])
 
-    def test_frontends_cannot_reach_the_other_frontend_toolkit(self):
-        for frontend, toolkit in (("bookie-app", "gpui-pre"), ("bookie-gpui", "gtk4")):
-            with self.subTest(frontend=frontend, toolkit=toolkit):
-                metadata = graph(BASE, [toolkit], [(frontend, toolkit, None)])
+    def test_the_frontend_cannot_reach_gtk_or_native_gettext(self):
+        for toolkit in ("gtk4", "gettext-sys"):
+            with self.subTest(toolkit=toolkit):
+                metadata = graph(BASE, [toolkit], [("bookie-gpui", toolkit, None)])
                 problems = checker.check(metadata)
-                self.assertTrue(any(frontend in problem and toolkit in problem for problem in problems), problems)
-
-    def test_frontends_cannot_depend_on_each_other(self):
-        for source, target in (("bookie-app", "bookie-gpui"), ("bookie-gpui", "bookie-app")):
-            with self.subTest(source=source, target=target):
-                metadata = graph(BASE, [], [(source, target, None)])
-                self.assertTrue(checker.check(metadata))
+                self.assertTrue(any("bookie-gpui" in problem and toolkit in problem for problem in problems), problems)
 
     def test_gui_reachability_handles_repeated_edges_and_cycles(self):
         metadata = graph(
@@ -182,14 +172,14 @@ class PreflightListTests(unittest.TestCase):
         self.assertEqual(problems, ["bookie-app-services is missing from CRATES in scripts/preflight.sh"])
 
     def test_frontends_and_the_optional_duckdb_driver_are_exempt(self):
-        metadata = graph(["bookie-core", "bookie-policy", "bookie-app", "bookie-gpui", "bookie-driver-duckdb"], [], [])
+        metadata = graph(["bookie-core", "bookie-policy", "bookie-gpui", "bookie-driver-duckdb"], [], [])
         self.assertEqual(checker.unlisted_in_preflight(metadata, self.SCRIPT), [])
 
     def test_frontends_are_not_default_workspace_members(self):
-        metadata = graph(["bookie-core", "bookie-app", "bookie-gpui"], [], [])
+        metadata = graph(["bookie-core", "bookie-gpui"], [], [])
         metadata["workspace_default_members"] = ["bookie-core 0.1.0"]
         self.assertEqual(checker.default_member_problems(metadata), [])
-        metadata["workspace_default_members"].append("bookie-app 0.1.0")
+        metadata["workspace_default_members"].append("bookie-gpui 0.1.0")
         self.assertTrue(checker.default_member_problems(metadata))
 
 

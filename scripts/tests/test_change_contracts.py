@@ -21,8 +21,8 @@ class ChangeContractTests(unittest.TestCase):
             "required_tests": [],
         }
         exact = {
-            "package": "bookie-app",
-            "target": "--test=stale_grid_update",
+            "package": "bookie-app-services",
+            "target": "--test=it",
             "full_suite": False,
             "required_tests": ["stale_sqlite_grid_update_rolls_back_the_batch"],
         }
@@ -34,8 +34,8 @@ class ChangeContractTests(unittest.TestCase):
         )
         self.assertEqual(
             CHECKER.test_command(exact, exact["required_tests"][0]),
-            ["bash", str(CHECKER.ROOT / "scripts/run-rust-tests.sh"), "--locked", "-p", "bookie-app",
-             "--test=stale_grid_update", "stale_sqlite_grid_update_rolls_back_the_batch", "--", "--exact",
+            ["bash", str(CHECKER.ROOT / "scripts/run-rust-tests.sh"), "--locked", "-p", "bookie-app-services",
+             "--test=it", "stale_sqlite_grid_update_rolls_back_the_batch", "--", "--exact",
              "--test-threads=1"],
         )
 
@@ -46,10 +46,6 @@ class ChangeContractTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "exact-test selector has no Rust function"):
             CHECKER.validate_exact_test_names(data)
-
-    def test_archived_gtk_row_edit_is_not_selected_for_the_shared_gate(self):
-        actions = CHECKER.select_actions(["apps/linux/app/src/ui/browse_tab/row_ops.rs"], CHECKER.load_map())
-        self.assertEqual(actions, [])
 
     def test_clickhouse_source_maps_to_shape_regressions(self):
         data = CHECKER.load_map()
@@ -107,7 +103,6 @@ class ChangeContractTests(unittest.TestCase):
     def test_unmapped_library_changes_are_left_to_the_full_workspace_layer(self):
         for path in [
             "crates/core/src/value.rs",
-            "apps/linux/app/src/ui/row_object.rs",
             "crates/drivers/postgres/src/lib.rs",
         ]:
             with self.subTest(path=path):
@@ -115,10 +110,6 @@ class ChangeContractTests(unittest.TestCase):
 
     def test_driver_integration_test_files_stay_in_the_docker_layer(self):
         actions = CHECKER.select_actions(["crates/drivers/mysql/tests/integration.rs"], CHECKER.load_map())
-        self.assertEqual(actions, [])
-
-    def test_archived_gtk_integration_is_not_selected_for_the_shared_gate(self):
-        actions = CHECKER.select_actions(["apps/linux/app/tests/stale_grid_update.rs"], CHECKER.load_map())
         self.assertEqual(actions, [])
 
     def test_git_paths_are_normalized_to_the_linux_workspace(self):

@@ -33,9 +33,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
-# The integration test includes the value contract by path; the shared exact-grid test also uses this crate.
+# The integration test includes the value contract by path.
 [package.metadata.cargo-shear]
-ignored = ["serde_json", "bookie-app-services"]
+ignored = ["serde_json"]
 
 [lints]
 workspace = true

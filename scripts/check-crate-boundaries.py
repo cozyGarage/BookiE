@@ -2,7 +2,8 @@
 """Fail when a workspace crate depends on a layer it may not use.
 
 The allowed direction is the one in AGENTS.md "Workspace architecture" and ADR 0018: dependencies point
-toward `core`, shared crates may not depend on a GUI toolkit or native gettext, and nothing depends on the application.
+toward `core`, shared crates may not depend on a GUI toolkit, no crate may depend on GTK or native gettext,
+and nothing depends on the application.
 Normal and build dependencies are checked against an allowlist, and so is every crate they pull in
 transitively. Development dependencies may add test-only edges to other workspace crates, but never to the
 application or to a GUI crate.
@@ -17,9 +18,8 @@ import sys
 import tomllib
 from pathlib import Path
 
-GTK_APP = "bookie-app"
 GPUI_APP = "bookie-gpui"
-FRONTENDS = {GTK_APP, GPUI_APP}
+FRONTENDS = {GPUI_APP}
 GTK_GUI = {
     "gtk4", "gtk4-sys", "gdk4", "gdk4-sys", "gdk-pixbuf", "gio", "gio-sys", "glib", "glib-sys",
     "pango", "cairo-rs", "libadwaita", "libadwaita-sys", "sourceview5", "relm4", "relm4-macros",
@@ -81,16 +81,13 @@ def check(metadata):
             elif kinds(dep) & {None, "build"} and name in ALLOWED and target not in ALLOWED[name]:
                 problems.append(f"{name} may not depend on {target}")
         dependencies = closure(ids[name], nodes, names)
-        forbidden_gui = set()
-        if name != GTK_APP:
-            forbidden_gui |= GTK_GUI
+        forbidden_gui = set(GTK_GUI)
         if name != GPUI_APP:
             forbidden_gui |= GPUI_GUI
         for gui in sorted(dependencies & forbidden_gui):
             problems.append(f"{name} reaches the GUI crate {gui} through its dependencies")
-        if name != GTK_APP:
-            for gettext in sorted(dependencies & GTK_GETTEXT):
-                problems.append(f"{name} reaches native gettext package {gettext}; GTK owns gettext")
+        for gettext in sorted(dependencies & GTK_GETTEXT):
+            problems.append(f"{name} reaches native gettext package {gettext}")
     return problems
 
 

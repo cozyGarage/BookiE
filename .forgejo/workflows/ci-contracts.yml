@@ -3,10 +3,10 @@ name: lab-ci-contracts
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "apps/linux/packaging/**", "docs/**", "**.md"]
+    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "docs/**", "**.md"]
   pull_request:
     branches: [main]
-    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "apps/linux/packaging/**", "docs/**", "**.md"]
+    paths: [".github/workflows/**", ".forgejo/workflows/**", ".github/actionlint.yaml", ".github/actions/**", "scripts/**", "docs/**", "**.md"]
   workflow_dispatch:
 
 concurrency:
@@ -129,7 +129,7 @@ jobs:
       - name: Fetch locked application dependencies
         run: cd src && cargo fetch --locked
       - name: Test runner failures and workflow contracts
-        run: cd src && python3 scripts/run-test-layer.py harness packaging-contracts
+        run: cd src && python3 scripts/run-test-layer.py harness
       - name: Prepare artifact runtime
         run: bash src/scripts/ensure-node.sh >> "$GITHUB_PATH"
       - name: Retain evidence even after failure

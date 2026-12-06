@@ -24,7 +24,7 @@ The wordmark is written `BookiE`. The final capital E is set in brass.
 
 All files are vector, except the two PNG exports. Text in every SVG is converted to outlines, so the files look the same without any font installed.
 
-`bookie-mark.svg` is the canonical mark for documentation and the web. The packaged application icon path and install naming live in the [packaging archive](../archive/gtk/platforms-packaging.md#packaged-application-icon).
+`bookie-mark.svg` is the canonical mark for documentation and the web. The packaged application icon is `apps/gpui/packaging/com.bookie.linux.svg`, named after the application ID; the GPUI Linux archive installs it under `share/icons/hicolor/scalable/apps/`.
 
 ![Palette](palette.svg)
 
@@ -77,4 +77,4 @@ Descriptions are short, plain and specific. They say what BookiE does and what i
 
 ## Screenshots
 
-Screenshots in [`docs/images/`](../images/) show real windows from the published Latest package ([`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)), running on a throw-away demo database of a fictional bookshop (invented authors and titles). Take new screenshots at 1400 by 860, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.
+Screenshots in [`docs/images/`](../images/) show real windows from the legacy GTK package ([`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12)), running on a throw-away demo database of a fictional bookshop (invented authors and titles). Take new screenshots at 1400 by 860, in light and dark, with synthetic data only. Never include real hostnames, credentials or customer data.

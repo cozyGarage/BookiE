@@ -156,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn editor_limits_are_shared_with_the_gtk_adapter() {
+    fn editor_limits_pin_the_document_and_line_caps() {
         assert_eq!(SqlTextLimits::EDITOR.max_document_bytes, 8 * 1024 * 1024);
         assert_eq!(SqlTextLimits::EDITOR.max_line_bytes, EDITOR_MAX_SQL_LINE_BYTES);
     }

@@ -56,13 +56,6 @@ pub fn scan(sql: &str, driver_id: &str) -> Vec<CharacterWarning> {
     warnings
 }
 
-/// GTK offsets count Unicode scalar values, not UTF-8 bytes.
-pub fn character_range(sql: &str, range: Range<usize>) -> Option<Range<i32>> {
-    let start = i32::try_from(sql.get(..range.start)?.chars().count()).ok()?;
-    let length = i32::try_from(sql.get(range)?.chars().count()).ok()?;
-    Some(start..start.checked_add(length)?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,9 +69,8 @@ mod tests {
             "Ａ；\u{00a0}‘"
         );
         for warning in warnings {
-            let range = character_range(sql, warning.range.clone()).unwrap();
-            assert_eq!(sql.chars().nth(range.start as usize), Some(warning.character));
-            assert_eq!(range.end - range.start, 1);
+            let flagged = &sql[warning.range.clone()];
+            assert_eq!(flagged.chars().collect::<Vec<_>>(), [warning.character]);
         }
     }
 

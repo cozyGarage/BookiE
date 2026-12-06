@@ -254,7 +254,8 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertEqual(github_jobs, forgejo_jobs)
         self.assertIn("python3 scripts/run-test-layer.py workflow-lint", forgejo)
         self.assertIn("zizmor --offline", forgejo)
-        self.assertIn("python3 scripts/run-test-layer.py harness packaging-contracts", forgejo)
+        self.assertIn("python3 scripts/run-test-layer.py harness", forgejo)
+        self.assertNotIn("packaging-contracts", forgejo)
 
     def test_forgejo_pr_title_workflow_matches_github_merge_rules(self):
         github_path = ROOT / ".github/workflows/pr-title.yml"
@@ -441,26 +442,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn('"$CLIPPY_RESULT" = "skipped" ] && [ "$GPUI_CHANGED" = "false"', result)
         self.assertIn('"$CLIPPY_RESULT" = "success" ] && [ "$GPUI_CHANGED" = "true"', result)
 
-    def test_release_appimage_uses_the_arch_candidate_vendor_inputs_offline(self):
-        release = (ROOT / ".github/workflows/release.yml").read_text()
-        builder = (ROOT / "scripts/build-appimage.sh").read_text()
-        appimage_job = re.search(r"(?ms)^  appimage:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", release).group(1)
-        arch_job = re.search(r"(?ms)^  arch:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", release).group(1)
-
-        self.assertIn("needs: [prepare, arch]", appimage_job)
-        self.assertIn("actions/download-artifact", appimage_job)
-        self.assertIn("name: release-inputs", appimage_job)
-        self.assertIn("BOOKIE_RELEASE_INPUTS_DIR", appimage_job)
-        self.assertIn("BOOKIE_RELEASE_COMMIT: ${{ github.sha }}", appimage_job)
-        self.assertIn("BOOKIE_RELEASE_VERSION: ${{ needs.prepare.outputs.version }}", appimage_job)
-        self.assertIn("name: release-inputs", arch_job)
-        self.assertIn("target/arch-release-inputs/bookie-*", arch_job)
-        self.assertIn("validate_release_inputs.py", builder)
-        self.assertIn("CARGO_NET_OFFLINE=true", builder)
-        self.assertIn("BUILD_INPUTS.json", builder)
-        self.assertIn("appimage_build_toolchain", builder)
-        self.assertIn("vendor_archive", builder)
-
     def test_test_bundle_groups_cover_their_consumers_without_copying_every_test_binary(self):
         bundle_config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         bundle_groups = bundle_config["groups"]
@@ -489,7 +470,7 @@ class CiWorkflowTests(unittest.TestCase):
             {"bookie-core", "bookie-driver-postgres", "bookie-driver-sqlite", "bookie-policy"},
         )
         self.assertNotIn("bin", bundle_groups["direct"])
-        self.assertFalse(bundle_helper.target_selected("bookie-app", "lib", set(), direct))
+        self.assertFalse(bundle_helper.target_selected("bookie-gpui", "lib", set(), direct))
         self.assertFalse(bundle_helper.target_selected("bookie-driver-duckdb", "test", set(), direct))
         self.assertEqual(
             set(bundle_groups),
@@ -497,7 +478,7 @@ class CiWorkflowTests(unittest.TestCase):
              "pg-release", "socket-ssh", "driver-tls", "keyring"},
         )
         self.assertTrue({"bookie-mcp", "bookie-policy"} <= set(bundle_groups["consumers"]["lib"] + bundle_groups["consumers"]["test"]))
-        self.assertNotIn("bookie-app", bundle_groups["consumers"]["test"])
+        self.assertNotIn("bookie-gpui", bundle_groups["consumers"]["test"])
         required_binaries = {
             "sandbox": {"bookie-agentd", "bookie-ssh"},
             "pg-release": {"bookie-agentd"},
@@ -515,16 +496,16 @@ class CiWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             messages = root / "build.jsonl"
-            app_binary = root / "bookie-app"
+            app_binary = root / "bookie-gpui"
             test_binary = root / "postgres-test"
             app_binary.write_bytes(b"app")
             test_binary.write_bytes(b"test")
             packages = [
-                {"id": "app", "name": "bookie-app", "manifest_path": str(ROOT / "apps/linux/app/Cargo.toml")},
+                {"id": "app", "name": "bookie-gpui", "manifest_path": str(ROOT / "apps/gpui/Cargo.toml")},
                 {"id": "postgres", "name": "bookie-driver-postgres", "manifest_path": str(ROOT / "crates/drivers/postgres/Cargo.toml")},
             ]
             messages.write_text("\n".join(json.dumps(message) for message in (
-                {"reason": "compiler-artifact", "package_id": "app", "target": {"kind": ["bin"], "name": "bookie-app"},
+                {"reason": "compiler-artifact", "package_id": "app", "target": {"kind": ["bin"], "name": "bookie-gpui"},
                  "profile": {"test": False}, "executable": str(app_binary)},
                 {"reason": "compiler-artifact", "package_id": "postgres", "target": {"kind": ["test"], "name": "integration"},
                  "profile": {"test": True}, "executable": str(test_binary)},
@@ -541,16 +522,16 @@ class CiWorkflowTests(unittest.TestCase):
                     ("bookie-driver-postgres", "test"),
                 })
                 bundle_helper.create(root / "direct", messages, "revision", "direct", package_kinds={
-                    ("bookie-app", "bin"), ("bookie-driver-postgres", "test"),
+                    ("bookie-gpui", "bin"), ("bookie-driver-postgres", "test"),
                 })
 
             index = json.loads((root / "bundle/index.json").read_text())
             self.assertEqual(index["binaries"], {})
-            self.assertNotIn("bin/bookie-app", index["files"])
+            self.assertNotIn("bin/bookie-gpui", index["files"])
             direct_index = json.loads((root / "direct/index.json").read_text())
             self.assertEqual(direct_index["binaries"], {})
 
-    def test_headless_bundles_do_not_require_gtk_schemas(self):
+    def test_bundles_do_not_compile_gsettings_schemas(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             executable = root / "gpui-test"
@@ -570,20 +551,11 @@ class CiWorkflowTests(unittest.TestCase):
 
             with patch.object(bundle_helper.subprocess, "check_output", side_effect=check_output), \
                     patch.object(bundle_helper.subprocess, "run") as run:
-                for group in ("gpui", "driver-core", "keyring"):
+                for group in ("gpui", "default", "unit", "driver-core", "keyring"):
                     bundle_helper.create(root / group, messages, "revision", group)
             run.assert_not_called()
-            for group in ("gpui", "driver-core", "keyring"):
+            for group in ("gpui", "default", "unit", "driver-core", "keyring"):
                 self.assertEqual(bundle_helper.verify(root / group, "revision", group)["build_group"], group)
-
-    def test_only_gtk_test_bundle_groups_require_schemas(self):
-        for group in ("gpui", "workspace", "sandbox", "direct", "consumers", "pg-release", "driver-core",
-                      "driver-analytics", "driver-extended", "drivers", "socket-ssh", "driver-tls", "keyring"):
-            with self.subTest(group=group):
-                self.assertFalse(bundle_helper.needs_gtk_schemas(group))
-        for group in ("default", "unit"):
-            with self.subTest(group=group):
-                self.assertTrue(bundle_helper.needs_gtk_schemas(group))
 
     def test_forgejo_driver_core_bundle_includes_pg_dump_targets(self):
         bundle_groups = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())["groups"]
@@ -666,30 +638,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertNotIn("  unused-dependencies:", contracts)
         self.assertNotIn('"**/Cargo.toml"', contracts)
         self.assertNotIn('"Cargo.lock"', contracts)
-
-    def test_packaging_contracts_run_in_both_hosted_gates(self):
-        layers = json.loads((ROOT / "scripts/test-layers.json").read_text())["layers"]
-        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        guards = re.search(r"(?ms)^  guards:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", forgejo).group(1)
-        harness = (ROOT / "scripts/test-harness.sh").read_text()
-
-        self.assertEqual(layers["packaging-contracts"]["hosted_gate"],
-                         "Linux CI contracts / harness; lab-ci / guards; lab-ci-contracts / harness")
-        github = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        github_guards = re.search(r"(?ms)^  guards:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", github).group(1)
-        self.assertIn("bash scripts/test-harness.sh", guards)
-        self.assertIn("bash scripts/test-harness.sh", github_guards)
-        for command in (
-            "python3 scripts/check-crate-boundaries.py",
-            "python3 scripts/check-driver-id-branches.py",
-            "python3 scripts/check-ui-patterns.py",
-            "python3 scripts/release-notes.py fragments",
-        ):
-            with self.subTest(command=command):
-                self.assertIn(command, guards)
-                self.assertIn(command, github_guards)
-        self.assertIn("python3 scripts/tests/test_arch_candidate.py", harness)
-        self.assertIn("python3 scripts/tests/test_deb_package.py", harness)
 
     def test_forgejo_runs_the_shared_security_policy_layer(self):
         forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
@@ -1246,7 +1194,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("bookie-driver-redis", (ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         self.assertIn("--package-kind", builder)
         self.assertIn("ci-test-bundle-groups.json", builder)
-        self.assertIn("nextest archive --locked --workspace --exclude bookie-app --exclude bookie-gpui --lib --bins --tests", builder)
+        self.assertIn("nextest archive --locked --workspace --exclude bookie-gpui --lib --bins --tests", builder)
         self.assertIn("--group workspace", builder)
         self.assertNotIn("sandbox-nextest.tar.zst", builder)
         bundle_config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
@@ -1309,11 +1257,8 @@ class CiWorkflowTests(unittest.TestCase):
                 job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
                 dependencies = re.search(r"(?m)^    needs: \[(.+)\]$", job).group(1)
                 expected = {"pin-revision", "guards", "clippy"}
-                if name not in {"supply-chain", "gtk", "gtk-server"}:
+                if name != "supply-chain":
                     expected.add("test-build")
-                if name in {"gtk", "gtk-server"}:
-                    expected.remove("clippy")
-                    expected.add("linux-build")
                 self.assertEqual({item.strip() for item in dependencies.split(",")}, expected)
         for name in ("unit", "sandbox"):
             job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
@@ -1399,7 +1344,7 @@ class CiWorkflowTests(unittest.TestCase):
         harness = (ROOT / "scripts/test-harness.sh").read_text()
         self.assertLess(
             harness.index("scripts/ensure-cargo-about.sh"),
-            harness.index("scripts/update-third-party-notices.py --check"),
+            harness.index("scripts/update-third-party-notices.py --gpui-output"),
         )
 
     def test_forgejo_ci_concurrency_group_is_per_ref(self):
@@ -1481,55 +1426,9 @@ class CiWorkflowTests(unittest.TestCase):
         ]:
             self.assertIn(f"-p {package} --test {target} -- --include-ignored --test-threads=1", local)
         registry = json.loads((ROOT / "scripts/isolated-tests.json").read_text())
-        self.assertEqual({entry[0] for entry in registry["gtk"]}, {"bookie-app"})
-        self.assertEqual(
-            {entry[2].split("::")[-1] for entry in registry["app-server"]},
-            {
-                "postgres_numeric_parser_outputs_round_trip_through_server",
-                "postgres_extended_temporal_grid_edits_preserve_native_values",
-                "value_contract_postgres_temporal_array_grid_edits_preserve_boundaries_and_siblings",
-                "value_contract_postgres_float4_array_grid_edit_preserves_extreme_values_and_sibling",
-                "value_contract_postgres_integer_array_grid_edits_preserve_width_and_siblings",
-                "value_contract_postgres_text_array_grid_edit_preserves_escaped_values_and_siblings",
-                "value_contract_postgres_bit_array_grid_edit_preserves_wire_values_and_sibling",
-                "value_contract_postgres_citext_array_grid_edit_preserves_case_nulls_and_sibling",
-                "value_contract_clickhouse_enum8_and_enum16_preserve_labels_and_refuse_ambiguous_edits",
-                "value_contract_mysql_unparseable_procedure_uses_human_approval_before_execution",
-                "value_contract_mongodb_int32_grid_edit_preserves_integer_width",
-                "value_contract_mongodb_date_grid_edit_preserves_millisecond_instant",
-                "value_contract_mongodb_decimal128_grid_edit_preserves_wide_precision",
-                "value_contract_mongodb_nested_document_edit_preserves_extended_bson_and_row_identity",
-                "value_contract_mongodb_off_page_type_change_during_census_refuses_edit",
-                "value_contract_mongodb_browse_uses_a_bounded_sample_and_page_find",
-                "value_contract_mongodb_census_is_not_a_snapshot_for_already_read_documents",
-                "value_contract_mongodb_run_find_merges_page_types_and_exports_materialized_values",
-                "postgres_value_query_refetches_by_enum_and_domain_composite_key",
-                "a_select_that_calls_a_writing_function_runs_outside_a_read_only_cursor",
-                "mysql_value_query_refetches_the_exact_blob_for_a_composite_key",
-                "mssql_value_query_refetches_the_exact_blob_for_a_composite_key",
-                "clickhouse_value_query_refuses_duplicate_sort_keys",
-                "mongodb_guarded_refetch_preserves_long_text_and_binary_values",
-                "redis_guarded_refetch_preserves_binary_key_and_value",
-                "value_contract_mysql_unsigned_integer_grid_edits_refuse_coercion_and_preserve_u64",
-                "value_contract_mysql_temporal_parser_keyed_edit_preserves_native_values_and_siblings",
-                "value_contract_mysql_enum_set_keyed_edits_preserve_native_values_across_sql_modes",
-                "value_contract_mariadb_enum_set_grid_edit_preserves_values_across_sql_modes",
-                "value_contract_mysql_spatial_grid_refusal_preserves_native_bytes",
-                "value_contract_mysql_bit_parser_edits_preserve_native_values",
-                "value_contract_mongodb_collection_wide_mixed_metadata_refuses_edit",
-                "value_contract_mssql_legacy_datetime_text_grid_edit_preserves_wire_value_and_siblings",
-                "value_contract_mssql_datetimeoffset_grid_edit_preserves_local_time_offset_and_siblings",
-                "value_contract_mssql_max_values_survive_connection_session_and_consumers",
-                "value_contract_mssql_server_owned_columns_use_native_defaults_across_consumers",
-                "value_contract_postgres_csv_import_preserves_explicit_identity_values",
-                "a_pinned_spooled_page_reloads_without_retaining_its_payload",
-                "evicting_old_stream_pins_releases_their_pages_and_unpin_releases_the_rest",
-                "closing_one_of_two_editors_releases_only_its_pinned_and_active_stream_pages",
-                "mcp_catalog_tools_follow_restricted_postgres_role_visibility",
-            },
-        )
+        self.assertEqual(set(registry), {"keyring", "keyring-fresh"})
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
-        fast = workflow.split("  consumers:\n", 1)[1].split("  gtk-safety:\n", 1)[0]
+        fast = workflow.split("  consumers:\n", 1)[1].split("\n  keyring:\n", 1)[0]
         for required in [
             "run-test-layer.py app-server",
             "/var/run/docker.sock:/var/run/docker.sock",
@@ -1608,10 +1507,10 @@ class CiWorkflowTests(unittest.TestCase):
             self.assertIn("App server", row)
             self.assertIn("scripts/run-test-layer.py app-server", row)
 
-    def test_ignored_arch_source_does_not_hide_new_nonignored_inventory_tests(self):
+    def test_ignored_generated_source_does_not_hide_new_nonignored_inventory_tests(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / ".gitignore").write_text("apps/linux/packaging/arch/src/\n")
+            (root / ".gitignore").write_text("crates/generated/\n")
             (root / "Cargo.toml").write_text('[workspace]\nmembers = ["crates/core"]\nresolver = "3"\n')
             crate = root / "crates/core"
             (crate / "src").mkdir(parents=True)
@@ -1623,7 +1522,7 @@ class CiWorkflowTests(unittest.TestCase):
             )
             untracked = crate / "src/new_test.rs"
             untracked.write_text('#[ignore = "requires Docker"]\nfn untracked_ignored_test() {}\n')
-            generated = root / "apps/linux/packaging/arch/src/BookiE/apps/linux/app/src/copied.rs"
+            generated = root / "crates/generated/src/copied.rs"
             generated.parent.mkdir(parents=True)
             generated.write_text('#[ignore = "requires Docker"]\nfn copied_ignored_test() {}\n')
             (root / "scripts").mkdir()
@@ -1656,7 +1555,7 @@ class CiWorkflowTests(unittest.TestCase):
         ci = (ROOT / ".forgejo/workflows/ci.yml").read_text()
         selection = "--workspace --lib --bins"
         self.assertIn("--archive-file \"$BOOKIE_TEST_BUNDLE/nextest.tar.zst\"", ci)
-        self.assertIn("-E '(kind(lib) | kind(bin)) & !package(=bookie-app) & !package(=bookie-gpui)'", ci)
+        self.assertIn("-E '(kind(lib) | kind(bin)) & !package(=bookie-gpui)'", ci)
         self.assertIn('"$ROOT/scripts/ensure-nextest.sh"', full)
         self.assertIn(f'nextest run {selection} --profile "${{BOOKIE_NEXTEST_PROFILE:-default}}" --no-tests=fail', full)
         self.assertNotIn("cargo test --workspace", full)
@@ -1990,8 +1889,6 @@ class CiWorkflowTests(unittest.TestCase):
         script = (ROOT / "scripts/test-postgres-release.sh").read_text()
         self.assertIn('BOOKIE_REQUIRE_PREBUILT', script)
         self.assertIn('cargo build --locked -p bookie-ssh --bin bookie-askpass', script)
-        self.assertNotIn('cargo build --locked -p bookie-app', script)
-        self.assertNotIn('test-gtk-safety.sh', script)
         self.assertIn('-p bookie-agentd --test g5_system_openssh', script)
         self.assertIn('-p bookie-agentd --test mtls', script)
         self.assertIn('-p bookie-release-tests --tests', script)
@@ -2057,176 +1954,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("needs: [pin-revision, ensure-ci-build-image]", builder)
         self.assertIn("bash scripts/build-test-bundles.sh", builder)
         self.assertIn("pg-release", builder)
-
-    def test_gtk_scripts_reduce_xvfb_display_collisions(self):
-        for path in [
-            "scripts/test-gtk-widgets.sh",
-            "scripts/test-gtk-safety.sh",
-        ]:
-            with self.subTest(path=path):
-                script = (ROOT / path).read_text()
-                self.assertIn("xvfb_server_num=$((1000 + RANDOM))", script)
-                self.assertIn('xvfb-run --auto-servernum --server-num="$xvfb_server_num"', script)
-                self.assertNotIn("--auto-display", script)
-                self.assertNotIn("xvfb-run -a", script)
-
-    def test_widget_wrapper_reports_xvfb_failure_and_preserves_test_status(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            binaries = directory / "bin"
-            binaries.mkdir()
-            xdpyinfo_log = directory / "xdpyinfo.log"
-            commands = {
-                "dbus-run-session": "while [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
-                "xvfb-run": (
-                    "error_file=/dev/null\n"
-                    "while [ $# -gt 0 ]; do\n"
-                    "  case \"$1\" in\n"
-                    "    -e) error_file=$2; shift 2 ;;\n"
-                    "    -s|--server-num) shift 2 ;;\n"
-                    "    --server-num=*) display=${1#*=}; shift ;;\n"
-                    "    --auto-servernum) shift ;;\n"
-                    "    *) break ;;\n"
-                    "  esac\n"
-                    "done\n"
-                    "printf 'simulated Xvfb startup failure\\n' > \"$error_file\"\n"
-                    "DISPLAY=:\"${display:-1234}\" exec \"$@\"\n"
-                ),
-                "python3": "printf 'simulated GTK initialization failure\\n' >&2\nexit 23\n",
-                "localedef": "exit 0\n",
-                "xdpyinfo": "printf '%s\\n' \"$*\" >> \"$XDPYINFO_LOG\"\nexit 1\n",
-            }
-            for name, contents in commands.items():
-                executable = binaries / name
-                executable.write_text("#!/bin/sh\n" + contents)
-                executable.chmod(0o755)
-            environment = os.environ.copy()
-            environment.update(
-                {
-                    "PATH": f"{binaries}{os.pathsep}{environment['PATH']}",
-                    "XDPYINFO_LOG": str(xdpyinfo_log),
-                    "GITHUB_RUN_ID": "unit-run",
-                    "GITHUB_RUN_ATTEMPT": "2",
-                    "GITHUB_JOB": "widgets",
-                }
-            )
-            result = subprocess.run(
-                ["bash", str(ROOT / "scripts/test-gtk-widgets.sh")],
-                cwd=ROOT,
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(result.returncode, 23, result.stderr)
-            self.assertIn("simulated Xvfb startup failure", result.stderr)
-            self.assertIn("unit-run", result.stderr)
-            self.assertIn("attempt=2", result.stderr)
-            self.assertIn("widgets", result.stderr)
-            self.assertIn("exit=23", result.stderr)
-            self.assertIn("display_alive=unavailable", result.stderr)
-            self.assertIn("-display :", xdpyinfo_log.read_text())
-
-    def test_widget_wrapper_generates_missing_locale_in_its_private_directory(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            binaries = directory / "bin"
-            binaries.mkdir()
-            locale_log = directory / "locale.log"
-            localedef_log = directory / "localedef.log"
-            for name, contents in {
-                "dbus-run-session": "while [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
-                "xvfb-run": (
-                    "while [ $# -gt 0 ]; do\n"
-                    "  case \"$1\" in\n"
-                    "    -e|-s|--server-num) shift 2 ;;\n"
-                    "    --server-num=*) shift ;;\n"
-                    "    --auto-servernum) shift ;;\n"
-                    "    *) break ;;\n"
-                    "  esac\n"
-                    "done\n"
-                    "DISPLAY=:1234 exec \"$@\"\n"
-                ),
-                "localedef": "printf '%s\\n' \"$*\" > \"$LOCALEDEF_LOG\"\nmkdir -p \"${6%/*}\"\n",
-                "python3": (
-                    "if [ \"$1\" = -c ]; then exit 1; fi\n"
-                    "printf '%s\\n%s\\n' \"$LOCPATH\" \"$XDG_RUNTIME_DIR\" > \"$LOCALE_LOG\"\n"
-                ),
-            }.items():
-                executable = binaries / name
-                executable.write_text("#!/bin/sh\n" + contents)
-                executable.chmod(0o755)
-            environment = os.environ.copy()
-            environment.update(
-                {
-                    "PATH": f"{binaries}{os.pathsep}{environment['PATH']}",
-                    "LOCALE_LOG": str(locale_log),
-                    "LOCALEDEF_LOG": str(localedef_log),
-                }
-            )
-            result = subprocess.run(
-                ["bash", str(ROOT / "scripts/test-gtk-widgets.sh")],
-                cwd=ROOT,
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            locale_path, runtime_path = locale_log.read_text().splitlines()
-            self.assertEqual(Path(locale_path).parent, Path(runtime_path).parent)
-            self.assertTrue(localedef_log.read_text().endswith(f" {locale_path}/en_US.UTF-8\n"))
-
-    def test_widget_wrapper_falls_back_to_c_utf8_when_locale_data_is_missing(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            binaries = directory / "bin"
-            binaries.mkdir()
-            locale_log = directory / "locale.log"
-            for name, contents in {
-                "dbus-run-session": "while [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n",
-                "xvfb-run": (
-                    "while [ $# -gt 0 ]; do\n"
-                    "  case \"$1\" in\n"
-                    "    -e|-s|--server-num) shift 2 ;;\n"
-                    "    --server-num=*) shift ;;\n"
-                    "    --auto-servernum) shift ;;\n"
-                    "    *) break ;;\n"
-                    "  esac\n"
-                    "done\n"
-                    "DISPLAY=:1234 exec \"$@\"\n"
-                ),
-                "localedef": "exit 1\n",
-                "python3": (
-                    "if [ \"$1\" = -c ]; then\n"
-                    "  case \"$2\" in *C.UTF-8*) exit 0 ;; *) exit 1 ;; esac\n"
-                    "fi\n"
-                    "printf '%s\\n%s\\n' \"$LC_ALL\" \"$XDG_RUNTIME_DIR\" > \"$LOCALE_LOG\"\n"
-                ),
-            }.items():
-                executable = binaries / name
-                executable.write_text("#!/bin/sh\n" + contents)
-                executable.chmod(0o755)
-            environment = os.environ.copy()
-            environment.update(
-                {
-                    "PATH": f"{binaries}{os.pathsep}{environment['PATH']}",
-                    "LOCALE_LOG": str(locale_log),
-                    "LC_ALL": "",
-                }
-            )
-            result = subprocess.run(
-                ["bash", str(ROOT / "scripts/test-gtk-widgets.sh")],
-                cwd=ROOT,
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            locale_name, runtime_path = locale_log.read_text().splitlines()
-            self.assertEqual(locale_name, "C.UTF-8")
-            self.assertTrue(runtime_path.endswith("/runtime"))
 
     def test_postgres_release_keeps_headless_fixture_and_audit_coverage(self):
         script = (ROOT / "scripts/test-postgres-release.sh").read_text()
@@ -2298,12 +2025,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(match)
         self.assertRegex(match.group("job"), r"(?m)^          fetch-depth: 0$")
 
-    def test_arch_package_container_mounts_the_repository_root(self):
-        script = (ROOT / "scripts/test-arch-package-container.sh").read_text()
-        self.assertIn('-v "$PWD:/src:ro"', script)
-        self.assertNotIn('$PWD/..', script)
-
-
     def test_forgejo_artifact_actions_are_pinned_and_bootstrap_their_runtime(self):
         allowed = {
             "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
@@ -2325,96 +2046,6 @@ class CiWorkflowTests(unittest.TestCase):
                 if artifact_actions:
                     self.assertLess(job.index("ensure-node.sh"), job.index(artifact_actions[0]), workflow.name)
                     self.assertIn('>> "$GITHUB_PATH"', job)
-
-
-    def test_gtk_safety_uses_private_atspi_activation(self):
-        script = (ROOT / "scripts/test-gtk-safety.sh").read_text()
-        self.assertIn('XDG_DATA_HOME="$gtk_runtime/data"', script)
-        self.assertIn("org.a11y.Bus.service", script)
-        self.assertIn('cp "/usr/share/dbus-1/services/org.a11y.Bus.service"', script)
-        self.assertIn('"$gtk_runtime/data/dbus-1/services/org.a11y.Bus.service"', script)
-        self.assertLess(script.index("xvfb-run --auto-servernum"), script.index('dbus-run-session -- "$ROOT/scripts/test-gtk-safety.sh"'))
-
-    def test_distro_package_builder_uses_a_distinct_image_tag(self):
-        builder = (ROOT / "scripts/distro-floor-package.sh").read_text()
-        self.assertIn("image=bookie-floor-package-debian-testing", builder)
-        self.assertIn('docker build -q -t "$image"', builder)
-        self.assertIn('"$image" bash -ceu', builder)
-
-
-    def test_packaged_distro_smoke_does_not_mount_a_stale_build_target(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            binaries = directory / "bin"
-            binaries.mkdir()
-            docker_log = directory / "docker-args"
-            docker = binaries / "docker"
-            docker.write_text(
-                "#!/bin/sh\nprintf '%s\\0' \"$@\" >> \"$DOCKER_ARG_LOG\"\nprintf '\\n' >> \"$DOCKER_ARG_LOG\"\n"
-            )
-            docker.chmod(0o755)
-            package = directory / "bookie.deb"
-            package.write_bytes(b"package")
-            environment = os.environ.copy()
-            environment["PATH"] = f"{binaries}{os.pathsep}{environment['PATH']}"
-            environment["DOCKER_ARG_LOG"] = str(docker_log)
-            environment["DISTRO_FLOOR_PACKAGE"] = str(package)
-
-            result = subprocess.run(
-                ["bash", str(ROOT / "scripts/test-distro-floor.sh"), "debian:testing"],
-                cwd=ROOT,
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            calls = docker_log.read_bytes().splitlines()
-            self.assertTrue(calls)
-            self.assertFalse(any(b":/target" in call for call in calls))
-
-    def test_distro_runtime_retries_a_docker_hub_rate_limit(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            binaries = directory / "bin"
-            binaries.mkdir()
-            docker_count = directory / "docker-count"
-            docker = binaries / "docker"
-            docker.write_text(
-                "#!/bin/sh\n"
-                "if [ \"$1\" = build ]; then\n"
-                "  count=$(cat \"$DOCKER_COUNT_FILE\" 2>/dev/null || printf 0)\n"
-                "  count=$((count + 1))\n"
-                "  printf '%s' \"$count\" > \"$DOCKER_COUNT_FILE\"\n"
-                "  if [ \"$count\" -eq 1 ]; then\n"
-                "    echo '429 Too Many Requests'\n"
-                "    exit 1\n"
-                "  fi\n"
-                "fi\n"
-            )
-            docker.chmod(0o755)
-            sleep = binaries / "sleep"
-            sleep.write_text("#!/bin/sh\nexit 0\n")
-            sleep.chmod(0o755)
-            package = directory / "bookie.deb"
-            package.write_bytes(b"package")
-            environment = os.environ.copy()
-            environment["PATH"] = f"{binaries}{os.pathsep}{environment['PATH']}"
-            environment["DOCKER_COUNT_FILE"] = str(docker_count)
-            environment["DISTRO_FLOOR_PACKAGE"] = str(package)
-
-            result = subprocess.run(
-                ["bash", str(ROOT / "scripts/test-distro-floor.sh"), "debian:testing"],
-                cwd=ROOT,
-                env=environment,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(docker_count.read_text(), "2")
 
 
 nightly_plan_spec = importlib.util.spec_from_file_location("ci_nightly_plan", ROOT / "scripts/ci-nightly-plan.py")

@@ -59,7 +59,7 @@
     },
     "full": {
       "purpose": "Default workspace formatting, Clippy, unit and sandbox regressions",
-      "prerequisites": "Rust 1.100; GTK and GPUI native development libraries",
+      "prerequisites": "Rust 1.100; GPUI native development libraries",
       "hosted_gate": "Build Linux / guards, clippy, unit and sandbox; lab-ci / guards, clippy, unit and sandbox",
       "steps": [
         {
@@ -96,22 +96,6 @@
         }
       ]
     },
-    "gtk-app": {
-      "purpose": "GTK app Clippy and library/binary unit regressions for focused local validation",
-      "prerequisites": "Rust 1.100; GTK 4.24 development stack",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/ci-local.sh",
-            "gtk-app"
-          ],
-          "timeout_seconds": 1800,
-          "evidence": "rust-tests"
-        }
-      ]
-    },
     "change-contracts": {
       "purpose": "Run focused, required regressions for changed value-path Rust files",
       "prerequisites": "Python 3; Rust 1.100; mapped crates' native development libraries",
@@ -129,7 +113,7 @@
     },
     "sandbox": {
       "purpose": "Tests without database containers or a display",
-      "prerequisites": "Rust 1.100; native non-GTK development libraries; local sockets permitted",
+      "prerequisites": "Rust 1.100; native development libraries; local sockets permitted",
       "hosted_gate": "Build Linux / sandbox; lab-ci / sandbox",
       "steps": [
         {
@@ -507,21 +491,6 @@
         }
       ]
     },
-    "widgets": {
-      "purpose": "Isolated GTK widget contracts",
-      "prerequisites": "Rust 1.100; GTK 4.24 development stack; Xvfb; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-widgets.sh"
-          ],
-          "timeout_seconds": 900,
-          "evidence": "exit"
-        }
-      ]
-    },
     "keyring": {
       "purpose": "Secret Service persistence and transport contracts",
       "prerequisites": "Rust 1.100; gnome-keyring; libsecret tools; private D-Bus",
@@ -533,96 +502,6 @@
             "scripts/test-secret-service.sh"
           ],
           "timeout_seconds": 900,
-          "evidence": "exit"
-        }
-      ]
-    },
-    "ui": {
-      "purpose": "Installed application safety flows through AT-SPI under X11",
-      "prerequisites": "GTK 4.24; Rust 1.100 or BOOKIE_GTK_BINARY; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-safety.sh"
-          ],
-          "timeout_seconds": 1800,
-          "evidence": "exit"
-        }
-      ]
-    },
-    "gtk-clickhouse": {
-      "purpose": "Installed GTK Enum16 grid edit and Structure metadata notices against ClickHouse",
-      "prerequisites": "GTK 4.24; Docker with clickhouse/clickhouse-server:24.8; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-clickhouse.sh"
-          ],
-          "timeout_seconds": 1500,
-          "evidence": "exit"
-        }
-      ]
-    },
-    "gtk-postgres": {
-      "purpose": "Installed GTK database flows against PostgreSQL",
-      "prerequisites": "GTK 4.24; Docker with postgres:17-alpine; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-postgres.sh"
-          ],
-          "timeout_seconds": 1800,
-          "evidence": "exit"
-        }
-      ]
-    },
-    "gtk-mysql": {
-      "purpose": "Installed GTK database flows against MySQL",
-      "prerequisites": "GTK 4.24; Docker with mysql:8.0; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-mysql.sh"
-          ],
-          "timeout_seconds": 1800,
-          "evidence": "exit"
-        }
-      ]
-    },
-    "gtk-mysql-approval": {
-      "purpose": "Human approval dialog policy and dispatch against a native MySQL fixture",
-      "prerequisites": "GTK 4.24; Docker with mysql:8.0; gnome-keyring; libsecret tools; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-mysql-approval.sh"
-          ],
-          "timeout_seconds": 900,
-          "evidence": "exit"
-        }
-      ]
-    },
-    "gtk-mongodb": {
-      "purpose": "Installed GTK MongoDB cursor observation and native grid edit",
-      "prerequisites": "GTK 4.24; Docker with mongo:7; Rust 1.100; Xvfb; PyAT-SPI; private D-Bus",
-      "hosted_gate": "None; historical GTK local validation only",
-      "steps": [
-        {
-          "argv": [
-            "bash",
-            "scripts/test-gtk-mongodb.sh"
-          ],
-          "timeout_seconds": 1800,
           "evidence": "exit"
         }
       ]
@@ -644,7 +523,7 @@
     },
     "security-policy": {
       "purpose": "Policy and MCP authorization, input limits and audit regressions",
-      "prerequisites": "Rust 1.100; native non-GTK libraries; local sockets permitted",
+      "prerequisites": "Rust 1.100; native development libraries; local sockets permitted",
       "hosted_gate": "Linux Security / security-policy; lab-ci / security-policy",
       "steps": [
         {
@@ -701,36 +580,6 @@
           ],
           "timeout_seconds": 900,
           "evidence": "exit"
-        }
-      ]
-    },
-    "packaging-contracts": {
-      "purpose": "Candidate archive and Debian package validator regressions, not installation acceptance",
-      "prerequisites": "Python 3; Git; tar; dpkg-deb",
-      "hosted_gate": "Linux CI contracts / harness; lab-ci / guards; lab-ci-contracts / harness",
-      "steps": [
-        {
-          "argv": [
-            "python3",
-            "scripts/tests/test_arch_candidate.py"
-          ],
-          "timeout_seconds": 180,
-          "evidence": "exit",
-          "required_tools": [
-            "git",
-            "tar"
-          ]
-        },
-        {
-          "argv": [
-            "python3",
-            "scripts/tests/test_deb_package.py"
-          ],
-          "timeout_seconds": 180,
-          "evidence": "exit",
-          "required_tools": [
-            "dpkg-deb"
-          ]
         }
       ]
     },
@@ -791,8 +640,6 @@
             "cargo",
             "check",
             "--workspace",
-            "--exclude",
-            "bookie-app",
             "--exclude",
             "bookie-gpui",
             "--all-targets",
