@@ -437,7 +437,7 @@ impl GridView {
         self.clear_fk_peek();
         self.status = "Connecting…".into();
         let requested = origin.clone();
-        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         self.begin_background_with_context(

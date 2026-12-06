@@ -478,6 +478,15 @@ pub(crate) fn confirm_dialog(
     actions: impl IntoIterator<Item = Button>,
     theme: Theme,
 ) -> Stateful<Div> {
+    confirm_dialog_with_field(dialog, None, actions, theme)
+}
+
+pub(crate) fn confirm_dialog_with_field(
+    dialog: ConfirmDialog,
+    field: Option<AnyElement>,
+    actions: impl IntoIterator<Item = Button>,
+    theme: Theme,
+) -> Stateful<Div> {
     let id = dialog.id;
     let surface = format!("{id}-dialog");
     let selector = surface.clone();
@@ -507,6 +516,7 @@ pub(crate) fn confirm_dialog(
                     .sql
                     .map(|sql| sql_preview(format!("{id}-sql"), sql, size::SAVE_PREVIEW_MAX_HEIGHT, theme)),
             )
+            .children(field)
             .child(
                 div()
                     .debug_selector(move || format!("{id}-actions"))
