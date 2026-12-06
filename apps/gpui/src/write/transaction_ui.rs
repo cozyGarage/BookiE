@@ -74,7 +74,7 @@ impl GridView {
             return;
         };
         let approvals = self.approval.tx.clone();
-        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         self.status = "Starting a transaction…".into();

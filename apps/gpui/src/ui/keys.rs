@@ -11,6 +11,13 @@ impl GridView {
     pub(crate) fn intercept_key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         let top = self.top_surface();
+        if self.ssh_secret_has_keyboard() {
+            if key == "escape" {
+                self.surface_key(key, cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
         if top.is_some_and(Surface::blocks_keys) {
             if key == "escape"
                 || (key == "enter"
@@ -366,6 +373,9 @@ impl GridView {
     }
 
     pub(crate) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.ssh_secret_has_keyboard() {
+            return;
+        }
         if self.approval.current.is_some() || self.save.pending.is_some() {
             if !matches!(event.keystroke.key.as_str(), "tab" | "enter" | "space") {
                 cx.stop_propagation();
