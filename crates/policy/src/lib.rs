@@ -8,6 +8,7 @@ mod audit_reconciliation;
 mod blast_radius;
 mod catalog_effect;
 mod classify;
+mod clickhouse_functions;
 mod clickhouse_scalar_with;
 mod oracle_bare_calls;
 mod oracle_functions;

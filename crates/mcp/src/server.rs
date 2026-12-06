@@ -495,23 +495,23 @@ pub(crate) fn tool_description(name: &str) -> &'static str {
         }
         "describe_table" => "Describe columns of a table",
         "execute_query" => {
-            "Run a read SQL query (writes require tools:write scope and policy approval). Results use value_format=bookie-tagged-v1; each cell is tagged, integers and decimals use exact strings, parsed JSON is recursively tagged, and raw JSON text remains exact under json_text."
+            "Run a read SQL query (writes require tools:write scope and policy approval; Oracle and ClickHouse data queries require tools:write because SELECT may invoke side-effecting code). Results use value_format=bookie-tagged-v1; each cell is tagged, integers and decimals use exact strings, parsed JSON is recursively tagged, and raw JSON text remains exact under json_text."
         }
         "execute_write" => {
             "Run a write. preview=true (the default) runs it in a transaction that is rolled back and returns a preview_id. To commit, call again with preview=false, the same sql and that preview_id; the id works once, for five minutes, and only until the connection or policy changes. Results include value_format=bookie-tagged-v1; numeric counts are exact tagged strings."
         }
         "explain_query" => {
-            "Run EXPLAIN on a SQL statement; a read-scoped token may read the plan, while EXPLAIN ANALYZE needs tools:write scope. Results include value_format=bookie-tagged-v1 and tagged cells."
+            "Run EXPLAIN on a SQL statement; Oracle and ClickHouse require tools:write for data queries, while EXPLAIN ANALYZE needs tools:write scope. Results include value_format=bookie-tagged-v1 and tagged cells."
         }
         "export_data" => {
-            "Run a query and return CSV or JSON; CSV responses include the null_marker used for SQL NULL cells. JSON results use value_format=bookie-tagged-v1; tagged cells preserve value kinds and exact numeric digits, parsed JSON is recursively tagged, and raw JSON text remains exact under json_text"
+            "Run a query and return CSV or JSON; Oracle and ClickHouse data queries require tools:write. CSV responses include the null_marker used for SQL NULL cells. JSON results use value_format=bookie-tagged-v1; tagged cells preserve value kinds and exact numeric digits, parsed JSON is recursively tagged, and raw JSON text remains exact under json_text"
         }
         "table_schema" => "Read the columns, primary key, indexes and foreign keys of a table",
         "count_rows" => {
-            "Count the rows of a table exactly; the result includes value_format=bookie-tagged-v1 and an exact tagged count string"
+            "Count the rows of a table exactly; Oracle and ClickHouse require tools:write. The result includes value_format=bookie-tagged-v1 and an exact tagged count string"
         }
         "browse_table" => {
-            "Read a page of table rows by offset and limit. Pass large offset or limit values as decimal strings. Results include value_format=bookie-tagged-v1; each cell is tagged and numeric digits remain exact strings"
+            "Read a page of table rows by offset and limit. Oracle and ClickHouse require tools:write. Pass large offset or limit values as decimal strings. Results include value_format=bookie-tagged-v1; each cell is tagged and numeric digits remain exact strings"
         }
         "routine_source" => {
             "Read the definition text of one routine (function or procedure) by schema and name. When a function is overloaded, pass arguments as the identity-argument signature that list_objects shows in the routine detail. A routine the token's database role cannot execute is reported as not found. The definition is capped; truncated says when it was cut"

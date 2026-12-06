@@ -870,10 +870,19 @@ fn operation_control_for(cancellation: CancellationToken, timeout: Duration) -> 
 }
 
 fn authorize_data_query_scope(permissions: TokenPermissions, driver_id: &str) -> Result<(), String> {
-    if driver_id == "oracle" && permissions == TokenPermissions::ReadOnly {
-        return Err(
-            "Oracle data queries require a tools:write token because SELECT can invoke autonomous PL/SQL code".into(),
-        );
+    if permissions == TokenPermissions::ReadOnly {
+        let refusal = match driver_id {
+            "oracle" => {
+                Some("Oracle data queries require a tools:write token because SELECT can invoke autonomous PL/SQL code")
+            }
+            "clickhouse" => Some(
+                "ClickHouse data queries require a tools:write token because SELECT can invoke side-effecting executable UDFs, including through views",
+            ),
+            _ => None,
+        };
+        if let Some(refusal) = refusal {
+            return Err(refusal.into());
+        }
     }
     Ok(())
 }
