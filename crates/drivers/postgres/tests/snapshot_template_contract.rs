@@ -227,6 +227,137 @@ async fn snapshot_creation_preserves_database_owner_grants_and_settings() {
 
 #[tokio::test]
 #[ignore = "requires docker"]
+async fn concurrent_snapshot_mutations_never_exceed_the_server_limit() {
+    let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(5432).await.unwrap();
+    let admin_options = ConnectOptions {
+        host,
+        port,
+        database: "postgres".into(),
+        username: "postgres".into(),
+        password: secrecy::SecretString::new("postgres".to_string().into()),
+        tls: TlsConfig::disabled(),
+        ..Default::default()
+    };
+    let admin = PgDriver.connect(admin_options.clone()).await.unwrap();
+    admin.execute("CREATE DATABASE snapshot_source").await.unwrap();
+    admin.close().await.unwrap();
+
+    let control = OperationControl::with_timeout(Duration::from_secs(60));
+    let mut source_options = admin_options.clone();
+    source_options.database = "snapshot_source".into();
+    let source = PgDriver.connect(source_options.clone()).await.unwrap();
+    let mut setup_session = source.open_database_snapshot_session(&control).await.unwrap();
+    let metadata = setup_session.capture_metadata(&control).await.unwrap();
+    source.close().await.unwrap();
+
+    let mut initial_names = Vec::new();
+    for _ in 0..4 {
+        let name = setup_session
+            .generated_name(DatabaseSnapshotObjectKind::Snapshot, Uuid::new_v4(), Utc::now())
+            .unwrap();
+        setup_session
+            .create(&name, &metadata, &control, &SnapshotDispatch)
+            .await
+            .unwrap();
+        initial_names.push(name);
+    }
+    setup_session.close().await.unwrap();
+
+    let first_connection = PgDriver.connect(source_options.clone()).await.unwrap();
+    let second_connection = PgDriver.connect(source_options).await.unwrap();
+    let mut first = first_connection.open_database_snapshot_session(&control).await.unwrap();
+    let mut second = second_connection
+        .open_database_snapshot_session(&control)
+        .await
+        .unwrap();
+    first_connection.close().await.unwrap();
+    second_connection.close().await.unwrap();
+    let first_metadata = first.capture_metadata(&control).await.unwrap();
+    let second_metadata = second.capture_metadata(&control).await.unwrap();
+    let first_name = first
+        .generated_name(DatabaseSnapshotObjectKind::Snapshot, Uuid::new_v4(), Utc::now())
+        .unwrap();
+    let second_name = second
+        .generated_name(DatabaseSnapshotObjectKind::Snapshot, Uuid::new_v4(), Utc::now())
+        .unwrap();
+
+    let (first_result, second_result) = tokio::join!(
+        first.create(&first_name, &first_metadata, &control, &SnapshotDispatch),
+        second.create(&second_name, &second_metadata, &control, &SnapshotDispatch),
+    );
+    assert_ne!(first_result.is_ok(), second_result.is_ok());
+
+    let remaining = first.list(&control).await.unwrap();
+    assert_eq!(
+        remaining
+            .iter()
+            .filter(|object| object.kind == DatabaseSnapshotObjectKind::Snapshot)
+            .count(),
+        5
+    );
+
+    first
+        .delete(&initial_names[3], &control, &SnapshotDispatch)
+        .await
+        .unwrap();
+    let first_staging = first
+        .generated_name(DatabaseSnapshotObjectKind::Staging, Uuid::new_v4(), Utc::now())
+        .unwrap();
+    let second_staging = second
+        .generated_name(DatabaseSnapshotObjectKind::Staging, Uuid::new_v4(), Utc::now())
+        .unwrap();
+    let first_safety_copy = first
+        .generated_name(DatabaseSnapshotObjectKind::SafetyCopy, Uuid::new_v4(), Utc::now())
+        .unwrap();
+    let second_safety_copy = second
+        .generated_name(DatabaseSnapshotObjectKind::SafetyCopy, Uuid::new_v4(), Utc::now())
+        .unwrap();
+    first
+        .stage_restore(
+            &initial_names[0],
+            &first_staging,
+            &first_metadata,
+            &control,
+            &SnapshotDispatch,
+        )
+        .await
+        .unwrap();
+    second
+        .stage_restore(
+            &initial_names[0],
+            &second_staging,
+            &second_metadata,
+            &control,
+            &SnapshotDispatch,
+        )
+        .await
+        .unwrap();
+    let (first_preserve, second_preserve) = tokio::join!(
+        first.preserve_live_database("snapshot_source", &first_safety_copy, &control, &SnapshotDispatch,),
+        second.preserve_live_database("snapshot_source", &second_safety_copy, &control, &SnapshotDispatch,),
+    );
+    assert_ne!(first_preserve.is_ok(), second_preserve.is_ok());
+    let remaining = first.list(&control).await.unwrap();
+    assert_eq!(
+        remaining
+            .iter()
+            .filter(|object| {
+                matches!(
+                    object.kind,
+                    DatabaseSnapshotObjectKind::Snapshot | DatabaseSnapshotObjectKind::SafetyCopy
+                )
+            })
+            .count(),
+        5
+    );
+    first.close().await.unwrap();
+    second.close().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
 async fn staged_restore_restores_rows_and_metadata_while_preserving_the_live_database() {
     let container = PostgresImage::default().with_tag("16-alpine").start().await.unwrap();
     let host = container.get_host().await.unwrap().to_string();
