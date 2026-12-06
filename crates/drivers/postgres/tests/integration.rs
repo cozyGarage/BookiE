@@ -135,9 +135,6 @@ mod domain_contract;
 #[path = "support/deep_enum_array_operator_parameters.rs"]
 mod deep_enum_array_operator_parameters;
 
-#[path = "support/domain_array_file_export_contract.rs"]
-mod domain_array_file_export_contract;
-
 #[path = "support/domain_depth_boundary_contract.rs"]
 mod domain_depth_boundary_contract;
 

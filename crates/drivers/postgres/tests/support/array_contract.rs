@@ -468,7 +468,7 @@ fn assert_array_value(kind: &str, result: &QueryResult) {
         "bpchar[]" => "CHAR[]".into(),
         "pg_lsn[]" => "pg_lsn[]".into(),
         "xml[]" => "xml[]".into(),
-        _ if kind.starts_with("value_contract_") => kind.into(),
+        _ if kind.contains('.') || kind.starts_with("value_contract_") => kind.into(),
         _ => kind.to_ascii_uppercase(),
     };
     assert_eq!(result.columns[0].data_type, expected_type);

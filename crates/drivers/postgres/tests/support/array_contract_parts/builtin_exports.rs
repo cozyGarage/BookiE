@@ -460,6 +460,40 @@ const EXPORT_CASES: &[ExportCase] = &[
         ],
         ..EXPORT_CASE
     },
+    ExportCase {
+        name: "domain_enum_labels",
+        kind: "domain_array_file_export.label_domain[]",
+        expression: "ARRAY['NULL'::domain_array_file_export.label_domain, \
+            ''::domain_array_file_export.label_domain, '東京'::domain_array_file_export.label_domain, \
+            'a,b'::domain_array_file_export.label_domain, 'a\"b'::domain_array_file_export.label_domain, \
+            '<tag>&'::domain_array_file_export.label_domain, '=1+1'::domain_array_file_export.label_domain, \
+            NULL::domain_array_file_export.label_domain]",
+        pg_type: "domain_array_file_export.label_domain[]",
+        json: r#"["NULL","","東京","a,b","a\"b","<tag>&","=1+1",null]"#,
+        markers: &["&lt;tag&gt;&amp;", "東京", "NULL"],
+        absent: &["<tag>&"],
+        sql_replay: true,
+        schema: Some("domain_array_file_export"),
+        prelude: &[
+            "CREATE SCHEMA domain_array_file_export",
+            "CREATE TYPE domain_array_file_export.label AS ENUM \
+             ('NULL', '', '東京', 'a,b', 'a\"b', '<tag>&', '=1+1', 'sibling', 'forbidden')",
+            "CREATE DOMAIN domain_array_file_export.label_domain \
+             AS domain_array_file_export.label CHECK (VALUE <> 'forbidden')",
+        ],
+        ..EXPORT_CASE
+    },
+    ExportCase {
+        name: "bytea_elements",
+        kind: "bytea[]",
+        expression: "ARRAY[decode('00ff275c', 'hex'), decode('', 'hex'), NULL::bytea]::bytea[]",
+        pg_type: "bytea[]",
+        json: r#"["\\x00ff275c","\\x",null]"#,
+        native_text: NativeText::Same,
+        element_send: Some(("byteasend", &[Some("00ff275c"), Some(""), None])),
+        sql_replay: true,
+        ..EXPORT_CASE
+    },
 ];
 
 fn fingerprint(source: &str) -> String {
