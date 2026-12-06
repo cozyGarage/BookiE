@@ -248,7 +248,7 @@ impl Visitor for UnknownFunctionFinder<'_> {
             } => Some(name),
             _ => None,
         };
-        if name.is_some_and(|name| is_unknown_function(self.driver_id, &name.to_string())) {
+        if name.is_some_and(|name| is_unknown_table_function(self.driver_id, &name.to_string())) {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -260,6 +260,14 @@ fn is_unknown_function(driver_id: &str, name: &str) -> bool {
     match driver_id {
         "mysql" => !crate::mysql_functions::is_known_pure_function(name),
         "clickhouse" => !crate::clickhouse_functions::is_known_pure_function(name),
+        _ => false,
+    }
+}
+
+fn is_unknown_table_function(driver_id: &str, name: &str) -> bool {
+    match driver_id {
+        "mysql" => !crate::mysql_functions::is_known_pure_function(name),
+        "clickhouse" => !crate::clickhouse_functions::is_known_pure_table_function(name),
         _ => false,
     }
 }

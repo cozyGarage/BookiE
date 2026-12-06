@@ -438,6 +438,17 @@ fn clickhouse_unregistered_function_alias_is_administrative() {
 }
 
 #[test]
+fn clickhouse_table_function_allowlist_does_not_allow_scalar_calls() {
+    let table_function = classify("SELECT number FROM numbers(10)", "clickhouse");
+    assert_eq!(table_function.class, StatementClass::Select);
+    assert!(!table_function.writes());
+
+    let scalar_function = classify("SELECT numbers(10)", "clickhouse");
+    assert_eq!(scalar_function.class, StatementClass::Administrative);
+    assert!(scalar_function.writes());
+}
+
+#[test]
 fn administrative_function_nested_in_expression_is_detected() {
     let facts = classify("SELECT coalesce(pg_cancel_backend(42), false)", "postgres");
     assert_eq!(facts.class, StatementClass::Administrative);

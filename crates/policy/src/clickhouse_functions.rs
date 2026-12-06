@@ -44,8 +44,6 @@ const PURE_FUNCTIONS: &[&str] = &[
     "MULTIIF",
     "NULLIF",
     "NOW",
-    "NUMBERS",
-    "NUMBERS_MT",
     "ROUND",
     "REPEAT",
     "ROW_NUMBER",
@@ -89,6 +87,12 @@ const PURE_FUNCTIONS: &[&str] = &[
     "VERSION",
 ];
 
+const PURE_TABLE_FUNCTIONS: &[&str] = &["NUMBERS", "NUMBERS_MT"];
+
 pub(crate) fn is_known_pure_function(name: &str) -> bool {
     PURE_FUNCTIONS.contains(&name.to_ascii_uppercase().as_str())
+}
+
+pub(crate) fn is_known_pure_table_function(name: &str) -> bool {
+    PURE_TABLE_FUNCTIONS.contains(&name.to_ascii_uppercase().as_str())
 }
