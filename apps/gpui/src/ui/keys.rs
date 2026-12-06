@@ -146,6 +146,7 @@ impl GridView {
             Surface::SortBy => self.grid.sort.open,
             Surface::ValueSearch => self.grid.values.open && !matches!(self.tabs.current(), Tab::Query),
             Surface::DiagramDraft => self.diagram_draft_open(),
+            Surface::SnapshotConfirm => self.snapshot_confirmation_open(),
         }
     }
 
@@ -198,6 +199,7 @@ impl GridView {
                 self.search.diagram.ddl = None;
                 self.search.diagram.relationship = None;
             }
+            Surface::SnapshotConfirm => self.cancel_snapshot_confirmation(),
         }
     }
 
@@ -223,7 +225,9 @@ impl GridView {
             Surface::SortBy => self.apply_sort_dialog(cx),
             Surface::ValueSearch => self.run_value_search(cx),
             Surface::DiagramDraft => self.submit_diagram_draft(cx),
-            Surface::Notifications | Surface::ConnectionForm | Surface::StructureInfo => return false,
+            Surface::Notifications | Surface::ConnectionForm | Surface::StructureInfo | Surface::SnapshotConfirm => {
+                return false;
+            }
             _ => {}
         }
         true
@@ -592,16 +596,18 @@ pub(crate) enum Surface {
     SortBy,
     ValueSearch,
     DiagramDraft,
+    SnapshotConfirm,
 }
 
 impl Surface {
-    pub(crate) const ORDER: [Surface; 30] = [
+    pub(crate) const ORDER: [Surface; 31] = [
         Surface::CancelProcess,
         Surface::TransactionConfirm,
         Surface::ReplaceQuery,
         Surface::DiscardDraft,
         Surface::WhatsNew,
         Surface::CloseConfirm,
+        Surface::SnapshotConfirm,
         Surface::HostKey,
         Surface::Approval,
         Surface::DeleteConnection,
@@ -634,6 +640,7 @@ impl Surface {
             Surface::Approval
                 | Surface::HostKey
                 | Surface::CloseConfirm
+                | Surface::SnapshotConfirm
                 | Surface::CancelProcess
                 | Surface::TransactionConfirm
                 | Surface::ReplaceQuery

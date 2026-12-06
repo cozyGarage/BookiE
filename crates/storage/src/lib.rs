@@ -12,6 +12,7 @@ mod connection_import_resp;
 mod connection_organization;
 mod connection_url;
 mod connections;
+mod database_snapshots;
 mod error;
 mod favorites;
 mod file_access;
@@ -50,6 +51,10 @@ pub use connections::{
     load_connections, restore_connection, restore_import_if_unchanged, save_connections, touch_last_opened,
     update_connection,
 };
+pub use database_snapshots::{
+    DatabaseSnapshotIntent, MAX_SNAPSHOT_ENGINE_METADATA_BYTES, MAX_SNAPSHOTS_PER_DATABASE, SnapshotCatalog,
+    SnapshotIntentOperation, SnapshotRecoveryPhase, SnapshotStore, StoredDatabaseSnapshot,
+};
 pub use error::{KeyringFailure, StorageError};
 pub use favorites::{
     SavedQuery, SavedQueryFolder, SavedQueryLibrary, delete_favorite, delete_favorite_from, delete_saved_query_folder,
@@ -68,3 +73,6 @@ pub use secrets::{
     store_ssh_hop_passphrase, store_ssh_hop_password, store_ssh_passphrase, store_ssh_password,
 };
 pub use test_state::{isolated_test_state_active, isolated_test_state_dir, use_user_state};
+
+#[cfg(test)]
+mod database_snapshot_tests;

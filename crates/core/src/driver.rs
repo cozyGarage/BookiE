@@ -70,6 +70,15 @@ pub enum ImportUpsertStyle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DatabaseSnapshotSupport {
+    #[default]
+    Unsupported,
+    TemplateCopy,
+    NativeSnapshot,
+    FileCopy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DriverCapabilities {
     pub maturity: DriverMaturity,
     pub data_model: DataModel,
@@ -253,6 +262,10 @@ pub trait DatabaseDriver: Send + Sync {
 
     fn supports_snapshot_export(&self) -> bool {
         false
+    }
+
+    fn snapshot_support(&self) -> DatabaseSnapshotSupport {
+        DatabaseSnapshotSupport::Unsupported
     }
 
     fn supports_updatable_views(&self) -> bool {

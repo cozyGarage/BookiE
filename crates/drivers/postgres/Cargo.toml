@@ -17,7 +17,9 @@ chrono.workspace = true
 futures.workspace = true
 rust_decimal.workspace = true
 secrecy.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx = { workspace = true, features = ["postgres", "tls-rustls-aws-lc-rs"] }
 sqlx-core = { workspace = true, features = ["rustls-native-certs"] }
 tokio.workspace = true

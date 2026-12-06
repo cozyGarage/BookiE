@@ -329,8 +329,9 @@ fn block_after<'a>(source: &'a str, start_marker: &str) -> &'a str {
 
 #[test]
 fn the_session_wrapper_forwards_every_connection_method_except_the_documented_ones() {
-    const NOT_FORWARDED: [(&str, &str); 3] = [
+    const NOT_FORWARDED: [(&str, &str); 5] = [
         ("attach_fault_notify", "the agent has no subscription sampler"),
+        ("close_shared", "the session cache owns shared connection lifetime"),
         (
             "insert_key_values_controlled",
             "typed imports require GUI review and approval",
@@ -338,6 +339,10 @@ fn the_session_wrapper_forwards_every_connection_method_except_the_documented_on
         (
             "insert_text_documents_controlled",
             "typed imports require GUI review and approval",
+        ),
+        (
+            "open_database_snapshot_session",
+            "agents cannot run database snapshot administration",
         ),
     ];
     let declared = method_names(block_after(

@@ -5,7 +5,7 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use bookie_core::{ConnectOptions, Connection, DatabaseDriver, Environment};
+use bookie_core::{ConnectOptions, Connection, DatabaseDriver, DriverError, Environment};
 use bookie_policy::{
     AuditAdministrativeAction, AuditEvent, AuditRecordPhase, AuditState, AuditTerminalStatus, DenyApprovalSink,
     GuardContext, NullAuditSink, PolicyConfig, PolicyGuard, Principal,
@@ -63,6 +63,7 @@ pub enum ConnectionHealth {
     Failed { reason: OpenFailure },
 }
 
+#[derive(Clone)]
 pub struct ReconnectParams {
     pub driver: Arc<dyn DatabaseDriver>,
     pub opts: ConnectOptions,
@@ -119,11 +120,67 @@ struct Entry {
     generation: Uuid,
     inner: Arc<Mutex<EntryInner>>,
     metadata: ConnectionMetadata,
+    reconnect: ReconnectParams,
     read_only: bool,
     environment: Environment,
     cancel: CancellationToken,
     fault: Arc<Notify>,
     _monitor: tokio::task::JoinHandle<()>,
+}
+
+struct ConnectionActivation {
+    id: Uuid,
+    metadata: ConnectionMetadata,
+    connection: Arc<dyn Connection>,
+    tunnel: Option<Tunnel>,
+    read_only: bool,
+    params: ReconnectParams,
+    snapshot_reconnection: bool,
+}
+
+pub struct DatabaseSnapshotMaintenance<'a> {
+    service: &'a DatabaseService,
+    connection_id: Uuid,
+    metadata: ConnectionMetadata,
+    reconnect: ReconnectParams,
+}
+
+impl DatabaseSnapshotMaintenance<'_> {
+    pub async fn close_connection(&self) -> Result<(), DriverError> {
+        self.service.close_and_wait_inner(self.connection_id, true).await
+    }
+
+    pub async fn reconnect(&self, control: &bookie_core::OperationControl) -> Result<Uuid, DriverError> {
+        let token = control.cancellation_token().clone();
+        let (connection, tunnel) = bookie_transport::establish_with_cancellation(
+            &*self.reconnect.driver,
+            self.reconnect.opts.clone(),
+            self.reconnect.ssh.clone(),
+            &self.reconnect.environment,
+            token,
+        )
+        .await
+        .map_err(|error| DriverError::Internal(error.to_string()))?;
+        self.service
+            .activate_snapshot_reconnection(
+                self.connection_id,
+                self.metadata.clone(),
+                Arc::from(connection),
+                tunnel,
+                self.reconnect.clone(),
+            )
+            .ok_or(DriverError::Disconnected)
+    }
+}
+
+impl Drop for DatabaseSnapshotMaintenance<'_> {
+    fn drop(&mut self) {
+        self.service
+            .snapshot_maintenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.connection_id);
+    }
 }
 
 /// A driver that panicked left the connection's protocol state
@@ -213,6 +270,7 @@ impl AuditRuntime {
 
 pub struct DatabaseService {
     connections: Mutex<HashMap<Uuid, Entry>>,
+    snapshot_maintenance: Mutex<HashSet<Uuid>>,
     policy: Mutex<Option<Arc<PolicyConfig>>>,
     policy_revision: std::sync::atomic::AtomicU64,
     audit: Arc<dyn bookie_policy::AuditSink>,
@@ -290,6 +348,7 @@ impl DatabaseService {
         };
         Self {
             connections: Mutex::new(HashMap::new()),
+            snapshot_maintenance: Mutex::new(HashSet::new()),
             policy: Mutex::new(policy),
             policy_revision: std::sync::atomic::AtomicU64::new(0),
             audit: audit.sink,
@@ -479,10 +538,40 @@ impl DatabaseService {
     /// window's connection handle answering for a session it no longer
     /// owns.
     pub fn is_active(&self, id: Uuid) -> bool {
-        self.connections
+        let maintenance = self
+            .snapshot_maintenance
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains_key(&id)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        maintenance.contains(&id)
+            || self
+                .connections
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains_key(&id)
+    }
+
+    pub fn begin_snapshot_maintenance(&self, id: Uuid) -> Result<DatabaseSnapshotMaintenance<'_>, DriverError> {
+        let mut maintenance = self
+            .snapshot_maintenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if maintenance.contains(&id) {
+            return Err(DriverError::PolicyDenied(
+                "a snapshot operation is already active for this connection".into(),
+            ));
+        }
+        let entries = self
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let entry = entries.get(&id).ok_or(DriverError::Disconnected)?;
+        maintenance.insert(id);
+        Ok(DatabaseSnapshotMaintenance {
+            service: self,
+            connection_id: id,
+            metadata: entry.metadata.clone(),
+            reconnect: entry.reconnect.clone(),
+        })
     }
 
     /// Register a fully validated connection and give it focus. Callers must
@@ -519,6 +608,53 @@ impl DatabaseService {
         read_only: bool,
         params: ReconnectParams,
     ) -> Option<Uuid> {
+        self.activate_shared_inner(ConnectionActivation {
+            id,
+            metadata,
+            connection,
+            tunnel,
+            read_only,
+            params,
+            snapshot_reconnection: false,
+        })
+    }
+
+    fn activate_snapshot_reconnection(
+        &self,
+        id: Uuid,
+        metadata: ConnectionMetadata,
+        connection: Arc<dyn Connection>,
+        tunnel: Option<Tunnel>,
+        params: ReconnectParams,
+    ) -> Option<Uuid> {
+        self.activate_shared_inner(ConnectionActivation {
+            id,
+            read_only: metadata.read_only,
+            metadata,
+            connection,
+            tunnel,
+            params,
+            snapshot_reconnection: true,
+        })
+    }
+
+    fn activate_shared_inner(&self, activation: ConnectionActivation) -> Option<Uuid> {
+        let ConnectionActivation {
+            id,
+            metadata,
+            connection,
+            tunnel,
+            read_only,
+            params,
+            snapshot_reconnection,
+        } = activation;
+        let maintenance = self
+            .snapshot_maintenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if maintenance.contains(&id) != snapshot_reconnection {
+            return None;
+        }
         let mut connections = self
             .connections
             .lock()
@@ -542,7 +678,7 @@ impl DatabaseService {
         let cancel = CancellationToken::new();
         let monitor = tokio::spawn(connection_monitor::run(
             inner.clone(),
-            params,
+            params.clone(),
             cancel.clone(),
             fault.clone(),
         ));
@@ -551,6 +687,7 @@ impl DatabaseService {
             generation,
             inner,
             metadata,
+            reconnect: params,
             read_only,
             environment,
             cancel,
@@ -658,6 +795,13 @@ impl DatabaseService {
         principal: Principal,
         generation: Option<Uuid>,
     ) -> Option<(PolicyGuard, ConnectionIdentity)> {
+        let maintenance = self
+            .snapshot_maintenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if maintenance.contains(&id) {
+            return None;
+        }
         let entries = self
             .connections
             .lock()
@@ -729,6 +873,13 @@ impl DatabaseService {
     }
 
     pub(crate) fn close_generation(&self, id: Uuid, generation: Uuid) {
+        let maintenance = self
+            .snapshot_maintenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if maintenance.contains(&id) {
+            return;
+        }
         let mut entries = self
             .connections
             .lock()
@@ -741,6 +892,13 @@ impl DatabaseService {
     }
 
     pub fn close(&self, id: Uuid) {
+        let maintenance = self
+            .snapshot_maintenance
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if maintenance.contains(&id) {
+            return;
+        }
         let mut entries = self
             .connections
             .lock()
@@ -748,6 +906,45 @@ impl DatabaseService {
         if let Some(entry) = entries.remove(&id) {
             entry.cancel.cancel();
         }
+    }
+
+    pub async fn close_and_wait(&self, id: Uuid) -> Result<(), DriverError> {
+        self.close_and_wait_inner(id, false).await
+    }
+
+    async fn close_and_wait_inner(&self, id: Uuid, allow_snapshot_maintenance: bool) -> Result<(), DriverError> {
+        let entry = {
+            let maintenance = self
+                .snapshot_maintenance
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if maintenance.contains(&id) && !allow_snapshot_maintenance {
+                return Err(DriverError::PolicyDenied(
+                    "cannot close a connection during its snapshot operation".into(),
+                ));
+            }
+            self.connections
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .remove(&id)
+        };
+        let Some(entry) = entry else {
+            return Ok(());
+        };
+        entry.cancel.cancel();
+        let monitor_result = entry._monitor.await;
+        let connection = entry
+            .inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .connection
+            .clone();
+        let close_result = tokio::time::timeout(std::time::Duration::from_secs(15), connection.close_shared())
+            .await
+            .map_err(|_| DriverError::TimedOut)?;
+        close_result?;
+        monitor_result
+            .map_err(|error| DriverError::Internal(format!("connection monitor did not stop cleanly: {error}")))
     }
 }
 
