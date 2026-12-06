@@ -206,6 +206,13 @@ fn a_failed_list_state_uses_the_destructive_colour() {
     assert_eq!(ListState::Empty("x").colour(theme), theme.muted_foreground);
 }
 
+#[test]
+fn loading_uses_the_spinner_and_settled_states_keep_their_icons() {
+    assert_eq!(ListState::Loading("x").icon(), None);
+    assert_eq!(ListState::Empty("x").icon(), Some("search"));
+    assert_eq!(ListState::Failed("x").icon(), Some("info"));
+}
+
 struct ConfirmProbe;
 
 impl Render for ConfirmProbe {
