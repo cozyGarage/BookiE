@@ -24,9 +24,11 @@ fn plain_headings(notes: &str) -> String {
         .lines()
         .map(|line| {
             if line.starts_with('#') {
-                line.trim_start_matches('#').trim_start()
+                line.trim_start_matches('#').trim_start().to_owned()
+            } else if let Some(item) = line.strip_prefix("- ") {
+                format!("• {item}")
             } else {
-                line
+                line.to_owned()
             }
         })
         .collect::<Vec<_>>()

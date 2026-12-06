@@ -11,11 +11,10 @@ pub fn decide(stored: Option<&str>, running: &str) -> WhatsNewDecision {
     let Some(running) = ReleaseVersion::parse(running) else {
         return WhatsNewDecision::LeaveAlone;
     };
-    let stored = stored
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .and_then(ReleaseVersion::parse);
-    match stored {
+    let Some(stored) = stored.map(str::trim).filter(|value| !value.is_empty()) else {
+        return WhatsNewDecision::RememberQuietly;
+    };
+    match ReleaseVersion::parse(stored) {
         Some(stored) if !running.is_newer_than(stored) => WhatsNewDecision::RememberQuietly,
         _ => WhatsNewDecision::Show,
     }

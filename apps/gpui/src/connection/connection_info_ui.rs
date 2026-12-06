@@ -44,7 +44,12 @@ impl GridView {
         if self.privacy_mode {
             return "Connection".into();
         }
-        let origin = self.status_origin();
+        let origin = self
+            .status_origin()
+            .split(" · ")
+            .filter(|part| !part.starts_with("page order may change") && *part != "snapshot for this load")
+            .collect::<Vec<_>>()
+            .join(" · ");
         let Some(version) = self.connection_version() else {
             return origin;
         };

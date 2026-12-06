@@ -52,7 +52,9 @@ const SCENES: &[Scene] = &[
     Scene {
         name: "query-light",
         theme: "BookiE Light",
-        step: Step::Query("SELECT id, username, reputation, is_moderator, preferences\nFROM users\nORDER BY reputation DESC"),
+        step: Step::Query(
+            "SELECT id, username, reputation, is_moderator, preferences\nFROM users\nORDER BY reputation DESC",
+        ),
     },
 ];
 
@@ -72,7 +74,8 @@ fn output_directory() -> PathBuf {
 
 fn settle(cx: &mut HeadlessAppContext, window: gpui::AnyWindowHandle) {
     cx.run_until_parked();
-    cx.update_window(window, |_, window, _| window.refresh()).expect("refresh");
+    cx.update_window(window, |_, window, _| window.refresh())
+        .expect("refresh");
     cx.run_until_parked();
 }
 
@@ -107,7 +110,11 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
         gpui_kit::init(cx);
         crate::text_input::bind_keys(cx);
         crate::ui_theme::load_bundled_themes(cx);
-        assert!(crate::picker::install_theme(scene.theme, cx), "{} is bundled", scene.theme);
+        assert!(
+            crate::picker::install_theme(scene.theme, cx),
+            "{} is bundled",
+            scene.theme
+        );
     });
     let table = match scene.step {
         Step::Home => None,
@@ -115,7 +122,9 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
         Step::Query(_) => Some("posts"),
     }
     .map(|name| {
-        Arc::new(LiveTable::load(&Origin::File(database.to_path_buf()), &table_info(name), 5_000).expect("load the table"))
+        Arc::new(
+            LiveTable::load(&Origin::File(database.to_path_buf()), &table_info(name), 5_000).expect("load the table"),
+        )
     });
     let slot = Rc::new(RefCell::new(None));
     let captured = slot.clone();
@@ -152,7 +161,9 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
     }
     settle(&mut cx, window);
     let image = cx.capture_screenshot(window).expect("render the window");
-    image.save(out.join(format!("{}.png", scene.name))).expect("save the screenshot");
+    image
+        .save(out.join(format!("{}.png", scene.name)))
+        .expect("save the screenshot");
 }
 
 #[test]

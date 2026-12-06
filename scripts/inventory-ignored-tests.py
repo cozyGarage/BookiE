@@ -176,6 +176,8 @@ for path in sorted(
             if name not in mapped:
                 raise RuntimeError(f"unmapped app-server test: {name}")
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
+        elif relative == "apps/gpui/src/ui_tests/screenshots.rs":
+            tier, enable = "Screenshots", "scripts/gpui-screenshots.sh"
         elif relative == "crates/mcp/tests/mysql_preview_engines.rs":
             tier, enable = "App server", "scripts/run-test-layer.py app-server"
         elif relative == "crates/app-services/tests/it/value_path/null_default.rs":

@@ -12,7 +12,9 @@ pub mod size {
     pub const BADGE: f32 = 20.0;
     pub const BUTTON_MIN_WIDTH: f32 = 80.0;
     pub const BUTTON_MAX_WIDTH: f32 = 240.0;
-    pub const GRID_HEADER: f32 = 32.0;
+    pub const GRID_HEADER: f32 = 28.0;
+    pub const GRID_ROW: f32 = 24.0;
+    pub const GRID_TEXT: f32 = 13.0;
     pub const FORM_CONTROL: f32 = 32.0;
     pub const CONTROL_RADIUS: f32 = 4.0;
     pub const SURFACE_RADIUS: f32 = 6.0;
@@ -47,7 +49,6 @@ pub mod size {
     pub const TREE_INDENT: f32 = 14.0;
     pub const FULL_VALUE_EDITOR_HEIGHT: f32 = 560.0;
     pub const TEXT: f32 = 13.0;
-    pub const STAT_TEXT: f32 = 22.0;
     pub const TREE_ROW: f32 = 26.0;
     pub const LIST_ROW: f32 = 36.0;
     pub const EDITOR_LINE: f32 = 20.0;
@@ -107,17 +108,17 @@ impl Theme {
             dark: false,
             radius: size::CONTROL_RADIUS,
             background: 0xffffff,
-            foreground: 0x0a0a0a,
-            muted: 0xf5f5f5,
-            muted_foreground: 0x6b6b6b,
-            chrome: 0xf5f5f5,
-            sidebar: 0xfafafa,
+            foreground: 0x1a1d23,
+            muted: 0xf1f3f6,
+            muted_foreground: 0x5f6673,
+            chrome: 0xf6f7f9,
+            sidebar: 0xf8f9fb,
             popover: 0xffffff,
-            border: 0xe5e5e5,
-            focus_ring: 0x8a8a8a,
-            accent: 0xf5f5f5,
-            stripe: 0xf0f0f0,
-            active_row: 0xe5e5e5,
+            border: 0xe2e5ea,
+            focus_ring: 0x2563eb,
+            accent: 0xeceff3,
+            stripe: 0xf8f9fb,
+            active_row: 0xdbe7fd,
             info: 0x2563eb,
             success: 0x16a34a,
             warning: 0xb45309,
@@ -130,18 +131,18 @@ impl Theme {
         Theme {
             dark: true,
             radius: size::CONTROL_RADIUS,
-            background: 0x131416,
-            foreground: 0xd7d7db,
-            muted: 0x2a2a2d,
-            muted_foreground: 0x97989d,
-            chrome: 0x1b1b1e,
-            sidebar: 0x19191c,
-            popover: 0x1e1e20,
-            border: 0x3a3a3d,
-            focus_ring: 0x85868b,
-            accent: 0x2e2f33,
-            stripe: 0x28282b,
-            active_row: 0x3a3a3d,
+            background: 0x15171c,
+            foreground: 0xe1e5eb,
+            muted: 0x232730,
+            muted_foreground: 0x969eab,
+            chrome: 0x1b1e24,
+            sidebar: 0x13151a,
+            popover: 0x1f232a,
+            border: 0x2c313b,
+            focus_ring: 0x4c8dff,
+            accent: 0x262b34,
+            stripe: 0x191c21,
+            active_row: 0x203352,
             info: 0x60a5fa,
             success: 0x4ade80,
             warning: 0xfbbf24,

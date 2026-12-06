@@ -618,9 +618,8 @@ impl TableDelegate for GridDelegate {
                     .map
                     .compare
                     .is_none()
-                    .then(|| self.source.as_ref().is_some_and(|source| source.editable()))
-                    .filter(|editable| *editable)
-                    .and_then(|_| self.boolean_at(row_ix, source_col));
+                    .then(|| self.boolean_at(row_ix, source_col))
+                    .flatten();
                 let cell = div()
                     .debug_selector(move || format!("fk-display-cell-{row_ix}-{source_col}"))
                     .flex_1()
@@ -669,17 +668,17 @@ impl TableDelegate for GridDelegate {
                     .when_some(checked, |el, on| {
                         let theme = Theme::current(cx);
                         let (name, color) = if on {
-                            ("square-check", theme.foreground)
+                            ("square-check", theme.focus_ring)
                         } else {
                             ("square", theme.muted_foreground)
                         };
-                        el.items_center().gap_1().child(crate::assets::icon(name, color))
+                        el.items_center().child(crate::assets::icon(name, color))
                     })
                     .when_some(range_tint, |el, tint| el.bg(tint))
                     .when_some(edited_tint, |el, tint| {
                         el.debug_selector(|| "edited-cell".into()).bg(tint)
                     })
-                    .child(cell)
+                    .when(checked.is_none(), |el| el.child(cell))
             }
         }
     }
@@ -1377,18 +1376,14 @@ impl GridView {
         let header_height = fonts
             .grid_size
             .map_or(size, |font| size.max(font * 1.5 + bookie_gpui::theme::size::TEXT_SMALL));
-        let compact = gpui_component::Size::XSmall;
+        let text_size = fonts.grid_size.unwrap_or(bookie_gpui::theme::size::GRID_TEXT);
         let row_height = if self.wrap_text {
-            let base = bookie_gpui::theme::size::WRAPPED_ROW_HEIGHT;
-            Some(fonts.grid_size.map_or(base, |font| {
-                base.max(font * 1.5 * bookie_gpui::theme::size::WRAP_LINES as f32)
-            }))
+            bookie_gpui::theme::size::WRAPPED_ROW_HEIGHT
+                .max(text_size * 1.5 * bookie_gpui::theme::size::WRAP_LINES as f32)
         } else {
-            fonts
-                .grid_size
-                .map(|font| f32::from(compact.table_row_height()).max(font * 1.5))
+            bookie_gpui::theme::size::GRID_ROW.max(text_size * 1.5)
         };
-        let row_size = row_height.map_or(compact, |height| gpui_component::Size::Size(px(height)));
+        let row_size = gpui_component::Size::Size(px(row_height));
         div()
             .size_full()
             .min_w_0()
@@ -1411,7 +1406,10 @@ impl GridView {
                             .when(!fonts.grid_family.is_empty(), |grid| {
                                 grid.font_family(fonts.grid_family.clone())
                             })
-                            .when_some(fonts.grid_size, |grid, size| grid.text_size(px(size)))
+                            .text_size(px(text_size))
+                            .when(!self.wrap_text, |grid| {
+                                grid.line_height(px(row_height - 2.0 * size::XS - size::OPTICAL))
+                            })
                             .when_some(fonts.grid_weight, |grid, weight| {
                                 grid.font_weight(gpui::FontWeight(f32::from(weight)))
                             })
@@ -1648,9 +1646,9 @@ mod pin_tests {
 
 fn header_kind(data_type: &str) -> String {
     if data_type.eq_ignore_ascii_case("NULL") {
-        "UNKNOWN".into()
+        "unknown".into()
     } else {
-        data_type.to_uppercase()
+        data_type.to_lowercase()
     }
 }
 
@@ -1906,14 +1904,14 @@ mod header_kind_tests {
 
     #[test]
     fn a_header_type_reads_in_capitals_like_a_label() {
-        assert_eq!(header_kind("integer"), "INTEGER");
-        assert_eq!(header_kind("numeric(10,2)"), "NUMERIC(10,2)");
+        assert_eq!(header_kind("INTEGER"), "integer");
+        assert_eq!(header_kind("NUMERIC(10,2)"), "numeric(10,2)");
         assert_eq!(header_kind(""), "");
     }
 
     #[test]
     fn an_unknown_sqlite_expression_type_is_not_shown_as_null() {
-        assert_eq!(header_kind("NULL"), "UNKNOWN");
+        assert_eq!(header_kind("NULL"), "unknown");
     }
 
     #[test]

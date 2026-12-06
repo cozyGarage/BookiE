@@ -775,6 +775,7 @@ impl GridView {
         #[cfg(test)]
         crate::render_probe::hit("sidebar");
         let search = self.sidebar.search.read(cx).content().to_string();
+        let has_catalog = self.live.is_some() || !self.catalog.tables.is_empty();
         div()
             .relative()
             .flex()
@@ -787,7 +788,7 @@ impl GridView {
             .border_color(rgb(theme.border))
             .child(self.sidebar_header(theme, cx))
             .children(self.disconnected_panel(theme, cx))
-            .child(self.sidebar_search_bar(theme, cx))
+            .when(has_catalog, |sidebar| sidebar.child(self.sidebar_search_bar(theme, cx)))
             .when(
                 self.live.as_ref().is_some_and(|session| session.catalog_truncated()),
                 |sidebar| {
@@ -804,7 +805,8 @@ impl GridView {
                     )
                 },
             )
-            .child(self.sidebar_tree_view(theme, &search, cx))
+            .when(has_catalog, |sidebar| sidebar.child(self.sidebar_tree_view(theme, &search, cx)))
+            .when(!has_catalog, |sidebar| sidebar.child(div().flex_1()))
             .child(self.sidebar_resize_handle(theme, cx))
     }
 
@@ -1319,7 +1321,6 @@ impl GridView {
             .flex()
             .flex_col()
             .gap_4()
-            .child(self.home_stats_row(theme))
             .child(
                 div()
                     .flex()
@@ -1327,10 +1328,7 @@ impl GridView {
                     .child(self.home_quick_start_card(theme, cx))
                     .child(self.home_shortcuts_card(theme, cx)),
             )
-            .child(self.home_query_history_card(theme))
-            .child(div().w_full().text_color(rgb(theme.muted_foreground)).child(
-                "BookiE desktop frontend. Connect to a database or select a table from the sidebar to browse data.",
-            ));
+            .child(self.home_query_history_card(theme));
         let scroll = div()
             .id("home-page-scroll")
             .debug_selector(|| "home-page-scroll".into())
