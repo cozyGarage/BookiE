@@ -4,6 +4,7 @@ use crate::sql_syntax::SqlGrammar;
 pub struct LexicalSettings {
     pub backslash_escapes: bool,
     pub ansi_quotes: bool,
+    pub copy_from_stdin: bool,
 }
 
 impl LexicalSettings {
@@ -18,6 +19,14 @@ impl LexicalSettings {
         Self {
             backslash_escapes,
             ansi_quotes,
+            copy_from_stdin: false,
+        }
+    }
+
+    pub fn for_driver(self, driver_id: &str) -> Self {
+        Self {
+            copy_from_stdin: driver_id == "postgres",
+            ..self
         }
     }
 

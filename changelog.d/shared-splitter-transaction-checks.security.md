@@ -1,0 +1,1 @@
+Transaction checks on shared DuckDB and ClickHouse connections read dollar quotes, nested comments and ClickHouse # and // comments the way the engine does, so a BEGIN hidden behind a quote in a comment is refused.
