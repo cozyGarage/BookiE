@@ -870,21 +870,17 @@ fn operation_control_for(cancellation: CancellationToken, timeout: Duration) -> 
 }
 
 fn authorize_data_query_scope(permissions: TokenPermissions, driver_id: &str) -> Result<(), String> {
-    if permissions == TokenPermissions::ReadOnly {
-        let refusal = match driver_id {
-            "oracle" => {
-                Some("Oracle data queries require a tools:write token because SELECT can invoke autonomous PL/SQL code")
-            }
-            "clickhouse" => Some(
-                "ClickHouse data queries require a tools:write token because SELECT can invoke side-effecting executable UDFs, including through views",
-            ),
-            _ => None,
-        };
-        if let Some(refusal) = refusal {
-            return Err(refusal.into());
-        }
+    if permissions == TokenPermissions::ReadWrite || matches!(driver_id, "postgres" | "mysql") {
+        return Ok(());
     }
-    Ok(())
+    let reason = match driver_id {
+        "oracle" => "SELECT can invoke autonomous PL/SQL code",
+        "clickhouse" => "SELECT can invoke side-effecting executable UDFs, including through views",
+        _ => "BookiE cannot enforce a read-only execution boundary for this engine",
+    };
+    Err(format!(
+        "{driver_id} data queries require a tools:write token because {reason}"
+    ))
 }
 
 fn sql_looks_like_write(sql: &str, driver_id: &str) -> bool {

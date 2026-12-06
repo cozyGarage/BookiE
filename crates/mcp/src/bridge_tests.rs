@@ -498,12 +498,73 @@ fn a_quote_in_a_mysql_table_name_is_escaped_in_the_engine_check() {
 }
 
 #[test]
-fn oracle_data_queries_need_write_scope_but_other_read_queries_do_not() {
-    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "oracle").is_err());
-    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadWrite, "oracle").is_ok());
-    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "clickhouse").is_err());
-    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadWrite, "clickhouse").is_ok());
-    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "postgres").is_ok());
+fn read_only_data_queries_require_an_enforced_engine_boundary() {
+    for driver_id in [
+        "cassandra",
+        "clickhouse",
+        "duckdb",
+        "mongodb",
+        "mssql",
+        "mysql",
+        "oracle",
+        "postgres",
+        "redis",
+        "sqlite",
+    ] {
+        let expected = matches!(driver_id, "mysql" | "postgres");
+        assert_eq!(
+            super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, driver_id).is_ok(),
+            expected,
+            "{driver_id}"
+        );
+        assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadWrite, driver_id).is_ok());
+    }
+}
+
+#[tokio::test]
+async fn a_read_only_token_cannot_query_an_unprotected_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "reader".into(),
+            crate::auth::TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let bridge = McpBridge::new(Arc::new(NoProvider), store.clone());
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let error = bridge
+        .execute_query_controlled(
+            &token,
+            connection_id,
+            "SELECT 1",
+            Some("sqlite".into()),
+            bridge.operation_control(),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("tools:write"), "{error}");
+
+    let browse_bridge = McpBridge::new(
+        Arc::new(SavedDataQueryProvider {
+            connection_id,
+            driver_id: "sqlite",
+        }),
+        store.clone(),
+    );
+    let token = browse_bridge.authenticate(&bearer).unwrap();
+
+    let error = browse_bridge
+        .browse_table(&token, connection_id, None, "safe_table".into(), 0, 10)
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("tools:write"), "{error}");
 }
 
 #[tokio::test]
