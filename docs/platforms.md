@@ -1,18 +1,18 @@
 # Platforms, toolchains and packaging
 
-BookiE is a native desktop application. The 0.3.0 path is GPUI ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md)). The cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted).
+BookiE is a cross-platform native desktop application built exclusively with GPUI (`apps/gpui`) for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](decisions/0059-gpui-030-cutover.md); docs [ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)).
 
-## Published artifacts
+## Platforms and published artifacts
 
-Release tags are platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)); the release workflow builds the GPUI Linux x86_64 archive `bookie-gpui-linux-x86_64-<version>.tar.gz`. Do not retag older `linux-v*` releases.
+| Platform | Graphics / Keyring | Status & artifact |
+|---|---|---|
+| Linux (`x86_64`) | Vulkan + Secret Service (`oo7`) | Pre-built release tarball `bookie-gpui-linux-x86_64-<version>.tar.gz` on `v*` tags; verify `.sha256`, extract, then run `./bookie` |
+| macOS (`arm64`) | Metal + Keychain (`Security.framework`) | Compiles & passes headless CI (`gpui-macos.yml`); Keychain & source build active, release packaging awaits the `#4048` acceptance gate |
+| Windows | — | Unsupported |
 
-| Target | Architecture | Artifact pattern | Install or launch |
-|---|---|---|---|
-| Arch Linux (legacy `linux-v*`) | x86_64 | `bookie-<version>-1-x86_64.pkg.tar.zst` | Install with `pacman` |
-| AppImage (legacy `linux-v*`) | x86_64 | `BookiE-<version>-x86_64.AppImage` | Run the downloaded file |
-| GPUI Linux (`v*` from 0.3.0) | x86_64 | `bookie-gpui-linux-x86_64-<version>.tar.gz` | Verify the adjacent `.sha256` file, extract, enter the directory, then run `./bookie` |
+From `0.3.0` onward, release tags use platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)). The historical `linux-v0.2.12` tag and its GTK packaging archive remain untouched for rollback reference only.
 
-The GPUI Linux archive is a plain tarball, not an AppImage. It is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Supported-platform status for a `vX.Y.Z` release waits on the [#4048](https://github.com/cozyGarage/BookiE/issues/4048) installed acceptance gate. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
+The GPUI Linux archive is a plain tarball, built on Ubuntu 24.04 requiring glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. It supports guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. Supported-platform release qualification waits on the [#4048](https://github.com/cozyGarage/BookiE/issues/4048) installed acceptance gate. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
 
 ## Rust toolchain
 
@@ -27,27 +27,23 @@ rustup default stable
 
 In this repository, the pin selects 1.100. Use `cargo +stable clippy ...` for the forward-compatibility check.
 
-## Package builds
+## Source builds and accessibility
 
-## Accessibility
-
-GPUI accessibility is part of the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) supported-release gate.
+Build `bookie-gpui` directly from the workspace on Linux (`cargo run --locked -p bookie-gpui`) or macOS arm64 (with Xcode command-line tools and Rust 1.100). GPUI accessibility verification is part of the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) supported-release gate.
 
 ## Current release work
 
-The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) owns the next release. That release path is GPUI. [ADR 0059](decisions/0059-gpui-030-cutover.md) locks the cutover shape. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
+The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) tracks release work. An open issue is not wholly unimplemented: check its acceptance and merged changes before starting another implementation. Implemented slices and their limits are in [known limitations](known-limitations.md).
 
-GPUI becomes a supported release only after it passes the ADR 0058 gate and the ADR 0059 cutover checklist.
+Full release qualification follows the ADR 0058 gate and ADR 0059 checklist.
 
-The session temporary-table engine matrix ([#3604](https://github.com/cozyGarage/BookiE/issues/3604)) and database snapshots ([#547](https://github.com/cozyGarage/BookiE/issues/547)) remain backlog feature work. A file copy alone does not satisfy the snapshot design.
+The session temporary-table engine matrix ([#3604](https://github.com/cozyGarage/BookiE/issues/3604)) remains open work; managed PostgreSQL database snapshots are implemented, while SQL Server and SQLite/DuckDB snapshots follow [ADR 0015](decisions/0015-database-snapshots.md).
 
 Once the selected changes land, qualify one immutable candidate through the [validation playbook](validation-playbook.md#release-qualification) and [release process](#release-process). New runtime results and benchmarks must name that source and its package; older runs do not qualify a changed candidate. Keep measurements and run records outside the public source tree.
 
 ## Release process
 
-From 0.3.0, tags are platform-neutral `vX.Y.Z` and the release workflow ships the GPUI Linux archive as the primary artifact ([ADR 0059](decisions/0059-gpui-030-cutover.md)). Do not retag older `linux-v*` releases.
-
-The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
+Release tags use platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)). The GitHub release workflow validates the source version, reads the committed `CHANGELOG.md` section and builds the release artifacts.
 
 ### Before tagging
 
@@ -61,7 +57,7 @@ Finish the selected [release scope](#current-release-work) before cutting a cand
 
 Use one immutable source revision and checksum-identified package for a candidate pass. Record the source, package, toolchain, engine versions, fixture sizes, platform/session and commands in private verification records. Keep clean and dirty source runs separate. If a fix changes the candidate, re-run the affected acceptance layers and start a new measurement record.
 
-Follow the [release qualification rules](validation-playbook.md#release-qualification), [testing and profiling procedures](testing.md#real-driver-integration-tests). Verify connect, browse, edit/save, query/cancel, import/export, session switching and close on disposable data before interpreting performance results. Run the relevant driver and release layers; an Xvfb pass does not certify native Wayland, focus or accessibility.
+Follow the [release qualification rules](validation-playbook.md#release-qualification) and [testing and profiling procedures](testing.md#real-driver-integration-tests). Verify connect, browse, edit/save, query/cancel, import/export, session switching and close on disposable data before interpreting performance results. Run the relevant driver and release layers; a headless pass does not certify native Wayland, Metal, focus or accessibility.
 
 Measure cold and warm startup, first-page latency, large-catalog search, wide/large-cell results and repeated run/pin/export/close retention separately. Report median and tail latency, process RSS/peak and decoded-payload estimates as distinct quantities. Use the same source, dataset, engine settings and run count for comparisons. Driver-only or headless measurements do not establish GUI responsiveness. Source-pinned CI passes remain required; benchmarks do not replace correctness checks.
 
@@ -79,7 +75,7 @@ The preview release job launches the extracted archive under Xvfb, opens a dispo
 3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
-Artifact naming is in the table above.
+Artifact naming is listed in the platform table above.
 
 ### Recovering publication after successful package builds
 

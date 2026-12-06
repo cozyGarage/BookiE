@@ -8,9 +8,9 @@ use secrecy::ExposeSecret;
 use tokio::sync::Mutex;
 
 use bookie_core::{
-    ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver, DriverError, DriverMaturity, ExecResult,
-    MAX_QUERY_RESULT_BYTES, MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo,
-    Value, error_chain_text, looks_like_tls_failure,
+    ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver, DriverError, ExecResult, MAX_QUERY_RESULT_BYTES,
+    MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo, Value, error_chain_text,
+    looks_like_tls_failure,
 };
 
 mod pubsub;
@@ -27,10 +27,6 @@ impl DatabaseDriver for RedisDriver {
 
     fn display_name(&self) -> &'static str {
         "Redis"
-    }
-
-    fn maturity(&self) -> DriverMaturity {
-        DriverMaturity::Experimental
     }
 
     fn data_model(&self) -> DataModel {

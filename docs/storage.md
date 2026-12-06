@@ -1,10 +1,10 @@
 # Storage
 
-BookiE uses XDG files for local state, SQLite for query history, a JSONL audit journal, and the desktop keyring for credentials. Paths and schemas use `bookie` / `com.bookie.linux`; state from the former `tablepro` names is copied forward on first start. The code is split between `bookie-storage` and focused application services. Credential contracts live in the [secret-storage](../specs/secret-storage/spec.md) capability spec ([ADR 0062](decisions/0062-cross-platform-credential-store.md)): Linux Secret Service through `oo7`, and macOS Keychain through Security.framework. Config, data and runtime paths resolve through `bookie-storage::paths` (including `gpui_config_path` and a `TMPDIR` fallback when `XDG_RUNTIME_DIR` is unset). The GPUI app stores fonts, theme and window geometry under `$XDG_CONFIG_HOME/bookie-gpui/` (ignores `BOOKIE_PROFILE`); those files are not a credential store. macOS installed Keychain acceptance is still required before that platform is listed as supported.
+BookiE uses XDG files for local state, SQLite for query history, a JSONL audit journal, and the desktop keyring for credentials. Paths and schemas use `bookie` / `com.bookie.linux`; state from the former `tablepro` names is copied forward on first start. The code is split between `bookie-storage` and focused application services. Credential contracts live in the [secret-storage](../specs/secret-storage/spec.md) capability spec ([ADR 0062](decisions/0062-cross-platform-credential-store.md)): Linux Secret Service through `oo7`, and macOS Keychain through Security.framework. Config, data and runtime paths resolve through `bookie-storage::paths` (including `gpui_config_path` and a `TMPDIR` fallback when `XDG_RUNTIME_DIR` is unset). The GPUI app stores fonts, theme, data preferences and window geometry under `$XDG_CONFIG_HOME/bookie-gpui/` (ignores `BOOKIE_PROFILE`); those files are not a credential store. macOS installed Keychain acceptance is still required before that platform is listed as a supported release channel.
 
 ## Legacy `tablepro` state
 
-On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` under `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_STATE_HOME` to `bookie` and `bookie-devel`. The copy is staged then renamed, skips symlinks and does nothing when the new directory exists. The legacy directory is never modified, so a package rollback finds its data intact. A credential missing under the `com.bookie.linux.Password` keyring schema (or `com.bookie.linux.Devel.Password` in a development build) is copied from the matching `com.tablepro.linux.Password` / `com.tablepro.linux.Devel.Password` schema on first read. Connection bundles exported by earlier builds still import. Decision: [ADR 0027](decisions/0027-complete-bookie-rename.md).
+On start, `bookie` and `bookie-agentd` copy `tablepro` and `tablepro-devel` under `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and `$XDG_STATE_HOME` to `bookie` and `bookie-devel`. The copy is staged then renamed, skips symlinks and does nothing when the new directory exists. The legacy directory is never modified, so a package rollback finds its data intact. A credential missing under the `com.bookie.linux.Password` keyring schema (or `com.bookie.linux.Devel.Password` in a development build) is copied from the matching `com.tablepro.linux.Password` / `com.tablepro.linux.Devel.Password` schema on first read. Connection bundles exported by earlier builds still import ([ADR 0027](decisions/0027-complete-bookie-rename.md)).
 
 ## Locations
 
@@ -71,7 +71,7 @@ Connection records contain host, port, database, username, TLS mode, read-only s
 
 ## Preferences and UI state
 
-Shared application services own workspace records and column-width storage. These stores read from the XDG config directory; unreadable persisted state must not be assumed to reset safely to defaults. GPUI fonts, theme and window geometry stay under `$XDG_CONFIG_HOME/bookie-gpui/` (see intro).
+Shared application services (`bookie-app-services`) own workspace layout records, closed-draft recovery, named filters, and column-width storage under the shared XDG config directory. Unreadable persisted state must not be assumed to reset safely to defaults. GPUI fonts, theme, data preferences, and window geometry stay under `$XDG_CONFIG_HOME/bookie-gpui/` (see intro).
 
 No current build reads or writes `open-sessions.json`; files left by older builds are ignored. GPUI multi-session restore is tracked in [#3715](https://github.com/cozyGarage/BookiE/issues/3715).
 
@@ -94,7 +94,7 @@ History export from the GUI writes through a temporary sibling file and a rename
 
 The GUI loads `$XDG_CONFIG_HOME/bookie/policy.toml` at startup. A genuinely absent file uses the built-in defaults. A dangling symlink, inaccessible path, unreadable file or invalid policy leaves policy unavailable. The application refuses connection bootstrap and active guarded handles; CSV imports and MCP remain disabled. The connection error gives repair and restart instructions. A valid symlink loads its target normally.
 
-A failed reload preserves the last successfully loaded policy. Repair the file and reopen Preferences to reload it, or restart BookiE. A successful reload restores guarded connection access. MCP disabled at startup requires an application restart to start its server. An explicit empty `mask_patterns` list is treated as the default sensitive-field patterns. `bookie-agentd` requires a readable `--policy` path and does not start without one.
+A failed reload preserves the last successfully loaded policy. Repair the file and reopen Settings to reload it, or restart BookiE. A successful reload restores guarded connection access. MCP disabled at startup requires an application restart to start its server. An explicit empty `mask_patterns` list is treated as the default sensitive-field patterns. `bookie-agentd` requires a readable `--policy` path and does not start without one.
 
 ## Audit journal
 

@@ -1,6 +1,6 @@
 # Contributing to BookiE
 
-BookiE is a Linux-first native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md); docs: [ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Current development happens on the `main` branch. Pull requests target `main` in [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE).
+BookiE is a native cross-platform desktop database client for Linux and macOS, built with GPUI ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md); docs: [ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). Current development happens on the `main` branch. Pull requests target `main` in [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE).
 
 ## Start here
 
@@ -37,6 +37,6 @@ Use `python3 scripts/generate-contributors.py --check` to verify the files match
 
 ## Reporting bugs
 
-Open a [bug report](https://github.com/cozyGarage/BookiE/issues/new?template=bug_report.yml) with the BookiE version, Linux distribution, desktop session, reproduction steps, database type and version, and redacted logs. Never attach credentials, tokens, connection strings, SQL parameters or unmasked database values.
+Open a [bug report](https://github.com/cozyGarage/BookiE/issues/new?template=bug_report.yml) with the BookiE version, operating system (Linux distribution and desktop session, or macOS version), reproduction steps, database type and version, and redacted logs. Never attach credentials, tokens, connection strings, SQL parameters or unmasked database values.
 
 Contributions are licensed under [AGPL-3.0-or-later](LICENSE).
