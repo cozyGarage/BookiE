@@ -425,25 +425,51 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
             .await
             .is_err()
     );
-    let backend_before_reset = fixture.connection.query("SELECT CONNECTION_ID()").await.unwrap().rows[0][0].clone();
-    fixture
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut session = fixture
         .connection
-        .execute("CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY")
+        .open_pooled_session_controlled(&control)
         .await
         .unwrap();
-    let backend_after_reset = fixture.connection.query("SELECT CONNECTION_ID()").await.unwrap().rows[0][0].clone();
+    session
+        .query_params_controlled(
+            "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY",
+            &[],
+            &control,
+        )
+        .await
+        .unwrap();
+    let backend_before_reset = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
+    session.close().await.unwrap();
+
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
+        .await
+        .unwrap();
+    let backend_after_reset = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
     assert_eq!(
         backend_after_reset, backend_before_reset,
         "the pool should reuse its idle backend"
     );
     assert!(
-        fixture
-            .connection
-            .query("SELECT COUNT(*) FROM mcp_temp_side_effect")
+        session
+            .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
             .await
             .is_err(),
         "the temporary table must not survive the pool reset"
     );
+    session.close().await.unwrap();
     let temp_view = bridge
         .execute_query(&token, fixture.connection_id, "SELECT * FROM temp_side_effect_view")
         .await;
