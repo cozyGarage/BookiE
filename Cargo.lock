@@ -1975,7 +1975,6 @@ dependencies = [
  "gpui-kit",
  "gpui-pre",
  "gpui-pre-platform",
- "image",
  "libc",
  "lsp-types",
  "regex",

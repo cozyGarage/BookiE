@@ -120,7 +120,7 @@ impl Theme {
             stripe: 0xf8f9fb,
             active_row: 0xdbe7fd,
             info: 0x2563eb,
-            success: 0x16a34a,
+            success: 0x15803d,
             warning: 0xb45309,
             destructive: 0xb91c1c,
             edited: 0xfef3c7,
@@ -273,11 +273,11 @@ mod tests {
         assert_eq!(theme, Theme::light());
         assert_eq!(
             (theme.background, theme.foreground, theme.border),
-            (0xffffff, 0x0a0a0a, 0xe5e5e5)
+            (0xffffff, 0x1a1d23, 0xe2e5ea)
         );
         assert_eq!(
             (theme.muted_foreground, theme.stripe, theme.active_row),
-            (0x6b6b6b, 0xf0f0f0, 0xe5e5e5)
+            (0x5f6673, 0xf8f9fb, 0xdbe7fd)
         );
         assert_eq!(theme.radius, size::CONTROL_RADIUS);
     }
