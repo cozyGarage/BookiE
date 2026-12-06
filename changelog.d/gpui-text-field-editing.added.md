@@ -1,0 +1,1 @@
+Text fields scroll to keep the caret in view, show a focus ring, and support undo and redo (ctrl-z, ctrl-shift-z or ctrl-y), word moves and deletes (ctrl or alt with arrows, backspace and delete), and double or triple click to select a word or the whole field. Password and passphrase fields keep no undo history.
