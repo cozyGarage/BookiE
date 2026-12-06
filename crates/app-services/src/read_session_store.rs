@@ -13,6 +13,11 @@ use crate::driver_failure_message::open_failure_message;
 use crate::open_failure::OpenFailure;
 use crate::read_session::{ReadSession, SessionAccess};
 
+#[path = "read_session_store/snapshot_jobs.rs"]
+mod snapshot_jobs;
+
+pub use snapshot_jobs::{DatabaseSnapshotJob, DatabaseSnapshotJobResult};
+
 #[derive(Debug, thiserror::Error)]
 pub enum ReadSessionStoreError {
     #[error(transparent)]
@@ -102,7 +107,7 @@ pub struct ReadSessionStore {
     registry: Arc<DriverRegistry>,
     database: Arc<DatabaseService>,
     subscription_sampler: Option<Arc<dyn SubscriptionSampler>>,
-    sessions: RwLock<HashMap<SessionId, Arc<ReadSession>>>,
+    sessions: Arc<RwLock<HashMap<SessionId, Arc<ReadSession>>>>,
 }
 
 impl ReadSessionStore {
@@ -111,7 +116,7 @@ impl ReadSessionStore {
             registry,
             database,
             subscription_sampler: None,
-            sessions: RwLock::new(HashMap::new()),
+            sessions: Arc::new(RwLock::new(HashMap::new())),
         }
     }
 

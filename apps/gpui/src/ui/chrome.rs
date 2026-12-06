@@ -897,6 +897,7 @@ fn tab_icon_name(tab: &Tab) -> &'static str {
         Tab::History => "clock",
         Tab::AuditLog => "shield",
         Tab::Diagram => "database",
+        Tab::Snapshots => "history",
         Tab::Query => "terminal",
         Tab::Table(_) => "table",
     }

@@ -107,6 +107,7 @@ impl GridView {
             .chain(self.sort_dialog_actions())
             .chain(self.update_actions())
             .chain(self.backup_actions())
+            .chain(self.snapshot_actions())
             .chain(self.refresh_actions())
             .chain(self.reconnect_actions())
             .chain(self.new_window_actions())

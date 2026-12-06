@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -9,6 +10,10 @@ pub enum AdministrativeOperation {
     Backup,
     Restore,
     Subscribe,
+    SnapshotCreate,
+    SnapshotList,
+    SnapshotRestore,
+    SnapshotDelete,
 }
 
 impl AdministrativeOperation {
@@ -17,6 +22,10 @@ impl AdministrativeOperation {
             Self::Backup => "BACKUP DATABASE",
             Self::Restore => "RESTORE DATABASE",
             Self::Subscribe => "SUBSCRIBE CHANNELS",
+            Self::SnapshotCreate => "CREATE DATABASE SNAPSHOT",
+            Self::SnapshotList => "LIST DATABASE SNAPSHOTS",
+            Self::SnapshotRestore => "RESTORE DATABASE SNAPSHOT",
+            Self::SnapshotDelete => "DELETE DATABASE SNAPSHOT",
         }
     }
 
@@ -25,11 +34,30 @@ impl AdministrativeOperation {
             Self::Backup => "administrative_backup",
             Self::Restore => "administrative_restore",
             Self::Subscribe => "administrative_subscribe",
+            Self::SnapshotCreate => "administrative_snapshot_create",
+            Self::SnapshotList => "administrative_snapshot_list",
+            Self::SnapshotRestore => "administrative_snapshot_restore",
+            Self::SnapshotDelete => "administrative_snapshot_delete",
         }
     }
 
     fn replaces_data(self) -> bool {
-        matches!(self, Self::Restore)
+        matches!(self, Self::Restore | Self::SnapshotRestore)
+    }
+
+    fn requires_writable_connection(self) -> bool {
+        matches!(
+            self,
+            Self::Restore | Self::SnapshotCreate | Self::SnapshotRestore | Self::SnapshotDelete
+        )
+    }
+
+    fn requires_approval(self) -> bool {
+        matches!(self, Self::Restore | Self::SnapshotRestore | Self::SnapshotDelete)
+    }
+
+    fn tracks_unknown_outcome(self) -> bool {
+        self.replaces_data() || matches!(self, Self::SnapshotCreate | Self::SnapshotDelete)
     }
 }
 
@@ -43,7 +71,8 @@ impl PolicyGuard {
     where
         F: Future<Output = Result<T, DriverError>>,
     {
-        self.run_administrative_inner(operation, control, None, work).await
+        self.run_administrative_inner(operation, control, None, false, work)
+            .await
     }
 
     pub async fn run_administrative_with_dispatch<T, F>(
@@ -56,8 +85,27 @@ impl PolicyGuard {
     where
         F: Future<Output = Result<T, DriverError>>,
     {
-        self.run_administrative_inner(operation, control, Some(dispatched), work)
+        self.run_administrative_inner(operation, control, Some(dispatched), false, work)
             .await
+    }
+
+    pub async fn run_administrative_with_connection<T, F>(
+        &self,
+        operation: AdministrativeOperation,
+        control: &OperationControl,
+        dispatched: Arc<AtomicBool>,
+        work: F,
+    ) -> Result<T, DriverError>
+    where
+        T: Send,
+        F: for<'a> FnOnce(&'a dyn Connection) -> Pin<Box<dyn Future<Output = Result<T, DriverError>> + Send + 'a>>
+            + Send,
+    {
+        let connection = self.inner.clone();
+        self.run_administrative_inner(operation, control, Some(dispatched), true, async move {
+            work(connection.as_ref()).await
+        })
+        .await
     }
 
     async fn run_administrative_inner<T, F>(
@@ -65,6 +113,7 @@ impl PolicyGuard {
         operation: AdministrativeOperation,
         control: &OperationControl,
         dispatched: Option<Arc<AtomicBool>>,
+        finish_work_after_cancellation: bool,
         work: F,
     ) -> Result<T, DriverError>
     where
@@ -81,8 +130,15 @@ impl PolicyGuard {
                 Some(control),
             )
             .await?;
-        self.run_authorized_administrative(operation, control, dispatched, authorization, work)
-            .await
+        self.run_authorized_administrative(
+            operation,
+            control,
+            dispatched,
+            authorization,
+            finish_work_after_cancellation,
+            work,
+        )
+        .await
     }
 
     async fn run_authorized_administrative<T, F>(
@@ -91,13 +147,14 @@ impl PolicyGuard {
         control: &OperationControl,
         dispatched: Option<Arc<AtomicBool>>,
         authorization: Authorization,
+        finish_work_after_cancellation: bool,
         work: F,
     ) -> Result<T, DriverError>
     where
         F: Future<Output = Result<T, DriverError>>,
     {
         let control = &authorization.rearm(control);
-        let mut pending_restore = match (operation.replaces_data(), dispatched.clone()) {
+        let mut pending_restore = match (operation.tracks_unknown_outcome(), dispatched.clone()) {
             (true, Some(dispatched)) => Some(self.ctx.audit_state.pending_write_after_dispatch(dispatched)),
             _ => None,
         };
@@ -118,14 +175,18 @@ impl PolicyGuard {
             ))
         })?;
         let started = Instant::now();
-        let result = tokio::select! {
-            biased;
-            _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
-            _ = wait_for_control_deadline(control) => {
-                control.cancellation_token().cancel();
-                Err(DriverError::TimedOut)
-            },
-            result = work => result,
+        let result = if finish_work_after_cancellation {
+            run_work_with_cleanup(control, work).await
+        } else {
+            tokio::select! {
+                biased;
+                _ = control.cancellation_token().cancelled() => Err(DriverError::Cancelled),
+                _ = wait_for_control_deadline(control) => {
+                    control.cancellation_token().cancel();
+                    Err(DriverError::TimedOut)
+                },
+                result = work => result,
+            }
         };
         let result = self.resolve_restore_outcome(operation, dispatched.as_ref(), result);
         let outcome = AuditOutcome {
@@ -153,7 +214,7 @@ impl PolicyGuard {
     ) -> Result<T, DriverError> {
         match result {
             Err(error)
-                if operation.replaces_data()
+                if operation.tracks_unknown_outcome()
                     && dispatched.as_ref().is_some_and(|state| state.load(Ordering::Acquire)) =>
             {
                 self.ctx.audit_state.disable_governed_writes();
@@ -172,36 +233,64 @@ impl PolicyGuard {
         if self.ctx.principal.is_agent() {
             return Decision::Deny {
                 rule: "agent_administrative_operation".into(),
-                message: "agents cannot run backups, restores or subscriptions".into(),
+                message: "agents cannot run backups, restores, subscriptions or snapshot operations".into(),
             };
         }
-        if !operation.replaces_data() {
+        if operation.requires_writable_connection() {
+            if self.ctx.read_only {
+                return Decision::Deny {
+                    rule: "connection_read_only".into(),
+                    message: "connection is marked read-only; snapshot operations require a writable connection".into(),
+                };
+            }
+            if let Some(refusal) = self.governed_write_refusal() {
+                return refusal;
+            }
+        }
+        if !operation.requires_approval() {
             return Decision::Allow {
                 rule: operation.rule().into(),
             };
         }
-        if self.ctx.read_only {
-            return Decision::Deny {
-                rule: "connection_read_only".into(),
-                message: "connection is marked read-only; a restore would replace its data".into(),
-            };
-        }
-        if let Some(refusal) = self.governed_write_refusal() {
-            return refusal;
-        }
         Decision::RequireApproval {
             rule: operation.rule().into(),
-            reason: "restoring replaces the data in this database".into(),
+            reason: if operation == AdministrativeOperation::SnapshotDelete {
+                "deleting a database snapshot is irreversible".into()
+            } else {
+                "restoring replaces the data in this database".into()
+            },
             preview: None,
         }
     }
 }
 
+async fn run_work_with_cleanup<T, F>(control: &OperationControl, work: F) -> Result<T, DriverError>
+where
+    F: Future<Output = Result<T, DriverError>>,
+{
+    let mut work = Box::pin(work);
+    tokio::select! {
+        biased;
+        result = work.as_mut() => result,
+        _ = control.cancellation_token().cancelled() => work.await,
+        _ = wait_for_control_deadline(control) => {
+            control.cancellation_token().cancel();
+            work.await
+        },
+    }
+}
+
 fn administrative_analysis(operation: AdministrativeOperation) -> StatementAnalysis {
-    let effects = if operation.replaces_data() {
-        Effects::WRITES_ROWS.union(Effects::WRITES_SCHEMA).union(Effects::ADMIN)
-    } else {
-        Effects::READS.union(Effects::ADMIN)
+    let effects = match operation {
+        AdministrativeOperation::Restore | AdministrativeOperation::SnapshotRestore => {
+            Effects::WRITES_ROWS.union(Effects::WRITES_SCHEMA).union(Effects::ADMIN)
+        }
+        AdministrativeOperation::SnapshotCreate | AdministrativeOperation::SnapshotDelete => {
+            Effects::WRITES_SCHEMA.union(Effects::ADMIN)
+        }
+        AdministrativeOperation::Backup
+        | AdministrativeOperation::Subscribe
+        | AdministrativeOperation::SnapshotList => Effects::READS.union(Effects::ADMIN),
     };
     StatementAnalysis {
         facts: StatementFacts {

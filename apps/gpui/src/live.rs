@@ -171,6 +171,25 @@ impl LiveSession {
         self.sessions.database_service()
     }
 
+    pub fn supports_database_snapshots(&self) -> bool {
+        drivers_registry::default_registry()
+            .get(&self.driver_id)
+            .is_some_and(|driver| driver.snapshot_support() != bookie_core::DatabaseSnapshotSupport::Unsupported)
+    }
+
+    pub fn run_database_snapshot_job(
+        &self,
+        job: bookie_app_services::read_session_store::DatabaseSnapshotJob,
+        cancellation: &CancellationToken,
+    ) -> Result<bookie_app_services::read_session_store::DatabaseSnapshotJobResult, String> {
+        let control = OperationControl::new(cancellation.clone(), None);
+        self.run_session_work(self.sessions.run_database_snapshot_job(self.session_id, job, &control))
+            .map_err(|error| match error {
+                DriverError::Cancelled => "The database snapshot operation was canceled".into(),
+                error => error.to_string(),
+            })
+    }
+
     pub fn query_timeout_secs(&self) -> Option<u32> {
         self.saved
             .as_ref()

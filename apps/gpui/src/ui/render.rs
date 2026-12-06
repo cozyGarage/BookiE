@@ -717,6 +717,14 @@ impl GridView {
                 .focus_trap("whats-new-focus-trap", &self.surface_focus.handles[&Surface::WhatsNew])
                 .into_any_element()
         });
+        let snapshot_confirm = self.snapshot_confirmation(theme, cx).map(|dialog| {
+            dialog
+                .focus_trap(
+                    "snapshot-confirm-focus-trap",
+                    &self.surface_focus.handles[&Surface::SnapshotConfirm],
+                )
+                .into_any_element()
+        });
         vec![
             full_value,
             bar,
@@ -731,6 +739,7 @@ impl GridView {
             replace_query,
             discard_draft,
             whats_new,
+            snapshot_confirm,
         ]
         .into_iter()
         .flatten()
@@ -795,6 +804,7 @@ impl Render for GridView {
             Tab::History => self.history_page(theme, cx),
             Tab::AuditLog => self.audit_page(theme, cx),
             Tab::Diagram => self.diagram_page(theme, cx),
+            Tab::Snapshots => self.snapshot_page(theme, cx),
             Tab::Query => {
                 let grid = if self.private_activity_result() {
                     div()

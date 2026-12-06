@@ -160,6 +160,44 @@ impl ReadSession {
     pub(crate) fn backup_identity(&self) -> (Uuid, bool) {
         (self.id, self.writable)
     }
+
+    pub(crate) fn with_generation(&self, generation: Uuid) -> Self {
+        Self {
+            database: Arc::clone(&self.database),
+            id: self.id,
+            generation,
+            database_name: self.database_name.clone(),
+            supports_snapshot_cursor: self.supports_snapshot_cursor,
+            single_result_set: self.single_result_set,
+            supports_updatable_views: self.supports_updatable_views,
+            writable: self.writable,
+            driver_id: self.driver_id.clone(),
+            tables: self.tables.clone(),
+            catalog_truncated: self.catalog_truncated,
+            views: self.views.clone(),
+        }
+    }
+
+    pub(crate) async fn refresh_catalog(&mut self, control: &OperationControl) -> Result<(), bookie_core::DriverError> {
+        let guard = self
+            .database
+            .guard_for_generation(self.id, self.generation, Principal::human_gui())
+            .ok_or(bookie_core::DriverError::Disconnected)?;
+        let tables = guard.list_tables_bounded_controlled(control).await?;
+        let views = guard.list_views_excluding_bounded_controlled(&[], control).await?;
+        let mut inventory = tables.items;
+        inventory.extend(views.items.iter().cloned());
+        self.tables = inventory;
+        self.catalog_truncated = tables.truncated || views.truncated;
+        self.views = views.items;
+        Ok(())
+    }
+
+    pub(crate) fn invalidate_catalog(&mut self) {
+        self.tables.clear();
+        self.catalog_truncated = true;
+        self.views.clear();
+    }
 }
 
 pub struct PostgresTableCursor {

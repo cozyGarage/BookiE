@@ -411,10 +411,16 @@ fn controlled_calls(source: &str, contract: &str, prefix: &str) -> BTreeSet<Stri
         .collect()
 }
 
-const BOUNDED: &[(&str, &str)] = &[(
-    "open_pooled_session_controlled",
-    "the default opens a dedicated session with a 10 s setup timeout but runs no user SQL",
-)];
+const BOUNDED: &[(&str, &str)] = &[
+    (
+        "open_pooled_session_controlled",
+        "the default opens a dedicated session with a 10 s setup timeout but runs no user SQL",
+    ),
+    (
+        "open_database_snapshot_session",
+        "the MySQL driver inherits the default unsupported implementation, which stops before dispatch",
+    ),
+];
 
 #[test]
 fn every_controlled_call_of_the_contract_is_stoppable_or_bounded_with_a_reason() {

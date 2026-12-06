@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::os::fd::{AsRawFd, RawFd};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
@@ -111,6 +111,48 @@ fn read_bounded_blocking(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, S
         Err(error) => return Err(error.into()),
     };
     let size = usize::try_from(file.metadata()?.len()).unwrap_or(usize::MAX);
+    if size > limit {
+        return Err(StorageError::TooLarge { got: size, limit });
+    }
+    let read_limit = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
+    let mut bytes = Vec::with_capacity(size);
+    Read::by_ref(&mut file).take(read_limit).read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err(StorageError::TooLarge {
+            got: bytes.len(),
+            limit,
+        });
+    }
+    Ok(Some(bytes))
+}
+
+pub(crate) async fn read_private_bounded(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, StorageError> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || read_private_bounded_blocking(&path, limit))
+        .await
+        .map_err(|error| StorageError::Schema(format!("storage read task failed: {error}")))?
+}
+
+fn read_private_bounded_blocking(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, StorageError> {
+    let mut file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_CLOEXEC | libc::O_NOFOLLOW)
+        .open(path)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.uid() != unsafe { libc::geteuid() } {
+        return Err(StorageError::Schema(
+            "snapshot metadata file has an invalid owner or type".into(),
+        ));
+    }
+    if metadata.permissions().mode() & 0o077 != 0 {
+        return Err(StorageError::Schema("snapshot metadata file must be owner-only".into()));
+    }
+    let size = usize::try_from(metadata.len()).unwrap_or(usize::MAX);
     if size > limit {
         return Err(StorageError::TooLarge { got: size, limit });
     }
