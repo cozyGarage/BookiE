@@ -237,6 +237,21 @@ impl GridView {
                         .validation_field(theme, name("key file"), &hop.key, cx),
                 );
                 rows.push(field(theme, name("passphrase"), &hop.secret));
+                if let (Which::Jump(index), true) = (which, hop.stored) {
+                    rows.push(labelled_row(
+                        theme,
+                        name("saved passphrase"),
+                        button(ButtonKind::Ghost, ("hop-forget-passphrase", index), "Forget", theme)
+                            .debug_selector(move || format!("hop-forget-passphrase-{index}"))
+                            .tooltip("Remove the saved passphrase when the connection is saved")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(jump) = this.connection_form.ssh.jumps.get_mut(index) {
+                                    jump.stored = false;
+                                }
+                                cx.notify();
+                            })),
+                    ));
+                }
             }
             SshAuthKind::Agent => rows.push(field(theme, name("agent key"), &hop.identity)),
         }
@@ -299,5 +314,30 @@ mod tests {
         cx.run_until_parked();
         view.read_with(cx, |view, _| assert!(view.connection_form.ssh.openssh));
         assert!(cx.debug_bounds("Add jump host").is_none());
+    }
+
+    #[gpui::test]
+    fn a_saved_jump_host_passphrase_can_be_forgotten_from_the_form(cx: &mut TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(1600.0)));
+        view.update(cx, |view, cx| {
+            view.open_connection_dialog(cx);
+            view.connection_form.ssh.on = true;
+            view.connection_form.ssh_open = true;
+            let mut jump = super::HopForm::new(cx);
+            jump.auth = bookie_app_services::connection_save::SshAuthKind::KeyFile;
+            jump.stored = true;
+            view.connection_form.ssh.jumps.push(jump);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let forget = cx
+            .debug_bounds("hop-forget-passphrase-0")
+            .expect("a saved passphrase offers Forget");
+        cx.simulate_click(forget.center(), Default::default());
+        cx.run_until_parked();
+        let draft = view.read_with(cx, |view, cx| view.connection_form.ssh.jumps[0].draft(cx));
+        assert!(!draft.stored_secret, "saving now drops the stored passphrase");
+        assert!(cx.debug_bounds("hop-forget-passphrase-0").is_none());
     }
 }
