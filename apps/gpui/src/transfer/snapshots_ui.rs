@@ -1,3 +1,7 @@
+use bookie_app_services::database_snapshots::{
+    DatabaseSnapshotIntent, DatabaseSnapshotRecoveryReport, SnapshotIntentOperation, SnapshotRecoveryPhase,
+    SnapshotRecoveryResolution,
+};
 use bookie_app_services::read_session_store::{DatabaseSnapshotJob, DatabaseSnapshotJobResult};
 use bookie_core::DatabaseSnapshotObjectKind;
 use bookie_gpui::theme::{Theme, size};
@@ -24,6 +28,7 @@ struct PendingSnapshotAction {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SnapshotRun {
     Listing,
+    ReviewingRecovery,
     Creating,
     Restoring,
     Deleting,
@@ -32,6 +37,7 @@ enum SnapshotRun {
 
 pub(crate) struct SnapshotPage {
     catalog: Option<bookie_app_services::database_snapshots::DatabaseSnapshotCatalog>,
+    recovery: Option<DatabaseSnapshotRecoveryReport>,
     error: Option<String>,
     label: Entity<TextInput>,
     pending: Option<PendingSnapshotAction>,
@@ -53,6 +59,7 @@ impl SnapshotPage {
     pub(crate) fn new(cx: &mut Context<GridView>) -> Self {
         Self {
             catalog: None,
+            recovery: None,
             error: None,
             label: cx.new(|cx| TextInput::new("Optional snapshot label", cx)),
             pending: None,
@@ -64,6 +71,133 @@ impl SnapshotPage {
     fn busy(&self) -> bool {
         self.running.is_some()
     }
+}
+
+fn recovery_resolution_label(resolution: SnapshotRecoveryResolution) -> &'static str {
+    match resolution {
+        SnapshotRecoveryResolution::ClearedBeforeDispatch => "Cleared; no database action was dispatched",
+        SnapshotRecoveryResolution::RecordedCreatedSnapshot => "Recorded the confirmed snapshot",
+        SnapshotRecoveryResolution::RecordedDeletedSnapshot => "Recorded the confirmed deletion",
+        SnapshotRecoveryResolution::RecordedRestoredSnapshot => "Recorded the confirmed restore",
+        SnapshotRecoveryResolution::NeedsManualReview => "State is uncertain; do not retry this operation",
+    }
+}
+
+fn snapshot_intent_operation(operation: SnapshotIntentOperation) -> &'static str {
+    match operation {
+        SnapshotIntentOperation::Create => "Create",
+        SnapshotIntentOperation::Restore => "Restore",
+        SnapshotIntentOperation::Delete => "Delete",
+    }
+}
+
+fn snapshot_recovery_phase(phase: SnapshotRecoveryPhase) -> &'static str {
+    match phase {
+        SnapshotRecoveryPhase::IntentWritten => "Intent written; not dispatched",
+        SnapshotRecoveryPhase::CreateDispatched => "Create dispatched",
+        SnapshotRecoveryPhase::SnapshotCreated => "Snapshot created",
+        SnapshotRecoveryPhase::StageDispatched => "Restore staging dispatched",
+        SnapshotRecoveryPhase::StageCreated => "Restore staging created",
+        SnapshotRecoveryPhase::StageVerified => "Restore staging verified",
+        SnapshotRecoveryPhase::SafetyCopyDispatched => "Safety copy dispatched",
+        SnapshotRecoveryPhase::PromotionDispatched => "Restore promotion dispatched",
+        SnapshotRecoveryPhase::LiveDatabaseRenamed => "Live database renamed",
+        SnapshotRecoveryPhase::TargetPromoted => "Restore target promoted",
+        SnapshotRecoveryPhase::NativeRestoreDispatched => "Native restore dispatched",
+        SnapshotRecoveryPhase::NativeRestoreCompleted => "Native restore completed",
+        SnapshotRecoveryPhase::DeleteDispatched => "Delete dispatched",
+        SnapshotRecoveryPhase::ServerObjectDeleted => "Server object deleted",
+    }
+}
+
+fn object_presence(name: &str, objects: &[bookie_core::DatabaseSnapshotInfo]) -> String {
+    objects
+        .iter()
+        .find(|object| object.name == name)
+        .map_or_else(|| "not listed".into(), |object| format!("present ({:?})", object.kind))
+}
+
+fn snapshot_recovery_item_view(
+    intent: &DatabaseSnapshotIntent,
+    objects: &[bookie_core::DatabaseSnapshotInfo],
+    resolution: Option<SnapshotRecoveryResolution>,
+    theme: Theme,
+) -> Div {
+    let summary = format!(
+        "{} · {}",
+        snapshot_intent_operation(intent.operation),
+        snapshot_recovery_phase(intent.phase)
+    );
+    let mut details = vec![resolution.map_or(summary.clone(), |resolution| {
+        format!("{summary} · {}", recovery_resolution_label(resolution))
+    })];
+    details.push(format!(
+        "Snapshot {}: {}",
+        intent.snapshot_name,
+        object_presence(&intent.snapshot_name, objects)
+    ));
+    for (label, name) in [
+        ("Staging", intent.staging_name.as_deref()),
+        ("Safety copy", intent.safety_copy_name.as_deref()),
+    ] {
+        if let Some(name) = name {
+            details.push(format!("{label} {name}: {}", object_presence(name, objects)));
+        }
+    }
+    div()
+        .p_3()
+        .rounded(px(theme.radius))
+        .bg(rgb(theme.muted))
+        .text_color(rgb(theme.warning))
+        .child(details.join("\n"))
+}
+
+fn recovery_report_view(report: &DatabaseSnapshotRecoveryReport, theme: Theme) -> Stateful<Div> {
+    let mut content = div()
+        .id("snapshot-recovery-report")
+        .debug_selector(|| "snapshot-recovery-report".into())
+        .flex()
+        .flex_col()
+        .gap_2();
+    if report.items.is_empty() {
+        content = content.child(note("No interrupted snapshot operation is recorded.", theme));
+    } else {
+        for item in &report.items {
+            content = content.child(snapshot_recovery_item_view(
+                &item.intent,
+                &item.server_objects,
+                Some(item.resolution),
+                theme,
+            ));
+        }
+    }
+    content
+}
+
+fn snapshot_recovery_details(
+    report: Option<&DatabaseSnapshotRecoveryReport>,
+    catalog: Option<&bookie_app_services::database_snapshots::DatabaseSnapshotCatalog>,
+    theme: Theme,
+) -> Div {
+    let mut details = div().flex().flex_col().gap_2();
+    if let Some(report) = report {
+        details = details.child(recovery_report_view(report, theme));
+    }
+    if let Some(catalog) = catalog.filter(|catalog| !catalog.local.intents.is_empty()) {
+        details = details.child(note(
+            "An earlier operation is still recorded. Review its server state before retrying.",
+            theme,
+        ));
+        for intent in &catalog.local.intents {
+            details = details.child(snapshot_recovery_item_view(
+                intent,
+                &catalog.server_objects,
+                None,
+                theme,
+            ));
+        }
+    }
+    details
 }
 
 fn connection_key(session: &bookie_gpui::live::LiveSession) -> String {
@@ -193,6 +327,7 @@ impl GridView {
 
     pub(crate) fn invalidate_snapshot_state(&mut self) {
         self.snapshot_page.catalog = None;
+        self.snapshot_page.recovery = None;
         self.snapshot_page.error = None;
         self.snapshot_page.pending = None;
         self.snapshot_page.running = None;
@@ -208,6 +343,7 @@ impl GridView {
             .map(|session| connection_key(session));
         if !result_matches_active_connection(requested, active.as_deref()) {
             self.snapshot_page.catalog = None;
+            self.snapshot_page.recovery = None;
             self.snapshot_page.error = None;
             self.snapshot_page.connection_key = None;
             if self.tabs.current() == &crate::Tab::Snapshots {
@@ -246,6 +382,7 @@ impl GridView {
         let key = connection_key(session);
         if self.snapshot_page.connection_key.as_deref() != Some(&key) {
             self.snapshot_page.catalog = None;
+            self.snapshot_page.recovery = None;
             self.snapshot_page.error = None;
         }
         self.snapshot_page.connection_key = Some(key);
@@ -318,6 +455,9 @@ impl GridView {
         let key = connection_key(&session);
         self.snapshot_page.connection_key = Some(key.clone());
         self.snapshot_page.catalog = None;
+        if !matches!(&job, DatabaseSnapshotJob::ReviewRecovery) {
+            self.snapshot_page.recovery = None;
+        }
         self.snapshot_page.running = Some(run);
         self.snapshot_page.error = None;
         self.snapshot_page.pending = None;
@@ -356,6 +496,10 @@ impl GridView {
                     Ok(DatabaseSnapshotJobResult::Recovered) => {
                         this.report_success("Cleaned up the unfinished snapshot operation".into());
                         this.refresh_after_database_replaced(cx);
+                    }
+                    Ok(DatabaseSnapshotJobResult::RecoveryReviewed(report)) => {
+                        this.snapshot_page.recovery = Some(report);
+                        this.reload_snapshot_page(cx);
                     }
                     Ok(DatabaseSnapshotJobResult::Listed(catalog)) => this.snapshot_page.catalog = Some(catalog),
                     Err(message) => {
@@ -635,12 +779,21 @@ impl GridView {
             .filter(|session| session.supports_database_snapshots())
             .map(|session| connection_key(session));
         if key.is_some() && key != self.snapshot_page.connection_key && !self.snapshot_page.busy() {
+            self.snapshot_page.recovery = None;
             self.reload_snapshot_page(cx);
         }
         let current = key.is_some() && key == self.snapshot_page.connection_key;
         let catalog = current.then(|| self.snapshot_page.catalog.clone()).flatten();
         let busy = self.snapshot_page.busy();
-        let mut body = div().flex().flex_col();
+        let needs_recovery = catalog
+            .as_ref()
+            .is_some_and(|catalog| !catalog.local.intents.is_empty())
+            || self.snapshot_page.error.is_some();
+        let mut body = div().flex().flex_col().child(snapshot_recovery_details(
+            self.snapshot_page.recovery.as_ref(),
+            catalog.as_ref(),
+            theme,
+        ));
         if let Some(catalog) = &catalog {
             let preflight = &catalog.preflight;
             let estimate = preflight
@@ -673,6 +826,7 @@ impl GridView {
         } else if busy {
             let message = match self.snapshot_page.running {
                 Some(SnapshotRun::Listing) => "Loading database snapshots…",
+                Some(SnapshotRun::ReviewingRecovery) => "Checking snapshot recovery…",
                 Some(SnapshotRun::Creating) => "Creating database snapshot…",
                 Some(SnapshotRun::Restoring) => "Restoring database snapshot…",
                 Some(SnapshotRun::Deleting) => "Deleting database snapshot…",
@@ -734,6 +888,16 @@ impl GridView {
                 button(ButtonKind::Ghost, "cancel-database-snapshot", "Cancel", theme)
                     .on_click(cx.listener(|this, _, _, cx| this.cancel_snapshot_operation(cx)))
             }
+        } else if key.is_some() && needs_recovery {
+            button(
+                ButtonKind::Ghost,
+                "review-database-snapshot-recovery",
+                "Review recovery",
+                theme,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.start_snapshot_job(DatabaseSnapshotJob::ReviewRecovery, SnapshotRun::ReviewingRecovery, cx)
+            }))
         } else if key.is_some() {
             button(ButtonKind::Ghost, "refresh-database-snapshots", "Refresh", theme)
                 .on_click(cx.listener(|this, _, _, cx| this.reload_snapshot_page(cx)))
@@ -804,7 +968,10 @@ mod tests {
     use super::{
         SnapshotOperation, disabled_reason, label_value, result_matches_active_connection, size_label, visible_entries,
     };
-    use bookie_app_services::database_snapshots::DatabaseSnapshotCatalog;
+    use bookie_app_services::database_snapshots::{
+        DatabaseSnapshotCatalog, DatabaseSnapshotIntent, DatabaseSnapshotRecoveryReport, SnapshotIntentOperation,
+        SnapshotRecoveryItem, SnapshotRecoveryPhase, SnapshotRecoveryResolution,
+    };
     use bookie_core::DatabaseSnapshotObjectKind;
     use gpui::TestAppContext;
     use gpui_kit::test::TestWindowExt;
@@ -826,6 +993,42 @@ mod tests {
 
         assert!(cx.debug_bounds("snapshot-load-error-state").is_some());
         assert!(cx.debug_bounds("snapshot-load-error-banner").is_none());
+    }
+
+    #[gpui::test]
+    fn interrupted_snapshot_recovery_is_visible(cx: &mut TestAppContext) {
+        cx.update(text_input::bind_keys);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            GridView::with_source(Arc::new(Synthetic::new(0)), Instant::now(), window, cx)
+        });
+        view.update(cx, |view, _| {
+            view.tabs.open_snapshots();
+            view.snapshot_page.recovery = Some(DatabaseSnapshotRecoveryReport {
+                items: vec![SnapshotRecoveryItem {
+                    intent: DatabaseSnapshotIntent {
+                        id: uuid::Uuid::nil(),
+                        identity: bookie_core::DatabaseSnapshotIdentity {
+                            driver_id: "postgres".into(),
+                            server_identity: "test".into(),
+                            database_name: "test".into(),
+                        },
+                        operation: SnapshotIntentOperation::Restore,
+                        snapshot_name: "bookie_s_example".into(),
+                        label: None,
+                        staging_name: Some("bookie_r_example".into()),
+                        safety_copy_name: Some("bookie_b_example".into()),
+                        phase: SnapshotRecoveryPhase::LiveDatabaseRenamed,
+                        metadata: None,
+                        safety_metadata: None,
+                    },
+                    server_objects: Vec::new(),
+                    resolution: SnapshotRecoveryResolution::NeedsManualReview,
+                }],
+            });
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+
+        assert!(cx.debug_bounds("snapshot-recovery-report").is_some());
     }
 
     #[test]

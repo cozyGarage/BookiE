@@ -158,6 +158,7 @@ async fn agents_cannot_back_up_restore_or_subscribe() {
         AdministrativeOperation::SnapshotList,
         AdministrativeOperation::SnapshotRestore,
         AdministrativeOperation::SnapshotDelete,
+        AdministrativeOperation::SnapshotRecover,
     ] {
         let audit = Arc::new(SequenceAuditSink::new(vec![]));
         let guard = guard(
@@ -214,6 +215,39 @@ async fn snapshot_mutations_on_read_only_connections_are_refused_before_dispatch
             [(AuditRecordPhase::Outcome, AuditTerminalStatus::Denied)]
         );
     }
+}
+
+#[tokio::test]
+async fn snapshot_recovery_has_its_own_audited_read_only_operation() {
+    let audit = Arc::new(SequenceAuditSink::new(vec![]));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let approval = Arc::new(CountingApprovalSink { calls: calls.clone() });
+    let guard = guard(
+        Principal::human_gui(),
+        true,
+        approval,
+        audit.clone(),
+        Arc::new(AuditState::new()),
+    );
+    let ran = Arc::new(AtomicUsize::new(0));
+
+    run(&guard, AdministrativeOperation::SnapshotRecover, &ran)
+        .await
+        .expect("snapshot recovery on a read-only profile");
+
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        audit.events.lock().expect("event lock")[0].decision_rule,
+        "administrative_snapshot_recover"
+    );
+    assert_eq!(
+        statuses(&audit),
+        [
+            (AuditRecordPhase::Intent, AuditTerminalStatus::Pending),
+            (AuditRecordPhase::Outcome, AuditTerminalStatus::Succeeded),
+        ]
+    );
 }
 
 #[tokio::test]
