@@ -1377,11 +1377,15 @@ impl GridView {
             .grid_size
             .map_or(size, |font| size.max(font * 1.5 + bookie_gpui::theme::size::TEXT_SMALL));
         let text_size = fonts.grid_size.unwrap_or(bookie_gpui::theme::size::GRID_TEXT);
+        let cell_padding = 2.0 * size::XS + size::OPTICAL;
+        let line_height = (text_size + 1.0)
+            .ceil()
+            .max(bookie_gpui::theme::size::GRID_ROW - cell_padding);
         let row_height = if self.wrap_text {
             bookie_gpui::theme::size::WRAPPED_ROW_HEIGHT
                 .max(text_size * 1.5 * bookie_gpui::theme::size::WRAP_LINES as f32)
         } else {
-            bookie_gpui::theme::size::GRID_ROW.max(text_size * 1.5)
+            line_height + cell_padding
         };
         let row_size = gpui_component::Size::Size(px(row_height));
         div()
@@ -1407,9 +1411,7 @@ impl GridView {
                                 grid.font_family(fonts.grid_family.clone())
                             })
                             .text_size(px(text_size))
-                            .when(!self.wrap_text, |grid| {
-                                grid.line_height(px(row_height - 2.0 * size::XS - size::OPTICAL))
-                            })
+                            .when(!self.wrap_text, |grid| grid.line_height(px(line_height)))
                             .when_some(fonts.grid_weight, |grid, weight| {
                                 grid.font_weight(gpui::FontWeight(f32::from(weight)))
                             })

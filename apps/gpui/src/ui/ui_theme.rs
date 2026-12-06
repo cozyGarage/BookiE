@@ -60,7 +60,7 @@ impl ThemeExt for Theme {
     }
 }
 
-const OVERLAY_ALPHA: f32 = 0.22;
+const OVERLAY_ALPHA: f32 = 0.16;
 
 fn map_component_colors(theme: &Theme, cx: &mut App) {
     ComponentTheme::update(cx, |component| {
@@ -85,10 +85,17 @@ fn map_colors(theme: &Theme, colors: &mut gpui_kit::component::theme::ThemeColor
     colors.list_hover = color(theme.accent);
     colors.selection = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
     colors.ring = color(theme.focus_ring);
+    let on_accent = crate::ui::surfaces::ButtonKind::Primary.colors(*theme).text;
+    let hover = color(theme.focus_ring).blend(color(theme.foreground).opacity(0.12));
+    let active = color(theme.focus_ring).blend(color(theme.foreground).opacity(0.2));
     colors.primary = color(theme.focus_ring);
-    colors.primary_hover = color(theme.focus_ring);
-    colors.primary_active = color(theme.focus_ring);
-    colors.primary_foreground = color(0xffffff);
+    colors.primary_hover = hover;
+    colors.primary_active = active;
+    colors.primary_foreground = color(on_accent);
+    colors.button_primary = color(theme.focus_ring);
+    colors.button_primary_hover = hover;
+    colors.button_primary_active = active;
+    colors.button_primary_foreground = color(on_accent);
     colors.background = color(theme.background);
     colors.foreground = color(theme.foreground);
     colors.border = color(theme.border);
