@@ -363,7 +363,7 @@ impl MssqlSnapshotSession {
                 }
                 if file_state == 0 {
                     state.data_files_for_snapshot.push(SnapshotDataFile {
-                        logical_name: required_text(row.get(0), "logical data file name")?,
+                        logical_name: required_text(row.first(), "logical data file name")?,
                         physical_name: required_text(row.get(1), "physical data file name")?,
                     });
                 }
