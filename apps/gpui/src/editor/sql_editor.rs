@@ -53,7 +53,7 @@ pub(crate) fn retain_sql_selection(input: &Entity<EditorState>, window: &mut Win
     let on_focus = refresh.clone();
     cx.subscribe_in(input, window, move |_, input, event: &InputEvent, window, cx| {
         if matches!(event, InputEvent::Focus | InputEvent::Blur | InputEvent::Change) {
-            on_focus(&input, window, cx, matches!(event, InputEvent::Change));
+            on_focus(input, window, cx, matches!(event, InputEvent::Change));
         }
     })
     .detach();
