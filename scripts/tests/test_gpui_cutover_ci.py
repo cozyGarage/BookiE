@@ -96,16 +96,12 @@ class GpuiCutoverCiTests(unittest.TestCase):
             gpui_build = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow)
             self.assertIsNotNone(gpui_build, path)
             self.assertIn("build-test-bundles.sh", gpui_build.group(1))
+            self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", gpui_build.group(1))
             self.assertIn('gpui-tests:', workflow)
             gpui_tests = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow).group(1)
             self.assertIn('test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"', gpui_tests)
 
-        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        gpui_build = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", forgejo)
-        self.assertIsNotNone(gpui_build)
-        self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", gpui_build.group(1))
-        github_gpui_clippy = (ROOT / ".github/workflows/gpui-clippy.yml").read_text()
-        self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", github_gpui_clippy)
+        self.assertFalse((ROOT / ".github/workflows/gpui-clippy.yml").exists())
         macos = (ROOT / ".github/workflows/gpui-macos.yml").read_text()
         self.assertIn("cargo clippy --locked -p bookie-gpui --all-targets -- -D warnings", macos)
 
