@@ -85,12 +85,12 @@ async fn read_only_token_cannot_call_administrative_function() {
             None,
         )
         .unwrap();
-    let provider = Arc::new(RecordingProvider::default());
+    let provider = Arc::new(RecordingProvider::with_driver("sqlite"));
     let bridge = McpBridge::new(provider.clone(), store);
     let token = bridge.authenticate(&plaintext).unwrap();
 
     let error = bridge
-        .execute_query(&token, connection_id, "SELECT pg_terminate_backend(42)")
+        .execute_query(&token, connection_id, "SELECT load_extension('/tmp/evil.so')")
         .await
         .unwrap_err();
 
@@ -598,9 +598,7 @@ async fn harness_with_driver(
 ) {
     let dir = tempfile::TempDir::new().unwrap();
     let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
-    let (_metadata, plaintext) = store
-        .issue("test".into(), permissions, allowlist, None)
-        .unwrap();
+    let (_metadata, plaintext) = store.issue("test".into(), permissions, allowlist, None).unwrap();
     let provider = Arc::new(RecordingProvider::with_driver(driver_id));
     let bridge = McpBridge::new(provider.clone(), store);
     let token = bridge.authenticate(&plaintext).unwrap();

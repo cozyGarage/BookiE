@@ -870,7 +870,7 @@ fn operation_control_for(cancellation: CancellationToken, timeout: Duration) -> 
 }
 
 fn authorize_data_query_scope(permissions: TokenPermissions, driver_id: &str) -> Result<(), String> {
-    if permissions == TokenPermissions::ReadWrite || matches!(driver_id, "postgres" | "mysql") {
+    if permissions == TokenPermissions::ReadWrite || matches!(driver_id, "postgres" | "mysql" | "sqlite") {
         return Ok(());
     }
     let reason = match driver_id {

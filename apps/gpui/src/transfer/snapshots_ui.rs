@@ -397,7 +397,7 @@ impl GridView {
         self.snapshot_page.running = Some(SnapshotRun::ReviewingRecovery);
         self.tabs.open_snapshots();
         self.sync_grid_owner();
-        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         self.begin_background_with_context(

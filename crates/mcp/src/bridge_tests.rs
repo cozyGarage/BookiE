@@ -511,7 +511,7 @@ fn read_only_data_queries_require_an_enforced_engine_boundary() {
         "redis",
         "sqlite",
     ] {
-        let expected = matches!(driver_id, "mysql" | "postgres");
+        let expected = matches!(driver_id, "mysql" | "postgres" | "sqlite");
         assert_eq!(
             super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, driver_id).is_ok(),
             expected,
@@ -542,7 +542,7 @@ async fn a_read_only_token_cannot_query_an_unprotected_engine() {
             &token,
             connection_id,
             "SELECT 1",
-            Some("sqlite".into()),
+            Some("duckdb".into()),
             bridge.operation_control(),
         )
         .await
@@ -553,7 +553,7 @@ async fn a_read_only_token_cannot_query_an_unprotected_engine() {
     let browse_bridge = McpBridge::new(
         Arc::new(SavedDataQueryProvider {
             connection_id,
-            driver_id: "sqlite",
+            driver_id: "duckdb",
         }),
         store.clone(),
     );

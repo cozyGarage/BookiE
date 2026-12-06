@@ -1,1 +1,1 @@
-Read-only MCP tokens run data queries only on engines where BookiE enforces a read-only session.
+Read-only MCP data queries now fail closed on engines without a verified safe execution boundary.
