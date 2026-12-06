@@ -406,6 +406,9 @@ fn clickhouse_unknown_functions_are_administrative() {
         "SELECT app.purge_old_orders()",
         "SELECT run_external_script('cleanup')",
         "SELECT * FROM app.external_rows()",
+        "SELECT dictGet('users', 'name', toUInt64(1))",
+        "SELECT file('secrets.txt')",
+        "SELECT sleep(3)",
     ] {
         let facts = classify(sql, "clickhouse");
         assert_eq!(
@@ -422,6 +425,10 @@ fn clickhouse_unknown_functions_are_administrative() {
         "SELECT toUnixTimestamp64Milli(ts), toTypeName(ts) FROM orders",
         "SELECT number FROM numbers(10)",
         "SELECT URLHierarchy(url) FROM orders",
+        "SELECT uniq(user_id), quantile(0.9)(latency) FROM events",
+        "SELECT toStartOfDay(ts), dateDiff('day', ts, now()), countIf(ok) FROM events GROUP BY 1",
+        "SELECT arrayMap(x -> x * 2, values), splitByChar(',', tags), formatReadableSize(bytes) FROM events",
+        "SELECT uniqIf(user_id, ok), quantileState(0.5)(latency) FROM events",
     ] {
         let facts = classify(sql, "clickhouse");
         assert_eq!(facts.class, StatementClass::Select, "SQL: {sql}, facts: {facts:?}");

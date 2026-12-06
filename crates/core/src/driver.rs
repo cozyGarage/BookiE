@@ -268,6 +268,10 @@ pub trait DatabaseDriver: Send + Sync {
         DatabaseSnapshotSupport::Unsupported
     }
 
+    fn snapshot_recovery_maintenance_database(&self, _target_database: &str) -> Option<&'static str> {
+        None
+    }
+
     fn supports_updatable_views(&self) -> bool {
         false
     }

@@ -136,6 +136,7 @@ struct ConnectionActivation {
     read_only: bool,
     params: ReconnectParams,
     snapshot_reconnection: bool,
+    outcome_uncertain: bool,
 }
 
 pub struct DatabaseSnapshotMaintenance<'a> {
@@ -150,7 +151,11 @@ impl DatabaseSnapshotMaintenance<'_> {
         self.service.close_and_wait_inner(self.connection_id, true).await
     }
 
-    pub async fn reconnect(&self, control: &bookie_core::OperationControl) -> Result<Uuid, DriverError> {
+    pub async fn reconnect(
+        &self,
+        control: &bookie_core::OperationControl,
+        outcome_uncertain: bool,
+    ) -> Result<Uuid, DriverError> {
         let token = control.cancellation_token().clone();
         let (connection, tunnel) = bookie_transport::establish_with_cancellation(
             &*self.reconnect.driver,
@@ -168,6 +173,7 @@ impl DatabaseSnapshotMaintenance<'_> {
                 Arc::from(connection),
                 tunnel,
                 self.reconnect.clone(),
+                outcome_uncertain,
             )
             .ok_or(DriverError::Disconnected)
     }
@@ -617,6 +623,7 @@ impl DatabaseService {
             read_only,
             params,
             snapshot_reconnection: false,
+            outcome_uncertain: false,
         })
     }
 
@@ -627,6 +634,7 @@ impl DatabaseService {
         connection: Arc<dyn Connection>,
         tunnel: Option<Tunnel>,
         params: ReconnectParams,
+        outcome_uncertain: bool,
     ) -> Option<Uuid> {
         self.activate_shared_inner(ConnectionActivation {
             id,
@@ -636,6 +644,7 @@ impl DatabaseService {
             tunnel,
             params,
             snapshot_reconnection: true,
+            outcome_uncertain,
         })
     }
 
@@ -648,6 +657,7 @@ impl DatabaseService {
             read_only,
             params,
             snapshot_reconnection,
+            outcome_uncertain,
         } = activation;
         let maintenance = self
             .snapshot_maintenance
@@ -671,10 +681,9 @@ impl DatabaseService {
             connection: arc,
             tunnel,
             health: ConnectionHealth::Healthy,
-            audit_state: Arc::new(
-                self.audit_state
-                    .new_connection_generation_with_writes_disabled(self.unresolved_connection_ids.contains(&id)),
-            ),
+            audit_state: Arc::new(self.audit_state.new_connection_generation_with_writes_disabled(
+                outcome_uncertain || self.unresolved_connection_ids.contains(&id),
+            )),
         }));
         let cancel = CancellationToken::new();
         let monitor = tokio::spawn(connection_monitor::run(

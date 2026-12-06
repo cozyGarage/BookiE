@@ -2,18 +2,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::{DatabaseSnapshotSupport, DriverError, OperationControl};
+use crate::{DriverError, OperationControl};
 
 pub const MAX_MANAGED_SNAPSHOTS_PER_DATABASE: usize = 5;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DatabaseSnapshotOperation {
-    List,
-    Create,
-    Restore,
-    Delete,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -66,7 +57,6 @@ pub trait DatabaseSnapshotDispatch: Send + Sync {
 #[async_trait]
 pub trait DatabaseSnapshotSession: Send {
     fn identity(&self) -> &DatabaseSnapshotIdentity;
-    fn restore_strategy(&self) -> DatabaseSnapshotSupport;
     fn generated_name(
         &self,
         kind: DatabaseSnapshotObjectKind,
@@ -111,12 +101,14 @@ pub trait DatabaseSnapshotSession: Send {
         control: &OperationControl,
         dispatch: &dyn DatabaseSnapshotDispatch,
     ) -> Result<(), DriverError>;
-    async fn restore_native(
+    async fn object_exists(&mut self, name: &str, control: &OperationControl) -> Result<bool, DriverError>;
+    async fn undo_live_rename(
         &mut self,
-        snapshot: &str,
+        source: &str,
+        safety_copy: &str,
         control: &OperationControl,
-        dispatch: &dyn DatabaseSnapshotDispatch,
     ) -> Result<(), DriverError>;
+    async fn discard(&mut self, name: &str, control: &OperationControl) -> Result<(), DriverError>;
     async fn delete(
         &mut self,
         name: &str,

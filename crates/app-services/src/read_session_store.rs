@@ -38,6 +38,8 @@ pub enum ReadSessionStoreError {
     DriverUnavailable,
     #[error("This connection does not support consistent table export.")]
     SnapshotExportUnsupported,
+    #[error(transparent)]
+    Snapshot(#[from] DriverError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
