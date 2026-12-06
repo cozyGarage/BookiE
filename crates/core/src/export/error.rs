@@ -16,6 +16,8 @@ pub enum ExportError {
     MissingMongoTarget,
     #[error("The MongoDB shell export collection name is empty or contains a null byte")]
     InvalidMongoShellTarget,
+    #[error("MongoDB shell export cannot preserve duplicate column names")]
+    MongoShellDuplicateColumn,
     #[error("MongoDB shell export cannot preserve row {row}, column {column} as BSON")]
     MongoShellValue { row: usize, column: usize },
     #[error("MongoDB shell export could not encode a BSON document")]
