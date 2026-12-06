@@ -57,7 +57,7 @@ Highlights below describe shared product behaviour and the GPUI preview.
 - **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB.
 - **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters, guarded Save and line bookmarks (`Ctrl+F2`).
 - **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside supported statement results. See the [delivery limits](docs/known-limitations.md#interface).
-- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; no stream/spool). See [known limitations](docs/known-limitations.md).
+- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; eligible PostgreSQL queries stream through an encrypted spool). See [known limitations](docs/known-limitations.md).
 - **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today.
 - **Enterprise SSH tunneling**: Multi-hop SSH bastion chains with up to 8 jump hosts, individual keyring secrets per hop, custom local port binding, and strict TLS verification.
 - **Multi-file import with upsert**: Process up to 20 CSV, TSV, or Excel `.xlsx` files in one run, with row updating for existing primary keys on supported engines.
