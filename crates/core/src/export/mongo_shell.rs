@@ -482,7 +482,7 @@ mod tests {
     }
 
     #[test]
-    fn a_later_page_whose_value_no_longer_matches_the_first_page_type_is_refused() {
+    fn a_later_page_value_that_does_not_match_the_declared_column_type_is_refused() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("export.js");
         let target = MongoShellTarget { collection: "orders" };

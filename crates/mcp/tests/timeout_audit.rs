@@ -224,6 +224,10 @@ impl Session for ControlledSession {
         max_bytes: usize,
         control: &OperationControl,
     ) -> Result<QueryResultBatch, DriverError> {
+        if sql.contains("slow_read") {
+            control.cancellation_token().cancel();
+            return Err(DriverError::TimedOut);
+        }
         let mut result = self.query_params_controlled(sql, params, control).await?;
         if result.rows.len() > max_rows || result.estimated_row_bytes() > max_bytes {
             result.rows.clear();
@@ -555,6 +559,32 @@ async fn successful_preview_rollback_records_a_terminal_success() {
     assert_eq!(events[3].phase, AuditRecordPhase::Outcome);
     assert_eq!(events[3].terminal_status, AuditTerminalStatus::Succeeded);
     assert_eq!(events[3].transaction_outcome, AuditTransactionOutcome::RolledBack);
+}
+
+#[tokio::test]
+async fn a_timed_out_snapshot_read_is_still_rolled_back_when_the_session_closes() {
+    let harness = preview_harness(RollbackBehavior::Succeeds);
+
+    harness
+        .bridge
+        .execute_query(&harness.token, harness.connection_id, "SELECT slow_read FROM jobs")
+        .await
+        .expect_err("the read times out");
+
+    let events = harness.audit.events.lock().expect("event lock");
+    let rollback_outcomes: Vec<_> = events
+        .iter()
+        .filter(|event| {
+            event.operation_class == AuditOperationClass::TransactionRollback
+                && event.phase == AuditRecordPhase::Outcome
+        })
+        .collect();
+    assert_eq!(rollback_outcomes.len(), 1, "{events:?}");
+    assert_eq!(rollback_outcomes[0].terminal_status, AuditTerminalStatus::Succeeded);
+    assert_eq!(
+        rollback_outcomes[0].transaction_outcome,
+        AuditTransactionOutcome::RolledBack
+    );
 }
 
 #[tokio::test(start_paused = true)]

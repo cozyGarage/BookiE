@@ -1,7 +1,10 @@
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
-use sqlparser::ast::{Expr, Ident, ObjectNamePart, Query, Select, SetExpr, Statement, TableFactor, Visit, Visitor};
+use sqlparser::ast::{
+    Expr, FromTable, Ident, ObjectNamePart, Query, Select, SelectItem, SetExpr, Statement, TableFactor, TableWithJoins,
+    UpdateTableFromKind, Visit, Visitor,
+};
 
 const PSEUDO_COLUMNS: [&str; 14] = [
     "DUMMY",
@@ -29,21 +32,59 @@ pub(crate) fn found(statements: &[Statement]) -> bool {
 #[derive(Default)]
 struct Scope {
     names: HashSet<String>,
-    only_dual: bool,
-    awaiting_body: Option<*const Select>,
+    qualified: HashSet<Vec<String>>,
+    columns: Option<HashSet<String>>,
+    pending_body: Option<*const Select>,
 }
 
 impl Scope {
     fn of(select: &Select) -> Self {
         let mut scope = Scope {
-            only_dual: !select.from.is_empty(),
+            columns: (!select.from.is_empty()).then(HashSet::new),
             ..Scope::default()
         };
-        for table in &select.from {
-            scope.add(&table.relation);
-            for join in &table.joins {
-                scope.add(&join.relation);
+        scope.add_tables(&select.from);
+        scope
+    }
+
+    fn of_dml(statement: &Statement) -> Option<Self> {
+        let mut scope = Scope::default();
+        match statement {
+            Statement::Update(update) => {
+                scope.add_tables(std::slice::from_ref(&update.table));
+                if let Some(UpdateTableFromKind::BeforeSet(tables) | UpdateTableFromKind::AfterSet(tables)) =
+                    &update.from
+                {
+                    scope.add_tables(tables);
+                }
             }
+            Statement::Delete(delete) => {
+                let (FromTable::WithFromKeyword(tables) | FromTable::WithoutKeyword(tables)) = &delete.from;
+                scope.add_tables(tables);
+                scope.add_tables(delete.using.as_deref().unwrap_or_default());
+            }
+            Statement::Merge(merge) => {
+                scope.add(&merge.table);
+                scope.add(&merge.source);
+            }
+            _ => return None,
+        }
+        Some(scope)
+    }
+
+    fn add_tables(&mut self, tables: &[TableWithJoins]) {
+        for table in tables {
+            self.add(&table.relation);
+            for join in &table.joins {
+                self.add(&join.relation);
+            }
+        }
+    }
+
+    fn for_order_by(select: &Select) -> Self {
+        let mut scope = Scope::of(select);
+        if let (Some(columns), Some(outputs)) = (scope.columns.as_mut(), output_columns(select)) {
+            columns.extend(outputs);
         }
         scope
     }
@@ -51,49 +92,94 @@ impl Scope {
     fn add(&mut self, factor: &TableFactor) {
         match factor {
             TableFactor::Table { name, alias, .. } => {
-                let last = match name.0.last() {
-                    Some(ObjectNamePart::Identifier(last)) => Some(folded(last)),
-                    _ => None,
-                };
-                self.only_dual &= last.as_deref() == Some("DUAL");
+                let path: Option<Vec<String>> = name
+                    .0
+                    .iter()
+                    .map(|part| match part {
+                        ObjectNamePart::Identifier(ident) => Some(folded(ident)),
+                        _ => None,
+                    })
+                    .collect();
+                let last = path.as_ref().and_then(|path| path.last().cloned());
+                if last.as_deref() != Some("DUAL") {
+                    self.columns = None;
+                }
                 match alias {
                     Some(alias) => {
                         self.names.insert(folded(&alias.name));
                     }
-                    None => self.names.extend(last),
+                    None => {
+                        self.names.extend(last);
+                        self.qualified.extend(path);
+                    }
                 }
             }
-            TableFactor::Derived { alias, .. } => {
-                self.only_dual = false;
+            TableFactor::Derived { subquery, alias, .. } => {
                 self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
+                let outputs = match subquery.body.as_ref() {
+                    SetExpr::Select(select) => output_columns(select),
+                    _ => None,
+                };
+                match (self.columns.as_mut(), outputs) {
+                    (Some(columns), Some(outputs)) => columns.extend(outputs),
+                    _ => self.columns = None,
+                }
             }
             TableFactor::NestedJoin {
                 table_with_joins,
                 alias,
             } => {
                 self.names.extend(alias.as_ref().map(|alias| folded(&alias.name)));
-                self.add(&table_with_joins.relation);
-                for join in &table_with_joins.joins {
-                    self.add(&join.relation);
-                }
+                self.add_tables(std::slice::from_ref(table_with_joins));
             }
-            _ => self.only_dual = false,
+            _ => self.columns = None,
         }
     }
+}
+
+fn output_columns(select: &Select) -> Option<Vec<String>> {
+    let mut columns = Vec::new();
+    for item in &select.projection {
+        match item {
+            SelectItem::ExprWithAlias { alias, .. } => columns.push(folded(alias)),
+            SelectItem::ExprWithAliases { aliases, .. } => columns.extend(aliases.iter().map(folded)),
+            SelectItem::UnnamedExpr(Expr::Identifier(ident)) => columns.push(folded(ident)),
+            SelectItem::UnnamedExpr(Expr::CompoundIdentifier(parts)) => columns.extend(parts.last().map(folded)),
+            SelectItem::UnnamedExpr(_) => {}
+            SelectItem::Wildcard(_) | SelectItem::QualifiedWildcard(..) => return None,
+        }
+    }
+    Some(columns)
 }
 
 #[derive(Default)]
 struct BareCalls {
     scopes: Vec<Scope>,
-    derived_table_starts: Vec<usize>,
+    isolation_starts: Vec<usize>,
+    cte_bodies: HashSet<*const Query>,
 }
 
 impl BareCalls {
+    fn visible_scopes(&self) -> &[Scope] {
+        &self.scopes[self.isolation_starts.last().copied().unwrap_or(0)..]
+    }
+
     fn is_source(&self, name: &str) -> bool {
-        let visible_from = self.derived_table_starts.last().copied().unwrap_or(0);
-        self.scopes[visible_from..]
+        self.visible_scopes().iter().any(|scope| scope.names.contains(name))
+    }
+
+    fn is_qualified_source(&self, path: &[String]) -> bool {
+        self.visible_scopes()
             .iter()
-            .any(|scope| scope.names.contains(name))
+            .any(|scope| scope.qualified.iter().any(|table| table == path))
+    }
+
+    fn isolate(&mut self) {
+        self.isolation_starts.push(self.scopes.len());
+    }
+
+    fn end_isolation(&mut self) {
+        self.isolation_starts.pop();
     }
 }
 
@@ -104,33 +190,60 @@ fn is_isolated_derived_table(factor: &TableFactor) -> bool {
 impl Visitor for BareCalls {
     type Break = ();
 
+    fn pre_visit_statement(&mut self, statement: &Statement) -> ControlFlow<()> {
+        if let Some(scope) = Scope::of_dml(statement) {
+            self.scopes.push(scope);
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn post_visit_statement(&mut self, statement: &Statement) -> ControlFlow<()> {
+        if matches!(
+            statement,
+            Statement::Update(_) | Statement::Delete(_) | Statement::Merge(_)
+        ) {
+            self.scopes.pop();
+        }
+        ControlFlow::Continue(())
+    }
+
     fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
-        let awaiting_body = match query.body.as_ref() {
+        if self.cte_bodies.contains(&std::ptr::from_ref(query)) {
+            self.isolate();
+        }
+        if let Some(with) = &query.with {
+            self.cte_bodies
+                .extend(with.cte_tables.iter().map(|cte| std::ptr::from_ref(cte.query.as_ref())));
+        }
+        let pending_body = match query.body.as_ref() {
             SetExpr::Select(select) => Some(std::ptr::from_ref(select.as_ref())),
             _ => None,
         };
         self.scopes.push(Scope {
-            awaiting_body,
+            pending_body,
             ..Scope::default()
         });
         ControlFlow::Continue(())
     }
 
-    fn post_visit_query(&mut self, _query: &Query) -> ControlFlow<()> {
+    fn post_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
         self.scopes.pop();
+        if self.cte_bodies.contains(&std::ptr::from_ref(query)) {
+            self.end_isolation();
+        }
         ControlFlow::Continue(())
     }
 
     fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
         if is_isolated_derived_table(factor) {
-            self.derived_table_starts.push(self.scopes.len());
+            self.isolate();
         }
         ControlFlow::Continue(())
     }
 
     fn post_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
         if is_isolated_derived_table(factor) {
-            self.derived_table_starts.pop();
+            self.end_isolation();
         }
         ControlFlow::Continue(())
     }
@@ -143,9 +256,9 @@ impl Visitor for BareCalls {
     fn post_visit_select(&mut self, select: &Select) -> ControlFlow<()> {
         self.scopes.pop();
         if let Some(query) = self.scopes.last_mut()
-            && query.awaiting_body == Some(std::ptr::from_ref(select))
+            && query.pending_body == Some(std::ptr::from_ref(select))
         {
-            *query = Scope::of(select);
+            *query = Scope::for_order_by(select);
         }
         ControlFlow::Continue(())
     }
@@ -165,17 +278,27 @@ impl Visitor for BareCalls {
 }
 
 fn compound_is_call(parts: &[Ident], calls: &BareCalls) -> bool {
-    let [.., qualifier, last] = parts else {
+    let [qualifiers @ .., last] = parts else {
         return false;
     };
     let last = folded(last);
-    last == "NEXTVAL" || last == "CURRVAL" || !calls.is_source(&folded(qualifier))
+    if last == "NEXTVAL" || last == "CURRVAL" {
+        return true;
+    }
+    match qualifiers {
+        [] => false,
+        [qualifier] => !calls.is_source(&folded(qualifier)),
+        path => !calls.is_qualified_source(&path.iter().map(folded).collect::<Vec<_>>()),
+    }
 }
 
 fn bare_is_call(ident: &Ident, scope: Option<&Scope>) -> bool {
+    let name = folded(ident);
     ident.quote_style.is_none()
-        && scope.is_some_and(|scope| scope.only_dual)
-        && !PSEUDO_COLUMNS.contains(&folded(ident).as_str())
+        && scope
+            .and_then(|scope| scope.columns.as_ref())
+            .is_some_and(|columns| !columns.contains(&name))
+        && !PSEUDO_COLUMNS.contains(&name.as_str())
 }
 
 fn folded(ident: &Ident) -> String {
@@ -189,6 +312,7 @@ fn folded(ident: &Ident) -> String {
 #[cfg(test)]
 mod tests {
     use crate::classify::classify;
+    use crate::effects::Effects;
 
     #[test]
     fn oracle_calls_without_parentheses_are_not_reads() {
@@ -214,8 +338,47 @@ mod tests {
             "SELECT * FROM orders audit_pkg WHERE audit_pkg.id IN (SELECT v FROM (SELECT audit_pkg.f v FROM dual))",
             "SELECT audit_pkg.log_and_return FROM other_schema.audit_pkg t",
             "SELECT 1 FROM dual ORDER BY delayed_write",
+            "SELECT (WITH c AS (SELECT audit_pkg.f v FROM dual) SELECT v FROM c) FROM orders audit_pkg",
+            "SELECT 1 FROM orders audit_pkg WHERE EXISTS (WITH c AS (SELECT audit_pkg.f v FROM dual) SELECT 1 FROM c WHERE v > 0)",
+            "SELECT bk2.audit_pkg.f FROM orders audit_pkg",
+            "SELECT delayed_write FROM (SELECT 1 AS x FROM dual)",
+            "SELECT d.x FROM (SELECT x FROM (SELECT 1 x FROM dual)) d WHERE delayed_write = 1",
         ] {
             assert!(classify(sql, "oracle").writes(), "{sql}");
+        }
+    }
+
+    #[test]
+    fn qualified_oracle_dml_columns_are_writes_not_calls() {
+        for sql in [
+            "UPDATE orders o SET o.total = 1 WHERE o.id = 2",
+            "UPDATE orders SET total = orders.total + 1 WHERE orders.id = 2",
+            "UPDATE app.orders SET total = 1 WHERE app.orders.id = 2",
+            "DELETE FROM orders o WHERE o.id = 2",
+            "DELETE orders o WHERE o.id = 2",
+            "DELETE FROM orders o WHERE EXISTS (SELECT 1 FROM items i WHERE i.order_id = o.id)",
+            "UPDATE orders o SET o.total = (SELECT sum(i.price) FROM items i WHERE i.order_id = o.id)",
+            "MERGE INTO orders o USING items i ON (o.id = i.order_id) WHEN MATCHED THEN UPDATE SET o.total = i.price",
+            "MERGE INTO orders o USING (SELECT order_id, price FROM items) s ON (o.id = s.order_id) \
+             WHEN NOT MATCHED THEN INSERT (id, total) VALUES (s.order_id, s.price)",
+        ] {
+            let facts = classify(sql, "oracle");
+            assert!(facts.writes(), "{sql}: {facts:?}");
+            assert!(!facts.effects.contains(Effects::ADMIN), "{sql}: {facts:?}");
+        }
+    }
+
+    #[test]
+    fn oracle_package_calls_inside_dml_are_administrative() {
+        for sql in [
+            "UPDATE orders o SET o.total = audit_pkg.log_and_return WHERE o.id = 2",
+            "DELETE FROM orders o WHERE o.id = audit_pkg.log_and_return",
+            "UPDATE orders o SET o.id = orders_seq.nextval",
+            "MERGE INTO orders o USING items i ON (o.id = i.order_id) WHEN MATCHED THEN UPDATE SET o.total = audit_pkg.f",
+            "DELETE FROM orders o WHERE o.id IN (SELECT v FROM (SELECT o.id v FROM dual))",
+        ] {
+            let facts = classify(sql, "oracle");
+            assert!(facts.effects.contains(Effects::ADMIN), "{sql}: {facts:?}");
         }
     }
 
@@ -240,6 +403,12 @@ mod tests {
             "SELECT id FROM orders ORDER BY orders.id",
             "SELECT x.id FROM (SELECT o.id FROM orders o ORDER BY o.id) x",
             "SELECT o.id FROM orders o UNION ALL SELECT i.id FROM items i ORDER BY 1",
+            "SELECT x FROM (SELECT 1 AS x FROM dual)",
+            "SELECT d.x, y FROM (SELECT 1 AS x, 2 y FROM dual) d",
+            "SELECT x FROM (SELECT * FROM orders)",
+            "SELECT 1 AS y FROM dual ORDER BY y",
+            "WITH a AS (SELECT 1 x FROM dual), b AS (SELECT x FROM a) SELECT x FROM b",
+            "SELECT bk.audit_pkg.f FROM bk.audit_pkg",
         ] {
             let facts = classify(sql, "oracle");
             assert!(!facts.writes(), "{sql}: {facts:?}");

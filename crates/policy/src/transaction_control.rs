@@ -91,6 +91,9 @@ pub(crate) fn transaction_control_parsed(parsed: &ParsedSql, driver_id: &str) ->
 
 pub(crate) fn mysql_read_only_transaction_is_supported(parsed: &ParsedSql) -> bool {
     let dialect = dialect_for("mysql");
+    if crate::input_refusal::contains_mysql_executable_comment(parsed.sql(), dialect.as_ref()) {
+        return false;
+    }
     let Ok(tokens) = Tokenizer::new(dialect.as_ref(), parsed.sql()).tokenize() else {
         return false;
     };
@@ -347,6 +350,11 @@ mod tests {
             ("START TRANSACTION READ `ONLY`", false),
             ("START TRANSACTION READ ONLY; SELECT 1", false),
             ("START TRANSACTION READ ONLY, WITH CONSISTENT SNAPSHOT", false),
+            (
+                "START TRANSACTION READ ONLY /*!50000 , WITH CONSISTENT SNAPSHOT */",
+                false,
+            ),
+            ("START TRANSACTION READ ONLY /* plain note */", true),
         ] {
             let parsed = ParsedSql::new(sql, "mysql");
             assert_eq!(mysql_read_only_transaction_is_supported(&parsed), supported, "{sql}");
