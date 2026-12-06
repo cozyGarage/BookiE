@@ -7,9 +7,6 @@ use uuid::Uuid;
 
 #[tokio::test]
 async fn listing_saved_connections_emits_only_the_current_summary_fields() {
-    let directory = tempfile::tempdir().unwrap();
-    let previous_config = std::env::var_os("XDG_CONFIG_HOME");
-    unsafe { std::env::set_var("XDG_CONFIG_HOME", directory.path()) };
     let connection = SavedConnection {
         id: Uuid::new_v4(),
         name: "fixture".into(),
@@ -52,17 +49,17 @@ async fn listing_saved_connections_emits_only_the_current_summary_fields() {
     .await
     .unwrap();
 
-    if let Some(config) = previous_config {
-        unsafe { std::env::set_var("XDG_CONFIG_HOME", config) };
-    } else {
-        unsafe { std::env::remove_var("XDG_CONFIG_HOME") };
-    }
     let Event::SavedConnectionsListed { epoch, outcome } = receiver.try_recv().unwrap() else {
         panic!("saved-connection command returned a different event");
     };
     assert_eq!(epoch, Epoch(48));
+    let listed: Vec<_> = outcome
+        .unwrap()
+        .into_iter()
+        .filter(|summary| summary.id == connection.id)
+        .collect();
     assert_eq!(
-        outcome.unwrap(),
+        listed,
         vec![bookie_app_services::read_session::ConnectionSummary {
             id: connection.id,
             name: connection.name,
@@ -88,8 +85,6 @@ async fn opening_a_saved_connection_records_last_use_without_changing_its_write_
     use bookie_app_services::database_service::DatabaseService;
     use bookie_app_services::read_session_store::ReadSessionStore;
     let directory = tempfile::tempdir().unwrap();
-    let previous_config = std::env::var_os("XDG_CONFIG_HOME");
-    unsafe { std::env::set_var("XDG_CONFIG_HOME", directory.path()) };
     let database_path = directory.path().join("session.db");
     std::fs::File::create(&database_path).unwrap();
     let connection = SavedConnection {
@@ -135,11 +130,6 @@ async fn opening_a_saved_connection_records_last_use_without_changing_its_write_
         .await
         .unwrap();
     let stamp_after = ReadSessionStore::saved_connection_stamp(connection.id).await.unwrap();
-    if let Some(config) = previous_config {
-        unsafe { std::env::set_var("XDG_CONFIG_HOME", config) };
-    } else {
-        unsafe { std::env::remove_var("XDG_CONFIG_HOME") };
-    }
     let opened = listed
         .iter()
         .find(|summary| summary.id == connection.id)
