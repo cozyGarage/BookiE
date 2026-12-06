@@ -252,3 +252,25 @@ fn an_abandoned_secret_prompt_is_cleared_and_the_next_prompt_gets_an_empty_field
     cx.run_until_parked();
     assert_eq!(typed(&mut second), Some(Some("new".into())));
 }
+
+#[gpui::test]
+fn an_abandoned_secret_prompt_does_not_hand_the_keyboard_back_to_where_typing_would_land(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let grid = cx.update(|window, cx| {
+        let grid = view.read(cx).focus.clone();
+        window.focus(&grid, cx);
+        grid
+    });
+    let answer = ask_secret(&view, cx);
+    cx.run_until_parked();
+    assert!(!cx.update(|window, _| grid.is_focused(window)));
+    drop(answer);
+    cx.executor().advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(view.host_key.current.is_none()));
+    assert!(
+        !cx.update(|window, _| grid.is_focused(window)),
+        "keys still being typed for the secret must not reach the grid or editor"
+    );
+}

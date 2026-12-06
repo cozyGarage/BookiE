@@ -68,6 +68,10 @@ impl GridView {
                         return true;
                     }
                     if ui.current.as_ref().is_some_and(PendingSshPrompt::is_abandoned) {
+                        if matches!(ui.current, Some(PendingSshPrompt::Secret(_))) {
+                            this.surface_focus.opener = None;
+                            this.surface_focus.returns.clear();
+                        }
                         this.next_host_key(cx);
                         return true;
                     }
