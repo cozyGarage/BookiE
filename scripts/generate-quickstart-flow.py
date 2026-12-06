@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Generate a sleek, modern quickstart workflow SVG diagram for BookiE documentation."""
 
-import os
+import argparse
+from pathlib import Path
 
-OUTPUT_PATH = os.path.join(os.path.dirname(__file__), "..", "docs", "images", "quickstart-flow.svg")
+OUTPUT_PATH = Path(__file__).resolve().parent.parent / "docs" / "images" / "quickstart-flow.svg"
 
-svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="240" viewBox="0 0 1250 240" role="img" aria-label="BookiE Quickstart Workflow">
+SVG = '''<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="240" viewBox="0 0 1250 240" role="img" aria-label="BookiE Quickstart Workflow">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#0E2421"/>
@@ -100,7 +101,37 @@ svg = '''<svg xmlns="http://www.w3.org/2000/svg" width="1250" height="240" viewB
 </svg>
 '''
 
-with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
-    f.write(svg)
 
-print(f"Generated {OUTPUT_PATH}")
+def render_quickstart_flow():
+    return SVG
+
+
+def write_quickstart_flow(output_path=OUTPUT_PATH, *, check=False):
+    target = Path(output_path)
+    svg = render_quickstart_flow()
+    current = target.read_text(encoding="utf-8") if target.exists() else None
+    changed = current != svg
+    if changed and not check:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(svg, encoding="utf-8")
+    return changed
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Generate BookiE quickstart flow SVG.")
+    parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    changed = write_quickstart_flow(args.output, check=args.check)
+    if args.check:
+        if changed:
+            print(f"Out-of-date quickstart flow: {args.output}")
+            return 1
+        print(f"Quickstart flow up to date: {args.output}")
+        return 0
+    print(f"Generated {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
