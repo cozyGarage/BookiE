@@ -135,7 +135,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   gpui-tests:
     runs-on: any-host
@@ -259,7 +259,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   test-build:
     runs-on: build-host
@@ -348,7 +348,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   gpui-build:
     runs-on: build-host
@@ -430,7 +430,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   unit:
     runs-on: any-host
@@ -493,7 +493,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   sandbox:
     runs-on: any-host
@@ -535,7 +535,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   driver:
     if: github.event_name != 'push'
@@ -614,7 +614,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   driver-followup:
     if: always() && !cancelled() && github.event_name != 'push' && needs.pin-revision.result == 'success' && needs.guards.result == 'success' && needs.clippy.result == 'success' && needs.test-build.result == 'success'
@@ -681,7 +681,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   b4-rollback:
     if: github.event_name != 'push'
@@ -730,7 +730,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   security-policy:
     if: github.event_name != 'push'
@@ -769,7 +769,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   consumers:
     if: github.event_name != 'push'
@@ -823,7 +823,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   pg-release:
     if: github.event_name != 'push'
@@ -881,7 +881,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   driver-tls:
     if: github.event_name != 'push'
@@ -940,7 +940,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   keyring:
     if: github.event_name != 'push'
@@ -981,7 +981,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   supply-chain:
     if: github.event_name != 'push'
@@ -1033,7 +1033,7 @@ jobs:
           if [[ -f src/scripts/cleanup-ci-job.sh ]]; then
             bash src/scripts/cleanup-ci-job.sh
           else
-            rm -rf -- src gtk-artifact test-bundles floor-artifact floor-package floor-package-path coverage*.json mutants-* soak-*.log
+            rm -rf -- src test-bundles coverage*.json mutants-* soak-*.log
           fi
   regression-gate:
     name: Forgejo regression gate

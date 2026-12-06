@@ -102,20 +102,6 @@ pub struct AuditedSession {
 }
 
 impl AuditedSession {
-    pub async fn query_params_controlled_with_audit(
-        &mut self,
-        sql: &str,
-        params: &[Value],
-        control: &OperationControl,
-    ) -> Audited<QueryResult> {
-        let capture = self.capture.begin();
-        let result = self.inner.query_params_controlled(sql, params, control).await;
-        Audited {
-            result,
-            audit_receipts: capture.receipts(),
-        }
-    }
-
     pub async fn query_result_sets_params_controlled_with_audit(
         &mut self,
         sql: &str,
@@ -127,15 +113,6 @@ impl AuditedSession {
             .inner
             .query_result_sets_params_controlled(sql, params, control)
             .await;
-        Audited {
-            result,
-            audit_receipts: capture.receipts(),
-        }
-    }
-
-    pub async fn commit_controlled_with_audit(&mut self, control: &OperationControl) -> Audited<SessionCommitOutcome> {
-        let capture = self.capture.begin();
-        let result = self.inner.commit_controlled(control).await;
         Audited {
             result,
             audit_receipts: capture.receipts(),

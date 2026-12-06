@@ -255,16 +255,6 @@ pub fn tsv<R: QueryRowSet + ?Sized>(columns: &[ColumnInfo], rows: &R, with_heade
     render_tsv(columns, rows, with_headers)
 }
 
-pub fn clipboard_tsv<R: QueryRowSet + ?Sized>(
-    columns: &[ColumnInfo],
-    rows: &R,
-    with_headers: bool,
-) -> Result<String, String> {
-    let mut output = ClipboardBytes::default();
-    write_tsv(&mut output, columns, rows, with_headers).map_err(|error| error.to_string())?;
-    String::from_utf8(output.0).map_err(|error| error.to_string())
-}
-
 pub fn clipboard_tsv_cancellable<R: QueryRowSet + ?Sized>(
     columns: &[ColumnInfo],
     rows: &R,
@@ -349,10 +339,15 @@ mod tests {
     fn clipboard_tsv_counts_exact_encoded_bytes_including_header_and_escape() {
         let columns = [info("x")];
         let exact = vec![vec![Value::Text("é".repeat((MAX_COPY_BYTES - 2) / 2))]];
-        assert_eq!(clipboard_tsv(&columns, &exact, true).unwrap().len(), MAX_COPY_BYTES);
+        assert_eq!(
+            clipboard_tsv_cancellable(&columns, &exact, true, &|| false)
+                .unwrap()
+                .len(),
+            MAX_COPY_BYTES
+        );
 
         let escaped = vec![vec![Value::Text("\"".repeat(MAX_COPY_BYTES / 2))]];
-        assert!(clipboard_tsv(&columns, &escaped, false).is_err());
+        assert!(clipboard_tsv_cancellable(&columns, &escaped, false, &|| false).is_err());
     }
 
     #[test]

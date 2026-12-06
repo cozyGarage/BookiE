@@ -14,8 +14,6 @@ mod in_flight;
 mod preview_ledger;
 mod rate_limit;
 mod response_budget;
-#[cfg(feature = "rmcp-prototype")]
-pub mod rmcp_server;
 mod server;
 mod tokens;
 mod tools;

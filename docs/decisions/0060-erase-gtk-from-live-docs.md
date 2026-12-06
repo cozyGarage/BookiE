@@ -1,12 +1,12 @@
 # 0060: Erase GTK from live documentation
 
-- **Status**: Accepted (2026-11-29)
+- **Status**: Accepted (2026-11-29); amended 2026-12-06: the GTK documentation archive was deleted after the GTK frontend was removed in [#4913](https://github.com/cozyGarage/BookiE/pull/4913); live docs describe the GPUI app only
 - **Date**: 2026-11-29
 - **Related**: [ADR 0058](0058-gpui-primary-gtk-historical.md) (frontend direction and GPUI release gate); [ADR 0059](0059-gpui-030-cutover.md) (Accepted package and tree cutover; execution still gated)
 
 ## Context
 
-[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). Live pages still restate that GTK is “historical,” maintenance-only, or dual-frontend current. That filler repeats [ADR 0058](0058-gpui-primary-gtk-historical.md), bloats contributor context, and invites new GTK prose in the wrong place. GTK pages already live under [`docs/archive/gtk/`](../archive/gtk/README.md). Code and package cutover remain a separate change; this decision covers documentation ownership only.
+[`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) is the last GTK release (GitHub Latest). Live pages still restate that GTK is “historical,” maintenance-only, or dual-frontend current. That filler repeats [ADR 0058](0058-gpui-primary-gtk-historical.md), bloats contributor context, and invites new GTK prose in the wrong place. GTK pages already live under `docs/archive/gtk/`. Code and package cutover remain a separate change; this decision covers documentation ownership only.
 
 ## Decision
 

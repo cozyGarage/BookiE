@@ -89,13 +89,9 @@ class CiJobCleanupTests(unittest.TestCase):
             workspace.mkdir()
             job_tmp = Path(temporary) / "job-tmp"
             job_tmp.mkdir()
-            directories = {"src", "gtk-artifact", "floor-artifact", "floor-package", "test-bundles", "mutants-core-1"}
+            directories = {"src", "test-bundles", "mutants-core-1"}
             for name in (
                 "src",
-                "gtk-artifact",
-                "floor-artifact",
-                "floor-package",
-                "floor-package-path",
                 "test-bundles",
                 "coverage.json",
                 "coverage-postgres.json",
@@ -128,10 +124,6 @@ class CiJobCleanupTests(unittest.TestCase):
             self.assertTrue((target / "cache").exists())
             for name in (
                 "src",
-                "gtk-artifact",
-                "floor-artifact",
-                "floor-package",
-                "floor-package-path",
                 "test-bundles",
                 "coverage.json",
                 "coverage-postgres.json",

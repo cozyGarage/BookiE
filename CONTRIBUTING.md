@@ -21,8 +21,6 @@ rustc --version
 cargo check --locked -p bookie-gpui
 ```
 
-The legacy GTK app is no longer in the tree; build it from the `linux-v0.2.12` tag ([GTK packaging archive](docs/archive/gtk/platforms-packaging.md)).
-
 ## Validation
 
 Use the [validation playbook](docs/validation-playbook.md) to select local checks for your change and identify the applicable required checks. Do not treat a skipped check as a pass.
