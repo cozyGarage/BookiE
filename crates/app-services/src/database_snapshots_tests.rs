@@ -14,8 +14,8 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::{
-    StoreDispatch, create_with_intent, delete_database_snapshot_authorized, list_database_snapshots_authorized,
-    restore_database_snapshot_authorized,
+    StoreDispatch, available_snapshot_slots, create_with_intent, delete_database_snapshot_authorized,
+    list_database_snapshots_authorized, restore_database_snapshot_authorized,
 };
 
 struct FakeSnapshot {
@@ -250,6 +250,19 @@ fn store() -> (tempfile::TempDir, SnapshotStore) {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path: PathBuf = directory.path().join("snapshots.json");
     (directory, SnapshotStore::open(path))
+}
+
+#[test]
+fn available_snapshot_slots_count_safety_copies_but_not_staging_databases() {
+    let objects = vec![
+        FakeSnapshot::info("snapshot-a", DatabaseSnapshotObjectKind::Snapshot),
+        FakeSnapshot::info("snapshot-b", DatabaseSnapshotObjectKind::Snapshot),
+        FakeSnapshot::info("safety-a", DatabaseSnapshotObjectKind::SafetyCopy),
+        FakeSnapshot::info("safety-b", DatabaseSnapshotObjectKind::SafetyCopy),
+        FakeSnapshot::info("staging", DatabaseSnapshotObjectKind::Staging),
+    ];
+
+    assert_eq!(available_snapshot_slots(&objects), 1);
 }
 
 #[tokio::test]

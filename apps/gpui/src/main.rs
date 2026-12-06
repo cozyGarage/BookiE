@@ -111,6 +111,7 @@ enum ToolKind {
     Replace,
     ServerProcess,
     ClipboardCopy,
+    Snapshots,
 }
 
 struct Ticket {
@@ -260,6 +261,7 @@ struct GridView {
     history: Vec<bookie_app_services::statement_history::RecentStatement>,
     history_page: history_view::HistoryPage,
     audit_page: audit_page::AuditPage,
+    snapshot_page: transfer::snapshots_ui::SnapshotPage,
     mcp: mcp_ui::McpState,
     panel: panel_state::PanelState,
     fonts: panel_state::FontState,
@@ -704,6 +706,7 @@ impl GridView {
             history: Vec::new(),
             history_page: history_view::HistoryPage::new(cx),
             audit_page: audit_page::AuditPage::new(cx),
+            snapshot_page: transfer::snapshots_ui::SnapshotPage::new(cx),
             mcp: mcp_ui::McpState::default(),
             panel: panel_state::PanelState::new(DEFAULT_RESULT_RATIO),
             fonts: panel_state::FontState::new(saved_fonts, default_font(&font_names).into(), font_names),
@@ -1039,6 +1042,7 @@ impl GridView {
         for ticket in self.tool_jobs.values_mut() {
             ticket.invalidate();
         }
+        self.invalidate_snapshot_state();
     }
 
     fn invalidate_load(&mut self) {

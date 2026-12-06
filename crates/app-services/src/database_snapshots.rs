@@ -595,8 +595,21 @@ fn require_capability(can_run: bool, reasons: &[String]) -> Result<(), DriverErr
     }))
 }
 
+pub fn available_snapshot_slots(objects: &[DatabaseSnapshotInfo]) -> usize {
+    MAX_SNAPSHOTS_PER_DATABASE.saturating_sub(managed_snapshot_count(objects))
+}
+
 fn ensure_snapshot_capacity(objects: &[DatabaseSnapshotInfo], additional: usize) -> Result<(), DriverError> {
-    let existing = objects
+    if managed_snapshot_count(objects).saturating_add(additional) > MAX_SNAPSHOTS_PER_DATABASE {
+        return Err(DriverError::PolicyDenied(format!(
+            "this database is limited to {MAX_SNAPSHOTS_PER_DATABASE} managed snapshots"
+        )));
+    }
+    Ok(())
+}
+
+fn managed_snapshot_count(objects: &[DatabaseSnapshotInfo]) -> usize {
+    objects
         .iter()
         .filter(|object| {
             matches!(
@@ -604,13 +617,7 @@ fn ensure_snapshot_capacity(objects: &[DatabaseSnapshotInfo], additional: usize)
                 DatabaseSnapshotObjectKind::Snapshot | DatabaseSnapshotObjectKind::SafetyCopy
             )
         })
-        .count();
-    if existing.saturating_add(additional) > MAX_SNAPSHOTS_PER_DATABASE {
-        return Err(DriverError::PolicyDenied(format!(
-            "this database is limited to {MAX_SNAPSHOTS_PER_DATABASE} managed snapshots"
-        )));
-    }
-    Ok(())
+        .count()
 }
 
 fn storage_error(error: bookie_storage::StorageError) -> DriverError {

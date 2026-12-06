@@ -197,6 +197,7 @@ pub enum Tab {
     History,
     AuditLog,
     Diagram,
+    Snapshots,
 }
 
 impl Tab {
@@ -209,6 +210,7 @@ impl Tab {
             Tab::History => "History".into(),
             Tab::AuditLog => "Audit log".into(),
             Tab::Diagram => "Schema diagram".into(),
+            Tab::Snapshots => "Database snapshots".into(),
         }
     }
 }
@@ -289,6 +291,16 @@ impl Tabs {
             Some(index) => index,
             None => {
                 self.items.push(Tab::AuditLog);
+                self.items.len() - 1
+            }
+        };
+    }
+
+    pub fn open_snapshots(&mut self) {
+        self.active = match self.items.iter().position(|item| *item == Tab::Snapshots) {
+            Some(index) => index,
+            None => {
+                self.items.push(Tab::Snapshots);
                 self.items.len() - 1
             }
         };
