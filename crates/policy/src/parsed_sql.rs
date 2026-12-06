@@ -1,6 +1,6 @@
 use std::sync::OnceLock;
 
-use sqlparser::ast::Statement;
+use sqlparser::ast::{CopyTarget, Statement};
 use sqlparser::dialect::Dialect;
 use sqlparser::keywords::Keyword;
 use sqlparser::parser::{Parser, ParserError};
@@ -150,10 +150,15 @@ fn lexical_mode_changes_before_later_statement(sql: &str, plan: &ScriptPlan) -> 
 }
 
 fn without_inline_copy_data(statements: Vec<Statement>) -> Result<Vec<Statement>, ParserError> {
-    if statements
-        .iter()
-        .any(|statement| matches!(statement, Statement::Copy { payload: Some(_), .. }))
-    {
+    if statements.iter().any(|statement| {
+        matches!(
+            statement,
+            Statement::Copy {
+                target: CopyTarget::Stdin,
+                ..
+            } | Statement::Copy { payload: Some(_), .. }
+        )
+    }) {
         return Err(ParserError::ParserError(
             "inline COPY data is read only by PostgreSQL; this engine runs it as SQL".into(),
         ));
