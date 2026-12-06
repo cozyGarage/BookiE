@@ -430,6 +430,14 @@ fn clickhouse_unknown_functions_are_administrative() {
 }
 
 #[test]
+fn clickhouse_unregistered_function_alias_is_administrative() {
+    let facts = classify("SELECT to_date('2025-01-01')", "clickhouse");
+
+    assert_eq!(facts.class, StatementClass::Administrative);
+    assert!(facts.writes());
+}
+
+#[test]
 fn administrative_function_nested_in_expression_is_detected() {
     let facts = classify("SELECT coalesce(pg_cancel_backend(42), false)", "postgres");
     assert_eq!(facts.class, StatementClass::Administrative);

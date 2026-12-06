@@ -54,7 +54,6 @@ const PURE_FUNCTIONS: &[&str] = &[
     "SUM",
     "SUMIF",
     "TODAY",
-    "TO_DATE",
     "TODATE",
     "TODATETIME",
     "TODATETIME64",
