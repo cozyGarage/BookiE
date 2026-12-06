@@ -3,9 +3,9 @@ use super::*;
 const CHANGELOG: &str = "# Changelog\n\n## [Unreleased]\n\n## [0.3.0] - 2026-12-10\n\n### Added\n\n- Bookmarks.\n\n## [0.2.12] - 2026-11-29\n\n### Fixed\n\n- Something.\n";
 
 #[test]
-fn a_first_launch_or_an_upgrade_shows_the_notes() {
-    assert_eq!(decide(None, "0.3.0"), WhatsNewDecision::Show);
-    assert_eq!(decide(Some("  "), "0.3.0"), WhatsNewDecision::Show);
+fn a_first_launch_stays_quiet_and_an_upgrade_shows_the_notes() {
+    assert_eq!(decide(None, "0.3.0"), WhatsNewDecision::RememberQuietly);
+    assert_eq!(decide(Some("  "), "0.3.0"), WhatsNewDecision::RememberQuietly);
     assert_eq!(decide(Some("0.2.12"), "0.3.0"), WhatsNewDecision::Show);
     assert_eq!(decide(Some("garbage"), "0.3.0"), WhatsNewDecision::Show);
 }

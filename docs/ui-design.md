@@ -69,7 +69,7 @@ In `apps/gpui`, these jobs have exactly one constructor in `surfaces.rs`. A view
 - **Truncation.** A fixed-width label is one line with an ellipsis and a tooltip holding the full text. Secondary text (host, type) gives way before the primary name.
 - **Colour roles only.** No `rgb(0x…)`, `rgba(0x…)` or `hsla(` outside `theme.rs`. Blue (`info`) marks a link and nothing else.
 - **Contrast.** Text roles reach 4.5:1 and indicators 3:1 on every surface, in both themes (tested in `theme.rs`).
-- **Screenshots.** A pull request that changes GPUI layout attaches light and dark screenshots at 1500 and 760 px.
+- **Screenshots.** A pull request that changes GPUI layout attaches light and dark screenshots at 1500 and 760 px. `scripts/gpui-screenshots.sh [dir]` renders the home page, a table and a query in both themes headlessly from the forum fixture, with no display needed.
 
 `scripts/check-ui-patterns.py` holds rules 3 and 4, and hand-built dialog frames, at their current counts in `baselines/ui-pattern-baselines.txt`. For GPUI it also counts literal px sizes, raw colours, `text_xs`/`text_sm`, buttons with an empty label, `theme.info` and shadows outside `surfaces.rs`. It also counts `.on_click(` chains with no accessible name: build a clickable from one of the parts above, or give it a `role` and an `aria_label`. GPUI tests cannot read the accessibility tree yet, so this count stands in for a rendered check. Lower a count when you remove one; never raise it.
 

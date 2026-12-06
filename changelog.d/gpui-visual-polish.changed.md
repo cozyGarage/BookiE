@@ -1,0 +1,1 @@
+GPUI looks calmer and denser: new light and dark palettes that the built-in dark theme now actually applies, 24 px grid rows, true/false columns shown as checkboxes, quieter lowercase column types, a home page without stat cards, and no What's new popup on a first launch.

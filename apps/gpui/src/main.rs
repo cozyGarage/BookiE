@@ -71,7 +71,6 @@ use text_input::{InputEvent, TextInput};
 use tokio_util::sync::CancellationToken;
 use ui_theme::ThemeExt;
 
-const ROW_HEIGHT: f32 = 26.0;
 pub const GUTTER_WIDTH: f32 = 56.0;
 
 type QueryInputs = (

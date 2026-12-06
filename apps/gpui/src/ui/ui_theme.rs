@@ -24,7 +24,7 @@ struct EditorSize(f32);
 impl Global for EditorSize {}
 
 pub fn apply_editor_size(size: f32, cx: &mut App) {
-    ComponentTheme::global_mut(cx).mono_font_size = gpui::px(size);
+    ComponentTheme::update(cx, |theme| theme.mono_font_size = gpui::px(size));
     cx.set_global(EditorSize(size));
 }
 
@@ -54,25 +54,83 @@ impl ThemeExt for Theme {
         map_component_colors(&self, cx);
         if let Some(EditorSize(size)) = cx.try_global::<EditorSize>() {
             let size = *size;
-            ComponentTheme::global_mut(cx).mono_font_size = gpui::px(size);
+            ComponentTheme::update(cx, |theme| theme.mono_font_size = gpui::px(size));
         }
         cx.set_global(Active(self));
     }
 }
 
+const OVERLAY_ALPHA: f32 = 0.16;
+
 fn map_component_colors(theme: &Theme, cx: &mut App) {
+    ComponentTheme::update(cx, |component| {
+        map_colors(theme, &mut component.colors);
+        let color = |value: u32| Some(gpui::Hsla::from(gpui::rgb(value)));
+        let mut highlight = (*component.highlight_theme).clone();
+        highlight.style.editor_background = color(theme.background);
+        highlight.style.editor_active_line = color(theme.stripe);
+        highlight.style.editor_line_number = color(theme.muted_foreground);
+        highlight.style.editor_active_line_number = color(theme.foreground);
+        component.highlight_theme = std::sync::Arc::new(highlight);
+    });
+}
+
+fn map_colors(theme: &Theme, colors: &mut gpui_kit::component::theme::ThemeColor) {
     let color = |value: u32| gpui::Hsla::from(gpui::rgb(value));
-    let colors = &mut ComponentTheme::global_mut(cx).colors;
-    colors.table_active = color(theme.active_row);
+    colors.table_active = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
     colors.table_active_border = color(theme.focus_ring);
     colors.table_hover = color(theme.accent);
-    colors.list_active = color(theme.active_row);
+    colors.list_active = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
     colors.list_active_border = color(theme.focus_ring);
     colors.list_hover = color(theme.accent);
-    colors.selection = color(theme.active_row);
+    colors.selection = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
     colors.ring = color(theme.focus_ring);
-    colors.primary = color(theme.foreground);
-    colors.primary_foreground = color(theme.background);
+    let on_accent = crate::ui::surfaces::ButtonKind::Primary.colors(*theme).text;
+    let hover = color(theme.focus_ring).blend(color(theme.foreground).opacity(0.12));
+    let active = color(theme.focus_ring).blend(color(theme.foreground).opacity(0.2));
+    colors.primary = color(theme.focus_ring);
+    colors.primary_hover = hover;
+    colors.primary_active = active;
+    colors.primary_foreground = color(on_accent);
+    colors.button_primary = color(theme.focus_ring);
+    colors.button_primary_hover = hover;
+    colors.button_primary_active = active;
+    colors.button_primary_foreground = color(on_accent);
+    colors.background = color(theme.background);
+    colors.foreground = color(theme.foreground);
+    colors.border = color(theme.border);
+    colors.input = color(theme.border);
+    colors.muted = color(theme.muted);
+    colors.muted_foreground = color(theme.muted_foreground);
+    colors.accent = color(theme.accent);
+    colors.accent_foreground = color(theme.foreground);
+    colors.secondary = color(theme.muted);
+    colors.secondary_hover = color(theme.accent);
+    colors.secondary_active = color(theme.active_row);
+    colors.secondary_foreground = color(theme.foreground);
+    colors.popover = color(theme.popover);
+    colors.popover_foreground = color(theme.foreground);
+    colors.sidebar = color(theme.sidebar);
+    colors.sidebar_border = color(theme.border);
+    colors.sidebar_foreground = color(theme.foreground);
+    colors.list = color(theme.sidebar);
+    colors.list_even = color(theme.stripe);
+    colors.list_head = color(theme.chrome);
+    colors.table = color(theme.background);
+    colors.table_even = color(theme.stripe);
+    colors.table_head = color(theme.chrome);
+    colors.table_head_foreground = color(theme.muted_foreground);
+    colors.table_row_border = color(theme.border);
+    colors.title_bar = color(theme.chrome);
+    colors.title_bar_border = color(theme.border);
+    colors.tab_bar = color(theme.chrome);
+    colors.tab = color(theme.chrome);
+    colors.tab_active = color(theme.background);
+    colors.tab_foreground = color(theme.muted_foreground);
+    colors.tab_active_foreground = color(theme.foreground);
+    colors.window_border = color(theme.border);
+    colors.caret = color(theme.focus_ring);
+    colors.link = color(theme.info);
 }
 
 pub fn load_bundled_themes(cx: &mut App) {
@@ -125,29 +183,32 @@ pub fn install_named(name: &str, cx: &mut App) -> bool {
     apply_readable_colors(&theme, cx);
     if let Some(EditorSize(size)) = cx.try_global::<EditorSize>() {
         let size = *size;
-        ComponentTheme::global_mut(cx).mono_font_size = gpui::px(size);
+        ComponentTheme::update(cx, |theme| theme.mono_font_size = gpui::px(size));
     }
     cx.set_global(Active(theme));
     true
 }
 
 fn apply_readable_colors(theme: &Theme, cx: &mut App) {
+    ComponentTheme::update(cx, |component| readable_colors(theme, &mut component.colors));
+}
+
+fn readable_colors(theme: &Theme, colors: &mut gpui_kit::component::theme::ThemeColor) {
     let color = |value: u32| gpui::Hsla::from(gpui::rgb(value));
-    let colors = &mut ComponentTheme::global_mut(cx).colors;
     colors.muted_foreground = color(theme.muted_foreground);
     colors.danger = color(theme.destructive);
     colors.info = color(theme.info);
     colors.warning = color(theme.warning);
     colors.success = color(theme.success);
     colors.ring = color(theme.focus_ring);
-    colors.table_active = color(theme.active_row);
-    colors.list_active = color(theme.active_row);
-    colors.selection = color(theme.active_row);
+    colors.table_active = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
+    colors.list_active = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
+    colors.selection = color(theme.focus_ring).opacity(OVERLAY_ALPHA);
     colors.table_even = color(theme.stripe);
 }
 
 fn apply_config(config: &Rc<ThemeConfig>, cx: &mut App) {
-    ComponentTheme::global_mut(cx).apply_config(config);
+    ComponentTheme::update(cx, |theme| theme.apply_config(config));
 }
 
 fn from_component(dark: bool, cx: &App) -> Theme {

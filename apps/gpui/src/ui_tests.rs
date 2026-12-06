@@ -18,6 +18,7 @@ pub(crate) mod icon_tooltip_tests;
 pub(crate) mod live_ui_tests;
 pub(crate) mod overlay_ui_tests;
 mod render_invalidation_tests;
+mod screenshots;
 mod scripted_race_tests;
 mod state_isolation_tests;
 pub(crate) mod status_bar_tests;

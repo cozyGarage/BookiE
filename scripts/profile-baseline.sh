@@ -18,4 +18,3 @@ echo "== allocation profile at 100000 rows"
 (cd /tmp && heaptrack -o /tmp/heaptrack.profile "$target/release/examples/materialize_profile" 100000 >/dev/null 2>&1)
 heaptrack_print /tmp/heaptrack.profile.zst 2>/dev/null |
   grep -E '^(calls to allocation functions|temporary memory allocations|peak heap memory consumption)'
-

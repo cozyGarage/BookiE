@@ -889,7 +889,7 @@ impl GridView {
     }
 
     pub fn viewport_rows_for(&self, window: &Window) -> usize {
-        ((f32::from(window.viewport_size().height) - 250.0) / crate::ROW_HEIGHT)
+        ((f32::from(window.viewport_size().height) - 250.0) / bookie_gpui::theme::size::GRID_ROW)
             .floor()
             .max(1.0) as usize
     }
