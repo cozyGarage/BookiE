@@ -14,8 +14,9 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::{
-    StoreDispatch, available_snapshot_slots, create_with_intent, delete_database_snapshot_authorized,
-    list_database_snapshots_authorized, restore_database_snapshot_authorized,
+    SnapshotRecoveryResolution, StoreDispatch, available_snapshot_slots, create_intent, create_with_intent,
+    delete_database_snapshot_authorized, delete_intent, list_database_snapshots_authorized,
+    restore_database_snapshot_authorized, restore_intent, review_database_snapshot_recovery_authorized,
 };
 
 struct FakeSnapshot {
@@ -631,4 +632,301 @@ async fn uncertain_delete_keeps_the_intent_until_server_state_is_reconciled() {
     assert_eq!(catalog.records, vec![snapshot.record]);
     assert_eq!(catalog.intents.len(), 1);
     assert_eq!(catalog.intents[0].phase, SnapshotRecoveryPhase::DeleteDispatched);
+}
+
+#[tokio::test]
+async fn recovery_clears_an_intent_only_when_no_server_action_was_dispatched() {
+    let (_directory, store) = store();
+    let mut session = FakeSnapshot::new();
+    let name = "bookie_s_20261206t120000z_abcdef12";
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(create_intent(
+            session.identity.clone(),
+            id,
+            name.into(),
+            Some("before migration".into()),
+            session.metadata.clone(),
+        ))
+        .await
+        .expect("snapshot intent");
+
+    let report = review_database_snapshot_recovery_authorized(
+        &mut session,
+        &store,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+    )
+    .await
+    .expect("recovery review");
+
+    assert_eq!(report.items.len(), 1);
+    assert_eq!(report.items[0].intent.snapshot_name, name);
+    assert_eq!(report.items[0].server_objects, Vec::new());
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::ClearedBeforeDispatch
+    );
+    assert!(store.catalog().await.expect("snapshot catalog").intents.is_empty());
+}
+
+#[tokio::test]
+async fn recovery_records_a_created_snapshot_only_when_its_exact_server_object_exists() {
+    let (_directory, store) = store();
+    let mut session = FakeSnapshot::new();
+    let name = "bookie_s_20261206t120000z_abcdef12";
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(create_intent(
+            session.identity.clone(),
+            id,
+            name.into(),
+            Some("before migration".into()),
+            session.metadata.clone(),
+        ))
+        .await
+        .expect("snapshot intent");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::CreateDispatched)
+        .await
+        .expect("create dispatch phase");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::SnapshotCreated)
+        .await
+        .expect("create completion phase");
+    session
+        .objects
+        .push(FakeSnapshot::info(name, DatabaseSnapshotObjectKind::Snapshot));
+
+    let report = review_database_snapshot_recovery_authorized(
+        &mut session,
+        &store,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+    )
+    .await
+    .expect("recovery review");
+
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::RecordedCreatedSnapshot
+    );
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert_eq!(catalog.records.len(), 1);
+    assert_eq!(catalog.records[0].name, name);
+    assert_eq!(catalog.records[0].label.as_deref(), Some("before migration"));
+}
+
+#[tokio::test]
+async fn recovery_keeps_a_created_intent_when_the_exact_server_object_is_missing() {
+    let (_directory, store) = store();
+    let mut session = FakeSnapshot::new();
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(create_intent(
+            session.identity.clone(),
+            id,
+            "bookie_s_20261206t120000z_abcdef12".into(),
+            None,
+            session.metadata.clone(),
+        ))
+        .await
+        .expect("snapshot intent");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::CreateDispatched)
+        .await
+        .expect("create dispatch phase");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::SnapshotCreated)
+        .await
+        .expect("create completion phase");
+
+    let report = review_database_snapshot_recovery_authorized(
+        &mut session,
+        &store,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+    )
+    .await
+    .expect("recovery review");
+
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::NeedsManualReview
+    );
+    assert_eq!(store.catalog().await.expect("snapshot catalog").intents.len(), 1);
+}
+
+#[tokio::test]
+async fn recovery_records_a_deleted_snapshot_only_after_the_server_confirms_absence() {
+    let (_directory, store) = store();
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(
+        &mut session,
+        &store,
+        None,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect("snapshot creation");
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(delete_intent(session.identity.clone(), id, &snapshot.record.name))
+        .await
+        .expect("delete intent");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::DeleteDispatched)
+        .await
+        .expect("delete dispatch phase");
+    session.objects.clear();
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::ServerObjectDeleted)
+        .await
+        .expect("delete completion phase");
+
+    let report = review_database_snapshot_recovery_authorized(
+        &mut session,
+        &store,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+    )
+    .await
+    .expect("recovery review");
+
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::RecordedDeletedSnapshot
+    );
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert!(catalog.records.is_empty());
+}
+
+#[tokio::test]
+async fn recovery_records_a_promoted_restore_only_after_live_and_safety_states_match() {
+    let (_directory, store) = store();
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(
+        &mut session,
+        &store,
+        None,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect("snapshot creation");
+    let safety_metadata = session.metadata.clone();
+    let id = Uuid::new_v4();
+    let staging = "bookie_r_20261206t120000z_11111111";
+    let safety = "bookie_b_20261206t120000z_11111111";
+    store
+        .begin_intent(restore_intent(
+            session.identity.clone(),
+            id,
+            &snapshot.record,
+            staging.into(),
+            safety.into(),
+            safety_metadata.clone(),
+        ))
+        .await
+        .expect("restore intent");
+    for phase in [
+        SnapshotRecoveryPhase::StageDispatched,
+        SnapshotRecoveryPhase::StageCreated,
+        SnapshotRecoveryPhase::StageVerified,
+        SnapshotRecoveryPhase::SafetyCopyDispatched,
+        SnapshotRecoveryPhase::LiveDatabaseRenamed,
+        SnapshotRecoveryPhase::PromotionDispatched,
+        SnapshotRecoveryPhase::TargetPromoted,
+    ] {
+        store
+            .advance_intent(&session.identity, id, phase)
+            .await
+            .expect("restore phase");
+    }
+    session.metadata = snapshot.record.metadata.clone();
+    session
+        .objects
+        .push(FakeSnapshot::info(safety, DatabaseSnapshotObjectKind::SafetyCopy));
+
+    let report = review_database_snapshot_recovery_authorized(
+        &mut session,
+        &store,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+    )
+    .await
+    .expect("recovery review");
+
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::RecordedRestoredSnapshot
+    );
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert!(catalog.records.iter().any(|record| record.name == safety));
+}
+
+#[tokio::test]
+async fn recovery_reports_but_does_not_resume_an_intermediate_restore() {
+    let (_directory, store) = store();
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(
+        &mut session,
+        &store,
+        None,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect("snapshot creation");
+    let live_metadata = session.metadata.clone();
+    let id = Uuid::new_v4();
+    let staging = "bookie_r_20261206t120000z_22222222";
+    let safety = "bookie_b_20261206t120000z_22222222";
+    store
+        .begin_intent(restore_intent(
+            session.identity.clone(),
+            id,
+            &snapshot.record,
+            staging.into(),
+            safety.into(),
+            live_metadata,
+        ))
+        .await
+        .expect("restore intent");
+    for phase in [
+        SnapshotRecoveryPhase::StageDispatched,
+        SnapshotRecoveryPhase::StageCreated,
+        SnapshotRecoveryPhase::StageVerified,
+        SnapshotRecoveryPhase::SafetyCopyDispatched,
+        SnapshotRecoveryPhase::LiveDatabaseRenamed,
+    ] {
+        store
+            .advance_intent(&session.identity, id, phase)
+            .await
+            .expect("restore phase");
+    }
+    session
+        .objects
+        .push(FakeSnapshot::info(staging, DatabaseSnapshotObjectKind::Staging));
+    session
+        .objects
+        .push(FakeSnapshot::info(safety, DatabaseSnapshotObjectKind::SafetyCopy));
+    let original_metadata = session.metadata.clone();
+
+    let report = review_database_snapshot_recovery_authorized(
+        &mut session,
+        &store,
+        &OperationControl::with_timeout(std::time::Duration::from_secs(5)),
+    )
+    .await
+    .expect("recovery review");
+
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::NeedsManualReview
+    );
+    assert_eq!(report.items[0].server_objects.len(), 3);
+    assert_eq!(session.metadata, original_metadata);
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert_eq!(catalog.intents.len(), 1);
+    assert_eq!(catalog.intents[0].phase, SnapshotRecoveryPhase::LiveDatabaseRenamed);
 }
