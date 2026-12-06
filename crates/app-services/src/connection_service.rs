@@ -47,6 +47,21 @@ pub struct ActivatedConnection {
     pub database: String,
 }
 
+pub struct SnapshotRecoveryCandidate {
+    pub target_database: String,
+    pub metadata: ConnectionMetadata,
+    pub connection: Arc<dyn Connection>,
+    tunnel: Option<Tunnel>,
+}
+
+impl SnapshotRecoveryCandidate {
+    pub async fn close(self) -> Result<(), bookie_core::DriverError> {
+        let result = self.connection.close_shared().await;
+        drop(self.tunnel);
+        result
+    }
+}
+
 impl PreparedConnection {
     /// The saved connection this would activate, so a caller can check
     /// `DatabaseService::is_active(id)` before committing to
@@ -212,6 +227,56 @@ pub async fn open_saved(
         .with_dial_identity(dial);
         prepared.catalog_truncated = tables.truncated || views.truncated;
         prepared
+    })
+}
+
+pub async fn open_saved_snapshot_recovery_candidate(
+    registry: Arc<DriverRegistry>,
+    saved: SavedConnection,
+    ssh_environment: SshEnvironment,
+    cancellation: tokio_util::sync::CancellationToken,
+) -> Result<SnapshotRecoveryCandidate, OpenFailure> {
+    let driver = registry
+        .get(&saved.driver_id)
+        .ok_or_else(|| OpenFailure::Other(format!("driver {} not registered", saved.driver_id)))?;
+    if driver.snapshot_support() == bookie_core::DatabaseSnapshotSupport::Unsupported {
+        return Err(OpenFailure::Other(
+            "managed database snapshots are not supported".into(),
+        ));
+    }
+
+    let ssh_hops = bookie_transport::saved_ssh_route(&saved)
+        .await
+        .map_err(OpenFailure::from)?;
+    let mut opts = bookie_transport::connect_options_for(&saved)
+        .await
+        .map_err(OpenFailure::from)?;
+    let target_database = opts.database.clone();
+    let maintenance_database = driver
+        .snapshot_recovery_maintenance_database(&target_database)
+        .ok_or_else(|| OpenFailure::Other("snapshot recovery is not supported for this connection".into()))?;
+    opts.database = maintenance_database.into();
+    opts.read_only = true;
+    opts.application_name = Some("BookiE snapshot recovery".into());
+
+    let (connection, tunnel) =
+        bookie_transport::establish_with_cancellation(driver.as_ref(), opts, ssh_hops, &ssh_environment, cancellation)
+            .await
+            .map_err(OpenFailure::from)?;
+    let metadata = ConnectionMetadata {
+        id: saved.id,
+        name: saved.name,
+        driver_id: saved.driver_id,
+        environment: saved.environment,
+        read_only: true,
+        server_version: None,
+        query_timeout_secs: saved.query_timeout_secs,
+    };
+    Ok(SnapshotRecoveryCandidate {
+        target_database,
+        metadata,
+        connection: Arc::from(connection),
+        tunnel,
     })
 }
 

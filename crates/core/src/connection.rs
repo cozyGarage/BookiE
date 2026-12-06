@@ -802,6 +802,14 @@ pub trait Connection: Send + Sync {
         check_pre_dispatch(control)?;
         Err(DriverError::Unsupported("managed database snapshots".into()))
     }
+    async fn open_database_snapshot_recovery_session(
+        &self,
+        _target_database: &str,
+        control: &OperationControl,
+    ) -> Result<Box<dyn crate::DatabaseSnapshotSession>, DriverError> {
+        check_pre_dispatch(control)?;
+        Err(DriverError::Unsupported("managed database snapshot recovery".into()))
+    }
     async fn begin_controlled(&self, control: &OperationControl) -> Result<Box<dyn Transaction>, DriverError> {
         run_controlled(self.begin(), control).await
     }
@@ -887,6 +895,19 @@ mod controlled_default_tests {
         let control = OperationControl::with_timeout(Duration::from_secs(1));
 
         let result = connection.open_database_snapshot_session(&control).await;
+
+        assert!(matches!(result, Err(DriverError::Unsupported(_))));
+        assert_eq!(connection.dispatched.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_connection_without_snapshot_recovery_refuses_before_dispatch() {
+        let connection = SlowConnection::default();
+        let control = OperationControl::with_timeout(Duration::from_secs(1));
+
+        let result = connection
+            .open_database_snapshot_recovery_session("orders", &control)
+            .await;
 
         assert!(matches!(result, Err(DriverError::Unsupported(_))));
         assert_eq!(connection.dispatched.load(Ordering::SeqCst), 0);

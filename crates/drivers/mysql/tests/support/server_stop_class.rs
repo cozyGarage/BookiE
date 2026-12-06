@@ -420,6 +420,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "open_database_snapshot_session",
         "the MySQL driver inherits the default unsupported implementation, which stops before dispatch",
     ),
+    (
+        "open_database_snapshot_recovery_session",
+        "the MySQL driver inherits the default unsupported implementation, which stops before dispatch",
+    ),
 ];
 
 #[test]

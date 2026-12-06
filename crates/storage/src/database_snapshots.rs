@@ -173,6 +173,15 @@ impl SnapshotStore {
         .await
     }
 
+    pub async fn discard_reconciled(&self, identity: &DatabaseSnapshotIdentity, id: Uuid) -> Result<(), StorageError> {
+        self.mutate(|file| {
+            let index = find_intent_index(file, identity, id)?;
+            file.intents.remove(index);
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn complete_create(
         &self,
         identity: &DatabaseSnapshotIdentity,
