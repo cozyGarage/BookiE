@@ -1,5 +1,5 @@
 use gpui::{Context, Div, Window};
-use gpui_component::Disableable as _;
+use gpui_kit::component::Disableable as _;
 
 use crate::surfaces::{segment, segmented};
 use crate::{GridView, Tab, Theme};

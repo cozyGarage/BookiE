@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::sync::Arc;
 
 use bookie_app_services::cell_save_plan::{
@@ -687,7 +688,7 @@ impl GridView {
             .filter(|(id, _)| *id == connection_id)
             .map(|(_, write)| write.clone());
         let approvals = self.approval.tx.clone();
-        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let host_key = Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         let opened_with = live.stamp.clone();
@@ -971,12 +972,7 @@ impl GridView {
                         .gap_3()
                         .child(task_title(pending.title.clone())),
                 )
-                .children(pending.note.map(|note| {
-                    div()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(note)
-                }))
+                .children(pending.note.map(|note| div().caption().muted_text(theme).child(note)))
                 .child(sql_preview(
                     "save-preview",
                     shown_preview.clone(),
@@ -986,8 +982,8 @@ impl GridView {
                 .children(preview_overflows(&shown_preview).then(|| {
                     div()
                         .debug_selector(|| "save-preview-more".into())
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
+                        .caption()
+                        .muted_text(theme)
                         .child(format!(
                             "{} lines; scroll the preview for the rest",
                             shown_preview.lines().count()

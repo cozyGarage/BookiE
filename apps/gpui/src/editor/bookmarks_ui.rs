@@ -8,8 +8,8 @@ use bookie_gpui::palette::Action;
 use bookie_gpui::shell::Tab;
 use bookie_gpui::theme::Theme;
 use gpui::{App, Context, Entity, Hsla, Window, rgb};
-use gpui_component::RopeExt as _;
-use gpui_component::input::{
+use gpui_kit::component::RopeExt as _;
+use gpui_kit::component::input::{
     EditorState, InputEdit, InputEditsEvent, LineDecoration, LineDecorationProvider, Position,
 };
 

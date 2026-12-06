@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use bookie_app_services::statement_plan::{statement_at_cursor, statement_range_at};
-use gpui_component::RopeExt as _;
+use gpui_kit::component::RopeExt as _;
 
 use crate::*;
 

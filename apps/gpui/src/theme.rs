@@ -191,7 +191,8 @@ pub fn readable(colour: u32, toward: u32, surfaces: &[u32], minimum: f64) -> u32
         .unwrap_or(toward)
 }
 
-fn mix(base: u32, other: u32, amount: f64) -> u32 {
+pub fn mix(base: u32, other: u32, amount: f64) -> u32 {
+    let amount = amount.clamp(0.0, 1.0);
     let blend = |shift: u32| {
         let a = f64::from((base >> shift) & 0xff);
         let b = f64::from((other >> shift) & 0xff);
@@ -256,6 +257,22 @@ pub fn contrast_failures(themes: &[Theme]) -> Vec<String> {
     }
     failures
 }
+
+pub trait Tokens: gpui::Styled + Sized {
+    fn caption(self) -> Self {
+        self.text_size(gpui::px(size::TEXT_SMALL))
+    }
+
+    fn muted_text(self, theme: Theme) -> Self {
+        self.text_color(gpui::rgb(theme.muted_foreground))
+    }
+
+    fn hairline(self, theme: Theme) -> Self {
+        self.border_color(gpui::rgb(theme.border))
+    }
+}
+
+impl<T: gpui::Styled> Tokens for T {}
 
 #[cfg(test)]
 mod tests {

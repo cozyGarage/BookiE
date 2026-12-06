@@ -6,7 +6,7 @@ use bookie_gpui::shell::Tab;
 use bookie_gpui::source::ResultSource;
 use bookie_results::value_exact::exact_equal;
 use gpui::{Context, Window};
-use gpui_component::menu::PopupMenu;
+use gpui_kit::component::menu::PopupMenu;
 
 use crate::GridView;
 use crate::choice_edit::{Choice, choice_for, is_choice_candidate, member_cell};

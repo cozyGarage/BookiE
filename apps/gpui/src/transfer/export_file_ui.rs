@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::{ops::Range, path::PathBuf, sync::Arc};
 
 use bookie_core::TableInfo;
@@ -491,7 +492,7 @@ impl GridView {
         if !self.export.file.open {
             return None;
         }
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
 
         let format_owner = cx.entity().downgrade();
         let has_table = !self.grid_is_query;
@@ -551,15 +552,15 @@ impl GridView {
                         .flex()
                         .flex_col()
                         .child(
-                            gpui_component::label::Label::new(title)
+                            gpui_kit::component::label::Label::new(title)
                                 .id("export-file-title")
                                 .font_weight(gpui::FontWeight::SEMIBOLD),
                         )
                         .child(
                             div()
                                 .debug_selector(|| "export-info".into())
-                                .text_size(px(size::TEXT_SMALL))
-                                .text_color(rgb(theme.muted_foreground))
+                                .caption()
+                                .muted_text(theme)
                                 .child(info),
                         ),
                 )
@@ -655,42 +656,6 @@ impl GridView {
                 },
             ))
         });
-        let safe_text = [(true, "On"), (false, "Off")].map(|(on, label)| {
-            segment(
-                ("csv-safe-text", usize::from(on)),
-                label,
-                file.csv_safe_text == on,
-                theme,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.export.file.csv_safe_text = on;
-                cx.notify();
-            }))
-        });
-        let plain_numbers = [(true, "On"), (false, "Off")].map(|(on, label)| {
-            segment(
-                ("csv-plain-numbers", usize::from(on)),
-                label,
-                file.csv_plain_numbers == on,
-                theme,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.export.file.csv_plain_numbers = on;
-                cx.notify();
-            }))
-        });
-        let restore_types = [(true, "On"), (false, "Off")].map(|(on, label)| {
-            segment(
-                ("csv-restore-types", usize::from(on)),
-                label,
-                file.csv_restore_types == on,
-                theme,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.export.file.csv_restore_types = on;
-                cx.notify();
-            }))
-        });
         let is_sqlite = self.exporting_sqlite();
         div()
             .flex()
@@ -713,16 +678,52 @@ impl GridView {
             )
             .child(labelled_row(theme, "Column names", segmented(header, theme)).debug_selector(|| "csv-header".into()))
             .child(
-                labelled_row(theme, "Safe for spreadsheets", segmented(safe_text, theme))
-                    .debug_selector(|| "csv-safe-text".into()),
+                labelled_row(
+                    theme,
+                    "Safe for spreadsheets",
+                    crate::surfaces::switch(
+                        "csv-safe-text-switch",
+                        "Safe for spreadsheets",
+                        file.csv_safe_text,
+                        cx,
+                        |this, on| {
+                            this.export.file.csv_safe_text = on;
+                        },
+                    ),
+                )
+                .debug_selector(|| "csv-safe-text".into()),
             )
             .child(
-                labelled_row(theme, "Plain numbers", segmented(plain_numbers, theme))
-                    .debug_selector(|| "csv-plain-numbers".into()),
+                labelled_row(
+                    theme,
+                    "Plain numbers",
+                    crate::surfaces::switch(
+                        "csv-plain-numbers-switch",
+                        "Plain numbers",
+                        file.csv_plain_numbers,
+                        cx,
+                        |this, on| {
+                            this.export.file.csv_plain_numbers = on;
+                        },
+                    ),
+                )
+                .debug_selector(|| "csv-plain-numbers".into()),
             )
             .children(is_sqlite.then(|| {
-                labelled_row(theme, "Restore types on import", segmented(restore_types, theme))
-                    .debug_selector(|| "csv-restore-types".into())
+                labelled_row(
+                    theme,
+                    "Restore types on import",
+                    crate::surfaces::switch(
+                        "csv-restore-types-switch",
+                        "Restore types on import",
+                        file.csv_restore_types,
+                        cx,
+                        |this, on| {
+                            this.export.file.csv_restore_types = on;
+                        },
+                    ),
+                )
+                .debug_selector(|| "csv-restore-types".into())
             }))
             .when(is_sqlite && !file.csv_restore_types, |options| {
                 options.child(crate::surfaces::note(

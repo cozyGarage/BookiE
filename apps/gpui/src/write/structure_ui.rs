@@ -1,4 +1,5 @@
 use bookie_app_services::structure_change_plan::StructureChangeKind;
+use bookie_gpui::theme::Tokens as _;
 
 use crate::save_ui::{ReviewLabels, SaveRequest};
 use crate::surfaces::{ButtonKind, button, task_bar, task_bar_frame};
@@ -192,7 +193,7 @@ impl GridView {
                         .min_w_0()
                         .max_h(px(size::STRUCTURE_PANEL_MAX_HEIGHT))
                         .overflow_y_scroll()
-                        .text_size(px(size::TEXT_SMALL))
+                        .caption()
                         .child(text),
                 )
                 .child(

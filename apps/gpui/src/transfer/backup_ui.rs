@@ -208,7 +208,7 @@ impl GridView {
         };
         let cancel = CancellationToken::new();
         self.search.backup.running = Some(cancel.clone());
-        let host_key = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let host_key = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         cx.spawn(async move |this, cx| {

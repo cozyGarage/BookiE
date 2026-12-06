@@ -4,6 +4,7 @@ use bookie_app_services::database_snapshots::{
 };
 use bookie_app_services::read_session_store::{DatabaseSnapshotJob, DatabaseSnapshotJobResult};
 use bookie_core::DatabaseSnapshotObjectKind;
+use bookie_gpui::theme::Tokens as _;
 use bookie_gpui::theme::{Theme, size};
 use gpui::{Context, Div, Entity, Stateful, div, prelude::*, px, rgb};
 
@@ -397,7 +398,7 @@ impl GridView {
         self.snapshot_page.running = Some(SnapshotRun::ReviewingRecovery);
         self.tabs.open_snapshots();
         self.sync_grid_owner();
-        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
         self.begin_background_with_context(
@@ -816,7 +817,7 @@ impl GridView {
             .gap_3()
             .p_3()
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(
                 div()
                     .flex_1()

@@ -8,11 +8,11 @@ use bookie_app_services::completion_proposals::{Candidate, CandidateKind, ranked
 use bookie_app_services::result_editability::grammar_for_driver;
 use bookie_core::sql_dialect::qualified_table;
 use gpui::{App, Context, Entity, SharedString, Task, WeakEntity, Window};
-use gpui_component::input::{
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::input::{
     CompletionProvider, EditorState, InputContent, InputEdit, InputEditsEvent, InputEvent, RangeDecoration,
     RangeDecorationStyle, Rope, RopeExt,
 };
-use gpui_kit::component::ActiveTheme;
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Range, TextEdit,
 };
@@ -503,12 +503,12 @@ impl GridView {
 }
 
 pub(crate) fn snippet_menu(
-    mut menu: gpui_component::menu::PopupMenu,
+    mut menu: gpui_kit::component::menu::PopupMenu,
     owner: &WeakEntity<GridView>,
     snippets: Option<Vec<bookie_app_services::snippets::Snippet>>,
-) -> gpui_component::menu::PopupMenu {
+) -> gpui_kit::component::menu::PopupMenu {
     use bookie_app_services::snippets::Snippet;
-    use gpui_component::menu::PopupMenuItem;
+    use gpui_kit::component::menu::PopupMenuItem;
     let loading = snippets.is_none();
     let snippets = snippets.unwrap_or_default();
     menu = menu.separator();
