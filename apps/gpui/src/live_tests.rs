@@ -57,16 +57,7 @@ fn saved_write_with_a_lost_ack_is_audited_as_unknown_not_success() {
     assert!(status.success());
 }
 
-fn run_saved_write_with_lost_ack() {
-    use bookie_app_services::database_service::DatabaseService;
-    use bookie_app_services::read_session_store::ReadSessionStore;
-    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
-    use bookie_core::DriverRegistry;
-    use std::sync::Arc;
-
-    let mut saved = bookie_app_services::scripted_driver::saved_connection();
-    saved.read_only = false;
-    let connection_id = saved.id;
+fn write_isolated_connection(connection: serde_json::Value) {
     let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
         "bookie-devel"
     } else {
@@ -77,9 +68,22 @@ fn run_saved_write_with_lost_ack() {
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join("connections.json"),
-        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [saved]})).unwrap(),
+        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [connection]})).unwrap(),
     )
     .unwrap();
+}
+
+fn run_saved_write_with_lost_ack() {
+    use bookie_app_services::database_service::DatabaseService;
+    use bookie_app_services::read_session_store::ReadSessionStore;
+    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+    use bookie_core::DriverRegistry;
+    use std::sync::Arc;
+
+    let mut saved = bookie_app_services::scripted_driver::saved_connection();
+    saved.read_only = false;
+    let connection_id = saved.id;
+    write_isolated_connection(serde_json::to_value(&saved).unwrap());
 
     let sql = "UPDATE orders SET status = 'paid' WHERE id = 1";
     let script = Script::new();
@@ -1538,19 +1542,7 @@ fn run_saved_snapshot_recovery_openssh_probe() {
         "client": "open_ssh",
         "agent": true
     });
-    let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
-        "bookie-devel"
-    } else {
-        "bookie"
-    };
-    let state = bookie_app_services::isolated_test_state_dir().unwrap();
-    let config = state.join("config").join(profile);
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(
-        config.join("connections.json"),
-        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [saved]})).unwrap(),
-    )
-    .unwrap();
+    write_isolated_connection(saved);
 
     let error = LiveSession::review_saved_snapshot_recovery_controlled(connection_id, &CancellationToken::new(), None)
         .expect_err("empty PATH should stop after enabling system OpenSSH on demand");
