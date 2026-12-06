@@ -1,22 +1,23 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.svg">
-    <img alt="BookiE: a modern native database client (Linux first, cross-platform underway)" src="docs/brand/banner-light.svg" width="100%">
+    <img alt="BookiE: a native desktop database client for Linux &amp; macOS" src="docs/brand/banner-light.svg" width="100%">
   </picture>
 </p>
 
-BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The latest release, v0.3.0, ships GPUI as a Linux x86_64 preview; the last GTK release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
+BookiE is a free, open-source, cross-platform desktop database client for Linux and macOS, built with Rust and GPUI ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Browse tables, write SQL, investigate results, and review changes in a hardware-accelerated native workspace (`Vulkan` on Linux, `Metal` on macOS).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/browse-dark.png">
-    <img alt="BookiE browsing a table of books, with column types, a key mark on the primary key and a link mark on the foreign key" src="docs/images/browse-light.png" width="100%">
+    <img alt="BookiE browsing the users table with column types, a primary key marker, and boolean checkboxes" src="docs/images/browse-light.png" width="100%">
   </picture>
 </p>
 
 <p align="center">
+  <img src="docs/brand/badges/badge-gpui.svg" alt="Native Desktop: GPUI Linux &amp; macOS">
   <img src="docs/brand/badges/badge-policy.svg" alt="PolicyGuard Safety">
-  <img src="docs/brand/badges/badge-keyring.svg" alt="Secret Service">
+  <img src="docs/brand/badges/badge-keyring.svg" alt="OS Keyring: Secret Service &amp; Keychain">
   <img src="docs/brand/badges/badge-mcp.svg" alt="Model Context Protocol">
 </p>
 
@@ -40,36 +41,32 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 | | |
 |---|---|
-| Platform | Linux x86_64: the GPUI preview archive on the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). The last GTK packages stay on [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). |
-| Databases | **11 engines**: PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, and ClickHouse. DuckDB, MongoDB, and Redis. Read-only Oracle Database and Cassandra / ScyllaDB drivers (Experimental). See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
+| Platform | **Linux** (`x86_64` archive on the [latest release](https://github.com/cozyGarage/BookiE/releases/latest); Vulkan) and **macOS** (`arm64` Metal source builds &amp; CI; release packaging gated under [platforms](docs/platforms.md)). |
+| Databases | **11 engines (10 drivers)**: **Stable:** PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, ClickHouse, DuckDB, Redis, and MongoDB. **Experimental (read-only):** Cassandra / ScyllaDB and Oracle Database. See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
 | Cost | Free and open source under [AGPL-3.0-or-later](LICENSE). No accounts, subscriptions, license keys, paid tiers, or remote entitlement checks. |
-| Credentials | Securely stored in the system keyring (Secret Service via `oo7`). Plaintext files never hold passwords or passphrases. |
+| Credentials | Stored in the OS keyring (Linux Secret Service via `oo7`; macOS Keychain via Security.framework). Plaintext files never hold passwords or passphrases. |
 | Safety & Governance | Every operation passes local `PolicyGuard` checks and writes to a local, hash-chained audit journal. Destructive actions require explicit confirmation or terminal code approval (`approve <code>`). |
 | Interoperability | Native connection draft import from **DBX** (`dbx.db`), DBeaver, DataGrip, Navicat, RESP.app, and Another Redis Desktop Manager. |
-| AI agents | Built-in headless `bookie-agentd` server implementing the Model Context Protocol (MCP) over Unix sockets or stdio, guarded by the same safety policy. |
-| Performance | GPUI holds table and query results in memory (100,000-row cap) with fast keyset seeks for table browsing. Progressive streaming, disk spool and continuous scrolling ship on the legacy GTK package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)). |
+| AI agents | Built-in headless `bookie-agentd` server implementing the Model Context Protocol (MCP) over Unix sockets, HTTP, or stdio, guarded by the same safety policy. |
+| Performance | Hardware-accelerated GPUI canvas (`Vulkan` / `Metal`), fast keyset seeks for table browsing, `100,000`-row materialized cap with shared decoded-byte/cell budgets, and encrypted temporary page streaming for eligible PostgreSQL queries. |
 
 ## Highlights and capabilities
 
-GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and the GPUI preview unless a bullet names the legacy GTK package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). legacy-GTK-only chrome lives in the [gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
+All capabilities below describe current GPUI desktop (`apps/gpui`) and shared core behavior:
 
-- **Spreadsheet-grade data grid**: Fast keyset pagination, page sizes from the GPUI paging menu, and page load duration on the status line. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), right-aligned numeric data and sticky row-number gutters. Auto-refresh reloads the open table every 15 seconds.
-- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB. Image previews in the value viewer are legacy GTK chrome.
-- **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters, guarded Save and line bookmarks (`Ctrl+F2`). Split panes, folding, Open Quickly and saved-query folders are legacy GTK chrome.
-- **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside supported statement results. See the [delivery limits](docs/known-limitations.md#interface).
-- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; no stream/spool). Progressive PostgreSQL streaming into a 64 MiB window with encrypted disk spool, continuous scrolling and spool-wide Find/Compare ship on the legacy GTK package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](docs/known-limitations.md)).
-- **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today; multi-connection windows and session restore are legacy GTK chrome ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
-- **Enterprise SSH tunneling**: Multi-hop SSH bastion chains with up to 8 jump hosts, individual keyring secrets per hop, custom local port binding, and strict TLS verification.
-- **Multi-file import with upsert**: Process up to 20 CSV, TSV, or Excel `.xlsx` files in one run, with row updating for existing primary keys on supported engines.
-- **Visual schema diagrams & health reports**: Interactive ER diagrams with foreign key links (GPUI: from Commands on a live connection), PostgreSQL table and index bloat/health reports, and one-consistent-snapshot full table exports.
+- **Spreadsheet-grade data grid**: Fast keyset pagination, configurable page sizes (`500`–`20,000` rows, append or continuous scroll), and page load timing on the status line. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), right-aligned numeric data, and sticky row-number gutters. Auto-refresh reloads the open table every 15 seconds.
+- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf payloads. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB.
+- **Governed SQL editor**: `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run the selection, statement at caret, or up to 64 statements in sequence. Autocompletion (`Ctrl+Space`), bound parameters, explicit transactions (`Begin` / `Commit` / `Rollback`), line bookmarks (`Ctrl+F2`), parenthesis matching, and snippet support.
+- **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside statement results, plus execution plans and charts. See [delivery limits](docs/known-limitations.md#interface).
+- **Bounded streaming & compare**: Eligible single-statement PostgreSQL `SELECT`s stream cursor pages into a process-local encrypted spool (`256 MiB` retained page budget, `1 GiB` spool quota). Compare loaded tables by shared primary key and copy sync SQL scripts.
+- **Connections and environment**: Environment badges (`Local`, `Dev`, `Staging`, `Prod`), custom color dots, Quick Start search, screen-sharing privacy mode (`Ctrl+Shift+F12`), and OS keyring credentials.
+- **Enterprise SSH tunneling**: Multi-hop SSH bastion chains with up to 8 jump hosts, per-hop keyring secrets, custom local port binding, and strict TLS verification.
+- **Multi-file import with upsert**: Import up to 20 CSV, TSV, or Excel `.xlsx` files in one run, with primary-key upsert on supported engines, plus managed PostgreSQL database snapshots (`ADR 0015`).
+- **Visual schema diagrams & health reports**: Interactive ER diagrams with foreign-key links, Mermaid/DBML export, guarded table/column/relationship creation, PostgreSQL bloat/health reports, and repeatable-read snapshot exports.
 
 ## Install
 
-Download the GPUI Linux archive from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). Library requirements and install acceptance are in [platforms](docs/platforms.md).
-
-The legacy GTK app is no longer in the source tree. Its last Arch package and AppImage remain on the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) release. Older packaging notes: [packaging archive](docs/archive/gtk/platforms-packaging.md).
-
-To build from source, see [Build and run](#build-and-run).
+Download the GPUI Linux archive from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest), or build natively from source on Linux or macOS ([Build and run](#build-and-run)). Platform requirements and release qualification status are in [platforms](docs/platforms.md).
 
 ## First steps
 
@@ -80,7 +77,7 @@ To build from source, see [Build and run](#build-and-run).
 3. Click **Test**, then **Connect**.
 4. Click a table in the sidebar to browse it, or open a SQL editor.
 
-The [user guide](docs/user-guide.md) has the engine list, shared product walk-through, screenshots and keyboard shortcuts. GPUI limits are in [known limitations](docs/known-limitations.md#gpui-frontend-appsgpui-unsupported-preview).
+The [user guide](docs/user-guide.md) has the engine list, walkthrough, screenshots and keyboard shortcuts. Current behavior limits are in [known limitations](docs/known-limitations.md).
 
 ## Why BookiE?
 
@@ -88,7 +85,7 @@ The name grew out of watching *Peaky Blinders* and thinking about the bookies ke
 
 BookiE is for the people doing that work today. Its purpose is to help you understand your data, maintain your databases, and make deliberate changes with a clear record of what happened.
 
-Open source makes this project possible. BookiE is an independent database client developed with a Linux-first focus, drawing inspiration from the wider open-source database community. Building it is a way to give back through high-performance software, robust safety policy, comprehensive tests, documentation, and shared lessons. Contributions and credit belong alongside the code.
+Open source makes this project possible. BookiE is an independent cross-platform desktop database client, drawing inspiration from the wider open-source database community. Building it is a way to give back through high-performance software, robust safety policy, comprehensive tests, documentation, and shared lessons. Contributions and credit belong alongside the code.
 
 ## Status
 
@@ -96,13 +93,13 @@ The documentation describes current source behavior; a merged change may not be 
 
 ## Supported platforms
 
-GPUI is the primary frontend for new work and the 0.3.0 path; it ships as an unsupported Linux x86_64 preview until it passes the release gate on each platform ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The [platform guide](docs/platforms.md) lists published artifacts and install requirements.
+BookiE builds exclusively with GPUI (`apps/gpui`) for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The [platform guide](docs/platforms.md) lists published artifacts, source build requirements, and per-platform release-gate status.
 
 ## Architecture
 
 ![BookiE architecture overview: the desktop app and the headless MCP host reach every database through one PolicyGuard, then routing and static drivers](docs/images/architecture-overview.svg)
 
-Every database handle that the desktop apps, the MCP tools and `bookie-agentd` receive is a `PolicyGuard`. Token scopes and connection allowlists do not replace it. Drivers are linked at build time. The desktop apps and headless host use `bookie-app-services` and `bookie-core` for UI-agnostic application state and service logic, with no embedded browser.
+Every database handle that the GPUI desktop app, the MCP tools and `bookie-agentd` receive is a `PolicyGuard`. Token scopes and connection allowlists do not replace it. Drivers are linked at build time. Both the desktop app and headless host use `bookie-app-services` and `bookie-core` for UI-agnostic application state and service logic, with no embedded browser.
 
 [`ARCHITECTURE.md`](ARCHITECTURE.md) has the crate map, the request pipeline, trait boundaries and deliberate limits.
 
@@ -114,14 +111,14 @@ Start with the [documentation map](docs/README.md) and [Project #3](https://gith
 
 ### Independence and system compatibility identifiers
 
-BookiE is an independent, standalone database client with a Linux-first focus, its own autonomous architecture, development lifecycle, and product roadmap.
+BookiE is an independent, standalone cross-platform database client with its own autonomous architecture, development lifecycle, and product roadmap.
 
 Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app ID is `com.bookie.linux` and state lives under `~/.config/bookie/` and `~/.local/share/bookie/`. The GPUI app also keeps its settings and window size in `~/.config/bookie-gpui/`. On first start the app copies state from the legacy `tablepro` locations and keyring entries and leaves the originals in place for rollback ([ADR 0027](docs/decisions/0027-complete-bookie-rename.md)). Cargo packages are `bookie-*`.
 
 
 ## Build requirements
 
-Rust 1.100. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets for the legacy 0.2.12 GTK line, built from the `linux-v0.2.12` tag, live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+Rust 1.100. GPUI uses the root Cargo workspace and the platform libraries listed in [platforms](docs/platforms.md).
 
 ```bash
 rustc --version

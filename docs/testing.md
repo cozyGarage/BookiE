@@ -8,7 +8,7 @@ Start with the [validation playbook](validation-playbook.md) for the executable 
 flowchart TD
     subgraph Tiers ["BookiE Validation Tiers"]
         GPUI["GPUI build and tests<br/>(cargo -p bookie-gpui)"]
-        Keyring["Keyring & Secret Service<br/>(scripts/test-secret-service.sh)"]
+        Keyring["OS Keyring & Secret Service<br/>(scripts/test-secret-service.sh)"]
         Release["PostgreSQL Release Fixture<br/>(scripts/test-postgres-release.sh)"]
         TLS["Driver TLS Fixture<br/>(scripts/test-driver-tls.sh)"]
         Drivers["Driver Integration (Docker)<br/>(scripts/ci-local.sh integration)"]
@@ -34,7 +34,7 @@ Test-layer reports are written under the ignored `target/quality/` directory. Th
 
 ## What a container run proves
 
-Database fixtures run in containers. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and the Secret Service can behave differently across containers and desktop sessions. Verify those paths with an installed package in the target native desktop session and follow the [manual checklist](archive/gtk/manual-verification-0.2-features.md).
+Database fixtures run in containers. A pass there shows behavior against a disposable database; it does not establish a host connection path. Unix sockets, IPv6 loopback, desktop portals and OS keyrings (Secret Service on Linux, Keychain on macOS) can behave differently across containers and desktop sessions. Verify those paths with an installed package or native build in the target desktop session.
 
 ## Remote lab and connection-fault checks
 
@@ -231,7 +231,7 @@ BOOKIE_SIDEBAR_PROFILE_OUTPUT="$PWD/target/quality/sidebar-search-50000.jsonl" \
   cargo bench --locked -p bookie-app-services --bench sidebar_search -- 50000
 ```
 
-It runs 101 samples for a specific match, a schema-prefix match, and a broad match. The output includes the number of visible nodes and median/p95 time in nanoseconds. It measures the tree algorithm only. End-to-end catalog and multi-table export profiles for the linux-v0.2.12 app live in the [GTK test archive](archive/gtk/testing-gtk.md).
+It runs 101 samples for a specific match, a schema-prefix match, and a broad match. The output includes the number of visible nodes and median/p95 time in nanoseconds. It measures the tree algorithm only.
 
 ## Local PostgreSQL smoke test
 
@@ -259,11 +259,9 @@ For the backup and restore runner:
 
 It runs `pg_dump` and `pg_restore` from the `postgres:18-alpine` image through wrappers, so the host needs Docker but no PostgreSQL client. Set `BOOKIE_PG_DUMP_IMAGE` to test another client version.
 
-## Manual verification
+## Desktop verification
 
-The [manual checklist](archive/gtk/manual-verification-0.2-features.md) records installed workflows and layouts for the 0.2.x GTK line that needed visual acceptance. Unit and widget tests do not establish installed desktop behavior. Keep run results in private verification records.
-
-The [GPUI app](../apps/gpui/README.md) has its own tests. Run them when changing it; headless tests do not replace installed accessibility, packaging or database acceptance. On GitHub, the `gpui` layer runs in the Linux gate; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes.
+Headless [GPUI tests](../apps/gpui/README.md) cover model and simulated interaction behavior; they do not replace installed accessibility, packaging, native Vulkan/Metal rendering, or live database acceptance. Keep manual verification run results in private verification records. On GitHub, the `gpui` layer runs on Linux; [gpui-macos.yml](../.github/workflows/gpui-macos.yml) also builds and tests `apps/gpui` on macOS when that tree changes.
 
 ## Regression case selection
 

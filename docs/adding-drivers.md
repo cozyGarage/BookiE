@@ -67,7 +67,7 @@ cargo test -p bookie-driver-<engine> --test integration -- --include-ignored --t
 
 Cover native stored type/value, invalid neighbors, bound parameters, consumer round trips, late stream failures, server loss and subsequent handle usability. Mocks cover dispatch/denial; real engine assertions establish server behavior. Record initial failing behavior before applying a bug fix.
 
-Review `scripts/ci-local.sh`, `scripts/test-layers.json`, the TLS runner, change-test mapping, ignored-test inventory and hosted workflow package lists for a new crate. Register isolated keyring tests where needed; Latest-package widget registration: [GTK test archive](archive/gtk/testing-gtk.md#isolated-widget-tests). Run affected layers selected through [the validation playbook](validation-playbook.md); regenerate the ignored-test inventory. Optional-feature builds are separate from the default workspace.
+Review `scripts/ci-local.sh`, `scripts/test-layers.json`, the TLS runner, change-test mapping, ignored-test inventory and hosted workflow package lists for a new crate. Register isolated keyring tests where needed. Run affected layers selected through [the validation playbook](validation-playbook.md); regenerate the ignored-test inventory. Optional-feature builds are separate from the default workspace.
 
 Return an exact SHA, commands, report paths and unrun gates. Keep run-specific records outside the public source tree. Driver maturity, a fixture pass, package qualification and release approval are separate claims.
 
@@ -102,13 +102,13 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 | Driver | Overrides from the defaults |
 | --- | --- |
 | ClickHouse | `enum_input_style = SqlQuotedLabel`, database listing, no affected-row count, index metadata, column comments on new columns only |
-| DuckDB | `enum_input_style = SqlQuotedLabel`, `Experimental`, file-based, transactional DDL |
-| MongoDB | `Experimental`, database listing |
+| DuckDB | `enum_input_style = SqlQuotedLabel`, file-based, transactional DDL |
+| MongoDB | `data_model = Document`, database listing |
 | MySQL | `enum_input_style = DeclaredMemberList`, database listing, index and foreign-key metadata, client TLS auth, local socket and socket-file support, explicit auto-increment values, inline comments on new and existing columns |
 | PostgreSQL | transactional DDL, database listing, index and foreign-key metadata, view metadata and catalog kinds, client TLS auth, local socket and socket-directory support, explicit auto-increment values, separate comments on new and existing columns |
 | Cassandra / ScyllaDB | `Experimental`, read-only |
 | Oracle Database | `Experimental`, read-only |
-| Redis | `Experimental` |
+| Redis | `data_model = KeyValue` |
 | SQL Server | database listing, transactional DDL, index and foreign-key metadata, integrated authentication, separate comments on new and existing columns |
 | SQLite | file-based, transactional DDL, index and foreign-key metadata, explicit auto-increment values |
 
@@ -116,7 +116,7 @@ Current defaults are `Stable`, `RawValue`, non-file-based, non-transactional DDL
 
 | Declaration | Current code or documentation consumer |
 | --- | --- |
-| `maturity` | Connect UIs and this maturity table. Latest-package dialog path: [GTK test archive](archive/gtk/testing-gtk.md#structure-and-connect-consumers). |
+| `maturity` | Connect UIs and this maturity table. |
 | `enum_input_style` | Browse-tab initialization and UI-free grid/paste parser. This is the first consumer migrated to `capabilities()`. |
 | `is_file_based` | Connect and duplicate-connection flows read the typed profile. |
 | `ddl_is_transactional` | Structure-save orchestration reads the typed profile. |
@@ -139,7 +139,7 @@ Some engine behavior is not a static driver fact and stays at its current bounda
 
 ### Tests and consumers
 
-The registered-driver tests check the enum style consumed by the browse editor, compare every profile field against current declarations for every statically registered driver, and verify that the Structure editor's comment lifecycle matches the DDL capability mapping; each declared local-socket mode must have exactly one supported path shape. Structure tests distinguish unsupported index/foreign-key reads from supported empty results and verify the registered profiles reach the consumer. The app-services structure metadata tests cover unsupported-read skipping, supported empty results, error short-circuiting, cancellation between reads and expired deadlines. UI-free app-services tests cover auth and endpoint visibility, file and directory socket options, and refusal of ambiguous or inconsistent socket declarations. Core tests also cover a driver with no metadata declarations and a driver overriding every profile field. Installed Latest-package structure scenarios: [GTK test archive](archive/gtk/testing-gtk.md#structure-and-connect-consumers).
+The registered-driver tests check the enum style consumed by the browse editor, compare every profile field against current declarations for every statically registered driver, and verify that the Structure editor's comment lifecycle matches the DDL capability mapping; each declared local-socket mode must have exactly one supported path shape. Structure tests distinguish unsupported index/foreign-key reads from supported empty results and verify the registered profiles reach the consumer. The app-services structure metadata tests cover unsupported-read skipping, supported empty results, error short-circuiting, cancellation between reads and expired deadlines. UI-free app-services tests cover auth and endpoint visibility, file and directory socket options, and refusal of ambiguous or inconsistent socket declarations. Core tests also cover a driver with no metadata declarations and a driver overriding every profile field.
 
 When adding a consumer, preserve existing refusal and unsupported behavior. Tests must assert observable capability use and keep missing metadata distinct from supported-but-empty metadata.
 
@@ -154,9 +154,9 @@ Every registered driver reports a `DriverMaturity` (`Stable` or `Experimental`).
 | SQLite | Stable | yes | yes | SQL | yes | yes | yes | File-based |
 | SQL Server | Stable | yes | yes | SQL | yes | yes | no interactive begin | Tiberius; custom CA implemented; driver TLS fixture; Verify CA and Verify Full are identical; server cancellation through TDS Attention for queries and statements |
 | ClickHouse | Stable | yes | yes | SQL | yes | yes | no | Waits for asynchronous mutations to finish; no row counts; driver TLS fixture |
-| Redis | Experimental | yes | DBs / SCAN | Redis CLI | via query | one bound key for the Value read | no | See [known limitations](known-limitations.md#editing-and-connections) for topology support; driver TLS fixture; Verify CA behaves as Verify Full |
-| MongoDB | Experimental | yes | collections | find / aggregate | insertOne / deleteMany / drop; keyed grid edits use bound values | no | no | TLS fixture coverage; Verify CA behaves as Verify Full; integration coverage includes browse, find, aggregate, stale-edit and stale-delete checks |
-| DuckDB | Experimental | yes | yes | SQL | yes | yes | no | built in; CSV/TSV/JSON/Parquet files; bundled JSON/Parquet; dedicated CI job |
+| Redis | Stable | yes | DBs / SCAN | Redis CLI | via query | one bound key for the Value read | no | See [known limitations](known-limitations.md#editing-and-connections) for topology support; driver TLS fixture; Verify CA behaves as Verify Full |
+| MongoDB | Stable | yes | collections | find / aggregate | insertOne / deleteMany / drop; keyed grid edits use bound values | no | no | TLS fixture coverage; Verify CA behaves as Verify Full; integration coverage includes browse, find, aggregate, stale-edit and stale-delete checks |
+| DuckDB | Stable | yes | yes | SQL | yes | yes | no | built in; CSV/TSV/JSON/Parquet files; bundled JSON/Parquet; dedicated CI job |
 | Cassandra / ScyllaDB | Experimental | yes | keyspaces and tables | SELECT only (one statement) | refused | no | no | Read-only; plain TCP only (TLS refused); stays on the one node you connect to (peer addresses are translated to it, so a container or tunnel works); no row offset, pages past the first 100,000 rows are refused; collections and user-defined types show as JSON; integration tests use the `cassandra:5.0` and `scylladb/scylla:2025.1` images and run only locally with Docker |
 | Oracle Database | Experimental | yes | schemas and tables | SELECT and WITH only | refused | no | no | Read-only; plain TCP only (TLS refused, not downgraded); no server-side cancel, a call timeout retires the connection; TIMESTAMP WITH TIME ZONE and NUMBER wider than 28 digits show as undecodable; driver library is a pre-release; integration tests use the `gvenzl/oracle-free` image and run only in the local integration tier |
 
@@ -171,4 +171,4 @@ Transport and TLS behaviour per driver is tracked in [connections.md](connection
 
 ### Order the engines were added
 
-ClickHouse (Stable), Redis (Experimental), DuckDB (Experimental), MongoDB (Experimental). SSH jump-host chains belong in `crates/ssh` as sequential tunnels, not in drivers.
+ClickHouse (Stable), Redis (Stable), DuckDB (Stable), MongoDB (Stable), Cassandra / ScyllaDB (Experimental, read-only), Oracle Database (Experimental, read-only). SSH jump-host chains belong in `crates/ssh` as sequential tunnels, not in drivers.

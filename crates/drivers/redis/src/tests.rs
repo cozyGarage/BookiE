@@ -800,3 +800,8 @@ fn collection_cardinality_uses_the_matching_redis_count_command() {
 fn redis_declares_a_key_value_data_model() {
     assert_eq!(RedisDriver.capabilities().data_model, DataModel::KeyValue);
 }
+
+#[test]
+fn redis_declares_stable_maturity() {
+    assert_eq!(RedisDriver.capabilities().maturity, bookie_core::DriverMaturity::Stable);
+}

@@ -2,6 +2,7 @@
 """Generate modern SVG badges for BookiE supported database engines and core features."""
 
 import os
+from html import escape
 
 BADGES_DIR = os.path.join(os.path.dirname(__file__), "..", "docs", "brand", "badges")
 os.makedirs(BADGES_DIR, exist_ok=True)
@@ -16,9 +17,9 @@ ENGINES = [
     ("sqlite", "SQLite", "STABLE", "#003B57", "#1F4F48", "#9EAE9A"),
     ("mssql", "SQL Server", "STABLE", "#CC292B", "#1F4F48", "#9EAE9A"),
     ("clickhouse", "ClickHouse", "STABLE", "#FFCC01", "#1F4F48", "#9EAE9A"),
-    ("duckdb", "DuckDB", "EXPERIMENTAL", "#FFF000", "#163D38", "#C9A24B"),
-    ("redis", "Redis", "EXPERIMENTAL", "#D82C20", "#163D38", "#C9A24B"),
-    ("mongodb", "MongoDB", "EXPERIMENTAL", "#47A248", "#163D38", "#C9A24B"),
+    ("duckdb", "DuckDB", "STABLE", "#FFF000", "#1F4F48", "#9EAE9A"),
+    ("redis", "Redis", "STABLE", "#D82C20", "#1F4F48", "#9EAE9A"),
+    ("mongodb", "MongoDB", "STABLE", "#47A248", "#1F4F48", "#9EAE9A"),
     ("cassandra", "Cassandra / ScyllaDB", "READ-ONLY", "#1470AF", "#163D38", "#C9A24B"),
     ("oracle", "Oracle Database", "READ-ONLY", "#F80000", "#163D38", "#C9A24B"),
 ]
@@ -55,9 +56,9 @@ for slug, name, status, accent, sbg, stxt in ENGINES:
 
 # Feature badges
 FEATURES = [
-    ("badge-gpui", "Linux First", "Native GPUI", "#1F4F48", "#C9A24B"),
+    ("badge-gpui", "Native Desktop", "GPUI · Linux & macOS", "#1F4F48", "#C9A24B"),
     ("badge-policy", "PolicyGuard", "Zero-Account Gate", "#1F4F48", "#9EAE9A"),
-    ("badge-keyring", "Secret Service", "Keyring Protected", "#1F4F48", "#9EAE9A"),
+    ("badge-keyring", "OS Keyring", "Secret Service & Keychain", "#1F4F48", "#9EAE9A"),
     ("badge-mcp", "AI Assistant", "MCP Ready", "#1F4F48", "#C9A24B"),
 ]
 
@@ -65,11 +66,11 @@ for slug, title, sub, bg, accent in FEATURES:
     t_len = len(title) * 7.5
     s_len = len(sub) * 6.5
     w = int(max(t_len, s_len) + 48)
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="32" viewBox="0 0 {w} 32" role="img" aria-label="{title}: {sub}">
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="32" viewBox="0 0 {w} 32" role="img" aria-label="{escape(title)}: {escape(sub)}">
   <rect width="{w}" height="32" rx="16" fill="#0E2421" stroke="#1F4F48" stroke-width="1"/>
   <circle cx="16" cy="16" r="6" fill="{accent}"/>
-  <text x="32" y="15" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="{accent}" letter-spacing="0.5">{title.upper()}</text>
-  <text x="32" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="500" fill="#F3EAD6">{sub}</text>
+  <text x="32" y="15" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" font-weight="700" fill="{accent}" letter-spacing="0.5">{escape(title.upper())}</text>
+  <text x="32" y="25" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="500" fill="#F3EAD6">{escape(sub)}</text>
 </svg>
 '''
     filepath = os.path.join(BADGES_DIR, f"{slug}.svg")

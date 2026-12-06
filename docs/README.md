@@ -2,7 +2,7 @@
 
 Rules for contributors are in [AGENTS.md](../AGENTS.md). Accepted ADRs define architecture and behavior; GitHub Issues with [Project #3](https://github.com/users/cozyGarage/projects/3) and the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) own selected work and acceptance criteria.
 
-Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). The 0.3.0 cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md) (Accepted; package and tree execution still gated). Live documentation targets GPUI; GTK pages belong under [`archive/gtk/`](archive/gtk/README.md) ([ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)).
+Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). The 0.3.0 cutover decision is [ADR 0059](decisions/0059-gpui-030-cutover.md). Live documentation targets GPUI exclusively; historical notes belong under [`archive/`](archive/gtk/README.md) ([ADR 0060](decisions/0060-erase-gtk-from-live-docs.md)).
 
 ## Documents by audience
 
@@ -29,8 +29,8 @@ Frontend direction and the GPUI release gate are in [ADR 0058](decisions/0058-gp
 | Open work and acceptance criteria | GitHub Issues; status on [Project #3](https://github.com/users/cozyGarage/projects/3); release scope on the [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) |
 | Build and test commands | [Validation playbook](validation-playbook.md) and [testing](testing.md) |
 | User-visible restrictions | [Known limitations](known-limitations.md) |
-| User guidance | [User guide](user-guide.md) and [root README](../README.md) (GPUI-first; Latest-only chrome in [gap inventory](archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)) |
-| Install, packages and release cut | [Platforms](platforms.md); Latest-package packaging and preferences detail in the [GTK packaging archive](archive/gtk/platforms-packaging.md) and [storage-gsettings](archive/gtk/storage-gsettings.md) |
+| User guidance | [User guide](user-guide.md) and [root README](../README.md) |
+| Install, packages and release cut | [Platforms](platforms.md) |
 | Visual language and tokens | [DESIGN.md](../DESIGN.md) |
 | Building rules and UI checklist | [UI design](ui-design.md) |
 | User-facing change note | One `changelog.d/<slug>.<category>.md` fragment per change, per [ADR 0053](decisions/0053-changelog-fragments.md) |

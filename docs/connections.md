@@ -30,13 +30,13 @@ The system OpenSSH client refuses saved jump hosts, so the form disables the jum
 
 ## Built-in SSH trust
 
-The GUI defaults to `UnknownHostKey::Refuse` and installs a prompter. An unknown key requires explicit consent before persistence; decline/cancel must write no key. A changed key is refused. Each hop owns its own trust decision. Agentd is unattended and refuses unknown keys. Built-in known hosts are distinct from OpenSSH's `~/.ssh/known_hosts`; running system `ssh` does not populate the built-in store. Manual scenarios are listed in the [verification checklist](archive/gtk/manual-verification-0.2-features.md).
+The GUI defaults to `UnknownHostKey::Refuse` and installs a prompter. An unknown key requires explicit consent before persistence; decline/cancel must write no key. A changed key is refused. Each hop owns its own trust decision. Agentd is unattended and refuses unknown keys. Built-in known hosts are distinct from OpenSSH's `~/.ssh/known_hosts`; running system `ssh` does not populate the built-in store.
 
 ## System OpenSSH
 
 A saved tunnel can select `client: open_ssh`. Its ControlMaster/forward lives in a private runtime directory; `StrictHostKeyChecking=ask` applies to the destination and every `ProxyJump` hop. GUI prompts explicitly and agentd declines unanswered prompts. Saved passwords/passphrases answer only a matching destination/key prompt. Jump routing comes from `~/.ssh/config`/`ProxyJump`; effective `ProxyCommand` routes are refused. Saved per-hop chains are refused for this backend. Built-in SSH supports saved chains and ssh-agent.
 
-Native Linux builds can use system OpenSSH. Other targets refuse this backend because BookiE cannot guarantee its child exits when BookiE stops; select the built-in SSH client instead. The executable `bookie-askpass` helper must be installed beside the app or on PATH. Older Flatpak OpenSSH refusal: [packaging archive](archive/gtk/platforms-packaging.md#flatpak-system-openssh-024-and-earlier).
+Native Linux builds can use system OpenSSH. Other targets (such as macOS) refuse this backend because BookiE cannot guarantee its child exits when BookiE stops; select the built-in SSH client instead. On Linux, the executable `bookie-askpass` helper must be installed beside the app or on PATH.
 
 ## Daemon session cache and DuckDB flat files
 
