@@ -34,7 +34,6 @@ mod server_message;
 mod session;
 pub mod sql_credentials;
 pub mod sql_ddl;
-pub mod sql_diagnostics;
 pub mod sql_dialect;
 pub mod sql_format;
 pub mod sql_lex;

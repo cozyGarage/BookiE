@@ -79,13 +79,12 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/storage`: saved connections, Secret Service access, query history and the audit journal.
 - `crates/ssh`: SSH tunnels through built-in `russh` or system OpenSSH.
 - `crates/transport`: connection assembly for the GUI and `agentd`: driver options, SSH chain, tunnel and the service endpoint used for certificate verification.
-- `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values) that depends only on `crates/core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)); `crates/app-services` re-exports it.
+- `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool and exact values) that depends only on `crates/core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)); `crates/app-services` re-exports it.
 - `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of the former GTK app's services in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
 - `crates/dump`: vendor-tool supervision and PostgreSQL dump and restore requests. Depends on `core` only.
 - `crates/checks`: TCP reachability checks and their result history. No workspace dependency.
 - `crates/pg-sessions`: the PostgreSQL session list query and its row type. Depends on `core` only.
 - `crates/kafka-browser`: read-only Kafka topic listing and bounded record tail. No workspace dependency.
-- `crates/avro-container`: bounded Avro object container decoding ([ADR 0064](docs/decisions/0064-auxiliary-tools.md)). No workspace dependency.
 - `crates/mcp`: MCP authentication, scopes, connection allowlists, rate limits, tools and transport.
 - `crates/agentd`: headless MCP process and composition root.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
