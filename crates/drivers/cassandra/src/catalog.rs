@@ -77,11 +77,10 @@ async fn keyspaces_bounded(
 }
 
 fn keyspaces_fetch_limit(excluded_schemas: &[String]) -> usize {
-    let filtered = SYSTEM_KEYSPACES
-        .len()
-        .saturating_add(excluded_schemas.len())
-        .min(bookie_core::CATALOG_OBJECT_LIMIT);
-    bookie_core::CATALOG_OBJECT_LIMIT.saturating_add(filtered)
+    let hidden = excluded_schemas.len().min(bookie_core::CATALOG_OBJECT_LIMIT);
+    bookie_core::CATALOG_OBJECT_LIMIT
+        .saturating_add(hidden)
+        .saturating_add(SYSTEM_KEYSPACES.len())
 }
 
 fn visible_keyspaces(result: &bookie_core::QueryResult, excluded_schemas: &[String]) -> (Vec<String>, bool) {
@@ -234,9 +233,14 @@ mod tests {
             keyspaces_fetch_limit(&hidden),
             bookie_core::CATALOG_OBJECT_LIMIT + SYSTEM_KEYSPACES.len() + hidden.len()
         );
+        let hidden_at_cap = vec![String::new(); bookie_core::CATALOG_OBJECT_LIMIT];
+        assert_eq!(
+            keyspaces_fetch_limit(&hidden_at_cap),
+            bookie_core::CATALOG_OBJECT_LIMIT * 2 + SYSTEM_KEYSPACES.len()
+        );
         assert_eq!(
             keyspaces_fetch_limit(&vec![String::new(); bookie_core::CATALOG_OBJECT_LIMIT * 4]),
-            bookie_core::CATALOG_OBJECT_LIMIT * 2
+            bookie_core::CATALOG_OBJECT_LIMIT * 2 + SYSTEM_KEYSPACES.len()
         );
     }
 
