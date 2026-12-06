@@ -73,13 +73,125 @@ icons!(
     "archive-restore",
 );
 
+gpui_kit::assets::icon_assets!(
+    KitAssets,
+    [
+        ALargeSmall,
+        ArrowDown,
+        ArrowLeft,
+        ArrowRight,
+        ArrowUp,
+        Asterisk,
+        Ban,
+        Battery,
+        BatteryCharging,
+        BatteryFull,
+        BatteryLow,
+        BatteryMedium,
+        BatteryWarning,
+        Bell,
+        BookOpen,
+        Bot,
+        Building2,
+        Calendar,
+        CaseSensitive,
+        ChartPie,
+        Check,
+        ChevronDown,
+        ChevronLeft,
+        ChevronRight,
+        ChevronUp,
+        ChevronsUpDown,
+        CircleAlert,
+        CircleCheck,
+        CircleUser,
+        CircleX,
+        Close,
+        Copy,
+        Cpu,
+        Dash,
+        Delete,
+        Ellipsis,
+        EllipsisVertical,
+        ExternalLink,
+        Eye,
+        EyeOff,
+        File,
+        FileText,
+        Folder,
+        FolderClosed,
+        FolderOpen,
+        Frame,
+        GalleryVerticalEnd,
+        Github,
+        Globe,
+        HardDrive,
+        Heart,
+        HeartOff,
+        Inbox,
+        Info,
+        Inspector,
+        LayoutDashboard,
+        Loader,
+        LoaderCircle,
+        Map,
+        Maximize,
+        MemoryStick,
+        Menu,
+        Mic,
+        Minimize,
+        Minus,
+        Moon,
+        Network,
+        Palette,
+        PanelBottom,
+        PanelBottomOpen,
+        PanelLeft,
+        PanelLeftClose,
+        PanelLeftOpen,
+        PanelRight,
+        PanelRightClose,
+        PanelRightOpen,
+        Pause,
+        Play,
+        Plus,
+        Redo,
+        Redo2,
+        RefreshCw,
+        Replace,
+        ResizeCorner,
+        RotateCw,
+        Search,
+        Settings,
+        Settings2,
+        SortAscending,
+        SortDescending,
+        Square,
+        SquareTerminal,
+        Star,
+        StarFill,
+        StarOff,
+        Sun,
+        ThumbsDown,
+        ThumbsUp,
+        TriangleAlert,
+        Undo,
+        Undo2,
+        User,
+        WindowClose,
+        WindowMaximize,
+        WindowMinimize,
+        WindowRestore,
+    ]
+);
+
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         match ICONS.iter().find(|(name, _)| *name == path) {
             Some((_, bytes)) => Ok(Some(Cow::Borrowed(*bytes))),
-            None => gpui_kit::assets::Assets.load(path),
+            None => KitAssets.load(path),
         }
     }
 
@@ -89,7 +201,7 @@ impl AssetSource for Assets {
             .filter(|(name, _)| name.starts_with(path))
             .map(|(name, _)| SharedString::from(*name))
             .collect();
-        for name in gpui_kit::assets::Assets.list(path)? {
+        for name in KitAssets.list(path)? {
             if !names.contains(&name) {
                 names.push(name);
             }
@@ -138,7 +250,18 @@ mod tests {
             "window-close",
         ] {
             let path = format!("icons/{name}.svg");
-            assert!(matches!(Assets.load(&path), Ok(Some(_))), "{path} draws blank");
+            let loaded = Assets
+                .load(&path)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{path} draws blank"));
+            assert!(
+                matches!(loaded, std::borrow::Cow::Borrowed(_)),
+                "{path} must be statically embedded so prebuilt test bundles need no registry checkout"
+            );
         }
+        assert!(Assets.load("icons/nonexistent.svg").unwrap().is_none());
+        let listed = Assets.list("icons/").unwrap();
+        assert!(listed.iter().any(|name| name.as_ref() == "icons/archive-restore.svg"));
+        assert!(listed.iter().any(|name| name.as_ref() == "icons/close.svg"));
     }
 }
