@@ -41,6 +41,49 @@ pub enum DatabaseSnapshotJobResult {
 }
 
 impl ReadSessionStore {
+    pub async fn review_saved_snapshot_recovery(
+        &self,
+        id: uuid::Uuid,
+        control: &OperationControl,
+    ) -> Result<DatabaseSnapshotRecoveryReport, super::ReadSessionStoreError> {
+        let saved = crate::read_session::saved_connection(id)
+            .await?
+            .ok_or(super::ReadSessionStoreError::ConnectionNotFound(id))?;
+        let store = SnapshotStore::open_default().map_err(snapshot_storage_error)?;
+        let principal = bookie_policy::Principal::human_gui();
+        let environment = self.database.ssh_environment_for_connection(&saved, principal.clone());
+        let candidate = crate::connection_service::open_saved_snapshot_recovery_candidate(
+            self.registry.clone(),
+            saved,
+            environment,
+            control.cancellation_token().clone(),
+        )
+        .await
+        .map_err(|failure| {
+            let message = crate::driver_failure_message::open_failure_message(&failure);
+            super::ReadSessionStoreError::Open { failure, message }
+        })?;
+        let guard = match self.database.candidate_guard_factory().guard(
+            candidate.connection.clone(),
+            &candidate.metadata,
+            principal,
+        ) {
+            Ok(guard) => guard,
+            Err(failure) => {
+                let message = crate::driver_failure_message::open_failure_message(&failure);
+                return match candidate.close().await {
+                    Ok(()) => Err(super::ReadSessionStoreError::Open { failure, message }),
+                    Err(error) => Err(super::ReadSessionStoreError::Snapshot(error)),
+                };
+            }
+        };
+        let target_database = candidate.target_database.clone();
+        let store_result = review_snapshot_recovery_candidate(&guard, target_database, store, control).await;
+        drop(guard);
+        let close = candidate.close().await;
+        combine_close(store_result, close).map_err(super::ReadSessionStoreError::Snapshot)
+    }
+
     pub async fn run_database_snapshot_job(
         &self,
         id: SessionId,
@@ -290,6 +333,34 @@ impl ReadSessionStore {
             .await?;
         Ok(DatabaseSnapshotJobResult::Deleted(deleted))
     }
+}
+
+async fn review_snapshot_recovery_candidate(
+    guard: &bookie_policy::PolicyGuard,
+    target_database: String,
+    store: SnapshotStore,
+    control: &OperationControl,
+) -> Result<DatabaseSnapshotRecoveryReport, DriverError> {
+    let operation_control = control.clone();
+    let dispatched = Arc::new(AtomicBool::new(false));
+    guard
+        .run_administrative_with_connection(
+            AdministrativeOperation::SnapshotRecover,
+            control,
+            dispatched,
+            move |connection| {
+                Box::pin(async move {
+                    let mut backend = connection
+                        .open_database_snapshot_recovery_session(&target_database, &operation_control)
+                        .await?;
+                    let review =
+                        review_database_snapshot_recovery_authorized(&mut *backend, &store, &operation_control).await;
+                    let close = backend.close().await;
+                    combine_close(review, close)
+                }) as Pin<Box<dyn Future<Output = Result<_, DriverError>> + Send + '_>>
+            },
+        )
+        .await
 }
 
 struct SnapshotReconnect<'service> {

@@ -48,6 +48,14 @@ impl DatabaseDriver for PgDriver {
         bookie_core::DatabaseSnapshotSupport::TemplateCopy
     }
 
+    fn snapshot_recovery_maintenance_database(&self, target_database: &str) -> Option<&'static str> {
+        Some(if target_database == "postgres" {
+            "template1"
+        } else {
+            "postgres"
+        })
+    }
+
     fn supports_reverse_keyset(&self) -> bool {
         true
     }
@@ -192,5 +200,25 @@ pub(crate) fn postgres_connect_options(opts: &ConnectOptions) -> Result<PgConnec
             .host(identity_host)
             .port(identity_port)
             .socket(directory)),
+    }
+}
+
+#[cfg(test)]
+mod snapshot_recovery_tests {
+    use super::PgDriver;
+    use bookie_core::DatabaseDriver;
+
+    #[test]
+    fn recovery_uses_a_maintenance_database_without_changing_the_target_identity() {
+        let driver = PgDriver;
+
+        assert_eq!(
+            driver.snapshot_recovery_maintenance_database("orders"),
+            Some("postgres")
+        );
+        assert_eq!(
+            driver.snapshot_recovery_maintenance_database("postgres"),
+            Some("template1")
+        );
     }
 }

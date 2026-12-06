@@ -161,6 +161,28 @@ impl ColumnCache {
 }
 
 impl LiveSession {
+    pub fn review_saved_snapshot_recovery_controlled(
+        connection_id: uuid::Uuid,
+        cancellation: &CancellationToken,
+        prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+    ) -> Result<bookie_app_services::database_snapshots::DatabaseSnapshotRecoveryReport, String> {
+        let runtime = bookie_app_services::service_runtime::runtime()?;
+        let database = bookie_app_services::database_service::DatabaseService::new();
+        if let Some(prompter) = prompter {
+            database.enable_builtin_ssh_prompter(prompter);
+        }
+        let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), Arc::new(database));
+        let control = OperationControl::new(
+            cancellation.clone(),
+            Some(tokio::time::Instant::now() + Duration::from_secs(30)),
+        );
+        Self::run_with_runtime(
+            &runtime,
+            sessions.review_saved_snapshot_recovery(connection_id, &control),
+        )
+        .map_err(|error| error.to_string())
+    }
+
     pub fn cache_identity(&self) -> String {
         self.saved
             .as_ref()
@@ -442,7 +464,11 @@ impl LiveSession {
     }
 
     fn run_session_work<T>(&self, work: impl Future<Output = T>) -> T {
-        self.runtime.block_on(work)
+        Self::run_with_runtime(&self.runtime, work)
+    }
+
+    fn run_with_runtime<T>(runtime: &tokio::runtime::Runtime, work: impl Future<Output = T>) -> T {
+        runtime.block_on(work)
     }
 
     pub fn open_editor_session(

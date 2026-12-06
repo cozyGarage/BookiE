@@ -36,6 +36,8 @@ pub enum SnapshotRecoveryPhase {
     PromotionDispatched,
     LiveDatabaseRenamed,
     TargetPromoted,
+    NativeRestoreDispatched,
+    NativeRestoreCompleted,
     DeleteDispatched,
     ServerObjectDeleted,
 }
@@ -222,9 +224,11 @@ impl SnapshotStore {
         self.mutate(|file| {
             let index = find_intent_index(file, identity, id)?;
             let intent = &file.intents[index];
-            if intent.operation != SnapshotIntentOperation::Restore
-                || intent.phase != SnapshotRecoveryPhase::TargetPromoted
-            {
+            let completed_phase = match intent.staging_name {
+                Some(_) => SnapshotRecoveryPhase::TargetPromoted,
+                None => SnapshotRecoveryPhase::NativeRestoreCompleted,
+            };
+            if intent.operation != SnapshotIntentOperation::Restore || intent.phase != completed_phase {
                 return Err(StorageError::Schema(
                     "restore result does not match its durable intent".into(),
                 ));
@@ -243,6 +247,7 @@ impl SnapshotStore {
                     ensure_unique_record(file, &record.identity, &record.name)?;
                     file.records.push(record);
                 }
+                (None, None, None) => {}
                 _ => {
                     return Err(StorageError::Schema(
                         "restore safety copy does not match its durable intent".into(),
@@ -447,6 +452,12 @@ fn phase_belongs_to_intent(intent: &DatabaseSnapshotIntent) -> bool {
                 | SnapshotRecoveryPhase::PromotionDispatched
                 | SnapshotRecoveryPhase::TargetPromoted,
         ) | (
+            SnapshotIntentOperation::Restore,
+            false,
+            SnapshotRecoveryPhase::IntentWritten
+                | SnapshotRecoveryPhase::NativeRestoreDispatched
+                | SnapshotRecoveryPhase::NativeRestoreCompleted,
+        ) | (
             SnapshotIntentOperation::Delete,
             false,
             SnapshotRecoveryPhase::IntentWritten
@@ -482,6 +493,16 @@ fn snapshot_transition_allowed(intent: &DatabaseSnapshotIntent, next: SnapshotRe
             false,
             SnapshotRecoveryPhase::DeleteDispatched,
             SnapshotRecoveryPhase::ServerObjectDeleted,
+        ) | (
+            SnapshotIntentOperation::Restore,
+            false,
+            SnapshotRecoveryPhase::IntentWritten,
+            SnapshotRecoveryPhase::NativeRestoreDispatched,
+        ) | (
+            SnapshotIntentOperation::Restore,
+            false,
+            SnapshotRecoveryPhase::NativeRestoreDispatched,
+            SnapshotRecoveryPhase::NativeRestoreCompleted,
         ) | (
             SnapshotIntentOperation::Restore,
             true,

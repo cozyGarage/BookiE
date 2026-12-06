@@ -29,6 +29,7 @@ fn a_driver_that_declares_nothing_claims_no_structure_metadata() {
     assert!(!driver.supports_foreign_key_metadata());
     assert!(!driver.supports_view_metadata());
     assert!(!driver.supports_column_comments());
+    assert_eq!(driver.snapshot_recovery_maintenance_database("db"), None);
     let capabilities = driver.capabilities();
     assert!(!capabilities.supports_database_listing);
     assert!(!capabilities.supports_index_metadata);

@@ -319,6 +319,10 @@ const BOUNDED: &[(&str, &str)] = &[
         "open_database_snapshot_session",
         "the default checks cancellation and returns Unsupported without a database call",
     ),
+    (
+        "open_database_snapshot_recovery_session",
+        "the default checks cancellation and returns Unsupported without a database call",
+    ),
 ];
 
 #[test]

@@ -43,6 +43,7 @@ pub(crate) struct SnapshotPage {
     pending: Option<PendingSnapshotAction>,
     running: Option<SnapshotRun>,
     connection_key: Option<String>,
+    recovery_profile: Option<(uuid::Uuid, String)>,
 }
 
 #[derive(Clone)]
@@ -65,6 +66,7 @@ impl SnapshotPage {
             pending: None,
             running: None,
             connection_key: None,
+            recovery_profile: None,
         }
     }
 
@@ -208,6 +210,10 @@ fn connection_key(session: &bookie_gpui::live::LiveSession) -> String {
     )
 }
 
+fn saved_recovery_key(id: uuid::Uuid) -> String {
+    format!("saved-recovery:{id}")
+}
+
 fn result_matches_active_connection(requested: &str, active: Option<&str>) -> bool {
     active == Some(requested)
 }
@@ -332,10 +338,15 @@ impl GridView {
         self.snapshot_page.pending = None;
         self.snapshot_page.running = None;
         self.snapshot_page.connection_key = None;
+        self.snapshot_page.recovery_profile = None;
     }
 
     fn accept_snapshot_result(&mut self, requested: &str, cx: &mut Context<Self>) -> bool {
         self.snapshot_page.running = None;
+        if self.saved_recovery_result_is_current(requested) {
+            self.snapshot_page.connection_key = Some(requested.to_owned());
+            return true;
+        }
         let active = self
             .live
             .as_ref()
@@ -353,6 +364,65 @@ impl GridView {
         }
         self.snapshot_page.connection_key = Some(requested.to_owned());
         true
+    }
+
+    fn saved_recovery_result_is_current(&self, requested: &str) -> bool {
+        let Some((id, _)) = self.snapshot_page.recovery_profile.as_ref() else {
+            return false;
+        };
+        let origin_matches = self.sidebar.failed_connect.as_ref().is_some_and(
+            |(origin, _)| matches!(origin, bookie_gpui::live::Origin::Saved(value) if value == &id.to_string()),
+        );
+        self.live.is_none() && origin_matches && requested == saved_recovery_key(*id)
+    }
+
+    fn disconnected_recovery_profile(&self) -> Option<(uuid::Uuid, String)> {
+        self.snapshot_page
+            .recovery_profile
+            .clone()
+            .filter(|_| self.live.is_none())
+    }
+
+    pub(crate) fn review_saved_snapshot_profile(&mut self, id: uuid::Uuid, label: String, cx: &mut Context<Self>) {
+        if self.snapshot_page.busy() {
+            return;
+        }
+        let key = saved_recovery_key(id);
+        self.snapshot_page.catalog = None;
+        self.snapshot_page.recovery = None;
+        self.snapshot_page.error = None;
+        self.snapshot_page.pending = None;
+        self.snapshot_page.connection_key = Some(key.clone());
+        self.snapshot_page.recovery_profile = Some((id, label));
+        self.snapshot_page.running = Some(SnapshotRun::ReviewingRecovery);
+        self.tabs.open_snapshots();
+        self.sync_grid_owner();
+        let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelHostKeyPrompter::new(
+            self.host_key.tx.clone(),
+        ));
+        self.begin_background_with_context(
+            Work::Tool(ToolKind::Snapshots),
+            cx,
+            move |cancel| {
+                bookie_gpui::live::LiveSession::review_saved_snapshot_recovery_controlled(id, &cancel, Some(prompter))
+            },
+            move |this, result, cx| {
+                if !this.accept_snapshot_result(&key, cx) {
+                    return;
+                }
+                match result {
+                    Ok(report) => this.snapshot_page.recovery = Some(report),
+                    Err(error) => {
+                        let error = this
+                            .privacy_text(&error, "Could not review snapshot recovery")
+                            .to_string();
+                        this.snapshot_page.error = Some(error.clone());
+                        this.push_notice(error, crate::notifications::NoticeKind::Error, cx);
+                    }
+                }
+                cx.notify();
+            },
+        );
     }
 
     pub(crate) fn snapshot_actions(&self) -> Vec<bookie_gpui::palette::Action> {
@@ -574,6 +644,66 @@ impl GridView {
         }
     }
 
+    fn snapshot_page_task_action(
+        &mut self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+        has_live_connection: bool,
+        needs_recovery: bool,
+        busy: bool,
+        recovery_profile: Option<(uuid::Uuid, String)>,
+    ) -> crate::surfaces::Button {
+        if busy {
+            if self
+                .tool_jobs
+                .get(&ToolKind::Snapshots)
+                .is_some_and(|ticket| ticket.cancel.is_cancelled())
+            {
+                unavailable_button(
+                    ButtonKind::Ghost,
+                    "cancel-database-snapshot",
+                    "Stopping…",
+                    "Waiting for the database operation to stop",
+                    theme,
+                )
+            } else {
+                button(ButtonKind::Ghost, "cancel-database-snapshot", "Cancel", theme)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_snapshot_operation(cx)))
+            }
+        } else if let Some((id, label)) = recovery_profile {
+            button(
+                ButtonKind::Ghost,
+                "review-saved-snapshot-recovery-again",
+                "Review again",
+                theme,
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.review_saved_snapshot_profile(id, label.clone(), cx);
+            }))
+        } else if has_live_connection && needs_recovery {
+            button(
+                ButtonKind::Ghost,
+                "review-database-snapshot-recovery",
+                "Review recovery",
+                theme,
+            )
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.start_snapshot_job(DatabaseSnapshotJob::ReviewRecovery, SnapshotRun::ReviewingRecovery, cx)
+            }))
+        } else if has_live_connection {
+            button(ButtonKind::Ghost, "refresh-database-snapshots", "Refresh", theme)
+                .on_click(cx.listener(|this, _, _, cx| this.reload_snapshot_page(cx)))
+        } else {
+            unavailable_button(
+                ButtonKind::Ghost,
+                "refresh-database-snapshots",
+                "Refresh",
+                "Connect to a database that supports managed snapshots",
+                theme,
+            )
+        }
+    }
+
     fn snapshot_recovery_notice(
         &self,
         catalog: &bookie_app_services::database_snapshots::DatabaseSnapshotCatalog,
@@ -773,6 +903,7 @@ impl GridView {
     }
 
     pub(crate) fn snapshot_page(&mut self, theme: Theme, cx: &mut Context<Self>) -> Div {
+        let recovery_profile = self.disconnected_recovery_profile();
         let key = self
             .live
             .as_ref()
@@ -782,7 +913,9 @@ impl GridView {
             self.snapshot_page.recovery = None;
             self.reload_snapshot_page(cx);
         }
-        let current = key.is_some() && key == self.snapshot_page.connection_key;
+        let profile_key = recovery_profile.as_ref().map(|(id, _)| saved_recovery_key(*id));
+        let profile_current = profile_key.is_some() && profile_key == self.snapshot_page.connection_key;
+        let current = profile_current || (key.is_some() && key == self.snapshot_page.connection_key);
         let catalog = current.then(|| self.snapshot_page.catalog.clone()).flatten();
         let busy = self.snapshot_page.busy();
         let needs_recovery = catalog
@@ -794,6 +927,14 @@ impl GridView {
             catalog.as_ref(),
             theme,
         ));
+        if let Some((_, label)) = &recovery_profile {
+            body = body.child(note(
+                format!(
+                    "Read-only recovery review for {label}. This checks recorded operation state and does not retry or repair database work."
+                ),
+                theme,
+            ));
+        }
         if let Some(catalog) = &catalog {
             let preflight = &catalog.preflight;
             let estimate = preflight
@@ -841,7 +982,7 @@ impl GridView {
                     .debug_selector(|| "snapshot-load-error-state".into())
                     .child(list_state(ListState::Failed(error), theme)),
             );
-        } else {
+        } else if !profile_current || self.snapshot_page.recovery.is_none() {
             let message = if self.live.is_some() {
                 "Managed snapshots are not available for this database"
             } else {
@@ -849,9 +990,10 @@ impl GridView {
             };
             body = body.child(list_state(ListState::Empty(message), theme));
         }
-        let can_create = catalog
-            .as_ref()
-            .is_some_and(|catalog| disabled_reason(catalog, SnapshotOperation::Create, true, busy).is_none());
+        let can_create = !profile_current
+            && catalog
+                .as_ref()
+                .is_some_and(|catalog| disabled_reason(catalog, SnapshotOperation::Create, true, busy).is_none());
         let create = if can_create {
             button(ButtonKind::Primary, "create-database-snapshot", "Take snapshot", theme)
                 .on_click(cx.listener(|this, _, _, cx| this.create_snapshot(cx)))
@@ -871,45 +1013,14 @@ impl GridView {
                 theme,
             )
         };
-        let task_action = if busy {
-            if self
-                .tool_jobs
-                .get(&ToolKind::Snapshots)
-                .is_some_and(|ticket| ticket.cancel.is_cancelled())
-            {
-                unavailable_button(
-                    ButtonKind::Ghost,
-                    "cancel-database-snapshot",
-                    "Stopping…",
-                    "Waiting for the database operation to stop",
-                    theme,
-                )
-            } else {
-                button(ButtonKind::Ghost, "cancel-database-snapshot", "Cancel", theme)
-                    .on_click(cx.listener(|this, _, _, cx| this.cancel_snapshot_operation(cx)))
-            }
-        } else if key.is_some() && needs_recovery {
-            button(
-                ButtonKind::Ghost,
-                "review-database-snapshot-recovery",
-                "Review recovery",
-                theme,
-            )
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.start_snapshot_job(DatabaseSnapshotJob::ReviewRecovery, SnapshotRun::ReviewingRecovery, cx)
-            }))
-        } else if key.is_some() {
-            button(ButtonKind::Ghost, "refresh-database-snapshots", "Refresh", theme)
-                .on_click(cx.listener(|this, _, _, cx| this.reload_snapshot_page(cx)))
-        } else {
-            unavailable_button(
-                ButtonKind::Ghost,
-                "refresh-database-snapshots",
-                "Refresh",
-                "Connect to a database that supports managed snapshots",
-                theme,
-            )
-        };
+        let task_action = self.snapshot_page_task_action(
+            theme,
+            cx,
+            key.is_some(),
+            needs_recovery,
+            busy,
+            recovery_profile.filter(|_| profile_current),
+        );
         div()
             .flex_1()
             .min_h_0()
@@ -924,11 +1035,15 @@ impl GridView {
                     .items_center()
                     .justify_between()
                     .child(
-                        div().flex().flex_col().gap_1().child(
-                            div()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child("Database snapshots"),
-                        ),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(if profile_current {
+                                "Snapshot recovery review"
+                            } else {
+                                "Database snapshots"
+                            })),
                     )
                     .child(task_action),
             )
@@ -940,14 +1055,23 @@ impl GridView {
                     .flex_col()
                     .gap_3()
                     .p_4()
-                    .child(section_header("Snapshots for this database", theme))
-                    .child(
+                    .child(section_header(
+                        if profile_current {
+                            "Recovery review"
+                        } else {
+                            "Snapshots for this database"
+                        },
+                        theme,
+                    ))
+                    .child(if profile_current {
+                        div()
+                    } else {
                         div()
                             .flex()
                             .gap_2()
                             .child(self.snapshot_page.label.clone())
-                            .child(create),
-                    )
+                            .child(create)
+                    })
                     .child(
                         div()
                             .id("database-snapshot-content")
@@ -1029,6 +1153,28 @@ mod tests {
         cx.update(|window, cx| window.render_frame(cx));
 
         assert!(cx.debug_bounds("snapshot-recovery-report").is_some());
+    }
+
+    #[gpui::test]
+    fn a_disconnected_saved_profile_shows_only_its_recovery_review(cx: &mut TestAppContext) {
+        cx.update(text_input::bind_keys);
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            GridView::with_source(Arc::new(Synthetic::new(0)), Instant::now(), window, cx)
+        });
+        let id = uuid::Uuid::new_v4();
+        view.update(cx, |view, _| {
+            view.tabs.open_snapshots();
+            view.sidebar.failed_connect = Some((bookie_gpui::live::Origin::Saved(id.to_string()), "missing".into()));
+            view.snapshot_page.connection_key = Some(super::saved_recovery_key(id));
+            view.snapshot_page.recovery_profile = Some((id, "Production profile".into()));
+            view.snapshot_page.recovery = Some(DatabaseSnapshotRecoveryReport { items: Vec::new() });
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+
+        assert!(cx.debug_bounds("snapshot-recovery-report").is_some());
+        assert!(cx.debug_bounds("review-saved-snapshot-recovery-again").is_some());
+        assert!(cx.debug_bounds("create-database-snapshot").is_none());
+        assert!(cx.debug_bounds("confirm-snapshot-action").is_none());
     }
 
     #[test]

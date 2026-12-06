@@ -103,11 +103,7 @@ impl PgSnapshotSession {
             })
             .await
             .map_err(snapshot_identity_error)?;
-        session.identity = DatabaseSnapshotIdentity {
-            driver_id: "postgres".into(),
-            server_identity: identity,
-            database_name: session.source_database.clone(),
-        };
+        session.identity = snapshot_identity(identity, &session.source_database);
         Ok(session)
     }
 
@@ -1133,6 +1129,14 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
     }
 }
 
+fn snapshot_identity(server_identity: String, source_database: &str) -> DatabaseSnapshotIdentity {
+    DatabaseSnapshotIdentity {
+        driver_id: "postgres".into(),
+        server_identity,
+        database_name: source_database.into(),
+    }
+}
+
 fn maintenance_database(source: &str) -> &'static str {
     if source == "postgres" { "template1" } else { "postgres" }
 }
@@ -1267,6 +1271,15 @@ mod tests {
             snapshot_identity_error(error),
             DriverError::OperationOutcomeUnknown { .. }
         ));
+    }
+
+    #[test]
+    fn recovery_identity_keeps_the_original_target_database_name() {
+        let identity = snapshot_identity("cluster-1".into(), "orders");
+
+        assert_eq!(identity.driver_id, "postgres");
+        assert_eq!(identity.server_identity, "cluster-1");
+        assert_eq!(identity.database_name, "orders");
     }
 
     #[test]
