@@ -425,12 +425,20 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
             .await
             .is_err()
     );
-    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
-    let mut session = fixture
-        .connection
-        .open_pooled_session_controlled(&control)
+    let pool_connection = MysqlDriver
+        .connect(ConnectOptions {
+            host: fixture.saved.host.clone(),
+            port: fixture.saved.port,
+            database: "test".into(),
+            username: "root".into(),
+            password: secrecy::SecretString::new("bookie_test".to_string().into()),
+            tls: TlsConfig::disabled(),
+            ..Default::default()
+        })
         .await
         .unwrap();
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut session = pool_connection.open_pooled_session_controlled(&control).await.unwrap();
     session
         .query_params_controlled(
             "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY",
@@ -447,11 +455,7 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
         .clone();
     session.close().await.unwrap();
 
-    let mut session = fixture
-        .connection
-        .open_pooled_session_controlled(&control)
-        .await
-        .unwrap();
+    let mut session = pool_connection.open_pooled_session_controlled(&control).await.unwrap();
     let backend_after_reset = session
         .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
         .await
