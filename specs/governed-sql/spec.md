@@ -110,6 +110,7 @@ Audit intent is written before driver execution when `intent_is_required` is tru
 - `read_only` grants `ToolsRead` only.
 - `read_write` grants `ToolsRead` and `ToolsWrite`.
 - Failure string is built in `authorize_scopes`. Tests assert the error mentions `scope`, not the exact format.
+- Oracle data tools (`execute_query`, `export_data`, `explain_query`, `count_rows` and `browse_table`) additionally require a `read_write` token. An Oracle `SELECT` or view can invoke autonomous PL/SQL that commits independently of the caller. Metadata reads remain available to `read_only` tokens; this restriction stays until Oracle data reads have a verified server-enforced safety boundary.
 
 ### MCP allowlist check
 
