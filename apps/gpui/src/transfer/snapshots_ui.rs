@@ -1119,13 +1119,14 @@ mod tests {
     use std::time::Instant;
 
     use super::{
-        SnapshotOperation, disabled_reason, label_value, result_matches_active_connection, size_label, visible_entries,
+        SnapshotOperation, disabled_reason, label_value, restore_confirmation_body, result_matches_active_connection,
+        size_label, visible_entries,
     };
     use bookie_app_services::database_snapshots::{
         DatabaseSnapshotCatalog, DatabaseSnapshotIntent, DatabaseSnapshotRecoveryReport, SnapshotIntentOperation,
         SnapshotRecoveryItem, SnapshotRecoveryPhase, SnapshotRecoveryResolution,
     };
-    use bookie_core::DatabaseSnapshotObjectKind;
+    use bookie_core::{DatabaseSnapshotObjectKind, DatabaseSnapshotRestoreMode};
     use gpui::TestAppContext;
     use gpui_kit::test::TestWindowExt;
 
