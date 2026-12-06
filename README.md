@@ -5,12 +5,12 @@
   </picture>
 </p>
 
-BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The latest release, v0.3.0, ships GPUI as a Linux x86_64 preview; the last GTK release is [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12).
+BookiE is a free, open-source database client for data analysts, database administrators, and developers. Browse tables, write SQL, investigate results, and review changes in a native desktop workspace. GPUI is the primary frontend for new work and the 0.3.0 path ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The latest release, v0.3.0, ships GPUI as a Linux x86_64 preview.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/browse-dark.png">
-    <img alt="BookiE browsing a table of books, with column types, a key mark on the primary key and a link mark on the foreign key" src="docs/images/browse-light.png" width="100%">
+    <img alt="BookiE browsing a table of forum users, with column types and a key mark on the primary key" src="docs/images/browse-light.png" width="100%">
   </picture>
 </p>
 
@@ -40,25 +40,25 @@ BookiE is a free, open-source database client for data analysts, database admini
 
 | | |
 |---|---|
-| Platform | Linux x86_64: the GPUI preview archive on the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). The last GTK packages stay on [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). |
+| Platform | Linux x86_64: the GPUI preview archive on the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). |
 | Databases | **11 engines**: PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, and ClickHouse. DuckDB, MongoDB, and Redis. Read-only Oracle Database and Cassandra / ScyllaDB drivers (Experimental). See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
 | Cost | Free and open source under [AGPL-3.0-or-later](LICENSE). No accounts, subscriptions, license keys, paid tiers, or remote entitlement checks. |
 | Credentials | Securely stored in the system keyring (Secret Service via `oo7`). Plaintext files never hold passwords or passphrases. |
 | Safety & Governance | Every operation passes local `PolicyGuard` checks and writes to a local, hash-chained audit journal. Destructive actions require explicit confirmation or terminal code approval (`approve <code>`). |
 | Interoperability | Native connection draft import from **DBX** (`dbx.db`), DBeaver, DataGrip, Navicat, RESP.app, and Another Redis Desktop Manager. |
 | AI agents | Built-in headless `bookie-agentd` server implementing the Model Context Protocol (MCP) over Unix sockets or stdio, guarded by the same safety policy. |
-| Performance | GPUI holds table and query results in memory (100,000-row cap) with fast keyset seeks for table browsing. Progressive streaming, disk spool and continuous scrolling ship on the legacy GTK package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)). |
+| Performance | GPUI holds table and query results in memory (100,000-row cap) with fast keyset seeks for table browsing. |
 
 ## Highlights and capabilities
 
-GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and the GPUI preview unless a bullet names the legacy GTK package [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12). legacy-GTK-only chrome lives in the [gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome).
+Highlights below describe shared product behaviour and the GPUI preview.
 
 - **Spreadsheet-grade data grid**: Fast keyset pagination, page sizes from the GPUI paging menu, and page load duration on the status line. Select columns (`Ctrl+Space`), stage multi-cell values (`Set Cells to Value`), right-aligned numeric data and sticky row-number gutters. Auto-refresh reloads the open table every 15 seconds.
-- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB. Image previews in the value viewer are legacy GTK chrome.
-- **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters, guarded Save and line bookmarks (`Ctrl+F2`). Split panes, folding, Open Quickly and saved-query folders are legacy GTK chrome.
+- **Deep value inspection & editing**: **View Value** shows up to 64 KiB rendered text or 16 KiB hex, with decoded previews for supported MessagePack and schema-less Protobuf. **Copy Value** retains complete values; eligible text and JSON edits accept up to 1 MiB.
+- **Governed SQL editor**: In GPUI, `Ctrl+T` opens the Query tab; `Ctrl+Enter` / `Ctrl+Shift+Enter` run selection or the whole buffer (at most 64 statements). Autocompletion (`Ctrl+Space`), bound parameters, guarded Save and line bookmarks (`Ctrl+F2`).
 - **Server messages & notices**: Bounded PostgreSQL notices/warnings (`RAISE`), SQL Server `PRINT` messages, and MySQL/MariaDB warnings alongside supported statement results. See the [delivery limits](docs/known-limitations.md#interface).
-- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; no stream/spool). Progressive PostgreSQL streaming into a 64 MiB window with encrypted disk spool, continuous scrolling and spool-wide Find/Compare ship on the legacy GTK package ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome); [known limitations](docs/known-limitations.md)).
-- **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today; multi-connection windows and session restore are legacy GTK chrome ([gap inventory](docs/archive/design/gpui-feature-gaps.md#linux-v0212-user-guide-chrome)).
+- **Results and compare**: GPUI finds and compares on loaded rows (100,000-row cap; eligible PostgreSQL queries stream through an encrypted spool). See [known limitations](docs/known-limitations.md).
+- **Connections and environment**: Environment ribbons (Local, Dev, Staging, Prod) and Secret Service credentials. GPUI opens one live connection per window today.
 - **Enterprise SSH tunneling**: Multi-hop SSH bastion chains with up to 8 jump hosts, individual keyring secrets per hop, custom local port binding, and strict TLS verification.
 - **Multi-file import with upsert**: Process up to 20 CSV, TSV, or Excel `.xlsx` files in one run, with row updating for existing primary keys on supported engines.
 - **Visual schema diagrams & health reports**: Interactive ER diagrams with foreign key links (GPUI: from Commands on a live connection), PostgreSQL table and index bloat/health reports, and one-consistent-snapshot full table exports.
@@ -66,8 +66,6 @@ GPUI is the 0.3.0 path. Highlights below describe shared product behaviour and t
 ## Install
 
 Download the GPUI Linux archive from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest). Library requirements and install acceptance are in [platforms](docs/platforms.md).
-
-The legacy GTK app is no longer in the source tree. Its last Arch package and AppImage remain on the [`linux-v0.2.12`](https://github.com/cozyGarage/BookiE/releases/tag/linux-v0.2.12) release. Older packaging notes: [packaging archive](docs/archive/gtk/platforms-packaging.md).
 
 To build from source, see [Build and run](#build-and-run).
 
@@ -121,7 +119,7 @@ Installed commands are `bookie`, `bookie-agentd` and `bookie-askpass`. The app I
 
 ## Build requirements
 
-Rust 1.100. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md). Toolkit package sets for the legacy 0.2.12 GTK line, built from the `linux-v0.2.12` tag, live in the [GTK packaging archive](docs/archive/gtk/platforms-packaging.md).
+Rust 1.100. GPUI uses the root Cargo workspace and the libraries listed in [platforms](docs/platforms.md).
 
 ```bash
 rustc --version

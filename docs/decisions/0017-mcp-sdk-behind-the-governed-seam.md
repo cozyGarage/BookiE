@@ -1,8 +1,8 @@
 # 0017: Adopt the official Rust MCP SDK behind the governed seam
 
-- **Status**: Accepted
+- **Status**: Superseded (2026-12-06): the unused `rmcp` prototype was removed; `bookie-agentd` keeps the hand-written MCP server behind the governed seam.
 - **Date**: 2026-10-12
-- **Implementation**: Incomplete. Production `bookie-agentd` still uses the hand-written MCP server; the `rmcp` adapter remains an optional prototype behind the governed seam.
+- **Implementation**: Not adopted. Production `bookie-agentd` uses the hand-written MCP server; the optional `rmcp` adapter prototype was deleted.
 
 ## Context
 

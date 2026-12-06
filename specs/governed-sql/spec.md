@@ -72,7 +72,7 @@ sequenceDiagram
 | `connection_allowlist` | list of connection UUIDs | Empty list denies connection use. |
 | `created_at` | datetime | Issuance time. |
 | `expires_at` | optional datetime | When set, authentication fails after this instant. |
-| `tool_allowlist` | optional list of tool names | When set, the token may list and call only these tools; `None` allows every tool (`crates/mcp/src/tokens.rs`, `server.rs`, `rmcp_server.rs`). |
+| `tool_allowlist` | optional list of tool names | When set, the token may list and call only these tools; `None` allows every tool (`crates/mcp/src/tokens.rs`, `server.rs`). |
 | `revoked` | bool | Revoked tokens do not authenticate. |
 
 `Decision` (`crates/policy/src/verdict.rs`):

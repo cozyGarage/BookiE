@@ -40,45 +40,29 @@ class GpuiCutoverCiTests(unittest.TestCase):
             self.assertNotEqual(failed.returncode, 0)
             self.assertFalse(list(root.glob("bookie-gpui-notices.*")))
 
-    def test_guard_fetches_do_not_depend_on_the_gtk_manifest(self):
+    def test_guard_fetches_use_the_root_lockfile(self):
         for name in (".forgejo/workflows/ci.yml", ".forgejo/workflows/ci-contracts.yml", ".github/workflows/build-linux.yml",
                      ".github/workflows/linux-ci-contracts.yml"):
             workflow = (ROOT / name).read_text()
             self.assertIn("cargo fetch --locked", workflow, name)
-            self.assertNotIn("cargo fetch --locked --manifest-path apps/linux/", workflow, name)
 
-    def test_contract_jobs_do_not_require_gtk_translation_tools(self):
-        for name in (".forgejo/workflows/ci-contracts.yml", ".github/workflows/linux-ci-contracts.yml"):
-            workflow = (ROOT / name).read_text()
-            self.assertNotIn("msgfmt", workflow, name)
-            self.assertNotIn("apt-get install --no-install-recommends -y gettext", workflow, name)
-
-    def test_harness_validates_gpui_notices_and_runs_no_gtk_checks(self):
+    def test_harness_validates_gpui_notices(self):
         harness = (ROOT / "scripts/test-harness.sh").read_text()
         self.assertIn('python3 scripts/update-third-party-notices.py --gpui-output "$notice_output"', harness)
-        for check in ("update-translations.py", "check-packaging-metadata.py", "check-gtk-",
-                      "test_arch_candidate.py", "test_deb_package.py", "gtk_test_"):
-            self.assertNotIn(check, harness)
 
     def test_both_gates_require_gpui_and_keep_headless_security_layers(self):
         expected = {
             "gpui-build", "gpui-tests", "unit", "sandbox", "driver", "driver-tls", "pg-release", "keyring",
             "security-policy",
         }
-        removed = {
-            "widgets", "linux-build", "gtk", "gtk-followup", "gtk-server", "gtk-server-followup",
-            "gtk-server-final", "distro-floor", "distro-floor-scenarios",
-        }
         catalog = json.loads((ROOT / "scripts/test-layers.json").read_text())
         for path in (ROOT / ".forgejo/workflows/ci.yml", ROOT / ".github/workflows/build-linux.yml"):
             workflow = path.read_text()
             jobs = set(re.findall(r"(?m)^  ([a-z][a-z0-9_-]*):$", workflow.split("\njobs:\n", 1)[1]))
             self.assertTrue(expected <= jobs, (path, expected - jobs))
-            self.assertFalse(removed & jobs, (path, removed & jobs))
             gate = workflow.split("\n  regression-gate:\n", 1)[1]
             needs = set(re.findall(r"(?m)^      - ([a-z0-9-]+)$", gate))
             self.assertTrue(expected <= needs, (path, expected - needs))
-            self.assertFalse(removed & needs, (path, removed & needs))
         self.assertTrue(expected <= set(catalog["gate_jobs"]))
         self.assertTrue({"gpui-build", "gpui-tests"} <= set(catalog["push_required_jobs"]))
         nextest = (ROOT / ".config/nextest.toml").read_text()
@@ -87,27 +71,7 @@ class GpuiCutoverCiTests(unittest.TestCase):
         retries = re.findall(r"(?m)^retries\s*=\s*(.+)$", nextest)
         self.assertTrue(retries and all(value.strip() == "0" for value in retries), retries)
 
-    def test_hosted_workflows_do_not_schedule_gtk_or_distro_floor_tests(self):
-        legacy_test = re.compile(
-            r"(?:scripts/test-gtk-[\w-]+\.sh|scripts/test-distro-floor\.sh|"
-            r"scripts/run-test-layer\.py\s+(?:widgets|ui|gtk(?:-[\w-]+)?|distro-floor)\b)"
-        )
-        workflows = sorted((ROOT / ".forgejo/workflows").glob("*.yml"))
-        workflows += sorted((ROOT / ".github/workflows").glob("*.yml"))
-        for path in workflows:
-            self.assertIsNone(legacy_test.search(path.read_text()), path)
-
-        tests = ROOT / "scripts/tests"
-        self.assertFalse(list(tests.glob("test_gtk_*.py")))
-        self.assertFalse(list(tests.glob("gtk_test_*.py")))
-        self.assertFalse((ROOT / "apps/linux").exists())
-
-        self.assertFalse((ROOT / ".github/workflows/gtk-soak.yml").exists())
-        catalog = json.loads((ROOT / "scripts/test-layers.json").read_text())
-        for name in ("gtk-app", "widgets", "ui", "gtk-clickhouse", "gtk-postgres", "gtk-mysql",
-                     "gtk-mysql-approval", "gtk-mongodb", "distro-floor", "packaging-contracts"):
-            self.assertNotIn(name, catalog["layers"])
-
+    def test_hosted_workflows_keep_gpui_out_of_shared_coverage_and_clippy(self):
         nightly = (ROOT / ".forgejo/workflows/nightly.yml").read_text()
         coverage = nightly.split("cargo llvm-cov --workspace", 1)[1].split("\n", 1)[0]
         self.assertIn("--exclude bookie-gpui", coverage)
@@ -115,13 +79,9 @@ class GpuiCutoverCiTests(unittest.TestCase):
         build = (ROOT / ".github/workflows/build-linux.yml").read_text()
         stable_clippy = build.split("  current-stable-clippy:\n", 1)[1].split("\n  driver:", 1)[0]
         self.assertIn("--exclude bookie-gpui", stable_clippy)
-        self.assertNotIn("libgtk-4-dev", stable_clippy)
 
         github_quality = (ROOT / ".github/workflows/linux-quality.yml").read_text()
         self.assertIn("--exclude bookie-gpui", github_quality)
-        for path in workflows:
-            self.assertNotIn("bookie-app ", path.read_text(), path)
-            self.assertNotIn("package(=bookie-app)", path.read_text(), path)
 
     def test_shared_workspace_jobs_leave_gpui_to_its_native_build_job(self):
         workflows = (
@@ -136,32 +96,20 @@ class GpuiCutoverCiTests(unittest.TestCase):
             gpui_build = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow)
             self.assertIsNotNone(gpui_build, path)
             self.assertIn("build-test-bundles.sh", gpui_build.group(1))
+            self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", gpui_build.group(1))
             self.assertIn('gpui-tests:', workflow)
             gpui_tests = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", workflow).group(1)
             self.assertIn('test -r "$workspace_root/apps/gpui/tests/fixtures/orders.sqlite"', gpui_tests)
 
-        forgejo = (ROOT / ".forgejo/workflows/ci.yml").read_text()
-        gpui_build = re.search(r"(?ms)^  gpui-build:\n(.*?)(?=^  [a-z][a-z0-9_-]*:\n|\Z)", forgejo)
-        self.assertIsNotNone(gpui_build)
-        self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", gpui_build.group(1))
-        github_gpui_clippy = (ROOT / ".github/workflows/gpui-clippy.yml").read_text()
-        self.assertIn("cargo clippy -p bookie-gpui --all-targets --locked -- -D warnings", github_gpui_clippy)
+        self.assertFalse((ROOT / ".github/workflows/gpui-clippy.yml").exists())
         macos = (ROOT / ".github/workflows/gpui-macos.yml").read_text()
         self.assertIn("cargo clippy --locked -p bookie-gpui --all-targets -- -D warnings", macos)
-
-        image = (ROOT / "ci/debian-testing/Dockerfile").read_text()
-        for package in ("libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev",
-                        "xvfb", "at-spi2-core", "python3-pyatspi"):
-            self.assertNotIn(package, image)
 
     def test_workspace_bundles_exclude_gpui_but_keep_headless_tests(self):
         script = (ROOT / "scripts/build-test-bundles.sh").read_text()
         self.assertIn("cargo test --locked --workspace --exclude bookie-gpui", script)
         self.assertIn("nextest archive --locked --workspace --exclude bookie-gpui", script)
-        self.assertNotIn("bookie-app ", script)
         config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
-        for group in config["groups"].values():
-            self.assertFalse(any("bookie-app" in packages for packages in group.values()))
         self.assertIn("bookie-agentd", config["groups"]["pg-release"]["bin"])
         self.assertIn("bookie-storage", config["groups"]["keyring"]["lib"])
 

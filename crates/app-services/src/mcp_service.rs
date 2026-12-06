@@ -88,12 +88,6 @@ impl RunningMcpServer {
     }
 }
 
-pub fn start_background(database: Arc<DatabaseService>) -> Option<RunningMcpServer> {
-    let connections = Arc::new(AppConnectionProvider::default());
-    connections.register_database(&database);
-    start_background_with_provider(database, connections)
-}
-
 pub fn start_background_with_provider(
     database: Arc<DatabaseService>,
     connections: Arc<AppConnectionProvider>,
@@ -297,10 +291,6 @@ where
         tracing::warn!(%error, "failed to delete MCP token from libsecret");
     }
     Ok(())
-}
-
-pub fn list_tokens(bridge: Option<&Arc<McpBridge>>) -> Vec<bookie_mcp::McpToken> {
-    bridge.map(|b| b.tokens().list()).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -101,8 +101,6 @@ pub struct TabChangeTracker {
     redo: VecDeque<UndoOp>,
     next_draft_id: u64,
     subscribers: Vec<Box<dyn TrackerEventSink>>,
-    error_row: Option<RowKey>,
-    error_row_gen: u64,
 }
 
 impl TabChangeTracker {
@@ -396,26 +394,6 @@ impl TabChangeTracker {
 
     pub fn drafts(&self) -> &[DraftRow] {
         &self.inserts
-    }
-
-    pub fn set_error_row(&mut self, key: RowKey) -> u64 {
-        self.error_row_gen = self.error_row_gen.wrapping_add(1);
-        self.error_row = Some(key);
-        self.error_row_gen
-    }
-
-    pub fn clear_error_row_if_gen(&mut self, generation: u64) {
-        if self.error_row_gen == generation {
-            self.error_row = None;
-        }
-    }
-
-    pub fn is_error_row_gen(&self, generation: u64) -> bool {
-        self.error_row_gen == generation
-    }
-
-    pub fn is_error_row(&self, key: &RowKey) -> bool {
-        self.error_row.as_ref() == Some(key)
     }
 
     pub fn current_cell_value<'a>(&'a self, row_key: &RowKey, col: usize, original: &'a Value) -> &'a Value {

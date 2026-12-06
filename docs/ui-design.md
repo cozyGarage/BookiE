@@ -75,7 +75,7 @@ In `apps/gpui`, these jobs have exactly one constructor in `surfaces.rs`. A view
 
 ## Review checklist
 
-Use it on every pull request that touches a GPUI widget. A reviewer ticks what applies; an unchecked item needs a reason in the pull request. Visual authority: [DESIGN.md](../DESIGN.md). Building rules and this checklist: this page. GTK-only items are in the [archive checklist](archive/gtk/ui-review-checklist.md).
+Use it on every pull request that touches a GPUI widget. A reviewer ticks what applies; an unchecked item needs a reason in the pull request. Visual authority: [DESIGN.md](../DESIGN.md). Building rules and this checklist: this page.
 
 ### Every view
 

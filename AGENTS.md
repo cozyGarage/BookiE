@@ -4,7 +4,7 @@ These rules apply to every coding agent and every contributor. `CLAUDE.md` point
 
 ## Project
 
-**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs target GPUI; GTK pages live under [`docs/archive/gtk/`](docs/archive/gtk/README.md) ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.100 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI is a workspace package; `Cargo.lock` and workspace configuration at the root govern it. Build the frontend explicitly with `cargo -p bookie-gpui`. The historical GTK app was removed from the tree; its source and packages remain at the `linux-v0.2.12` tag.
+**BookiE** is a native database client. GPUI is the primary frontend for new work and the 0.3.0 path on `main` ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Live docs describe the GPUI app only ([ADR 0060](docs/decisions/0060-erase-gtk-from-live-docs.md)). The product repository is [`cozyGarage/BookiE`](https://github.com/cozyGarage/BookiE). Work happens on the `main` branch in the Rust 1.100 Cargo workspace at the repository root (`crates/`, `apps/`, `tests/`, `scripts/`, `docs/`). GPUI is a workspace package; `Cargo.lock` and workspace configuration at the root govern it. Build the frontend explicitly with `cargo -p bookie-gpui`.
 
 The Forgejo mirror may retain a separate `linux` branch until that service is migrated. Specify the remote and branch explicitly for mirror operations; GitHub PRs and canonical development use `main`.
 
@@ -68,6 +68,7 @@ The [`fix-issue` skill](.claude/skills/fix-issue/SKILL.md) runs these steps in o
 6. Every testable behaviour change needs a regression test.
 7. Keep changes focused. Do not mix unrelated cleanup into a fix.
 8. No feature gates based on accounts, licenses, subscriptions, payment or remote access checks.
+9. Delete what is not used. Code with no caller, code for a frontend or feature that no longer ships, and a test that only repeats another test's case are removed, not kept "just in case". Delete them in the change that made them unused, or in a pull request that only deletes. A test is removed only when another test still asserts the same behaviour; the commit names that test.
 
 ## Workspace architecture
 
@@ -79,18 +80,17 @@ The workspace manifest is `Cargo.toml`. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 - `crates/storage`: saved connections, Secret Service access, query history and the audit journal.
 - `crates/ssh`: SSH tunnels through built-in `russh` or system OpenSSH.
 - `crates/transport`: connection assembly for the GUI and `agentd`: driver options, SSH chain, tunnel and the service endpoint used for certificate verification.
-- `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool, UUID display and exact values) that depends only on `crates/core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)); `crates/app-services` re-exports it.
-- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`), first moved out of the former GTK app's services in stages ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on `gtk4`, `libadwaita`, `glib`, `relm4` or `gpui`.
+- `crates/results`: pure result logic (compare, filter, find, predicate, scan, result page, grid cursor, highlight and text match, sidebar tree, stream page budget, index and window, stream result spool and exact values) that depends only on `crates/core` ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md)); `crates/app-services` re-exports it.
+- `crates/app-services`: UI-free application logic shared by GPUI, headless consumers and `bookie-audit` (result copy formats and TSV in `result_copy`, `tr!`/`trn!` in `i18n`) ([ADR 0018](docs/decisions/0018-headless-app-services-crate.md)); it must not depend on a GUI toolkit or `gpui`.
 - `crates/dump`: vendor-tool supervision and PostgreSQL dump and restore requests. Depends on `core` only.
 - `crates/checks`: TCP reachability checks and their result history. No workspace dependency.
 - `crates/pg-sessions`: the PostgreSQL session list query and its row type. Depends on `core` only.
 - `crates/kafka-browser`: read-only Kafka topic listing and bounded record tail. No workspace dependency.
-- `crates/avro-container`: bounded Avro object container decoding ([ADR 0064](docs/decisions/0064-auxiliary-tools.md)). No workspace dependency.
 - `crates/mcp`: MCP authentication, scopes, connection allowlists, rate limits, tools and transport.
 - `crates/agentd`: headless MCP process and composition root.
 - `crates/audit`: the local `bookie-audit` command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Depends on `app-services` only.
 - `crates/drivers/*`: one static crate per engine, implementing `core` traits, never depending on the app.
-- `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`); the boundary guard also forbids GTK dependencies from this package.
+- `apps/gpui`: the primary GPUI application and composition root. It may depend only on `core`, `results`, `app-services` and `driver-registry` (`scripts/check-crate-boundaries.py`).
 - `tests/release` and `tests/driver-tls`: test-only crates for the release fixture and driver TLS fixtures.
 
 Dependencies point toward `core`. Domain and driver crates never import a GUI toolkit. A new engine is a driver crate implementing the `core` contracts, added to `crates/registry`, with documented maturity ([adding drivers](docs/adding-drivers.md)) and tests against a real engine.
@@ -132,7 +132,7 @@ These apply to the GUI, the MCP server and `bookie-agentd`.
   dodge Clippy; fix the code. A narrow `#[expect(lint, reason = "...")]` is the last resort.
 - Done means the Validation scripts that apply to the change have been run (or named as
   blocked). `cargo check` alone is not done. Never hand-edit `Cargo.lock`; regenerate it.
-- No comments or doc comments, except the external-system rule above. A Rust file may not gain comment lines (`check-comment-lines.py`, baselines in `baselines/comment-line-baselines.txt`); after deleting comments run `python3 scripts/check-comment-lines.py --update` to lower them.
+- No comments or doc comments, except the external-system rule above. A Rust file may not gain comment lines (`check-comment-lines.py`, baselines in `baselines/comment-line-baselines.txt`); after deleting comments run `python3 scripts/check-comment-lines.py --update` to lower them. A pull request that deletes code also lowers or removes the function-size, file-size and panic-site baseline entries it shrinks.
 - Early returns; at most three levels of indentation in a function body.
 - A function body is at most 180 lines (`check-function-size.py`, baselines in `baselines/function-size-baselines.txt`: lower a count when you split, never raise one). Rust files stay under 5,000 lines (`check-file-size.sh`, baselines in `baselines/file-size-baselines.txt`: split before growing a listed file).
 - Small public APIs; private by default.
@@ -157,12 +157,13 @@ Rules for pull requests that add tests (any agent):
 - Do not edit sprint text or product rule files (for example `policy/src/rules.rs`); those edits are what conflict.
 - Check the open pull requests for the same files first. When two change the same map or sentinel (for example `change-test-map.json`), say which one lands first and rebase the other.
 - Say in the pull request which validation layers apply; maintainers confirm the exact-head acceptance results.
+- Prefer a new row in an existing table-driven test to a new test function that copies its setup. When tests differ only in input and expected result, merge them into one table that names each case in its failure message.
 
 Every test belongs to one tier with one script and one gate. Use the [validation playbook](docs/validation-playbook.md) to pick layers and `python3 scripts/run-test-layer.py --list` to discover commands.
 
 | Tier | Contents | Script |
 |---|---|---|
-| unit | `--lib --bins` on the shared-crate list in `preflight.sh` (skips both frontends), run by nextest | `scripts/preflight.sh` |
+| unit | `--lib --bins` on the shared-crate list in `preflight.sh` (skips the GPUI app), run by nextest | `scripts/preflight.sh` |
 | gpui | GPUI model and headless interaction tests | `python3 scripts/run-test-layer.py gpui` |
 | sandbox | integration targets needing no Docker, database or display, run by nextest | `scripts/test-sandbox.sh` |
 | driver | `crates/drivers/*/tests/integration.rs`, SSH and socket fixtures | `scripts/ci-local.sh integration` |

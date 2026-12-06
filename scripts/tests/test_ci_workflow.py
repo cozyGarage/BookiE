@@ -419,29 +419,6 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", trigger)
         self.assertIn('"$BUILD_RESULT" = "skipped" ] && [ "$GPUI_CHANGED" = "false"', result)
 
-    def test_gpui_linux_clippy_always_reports_one_aggregate_check(self):
-        workflow = (ROOT / ".github/workflows/gpui-clippy.yml").read_text()
-        trigger, jobs = workflow.split("\njobs:\n", 1)
-        pull_request = trigger.split("  pull_request:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
-        changes_match = re.search(r"(?ms)^  changes:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", jobs)
-        clippy_match = re.search(r"(?ms)^  clippy:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", jobs)
-        result_match = re.search(r"(?ms)^  result:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", jobs)
-        self.assertIsNotNone(changes_match)
-        self.assertIsNotNone(clippy_match)
-        self.assertIsNotNone(result_match)
-        changes = changes_match.group(1)
-        clippy = clippy_match.group(1)
-        result = result_match.group(1)
-
-        self.assertNotIn("paths:", pull_request)
-        self.assertIn("name: Detect GPUI changes", changes)
-        self.assertIn("if: needs.changes.outputs.gpui == 'true'", clippy)
-        self.assertIn("name: GPUI clippy (Linux)", result)
-        self.assertIn("needs: [changes, clippy]", result)
-        self.assertIn("if: always() && !cancelled()", result)
-        self.assertIn('"$CLIPPY_RESULT" = "skipped" ] && [ "$GPUI_CHANGED" = "false"', result)
-        self.assertIn('"$CLIPPY_RESULT" = "success" ] && [ "$GPUI_CHANGED" = "true"', result)
-
     def test_test_bundle_groups_cover_their_consumers_without_copying_every_test_binary(self):
         bundle_config = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
         bundle_groups = bundle_config["groups"]
@@ -872,7 +849,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("src/scripts/ci-bundle-registry.py publish test-bundles/gpui", gpui_builder)
         self.assertNotIn("actions/upload-artifact", gpui_builder)
 
-    def test_github_builds_and_runs_gpui_bundles_without_the_gtk_image(self):
+    def test_github_builds_and_runs_gpui_bundles_from_the_test_build(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         job = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
         builder = re.search(r"(?ms)^  test-build:\n(.*?)(?=^  [a-z][a-z-]*:\n|\Z)", workflow).group(1)
@@ -1001,7 +978,7 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertLess(job.index(step), job.index("python3 scripts/run-test-layer.py change-contracts"))
         self.assertNotIn("fetch-depth: 0", job)
 
-    def test_containerized_gtk_job_shares_docker_config_with_image_pulls(self):
+    def test_containerized_consumers_job_shares_docker_config_with_image_pulls(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         fast = re.search(r"^  consumers:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)", workflow, re.M | re.S).group(1)
         container = fast.split("    container:\n", 1)[1].split("\n    env:\n", 1)[0]
@@ -1877,7 +1854,7 @@ class CiWorkflowTests(unittest.TestCase):
         )
         self.assertIn("scripts/test-postgres-release.sh", ledger)
 
-    def test_postgres_release_gtk_uses_the_staged_release_binary(self):
+    def test_postgres_release_runs_the_staged_release_bundle(self):
         workflow = (ROOT / ".github/workflows/build-linux.yml").read_text()
         release = workflow.split("  pg-release:\n", 1)[1].split("  regression-gate:\n", 1)[0]
         self.assertIn("bookie-tests-${{ needs.pin-revision.outputs.revision }}-pg-release", release)
@@ -1918,9 +1895,6 @@ class CiWorkflowTests(unittest.TestCase):
         for package in ["docker-compose", "gettext", "gnome-keyring", "libsecret-tools", "libglib2.0-bin", "openssh-client"]:
             with self.subTest(package=package):
                 self.assertIn(package, image)
-        for package in ["libgtk-4-dev", "libadwaita-1-dev", "libgtksourceview-5-dev", "xvfb", "at-spi2-core"]:
-            with self.subTest(package=package):
-                self.assertNotIn(package, image)
         self.assertIn("python3 scripts/run-test-layer.py postgres-release", release)
 
     def test_postgres_release_uses_the_prebuilt_bundle(self):
