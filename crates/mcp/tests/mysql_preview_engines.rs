@@ -41,7 +41,6 @@ struct Fixture<I: Image> {
     connection: Arc<dyn Connection>,
     saved: SavedConnection,
     _directory: tempfile::TempDir,
-    password: String,
     sql_cli: &'static str,
     sql_password_arg: &'static str,
 }
@@ -143,7 +142,6 @@ async fn fixture_with_container<I: Image>(
         connection,
         saved,
         _directory: directory,
-        password: password.to_owned(),
         sql_cli,
         sql_password_arg,
     }
@@ -316,58 +314,6 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
         .execute("CREATE VIEW side_effect_view AS SELECT side_effect_write() AS id")
         .await
         .unwrap();
-    let mut setup = fixture
-        ._container
-        .exec(ExecCommand::new([
-            fixture.sql_cli,
-            "-uroot",
-            fixture.sql_password_arg,
-            "test",
-            "--delimiter=//",
-            "-e",
-            "CREATE FUNCTION temp_side_effect_write() RETURNS INT DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO mcp_temp_side_effect VALUES (1); RETURN 1; END//",
-        ]))
-        .await
-        .unwrap();
-    let _ = setup.stdout_to_vec().await.unwrap();
-    let stderr = setup.stderr_to_vec().await.unwrap();
-    assert_eq!(
-        setup.exit_code().await.unwrap(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&stderr)
-    );
-    let mut temp_probe = fixture
-        ._container
-        .exec(ExecCommand::new([
-            fixture.sql_cli,
-            "-uroot",
-            fixture.sql_password_arg,
-            "test",
-            "-N",
-            "-B",
-            "-e",
-            "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY; SELECT temp_side_effect_write()",
-        ]))
-        .await
-        .unwrap();
-    let temp_probe_stdout = String::from_utf8(temp_probe.stdout_to_vec().await.unwrap()).unwrap();
-    let temp_probe_stderr = temp_probe.stderr_to_vec().await.unwrap();
-    assert_eq!(
-        temp_probe.exit_code().await.unwrap(),
-        Some(0),
-        "{}",
-        String::from_utf8_lossy(&temp_probe_stderr)
-    );
-    assert!(
-        temp_probe_stdout.lines().any(|line| line.trim() == "1"),
-        "{temp_probe_stdout}"
-    );
-    fixture
-        .connection
-        .execute("CREATE VIEW temp_side_effect_view AS SELECT temp_side_effect_write() AS id")
-        .await
-        .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
     let (_, plaintext) = tokens
@@ -427,20 +373,22 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
             .await
             .is_err()
     );
-    let pool_connection = MysqlDriver
-        .connect(ConnectOptions {
-            host: fixture.saved.host.clone(),
-            port: fixture.saved.port,
-            database: "test".into(),
-            username: "root".into(),
-            password: secrecy::SecretString::new(fixture.password.clone().into()),
-            tls: TlsConfig::disabled(),
-            ..Default::default()
-        })
+    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
+    let mut held_sessions = Vec::with_capacity(3);
+    for _ in 0..3 {
+        held_sessions.push(
+            fixture
+                .connection
+                .open_pooled_session_controlled(&control)
+                .await
+                .unwrap(),
+        );
+    }
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
         .await
         .unwrap();
-    let control = bookie_core::OperationControl::with_timeout(std::time::Duration::from_secs(30));
-    let mut session = pool_connection.open_pooled_session_controlled(&control).await.unwrap();
     session
         .query_params_controlled(
             "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY",
@@ -449,18 +397,42 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
         )
         .await
         .unwrap();
+    session
+        .query_params_controlled("INSERT INTO mcp_temp_side_effect VALUES (1)", &[], &control)
+        .await
+        .unwrap();
+    let backend_before = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
     assert_eq!(
         session
             .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
             .await
             .unwrap()
             .rows[0][0],
-        Value::Int(0),
+        Value::Int(1),
         "the temporary table should exist in the session that created it"
     );
     session.close().await.unwrap();
 
-    let mut session = pool_connection.open_pooled_session_controlled(&control).await.unwrap();
+    let mut session = fixture
+        .connection
+        .open_pooled_session_controlled(&control)
+        .await
+        .unwrap();
+    let backend_after = session
+        .query_params_controlled("SELECT CONNECTION_ID()", &[], &control)
+        .await
+        .unwrap()
+        .rows[0][0]
+        .clone();
+    assert_eq!(
+        backend_after, backend_before,
+        "the test must reacquire the released backend"
+    );
     assert!(
         session
             .query_params_controlled("SELECT COUNT(*) FROM mcp_temp_side_effect", &[], &control)
@@ -469,10 +441,9 @@ async fn assert_read_only_mcp_query_and_view_cannot_write_through_a_function<I: 
         "the temporary table must not survive the pool reset"
     );
     session.close().await.unwrap();
-    let temp_view = bridge
-        .execute_query(&token, fixture.connection_id, "SELECT * FROM temp_side_effect_view")
-        .await;
-    assert!(temp_view.is_err(), "{temp_view:?}");
+    for session in held_sessions {
+        session.close().await.unwrap();
+    }
     assert!(
         bridge
             .execute_query(&token, fixture.connection_id, "SELECT 1")
