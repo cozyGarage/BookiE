@@ -157,7 +157,7 @@ OpenSSH: force `StrictHostKeyChecking=ask` for the destination and every `ProxyJ
 |------|--------|
 | `UnknownHostKey::Learn` | Low-level automatic learning mode. Production GUI uses `Refuse` plus an explicit prompt; agentd uses `Refuse` without a prompt. |
 | `UnknownHostKey::Refuse` | First-seen keys fail. |
-| OpenSSH backend | Optional native-Linux route; still asks on unknown keys. Saved jump chains require the built-in backend. |
+| OpenSSH backend | Optional native-Linux route; still asks on unknown keys. Saved jump chains require the built-in backend; macOS uses the built-in backend. |
 
 ## Edge cases
 
