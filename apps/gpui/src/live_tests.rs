@@ -1539,7 +1539,6 @@ fn run_saved_snapshot_recovery_openssh_probe() {
         agent: true,
         agent_identity: None,
         local_port: None,
-        host_key_policy: Default::default(),
     });
     let connection_id = saved.id;
     let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
