@@ -452,3 +452,40 @@ fn a_quote_in_a_mysql_table_name_is_escaped_in_the_engine_check() {
         "{query}"
     );
 }
+
+#[test]
+fn oracle_data_queries_need_write_scope_but_other_read_queries_do_not() {
+    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "oracle").is_err());
+    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadWrite, "oracle").is_ok());
+    assert!(super::authorize_data_query_scope(crate::auth::TokenPermissions::ReadOnly, "postgres").is_ok());
+}
+
+#[tokio::test]
+async fn a_read_only_token_cannot_query_an_oracle_view_with_hidden_side_effects() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "reader".into(),
+            crate::auth::TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let bridge = McpBridge::new(Arc::new(NoProvider), store);
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let error = bridge
+        .execute_query_controlled(
+            &token,
+            connection_id,
+            "SELECT * FROM app.side_effect_view",
+            Some("oracle".into()),
+            bridge.operation_control(),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(error.contains("tools:write"), "{error}");
+}
