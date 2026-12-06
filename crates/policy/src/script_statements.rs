@@ -186,13 +186,20 @@ mod tests {
     #[test]
     fn a_statement_after_copy_from_stdin_stays_visible_to_policy_outside_postgres() {
         let sql = "COPY t FROM STDIN;\nDROP TABLE users;";
-        assert_eq!(
-            script_statements(sql, "duckdb"),
-            ["COPY t FROM STDIN", "DROP TABLE users"]
-        );
-        let facts = classify(sql, "duckdb");
-        assert_eq!(facts.class, crate::classify::StatementClass::Unparseable, "{facts:?}");
-        assert!(facts.writes());
+        for driver_id in ["duckdb", "clickhouse", "sqlite", "mysql", "mssql"] {
+            assert_eq!(
+                script_statements(sql, driver_id),
+                ["COPY t FROM STDIN", "DROP TABLE users"],
+                "driver {driver_id}"
+            );
+            let facts = classify(sql, driver_id);
+            assert_eq!(
+                facts.class,
+                crate::classify::StatementClass::Unparseable,
+                "{driver_id}: {facts:?}"
+            );
+            assert!(facts.writes(), "driver {driver_id}");
+        }
     }
 
     #[test]

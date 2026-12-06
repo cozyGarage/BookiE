@@ -70,9 +70,11 @@ impl<'a> ParsedSql<'a> {
             "clickhouse" => {
                 let tokens = Tokenizer::new(dialect.as_ref(), self.trimmed()).tokenize_with_location()?;
                 let tokens = without_clickhouse_datetime_timezone(&tokens).unwrap_or(tokens);
-                Parser::new(dialect.as_ref())
-                    .with_tokens_with_locations(tokens)
-                    .parse_statements()
+                without_inline_copy_data(
+                    Parser::new(dialect.as_ref())
+                        .with_tokens_with_locations(tokens)
+                        .parse_statements()?,
+                )
             }
             _ => without_inline_copy_data(Parser::parse_sql(dialect.as_ref(), self.trimmed())?),
         }
