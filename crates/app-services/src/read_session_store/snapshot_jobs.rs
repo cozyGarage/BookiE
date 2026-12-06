@@ -283,7 +283,9 @@ async fn restore_with_reconnect(
     let reconnect = maintenance.reconnect(&cleanup).await;
     let reconnect = match reconnect {
         Ok(generation) => {
-            replace_snapshot_generation_after_restore(sessions, session_id, session, generation, &cleanup).await
+            replace_snapshot_generation_after_restore(sessions, session_id, session, generation, &cleanup)
+                .await
+                .map(|()| generation)
         }
         Err(error) => Err(error),
     };
