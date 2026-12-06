@@ -129,14 +129,6 @@ impl SnapshotStore {
                     "an unresolved snapshot operation blocks this database".into(),
                 ));
             }
-            if (intent.operation == SnapshotIntentOperation::Create
-                || intent.operation == SnapshotIntentOperation::Restore && intent.safety_copy_name.is_some())
-                && snapshot_count(file, &intent.identity) >= MAX_SNAPSHOTS_PER_DATABASE
-            {
-                return Err(StorageError::Schema(
-                    "the database snapshot limit has been reached".into(),
-                ));
-            }
             file.intents.push(intent);
             Ok(())
         })
@@ -609,13 +601,6 @@ fn validate_metadata(metadata: &DatabaseSnapshotMetadata) -> Result<(), StorageE
     }
     serde_json::from_str::<serde_json::Value>(&metadata.payload_json)?;
     Ok(())
-}
-
-fn snapshot_count(file: &SnapshotFile, identity: &DatabaseSnapshotIdentity) -> usize {
-    file.records
-        .iter()
-        .filter(|record| record.identity == *identity && record.kind != DatabaseSnapshotObjectKind::Staging)
-        .count()
 }
 
 fn ensure_unique_record(
