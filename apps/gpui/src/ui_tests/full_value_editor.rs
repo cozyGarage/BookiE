@@ -283,3 +283,25 @@ fn a_one_mib_value_opens_unwrapped_and_wrapping_can_be_turned_back_on(cx: &mut T
     cx.run_until_parked();
     view.read_with(cx, |view, _| assert!(view.grid.cell_edit.value_wrap));
 }
+
+#[gpui::test]
+fn default_wrapping_depends_on_the_longest_line_not_total_size(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let short_lines = "abcd\n".repeat(1_000);
+    let long_second_line = format!("abcd\n{}", "x".repeat(4_995));
+
+    for (value, expected_wrap) in [(short_lines, true), (long_second_line, false)] {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.cancel_active_cell_edit(window, cx);
+                view.grid.cell_edit.edits.insert((2, 1), Cell::Text(value.clone()));
+                view.start_edit(2, 1, window, cx);
+            });
+        });
+        cx.run_until_parked();
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.grid.cell_edit.value_wrap, expected_wrap);
+            assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), value);
+        });
+    }
+}
