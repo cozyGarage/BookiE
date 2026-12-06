@@ -4,6 +4,7 @@ use bookie_app_services::database_snapshots::{
 };
 use bookie_app_services::read_session_store::{DatabaseSnapshotJob, DatabaseSnapshotJobResult};
 use bookie_core::DatabaseSnapshotObjectKind;
+use bookie_core::DatabaseSnapshotRestoreMode;
 use bookie_gpui::theme::{Theme, size};
 use gpui::{Context, Div, Entity, Stateful, div, prelude::*, px, rgb};
 
@@ -307,6 +308,8 @@ fn disabled_reason(
         return Some("This server object has no BookiE metadata and cannot be changed here".into());
     }
     if matches!(operation, SnapshotOperation::Create | SnapshotOperation::Restore)
+        && (operation == SnapshotOperation::Create
+            || catalog.restore_mode == DatabaseSnapshotRestoreMode::StagedWithSafetyCopy)
         && bookie_app_services::database_snapshots::available_snapshot_slots(&catalog.server_objects) == 0
     {
         return Some("The managed snapshot limit is reached; delete a snapshot or safety copy first".into());
@@ -324,6 +327,25 @@ fn disabled_reason(
     } else {
         Some(catalog.preflight.unavailable_reasons.join("; "))
     }
+}
+
+fn restore_confirmation_body(database: &str, snapshot: &str, mode: DatabaseSnapshotRestoreMode) -> String {
+    match mode {
+        DatabaseSnapshotRestoreMode::StagedWithSafetyCopy => format!(
+            "Replace {database} with snapshot {snapshot}? BookiE will keep the current database as a safety copy."
+        ),
+        DatabaseSnapshotRestoreMode::NativeDestructive => format!(
+            "Revert {database} to snapshot {snapshot}? SQL Server overwrites the live database and permanently loses changes made after this snapshot. BookiE cannot make a safety copy for this operation. SQL Server requires this to be the database's only snapshot and may continue an interrupted revert after a server restart. Close other sessions and make a full backup first."
+        ),
+    }
+}
+
+fn catalog_restore_mode(
+    catalog: Option<&bookie_app_services::database_snapshots::DatabaseSnapshotCatalog>,
+) -> DatabaseSnapshotRestoreMode {
+    catalog.map_or(DatabaseSnapshotRestoreMode::StagedWithSafetyCopy, |catalog| {
+        catalog.restore_mode
+    })
 }
 
 impl GridView {
@@ -553,10 +575,16 @@ impl GridView {
                             .safety_copy
                             .map(|record| format!(" Live data was kept as {}.", record.name))
                             .unwrap_or_default();
-                        this.report_success(format!(
-                            "Restored database snapshot {}.{safety}",
-                            restored.snapshot_name
-                        ));
+                        let status = match restored.restore_mode {
+                            DatabaseSnapshotRestoreMode::StagedWithSafetyCopy => {
+                                format!("Restored database snapshot {}.{safety}", restored.snapshot_name)
+                            }
+                            DatabaseSnapshotRestoreMode::NativeDestructive => format!(
+                                "Reverted the database to snapshot {}. Changes made after it were lost; BookiE made no safety copy.",
+                                restored.snapshot_name
+                            ),
+                        };
+                        this.report_success(status);
                         this.refresh_after_database_replaced(cx);
                     }
                     Ok(DatabaseSnapshotJobResult::Deleted(deleted)) => {
@@ -842,9 +870,10 @@ impl GridView {
         let (title, body, label) = match pending.operation {
             SnapshotOperation::Restore => (
                 "Restore database snapshot",
-                format!(
-                    "Replace {database} with snapshot {}? BookiE will keep the current database as a safety copy.",
-                    pending.name
+                restore_confirmation_body(
+                    database,
+                    &pending.name,
+                    catalog_restore_mode(self.snapshot_page.catalog.as_ref()),
                 ),
                 "Restore",
             ),
@@ -1196,6 +1225,33 @@ mod tests {
     }
 
     #[test]
+    fn native_restore_confirmation_explains_the_destructive_server_behavior() {
+        let body = restore_confirmation_body(
+            "orders",
+            "bookie_s_before",
+            DatabaseSnapshotRestoreMode::NativeDestructive,
+        );
+
+        assert!(body.contains("permanently loses changes made after this snapshot"));
+        assert!(body.contains("cannot make a safety copy"));
+        assert!(body.contains("only snapshot"));
+        assert!(body.contains("interrupted revert"));
+        assert!(body.contains("full backup"));
+    }
+
+    #[test]
+    fn staged_restore_confirmation_keeps_the_safety_copy_promise() {
+        assert_eq!(
+            restore_confirmation_body(
+                "orders",
+                "bookie_s_before",
+                DatabaseSnapshotRestoreMode::StagedWithSafetyCopy
+            ),
+            "Replace orders with snapshot bookie_s_before? BookiE will keep the current database as a safety copy."
+        );
+    }
+
+    #[test]
     fn snapshot_results_are_scoped_to_the_active_connection() {
         assert!(result_matches_active_connection("connection-a", Some("connection-a")));
         assert!(!result_matches_active_connection("connection-a", Some("connection-b")));
@@ -1207,6 +1263,7 @@ mod tests {
         let catalog = DatabaseSnapshotCatalog {
             local: Default::default(),
             server_objects: Vec::new(),
+            restore_mode: DatabaseSnapshotRestoreMode::StagedWithSafetyCopy,
             preflight: bookie_core::DatabaseSnapshotPreflight {
                 identity: bookie_core::DatabaseSnapshotIdentity {
                     driver_id: "postgres".into(),
@@ -1243,6 +1300,7 @@ mod tests {
                     estimated_size_bytes: None,
                 })
                 .collect(),
+            restore_mode: DatabaseSnapshotRestoreMode::StagedWithSafetyCopy,
             preflight: bookie_core::DatabaseSnapshotPreflight {
                 identity: bookie_core::DatabaseSnapshotIdentity {
                     driver_id: "postgres".into(),
@@ -1262,6 +1320,15 @@ mod tests {
         assert!(disabled_reason(&catalog, SnapshotOperation::Restore, true, false).is_some());
         assert_eq!(disabled_reason(&catalog, SnapshotOperation::Delete, true, false), None);
         assert!(disabled_reason(&catalog, SnapshotOperation::Recover, true, false).is_some());
+
+        let native_catalog = DatabaseSnapshotCatalog {
+            restore_mode: DatabaseSnapshotRestoreMode::NativeDestructive,
+            ..catalog
+        };
+        assert_eq!(
+            disabled_reason(&native_catalog, SnapshotOperation::Restore, true, false),
+            None
+        );
     }
 
     #[test]
@@ -1274,6 +1341,7 @@ mod tests {
                 created_at: None,
                 estimated_size_bytes: None,
             }],
+            restore_mode: DatabaseSnapshotRestoreMode::StagedWithSafetyCopy,
             preflight: bookie_core::DatabaseSnapshotPreflight {
                 identity: bookie_core::DatabaseSnapshotIdentity {
                     driver_id: "postgres".into(),

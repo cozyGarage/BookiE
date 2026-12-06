@@ -6,7 +6,8 @@ use std::sync::atomic::AtomicBool;
 use async_trait::async_trait;
 use bookie_core::{
     DatabaseSnapshotDispatch, DatabaseSnapshotIdentity, DatabaseSnapshotInfo, DatabaseSnapshotMetadata,
-    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotSession, DriverError, OperationControl,
+    DatabaseSnapshotObjectKind, DatabaseSnapshotPreflight, DatabaseSnapshotRestoreMode, DatabaseSnapshotSession,
+    DriverError, OperationControl,
 };
 use bookie_storage::{SnapshotRecoveryPhase, SnapshotStore};
 use chrono::{DateTime, Utc};
@@ -31,6 +32,9 @@ struct FakeSnapshot {
     fail_undo: bool,
     drift_after_promote: bool,
     live_exists: bool,
+    restore_mode: DatabaseSnapshotRestoreMode,
+    native_restore_count: usize,
+    fail_native_restore_after_dispatch: bool,
 }
 
 impl FakeSnapshot {
@@ -55,6 +59,9 @@ impl FakeSnapshot {
             fail_undo: false,
             drift_after_promote: false,
             live_exists: true,
+            restore_mode: DatabaseSnapshotRestoreMode::StagedWithSafetyCopy,
+            native_restore_count: 0,
+            fail_native_restore_after_dispatch: false,
         }
     }
 
@@ -84,6 +91,10 @@ impl FakeSnapshot {
 impl DatabaseSnapshotSession for FakeSnapshot {
     fn identity(&self) -> &DatabaseSnapshotIdentity {
         &self.identity
+    }
+
+    fn restore_mode(&self) -> DatabaseSnapshotRestoreMode {
+        self.restore_mode
     }
 
     fn generated_name(
@@ -196,6 +207,25 @@ impl DatabaseSnapshotSession for FakeSnapshot {
             return Err(DriverError::PolicyDenied("wrong live database".into()));
         }
         self.live_exists = false;
+        Ok(())
+    }
+
+    async fn restore_native(
+        &mut self,
+        snapshot: &str,
+        _control: &OperationControl,
+        dispatch: &dyn DatabaseSnapshotDispatch,
+    ) -> Result<(), DriverError> {
+        dispatch.mark_dispatched().await?;
+        self.native_restore_count += 1;
+        self.metadata = self
+            .object_metadata
+            .get(snapshot)
+            .cloned()
+            .ok_or_else(|| DriverError::Internal("fake native snapshot metadata missing".into()))?;
+        if self.fail_native_restore_after_dispatch {
+            return Err(DriverError::Disconnected);
+        }
         Ok(())
     }
 
@@ -516,6 +546,116 @@ async fn restore_preserves_the_live_database_as_a_recoverable_safety_copy() {
             .iter()
             .any(|object| object.kind == DatabaseSnapshotObjectKind::Staging)
     );
+}
+
+#[tokio::test]
+async fn native_restore_completes_without_creating_a_safety_copy() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    session.metadata.payload_json = "{\"current\":true}".into();
+    session.restore_mode = DatabaseSnapshotRestoreMode::NativeDestructive;
+
+    let restored = restore_database_snapshot_authorized(
+        &mut session,
+        &store,
+        &snapshot.record.name,
+        &control,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect("native restore");
+
+    assert_eq!(restored.restore_mode, DatabaseSnapshotRestoreMode::NativeDestructive);
+    assert!(restored.safety_copy.is_none());
+    assert_eq!(session.metadata, snapshot.record.metadata);
+    assert_eq!(session.native_restore_count, 1);
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert_eq!(catalog.records, vec![snapshot.record]);
+}
+
+#[tokio::test]
+async fn uncertain_native_restore_stays_dispatched_for_manual_review_without_retry() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    session.restore_mode = DatabaseSnapshotRestoreMode::NativeDestructive;
+    session.fail_native_restore_after_dispatch = true;
+
+    let error = restore_database_snapshot_authorized(
+        &mut session,
+        &store,
+        &snapshot.record.name,
+        &control,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect_err("uncertain native restore");
+
+    assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
+    assert_eq!(
+        session.native_restore_count, 1,
+        "native restore must never be retried automatically"
+    );
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert_eq!(catalog.records, vec![snapshot.record]);
+    assert_eq!(catalog.intents.len(), 1);
+    assert_eq!(catalog.intents[0].phase, SnapshotRecoveryPhase::NativeRestoreDispatched);
+    assert!(catalog.intents[0].staging_name.is_none());
+    assert!(catalog.intents[0].safety_copy_name.is_none());
+}
+
+#[tokio::test]
+async fn recovery_review_finalizes_a_completed_native_restore_without_a_safety_copy() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(bookie_storage::DatabaseSnapshotIntent {
+            id,
+            identity: session.identity.clone(),
+            operation: bookie_storage::SnapshotIntentOperation::Restore,
+            snapshot_name: snapshot.record.name.clone(),
+            label: None,
+            staging_name: None,
+            safety_copy_name: None,
+            phase: SnapshotRecoveryPhase::IntentWritten,
+            metadata: Some(snapshot.record.metadata.clone()),
+            safety_metadata: None,
+        })
+        .await
+        .expect("native restore intent");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::NativeRestoreDispatched)
+        .await
+        .expect("native restore dispatch phase");
+    store
+        .advance_intent(&session.identity, id, SnapshotRecoveryPhase::NativeRestoreCompleted)
+        .await
+        .expect("native restore completion phase");
+
+    let report = review_database_snapshot_recovery_authorized(&mut session, &store, &control)
+        .await
+        .expect("recovery review");
+
+    assert_eq!(
+        report.items[0].resolution,
+        SnapshotRecoveryResolution::RecordedRestoredSnapshot
+    );
+    let catalog = store.catalog().await.expect("snapshot catalog");
+    assert!(catalog.intents.is_empty());
+    assert_eq!(catalog.records, vec![snapshot.record]);
 }
 
 #[tokio::test]

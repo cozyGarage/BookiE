@@ -188,11 +188,11 @@ From the app menu, choose **Back Up Database…** to save a custom-format `.dump
 
 ## Snapshots
 
-On a GPUI PostgreSQL connection, open the Command Palette and choose **Manage database snapshots**. The tab lists named snapshots and restore safety copies for that database. Enter an optional label and choose **Take snapshot** to create one; choose **Restore** or **Delete** beside an item and confirm the named action.
+On a GPUI PostgreSQL or SQL Server connection, open the Command Palette and choose **Manage database snapshots**. The tab lists named server snapshots; PostgreSQL also lists restore safety copies. Enter an optional label and choose **Take snapshot** to create one; choose **Restore** or **Delete** beside an item and confirm the named action.
 
-PostgreSQL requires the source database to have no other active sessions and the current role to have `CREATEDB` plus authority to copy the source and reapply its saved owner, grants and database settings. BookiE refuses actions that the connection policy does not allow, and records the administrative outcome. A restore keeps the database being replaced as a safety copy. A database can have up to five managed snapshots and safety copies combined; deleting is explicit and there is no automatic retention. If an operation is interrupted, BookieE blocks further snapshot mutations and offers recovery review. When the target database cannot be opened, choose **Review snapshot recovery** on the failed saved connection. BookieE connects read-only through a PostgreSQL maintenance database to inspect the exact server inventory; it does not repeat the interrupted operation.
+PostgreSQL requires the source database to have no other active sessions and the current role to have `CREATEDB` plus authority to copy the source and reapply its saved owner, grants and database settings. SQL Server requires a supported edition and a sysadmin login for complete preflight visibility. BookiE refuses actions that the connection policy does not allow, and records the administrative outcome. PostgreSQL restore keeps the database being replaced as a safety copy. SQL Server restore is a native revert: it overwrites the live database, permanently loses changes made after the snapshot, and has no BookiE safety copy. It requires the selected snapshot to be the source's only snapshot and all other database sessions to be closed. SQL Server may resume an interrupted revert after a server restart, so make a full backup before restoring. An unmanaged SQL Server snapshot blocks creation; BookiE never deletes it automatically. A database can have up to five managed snapshots and safety copies combined; deleting is explicit and there is no automatic retention. If an operation is interrupted, BookieE blocks further snapshot mutations and offers recovery review. When the target database cannot be opened, choose **Review snapshot recovery** on the failed saved connection. BookieE connects read-only through the engine's maintenance database to inspect server inventory; it does not repeat the interrupted operation.
 
-Managed snapshots are currently supported only in GPUI for PostgreSQL. SQL Server and SQLite/DuckDB snapshots are not implemented yet. PostgreSQL logical backup and restore are available separately; see [Back up and restore PostgreSQL](#back-up-and-restore-postgresql). See [ADR 0015](decisions/0015-database-snapshots.md) for engine-specific contracts and recovery requirements.
+Managed snapshots are supported in GPUI for PostgreSQL and SQL Server. SQLite/DuckDB snapshots remain unimplemented. PostgreSQL logical backup and restore are available separately; see [Back up and restore PostgreSQL](#back-up-and-restore-postgresql). See [ADR 0015](decisions/0015-database-snapshots.md) for engine-specific contracts and recovery requirements.
 
 ## AI agents (MCP)
 
@@ -275,7 +275,7 @@ Each SQL editor keeps a bottom results area. **Ctrl+J** hides or shows it; hidin
 
 - No account, hosted service or paid tier.
 - No browser interface and no runtime driver plugins.
-- No managed database snapshots outside GPUI PostgreSQL. SQL Server and SQLite/DuckDB snapshot support remain unimplemented; see [ADR 0015](decisions/0015-database-snapshots.md).
+- No managed database snapshots outside GPUI PostgreSQL and SQL Server. SQLite/DuckDB snapshot support remains unimplemented; see [ADR 0015](decisions/0015-database-snapshots.md).
 - GPUI ships as an unsupported Linux preview until it passes the release gate in [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md). Published packages are listed in [platforms](platforms.md).
 
 Keyboard shortcuts are listed above. Limits are in [known limitations](known-limitations.md).

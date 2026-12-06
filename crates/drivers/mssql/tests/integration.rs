@@ -19,6 +19,8 @@ mod catalog_objects;
 mod column_defaults;
 #[path = "../../shared/connect_refusal.rs"]
 mod connect_refusal;
+#[path = "support/database_snapshots.rs"]
+mod database_snapshots;
 #[path = "support/datetimeoffset_csv.rs"]
 mod datetimeoffset_csv;
 #[path = "support/disconnection.rs"]
