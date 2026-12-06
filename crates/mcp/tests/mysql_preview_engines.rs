@@ -287,6 +287,55 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
         .execute("CREATE VIEW side_effect_view AS SELECT side_effect_write() AS id")
         .await
         .unwrap();
+    let mut setup = fixture
+        ._container
+        .exec(ExecCommand::new([
+            "mysql",
+            "-uroot",
+            "-pbookie_test",
+            "test",
+            "--delimiter=//",
+            "-e",
+            "CREATE FUNCTION temp_side_effect_write() RETURNS INT DETERMINISTIC MODIFIES SQL DATA BEGIN INSERT INTO mcp_temp_side_effect VALUES (1); RETURN 1; END//",
+        ]))
+        .await
+        .unwrap();
+    let _ = setup.stdout_to_vec().await.unwrap();
+    let stderr = setup.stderr_to_vec().await.unwrap();
+    assert_eq!(
+        setup.exit_code().await.unwrap(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&stderr)
+    );
+    let mut temp_probe = fixture
+        ._container
+        .exec(ExecCommand::new([
+            "mysql",
+            "-uroot",
+            "-pbookie_test",
+            "test",
+            "-N",
+            "-B",
+            "-e",
+            "CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY; SELECT temp_side_effect_write()",
+        ]))
+        .await
+        .unwrap();
+    let temp_probe_stdout = String::from_utf8(temp_probe.stdout_to_vec().await.unwrap()).unwrap();
+    let temp_probe_stderr = temp_probe.stderr_to_vec().await.unwrap();
+    assert_eq!(
+        temp_probe.exit_code().await.unwrap(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&temp_probe_stderr)
+    );
+    assert!(temp_probe_stdout.lines().any(|line| line.trim() == "1"), "{temp_probe_stdout}");
+    fixture
+        .connection
+        .execute("CREATE VIEW temp_side_effect_view AS SELECT temp_side_effect_write() AS id")
+        .await
+        .unwrap();
     let directory = tempfile::tempdir().unwrap();
     let tokens = Arc::new(TokenStore::open(directory.path().join("tokens.json")).unwrap());
     let (_, plaintext) = tokens
@@ -345,6 +394,21 @@ async fn a_read_only_mcp_query_and_view_cannot_write_through_a_mysql_function() 
             .browse_table(&token, fixture.connection_id, None, "side_effect_view".into(), 0, 10)
             .await
             .is_err()
+    );
+    fixture
+        .connection
+        .execute("CREATE TEMPORARY TABLE mcp_temp_side_effect (id INT) ENGINE=MEMORY")
+        .await
+        .unwrap();
+    let temp_view = bridge
+        .execute_query(&token, fixture.connection_id, "SELECT * FROM temp_side_effect_view")
+        .await;
+    assert!(temp_view.is_err(), "{temp_view:?}");
+    assert!(
+        bridge
+            .execute_query(&token, fixture.connection_id, "SELECT 1")
+            .await
+            .is_ok()
     );
     let result = fixture
         .connection
