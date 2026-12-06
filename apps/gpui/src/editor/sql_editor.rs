@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, Weak};
@@ -6,8 +7,12 @@ use bookie_app_services::completion::{SchemaIndex, referenced_tables};
 use bookie_app_services::completion_proposals::{Candidate, CandidateKind, ranked_candidates};
 use bookie_app_services::result_editability::grammar_for_driver;
 use bookie_core::sql_dialect::qualified_table;
-use gpui::{App, Context, SharedString, Task, WeakEntity, Window};
-use gpui_component::input::{CompletionProvider, EditorState, InputContent, InputEdit, InputEditsEvent, Rope, RopeExt};
+use gpui::{App, Context, Entity, SharedString, Task, WeakEntity, Window};
+use gpui_component::input::{
+    CompletionProvider, EditorState, InputContent, InputEdit, InputEditsEvent, InputEvent, RangeDecoration,
+    RangeDecorationStyle, Rope, RopeExt,
+};
+use gpui_kit::component::ActiveTheme;
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Range, TextEdit,
 };
@@ -19,6 +24,47 @@ use crate::GridView;
 const MAX_COMPLETION_BYTES: usize = 256 * 1024;
 const MAX_COMPLETION_ITEMS: usize = 50;
 const MAX_METADATA_TABLES: usize = 4;
+
+pub(crate) fn retain_sql_selection(input: &Entity<EditorState>, window: &mut Window, cx: &mut Context<GridView>) {
+    let mark = input.update(cx, |editor, cx| {
+        editor.create_range_decorations_collection(Vec::new(), cx)
+    });
+    let applied = Rc::new(Cell::new(None));
+    let refresh = move |input: &Entity<EditorState>, window: &Window, cx: &mut App, edited: bool| {
+        let editor = input.read(cx);
+        let range = editor.selected_range();
+        let next = (!range.is_empty() && !editor.has_selection_focus(window, cx))
+            .then(|| (range.start, range.end, cx.theme().selection));
+        if applied.replace(next) == next && (!edited || next.is_none()) {
+            return;
+        }
+        let decorations = next.map(|(start, end, color)| {
+            RangeDecoration::new(start..end)
+                .with_style(RangeDecorationStyle::Fill)
+                .with_color(color)
+        });
+        mark.set(decorations.into_iter().collect(), cx);
+    };
+    let on_change = refresh.clone();
+    cx.observe_in(input, window, move |_, input, window, cx| {
+        on_change(&input, window, cx, false);
+    })
+    .detach();
+    let on_focus = refresh.clone();
+    cx.subscribe_in(input, window, move |_, input, event: &InputEvent, window, cx| {
+        if matches!(event, InputEvent::Focus | InputEvent::Blur | InputEvent::Change) {
+            on_focus(&input, window, cx, matches!(event, InputEvent::Change));
+        }
+    })
+    .detach();
+    let input = input.downgrade();
+    cx.observe_global_in::<crate::ui_theme::Active>(window, move |_, window, cx| {
+        if let Some(input) = input.upgrade() {
+            refresh(&input, window, cx, false);
+        }
+    })
+    .detach();
+}
 
 pub(crate) struct SqlSnippetSession {
     tab_stops: Vec<bookie_app_services::snippets::TabStop>,

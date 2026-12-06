@@ -17,6 +17,7 @@ const DEADLINE: Duration = Duration::from_secs(20);
 enum Step {
     Home,
     Table(&'static str),
+    Selection,
     Query(&'static str),
 }
 
@@ -27,6 +28,11 @@ struct Scene {
 }
 
 const SCENES: &[Scene] = &[
+    Scene {
+        name: "selection",
+        theme: "BookiE Light",
+        step: Step::Selection,
+    },
     Scene {
         name: "home",
         theme: "BookiE Light",
@@ -119,7 +125,7 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
     let table = match scene.step {
         Step::Home => None,
         Step::Table(name) => Some(name),
-        Step::Query(_) => Some("posts"),
+        Step::Query(_) | Step::Selection => Some("posts"),
     }
     .map(|name| {
         Arc::new(
@@ -145,6 +151,66 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
         .into();
     let view = slot.borrow_mut().take().expect("the app view was created");
     settle(&mut cx, window);
+    if matches!(scene.step, Step::Selection) {
+        use gpui::Focusable as _;
+        cx.update_window(window, |_, window, _| window.activate_window())
+            .expect("activate the virtual window");
+        settle(&mut cx, window);
+        let mut editor_pixels = Vec::new();
+        for (name, selection, editor_focused) in [
+            ("focused", 10..16, true),
+            ("unfocused", 10..16, false),
+            ("unfocused-empty", 16..16, false),
+        ] {
+            cx.update_window(window, |_, window, cx| {
+                view.update(cx, |view, cx| {
+                    view.tabs.open_query();
+                    view.sync_grid_owner();
+                    let editor = view.sql_input.update(cx, |editor, cx| {
+                        editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
+                        editor.set_selected_range(selection.clone(), cx);
+                        editor.focus_handle(cx)
+                    });
+                    window.focus(if editor_focused { &editor } else { &view.focus }, cx);
+                    assert_eq!(view.sql_input.read(cx).selected_range(), selection);
+                    assert_eq!(editor.is_focused(window), editor_focused);
+                });
+            })
+            .expect("set query selection and focus");
+            settle(&mut cx, window);
+            cx.update_window(window, |_, window, cx| {
+                assert!(window.is_window_active());
+                assert_eq!(
+                    view.read(cx).sql_input.read(cx).focus_handle(cx).is_focused(window),
+                    editor_focused
+                );
+            })
+            .expect("check focus after rendering");
+            let image = cx.capture_screenshot(window).expect("render editor selection");
+            let x = |coordinate| coordinate * image.width() as usize / WIDTH as usize;
+            let y = |coordinate| coordinate * image.height() as usize / HEIGHT as usize;
+            editor_pixels.push(
+                image
+                    .rows()
+                    .skip(y(109))
+                    .take(y(174) - y(109))
+                    .flat_map(|row| row.skip(x(340)).take(x(710) - x(340)).copied())
+                    .collect::<Vec<_>>(),
+            );
+            image
+                .save(out.join(format!("selection-{name}.png")))
+                .expect("save editor selection");
+        }
+        assert!(
+            editor_pixels[0] != editor_pixels[2],
+            "focused selection must be visible"
+        );
+        assert!(
+            editor_pixels[1] != editor_pixels[2],
+            "retained selection must be visible"
+        );
+        return;
+    }
     if let Step::Query(sql) = scene.step {
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| {

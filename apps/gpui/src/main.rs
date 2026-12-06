@@ -434,6 +434,7 @@ impl GridView {
             this.update_sql_snippet_edits(event);
         })
         .detach();
+        editor::sql_editor::retain_sql_selection(&sql_input, window, cx);
         let sql_mark_revision = Self::observe_sql_marks(&sql_input, cx);
         let value_editor = cx.new(|cx| EditorState::new(window, cx).placeholder("Edit full value"));
         (find, filter, editor, sql_input, value_editor, sql_mark_revision)
