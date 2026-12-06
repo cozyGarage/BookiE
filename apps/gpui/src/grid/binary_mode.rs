@@ -52,8 +52,12 @@ pub(crate) fn is_binary_type(data_type: &str) -> bool {
     kind.contains("byte") || kind.contains("blob") || kind.contains("binary") || kind == "image"
 }
 
-pub(crate) fn preview(cell: &Cell, mode: BinaryMode, display: bookie_gpui::display_prefs::DisplayPrefs) -> String {
-    if let Some(text) = bookie_gpui::display_prefs::display_text(cell, display) {
+pub(crate) fn preview(
+    cell: &Cell,
+    mode: BinaryMode,
+    display: bookie_app_services::value_display::DisplayPrefs,
+) -> String {
+    if let Some(text) = bookie_app_services::value_display::display_text(cell, display) {
         return text;
     }
     let Cell::Bytes(bytes) = cell else {

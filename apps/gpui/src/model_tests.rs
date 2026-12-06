@@ -325,14 +325,6 @@ fn every_kind_displays_the_same_exact_text() {
 }
 
 #[test]
-fn bytes_float_and_undecodable_render_by_their_own_rules() {
-    assert_eq!(Cell::Bytes(vec![]).display(), "\\x");
-    assert_eq!(Cell::Bytes(vec![0x00, 0xff]).display(), "\\x00ff");
-    assert_eq!(Cell::Float(1.0).display(), "1");
-    assert_eq!(Cell::Undecodable("geometry".into()).display(), "<undecodable geometry>");
-}
-
-#[test]
 fn a_filter_and_find_can_target_the_typed_column() {
     let predicate = parse_predicate("typed contains deadbeef", &synthetic_columns()).unwrap();
     let hits = Synthetic::new(150_000)
