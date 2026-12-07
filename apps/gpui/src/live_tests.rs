@@ -1079,6 +1079,39 @@ fn the_row_cap_truncates_and_says_so() {
 }
 
 #[test]
+fn unknown_write_capabilities_are_not_reported_as_editable() {
+    let mut table = LiveTable::load(
+        &fixture(),
+        &TableInfo {
+            schema: None,
+            name: "orders".into(),
+        },
+        100,
+    )
+    .expect("load");
+    std::sync::Arc::get_mut(&mut table.session)
+        .expect("the table owns its session")
+        .writable = Some(uuid::Uuid::new_v4());
+    table.view_access = ViewAccess::Editable;
+    table.write_capabilities = Some(ObjectWriteCapabilities::unknown());
+
+    assert!(
+        table
+            .origin()
+            .contains("server write access: INSERT unknown, UPDATE unknown, DELETE unknown"),
+        "{}",
+        table.origin()
+    );
+
+    table.write_capabilities = Some(ObjectWriteCapabilities {
+        insert: bookie_core::WriteCapability::Granted,
+        update: bookie_core::WriteCapability::Granted,
+        delete: bookie_core::WriteCapability::Granted,
+    });
+    assert!(table.origin().contains(" · editable ·"), "{}", table.origin());
+}
+
+#[test]
 fn a_missing_table_or_file_is_an_error_not_a_panic() {
     assert!(
         LiveTable::load(
