@@ -1843,7 +1843,6 @@ dependencies = [
  "bookie-driver-registry",
  "bookie-results",
  "chrono",
- "gpui-component",
  "gpui-kit",
  "gpui-pre",
  "gpui-pre-platform",

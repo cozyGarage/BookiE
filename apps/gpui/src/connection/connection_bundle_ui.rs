@@ -1,11 +1,12 @@
 use bookie_app_services::service_runtime::block_on;
+use bookie_gpui::theme::Tokens as _;
 use std::path::{Path, PathBuf};
 
 use crate::surfaces::{ButtonKind, button, task_bar_frame};
 use crate::*;
 use bookie_app_services::connection_bundle as bundles;
 use bookie_gpui::messages::plural;
-use gpui_component::scroll::ScrollableElement;
+use gpui_kit::component::scroll::ScrollableElement;
 
 #[derive(Default)]
 pub(crate) struct BundleState {
@@ -369,7 +370,7 @@ impl GridView {
                     .child(
                         div()
                             .flex_none()
-                            .text_color(rgb(theme.muted_foreground))
+                            .muted_text(theme)
                             .child(disposition_name(&item.disposition)),
                     )
             });
@@ -396,7 +397,7 @@ impl GridView {
                             )
                             .children(rows)
                             .when(skipped > 0, |view| {
-                                view.child(div().text_color(rgb(theme.muted_foreground)).child(format!(
+                                view.child(div().muted_text(theme).child(format!(
                                     "{} will be skipped",
                                     plural(skipped, "unsupported connection", "unsupported connections")
                                 )))
@@ -405,7 +406,7 @@ impl GridView {
                                         ("connection-import-skipped", index),
                                         self.privacy_text(name, "Connection").to_owned(),
                                     )
-                                    .text_color(rgb(theme.muted_foreground))
+                                    .muted_text(theme)
                                 }))
                             }),
                     )

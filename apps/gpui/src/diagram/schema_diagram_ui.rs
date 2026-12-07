@@ -1,11 +1,10 @@
+use bookie_gpui::theme::Tokens as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use bookie_app_services::er_diagram::SchemaDiagram;
 use bookie_app_services::er_diagram::export::{dbml, mermaid};
-use bookie_gpui::theme::size;
-use gpui::{px, rgb};
 
 use crate::connection_form::field;
 use crate::surfaces::{ButtonKind, button};
@@ -248,8 +247,8 @@ impl GridView {
                 .child(
                     div()
                         .debug_selector(|| "schema-diagram-export-format-help".into())
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
+                        .caption()
+                        .muted_text(theme)
                         .child("The file extension selects Mermaid (.mmd or .mermaid) or DBML (.dbml). A new file will be created."),
                 )
                 .child(

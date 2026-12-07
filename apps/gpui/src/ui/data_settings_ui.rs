@@ -4,7 +4,7 @@ use bookie_gpui::model::{Cell, PAGE_SIZES};
 use bookie_gpui::theme::Theme;
 use chrono::{NaiveDate, NaiveTime};
 use gpui::{Entity, SharedString, div, prelude::*};
-use gpui_component::menu::DropdownMenu as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem, SettingPage};
 
 use crate::surfaces::{Bar, segment, segmented, select_button};

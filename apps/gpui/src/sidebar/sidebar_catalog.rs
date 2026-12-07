@@ -1,4 +1,5 @@
 use bookie_core::CatalogObjectKind;
+use bookie_gpui::theme::Tokens as _;
 use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
 
 use crate::GridView;
@@ -252,12 +253,7 @@ fn tree_line(
             )
         })))
         .child(truncated("label", label).flex_1())
-        .child(
-            div()
-                .text_size(px(size::TEXT_SMALL))
-                .text_color(rgb(theme.muted_foreground))
-                .child(detail),
-        )
+        .child(div().caption().muted_text(theme).child(detail))
 }
 
 fn object_row(object: &bookie_core::CatalogObject, id: String, theme: Theme) -> gpui::AnyElement {
@@ -271,13 +267,9 @@ fn object_row(object: &bookie_core::CatalogObject, id: String, theme: Theme) -> 
         .h(px(size::TREE_ROW))
         .pl(px(crate::chrome::tree_indent(2.0) + size::CHEVRON))
         .pr(px(size::SM))
-        .text_size(px(size::TEXT_SMALL))
+        .caption()
         .child(truncated(id, name).flex_1())
-        .child(
-            div()
-                .text_color(rgb(theme.muted_foreground))
-                .child(object.detail.clone().unwrap_or_default()),
-        )
+        .child(div().muted_text(theme).child(object.detail.clone().unwrap_or_default()))
         .into_any_element()
 }
 
@@ -287,7 +279,7 @@ fn catalog_note(state: ListState<'_>, theme: Theme) -> gpui::AnyElement {
         .py_0()
         .pr(px(size::SM))
         .pl(px(crate::chrome::tree_indent(2.0) + size::CHEVRON))
-        .text_size(px(size::TEXT_SMALL))
+        .caption()
         .into_any_element()
 }
 

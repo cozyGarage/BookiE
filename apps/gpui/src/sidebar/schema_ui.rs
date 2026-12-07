@@ -1,6 +1,6 @@
 use bookie_core::sql_ddl::{build_create_database, build_create_schema, build_drop_schema};
 use gpui::{ClipboardItem, Context, WeakEntity, Window};
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 
 use crate::GridView;
 

@@ -1,5 +1,5 @@
 use gpui::{Div, MouseButton, MouseDownEvent, Stateful};
-use gpui_component::menu::PopupMenu;
+use gpui_kit::component::menu::PopupMenu;
 
 use crate::*;
 

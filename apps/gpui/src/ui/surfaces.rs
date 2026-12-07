@@ -1,11 +1,31 @@
+use bookie_gpui::theme::Tokens as _;
 use bookie_gpui::theme::{Theme, size};
 use gpui::{AnyElement, Div, ElementId, Role, SharedString, Stateful, div, prelude::*, px, rgb};
-pub(crate) use gpui_component::button::Button;
-use gpui_component::button::ButtonVariants as _;
-use gpui_component::{Disableable as _, Selectable as _};
 use gpui_kit::component::Sizable as _;
+pub(crate) use gpui_kit::component::button::Button;
+use gpui_kit::component::button::ButtonVariants as _;
+use gpui_kit::component::{Disableable as _, Selectable as _};
 
 use crate::assets::icon;
+
+pub(crate) fn switch(
+    id: &'static str,
+    label: &'static str,
+    checked: bool,
+    cx: &mut gpui::Context<crate::GridView>,
+    set: impl Fn(&mut crate::GridView, bool) + 'static,
+) -> gpui_kit::component::switch::Switch {
+    let view = cx.entity();
+    gpui_kit::component::switch::Switch::new(id)
+        .accessibility_label(label)
+        .checked(checked)
+        .on_click(move |on, _, cx| {
+            view.update(cx, |this, cx| {
+                set(this, *on);
+                cx.notify();
+            });
+        })
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ButtonKind {
@@ -85,7 +105,7 @@ pub(crate) fn tip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView + 'static {
     let text = text.into();
-    move |window, cx| gpui_component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+    move |window, cx| gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
 }
 
 fn truncation_tooltip(text: &SharedString) -> Option<SharedString> {
@@ -362,7 +382,7 @@ fn button_frame(
     let outlined = kind != ButtonKind::Primary;
     button
         .when_some(colors.fill, |button, fill| button.bg(rgb(fill)))
-        .when(outlined, |button| button.border_1().border_color(rgb(theme.border)))
+        .when(outlined, |button| button.border_1().hairline(theme))
 }
 
 pub(crate) fn shortcut_button(id: impl Into<ElementId>, label: &'static str, theme: Theme) -> Button {
@@ -397,7 +417,7 @@ pub(crate) fn segment(
         .when(selected, |segment| {
             segment.bg(rgb(theme.background)).text_color(rgb(theme.foreground))
         })
-        .when(!selected, |segment| segment.text_color(rgb(theme.muted_foreground)))
+        .when(!selected, |segment| segment.muted_text(theme))
         .child(div().min_w_0().overflow_hidden().text_ellipsis().child(label))
 }
 
@@ -441,7 +461,7 @@ pub(crate) fn dialog_surface(width: f32, theme: Theme) -> Div {
         .flex_col()
         .rounded(px(size::SURFACE_RADIUS))
         .border_1()
-        .border_color(rgb(theme.border))
+        .hairline(theme)
         .bg(rgb(theme.popover))
         .text_color(rgb(theme.foreground))
         .shadow_lg()
@@ -462,7 +482,7 @@ pub(crate) fn sql_preview(
         .bg(rgb(theme.chrome))
         .rounded(px(theme.radius))
         .font_family("monospace")
-        .text_size(px(size::TEXT_SMALL))
+        .caption()
         .child(text.into())
 }
 
@@ -507,8 +527,8 @@ pub(crate) fn confirm_dialog_with_field(
                     .id(format!("{id}-detail"))
                     .max_h(px(size::SAVE_PREVIEW_MAX_HEIGHT))
                     .overflow_y_scroll()
-                    .text_size(px(size::TEXT_SMALL))
-                    .text_color(rgb(theme.muted_foreground))
+                    .caption()
+                    .muted_text(theme)
                     .child(dialog.body),
             )
             .children(
@@ -538,7 +558,7 @@ pub(crate) fn task_bar_frame(theme: Theme) -> Div {
         .flex_none()
         .bg(rgb(theme.chrome))
         .border_b_1()
-        .border_color(rgb(theme.border))
+        .hairline(theme)
 }
 
 pub(crate) fn task_title(title: impl Into<SharedString>) -> Div {
@@ -554,14 +574,14 @@ pub(crate) fn task_bar(title: impl Into<SharedString>, theme: Theme) -> Div {
 
 pub(crate) fn section_header(caption: impl Into<SharedString>, theme: Theme) -> Div {
     div()
-        .text_size(px(size::TEXT_SMALL))
+        .caption()
         .font_weight(gpui::FontWeight::MEDIUM)
-        .text_color(rgb(theme.muted_foreground))
+        .muted_text(theme)
         .child(caption.into())
 }
 
 pub(crate) fn note(text: impl Into<SharedString>, theme: Theme) -> Div {
-    div().text_color(rgb(theme.muted_foreground)).child(text.into())
+    div().muted_text(theme).child(text.into())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -572,11 +592,11 @@ pub(crate) enum ListState<'a> {
 }
 
 impl ListState<'_> {
-    fn icon(self) -> &'static str {
+    fn icon(self) -> Option<&'static str> {
         match self {
-            ListState::Loading(_) => "refresh-cw",
-            ListState::Empty(_) => "search",
-            ListState::Failed(_) => "info",
+            ListState::Loading(_) => None,
+            ListState::Empty(_) => Some("search"),
+            ListState::Failed(_) => Some("info"),
         }
     }
 
@@ -602,7 +622,12 @@ pub(crate) fn list_state(state: ListState<'_>, theme: Theme) -> Div {
         .gap_2()
         .p_4()
         .text_color(rgb(colour))
-        .child(icon(state.icon(), colour))
+        .child(match state.icon() {
+            Some(name) => icon(name, colour).into_any_element(),
+            None => gpui_kit::component::spinner::Spinner::new()
+                .color(gpui::Hsla::from(rgb(colour)))
+                .into_any_element(),
+        })
         .child(state.text())
 }
 
@@ -617,7 +642,7 @@ pub(crate) fn badge(text: impl Into<SharedString>, colour: u32) -> Div {
         .rounded_full()
         .border_1()
         .border_color(rgb(colour))
-        .text_size(px(size::TEXT_SMALL))
+        .caption()
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(rgb(colour))
         .child(div().min_w_0().truncate().child(text.into()))
@@ -648,9 +673,9 @@ pub(crate) fn picker_chip(
         .px_2()
         .rounded(px(theme.radius))
         .border_1()
-        .border_color(rgb(theme.border))
+        .hairline(theme)
         .cursor_pointer()
-        .text_color(rgb(theme.muted_foreground))
+        .muted_text(theme)
         .hover(move |style| style.bg(rgb(theme.accent)))
         .children(leading.map(|name| div().flex_none().child(icon(name, theme.muted_foreground))))
         .child(div().min_w_0().truncate().child(label.into()))
@@ -694,11 +719,11 @@ pub(crate) fn shortcut(keys: Option<String>, theme: Theme) -> Option<Div> {
             .py(px(size::OPTICAL))
             .rounded(px(size::CONTROL_RADIUS))
             .border_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .bg(rgb(theme.chrome))
             .whitespace_nowrap()
-            .text_size(px(size::TEXT_SMALL))
-            .text_color(rgb(theme.muted_foreground))
+            .caption()
+            .muted_text(theme)
             .child(keys),
     )
 }
@@ -709,7 +734,7 @@ pub(crate) fn card(theme: Theme) -> Div {
         .flex_col()
         .rounded(px(size::SURFACE_RADIUS))
         .border_1()
-        .border_color(rgb(theme.border))
+        .hairline(theme)
         .bg(rgb(theme.background))
 }
 
@@ -718,7 +743,7 @@ pub(crate) fn group_rows(rows: Vec<Div>, theme: Theme) -> Div {
     card(theme).children(rows.into_iter().enumerate().map(|(index, row)| {
         let row = row.px_3().py_2();
         if index < last {
-            row.border_b_1().border_color(rgb(theme.border))
+            row.border_b_1().hairline(theme)
         } else {
             row
         }

@@ -5,6 +5,7 @@ use bookie_app_services::database_snapshots::{
 use bookie_app_services::read_session_store::{DatabaseSnapshotJob, DatabaseSnapshotJobResult};
 use bookie_core::DatabaseSnapshotObjectKind;
 use bookie_core::DatabaseSnapshotRestoreMode;
+use bookie_gpui::theme::Tokens as _;
 use bookie_gpui::theme::{Theme, size};
 use gpui::{Context, Div, Entity, Stateful, div, prelude::*, px, rgb};
 
@@ -844,7 +845,7 @@ impl GridView {
             .gap_3()
             .p_3()
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(
                 div()
                     .flex_1()

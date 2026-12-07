@@ -1,5 +1,6 @@
 use bookie_core::ColumnInfo;
 use bookie_gpui::source::ViewAccess;
+use bookie_gpui::theme::Tokens as _;
 
 use crate::save_ui::{ReviewLabels, SaveRequest};
 use crate::surfaces::{ButtonKind, button, task_bar};
@@ -204,7 +205,7 @@ impl GridView {
                 .flex()
                 .items_center()
                 .gap_1()
-                .child(div().text_color(rgb(theme.muted_foreground)).child(field.name.clone()))
+                .child(div().muted_text(theme).child(field.name.clone()))
                 .child(if field.explicit_null {
                     div().w(px(size::FORM_CONTROL * 4.0)).child("SQL NULL")
                 } else {
@@ -245,13 +246,9 @@ impl GridView {
                         .items_center()
                         .gap_2()
                         .p_2()
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_size(px(size::TEXT_SMALL))
-                                .text_color(rgb(theme.muted_foreground))
-                                .child("Leave a field empty to let the database fill it in. Press Enter in a field to review."),
-                        )
+                        .child(div().flex_1().caption().muted_text(theme).child(
+                            "Leave a field empty to let the database fill it in. Press Enter in a field to review.",
+                        ))
                         .child(
                             button(ButtonKind::Primary, "review-insert", "Review", theme)
                                 .on_click(cx.listener(|this, _, _, cx| this.review_insert(cx))),
