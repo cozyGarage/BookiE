@@ -139,7 +139,12 @@ impl GridView {
             .clone()
             .filter(|_| self.connections.len() >= SEARCH_MIN_CONNECTIONS);
         let query = if search.is_some() { query } else { String::new() };
-        card(theme).flex_1().child(card_title("Quick start", theme)).child(
+        let quick_start = card(theme)
+            .w(px(size::SIDE_PANEL_WIDTH))
+            .max_w_full()
+            .min_w_0()
+            .flex_grow(1.0);
+        quick_start.child(card_title("Quick start", theme)).child(
             div()
                 .p_2()
                 .flex()
@@ -187,6 +192,7 @@ impl GridView {
                                     .flex_1()
                                     .min_w_0()
                                     .flex()
+                                    .flex_wrap()
                                     .items_center()
                                     .gap_2()
                                     .children(
@@ -216,6 +222,7 @@ impl GridView {
                                             },
                                             theme,
                                         )
+                                        .debug_selector(move || format!("home-connection-name-{index}"))
                                         .track_focus(&focus.connect)
                                         .on_click(cx.listener(
                                             move |this, _, _, cx| {
@@ -231,6 +238,7 @@ impl GridView {
                                                 ("saved-connection-place", index),
                                                 connection_place(saved),
                                             )
+                                            .debug_selector(move || format!("home-connection-place-{index}"))
                                             .caption()
                                             .muted_text(theme),
                                         )
@@ -246,6 +254,7 @@ impl GridView {
                             )
                             .child(
                                 icon_button(("edit-connection", index), "pencil", "Edit connection", theme)
+                                    .debug_selector(move || format!("home-connection-edit-{index}"))
                                     .track_focus(&focus.edit)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.edit_connection(id, cx);
@@ -278,6 +287,8 @@ impl GridView {
     pub(crate) fn home_shortcuts_card(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         card(theme)
             .w(px(size::SIDE_PANEL_WIDTH))
+            .max_w_full()
+            .debug_selector(|| "home-shortcuts-card".into())
             .child(card_title("Shortcuts", theme))
             .child(
                 div()
