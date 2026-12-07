@@ -276,3 +276,52 @@ fn a_save_whose_tab_was_closed_drops_its_checks_instead_of_blaming_another_table
         );
     });
 }
+
+fn run_query_text(view: &gpui::Entity<GridView>, cx: &mut VisualTestContext, sql: &str, runs: usize) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.run_query(cx);
+        })
+    });
+    crate::ui_tests::test_kit::until_with_context(view, cx, "the query result", move |view, cx| {
+        !view.query_running() && view.runs(cx).slots.len() == runs
+    });
+}
+
+#[gpui::test]
+fn the_query_tab_keeps_its_editor_runs_and_result_across_a_table_tab_switch(cx: &mut TestAppContext) {
+    let (_fixture, view, cx) = connected(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.open_query_tab(window, cx)));
+    run_query_text(&view, cx, "SELECT id FROM alpha ORDER BY id", 1);
+    let sql = "SELECT name FROM beta ORDER BY id";
+    run_query_text(&view, cx, sql, 2);
+    let shown = view.read_with(cx, |view, cx| {
+        assert_eq!(view.runs(cx).active, 1);
+        view.query_pane(cx).read(cx).view.source.clone()
+    });
+    select(&view, cx, "alpha");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(*view.grid_table(), table_info("alpha"));
+        assert_eq!(view.grid(cx).source.row(0)[1], Cell::Text("Ada".into()));
+    });
+    let query = view.read_with(cx, |view, _| view.tabs.items.iter().position(|tab| *tab == Tab::Query));
+    let query = query.expect("query tab");
+    cx.update(|window, cx| view.update(cx, |view, cx| view.select_tab(query, window, cx)));
+    settle(cx);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.sql_input(cx).read(cx).value().as_ref(), sql);
+        let runs = view.runs(cx);
+        assert_eq!(runs.slots.len(), 2);
+        assert_eq!(runs.active, 1);
+        assert!(std::sync::Arc::ptr_eq(&view.grid(cx).source, &shown));
+        assert!(
+            runs.slots[1]
+                .source
+                .as_ref()
+                .is_some_and(|source| std::sync::Arc::ptr_eq(source, &shown))
+        );
+        assert_eq!(view.grid(cx).source.row(0), vec![Cell::Text("x".into())]);
+    });
+}
