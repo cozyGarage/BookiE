@@ -118,7 +118,7 @@ impl GridView {
             self.export.file.csv_null =
                 Some(cx.new(|cx| TextInput::new("Leave empty to write NULL as an empty cell", cx)));
         }
-        let mongo_default = default_mongo_collection(self.grid_is_query, &self.catalog.grid_table.name);
+        let mongo_default = default_mongo_collection(self.grid_is_query, &self.grid_table().name);
         let mongo_collection = self
             .export
             .file
@@ -451,7 +451,7 @@ impl GridView {
             self.status = "That file already exists; choose a new file name".into();
             return None;
         }
-        Some((path, (!self.grid_is_query).then(|| self.catalog.grid_table.clone())))
+        Some((path, (!self.grid_is_query).then(|| self.grid_table().clone())))
     }
 
     pub(crate) fn formats_for(&self, rows: u64, has_table: bool) -> Vec<ResultFormat> {
@@ -503,7 +503,7 @@ impl GridView {
         let source_label = if self.grid_is_query {
             "query result".to_string()
         } else {
-            format!("table {}", self.table_name_for_display(&self.catalog.grid_table))
+            format!("table {}", self.table_name_for_display(self.grid_table()))
         };
         let title: gpui::SharedString = format!("Export {source_label}").into();
         let rows = self.export_count(self.export.file.scope, cx);

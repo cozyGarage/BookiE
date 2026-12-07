@@ -27,7 +27,7 @@ impl GridView {
             return;
         };
         let (generation, cancel) = self.begin_fk_lookup();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let query_table = table.clone();
         let current_session = live.clone();
         self.status = "Peeking foreign key…".into();
@@ -112,7 +112,7 @@ impl GridView {
     ) -> bool {
         self.fk_peek_work.is_current(generation)
             && self.is_current_session(session)
-            && self.catalog.grid_table == *table
+            && self.grid_table() == table
             && matches!(self.tabs.current(), Tab::Table(active) if active == table)
             && !self.grid_is_query
     }
@@ -138,7 +138,7 @@ impl GridView {
             return;
         };
         let (generation, cancel) = self.begin_fk_lookup();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let query_table = table.clone();
         let query_session = live.clone();
         self.status = "Following the foreign key…".into();

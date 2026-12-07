@@ -277,7 +277,7 @@ impl GridView {
             title: format!(
                 "Delete {} from {}?",
                 plural(count, "row", "rows"),
-                self.catalog.grid_table.name
+                self.grid_table().name
             ),
             done: format!("Deleted {}", plural(count, "row", "rows")),
             cancelled: "Canceled the delete; no rows were deleted",
@@ -306,7 +306,7 @@ impl GridView {
         }
         self.save.busy = true;
         let generation = self.save.generation;
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let draft_id = match &request {
             SaveRequest::Draft(draft) => Some(draft.id),
             _ => None,
@@ -760,7 +760,7 @@ impl GridView {
                 matches!(self.tabs.current(), Tab::Diagram) && *revision == self.search.diagram.request.generation
             }
             None => {
-                pending.table == self.catalog.grid_table
+                pending.table == *self.grid_table()
                     && matches!(self.tabs.current(), Tab::Table(table) if *table == pending.table)
             }
         };
@@ -803,6 +803,7 @@ impl GridView {
         });
         let diagram_columns = pending.diagram.and_then(|(_, columns)| columns);
         let table = pending.table;
+        let table_for_reload = table.clone();
         let relationship = pending.relationship;
         let (statements, expect_one) = (pending.plan.statements, pending.plan.expect_one);
         let typed_import = pending.typed_import;
@@ -868,7 +869,7 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.finish_save(connection_id, generation, done, result, cx);
+                this.finish_save((connection_id, table_for_reload), generation, done, result, cx);
                 cx.notify();
             })
             .ok();
@@ -878,7 +879,7 @@ impl GridView {
 
     fn reload_after_save_or_reconnect(
         &mut self,
-        connection_id: uuid::Uuid,
+        (connection_id, saved_table): (uuid::Uuid, bookie_core::TableInfo),
         text: String,
         reconnect: Option<bookie_core::TableInfo>,
         cx: &mut Context<Self>,
@@ -906,13 +907,13 @@ impl GridView {
                 self.reset_diagram();
             }
         } else {
-            self.reload_after_save(text, cx);
+            self.reload_after_save(saved_table, text, cx);
         }
     }
 
     pub(crate) fn finish_save(
         &mut self,
-        connection_id: uuid::Uuid,
+        (connection_id, saved_table): (uuid::Uuid, bookie_core::TableInfo),
         generation: u64,
         done: String,
         result: SaveOutcome,
@@ -956,7 +957,7 @@ impl GridView {
                 self.close_import_bar();
                 self.close_structure_bar();
                 self.show_banner(done.clone(), false, cx);
-                self.reload_after_save_or_reconnect(connection_id, done, reconnect, cx);
+                self.reload_after_save_or_reconnect((connection_id, saved_table), done, reconnect, cx);
             }
             Err(failure) if failure.outcome_unknown => {
                 self.remove_grid_draft(draft);
@@ -969,7 +970,7 @@ impl GridView {
                 self.save.banner_serial += 1;
                 self.save.banner = Some((text.clone(), true));
                 self.push_notice(text.clone(), crate::notifications::NoticeKind::UnknownOutcome, cx);
-                self.reload_after_save_or_reconnect(connection_id, text, reconnect, cx);
+                self.reload_after_save_or_reconnect((connection_id, saved_table), text, reconnect, cx);
             }
             Err(failure) => {
                 self.save.busy = false;

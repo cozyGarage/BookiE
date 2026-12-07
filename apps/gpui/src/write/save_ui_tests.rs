@@ -275,7 +275,7 @@ fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut Tes
             let generation = view.save.generation;
             view.save.active_generation = Some(generation);
             view.finish_save(
-                id,
+                (id, view.grid_table().clone()),
                 generation,
                 "Saved".into(),
                 Ok((
@@ -902,7 +902,7 @@ fn closing_the_table_keeps_its_pane_edits_accessible_from_the_query(cx: &mut Tes
     queue_edit(&view, cx, "Changed");
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let table = crate::Tab::Table(view.catalog.grid_table.clone());
+            let table = crate::Tab::Table(view.grid_table().clone());
             let index = view.tabs.items.iter().position(|tab| tab == &table).expect("table tab");
 
             view.close_tab(index, cx);
@@ -916,7 +916,7 @@ fn closing_the_table_keeps_its_pane_edits_accessible_from_the_query(cx: &mut Tes
             view.sync_grid_owner(cx);
             assert!(view.grid_is_query);
             assert!(view.cell_edit(cx).edits.is_empty());
-            assert_eq!(view.table_pane.read(cx).cell_edit.edits.len(), 1);
+            assert_eq!(view.shown_table_pane().read(cx).cell_edit.edits.len(), 1);
             assert!(view.table_tab_has_view_edits(&table, cx));
             view.close_tab(index, cx);
             assert_eq!(view.tabs.items.get(index), Some(&table));
@@ -1772,7 +1772,7 @@ fn a_save_that_finishes_after_the_reload_was_cancelled_still_frees_every_write_f
             view.save.busy = true;
             view.save.active_generation = Some(generation);
             view.finish_save(
-                id,
+                (id, view.grid_table().clone()),
                 generation,
                 "Saved".into(),
                 Ok((
@@ -1816,7 +1816,7 @@ fn a_successful_save_shows_its_server_messages_in_the_message_log(cx: &mut TestA
             view.save.busy = true;
             view.save.active_generation = Some(generation);
             view.finish_save(
-                id,
+                (id, view.grid_table().clone()),
                 generation,
                 "Saved".into(),
                 Ok((
@@ -1864,7 +1864,7 @@ fn a_stale_save_completion_does_not_attach_messages_to_newer_editor_state(cx: &m
             view.save.active_generation = Some(generation);
             view.edits_changed();
             view.finish_save(
-                id,
+                (id, view.grid_table().clone()),
                 generation,
                 "Saved".into(),
                 Ok((
@@ -2441,7 +2441,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
         })
     });
     until_with_context(&view, cx, "applying the saved range", |view, cx| {
-        view.table_where(&view.catalog.grid_table, cx).contains("BETWEEN")
+        view.table_where(view.grid_table(), cx).contains("BETWEEN")
     });
     view.read_with(cx, |view, cx| assert_eq!(view.dataset_count(cx), 3));
     cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("range copy", cx)));
@@ -2450,7 +2450,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.load_where("id = 1".into(), cx)));
     until_with_context(&view, cx, "replacing the rule with raw SQL", |view, cx| {
-        view.table_where(&view.catalog.grid_table, cx) == "id = 1"
+        view.table_where(view.grid_table(), cx) == "id = 1"
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.save_current_filter_as("stale range", cx)));
     view.read_with(cx, |view, _| {
@@ -2479,7 +2479,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
         })
     });
     until_with_context(&view, cx, "applying the server equality rule", |view, cx| {
-        view.table_where(&view.catalog.grid_table, cx).contains("Grace")
+        view.table_where(view.grid_table(), cx).contains("Grace")
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -2488,7 +2488,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
         })
     });
     until_with_context(&view, cx, "clearing the server filter", |view, cx| {
-        view.table_where(&view.catalog.grid_table, cx).is_empty()
+        view.table_where(view.grid_table(), cx).is_empty()
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -2497,7 +2497,7 @@ fn named_filters_round_trip_quick_filters_and_table_rules(cx: &mut TestAppContex
         })
     });
     until_with_context(&view, cx, "restoring the rule on the server", |view, cx| {
-        view.table_where(&view.catalog.grid_table, cx).contains("Grace")
+        view.table_where(view.grid_table(), cx).contains("Grace")
     });
     view.read_with(cx, |view, cx| assert!(view.current_filter_text(cx).is_empty()));
 }
@@ -2695,7 +2695,10 @@ fn selection_stats_drop_edits_cleared_by_a_reload_after_save(cx: &mut TestAppCon
             view.update_cell_edit(cx, |edit| edit.edits.insert((0, 0), bookie_core::Value::Int(10)));
             view.edits_changed();
             assert_eq!(view.selection_stat_items(cx)[1], ("Sum", "12".to_string()));
-            view.reload_after_save("Saved".into(), cx);
+            {
+                let table = view.grid_table().clone();
+                view.reload_after_save(table, "Saved".into(), cx);
+            }
             assert_eq!(view.selection_stat_items(cx)[1], ("Sum", "3".to_string()));
         })
     });
@@ -2705,12 +2708,15 @@ fn selection_stats_drop_edits_cleared_by_a_reload_after_save(cx: &mut TestAppCon
 fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before = view.read_with(cx, |view, cx| view.table_pane.read(cx).view.source.clone());
+    let before = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.reload_after_save("Saved".into(), cx);
+            {
+                let table = view.grid_table().clone();
+                view.reload_after_save(table, "Saved".into(), cx);
+            }
             view.update_cell_edit(cx, |edit| {
                 edit.edits
                     .insert((0, 0), bookie_gpui::model::Cell::Text("query edit".into()))
@@ -2720,7 +2726,7 @@ fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &m
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert!(
-            !std::sync::Arc::ptr_eq(&before, &view.table_pane.read(cx).view.source),
+            !std::sync::Arc::ptr_eq(&before, &view.shown_table_pane().read(cx).view.source),
             "{}",
             view.status
         );
@@ -2732,12 +2738,15 @@ fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &m
 fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before = view.read_with(cx, |view, cx| view.table_pane.read(cx).view.source.clone());
+    let before = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.reload_after_save("Saved".into(), cx);
+            {
+                let table = view.grid_table().clone();
+                view.reload_after_save(table, "Saved".into(), cx);
+            }
             let reload = view.loads.cancel.clone();
-            let table = view.catalog.grid_table.clone();
+            let table = view.grid_table().clone();
             view.tabs.open_home();
             view.sync_grid_owner(cx);
             view.tabs.open_table(&table);
@@ -2751,7 +2760,10 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
     });
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
-        assert!(!std::sync::Arc::ptr_eq(&before, &view.table_pane.read(cx).view.source));
+        assert!(!std::sync::Arc::ptr_eq(
+            &before,
+            &view.shown_table_pane().read(cx).view.source
+        ));
         assert!(!view.save.busy);
         assert_eq!(view.status, "Saved");
     });
@@ -2761,7 +2773,7 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
 fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before_table_source = view.read_with(cx, |view, cx| view.table_pane.read(cx).view.source.clone());
+    let before_table_source = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
     let customers = TableInfo {
         schema: None,
         name: "customers".into(),
@@ -2778,13 +2790,18 @@ fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut Test
     view.read_with(cx, |view, cx| {
         assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Query);
         assert!(view.grid_is_query);
-        assert_eq!(view.catalog.grid_table, customers);
-        assert!(view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
-        assert!(!std::sync::Arc::ptr_eq(
+        assert_eq!(view.grid_table().name, "orders");
+        assert!(
+            view.tabs
+                .items
+                .contains(&bookie_gpui::shell::Tab::Table(customers.clone()))
+        );
+        assert!(std::sync::Arc::ptr_eq(
             &before_table_source,
-            &view.table_pane.read(cx).view.source
+            &view.shown_table_pane().read(cx).view.source
         ));
-        assert!(bookie_gpui::source::ResultSource::total(view.table_pane.read(cx).view.source.as_ref()) > 0);
+        let loaded = view.table_pane_for(&customers).expect("customers has its own grid");
+        assert!(bookie_gpui::source::ResultSource::total(loaded.read(cx).view.source.as_ref()) > 0);
         assert!(std::sync::Arc::ptr_eq(&query_source, &view.grid(cx).source));
     });
 }
@@ -2807,19 +2824,22 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
     });
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table.name, "orders");
+        assert_eq!(view.grid_table().name, "orders");
         assert_eq!(view.cell_edit(cx).edits.len(), 1);
-        assert!(!view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
+        assert!(
+            view.tabs
+                .items
+                .contains(&bookie_gpui::shell::Tab::Table(customers.clone()))
+        );
+        let loaded = view.table_pane_for(&customers).expect("customers has its own grid");
+        assert!(loaded.read(cx).cell_edit.edits.is_empty());
         assert_eq!(
             view.status, "Loading customers…",
             "an off-tab load must not rewrite the status"
         );
         assert!(
-            view.notices
-                .items
-                .iter()
-                .any(|notice| notice.text.starts_with("customers was not opened")),
-            "the refusal is still shown as a notice"
+            !view.notices.items.iter().any(|notice| notice.text.contains("was not")),
+            "nothing is refused"
         );
     });
 }
@@ -2828,7 +2848,7 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
 fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before_table_source = view.read_with(cx, |view, cx| view.table_pane.read(cx).view.source.clone());
+    let before_table_source = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
     let customers = TableInfo {
         schema: None,
         name: "customers".into(),
@@ -2848,10 +2868,10 @@ fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContex
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert_eq!(*view.tabs.current(), other);
-        assert_eq!(view.catalog.grid_table.name, "orders");
+        assert_eq!(view.grid_table().name, "orders");
         assert!(std::sync::Arc::ptr_eq(
             &before_table_source,
-            &view.table_pane.read(cx).view.source
+            &view.shown_table_pane().read(cx).view.source
         ));
     });
 }
@@ -2860,7 +2880,7 @@ fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContex
 fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before = view.read_with(cx, |view, cx| view.table_pane.read(cx).view.source.clone());
+    let before = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.save.checks.push(bookie_gpui::save_check::CellCheck {
@@ -2868,7 +2888,10 @@ fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppCont
                 column: "customer".into(),
                 value: bookie_gpui::model::Cell::Text("Expected customer".into()),
             });
-            view.reload_after_save("Saved".into(), cx);
+            {
+                let table = view.grid_table().clone();
+                view.reload_after_save(table, "Saved".into(), cx);
+            }
             view.tabs.open_home();
             view.sync_grid_owner(cx);
             view.status = "Home status".into();
@@ -2879,7 +2902,10 @@ fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppCont
         assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Home);
         assert!(!view.save.busy);
         assert_eq!(view.status, "Home status");
-        assert!(!std::sync::Arc::ptr_eq(&before, &view.table_pane.read(cx).view.source));
+        assert!(!std::sync::Arc::ptr_eq(
+            &before,
+            &view.shown_table_pane().read(cx).view.source
+        ));
         assert!(
             view.notices
                 .items
@@ -2897,13 +2923,16 @@ fn an_unavailable_post_save_reload_is_reported_after_switching_tabs(cx: &mut Tes
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.catalog.grid_table.name = "missing_table".into();
+            view.set_grid_table(bookie_gpui::shell::table_info("missing_table"));
             view.save.checks.push(bookie_gpui::save_check::CellCheck {
                 key: vec![("id".into(), bookie_gpui::model::Cell::Int(1))],
                 column: "customer".into(),
                 value: bookie_gpui::model::Cell::Text("Expected customer".into()),
             });
-            view.reload_after_save("Saved".into(), cx);
+            {
+                let table = view.grid_table().clone();
+                view.reload_after_save(table, "Saved".into(), cx);
+            }
             view.tabs.open_home();
             view.sync_grid_owner(cx);
         })
@@ -3144,7 +3173,7 @@ fn a_structured_rule_filters_the_table_in_place(cx: &mut TestAppContext) {
             "two orders belong to Ada: {}",
             view.status
         );
-        assert!(view.table_where(&view.catalog.grid_table, cx).contains("Ada"));
+        assert!(view.table_where(view.grid_table(), cx).contains("Ada"));
     });
 }
 
@@ -3171,7 +3200,7 @@ fn a_refused_switch_to_the_query_grid_starts_no_filter_or_dictionary_read(cx: &m
         assert!(view.run_tabs.slots.is_empty(), "{}", view.status);
         assert!(std::sync::Arc::ptr_eq(
             &view.grid(cx).source,
-            &view.table_pane.read(cx).view.source
+            &view.shown_table_pane().read(cx).view.source
         ));
         assert_eq!(view.status, "Finish or cancel the save before switching grids");
     });
@@ -3240,7 +3269,7 @@ fn diagram_selection_opens_structure_and_can_open_export_in_place(cx: &mut TestA
     cx.simulate_click(structure.center(), Default::default());
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table.name, "customers");
+        assert_eq!(view.grid_table().name, "customers");
         assert!(view.structure.info.is_some());
     });
 }
@@ -3412,10 +3441,11 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let table = view.catalog.grid_table.clone();
+            let table = view.grid_table().clone();
             view.remember_table_sort(
                 &table,
                 Some(bookie_app_services::sort_keys::SortKeys::single("customer", false)),
+                cx,
             );
             view.refresh_table(cx);
         })
@@ -3429,11 +3459,16 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
         );
         assert_eq!(view.dataset_count(cx), 6, "failed reload keeps the existing rows");
         assert_eq!(
-            view.table_sort(&view.catalog.grid_table).unwrap().keys()[0].column,
+            view.table_sort(view.grid_table(), cx).unwrap().keys()[0].column,
             "customer"
         );
     });
-    cx.update(|_, cx| view.update(cx, |view, cx| view.reload_after_save("Saved".into(), cx)));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let table = view.grid_table().clone();
+            view.reload_after_save(table, "Saved".into(), cx)
+        })
+    });
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert!(
@@ -3447,34 +3482,31 @@ fn refresh_reuses_the_table_sort_and_keeps_rows_if_reload_fails(cx: &mut TestApp
     let customers = bookie_gpui::shell::table_info("customers");
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&customers, window, cx)));
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, customers);
-        assert!(view.table_sort(&customers).is_none());
-        assert_eq!(view.table_sort(&orders).unwrap().keys()[0].column, "customer");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid_table(), &customers);
+        assert!(view.table_sort(&customers, cx).is_none());
+        assert_eq!(view.table_sort(&orders, cx).unwrap().keys()[0].column, "customer");
     });
+    let generation = view.read_with(cx, |view, _| view.loads.generation);
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&orders, window, cx)));
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
-        assert_eq!(
-            view.catalog.grid_table, customers,
-            "failed reload keeps the previous table"
-        );
-        assert!(
-            view.status.contains("Server-side table sorting is not available"),
-            "{}",
-            view.status
-        );
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid_table(), &orders, "switching back shows the kept table");
+        assert_eq!(view.loads.generation, generation, "switching back does not reload");
+        assert_eq!(view.dataset_count(cx), 6);
+        assert_eq!(view.table_sort(&orders, cx).unwrap().keys()[0].column, "customer");
     });
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.remember_table_sort(&orders, None);
+        view.update(cx, |view, cx| {
+            view.remember_table_sort(&orders, None, cx);
+            view.refresh_table(cx);
         })
     });
-    cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&orders, window, cx)));
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, orders);
-        assert!(view.table_sort(&orders).is_none());
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid_table(), &orders);
+        assert!(view.table_sort(&orders, cx).is_none());
+        assert_eq!(view.status, "Refreshed the table");
     });
 }
 
@@ -3661,7 +3693,7 @@ fn closing_a_table_tab_loads_the_table_that_becomes_active(cx: &mut TestAppConte
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&customers, window, cx)));
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, customers, "{}", view.status)
+        assert_eq!(*view.grid_table(), customers, "{}", view.status)
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -3677,7 +3709,8 @@ fn closing_a_table_tab_loads_the_table_that_becomes_active(cx: &mut TestAppConte
         };
         assert_eq!(shown.name, "orders");
         assert_eq!(
-            view.catalog.grid_table, shown,
+            *view.grid_table(),
+            shown,
             "the grid now holds the table whose tab is shown"
         );
     });
@@ -3981,7 +4014,7 @@ fn grid_paste_shortcut_stages_clipboard_values(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("Shortcut value".into()));
         view.update(cx, |view, cx| {
-            view.tabs.open_table(&view.catalog.grid_table);
+            view.tabs.open_table(&view.grid_table().clone());
             view.update_grid(cx, |grid| {
                 grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
             });
@@ -4006,7 +4039,7 @@ fn paste_shortcut_in_filter_does_not_edit_grid(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("filter text".into()));
         view.update(cx, |view, cx| {
-            view.tabs.open_table(&view.catalog.grid_table);
+            view.tabs.open_table(&view.grid_table().clone());
             view.update_grid(cx, |grid| {
                 grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
             });
@@ -4092,7 +4125,7 @@ fn a_saved_edit_is_verified_even_when_it_leaves_the_filter(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn a_refused_reload_after_a_save_reports_no_false_verification_error(cx: &mut TestAppContext) {
+fn a_query_grid_edit_does_not_block_the_reload_after_a_table_save(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     let write = write_session(&path, false);
@@ -4116,9 +4149,14 @@ fn a_refused_reload_after_a_save_reports_no_false_verification_error(cx: &mut Te
         })
     });
     until(&view, cx, "the save finishes", |view| !view.save.busy);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.save.busy, "{}", view.status);
-        assert!(view.status.contains("not reloaded"), "{}", view.status);
+        assert!(view.status.contains("verified by re-reading"), "{}", view.status);
+        assert_eq!(
+            view.query_pane.read(cx).cell_edit.edits.len(),
+            1,
+            "the query draft stays"
+        );
         assert!(
             !view
                 .notices
@@ -4144,7 +4182,7 @@ fn cells_stay_locked_until_the_table_reloads_after_a_save(cx: &mut TestAppContex
             view.save.busy = true;
             view.save.active_generation = Some(generation);
             view.finish_save(
-                id,
+                (id, view.grid_table().clone()),
                 generation,
                 "Saved".into(),
                 Ok((
@@ -4179,7 +4217,7 @@ fn failed_save_and_discard_clear_verification_records(cx: &mut TestAppContext) {
             view.save.checks = vec![check.clone()];
             let generation = view.save.generation;
             view.finish_save(
-                uuid::Uuid::new_v4(),
+                (uuid::Uuid::new_v4(), view.grid_table().clone()),
                 generation,
                 "Saved".into(),
                 Err("offline".into()),
@@ -4564,7 +4602,7 @@ fn a_rule_value_that_cannot_be_written_safely_still_runs_as_a_result(cx: &mut Te
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
-        assert!(view.table_where(&view.catalog.grid_table, cx).is_empty());
+        assert!(view.table_where(view.grid_table(), cx).is_empty());
     });
 }
 
@@ -4664,17 +4702,17 @@ fn a_rule_opened_for_one_table_is_not_applied_to_another(cx: &mut TestAppContext
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
-            view.catalog.grid_table = bookie_core::TableInfo {
+            view.set_grid_table(bookie_core::TableInfo {
                 schema: None,
                 name: "a_different_table".into(),
-            };
+            });
             view.run_filter_rule(cx);
         })
     });
     view.read_with(cx, |view, cx| {
         assert!(!view.filters(cx).rule.open);
         assert_eq!(view.status, "The table changed; open the filter again");
-        assert!(view.table_where(&view.catalog.grid_table, cx).is_empty());
+        assert!(view.table_where(view.grid_table(), cx).is_empty());
     });
 }
 
@@ -4749,10 +4787,10 @@ fn show_create_on_a_view_shows_the_view_definition(cx: &mut TestAppContext) {
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.catalog.grid_table = TableInfo {
+            view.set_grid_table(TableInfo {
                 schema: None,
                 name: "big_orders".into(),
-            };
+            });
             view.show_create_table(cx);
         })
     });

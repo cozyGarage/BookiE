@@ -20,7 +20,7 @@ impl GridView {
             self.status = "Connect to a database to compare schemas".into();
             return;
         };
-        let current_schema = self.catalog.grid_table.schema.clone();
+        let current_schema = self.grid_table().schema.clone();
         self.status = "Comparing schemas…".into();
         self.begin_background(
             Work::Tool(crate::ToolKind::SchemaCompare),

@@ -55,8 +55,7 @@ impl RowInspector {
 
 impl GridView {
     pub(crate) fn ensure_row_inspector(&mut self, cx: &mut Context<Self>) {
-        if self.row_detail_open
-            && matches!(self.tabs.current(), crate::Tab::Table(table) if table == &self.catalog.grid_table)
+        if self.row_detail_open && matches!(self.tabs.current(), crate::Tab::Table(table) if table == self.grid_table())
         {
             self.ensure_table_keys(cx);
             self.ensure_row_references(cx);
@@ -67,7 +66,7 @@ impl GridView {
         let Some(live) = self.live.clone() else {
             return;
         };
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         if self.grid_is_query || table.name.is_empty() || self.row_inspector.keys_requested.as_ref() == Some(&table) {
             return;
         }
@@ -89,7 +88,7 @@ impl GridView {
                 .spawn(async move { query_session.table_structure(&query_table) })
                 .await;
             this.update(cx, |this, cx| {
-                if !this.is_current_session(&live) || this.catalog.grid_table != table {
+                if !this.is_current_session(&live) || *this.grid_table() != table {
                     return;
                 }
                 if let Ok(structure) = structure {
@@ -119,7 +118,7 @@ impl GridView {
             .row_inspector
             .keys
             .clone()
-            .filter(|keys| keys.table == self.catalog.grid_table)
+            .filter(|keys| keys.table == *self.grid_table())
         else {
             return;
         };
@@ -196,7 +195,7 @@ impl GridView {
             .row_inspector
             .keys
             .as_ref()
-            .filter(|keys| keys.table == self.catalog.grid_table)
+            .filter(|keys| keys.table == *self.grid_table())
         else {
             return Vec::new();
         };

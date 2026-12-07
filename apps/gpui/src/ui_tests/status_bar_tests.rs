@@ -488,7 +488,7 @@ fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut T
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_table(&table);
-            view.catalog.grid_table = table.clone();
+            view.set_grid_table(table.clone());
             view.grid_is_query = false;
             view.open_export_file_bar(cx);
         });
@@ -519,6 +519,6 @@ fn privacy_hides_the_export_dialog_schema_without_changing_the_target(cx: &mut T
                 "Export table items"
             }));
         });
-        view.read_with(cx, |view, _| assert_eq!(view.catalog.grid_table, table));
+        view.read_with(cx, |view, _| assert_eq!(*view.grid_table(), table));
     }
 }

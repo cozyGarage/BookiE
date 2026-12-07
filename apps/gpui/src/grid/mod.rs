@@ -37,6 +37,7 @@ pub(crate) mod row_review_tests;
 pub(crate) mod scroll_pace;
 pub(crate) mod selection_stats_ui;
 pub(crate) mod set_cells_ui;
+pub(crate) mod table_panes;
 #[cfg(test)]
 pub(crate) mod typed_value_ui_tests;
 pub(crate) mod view_state;

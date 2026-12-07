@@ -134,7 +134,7 @@ impl GridView {
             column: cursor.column,
         };
         let (generation, cancel) = self.begin_fk_lookup();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let current_session = live.clone();
         let current_table = table.clone();
         self.status = "Loading referenced values…".into();

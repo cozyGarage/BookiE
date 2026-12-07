@@ -334,7 +334,7 @@ impl GridView {
             return;
         }
         let columns = if table_only {
-            match self.table_sql_columns(&self.catalog.grid_table, cx) {
+            match self.table_sql_columns(self.grid_table(), cx) {
                 Ok(columns) => columns,
                 Err(message) => {
                     self.status = message.into();
@@ -373,7 +373,7 @@ impl GridView {
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
-        let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
+        let target = (!self.grid_is_query).then(|| self.grid_table().clone());
         let column = self.grid(cx).cell_cursor.map_or(0, |cursor| cursor.column);
         let csv = self.csv_options();
         let count = selection.count();
@@ -508,7 +508,7 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let columns = column_infos_for(self.grid(cx).source.columns());
-        let target = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
+        let target = (!self.grid_is_query).then(|| self.grid_table().clone());
         let column = self.grid(cx).cell_cursor.map_or(0, |cursor| cursor.column);
         let csv = self.csv_options();
         self.status = "Preparing CSV clipboard copy…".into();

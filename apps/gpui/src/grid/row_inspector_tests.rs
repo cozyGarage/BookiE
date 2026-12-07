@@ -49,7 +49,7 @@ fn row_inspector_loads_keys_only_when_visible_on_its_table(cx: &mut TestAppConte
     cx.run_until_parked();
     view.read_with(cx, |view, _| assert!(view.row_inspector.keys.is_none()));
 
-    let table = view.read_with(cx, |view, _| view.catalog.grid_table.clone());
+    let table = view.read_with(cx, |view, _| view.grid_table().clone());
     view.update(cx, |view, cx| {
         view.tabs.open_home();
         view.row_detail_open = true;
@@ -148,7 +148,7 @@ fn wrap_text_toggles_from_the_palette_and_foreign_key_columns_are_links(cx: &mut
     view.read_with(cx, |view, _| assert!(!view.wrap_text));
 
     view.update(cx, |view, cx| {
-        let table = view.catalog.grid_table.clone();
+        let table = view.grid_table().clone();
         let names: Vec<String> = view
             .grid(cx)
             .source

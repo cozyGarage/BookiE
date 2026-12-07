@@ -63,7 +63,7 @@ impl GridView {
                 ascending: true,
             });
         }
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         self.update_filters(cx, |filters| {
             filters.sort.keys = keys;
             filters.sort.table = Some(table);
@@ -139,7 +139,7 @@ impl GridView {
     }
 
     pub(crate) fn apply_sort_dialog(&mut self, cx: &mut Context<Self>) {
-        if self.filters(cx).sort.table.as_ref() != Some(&self.catalog.grid_table) {
+        if self.filters(cx).sort.table.as_ref() != Some(self.grid_table()) {
             self.update_filters(cx, |filters| filters.sort.open = false);
             self.status = "The table changed; open Sort by again".into();
             cx.notify();

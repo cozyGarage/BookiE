@@ -611,7 +611,7 @@ fn pinned_columns_stay_visible_after_scroll_and_tab_reopen(cx: &mut TestAppConte
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let table = view.catalog.grid_table.clone();
+            let table = view.grid_table().clone();
             view.tabs.close(view.tabs.active);
             view.tabs.open_table(&table);
             view.sync_table(window, cx);
@@ -862,10 +862,15 @@ fn clear_sort_menu_works_when_the_result_has_no_rows(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
     view.update(cx, |view, cx| {
         view.grid_is_query = true;
-        view.table_sorts.push((
-            view.catalog.grid_table.clone(),
-            bookie_app_services::sort_keys::SortKeys::single("previous_table_sort", true),
-        ));
+        let table = view.grid_table().clone();
+        view.remember_table_sort(
+            &table,
+            Some(bookie_app_services::sort_keys::SortKeys::single(
+                "previous_table_sort",
+                true,
+            )),
+            cx,
+        );
         view.update_grid(cx, |grid| {
             grid.local_sort = Some(bookie_app_services::sort_keys::SortKeys::single("id", false))
         });

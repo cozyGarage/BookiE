@@ -61,7 +61,7 @@ impl GridView {
             return;
         }
         self.insert.loading = true;
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let asked = (self.save.generation, table.clone(), live.writable);
         let asked_session = live.clone();
         self.status = "Reading the table's columns…".into();
@@ -89,7 +89,7 @@ impl GridView {
                 this.insert.loading = false;
                 let now = (
                     this.save.generation,
-                    this.catalog.grid_table.clone(),
+                    this.grid_table().clone(),
                     this.live.as_ref().and_then(|live| live.writable),
                 );
                 if now != asked || !this.is_current_session(&asked_session) || this.import.open || this.structure.open {
@@ -224,7 +224,7 @@ impl GridView {
             })
             .collect();
         let labels = ReviewLabels {
-            title: format!("Insert 1 row into {}?", self.catalog.grid_table.name),
+            title: format!("Insert 1 row into {}?", self.grid_table().name),
             done: "Inserted 1 row".into(),
             cancelled: "Canceled the insert; no row was added",
             review: "Review the new row, then insert or cancel".into(),

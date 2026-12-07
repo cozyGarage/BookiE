@@ -125,7 +125,7 @@ impl GridView {
             return;
         };
         let request = self.begin_info_request();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         self.status = format!("Reading the structure of {}…", table.name);
         cx.spawn(async move |this, cx| {
             let asked = table.clone();
@@ -163,7 +163,7 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if !this.is_current_session(&owning_connection) || this.catalog.grid_table != asked {
+                if !this.is_current_session(&owning_connection) || *this.grid_table() != asked {
                     return;
                 }
                 match read {
@@ -242,9 +242,9 @@ impl GridView {
         let confirm = if unique { "Create unique index" } else { kind.title() };
         let labels = ReviewLabels {
             title: if comment_change {
-                format!("{confirm} on {}?", self.catalog.grid_table.name)
+                format!("{confirm} on {}?", self.grid_table().name)
             } else {
-                format!("{confirm} {name} on {}?", self.catalog.grid_table.name)
+                format!("{confirm} {name} on {}?", self.grid_table().name)
             },
             done: if comment_change {
                 "Comment updated".into()
@@ -272,10 +272,10 @@ impl GridView {
             ),
             reconnect: match kind {
                 StructureChangeKind::RenameTable => Some(bookie_core::TableInfo {
-                    schema: self.catalog.grid_table.schema.clone(),
+                    schema: self.grid_table().schema.clone(),
                     name: name.clone(),
                 }),
-                StructureChangeKind::DropTable => Some(self.catalog.grid_table.clone()),
+                StructureChangeKind::DropTable => Some(self.grid_table().clone()),
                 _ => None,
             },
         };

@@ -60,13 +60,7 @@ fn simple_op(op: Op) -> SimpleOp {
 impl GridView {
     fn saved_filter_target(&self) -> Option<(Uuid, Option<String>, String)> {
         let (id, _) = self.saved_connection()?;
-        (!self.grid_is_query).then(|| {
-            (
-                *id,
-                self.catalog.grid_table.schema.clone(),
-                self.catalog.grid_table.name.clone(),
-            )
-        })
+        (!self.grid_is_query).then(|| (*id, self.grid_table().schema.clone(), self.grid_table().name.clone()))
     }
 
     pub(crate) fn saved_filter_enabled(&self) -> bool {
@@ -100,7 +94,7 @@ impl GridView {
             .server_filter(cx)
             .applied
             .iter()
-            .find(|(identity, _, _)| *identity == self.catalog.grid_table)
+            .find(|(identity, _, _)| *identity == *self.grid_table())
             .and_then(|(_, _, rules)| rules.clone());
         let server_side = active_rules.is_some();
         let set = if let Some(rules) = active_rules {

@@ -271,7 +271,7 @@ impl GridView {
     fn can_load_fk_labels(&self) -> bool {
         self.fonts.settings.foreign_key_labels
             && !self.grid_is_query
-            && matches!(self.tabs.current(), bookie_gpui::shell::Tab::Table(table) if *table == self.catalog.grid_table)
+            && matches!(self.tabs.current(), bookie_gpui::shell::Tab::Table(table) if *table == *self.grid_table())
     }
 
     pub(crate) fn start_fk_labels(&mut self, cx: &mut Context<Self>) {
@@ -303,7 +303,7 @@ impl GridView {
         self.fk_label_requests.request = Some((self.grid(cx).source.clone(), indices.clone()));
         let generation = self.fk_label_work.generation;
         let cancel = self.fk_label_work.cancel.clone();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let source = self.grid(cx).source.clone();
         let requested_indices = indices.clone();
         cx.spawn(async move |this, cx| {
@@ -318,7 +318,7 @@ impl GridView {
                 if !this.fk_label_work.is_current(generation)
                     || !this.is_current_session(&session)
                     || !this.can_load_fk_labels()
-                    || this.catalog.grid_table != table
+                    || *this.grid_table() != table
                     || !std::sync::Arc::ptr_eq(&this.grid(cx).source, &source)
                 {
                     return;

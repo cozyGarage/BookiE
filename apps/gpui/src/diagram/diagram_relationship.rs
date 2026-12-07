@@ -297,7 +297,7 @@ mod tests {
                     schema: None,
                     name: "customers".into(),
                 };
-                assert_ne!(source, view.catalog.grid_table);
+                assert_ne!(&source, view.grid_table());
                 view.review_diagram_foreign_key(
                     source,
                     ForeignKeyInfo {

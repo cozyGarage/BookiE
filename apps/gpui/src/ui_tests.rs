@@ -23,6 +23,7 @@ mod scripted_race_tests;
 mod state_isolation_tests;
 pub(crate) mod status_bar_tests;
 pub(crate) mod streamed_grid_tests;
+pub(crate) mod table_tab_tests;
 pub(crate) mod test_config;
 pub(crate) mod test_kit;
 mod themes;
@@ -510,25 +511,28 @@ fn a_staged_table_edit_and_its_undo_survive_a_visit_to_the_query_grid(cx: &mut T
 }
 
 #[gpui::test]
-fn a_different_table_loaded_behind_the_query_grid_drops_the_old_tables_undo_history(cx: &mut TestAppContext) {
+fn a_table_loaded_behind_the_query_grid_starts_with_its_own_undo_history(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    cx.update(|_, cx| {
-        view.update(cx, |view, cx| {
-            view.record_edit((0, 1), Cell::Text("X".into()), cx);
-            view.undo_edit(cx);
-            assert!(view.cell_edit(cx).edits.is_empty());
-            assert_eq!(view.cell_edit(cx).redo.len(), 1);
-            view.tabs.open_query();
-            view.sync_grid_owner(cx);
-            let other = bookie_gpui::shell::table_info("other_table");
-            let source = view.table_pane.read(cx).view.source.clone();
-            assert!(view.cache_loaded_table(other, source, cx));
-            let table = &view.table_pane.read(cx).cell_edit;
-            assert!(
-                table.undo.is_empty() && table.redo.is_empty(),
-                "the new table starts with no history"
-            );
-        })
+    view.update(cx, |view, cx| {
+        view.record_edit((0, 1), Cell::Text("X".into()), cx);
+        view.undo_edit(cx);
+        assert!(view.cell_edit(cx).edits.is_empty());
+        assert_eq!(view.cell_edit(cx).redo.len(), 1);
+        view.tabs.open_query();
+        view.sync_grid_owner(cx);
+        let other = bookie_gpui::shell::table_info("other_table");
+        let source = view.shown_table_pane().read(cx).view.source.clone();
+        assert!(view.cache_loaded_table(other.clone(), source, cx));
+        let table = &view.table_pane_for(&other).unwrap().read(cx).cell_edit;
+        assert!(
+            table.undo.is_empty() && table.redo.is_empty(),
+            "the new table starts with no history"
+        );
+        assert_eq!(
+            view.shown_table_pane().read(cx).cell_edit.redo.len(),
+            1,
+            "the first table keeps its own history"
+        );
     });
 }
 
@@ -549,7 +553,7 @@ fn query_and_table_edits_stay_in_their_own_grid(cx: &mut TestAppContext) {
             assert_eq!(query.edits.len(), 1);
             assert_eq!(query.edits.get(&(2, 1)), Some(&query_value));
             assert_eq!(query.undo.len(), 1);
-            let staged = &view.table_pane.read(cx).cell_edit;
+            let staged = &view.shown_table_pane().read(cx).cell_edit;
             assert_eq!(staged.edits.len(), 1);
             assert_eq!(staged.edits.get(&(1, 1)), Some(&table_value));
             assert_eq!(staged.undo.len(), 1);
@@ -557,7 +561,7 @@ fn query_and_table_edits_stay_in_their_own_grid(cx: &mut TestAppContext) {
             view.undo_edit(cx);
             assert!(view.cell_edit(cx).edits.is_empty(), "undo only touches the query grid");
             assert_eq!(
-                view.table_pane.read(cx).cell_edit.edits.get(&(1, 1)),
+                view.shown_table_pane().read(cx).cell_edit.edits.get(&(1, 1)),
                 Some(&table_value)
             );
 
@@ -780,8 +784,11 @@ fn a_find_started_on_one_grid_never_lands_on_the_other(cx: &mut TestAppContext) 
             view.filters(cx).cursor.matches.is_empty(),
             "the query grid got the table matches"
         );
-        assert!(view.table_pane.read(cx).filters.cursor.matches.is_empty());
-        assert_eq!(view.table_pane.read(cx).filters.find.read(cx).content(), "Sample 7");
+        assert!(view.shown_table_pane().read(cx).filters.cursor.matches.is_empty());
+        assert_eq!(
+            view.shown_table_pane().read(cx).filters.find.read(cx).content(),
+            "Sample 7"
+        );
     });
 }
 
@@ -1284,10 +1291,7 @@ fn the_quick_switcher_lists_tables_filters_them_and_opens_the_chosen_one(cx: &mu
 fn the_quick_switcher_shows_the_cached_column_match_reason(cx: &mut TestAppContext) {
     let (view, cx, _orders) = live_ui_tests::open_live(cx);
     let (live, table) = view.read_with(cx, |view, _| {
-        (
-            view.live.clone().expect("live session"),
-            view.catalog.grid_table.clone(),
-        )
+        (view.live.clone().expect("live session"), view.grid_table().clone())
     });
     live.table_columns(&table).expect("load the fixture columns");
 
@@ -1305,7 +1309,7 @@ fn the_quick_switcher_shows_the_cached_column_match_reason(cx: &mut TestAppConte
 fn the_quick_switcher_shows_the_table_comment_match_reason(cx: &mut TestAppContext) {
     let (view, cx, _orders) = live_ui_tests::open_live(cx);
     view.update(cx, |view, _| {
-        let table = &view.catalog.grid_table;
+        let table = view.grid_table();
         view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
             schema: table.schema.clone(),
             name: table.name.clone(),
@@ -1702,7 +1706,7 @@ fn the_home_tab_has_no_grid_so_arrow_keys_do_nothing_until_the_table_tab_is_back
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("open synthetic");
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert!(view.tabs.shows_grid()));
+    view.read_with(cx, |view, _| assert!(view.shows_grid()));
     cx.simulate_keystrokes("down");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.grid(cx).cell_cursor.map(|c| c.row), Some(1))
@@ -1756,7 +1760,7 @@ fn the_query_and_the_table_each_draw_their_own_table_state(cx: &mut TestAppConte
     let (view, cx) = open(cx);
     let (table_side, query_side) = view.read_with(cx, |view, app| {
         (
-            view.table_pane.read(app).table.clone(),
+            view.shown_table_pane().read(app).table.clone(),
             view.query_pane.read(app).table.clone(),
         )
     });
@@ -1835,7 +1839,7 @@ fn the_sidebar_locate_regex_and_active_only_controls_filter_the_tree(cx: &mut Te
                 true,
                 bookie_gpui::shell::SidebarFilter {
                     regex: true,
-                    active_only: false,
+                    active_only: None,
                 },
             );
             assert_eq!(
@@ -1852,7 +1856,7 @@ fn the_sidebar_locate_regex_and_active_only_controls_filter_the_tree(cx: &mut Te
                 true,
                 bookie_gpui::shell::SidebarFilter {
                     regex: false,
-                    active_only: true,
+                    active_only: Some(view.grid_table()),
                 },
             );
             assert_eq!(

@@ -341,7 +341,7 @@ impl GridView {
 impl GridView {
     fn referenced_by_section(&self, theme: Theme, cx: &mut gpui::Context<Self>) -> Option<Div> {
         let keys = self.row_inspector.keys.as_ref()?;
-        if keys.table != self.catalog.grid_table || keys.referenced_by.is_empty() {
+        if keys.table != *self.grid_table() || keys.referenced_by.is_empty() {
             return None;
         }
         let rows = &self.row_inspector.references;
