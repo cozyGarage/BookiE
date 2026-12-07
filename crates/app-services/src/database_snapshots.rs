@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bookie_core::{
     DatabaseSnapshotDispatch, DatabaseSnapshotInfo, DatabaseSnapshotMetadata, DatabaseSnapshotObjectKind,
-    DatabaseSnapshotPreflight, DatabaseSnapshotSession, DriverError, OperationControl,
+    DatabaseSnapshotPreflight, DatabaseSnapshotRestoreMode, DatabaseSnapshotSession, DriverError, OperationControl,
 };
 pub use bookie_storage::{DatabaseSnapshotIntent, SnapshotIntentOperation, SnapshotRecoveryPhase};
 use bookie_storage::{MAX_SNAPSHOTS_PER_DATABASE, SnapshotCatalog, SnapshotStore, StoredDatabaseSnapshot};
@@ -19,6 +19,7 @@ pub struct DatabaseSnapshotCatalog {
     pub local: SnapshotCatalog,
     pub server_objects: Vec<DatabaseSnapshotInfo>,
     pub preflight: DatabaseSnapshotPreflight,
+    pub restore_mode: DatabaseSnapshotRestoreMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub struct RestoredDatabaseSnapshot {
     pub snapshot_name: String,
     pub safety_copy: Option<StoredDatabaseSnapshot>,
     pub preflight: DatabaseSnapshotPreflight,
+    pub restore_mode: DatabaseSnapshotRestoreMode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +77,7 @@ pub async fn list_database_snapshots_authorized(
         local,
         server_objects,
         preflight,
+        restore_mode: session.restore_mode(),
     })
 }
 
@@ -142,6 +145,15 @@ pub async fn review_database_snapshot_recovery_authorized(
                     .await
                     .map_err(storage_error)?;
                 SnapshotRecoveryResolution::RecordedDeletedSnapshot
+            }
+            (SnapshotIntentOperation::Restore, SnapshotRecoveryPhase::NativeRestoreCompleted)
+                if intent.staging_name.is_none() && intent.safety_copy_name.is_none() =>
+            {
+                store
+                    .complete_restore(&identity, intent.id, None)
+                    .await
+                    .map_err(storage_error)?;
+                SnapshotRecoveryResolution::RecordedRestoredSnapshot
             }
             (SnapshotIntentOperation::Restore, SnapshotRecoveryPhase::TargetPromoted) => {
                 let staging_absent = intent
@@ -263,6 +275,7 @@ pub async fn restore_database_snapshot_authorized(
     policy_dispatched: Arc<AtomicBool>,
 ) -> Result<RestoredDatabaseSnapshot, DriverError> {
     let identity = session.identity().clone();
+    let restore_mode = session.restore_mode();
     let preflight = session.preflight(control).await?;
     require_capability(preflight.can_restore, &preflight.unavailable_reasons)?;
     let catalog = store.catalog().await.map_err(storage_error)?;
@@ -280,6 +293,14 @@ pub async fn restore_database_snapshot_authorized(
         return Err(DriverError::PolicyDenied(
             "the selected managed snapshot is no longer available on the server".into(),
         ));
+    }
+    if restore_mode == DatabaseSnapshotRestoreMode::NativeDestructive {
+        if record.kind != DatabaseSnapshotObjectKind::Snapshot {
+            return Err(DriverError::PolicyDenied(
+                "the native database restore can use only a server snapshot, not a BookiE safety copy".into(),
+            ));
+        }
+        return restore_native_snapshot(session, store, record, preflight, control, policy_dispatched).await;
     }
     ensure_snapshot_capacity(&server_objects, 1)?;
     let safety_metadata = session.capture_metadata(control).await?;
@@ -314,7 +335,91 @@ pub async fn restore_database_snapshot_authorized(
         snapshot_name: record.name,
         safety_copy: Some(safety_copy),
         preflight,
+        restore_mode,
     })
+}
+
+async fn restore_native_snapshot(
+    session: &mut dyn DatabaseSnapshotSession,
+    store: &SnapshotStore,
+    record: StoredDatabaseSnapshot,
+    preflight: DatabaseSnapshotPreflight,
+    control: &OperationControl,
+    policy_dispatched: Arc<AtomicBool>,
+) -> Result<RestoredDatabaseSnapshot, DriverError> {
+    let identity = session.identity().clone();
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(native_restore_intent(identity.clone(), id, &record))
+        .await
+        .map_err(storage_error)?;
+    let dispatch = StoreDispatch::new(
+        store.clone(),
+        identity.clone(),
+        id,
+        SnapshotRecoveryPhase::NativeRestoreDispatched,
+        policy_dispatched,
+    );
+    if let Err(error) = session
+        .restore_native(&record.name, &record.metadata, control, &dispatch)
+        .await
+    {
+        if dispatch.is_dispatched() {
+            return Err(unknown_native_restore(error));
+        }
+        store
+            .abandon_before_dispatch(&identity, id)
+            .await
+            .map_err(storage_error)?;
+        return Err(error);
+    }
+    store
+        .advance_intent(&identity, id, SnapshotRecoveryPhase::NativeRestoreCompleted)
+        .await
+        .map_err(|error| DriverError::OperationOutcomeUnknown {
+            source: Box::new(storage_error(error)),
+        })?;
+    store.complete_restore(&identity, id, None).await.map_err(|error| {
+        DriverError::Internal(format!(
+            "the database was restored, but the completed operation could not be finalized locally: {}",
+            storage_error(error)
+        ))
+    })?;
+    Ok(RestoredDatabaseSnapshot {
+        snapshot_name: record.name,
+        safety_copy: None,
+        preflight,
+        restore_mode: DatabaseSnapshotRestoreMode::NativeDestructive,
+    })
+}
+
+fn native_restore_intent(
+    identity: bookie_core::DatabaseSnapshotIdentity,
+    id: Uuid,
+    record: &StoredDatabaseSnapshot,
+) -> StoredIntent {
+    StoredIntent {
+        id,
+        identity,
+        operation: SnapshotIntentOperation::Restore,
+        snapshot_name: record.name.clone(),
+        label: None,
+        staging_name: None,
+        safety_copy_name: None,
+        phase: SnapshotRecoveryPhase::IntentWritten,
+        metadata: Some(record.metadata.clone()),
+        safety_metadata: None,
+    }
+}
+
+fn unknown_native_restore(error: DriverError) -> DriverError {
+    if matches!(error, DriverError::OperationOutcomeUnknown { .. }) {
+        error
+    } else {
+        DriverError::OperationOutcomeUnknown {
+            source: Box::new(error),
+        }
+    }
 }
 
 pub async fn delete_database_snapshot_authorized(

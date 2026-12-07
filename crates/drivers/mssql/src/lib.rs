@@ -26,6 +26,7 @@ mod errors;
 mod info;
 mod schema_types;
 mod session;
+mod snapshot;
 mod variant_guard;
 mod view_editability;
 mod zoned;
@@ -71,6 +72,21 @@ impl DatabaseDriver for MssqlDriver {
 
     fn supports_database_listing(&self) -> bool {
         true
+    }
+
+    fn snapshot_support(&self) -> bookie_core::DatabaseSnapshotSupport {
+        bookie_core::DatabaseSnapshotSupport::NativeSnapshot
+    }
+
+    fn snapshot_recovery_maintenance_database(&self, target_database: &str) -> Option<&'static str> {
+        if ["master", "model", "tempdb"]
+            .iter()
+            .any(|name| target_database.eq_ignore_ascii_case(name))
+        {
+            None
+        } else {
+            Some("master")
+        }
     }
 
     fn id(&self) -> &'static str {
@@ -1099,6 +1115,58 @@ impl Connection for MssqlConnection {
     async fn ping(&self) -> Result<(), DriverError> {
         let mut client = self.client().await?;
         exec_simple(&mut client, "SELECT 1").await
+    }
+
+    async fn open_database_snapshot_session(
+        &self,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::DatabaseSnapshotSession>, DriverError> {
+        check_pre_dispatch(control)?;
+        let source_session_id = self
+            .run_abandonable(
+                async {
+                    let mut client = self.client().await?;
+                    let result = self
+                        .query_result(&mut client, "SELECT CONVERT(bigint, @@SPID)", &[], 1)
+                        .await?;
+                    result
+                        .rows
+                        .first()
+                        .and_then(|row| as_i64(row.first()))
+                        .filter(|session_id| *session_id > 50)
+                        .ok_or_else(|| DriverError::Internal("SQL Server did not return its session ID".into()))
+                },
+                control,
+            )
+            .await?;
+        let options = self.session_options.clone();
+        let source_database = options.database.clone();
+        let session = snapshot::MssqlSnapshotSession::open(
+            options,
+            source_database,
+            self.session_options.read_only,
+            Some(source_session_id),
+            control,
+        )
+        .await?;
+        Ok(Box::new(session))
+    }
+
+    async fn open_database_snapshot_recovery_session(
+        &self,
+        target_database: &str,
+        control: &OperationControl,
+    ) -> Result<Box<dyn bookie_core::DatabaseSnapshotSession>, DriverError> {
+        check_pre_dispatch(control)?;
+        let session = snapshot::MssqlSnapshotSession::open(
+            self.session_options.clone(),
+            target_database.to_owned(),
+            true,
+            None,
+            control,
+        )
+        .await?;
+        Ok(Box::new(session))
     }
 
     fn supports_server_cancellation(&self) -> bool {

@@ -757,6 +757,10 @@ impl DatabaseSnapshotSession for PgSnapshotSession {
         &self.identity
     }
 
+    fn restore_mode(&self) -> bookie_core::DatabaseSnapshotRestoreMode {
+        bookie_core::DatabaseSnapshotRestoreMode::StagedWithSafetyCopy
+    }
+
     fn generated_name(
         &self,
         kind: DatabaseSnapshotObjectKind,
