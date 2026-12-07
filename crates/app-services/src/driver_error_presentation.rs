@@ -21,6 +21,7 @@ pub enum DriverFailurePresentation {
     Disconnected,
     ReadOnly,
     PolicyDenied(String),
+    WriteCapabilityDenied(String),
     Unsupported(String),
     Internal(String),
     Cancelled,

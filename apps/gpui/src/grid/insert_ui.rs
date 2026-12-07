@@ -47,6 +47,15 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
+        if !self
+            .grid
+            .source
+            .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
+        {
+            self.status = "The current database role is not permitted to insert rows into this table".into();
+            cx.notify();
+            return;
+        }
         if let Some(refusal) = self.grid.source.view_access().and_then(ViewAccess::insert_refusal) {
             self.status = refusal;
             return;
@@ -57,9 +66,24 @@ impl GridView {
         let asked_session = live.clone();
         self.status = "Reading the table's columns…".into();
         cx.spawn(async move |this, cx| {
-            let columns = cx
+            let result = cx
                 .background_executor()
-                .spawn(async move { live.table_columns(&table) })
+                .spawn(async move {
+                    let capabilities = live
+                        .table_write_capabilities_controlled(&table, &tokio_util::sync::CancellationToken::new())
+                        .unwrap_or_else(|_| bookie_core::ObjectWriteCapabilities::unknown());
+                    let limited = matches!(
+                        &capabilities.insert,
+                        bookie_core::WriteCapability::ColumnLimited { .. }
+                    );
+                    let columns = live.table_columns(&table)?.into_iter().filter(|column| {
+                        bookie_app_services::write_capabilities::column_not_denied(
+                            &capabilities.insert,
+                            &column.name,
+                        )
+                    }).collect::<Vec<_>>();
+                    Ok::<_, String>((columns, limited))
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.insert.loading = false;
@@ -73,8 +97,20 @@ impl GridView {
                     cx.notify();
                     return;
                 }
-                match columns {
-                    Ok(columns) => this.show_insert_form(&columns, cx),
+                match result {
+                    Ok((columns, limited)) if limited && columns.is_empty() => {
+                        this.status = "The current database role has no insertable columns on this table".into();
+                    }
+                    Ok((columns, limited)) => {
+                        this.show_insert_form(&columns, cx);
+                        if limited {
+                            this.status = if this.insert.open {
+                                "Only INSERT-permitted columns are shown. The database may require an omitted column with no default.".into()
+                            } else {
+                                "No editable INSERT-permitted columns are available; the database must supply every required value.".into()
+                            };
+                        }
+                    }
                     Err(message) => this.report_failure("add a row", &message),
                 }
                 cx.notify();
@@ -85,7 +121,7 @@ impl GridView {
     }
 
     pub(crate) fn duplicate_active_row_enabled(&self) -> bool {
-        self.row_change_enabled() && self.grid.cell_cursor.is_some() && !self.grid_is_query
+        self.insert_operation_enabled() && self.grid.cell_cursor.is_some() && !self.grid_is_query
     }
 
     pub(crate) fn duplicate_active_row(&mut self, cx: &mut Context<Self>) {

@@ -915,7 +915,16 @@ mod tests {
             "INSERT INTO notes VALUES (1, 1)",
         ] {
             writer
-                .apply(&[(sql.into(), Vec::new())], &[], &cancel)
+                .apply(
+                    &bookie_core::TableInfo {
+                        schema: None,
+                        name: "orders".into(),
+                    },
+                    &bookie_app_services::write_capabilities::TableWriteIntent::Other,
+                    &[(sql.into(), Vec::new())],
+                    &[],
+                    &cancel,
+                )
                 .ok()
                 .expect("prepare fixture");
         }
@@ -932,7 +941,16 @@ mod tests {
                 .is_some_and(|reference| reference.count == Ok((1, false)))
         });
         writer
-            .apply(&[("INSERT INTO notes VALUES (2, 1)".into(), Vec::new())], &[], &cancel)
+            .apply(
+                &bookie_core::TableInfo {
+                    schema: None,
+                    name: "notes".into(),
+                },
+                &bookie_app_services::write_capabilities::TableWriteIntent::Other,
+                &[("INSERT INTO notes VALUES (2, 1)".into(), Vec::new())],
+                &[],
+                &cancel,
+            )
             .ok()
             .expect("add reference");
         let (session, table) = view.read_with(cx, |view, _| {

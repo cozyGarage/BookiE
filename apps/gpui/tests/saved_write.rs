@@ -55,6 +55,11 @@ fn run_saved_write() {
     let session = bookie_gpui::live::WriteSession::open_saved(connection_id, sender, None, None).unwrap();
     session
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[("UPDATE orders SET customer = 'saved test' WHERE id = 1".into(), vec![])],
             &[0],
             &tokio_util::sync::CancellationToken::new(),
@@ -63,6 +68,11 @@ fn run_saved_write() {
     let (sender, _receiver) = bookie_app_services::approval_prompt::prompt_channel();
     let session = bookie_gpui::live::WriteSession::open_saved(readonly_id, sender, None, None).unwrap();
     let denied = session.apply(
+        &bookie_core::TableInfo {
+            schema: None,
+            name: "orders".into(),
+        },
+        &bookie_app_services::write_capabilities::TableWriteIntent::Other,
         &[("UPDATE orders SET customer = 'forbidden' WHERE id = 1".into(), vec![])],
         &[0],
         &tokio_util::sync::CancellationToken::new(),
@@ -81,6 +91,11 @@ fn run_saved_write() {
             .unwrap();
     });
     let denied = session.apply(
+        &bookie_core::TableInfo {
+            schema: None,
+            name: "orders".into(),
+        },
+        &bookie_app_services::write_capabilities::TableWriteIntent::Other,
         &[("UPDATE orders SET customer = 'denied' WHERE id = 1".into(), vec![])],
         &[0],
         &tokio_util::sync::CancellationToken::new(),

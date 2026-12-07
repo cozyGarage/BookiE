@@ -4,7 +4,9 @@ use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
-use bookie_core::{ConnectOptions, Connection, DriverError, DriverRegistry, OperationControl, TableInfo};
+use bookie_core::{
+    ConnectOptions, Connection, DriverError, DriverRegistry, ObjectWriteCapabilities, OperationControl, TableInfo,
+};
 use uuid::Uuid;
 
 use crate::database_service::DatabaseService;
@@ -188,6 +190,21 @@ impl ReadSessionStore {
         let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
         session
             .apply_changes_with_messages(statements, expect_one, control)
+            .await
+    }
+
+    pub async fn apply_table_changes_with_messages(
+        &self,
+        id: SessionId,
+        table: &TableInfo,
+        intent: &crate::write_capabilities::TableWriteIntent,
+        statements: &[(String, Vec<bookie_core::Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverFailurePresentation> {
+        let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
+        session
+            .apply_table_changes_with_messages(table, intent, statements, expect_one, control)
             .await
     }
 
@@ -484,6 +501,16 @@ impl ReadSessionStore {
     ) -> Result<Option<bookie_core::ViewEditability>, DriverFailurePresentation> {
         let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
         session.read_view_editability(table, control).await
+    }
+
+    pub async fn read_table_write_capabilities(
+        &self,
+        id: SessionId,
+        table: &TableInfo,
+        control: &OperationControl,
+    ) -> Result<ObjectWriteCapabilities, DriverFailurePresentation> {
+        let session = self.get(id).ok_or(DriverFailurePresentation::Disconnected)?;
+        session.read_table_write_capabilities(table, control).await
     }
 
     pub async fn server_version(

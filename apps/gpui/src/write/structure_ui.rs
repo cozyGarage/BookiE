@@ -42,7 +42,7 @@ pub(crate) fn is_destructive(kind: StructureChangeKind) -> bool {
 
 impl GridView {
     pub(crate) fn row_change_enabled(&self) -> bool {
-        self.can_save_edits()
+        self.can_change_table()
             && self.grid.cell_edit.edits.is_empty()
             && self.grid.compare.is_none()
             && !self.form_open()

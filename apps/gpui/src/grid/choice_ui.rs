@@ -37,6 +37,7 @@ impl ChoiceTarget {
             && view.grid.cell_edit.active.is_none()
             && self.row < view.grid.source.total()
             && self.column < view.grid.source.columns().len()
+            && view.grid.source.update_column_not_denied(self.column)
     }
 }
 

@@ -38,6 +38,7 @@ impl FkTarget {
             && view.grid.cell_edit.active.is_none()
             && self.row < view.grid.source.total()
             && self.column < view.grid.source.columns().len()
+            && view.grid.source.update_column_not_denied(self.column)
     }
 }
 
@@ -117,7 +118,7 @@ impl GridView {
         let Some(cursor) = self.grid.cell_cursor else {
             return;
         };
-        if !self.grid.source.editable() {
+        if !self.grid.source.editable() || !self.grid.source.update_column_not_denied(cursor.column) {
             self.status = "This result cannot be edited".into();
             cx.notify();
             return;

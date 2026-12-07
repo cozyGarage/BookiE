@@ -28,6 +28,11 @@ fn an_audited_write_needs_no_secret_service_and_writes_no_key_file() {
 
     write
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[("UPDATE orders SET customer = 'Memory' WHERE id = 1".into(), Vec::new())],
             &[0],
             &tokio_util::sync::CancellationToken::new(),
