@@ -328,7 +328,7 @@ impl GridView {
                         this.fk_label_requests
                             .record_incomplete(source.clone(), requested_indices.clone());
                     }
-                    this.table.update(cx, |table, cx| {
+                    this.table(cx).update(cx, |table, cx| {
                         let delegate = table.delegate_mut();
                         if delegate.fk_labels.matches_source(&source) {
                             delegate.fk_labels.merge(labels);
@@ -791,7 +791,7 @@ mod tests {
 
         crate::ui_tests::test_kit::until_with_context(&view, cx, "composite foreign-key labels", |view, app| {
             let row = view.grid.source.row(0);
-            view.table
+            view.table(app)
                 .read(app)
                 .delegate()
                 .fk_labels
@@ -832,7 +832,7 @@ mod tests {
         assert_eq!(
             view.read_with(cx, |view, app| {
                 let row = view.grid.source.row(0);
-                view.table
+                view.table(app)
                     .read(app)
                     .delegate()
                     .fk_labels
@@ -845,7 +845,7 @@ mod tests {
         assert_eq!(
             view.read_with(cx, |view, app| {
                 let row = view.grid.source.row(1);
-                view.table
+                view.table(app)
                     .read(app)
                     .delegate()
                     .fk_labels
@@ -880,7 +880,7 @@ mod tests {
         });
         view.update(cx, |view, cx| {
             view.fonts.settings.foreign_key_labels = true;
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 let labels = &mut table.delegate_mut().fk_labels;
                 *labels = ForeignKeyLabels::for_source(source.clone());
                 labels.insert(

@@ -102,7 +102,7 @@ impl GridView {
         }
         self.prepare_tools(window, cx);
         self.note_frame();
-        self.pace_frame(window);
+        self.pace_frame(window, cx);
         self.viewport_rows = self.viewport_rows_for(window);
         self.sidebar
             .collapse_when_narrow(f32::from(window.viewport_size().width));
@@ -112,9 +112,9 @@ impl GridView {
         if self.tabs.shows_grid_for(&self.catalog.grid_table) {
             self.sync_table(window, cx);
         }
-        if self.synced_width != grid_width {
-            self.synced_width = grid_width;
-            let table = self.table.clone();
+        if self.synced_width(cx) != grid_width {
+            self.active_pane().update(cx, |pane, _| pane.synced_width = grid_width);
+            let table = self.table(cx);
             window.on_next_frame(move |_, cx| table.update(cx, |_, cx| cx.notify()));
         }
     }
@@ -194,7 +194,7 @@ impl GridView {
     fn grid_pager(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let count = self.dataset_count();
         let range = (!self.continuous && self.grid.pager.pages() > 1).then(|| self.grid.pager.range());
-        let label = if self.synced_width < PAGER_COMPACT_WIDTH {
+        let label = if self.synced_width(cx) < PAGER_COMPACT_WIDTH {
             compact_page_summary(count, self.grid.source.is_partial(), range)
         } else {
             page_summary(count, self.grid.source.is_partial(), range)
@@ -209,7 +209,7 @@ impl GridView {
                         .on_click(cx.listener(|this, _, _, cx| {
                             if let Some(stream) = this.grid.source.streamed() {
                                 stream.retry_visible_pages();
-                                let visible = this.table.read(cx).delegate().stream_visible_indices();
+                                let visible = this.table(cx).read(cx).delegate().stream_visible_indices();
                                 this.request_stream_rows(&visible, cx);
                                 cx.notify();
                             }
@@ -332,8 +332,8 @@ impl GridView {
     }
 
     fn grid_action_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let compact = self.synced_width < 1000.0;
-        let hidden = self.table.read(cx).delegate().hidden_column_count();
+        let compact = self.synced_width(cx) < 1000.0;
+        let hidden = self.table(cx).read(cx).delegate().hidden_column_count();
         div()
             .flex()
             .flex_1()
@@ -743,10 +743,10 @@ impl Render for GridView {
             window.focus(&name, cx);
         }
         if std::mem::take(&mut self.connection_form.restore_focus) {
-            window.focus(&self.focus, cx);
+            self.focus_grid(window, cx);
         }
         if std::mem::take(&mut self.restore_grid_focus) {
-            window.focus(&self.focus, cx);
+            self.focus_grid(window, cx);
         }
         self.restore_notifications_focus(window, cx);
         if let Some(focus) = self.connection_form.focus_validation.take() {
@@ -800,7 +800,7 @@ impl Render for GridView {
             .when(!self.fonts.settings.ui_family.is_empty(), |root| {
                 root.font_family(self.fonts.settings.ui_family.clone())
             })
-            .track_focus(&self.focus)
+            .track_focus(&self.root_focus)
             .tab_group()
             .on_key_down(cx.listener(Self::key_down))
             .on_mouse_move(cx.listener(Self::drag_resize))

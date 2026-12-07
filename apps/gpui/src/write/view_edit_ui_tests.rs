@@ -44,7 +44,7 @@ fn relation_view(
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));

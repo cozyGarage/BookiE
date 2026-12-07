@@ -83,7 +83,7 @@ impl GridView {
     fn intercept_grid_key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
         let control = control_modifier(modifiers);
-        if !self.grid_key_ready(window, control || modifiers.alt) {
+        if !self.grid_key_ready(window, control || modifiers.alt, cx) {
             return;
         }
         let key = event.keystroke.key.as_str();
@@ -263,9 +263,9 @@ impl GridView {
         }
     }
 
-    fn grid_key_ready(&self, window: &Window, blocked: bool) -> bool {
+    fn grid_key_ready(&self, window: &Window, blocked: bool, cx: &App) -> bool {
         !blocked
-            && self.focus.is_focused(window)
+            && self.table_focus(cx).is_focused(window)
             && self.grid.cell_edit.active.is_none()
             && self.grid.compare.is_none()
             && !self.continuous
@@ -286,7 +286,7 @@ impl GridView {
             }
             return;
         }
-        let projection = self.table.read(cx).delegate().clone_projection();
+        let projection = self.table(cx).read(cx).delegate().clone_projection();
         let current = self.grid.cell_cursor.map(|cursor| Cursor {
             row: cursor.row,
             column: projection.visible_index(cursor.column).unwrap_or(0),
@@ -406,7 +406,7 @@ impl GridView {
             }
             return;
         }
-        if self.focus.is_focused(window)
+        if self.table_focus(cx).is_focused(window)
             && !control
             && matches!(
                 key,
@@ -438,7 +438,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if self.focus.is_focused(window)
+        if self.table_focus(cx).is_focused(window)
             && self.grid.cell_edit.active.is_none()
             && self.grid.compare.is_none()
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
@@ -477,22 +477,22 @@ impl GridView {
             Command::SaveFavorite => self.save_favorite(cx),
             Command::Favorites => self.open_picker(PaletteMode::Favorites, window, cx),
             Command::SaveChanges => self.request_save(cx),
-            Command::DeleteRows if self.focus.is_focused(window) => self.request_delete(cx),
+            Command::DeleteRows if self.table_focus(cx).is_focused(window) => self.request_delete(cx),
             Command::DeleteRows => {}
-            Command::InsertRow if self.focus.is_focused(window) => self.open_insert_form(cx),
+            Command::InsertRow if self.table_focus(cx).is_focused(window) => self.open_insert_form(cx),
             Command::InsertRow => {}
-            Command::Undo if self.focus.is_focused(window) => self.undo_edit(cx),
-            Command::Redo if self.focus.is_focused(window) => self.redo_edit(cx),
+            Command::Undo if self.table_focus(cx).is_focused(window) => self.undo_edit(cx),
+            Command::Redo if self.table_focus(cx).is_focused(window) => self.redo_edit(cx),
             Command::Undo | Command::Redo => {}
             Command::Filter => {
                 self.grid.filter_visible = true;
                 window.focus(&self.grid.filter.read(cx).focus_handle(cx), cx);
             }
-            Command::CopyCells if self.focus.is_focused(window) => self.copy_selection(false, cx),
-            Command::CopyCellsWithHeaders if self.focus.is_focused(window) => self.copy_selection(true, cx),
+            Command::CopyCells if self.table_focus(cx).is_focused(window) => self.copy_selection(false, cx),
+            Command::CopyCellsWithHeaders if self.table_focus(cx).is_focused(window) => self.copy_selection(true, cx),
             Command::CopyCells | Command::CopyCellsWithHeaders => {}
             Command::PasteCells
-                if self.focus.is_focused(window)
+                if self.table_focus(cx).is_focused(window)
                     && self.tabs.shows_grid_for(&self.catalog.grid_table)
                     && self.grid.cell_edit.active.is_none() =>
             {
@@ -552,7 +552,7 @@ impl GridView {
                 }
             }
             _ => {
-                let projection = self.table.read(cx).delegate().clone_projection();
+                let projection = self.table(cx).read(cx).delegate().clone_projection();
                 let current = self.grid.cell_cursor.map(|cursor| Cursor {
                     row: cursor.row,
                     column: projection.visible_index(cursor.column).unwrap_or(0),

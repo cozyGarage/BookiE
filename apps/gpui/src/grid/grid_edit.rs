@@ -61,7 +61,7 @@ impl GridView {
         self.grid.cell_edit.editor.update(cx, |editor, cx| {
             editor.set_text_align(gpui::TextAlign::Left, cx);
         });
-        window.focus(&self.focus, cx);
+        self.focus_grid(window, cx);
         cx.notify();
     }
 

@@ -107,7 +107,7 @@ pub(crate) fn saving_view<'a>(
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -307,7 +307,7 @@ fn a_save_with_an_unknown_outcome_shows_an_error_instead_of_success(cx: &mut Tes
 fn save_in_the_pending_marker_opens_the_review_and_saves_nothing_yet(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let grid_focus = cx.update(|_, cx| view.read(cx).focus.clone());
+    let grid_focus = cx.update(|_, cx| view.read(cx).table_focus(cx));
     let write = write_session(&path, false);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
@@ -583,7 +583,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     let settle = |cx: &mut gpui::VisualTestContext| {
@@ -722,7 +722,7 @@ fn cancelling_the_review_keeps_the_edit_and_a_read_only_table_cannot_start_a_sav
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     let settle = |cx: &mut gpui::VisualTestContext| {
@@ -3790,7 +3790,7 @@ fn paste_skips_a_hidden_middle_column(cx: &mut TestAppContext) {
                 .expect("writable connection");
             view.save.write = Some((id, write));
             let count = view.grid.source.columns().len();
-            view.table.update(cx, |table, cx| {
+            view.table(cx).update(cx, |table, cx| {
                 table
                     .delegate_mut()
                     .set_hidden_columns(count, std::collections::HashSet::from([2, 3]));
@@ -3842,7 +3842,7 @@ fn paste_after_a_hidden_column_uses_the_clicked_pinned_scrolled_column(cx: &mut 
     cx.run_until_parked();
     view.read_with(cx, |view, app| {
         assert_eq!(
-            view.table.read(app).delegate().column(0, app).fixed,
+            view.table(app).read(app).delegate().column(0, app).fixed,
             Some(ColumnFixed::Left)
         );
     });
@@ -3850,7 +3850,7 @@ fn paste_after_a_hidden_column_uses_the_clicked_pinned_scrolled_column(cx: &mut 
     cx.update(|window, cx| view.update(cx, |view, cx| view.hide_column(2, "total", window, cx)));
     cx.run_until_parked();
     view.update(cx, |view, cx| {
-        view.table.update(cx, |table, cx| table.scroll_to_col(2, cx))
+        view.table(cx).update(cx, |table, cx| table.scroll_to_col(2, cx))
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));

@@ -164,6 +164,7 @@ impl RowMap {
 pub struct GridDelegate {
     pub(crate) display: bookie_app_services::value_display::DisplayPrefs,
     pub(crate) fk_labels: crate::grid::fk_labels::ForeignKeyLabels,
+    pub(crate) synced_cell: Option<(usize, usize)>,
     owner: Option<WeakEntity<GridView>>,
     sortable: bool,
     sort: Option<bookie_app_services::sort_keys::SortKeys>,
@@ -251,7 +252,7 @@ fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
             menu = menu.item(
                 PopupMenuItem::new("Fit column to content").on_click(move |_, window, cx| {
                     let _ = fit_owner.update(cx, |view, cx| {
-                        view.table.update(cx, |table, cx| {
+                        view.table(cx).update(cx, |table, cx| {
                             table.fit_col(col_ix, window, cx);
                         });
                     });
@@ -937,7 +938,7 @@ impl GridView {
     }
 
     pub(crate) fn fit_visible_grid_columns(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let table = self.table.read(cx);
+        let table = self.table(cx).read(cx);
         let delegate = table.delegate();
         let Some(source) = &delegate.source else {
             return;
@@ -964,7 +965,7 @@ impl GridView {
     }
 
     pub(crate) fn reset_grid_widths(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(scope) = self.table.read(cx).delegate().width_scope.clone() else {
+        let Some(scope) = self.table(cx).read(cx).delegate().width_scope.clone() else {
             return;
         };
         if let WidthScope::Table(scope) = &scope
@@ -974,14 +975,14 @@ impl GridView {
         {
             tracing::warn!(%error, "could not reset grid column widths");
         }
-        self.table.update(cx, |table, _| {
+        self.table(cx).update(cx, |table, _| {
             table.delegate_mut().manual_widths.remove(&scope);
         });
         self.sync_table(window, cx);
         cx.notify();
     }
     pub(crate) fn remember_grid_widths(&mut self, widths: &[gpui::Pixels], cx: &mut Context<Self>) {
-        let table = self.table.read(cx);
+        let table = self.table(cx).read(cx);
         let delegate = table.delegate();
         let Some(scope) = delegate.width_scope.clone() else {
             return;
@@ -1015,7 +1016,7 @@ impl GridView {
                 }
             }
         }
-        self.table.update(cx, |table, cx| {
+        self.table(cx).update(cx, |table, cx| {
             let delegate = table.delegate_mut();
             for (name, width) in changes {
                 remember_width_scope(&mut delegate.manual_widths, scope.clone(), name.clone(), width);
@@ -1251,7 +1252,7 @@ impl GridView {
         let (mut columns, numeric, kinds) = self.grid_columns();
         let map = self.row_map();
         let pin_scope = self.pin_scope();
-        let table = self.table.read(cx);
+        let table = self.table(cx).read(cx);
         let delegate = table.delegate();
         let width_scope = self.width_scope(delegate);
         let (hidden_columns, projection) = self.column_projection(&columns, delegate, &pin_scope);
@@ -1306,13 +1307,16 @@ impl GridView {
                 )
             })
         });
-        self.table.update(cx, |table, cx| {
+        self.table(cx).update(cx, |table, cx| {
             let cell = table_cell(self.grid.cell_cursor)
                 .map(|(row, source_col)| (row, projection.visible_index(source_col).unwrap_or(0)))
                 .or((map.count > 0).then_some((0, 0)));
             if table.selected_cell() != cell {
                 match cell {
-                    Some((row, column)) => select_and_reveal(table, row, column, cx),
+                    Some((row, column)) => {
+                        select_and_reveal(table, row, column, cx);
+                        table.delegate_mut().synced_cell = Some((row, column));
+                    }
                     None => table.clear_selection(cx),
                 }
             }
@@ -1372,7 +1376,7 @@ impl GridView {
 
     pub(crate) fn data_table(&self, cx: &App) -> impl IntoElement {
         let (vertical_scroll, horizontal_scroll, pinned_width) = {
-            let table = self.table.read(cx);
+            let table = self.table(cx).read(cx);
             let pinned_width = (0..table.delegate().pinned_columns)
                 .filter_map(|column| table.col_width(column))
                 .fold(px(0.0), |width, column_width| width + column_width);
@@ -1428,7 +1432,7 @@ impl GridView {
                                 grid.font_weight(gpui::FontWeight(f32::from(weight)))
                             })
                             .child(
-                                DataTable::new(&self.table)
+                                DataTable::new(&self.table(cx))
                                     .scrollbar_visible(false, false)
                                     .stripe(true)
                                     .with_size(row_size)
@@ -1479,7 +1483,7 @@ impl GridView {
 
     pub(crate) fn hide_column(&mut self, source_col: usize, name: &str, _window: &mut Window, cx: &mut Context<Self>) {
         let (columns, scope_key) = {
-            let delegate = self.table.read(cx).delegate();
+            let delegate = self.table(cx).read(cx).delegate();
             (
                 delegate.columns.clone(),
                 delegate.pin_scope.as_ref().map(PinScope::width_key),
@@ -1488,7 +1492,7 @@ impl GridView {
         if columns.get(source_col).is_none_or(|(column, _)| column != name) {
             return;
         }
-        let mut hidden = self.table.read(cx).delegate().hidden_columns.clone();
+        let mut hidden = self.table(cx).read(cx).delegate().hidden_columns.clone();
         if hidden.contains(&source_col) {
             return;
         }
@@ -1510,7 +1514,7 @@ impl GridView {
             tracing::warn!(%error, "could not persist the hidden GPUI grid column");
         }
         let projection = ColumnProjection::new(columns.len(), &hidden);
-        self.table.update(cx, |table, cx| {
+        self.table(cx).update(cx, |table, cx| {
             let delegate = table.delegate_mut();
             delegate.hidden_columns = hidden;
             delegate.projection = projection;
@@ -1523,7 +1527,7 @@ impl GridView {
             .is_some_and(|cursor| cursor.column + compare_offset == source_col)
         {
             let next_col = self
-                .table
+                .table(cx)
                 .read(cx)
                 .delegate()
                 .projection
@@ -1549,7 +1553,7 @@ impl GridView {
             return;
         };
         let (hidden, columns, scope_key) = {
-            let delegate = self.table.read(cx).delegate();
+            let delegate = self.table(cx).read(cx).delegate();
             (
                 delegate.hidden_columns.clone(),
                 delegate.columns.clone(),
@@ -1573,7 +1577,7 @@ impl GridView {
         let mut shown = hidden;
         shown.remove(&source_col);
         let projection = ColumnProjection::new(columns.len(), &shown);
-        self.table.update(cx, |table, cx| {
+        self.table(cx).update(cx, |table, cx| {
             let delegate = table.delegate_mut();
             delegate.hidden_columns = shown;
             delegate.projection = projection;
@@ -1585,7 +1589,7 @@ impl GridView {
 
     pub(crate) fn show_all_hidden_columns(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let (hidden, columns, scope_key) = {
-            let table = self.table.read(cx);
+            let table = self.table(cx).read(cx);
             let delegate = table.delegate();
             (
                 delegate.hidden_columns.clone(),
@@ -1615,7 +1619,7 @@ impl GridView {
             }
         }
         let projection = ColumnProjection::new(columns.len(), &HashSet::new());
-        self.table.update(cx, |table, cx| {
+        self.table(cx).update(cx, |table, cx| {
             let delegate = table.delegate_mut();
             delegate.hidden_columns.clear();
             delegate.projection = projection;

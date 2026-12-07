@@ -288,7 +288,7 @@ fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppC
     assert_results_panel_state(&view, cx, false, selected);
 
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-j");

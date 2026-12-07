@@ -257,7 +257,7 @@ fn an_abandoned_secret_prompt_is_cleared_and_the_next_prompt_gets_an_empty_field
 fn an_abandoned_secret_prompt_does_not_hand_the_keyboard_back_to_where_typing_would_land(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let grid = cx.update(|window, cx| {
-        let grid = view.read(cx).focus.clone();
+        let grid = view.read(cx).table_focus(cx);
         window.focus(&grid, cx);
         grid
     });

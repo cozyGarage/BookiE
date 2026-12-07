@@ -100,7 +100,7 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source.clone(), Instant::now(), window, cx));
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     view.update(cx, |view, cx| {
@@ -964,7 +964,7 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -1237,7 +1237,7 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -1829,7 +1829,7 @@ fn the_sql_editor_takes_several_lines_and_ctrl_enter_runs_them(cx: &mut TestAppC
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -1880,7 +1880,7 @@ fn the_sessions_command_is_hidden_and_does_nothing_off_postgres(cx: &mut TestApp
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-shift-p");
@@ -2230,7 +2230,7 @@ pub(crate) fn open_live(
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     (view, cx, orders_copy)
@@ -2513,7 +2513,7 @@ fn slow_typing_into_a_large_sql_editor_reuses_the_incremental_mark_plan(cx: &mut
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -2576,7 +2576,7 @@ fn a_new_query_tab_focuses_its_editor_so_typing_lands_there(cx: &mut TestAppCont
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -2632,7 +2632,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
         view
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -4494,7 +4494,7 @@ fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut Tes
 fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&str, bool)>) -> u64 {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -4548,7 +4548,7 @@ fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&s
 fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -4599,7 +4599,7 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
 fn rows_before_and_after_a_cell_filter(cx: &mut TestAppContext, exclude: bool) -> (u64, u64, String) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.simulate_keystrokes("ctrl-t");
