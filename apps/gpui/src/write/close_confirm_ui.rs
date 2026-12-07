@@ -27,6 +27,11 @@ impl GridView {
     }
 
     pub(crate) fn discard_and_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fonts.save.is_some() {
+            self.status = "Settings are saving; wait for them to finish before closing the window".into();
+            cx.notify();
+            return;
+        }
         if !self.remember_open_query_draft(cx) {
             self.close_confirm = false;
             cx.notify();

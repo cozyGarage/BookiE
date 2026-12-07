@@ -3189,6 +3189,21 @@ fn home_frames_skip_grid_sync_until_a_grid_tab_returns(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_pending_theme_save_blocks_window_close_until_it_finishes(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.choose_theme("BookiE Dark", window, cx)));
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.close_blocker(),
+            Some("Settings are saving; wait for them to finish before closing the window")
+        );
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.close_blocker(), None));
+}
+
+#[gpui::test]
 fn font_edits_save_once_after_typing_pauses(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
