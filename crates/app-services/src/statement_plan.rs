@@ -61,6 +61,17 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
             "GO repetition is not supported. Expand repeated batches explicitly before running."
         ));
     }
+    if lexing.driver == "postgres" {
+        for statement in plan.statements() {
+            let trimmed = statement.text(text).trim();
+            if plan.tokens(statement.range.clone()).any(|token| token.kind == ScriptTokenKind::CopyData)
+                && let Some(copy) = bookie_core::sql_lex::copy_in_parts(trimmed, lexing.driver)
+                && copy.data.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
+            {
+                return Err(crate::tr!("COPY ... FROM STDIN data is larger than 64 MiB"));
+            }
+        }
+    }
     let mut statements = Vec::new();
     let mut source_ranges = Vec::new();
     for statement in plan.statements() {
@@ -68,13 +79,6 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
         let trimmed = original.trim();
         if trimmed.is_empty() {
             continue;
-        }
-        if lexing.driver == "postgres"
-            && plan.tokens(statement.range.clone()).any(|token| token.kind == ScriptTokenKind::CopyData)
-            && let Some(copy) = bookie_core::sql_lex::copy_in_parts(trimmed, lexing.driver)
-            && copy.data.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
-        {
-            return Err(crate::tr!("COPY ... FROM STDIN data is larger than 64 MiB"));
         }
         let start = statement.range.start + original.len() - original.trim_start().len();
         source_ranges.push(start..start + trimmed.len());
