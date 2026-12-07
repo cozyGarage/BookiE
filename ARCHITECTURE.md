@@ -373,7 +373,7 @@ MCP may ask policy whether a statement needs write capability for a scope check;
 | Live tunnel / dial target + TLS identity | `bookie-transport` / `bookie-ssh` |
 | Policy decision + audit terminal outcome | `bookie-policy` + audit journal |
 | MCP token hash, scopes, allowlist | `bookie-mcp` |
-| GPUI view state, staged edits and work generations | `GridView` in `apps/gpui/src/main.rs` |
+| GPUI view state, staged edits and work generations | `GridView` in `apps/gpui/src/main.rs` today; per-tab entities are the target ([ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md) §6, reached in the order of [ADR 0067](docs/decisions/0067-gpui-window-decomposition-by-tab.md)) |
 | Query result rows | `bookie-core::QueryRows` stores cells contiguously with row offsets |
 | Driver protocol connection | Inner `Connection` behind `PolicyGuard` |
 
@@ -419,7 +419,7 @@ Each engine exports a type implementing `bookie_core::DatabaseDriver`. Connect r
 
 Database work runs off the UI thread, and a late reply applies only while its generation still matches.
 
-In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches.
+In GPUI, `GridView` starts background work through `begin_background` in `apps/gpui/src/main.rs`. The work runs on GPUI's background executor; live sessions run their database calls on a per-session Tokio runtime (`apps/gpui/src/live.rs`). Each kind of work (load, query, scan, count, chart) has a `Ticket` with a generation counter and a cancellation token. Starting new work of that kind increments the generation and cancels the old token. The reply is applied on the foreground thread only if the ticket's generation still matches. These tickets are the current form; a `TaskSupervisor` scoped per tab replaces them ([ADR 0067](docs/decisions/0067-gpui-window-decomposition-by-tab.md)), so new work extends the existing tickets rather than adding fields.
 
 ## Persistence
 
