@@ -13,6 +13,7 @@ use gpui::{AppContext, Entity, HeadlessAppContext, px, size};
 use uuid::Uuid;
 
 use crate::GridView;
+use tokio::sync::Notify;
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 800.0;
@@ -116,6 +117,10 @@ fn wait_for(
     what: &str,
     ready: impl Fn(&GridView, &gpui::App) -> bool,
 ) {
+    let changed = Arc::new(Notify::new());
+    let notify = changed.clone();
+    let _subscription = cx.update(|app| app.observe(view, move |_, _| notify.notify_one()));
+    let executor = cx.foreground_executor.clone();
     let deadline = Instant::now() + DEADLINE;
     loop {
         cx.advance_clock(Duration::from_millis(100));
@@ -123,8 +128,20 @@ fn wait_for(
         if cx.update(|cx| ready(view.read(cx), cx)) {
             return;
         }
-        assert!(Instant::now() < deadline, "{what} did not happen within {DEADLINE:?}");
-        std::thread::sleep(Duration::from_millis(20));
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "{what} did not happen within {DEADLINE:?}");
+        let timeout = cx.background_executor.timer(remaining.min(Duration::from_secs(10)));
+        let changed = changed.notified();
+        let notified = executor.block_test(async move {
+            tokio::select! {
+                _ = changed => true,
+                _ = timeout => false,
+            }
+        });
+        assert!(
+            notified || Instant::now() < deadline,
+            "{what} did not happen within {DEADLINE:?}"
+        );
     }
 }
 

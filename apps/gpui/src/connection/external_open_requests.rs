@@ -77,12 +77,20 @@ pub(crate) mod linux {
     const SOCKET_MODE: u32 = 0o600;
     const DIRECTORY_MODE: u32 = 0o700;
 
-    #[derive(Clone)]
-    pub(crate) struct Shutdown(Arc<AtomicBool>);
+    pub(crate) struct Shutdown {
+        stopped: Arc<AtomicBool>,
+        #[cfg(test)]
+        thread: thread::JoinHandle<()>,
+    }
 
     impl Shutdown {
         pub(crate) fn stop(&self) {
-            self.0.store(true, Ordering::Relaxed);
+            self.stopped.store(true, Ordering::Relaxed);
+        }
+
+        #[cfg(test)]
+        fn join(self) {
+            self.thread.join().expect("open-request listener stops");
         }
     }
 
@@ -128,14 +136,21 @@ pub(crate) mod linux {
                     let stopped = Arc::new(AtomicBool::new(false));
                     let thread_stop = stopped.clone();
                     let thread_path = path.to_path_buf();
-                    let result = thread::Builder::new()
+                    let thread = thread::Builder::new()
                         .name("bookie-open-requests".into())
-                        .spawn(move || serve(listener, thread_path, inbox, thread_stop));
-                    if let Err(error) = result {
-                        let _ = std::fs::remove_file(path);
-                        return Err(error.to_string());
-                    }
-                    return Ok(InstanceRole::Primary(Shutdown(stopped)));
+                        .spawn(move || serve(listener, thread_path, inbox, thread_stop))
+                        .map_err(|error| {
+                            let _ = std::fs::remove_file(path);
+                            error.to_string()
+                        })?;
+                    #[cfg(test)]
+                    let shutdown = Shutdown { stopped, thread };
+                    #[cfg(not(test))]
+                    let shutdown = {
+                        drop(thread);
+                        Shutdown { stopped }
+                    };
+                    return Ok(InstanceRole::Primary(shutdown));
                 }
                 Err(error) if error.kind() == io::ErrorKind::AddrInUse => continue,
                 Err(error) => return Err(error.to_string()),
@@ -283,10 +298,7 @@ pub(crate) mod linux {
             ));
             assert_eq!(requests.recv_blocking().unwrap(), arguments);
             shutdown.stop();
-            let deadline = std::time::Instant::now() + Duration::from_secs(1);
-            while path.exists() && std::time::Instant::now() < deadline {
-                thread::sleep(Duration::from_millis(10));
-            }
+            shutdown.join();
             assert!(!path.exists());
         }
 

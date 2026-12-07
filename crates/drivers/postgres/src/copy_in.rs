@@ -5,7 +5,7 @@ use sqlx::pool::PoolConnection;
 
 use crate::errors::map_sqlx_error;
 
-pub(crate) const MAX_COPY_DATA_BYTES: usize = 64 * 1024 * 1024;
+use bookie_core::sql_lex::MAX_COPY_DATA_BYTES;
 
 pub(crate) fn parse(sql: &str) -> Result<Option<CopyIn<'_>>, DriverError> {
     match copy_in_parts(sql, "postgres") {
