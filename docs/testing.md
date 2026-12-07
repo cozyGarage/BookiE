@@ -186,6 +186,14 @@ cargo run --release -p bookie-app-services --example completion_benchmark
 
 It reports host lookup timings without UI rendering, database access or catalog loading. Use repeated fresh processes for comparisons; these numbers do not establish interactive UI latency.
 
+For an AUD-11 policy-analysis comparison, run the ignored release-profile harness:
+
+```bash
+cargo test --release --locked -p bookie-policy profile_current_policy_analysis_paths -- --ignored --nocapture
+```
+
+It reports medians for classification and full analysis on five representative SQL shapes. Each result includes parsing, with 1,000 warm-up calls and five samples of 10,000 calls. Compare the same machine and toolchain against named source revisions; these CPU-only microbenchmarks do not establish end-to-end query latency, and they have no pass/fail timing threshold.
+
 Disposable PostgreSQL fixtures use tmpfs and disable `fsync`, `synchronous_commit` and `full_page_writes`. MySQL and MariaDB use tmpfs and disable transaction-log, doublewrite and binlog syncing; SQL Server uses tmpfs with writable permissions for its non-root service account. Lost-ack, crash and restart cases use durable containers so they still exercise persistent storage. The Docker tests assert the database settings and mounted filesystem.
 
 These tests require Docker or a compatible Podman API socket. Keep each container handle alive for the full test because dropping it stops the container.
