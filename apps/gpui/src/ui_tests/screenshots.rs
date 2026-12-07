@@ -21,6 +21,7 @@ const DEADLINE: Duration = Duration::from_secs(20);
 enum Step {
     Home,
     Table(&'static str),
+    Selection,
     Query(&'static str),
     FilterRule(&'static str),
     Export(&'static str),
@@ -34,6 +35,11 @@ struct Scene {
 }
 
 const SCENES: &[Scene] = &[
+    Scene {
+        name: "selection",
+        theme: "BookiE Light",
+        step: Step::Selection,
+    },
     Scene {
         name: "home",
         theme: "BookiE Light",
@@ -300,6 +306,71 @@ fn apply_filter_rule_and_wait(
     .expect("reopen rule filter bar");
 }
 
+fn render_selection_scene(
+    cx: &mut HeadlessAppContext,
+    window: gpui::AnyWindowHandle,
+    view: &Entity<GridView>,
+    out: &Path,
+) {
+    use gpui::Focusable as _;
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .expect("activate the virtual window");
+    settle(cx, window);
+    let mut editor_pixels = Vec::new();
+    for (name, selection, editor_focused) in [
+        ("focused", 10..16, true),
+        ("unfocused", 10..16, false),
+        ("unfocused-empty", 16..16, false),
+    ] {
+        cx.update_window(window, |_, window, cx| {
+            view.update(cx, |view, cx| {
+                view.tabs.open_query();
+                view.sync_grid_owner();
+                let editor = view.sql_input.update(cx, |editor, cx| {
+                    editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
+                    editor.set_selected_range(selection.clone(), cx);
+                    editor.focus_handle(cx)
+                });
+                window.focus(if editor_focused { &editor } else { &view.focus }, cx);
+                assert_eq!(view.sql_input.read(cx).selected_range(), selection);
+                assert_eq!(editor.is_focused(window), editor_focused);
+            });
+        })
+        .expect("set query selection and focus");
+        settle(cx, window);
+        cx.update_window(window, |_, window, cx| {
+            assert!(window.is_window_active());
+            assert_eq!(
+                view.read(cx).sql_input.read(cx).focus_handle(cx).is_focused(window),
+                editor_focused
+            );
+        })
+        .expect("check focus after rendering");
+        let image = cx.capture_screenshot(window).expect("render editor selection");
+        let x = |coordinate| coordinate * image.width() as usize / WIDTH as usize;
+        let y = |coordinate| coordinate * image.height() as usize / HEIGHT as usize;
+        editor_pixels.push(
+            image
+                .rows()
+                .skip(y(109))
+                .take(y(174) - y(109))
+                .flat_map(|row| row.skip(x(340)).take(x(710) - x(340)).copied())
+                .collect::<Vec<_>>(),
+        );
+        image
+            .save(out.join(format!("selection-{name}.png")))
+            .expect("save editor selection");
+    }
+    assert!(
+        editor_pixels[0] != editor_pixels[2],
+        "focused selection must be visible"
+    );
+    assert!(
+        editor_pixels[1] != editor_pixels[2],
+        "retained selection must be visible"
+    );
+}
+
 fn render(scene: &Scene, database: &Path, out: &Path) {
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(
@@ -321,7 +392,7 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
     let table = match scene.step {
         Step::Home | Step::Settings => None,
         Step::Table(name) | Step::Export(name) => Some(name),
-        Step::Query(_) | Step::FilterRule(_) => Some("posts"),
+        Step::Query(_) | Step::FilterRule(_) | Step::Selection => Some("posts"),
     }
     .map(|name| {
         Arc::new(
@@ -350,6 +421,10 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
     match scene.step {
         Step::Home => configure_home(&mut cx, window, &view),
         Step::Table(_) => {}
+        Step::Selection => {
+            render_selection_scene(&mut cx, window, &view, out);
+            return;
+        }
         Step::Query(sql) => run_query_and_wait(&mut cx, window, &view, sql),
         Step::FilterRule(sql) => apply_filter_rule_and_wait(&mut cx, window, &view, sql),
         Step::Export(_) => {
