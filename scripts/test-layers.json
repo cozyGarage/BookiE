@@ -8,7 +8,7 @@
     "mongodb": {"driver": ["integration"]},
     "redis": {"driver": ["integration", "conformance"], "integrity": true},
     "cassandra": {"driver": ["integration"]},
-    "duckdb": {"driver": ["integration", "read_only", "missing_file", "conformance"]},
+    "duckdb": {"driver": ["integration", "oversized_cell", "read_only", "missing_file", "conformance"]},
     "oracle": {"driver": ["integration"], "policy": "oracle_stored_function"}
   },
   "layers": {
