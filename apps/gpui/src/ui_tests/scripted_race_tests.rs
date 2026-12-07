@@ -147,7 +147,7 @@ fn start_query(
             view.live = Some(session.clone());
             view.invalidate_query();
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.run_sql(sql.to_string(), cx);
         })
     });

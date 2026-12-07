@@ -111,7 +111,7 @@ impl GridView {
         let Tab::Table(table) = self.tabs.current().clone() else {
             return;
         };
-        if self.reject_view_edits() {
+        if self.reject_view_edits(cx) {
             cx.notify();
             return;
         }
@@ -146,11 +146,11 @@ impl GridView {
                 }
                 match result {
                     Ok(source) => {
-                        if this.reject_view_edits() {
+                        if this.reject_view_edits(cx) {
                             return;
                         }
                         this.remember_table_sort(&current_table, requested_sort);
-                        if this.show_loaded_table(current_table, source) {
+                        if this.show_loaded_table(current_table, source, cx) {
                             this.start_fk_labels(cx);
                         }
                     }
@@ -287,18 +287,18 @@ impl GridView {
         );
     }
 
-    pub(crate) fn attach_live(&mut self, table: Arc<LiveTable>) {
+    pub(crate) fn attach_live(&mut self, table: Arc<LiveTable>, cx: &mut gpui::App) {
         let session = table.session().clone();
         let Some(identity) = table.table_info().cloned() else {
             self.status = "The loaded result has no table identity".into();
             return;
         };
         self.tabs.items[1] = Tab::Table(identity.clone());
-        self.attach_session(session, identity);
+        self.attach_session(session, identity, cx);
     }
 
     pub(crate) fn attach_live_and_start_fk_labels(&mut self, table: Arc<LiveTable>, cx: &mut Context<Self>) {
-        self.attach_live(table);
+        self.attach_live(table, cx);
         self.grid_is_query = false;
         self.start_fk_labels(cx);
     }
@@ -371,7 +371,7 @@ impl GridView {
             .is_some_and(|live| bookie_app_services::schema_context::supports_schema_context(&live.driver_id))
     }
 
-    fn attach_session(&mut self, session: Arc<LiveSession>, table: TableInfo) {
+    fn attach_session(&mut self, session: Arc<LiveSession>, table: TableInfo, cx: &mut gpui::App) {
         self.clear_fk_peek();
         self.row_inspector.reset();
         if !self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, &session)) {
@@ -396,7 +396,7 @@ impl GridView {
         self.grid.server.applied.clear();
         self.grid.server.shown_for = None;
         self.edits_changed();
-        self.reset_edit_history();
+        self.reset_all_edit_history(cx);
         self.close_insert_form();
         self.close_import_bar();
         self.close_structure_bar();
@@ -428,7 +428,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if self.reject_view_edits() {
+        if self.reject_view_edits(cx) {
             cx.notify();
             return;
         }
@@ -476,10 +476,10 @@ impl GridView {
     }
 
     fn connect_live(&mut self, opened: Opened, cx: &mut Context<Self>) -> bool {
-        if self.transaction_open() || self.reject_view_edits() {
+        if self.transaction_open() || self.reject_view_edits(cx) {
             return false;
         }
-        self.grid.clear_edits();
+        self.clear_edits(cx);
         self.grid.compare = None;
         self.grid.cursor = Default::default();
         self.tabs = bookie_gpui::shell::Tabs::default();
@@ -496,7 +496,7 @@ impl GridView {
                 self.table_source = source;
                 self.tabs.items.truncate(1);
                 self.tabs.open_query();
-                self.attach_session(session, table_info(""));
+                self.attach_session(session, table_info(""), cx);
                 self.grid_is_query = true;
             }
         }
@@ -509,38 +509,39 @@ impl GridView {
         true
     }
 
-    pub(crate) fn has_view_edits(&self) -> bool {
-        self.grid.cell_edit.active.is_some()
-            || !self.grid.cell_edit.edits.is_empty()
-            || self.grid.has_parked_table_edits()
-            || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
+    pub(crate) fn has_view_edits(&self, cx: &gpui::App) -> bool {
+        self.panes().any(|pane| {
+            let edit = &pane.read(cx).cell_edit;
+            edit.active.is_some() || !edit.edits.is_empty()
+        }) || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
-    fn has_table_edits(&self) -> bool {
+    fn has_table_edits(&self, cx: &gpui::App) -> bool {
+        let table = &self.table_pane.read(cx).cell_edit;
         if self.grid_is_query {
-            return self.grid.has_parked_table_edits();
+            return !table.edits.is_empty();
         }
-        self.save.busy || self.grid.cell_edit.active.is_some() || !self.grid.cell_edit.edits.is_empty()
+        self.save.busy || table.active.is_some() || !table.edits.is_empty()
     }
 
-    pub(crate) fn reject_view_edits(&mut self) -> bool {
+    pub(crate) fn reject_view_edits(&mut self, cx: &gpui::App) -> bool {
         if self.save.busy {
             self.status = "A save is running; wait for it to finish first".into();
             return true;
         }
-        if !self.has_view_edits() {
+        if !self.has_view_edits(cx) {
             return false;
         }
         self.status = "Discard all view-only edits using Commands before closing or switching".into();
         true
     }
 
-    pub(crate) fn discard_view_edits(&mut self) {
+    pub(crate) fn discard_view_edits(&mut self, cx: &mut gpui::App) {
         self.edits_changed();
-        self.reset_edit_history();
+        self.reset_all_edit_history(cx);
         self.save.checks.clear();
-        self.grid.cell_edit.active = None;
-        self.grid.clear_edits();
+        self.update_cell_edit(cx, |edit| edit.active = None);
+        self.clear_edits(cx);
         for slot in &mut self.run_tabs.slots {
             slot.edits.clear();
         }
@@ -563,14 +564,14 @@ impl GridView {
         }
         let Some(session) = self.live.clone().filter(|_| table != &self.catalog.grid_table) else {
             self.tabs.open_table(table);
-            self.sync_grid_owner();
+            self.sync_grid_owner(cx);
             if matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table) {
                 self.focus_grid(window, cx);
                 self.complete_table_open(action, cx);
             }
             return;
         };
-        if self.review_before_leaving_table_row(None, window, cx) || self.reject_view_edits() {
+        if self.review_before_leaving_table_row(None, window, cx) || self.reject_view_edits(cx) {
             cx.notify();
             return;
         }
@@ -598,12 +599,12 @@ impl GridView {
                             return;
                         }
                         let applied = if navigation_unchanged {
-                            this.show_loaded_table(name.clone(), table)
+                            this.show_loaded_table(name.clone(), table, cx)
                         } else {
                             if this.status == loading_status {
                                 this.status.clear();
                             }
-                            this.cache_loaded_table(name.clone(), table)
+                            this.cache_loaded_table(name.clone(), table, cx)
                         };
                         if !applied {
                             return;
@@ -646,7 +647,7 @@ impl GridView {
             return;
         };
         self.save.busy = true;
-        self.grid.cell_edit.edits.clear();
+        self.table_pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
         let write = self.save.write.as_ref().map(|(_, session)| session.clone());
@@ -687,7 +688,7 @@ impl GridView {
                     this.table_load_owner = None;
                 }
                 if current_load && this.tabs.current() == &active_tab {
-                    this.show_reload_after_save(done, checked, loaded);
+                    this.show_reload_after_save(done, checked, loaded, cx);
                     this.start_fk_labels(cx);
                 } else {
                     this.finish_background_save_reload(
@@ -695,6 +696,7 @@ impl GridView {
                         checked,
                         loaded,
                         current_load,
+                        cx,
                     );
                 }
                 cx.notify();
@@ -710,6 +712,7 @@ impl GridView {
         checked: Option<bookie_gpui::save_check::SaveCheck>,
         loaded: Result<(TableInfo, Source), String>,
         current_load: bool,
+        cx: &mut gpui::App,
     ) {
         self.report_save_check(checked, done, false);
         if current_load
@@ -717,7 +720,7 @@ impl GridView {
             && identity == self.catalog.grid_table
             && !matches!(self.tabs.current(), Tab::Table(current) if current != &identity)
         {
-            self.cache_loaded_table(identity, table);
+            self.cache_loaded_table(identity, table, cx);
         }
     }
 
@@ -726,10 +729,11 @@ impl GridView {
         done: String,
         checked: Option<bookie_gpui::save_check::SaveCheck>,
         loaded: Result<(TableInfo, Source), String>,
+        cx: &mut gpui::App,
     ) {
         match loaded {
             Ok((name, table)) => {
-                if !self.show_loaded_table(name, table) {
+                if !self.show_loaded_table(name, table, cx) {
                     self.status =
                         format!("{done}. The table was not reloaded; discard the view-only edits, then refresh it");
                     self.report_save_check(checked, done, false);
@@ -744,8 +748,8 @@ impl GridView {
         }
     }
 
-    fn cache_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
-        if identity != self.catalog.grid_table && self.has_table_edits() {
+    pub(crate) fn cache_loaded_table(&mut self, identity: TableInfo, table: Source, cx: &mut gpui::App) -> bool {
+        if identity != self.catalog.grid_table && self.has_table_edits(cx) {
             let text = format!(
                 "{} was not opened because the current table has pending edits; save or discard them first",
                 table_label(&identity)
@@ -754,6 +758,9 @@ impl GridView {
                 .push(text.clone(), crate::notifications::NoticeKind::Warning);
             self.status = text;
             return false;
+        }
+        if identity != self.catalog.grid_table {
+            Self::reset_pane_history(&self.table_pane, cx);
         }
         self.cancel_fk_labels();
         self.row_inspector.reset();
@@ -772,15 +779,15 @@ impl GridView {
         true
     }
 
-    pub(crate) fn show_loaded_table(&mut self, identity: TableInfo, table: Source) -> bool {
-        if self.reject_view_edits() {
+    pub(crate) fn show_loaded_table(&mut self, identity: TableInfo, table: Source, cx: &mut gpui::App) -> bool {
+        if self.reject_view_edits(cx) {
             return false;
         }
         self.cancel_fk_labels();
         self.clear_fk_peek();
         self.row_inspector.reset();
         self.edits_changed();
-        self.reset_edit_history();
+        self.reset_all_edit_history(cx);
         self.close_insert_form();
         self.close_import_bar();
         self.close_structure_bar();
@@ -788,13 +795,13 @@ impl GridView {
         self.catalog.grid_table = identity.clone();
         self.grid.source = table.clone();
         self.table_source = table;
-        self.grid.clear_edits();
+        self.clear_edits(cx);
         self.grid.compare = None;
         self.grid.cursor = Default::default();
         self.set_mode(Mode::All);
         self.tabs.open_table(&identity);
         self.grid_is_query = false;
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         self.status.clear();
         true
     }
@@ -876,7 +883,7 @@ mod tests {
     fn reloading_a_table_discards_references_from_its_previous_rows(cx: &mut gpui::TestAppContext) {
         let path = crate::ui_tests::test_kit::orders();
         let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let table = view.catalog.grid_table.clone();
             let source = view.grid.source.clone();
             view.row_inspector
@@ -887,7 +894,7 @@ mod tests {
                     sql: "SELECT 1".into(),
                     params: Vec::new(),
                 });
-            assert!(view.show_loaded_table(table, source));
+            assert!(view.show_loaded_table(table, source, cx));
             assert!(view.row_inspector.references.is_empty());
             view.row_inspector
                 .references
@@ -897,7 +904,7 @@ mod tests {
                     sql: "SELECT 1".into(),
                     params: Vec::new(),
                 });
-            view.cache_loaded_table(view.catalog.grid_table.clone(), view.table_source.clone());
+            view.cache_loaded_table(view.catalog.grid_table.clone(), view.table_source.clone(), cx);
             assert!(view.row_inspector.references.is_empty());
         });
     }
@@ -956,7 +963,7 @@ mod tests {
         });
         let source = session.load_table_controlled(&table, 100, &cancel).unwrap();
         view.update(cx, |view, cx| {
-            assert!(view.show_loaded_table(table, Arc::new(source)));
+            assert!(view.show_loaded_table(table, Arc::new(source), cx));
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.row_detail_open = true;
             cx.notify();

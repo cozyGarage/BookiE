@@ -25,7 +25,7 @@ struct FkTarget {
 }
 
 impl FkTarget {
-    fn is_current(&self, view: &GridView) -> bool {
+    fn is_current(&self, view: &GridView, cx: &App) -> bool {
         self.tab == *view.tabs.current()
             && self.generation == view.save.generation
             && self
@@ -35,7 +35,7 @@ impl FkTarget {
             && view.grid.source.editable()
             && view.grid.compare.is_none()
             && !view.form_open()
-            && view.grid.cell_edit.active.is_none()
+            && view.cell_edit(cx).active.is_none()
             && self.row < view.grid.source.total()
             && self.column < view.grid.source.columns().len()
             && view.grid.source.update_column_not_denied(self.column)
@@ -144,7 +144,8 @@ impl GridView {
                 .spawn(async move { load_choices(&live, &table, &column_name, &cancel) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                if !this.fk_lookup_is_current(generation, &current_session, &current_table) || !target.is_current(this)
+                if !this.fk_lookup_is_current(generation, &current_session, &current_table)
+                    || !target.is_current(this, cx)
                 {
                     return;
                 }
@@ -198,7 +199,7 @@ impl GridView {
         let Some(choices) = self.fk_choices.take() else {
             return;
         };
-        if !choices.target.is_current(self) {
+        if !choices.target.is_current(self, cx) {
             self.status = "The result changed; choose the value again".into();
             cx.notify();
             return;

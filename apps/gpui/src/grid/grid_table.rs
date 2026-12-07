@@ -1261,7 +1261,7 @@ impl GridView {
             .as_ref()
             .is_some_and(|source| Arc::ptr_eq(source, &self.grid.source))
             && delegate.map == map
-            && delegate.edits == self.grid.cell_edit.edits
+            && delegate.edits == self.cell_edit(cx).edits
             && delegate.content_widths.len() == columns.len();
         let content_widths = if widths_match {
             delegate.content_widths.clone()
@@ -1272,7 +1272,7 @@ impl GridView {
                 &map,
                 (&columns, 0..columns.len()),
                 &kinds,
-                &self.grid.cell_edit.edits,
+                &self.cell_edit(cx).edits,
                 MeasureSample {
                     rows: viewport_sample(start, self.viewport_rows),
                     max_cells: MAX_MEASURE_CELLS,
@@ -1294,7 +1294,7 @@ impl GridView {
         let (sortable, sort) = self.sort_state();
         let cell_style = (self.link_columns(), self.wrap_text);
         let binary_modes = self.grid_binary_modes(kinds.len());
-        let editor = self.grid.cell_edit.active.as_ref().and_then(|editing| {
+        let editor = self.cell_edit(cx).active.as_ref().and_then(|editing| {
             if editing.full_value {
                 return None;
             }
@@ -1303,7 +1303,7 @@ impl GridView {
                 (
                     dataset as usize,
                     editing.column,
-                    gpui::AnyView::from(self.grid.cell_edit.editor.clone()),
+                    gpui::AnyView::from(self.cell_edit(cx).editor.clone()),
                 )
             })
         });
@@ -1340,7 +1340,7 @@ impl GridView {
                 numeric: &numeric,
                 kinds: &kinds,
                 map: &map,
-                edits: &self.grid.cell_edit.edits,
+                edits: &self.cell_edit(cx).edits,
                 editor: &editor,
                 sortable,
                 sort: sort.as_ref(),
@@ -1365,7 +1365,7 @@ impl GridView {
             delegate.binary_modes = binary_modes;
             delegate.source = Some(self.grid.source.clone());
             delegate.map = map;
-            delegate.edits = self.grid.cell_edit.edits.clone();
+            delegate.edits = self.cell_edit(cx).edits.clone();
             delegate.editor = editor;
             delegate.pin_scope = pin_scope;
             delegate.width_scope = width_scope;

@@ -187,7 +187,7 @@ impl GridView {
             return;
         }
         let mut pending = ReplaceSnapshot::default();
-        for ((row, column), cell) in &self.grid.cell_edit.edits {
+        for ((row, column), cell) in &self.cell_edit(cx).edits {
             let Ok(key) = i64::try_from(*row) else {
                 self.status = "Replacement row identity is invalid".into();
                 cx.notify();
@@ -322,7 +322,7 @@ impl GridView {
                 }
                 let cells = staged.cells.len();
                 for (row, column, value) in staged.cells {
-                    self.record_edit((row, column), value);
+                    self.record_edit((row, column), value, cx);
                 }
                 self.edits_changed();
                 self.close_replace_bar();

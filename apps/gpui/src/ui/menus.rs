@@ -152,8 +152,8 @@ fn command_checked(view: &GridView, id: &str) -> bool {
     }
 }
 
-pub(crate) fn command_groups(view: &GridView, ids: &[&[&str]]) -> Vec<Group> {
-    let actions = view.palette_actions();
+pub(crate) fn command_groups(view: &GridView, ids: &[&[&str]], cx: &App) -> Vec<Group> {
+    let actions = view.palette_actions(cx);
     ids.iter()
         .map(|group| {
             group
@@ -308,8 +308,8 @@ impl RowMenu {
 
 impl GridView {
     pub(crate) fn open_cell_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let groups = command_groups(self, ROW_GROUPS);
-        let sql_groups = command_groups(self, ROW_SQL_GROUPS);
+        let groups = command_groups(self, ROW_GROUPS, cx);
+        let sql_groups = command_groups(self, ROW_SQL_GROUPS, cx);
         let owner = cx.entity().downgrade();
         let menu = PopupMenu::build(window, cx, move |menu, window, cx| {
             let menu = fill(menu, &owner, &groups);

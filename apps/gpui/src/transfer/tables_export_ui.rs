@@ -170,7 +170,7 @@ impl GridView {
                             this.panel.messages.push(kind, line);
                         }
                         this.tabs.open_query();
-                        this.sync_grid_owner();
+                        this.sync_grid_owner(cx);
                         this.panel.view = ResultView::Messages;
                         this.panel.open = true;
                         this.status = export_summary(&results);

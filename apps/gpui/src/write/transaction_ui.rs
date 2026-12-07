@@ -61,7 +61,7 @@ impl GridView {
             self.status = "Wait for the save to finish before starting a transaction".into();
             return;
         }
-        if self.save.pending.is_some() || self.form_open() || self.modal_open() {
+        if self.save.pending.is_some() || self.form_open() || self.modal_open(cx) {
             self.status = "Finish or cancel the open form or save review before starting a transaction".into();
             return;
         }
@@ -203,7 +203,7 @@ impl GridView {
             .filter(|statement| statement.cancel.is_cancelled() && ran.is_err())
             .map(|statement| statement.started.elapsed());
         if let Some(elapsed) = cancelled {
-            self.add_cancelled_transaction_run(sql, elapsed);
+            self.add_cancelled_transaction_run(sql, elapsed, cx);
         }
         if let Some(cleanup) = ended {
             self.transaction = None;
@@ -223,7 +223,7 @@ impl GridView {
         }
         match ran {
             Ok(table) => {
-                if self.add_run_with_activity(Some(Arc::new(table)), activity) {
+                if self.add_run_with_activity(Some(Arc::new(table)), activity, cx) {
                     self.status = "Ran in the transaction (not committed yet)".into();
                 } else {
                     self.status = "Statement ran in the transaction (not committed yet), but its result could not be kept. Close unused result tabs.".into();
@@ -240,9 +240,9 @@ impl GridView {
         }
     }
 
-    fn add_cancelled_transaction_run(&mut self, sql: &str, elapsed: std::time::Duration) {
+    fn add_cancelled_transaction_run(&mut self, sql: &str, elapsed: std::time::Duration, cx: &mut gpui::App) {
         if self.add_cancelled_run(sql, elapsed) && self.grid_is_query {
-            self.activate_run(self.run_tabs.slots.len() - 1);
+            self.activate_run(self.run_tabs.slots.len() - 1, cx);
         }
     }
 

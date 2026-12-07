@@ -308,7 +308,7 @@ mod tests {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 view.set_sql_text("SELECT 'unsaved'", window, cx);
                 view.show_template(
                     Ok("CREATE DATABASE \"new_database\";".into()),

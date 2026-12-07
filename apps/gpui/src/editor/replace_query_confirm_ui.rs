@@ -178,7 +178,7 @@ mod tests {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 view.set_sql_text("SELECT 'unsaved'", window, cx);
             })
         });
@@ -332,7 +332,7 @@ mod tests {
         ask(cx);
         assert!(cx.debug_bounds("replace-query-confirm-dialog").is_some());
         assert_eq!(
-            view.read_with(cx, |view, _| view.top_surface()),
+            view.read_with(cx, |view, cx| view.top_surface(cx)),
             Some(crate::ui::keys::Surface::ReplaceQuery)
         );
         cx.simulate_keystrokes("escape");

@@ -285,6 +285,7 @@ struct GridView {
     status_owner: Option<(Tab, String)>,
     selection_stats_cache: selection_stats_ui::SelectionStatsCache,
     root_focus: FocusHandle,
+    queued_drafts: Vec<std::sync::Arc<grid::draft_review::GridDraft>>,
     restore_grid_focus: bool,
     surface_focus: SurfaceFocus,
 }
@@ -473,7 +474,11 @@ impl GridView {
         (sidebar_search, palette_input)
     }
 
-    fn init_grid_pane(window: &mut Window, cx: &mut Context<Self>) -> Entity<grid::grid_pane::GridPane> {
+    fn init_grid_pane(
+        cell_edit: panel_state::CellEditState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<grid::grid_pane::GridPane> {
         let owner = cx.weak_entity();
         let table = cx.new(|cx| {
             let delegate = grid_table::GridDelegate::new(owner);
@@ -539,7 +544,7 @@ impl GridView {
                 _ => {}
             },
         );
-        cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, table_events))
+        cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, cell_edit, table_events))
     }
 
     fn close_blocker(&self) -> Option<&'static str> {
@@ -561,7 +566,7 @@ impl GridView {
                 cx.notify();
                 false
             }
-            None if self.needs_close_confirmation() => {
+            None if self.needs_close_confirmation(cx) => {
                 self.close_confirm = true;
                 cx.notify();
                 false
@@ -655,8 +660,12 @@ impl GridView {
         let bookmarks = editor::bookmarks_ui::BookmarkState::install(&sql_input, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
         let (sidebar_search, palette_input) = Self::init_chrome_inputs(window, cx);
-        let query_pane = Self::init_grid_pane(window, cx);
-        let table_pane = Self::init_grid_pane(window, cx);
+        let query_pane = Self::init_grid_pane(
+            panel_state::CellEditState::new(editor.clone(), value_editor.clone()),
+            window,
+            cx,
+        );
+        let table_pane = Self::init_grid_pane(panel_state::CellEditState::new(editor, value_editor), window, cx);
         let surface_focus = SurfaceFocus::new(cx);
         let font_names = installed_font_names(cx);
         let saved_fonts = font_settings::load();
@@ -680,15 +689,10 @@ impl GridView {
             column_widths: bookie_app_services::column_widths::ColumnWidthStore::open(),
             binary_modes: Default::default(),
             root_focus: cx.focus_handle(),
+            queued_drafts: Vec::new(),
             surface_focus,
             table_source: source.clone(),
-            grid: grid_state::GridState::new(
-                pager,
-                panel_state::CellEditState::new(editor, value_editor),
-                source,
-                find,
-                filter,
-            ),
+            grid: grid_state::GridState::new(pager, source, find, filter),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -1113,6 +1117,18 @@ impl GridView {
         }
     }
 
+    fn panes(&self) -> impl Iterator<Item = &Entity<grid::grid_pane::GridPane>> {
+        [&self.query_pane, &self.table_pane].into_iter()
+    }
+
+    fn cell_edit<'a>(&self, cx: &'a App) -> &'a panel_state::CellEditState {
+        &self.active_pane().read(cx).cell_edit
+    }
+
+    fn update_cell_edit<R>(&self, cx: &mut App, update: impl FnOnce(&mut panel_state::CellEditState) -> R) -> R {
+        self.active_pane().update(cx, |pane, _| update(&mut pane.cell_edit))
+    }
+
     fn table(&self, cx: &App) -> Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>> {
         self.active_pane().read(cx).table.clone()
     }
@@ -1235,13 +1251,13 @@ mod tests {
 }
 
 fn open_requested_start_tab(view: &Entity<GridView>, name: &str, cx: &mut App) {
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         match name {
             "settings" => view.tabs.open_settings(),
             "query" => view.tabs.open_query(),
             _ => return,
         }
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
     });
 }
 

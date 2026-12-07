@@ -20,13 +20,13 @@ impl GridView {
             && self.can_save_edits()
     }
 
-    fn row_review_active(&self) -> bool {
-        self.grid.cell_edit.send_mode == EditSendMode::Row && self.edit_send_mode_available()
+    fn row_review_active(&self, cx: &gpui::App) -> bool {
+        self.cell_edit(cx).send_mode == EditSendMode::Row && self.edit_send_mode_available()
     }
 
-    fn can_change_edit_send_mode(&self) -> bool {
-        self.grid.cell_edit.active.is_none()
-            && self.grid.cell_edit.edits.is_empty()
+    fn can_change_edit_send_mode(&self, cx: &gpui::App) -> bool {
+        self.cell_edit(cx).active.is_none()
+            && self.cell_edit(cx).edits.is_empty()
             && self.save.pending.is_none()
             && !self.save.busy
             && !self.form_open()
@@ -41,13 +41,13 @@ impl GridView {
             (EditSendMode::Draft, "Draft", "Queue changes for review across tabs"),
             (EditSendMode::Row, "Row", "Review changes when leaving an edited row"),
         ];
-        let enabled = self.can_change_edit_send_mode();
+        let enabled = self.can_change_edit_send_mode(cx);
         Some(segmented(
             options.into_iter().map(|(mode, label, tooltip)| {
                 segment(
                     ("grid-edit-mode", mode as usize),
                     label,
-                    self.grid.cell_edit.send_mode == mode,
+                    self.cell_edit(cx).send_mode == mode,
                     theme,
                 )
                 .tooltip(if enabled {
@@ -58,12 +58,12 @@ impl GridView {
                 .disabled(!enabled)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.edit_send_mode_available()
-                        && this.can_change_edit_send_mode()
-                        && this.grid.cell_edit.send_mode != mode
+                        && this.can_change_edit_send_mode(cx)
+                        && this.cell_edit(cx).send_mode != mode
                     {
-                        this.grid.cell_edit.send_mode = mode;
-                        this.reset_edit_history();
-                        this.grid.cell_edit.choice_request = this.grid.cell_edit.choice_request.wrapping_add(1);
+                        this.update_cell_edit(cx, |edit| edit.send_mode = mode);
+                        this.reset_edit_history(cx);
+                        this.update_cell_edit(cx, |edit| edit.choice_request = edit.choice_request.wrapping_add(1));
                         cx.notify();
                     }
                 }))
@@ -89,10 +89,9 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.row_review_active()
+        if self.row_review_active(cx)
             && self
-                .grid
-                .cell_edit
+                .cell_edit(cx)
                 .active
                 .as_ref()
                 .is_some_and(|active| Some(active.row) != target)
@@ -103,12 +102,11 @@ impl GridView {
     }
 
     pub(crate) fn review_staged_row(&mut self, target: Option<u64>, cx: &mut Context<Self>) -> bool {
-        if !self.row_review_active() {
+        if !self.row_review_active(cx) {
             return false;
         }
         if self
-            .grid
-            .cell_edit
+            .cell_edit(cx)
             .active
             .as_ref()
             .is_some_and(|active| Some(active.row) != target)
@@ -116,13 +114,13 @@ impl GridView {
             cx.notify();
             return true;
         }
-        if !self.grid.cell_edit.edits.keys().any(|&(row, _)| Some(row) != target) {
+        if !self.cell_edit(cx).edits.keys().any(|&(row, _)| Some(row) != target) {
             let previous = self
                 .grid
                 .cell_cursor
                 .map(|cursor| self.source_row(self.base() + cursor.row as u64));
             if previous != target {
-                self.grid.cell_edit.choice_request = self.grid.cell_edit.choice_request.wrapping_add(1);
+                self.update_cell_edit(cx, |edit| edit.choice_request = edit.choice_request.wrapping_add(1));
             }
             return false;
         }
@@ -137,11 +135,11 @@ impl GridView {
         if !self.can_edit_draft_table(cx) {
             return false;
         }
-        if !self.row_review_active() {
+        if !self.row_review_active(cx) {
             return true;
         }
         let mut rows = rows.into_iter();
-        let owner = self.grid.cell_edit.edits.keys().next().map(|&(row, _)| row);
+        let owner = self.cell_edit(cx).edits.keys().next().map(|&(row, _)| row);
         if let Some(row) = owner.or_else(|| rows.next())
             && rows.any(|candidate| candidate != row)
         {

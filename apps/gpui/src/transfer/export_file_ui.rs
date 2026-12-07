@@ -299,7 +299,7 @@ impl GridView {
                 Mode::Filtered { kept, .. } => Some(kept.clone()),
             })
         };
-        let edits = self.grid.cell_edit.edits.clone();
+        let edits = self.cell_edit(cx).edits.clone();
         let cancel = CancellationToken::new();
         self.export.file.generation = self.export.file.generation.wrapping_add(1);
         let generation = self.export.file.generation;
@@ -971,7 +971,7 @@ mod tests {
     fn current_page_export_and_copy_use_the_visible_append_window(cx: &mut gpui::TestAppContext) {
         let (view, cx) = crate::ui_tests::open(cx);
         cx.update(|_, cx| {
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 view.continuous = false;
                 view.grid.selection = None;
                 view.grid.pager = Pager::new(view.dataset_count()).resized(2);
@@ -980,7 +980,7 @@ mod tests {
 
                 assert_eq!(view.window(), 0..4);
                 assert_eq!(view.export_range(ExportScope::CurrentPage), Some(view.window()));
-                let (copied, count, _) = view.rows_for_export().expect("visible rows are copyable");
+                let (copied, count, _) = view.rows_for_export(cx).expect("visible rows are copyable");
                 assert_eq!((copied.len(), count), (4, 4));
             });
         });

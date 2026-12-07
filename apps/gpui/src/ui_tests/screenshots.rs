@@ -253,7 +253,7 @@ fn run_query_and_wait(
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
@@ -325,7 +325,7 @@ fn render_selection_scene(
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 let editor = view.sql_input.update(cx, |editor, cx| {
                     editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
                     editor.set_selected_range(selection.clone(), cx);
@@ -412,7 +412,7 @@ fn render(scene: &Scene, database: &Path, out: &Path, width: f32) {
             let view = cx.new(|cx| match table {
                 Some(table) => {
                     let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-                    view.attach_live(table);
+                    view.attach_live(table, cx);
                     view
                 }
                 None => GridView::new_home(Instant::now(), window, cx),

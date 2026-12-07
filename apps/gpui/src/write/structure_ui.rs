@@ -41,9 +41,9 @@ pub(crate) fn is_destructive(kind: StructureChangeKind) -> bool {
 }
 
 impl GridView {
-    pub(crate) fn row_change_enabled(&self) -> bool {
+    pub(crate) fn row_change_enabled(&self, cx: &App) -> bool {
         self.can_change_table()
-            && self.grid.cell_edit.edits.is_empty()
+            && self.cell_edit(cx).edits.is_empty()
             && self.grid.compare.is_none()
             && !self.form_open()
     }
@@ -53,11 +53,11 @@ impl GridView {
             self.status = "Leave compare mode before changing the structure".into();
             return;
         }
-        if !self.grid.cell_edit.edits.is_empty() {
+        if !self.cell_edit(cx).edits.is_empty() {
             self.status = "Save or discard the pending edits before changing the structure".into();
             return;
         }
-        if self.form_open() || self.insert.loading || self.save_session().is_none() {
+        if self.form_open() || self.insert.loading || self.save_session(cx).is_none() {
             return;
         }
         let input = self.structure.input.get_or_insert_with(|| {
@@ -86,8 +86,8 @@ impl GridView {
         self.structure.info = None;
     }
 
-    pub(crate) fn foreign_key_change_enabled(&self) -> bool {
-        self.row_change_enabled()
+    pub(crate) fn foreign_key_change_enabled(&self, cx: &App) -> bool {
+        self.row_change_enabled(cx)
             && self
                 .live
                 .as_ref()
@@ -221,7 +221,7 @@ impl GridView {
             return;
         };
         let text = input.read(cx).content().trim().to_string();
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.save_session(cx) else {
             return;
         };
         let mut words = text.split_whitespace();

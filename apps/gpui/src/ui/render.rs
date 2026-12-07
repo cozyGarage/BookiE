@@ -15,7 +15,7 @@ use gpui_kit::component::FocusTrapElement as _;
 impl GridView {
     fn sync_surface_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let previous = self.surface_focus.active;
-        let surface = self.top_surface();
+        let surface = self.top_surface(cx);
         if surface == previous {
             return;
         }
@@ -24,7 +24,7 @@ impl GridView {
                 self.surface_focus.opener = window.focused(cx);
                 window.focus(&self.surface_focus.handles[&surface], cx);
             }
-            (Some(previous), Some(surface)) if self.surface_open(previous) => {
+            (Some(previous), Some(surface)) if self.surface_open(previous, cx) => {
                 if let Some(focus) = window.focused(cx) {
                     self.surface_focus.returns.insert(surface, (previous, focus));
                 }
@@ -153,8 +153,8 @@ impl GridView {
         let owner = cx.entity().downgrade();
         let rows = self.grid.pager.rows();
         let continuous = self.continuous;
-        let groups = crate::menus::command_groups(self, crate::menus::PAGE_GROUPS);
-        let modes = crate::menus::command_groups(self, &[&["continuous", "append-pages"]]);
+        let groups = crate::menus::command_groups(self, crate::menus::PAGE_GROUPS, cx);
+        let modes = crate::menus::command_groups(self, &[&["continuous", "append-pages"]], cx);
         let sizes: Vec<(gpui::SharedString, u64)> = PAGE_SIZES
             .into_iter()
             .map(|size| (format!("{} rows per page", thousands(size)).into(), size))
@@ -278,7 +278,7 @@ impl GridView {
 
     fn export_menu_button(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::component::menu::DropdownMenu;
-        let groups = crate::menus::command_groups(self, crate::menus::EXPORT_GROUPS);
+        let groups = crate::menus::command_groups(self, crate::menus::EXPORT_GROUPS, cx);
         crate::surfaces::menu_button(
             "grid-export",
             crate::surfaces::MenuTrigger::new("Export", Bar::Compact).icon("download"),
@@ -289,7 +289,7 @@ impl GridView {
 
     fn grid_more_menu(&self, hidden: usize, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::component::menu::DropdownMenu;
-        let mut groups = crate::menus::command_groups(self, crate::menus::GRID_MORE_GROUPS);
+        let mut groups = crate::menus::command_groups(self, crate::menus::GRID_MORE_GROUPS, cx);
         crate::menus::set_enabled(&mut groups, "show-hidden-columns", hidden > 0);
         crate::menus::set_enabled(&mut groups, "compare", self.live.is_none());
         crate::surfaces::menu_button(
@@ -302,7 +302,7 @@ impl GridView {
 
     fn grid_wide_actions(&self, hidden: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_kit::component::menu::DropdownMenu;
-        let columns = crate::menus::command_groups(self, crate::menus::COLUMN_GROUPS);
+        let columns = crate::menus::command_groups(self, crate::menus::COLUMN_GROUPS, cx);
         div()
             .flex()
             .items_center()
@@ -524,8 +524,7 @@ impl GridView {
             return None;
         }
         let editing = self
-            .grid
-            .cell_edit
+            .cell_edit(cx)
             .active
             .as_ref()
             .filter(|editing| editing.full_value)?;
@@ -562,7 +561,7 @@ impl GridView {
                                 button(
                                     ButtonKind::Ghost,
                                     "wrap-full-value",
-                                    if self.grid.cell_edit.value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
+                                    if self.cell_edit(cx).value_wrap { "Wrap lines: on" } else { "Wrap lines: off" },
                                     theme,
                                 )
                                 .tooltip("Wrap long lines. Values with a line over 4 KiB open unwrapped so editing stays fast")
@@ -577,7 +576,7 @@ impl GridView {
                             .border_1()
                             .hairline(theme)
                             .child(
-                                gpui_kit::component::input::Editor::new(&self.grid.cell_edit.value_editor)
+                                gpui_kit::component::input::Editor::new(&self.cell_edit(cx).value_editor)
                                     .h(gpui::relative(1.0)),
                             ),
                     )
@@ -631,8 +630,8 @@ impl GridView {
             .or_else(|| self.late_bars(theme, cx))
             .or_else(|| self.diagram_draft_bar(theme, cx))
             .map(|bar| {
-                let dialog = bar_dialog(theme, bar, self.top_surface() != Some(Surface::Insert));
-                if let Some(surface) = self.top_surface() {
+                let dialog = bar_dialog(theme, bar, self.top_surface(cx) != Some(Surface::Insert));
+                if let Some(surface) = self.top_surface(cx) {
                     dialog
                         .focus_trap("bar-dialog-focus-trap", &self.surface_focus.handles[&surface])
                         .into_any_element()
