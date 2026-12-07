@@ -189,7 +189,7 @@ It reports host lookup timings without UI rendering, database access or catalog 
 For an AUD-11 policy-analysis comparison, run the ignored release-profile harness:
 
 ```bash
-cargo test --release --locked -p bookie-policy profile_current_policy_analysis_paths -- --ignored --nocapture
+cargo test --release --locked -p bookie-policy --lib profile_current_policy_analysis_paths -- --ignored --nocapture
 ```
 
 It reports medians for classification and full analysis on five representative SQL shapes. Each result includes parsing, with 1,000 warm-up calls and five samples of 10,000 calls. Compare the same machine and toolchain against named source revisions; these CPU-only microbenchmarks do not establish end-to-end query latency, and they have no pass/fail timing threshold.
