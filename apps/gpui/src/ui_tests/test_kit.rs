@@ -42,6 +42,24 @@ pub(crate) fn until_entity<T: 'static>(
     what: &str,
     mut ready: impl FnMut(&T) -> bool,
 ) {
+    until_entity_with_context(entity, cx, what, move |entity, _| ready(entity));
+}
+
+pub(crate) fn until_with_context(
+    view: &Entity<GridView>,
+    cx: &mut VisualTestContext,
+    what: &str,
+    ready: impl FnMut(&GridView, &gpui::App) -> bool,
+) {
+    until_entity_with_context(view, cx, what, ready);
+}
+
+fn until_entity_with_context<T: 'static>(
+    entity: &Entity<T>,
+    cx: &mut VisualTestContext,
+    what: &str,
+    mut ready: impl FnMut(&T, &gpui::App) -> bool,
+) {
     const DEADLINE: Duration = Duration::from_secs(15);
     let (notify, mut notifications) = tokio::sync::mpsc::channel(1);
     let subscription = cx.update(|_, app| {
@@ -55,7 +73,7 @@ pub(crate) fn until_entity<T: 'static>(
     executor.block_test(async move {
         tokio::pin!(timer);
         loop {
-            if entity.read_with(&app, |entity, _| ready(entity)) {
+            if entity.read_with(&app, |entity, app| ready(entity, app)) {
                 return;
             }
             tokio::select! {
