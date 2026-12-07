@@ -41,7 +41,7 @@ BookiE is a free, open-source, cross-platform desktop database client for Linux 
 
 | | |
 |---|---|
-| Platform | **Linux** (`x86_64` archive on the [latest release](https://github.com/cozyGarage/BookiE/releases/latest); Vulkan) and **macOS** (`arm64` Metal source builds &amp; CI; release packaging gated under [platforms](docs/platforms.md)). |
+| Platform | **Linux** (`x86_64` GPUI preview tarball; Vulkan) and **macOS** (`arm64` unsigned `BookiE.app` candidate `.zip`; Metal). Supported-platform acceptance is tracked in [#4048](https://github.com/cozyGarage/BookiE/issues/4048). |
 | Databases | **11 engines (10 drivers)**: **Stable:** PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, ClickHouse, DuckDB, Redis, and MongoDB. **Experimental (read-only):** Cassandra / ScyllaDB and Oracle Database. See the [driver maturity table](docs/adding-drivers.md#driver-maturity). |
 | Cost | Free and open source under [AGPL-3.0-or-later](LICENSE). No accounts, subscriptions, license keys, paid tiers, or remote entitlement checks. |
 | Credentials | Stored in the OS keyring (Linux Secret Service via `oo7`; macOS Keychain via Security.framework). Plaintext files never hold passwords or passphrases. |
@@ -66,7 +66,7 @@ All capabilities below describe current GPUI desktop (`apps/gpui`) and shared co
 
 ## Install
 
-Download the GPUI Linux archive from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest), or build natively from source on Linux or macOS ([Build and run](#build-and-run)). Platform requirements and release qualification status are in [platforms](docs/platforms.md).
+Download the Linux GPUI preview from the [latest release](https://github.com/cozyGarage/BookiE/releases/latest), or build natively from source on Linux or macOS ([Build and run](#build-and-run)). macOS candidate packaging and platform acceptance status are in [platforms](docs/platforms.md).
 
 ## First steps
 
@@ -93,7 +93,7 @@ The documentation describes current source behavior; a merged change may not be 
 
 ## Supported platforms
 
-BookiE builds exclusively with GPUI (`apps/gpui`) for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The [platform guide](docs/platforms.md) lists published artifacts, source build requirements, and per-platform release-gate status.
+BookiE builds exclusively with GPUI (`apps/gpui`) for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md); cutover [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). The [platform guide](docs/platforms.md) lists candidate packages, runtime floors, and the per-platform acceptance status; package availability does not establish supported status.
 
 ## Architecture
 
@@ -167,7 +167,7 @@ Pull requests run the required automated checks for the proposed revision. Maint
 
 ## Packaging
 
-See [platforms](docs/platforms.md) for release artifacts and package support.
+See [platforms](docs/platforms.md) for Linux and macOS candidate packages, their runtime requirements, and acceptance status.
 
 ## Documentation
 

@@ -9,7 +9,7 @@ def validate(run, jobs, tag, source):
     expected = {"head_sha": source, "head_branch": tag, "event": "push", "path": ".github/workflows/release.yml"}
     if any(run.get(key) != value for key, value in expected.items()):
         raise ValueError("The package run does not match the release tag and workflow")
-    required = {"GPUI Linux preview"}
+    required = {"GPUI Linux", "GPUI macOS"}
     for name in sorted(required):
         matches = [job for job in jobs.get("jobs", []) if job.get("name") == name]
         if not matches:
