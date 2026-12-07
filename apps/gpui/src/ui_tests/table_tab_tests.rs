@@ -243,3 +243,36 @@ fn a_post_save_reload_fills_the_saved_tab_even_when_another_tab_is_shown(cx: &mu
         assert!(!view.save.busy);
     });
 }
+
+#[gpui::test]
+fn a_save_whose_tab_was_closed_drops_its_checks_instead_of_blaming_another_table(cx: &mut TestAppContext) {
+    let path = crate::ui_tests::test_kit::orders();
+    let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
+    let orders = table_info("orders");
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            view.save.checks.push(bookie_gpui::save_check::CellCheck {
+                key: vec![("id".into(), Cell::Int(1))],
+                column: "customer".into(),
+                value: Cell::Text("Expected customer".into()),
+            });
+            view.tabs.open_home();
+            view.tabs
+                .items
+                .retain(|tab| !matches!(tab, crate::Tab::Table(table) if *table == orders));
+            view.drop_closed_table_panes();
+            assert!(view.table_pane_for(&orders).is_none());
+            view.reload_after_save(orders.clone(), "Saved 1 change".into(), cx);
+        })
+    });
+    crate::save_ui_tests::settle_saving(cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.save.checks.is_empty(), "the checks do not wait for another table");
+        assert!(!view.save.busy);
+        assert!(
+            view.status.contains("was closed before its rows could be read back"),
+            "{}",
+            view.status
+        );
+    });
+}

@@ -770,7 +770,13 @@ impl Render for GridView {
             Tab::Table(name) if self.table_pane_for(&name).is_some() && name == *self.grid_table() => {
                 self.grid_content(theme, cx)
             }
-            Tab::Table(_) => div().flex_1(),
+            Tab::Table(table) => div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .muted_text(theme)
+                .child(format!("Loading {}…", self.table_name_for_display(&table))),
         };
         let sidebar = self.sidebar.open.then(|| self.sidebar(sidebar_width, theme, cx));
         let toolbar = self.toolbar(theme, window, cx);

@@ -636,6 +636,12 @@ impl GridView {
     pub(crate) fn reload_after_save(&mut self, wanted: TableInfo, done: String, cx: &mut Context<Self>) {
         let (Some(session), Some(pane)) = (self.live.clone(), self.table_pane_for(&wanted).cloned()) else {
             self.save.busy = false;
+            if !std::mem::take(&mut self.save.checks).is_empty() {
+                self.status = format!(
+                    "Saved, but {} was closed before its rows could be read back to verify the save",
+                    table_label(&wanted)
+                );
+            }
             return;
         };
         self.save.busy = true;
