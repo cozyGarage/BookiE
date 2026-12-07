@@ -3,6 +3,7 @@
 - **Status**: Accepted (2026-11-29)
 - **Date**: 2026-11-29
 - **Supersedes**: [0042](archive/0042-dbx-visual-reference-for-gpui.md), [0054](archive/0054-one-visual-language.md)
+- **Amended by**: [ADR 0067](0067-gpui-window-decomposition-by-tab.md) (text field and dialog exceptions to §4)
 - **Related**: [0058](0058-gpui-primary-gtk-historical.md), [0060](0060-erase-gtk-from-live-docs.md), [0061](0061-unified-workspace-and-gpui-architecture.md)
 
 ## Context
