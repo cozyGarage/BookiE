@@ -6,7 +6,7 @@ fn token_buttons_fit_inside_settings_at_narrow_width(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
     cx.simulate_resize(gpui::size(gpui::px(800.0), gpui::px(900.0)));
     view.update(cx, |view, cx| {
-        view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Mcp);
+        view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Mcp, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -26,7 +26,7 @@ fn settings_show_mcp_controls_and_refuse_start_without_a_saved_connection(cx: &m
     let (view, cx) = crate::ui_tests::open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Mcp);
+            view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Mcp, cx);
             view.set_mcp_enabled(true, cx);
             cx.notify();
         });

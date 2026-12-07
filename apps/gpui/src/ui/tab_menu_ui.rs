@@ -71,7 +71,7 @@ impl GridView {
             && mode != TabClose::This
         {
             self.tabs.active = position;
-            self.sync_grid_owner();
+            self.sync_grid_owner(cx);
         }
         self.show_current_table(window, cx);
         cx.notify();

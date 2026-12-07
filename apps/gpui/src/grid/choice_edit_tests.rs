@@ -132,7 +132,7 @@ fn connect_flags(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut gpui:
     cx.update(crate::text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), std::time::Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -143,25 +143,30 @@ fn connect_flags(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut gpui:
 fn toggle(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext, column: usize) -> Cell {
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, column, window, cx)));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.active.is_none(), "{}", view.status);
-        view.cell_at(0, column)
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).active.is_none(), "{}", view.status);
+        view.cell_at(0, column, cx)
     })
 }
 
 #[gpui::test]
 fn editing_a_boolean_cell_stages_the_next_value(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = connect_flags(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.live.is_some(), "{}", view.status);
-        assert_eq!(view.cell_at(0, 1), Cell::Bool(true), "{:?}", view.grid.source.columns());
+        assert_eq!(
+            view.cell_at(0, 1, cx),
+            Cell::Bool(true),
+            "{:?}",
+            view.grid.source.columns()
+        );
     });
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(false));
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(true));
     assert_eq!(toggle(&view, cx, 2), Cell::Bool(true));
     assert_eq!(toggle(&view, cx, 2), Cell::Bool(false));
     assert_eq!(toggle(&view, cx, 2), Cell::Null);
-    view.read_with(cx, |view, _| assert!(!view.grid.cell_edit.undo.is_empty()));
+    view.read_with(cx, |view, cx| assert!(!view.cell_edit(cx).undo.is_empty()));
 }
 
 #[gpui::test]
@@ -174,7 +179,7 @@ fn space_on_a_boolean_cell_toggles_it(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert_eq!(view.cell_at(0, 1), Cell::Bool(false)));
+    view.read_with(cx, |view, cx| assert_eq!(view.cell_at(0, 1, cx), Cell::Bool(false)));
 }
 
 #[gpui::test]
@@ -199,9 +204,9 @@ fn a_choice_metadata_reply_cannot_edit_a_replacement_grid(cx: &mut TestAppContex
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty());
-        assert_eq!(view.cell_at(0, 1), Cell::Bool(true));
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty());
+        assert_eq!(view.cell_at(0, 1, cx), Cell::Bool(true));
     });
 }
 
@@ -216,9 +221,9 @@ fn starting_a_second_cell_edit_discards_the_first_choice_reply(cx: &mut TestAppC
         });
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_at(0, 1), Cell::Bool(true));
-        assert_eq!(view.cell_at(0, 2), Cell::Bool(true));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_at(0, 1, cx), Cell::Bool(true));
+        assert_eq!(view.cell_at(0, 2, cx), Cell::Bool(true));
     });
 }
 
@@ -230,10 +235,10 @@ fn starting_another_cell_commits_the_active_text_edit_first(cx: &mut TestAppCont
     cx.simulate_input("updated");
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 4, window, cx)));
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.cell_at(0, 3), Cell::Text("updated".into()));
-        let editing = view.grid.cell_edit.active.as_ref().expect("the requested cell is open");
+        assert_eq!(view.cell_at(0, 3, cx), Cell::Text("updated".into()));
+        let editing = view.cell_edit(cx).active.as_ref().expect("the requested cell is open");
         assert_eq!(editing.column, 4);
-        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "7");
+        assert_eq!(view.cell_edit(cx).editor.read(cx).content(), "7");
     });
 }
 
@@ -246,14 +251,13 @@ fn invalid_active_text_refuses_to_switch_cells_and_keeps_the_editor(cx: &mut Tes
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
     view.read_with(cx, |view, cx| {
         let editing = view
-            .grid
-            .cell_edit
+            .cell_edit(cx)
             .active
             .as_ref()
             .expect("invalid text keeps its editor");
         assert_eq!(editing.column, 4);
-        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "not an integer");
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert_eq!(view.cell_edit(cx).editor.read(cx).content(), "not an integer");
+        assert!(view.cell_edit(cx).edits.is_empty());
         assert!(view.status.contains("Not applied"), "{}", view.status);
     });
 }
@@ -266,10 +270,10 @@ fn reopening_the_same_cell_keeps_its_unstaged_text(cx: &mut TestAppContext) {
     cx.simulate_input("keep this draft");
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 3, window, cx)));
     view.read_with(cx, |view, cx| {
-        let editing = view.grid.cell_edit.active.as_ref().expect("the editor stays open");
+        let editing = view.cell_edit(cx).active.as_ref().expect("the editor stays open");
         assert_eq!(editing.column, 3);
-        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "keep this draft");
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert_eq!(view.cell_edit(cx).editor.read(cx).content(), "keep this draft");
+        assert!(view.cell_edit(cx).edits.is_empty());
     });
 }
 
@@ -299,7 +303,7 @@ fn a_foreign_key_cell_offers_searchable_referenced_values_and_stages_the_pick(cx
     cx.update(crate::text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), std::time::Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.run_until_parked();
@@ -337,8 +341,8 @@ fn a_foreign_key_cell_offers_searchable_referenced_values_and_stages_the_pick(cx
         }
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.pick_fk_value(grace, cx)));
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.cell_at(0, 1), Cell::Int(2), "{}", view.status);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "the pick is staged like any edit");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_at(0, 1, cx), Cell::Int(2), "{}", view.status);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "the pick is staged like any edit");
     });
 }

@@ -361,7 +361,7 @@ impl GridView {
             return false;
         }
         self.tabs.open_query();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         self.set_sql_text(text, window, cx);
         true
     }

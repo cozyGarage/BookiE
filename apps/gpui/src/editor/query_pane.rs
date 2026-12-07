@@ -47,7 +47,7 @@ impl GridView {
     }
 
     fn query_file_menu(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let groups = crate::menus::command_groups(self, crate::menus::FILE_GROUPS);
+        let groups = crate::menus::command_groups(self, crate::menus::FILE_GROUPS, cx);
         crate::surfaces::menu_button(
             "query-file-menu",
             crate::surfaces::MenuTrigger::new("Open or save SQL files, export results or import a file", Bar::Small)
@@ -539,7 +539,7 @@ impl GridView {
                 .on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                        this.close_run(index);
+                        this.close_run(index, cx);
                         cx.stop_propagation();
                         cx.notify();
                     }),
@@ -547,7 +547,7 @@ impl GridView {
         );
         let tab = tab.when_some(run.tooltip(), |tab, text| tab.tooltip(text));
         tab.on_click(cx.listener(move |this, _, _, cx| {
-            this.select_run(index);
+            this.select_run(index, cx);
             cx.notify();
         }))
     }

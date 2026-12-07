@@ -13,7 +13,7 @@ fn clicking_a_palette_action_executes_it_and_closes_the_palette(cx: &mut TestApp
     view.read_with(cx, |view, cx| {
         let shown = view.palette_shown(cx);
         assert_eq!(shown.len(), 1);
-        assert_eq!(view.palette_actions()[shown[0]].label, "Go to last page");
+        assert_eq!(view.palette_actions(cx)[shown[0]].label, "Go to last page");
     });
     let action = cx
         .debug_bounds("palette-command-row-0")
@@ -34,7 +34,7 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     let all_groups = view.read_with(cx, |view, cx| {
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         view.palette_shown(cx)
             .iter()
             .map(|index| bookie_gpui::palette::group(actions[*index].id))
@@ -52,7 +52,7 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
     cx.update(|window, cx| window.render_frame(cx));
 
     let groups = view.read_with(cx, |view, cx| {
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         view.palette_shown(cx)
             .iter()
             .map(|index| bookie_gpui::palette::group(actions[*index].id))
@@ -86,7 +86,7 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
 
     let next_group_selection = view.read_with(cx, |view, cx| {
         let shown = view.palette_shown(cx);
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         let first_group = bookie_gpui::palette::group(actions[shown[0]].id);
         shown
             .iter()
@@ -100,7 +100,7 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
     view.read_with(cx, |view, cx| {
         assert_eq!(view.palette.index, next_group_selection);
         let shown = view.palette_shown(cx);
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         assert_eq!(
             bookie_gpui::palette::group(actions[shown[view.palette.index]].id),
             groups[1]
@@ -190,11 +190,11 @@ fn an_empty_palette_shows_recent_commands_under_a_recent_heading_before_the_grou
 
     view.read_with(cx, |view, cx| {
         let shown = view.palette_shown(cx);
-        assert_eq!(view.palette_actions()[shown[0]].id, "theme");
+        assert_eq!(view.palette_actions(cx)[shown[0]].id, "theme");
         assert_eq!(
             shown
                 .iter()
-                .filter(|index| view.palette_actions()[**index].id == "theme")
+                .filter(|index| view.palette_actions(cx)[**index].id == "theme")
                 .count(),
             1
         );

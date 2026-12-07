@@ -21,7 +21,7 @@ fn rule_filter_refuses_duplicate_result_columns(cx: &mut gpui::TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value("SELECT 1 AS value, 2 AS value UNION ALL SELECT 2, 1", window, cx)
             });

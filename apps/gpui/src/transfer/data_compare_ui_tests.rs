@@ -37,9 +37,9 @@ fn compare(view: &Entity<GridView>, cx: &mut gpui::VisualTestContext) {
 #[gpui::test]
 fn data_compare_counts_differences_and_copies_a_sync_script(cx: &mut TestAppContext) {
     let (_fixture, view, cx) = connect(cx, &KEYED);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            view.palette_actions()
+            view.palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "compare-table-data" && action.enabled),
             "{}",

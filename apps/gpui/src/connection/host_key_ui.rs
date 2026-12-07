@@ -97,12 +97,12 @@ impl GridView {
         self.host_key.secret_needs_focus = true;
     }
 
-    pub(crate) fn ssh_secret_has_keyboard(&self) -> bool {
-        self.host_key.secret.is_some() && !self.privacy_mode && self.top_surface() == Some(crate::Surface::HostKey)
+    pub(crate) fn ssh_secret_has_keyboard(&self, cx: &App) -> bool {
+        self.host_key.secret.is_some() && !self.privacy_mode && self.top_surface(cx) == Some(crate::Surface::HostKey)
     }
 
     pub(crate) fn focus_ssh_secret(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.host_key.secret_needs_focus || !self.ssh_secret_has_keyboard() {
+        if !self.host_key.secret_needs_focus || !self.ssh_secret_has_keyboard(cx) {
             return;
         }
         self.host_key.secret_needs_focus = false;

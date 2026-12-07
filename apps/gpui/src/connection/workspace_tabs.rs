@@ -253,7 +253,7 @@ impl GridView {
             );
             self.workspace.pending_load = apply(&mut self.tabs, &plan);
             if restore_query {
-                self.sync_grid_owner();
+                self.sync_grid_owner(cx);
             }
         }
         cx.notify();

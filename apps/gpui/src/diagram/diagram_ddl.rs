@@ -430,8 +430,8 @@ mod tests {
         settle_saving(cx);
         cx.update(|window, cx| window.render_frame(cx));
         assert!(cx.debug_bounds("bar-dialog").is_some(), "the draft opens as a dialog");
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.top_surface(), Some(Surface::DiagramDraft))
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.top_surface(cx), Some(Surface::DiagramDraft))
         });
 
         cx.simulate_keystrokes("ctrl-w");

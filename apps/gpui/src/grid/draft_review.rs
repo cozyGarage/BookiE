@@ -71,17 +71,16 @@ impl GridDraft {
 }
 
 impl GridView {
-    pub(crate) fn draft_mode_active(&self) -> bool {
-        self.grid.cell_edit.send_mode == EditSendMode::Draft && self.edit_send_mode_available()
+    pub(crate) fn draft_mode_active(&self, cx: &gpui::App) -> bool {
+        self.cell_edit(cx).send_mode == EditSendMode::Draft && self.edit_send_mode_available()
     }
 
-    fn capture_draft_changes(&self) -> Result<Vec<CellChange>, String> {
-        if self.grid.cell_edit.edits.len() > MAX_DRAFT_CHANGES {
+    fn capture_draft_changes(&self, cx: &gpui::App) -> Result<Vec<CellChange>, String> {
+        if self.cell_edit(cx).edits.len() > MAX_DRAFT_CHANGES {
             return Err(format!("Queue at most {MAX_DRAFT_CHANGES} cell changes in a draft"));
         }
         let mut budget = QueryResultBudget::with_limits(2 * MAX_DRAFT_CHANGES, MAX_DRAFT_BYTES);
-        self.grid
-            .cell_edit
+        self.cell_edit(cx)
             .edits
             .iter()
             .map(|(&(row, column), new_value)| {
@@ -109,14 +108,12 @@ impl GridView {
         };
         let table = self.catalog.grid_table.clone();
         let problem = if self
-            .grid
-            .cell_edit
-            .drafts
+            .queued_drafts
             .iter()
             .any(|draft| draft.matches_session(live) && draft.table == table)
         {
             Some("Review or discard the queued draft for this table first")
-        } else if self.grid.cell_edit.drafts.len() >= MAX_DRAFTS {
+        } else if self.queued_drafts.len() >= MAX_DRAFTS {
             Some("Review or discard a draft before adding another")
         } else if !self.grid.source.columns().iter().any(|column| column.primary_key) {
             Some("Drafts require a primary key to identify the edited rows")
@@ -128,7 +125,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let changes = match self.capture_draft_changes() {
+        let changes = match self.capture_draft_changes(cx) {
             Ok(changes) if !changes.is_empty() => changes,
             Ok(_) => return,
             Err(message) => {
@@ -152,27 +149,26 @@ impl GridView {
             changes,
         };
         self.status = format!("Queued draft for {}", table_label(&draft.table));
-        self.grid.cell_edit.drafts.push(Arc::new(draft));
-        self.grid.cell_edit.edits.clear();
-        self.reset_edit_history();
+        self.queued_drafts.push(Arc::new(draft));
+        self.update_cell_edit(cx, |edit| edit.edits.clear());
+        self.reset_edit_history(cx);
         self.edits_changed();
         cx.notify();
     }
 
+    #[cfg(test)]
     pub(crate) fn queued_draft_edit_count(&self) -> usize {
-        self.grid.cell_edit.drafts.iter().map(|draft| draft.changes.len()).sum()
+        self.queued_drafts.iter().map(|draft| draft.changes.len()).sum()
     }
 
     pub(crate) fn grid_draft(&self, id: Uuid) -> Option<&Arc<GridDraft>> {
-        self.grid.cell_edit.drafts.iter().find(|draft| draft.id == id)
+        self.queued_drafts.iter().find(|draft| draft.id == id)
     }
 
     pub(crate) fn can_edit_draft_table(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.draft_mode_active()
+        if self.draft_mode_active(cx)
             && self.live.as_ref().is_some_and(|live| {
-                self.grid
-                    .cell_edit
-                    .drafts
+                self.queued_drafts
                     .iter()
                     .any(|draft| draft.matches_session(live) && draft.table == self.catalog.grid_table)
             })
@@ -240,7 +236,7 @@ impl GridView {
 
     pub(crate) fn remove_grid_draft(&mut self, id: Option<Uuid>) {
         if let Some(id) = id {
-            self.grid.cell_edit.drafts.retain(|draft| draft.id != id);
+            self.queued_drafts.retain(|draft| draft.id != id);
             if self.discard_draft_confirm == Some(id) {
                 self.discard_draft_confirm = None;
             }
@@ -264,7 +260,7 @@ impl GridView {
         let draft = self.grid_draft(id)?.clone();
         if self.live.as_ref().is_none_or(|live| !draft.matches_session(live)) {
             self.status = "Open the draft's original connection to review it".into();
-        } else if self.form_open() || self.has_view_edits() || self.save.in_flight() {
+        } else if self.form_open() || self.has_view_edits(cx) || self.save.in_flight() {
             self.status = "Resolve active edits and reviews before opening a draft".into();
         } else {
             return Some(draft);
@@ -284,7 +280,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.save_session(cx) else {
             cx.notify();
             return;
         };
@@ -303,14 +299,12 @@ impl GridView {
     }
 
     pub(crate) fn draft_queue_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        if self.grid.cell_edit.drafts.is_empty() {
+        if self.queued_drafts.is_empty() {
             return None;
         }
         let view = cx.entity().downgrade();
         let entries = self
-            .grid
-            .cell_edit
-            .drafts
+            .queued_drafts
             .iter()
             .map(|draft| {
                 let table = format!(

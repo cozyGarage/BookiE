@@ -62,8 +62,8 @@ impl GridView {
                         }
                         if run.get().is_none() {
                             let activate =
-                                this.can_activate_query_result(selected) && this.grid.cell_edit.active.is_none();
-                            let Some(slot) = this.append_run(Some(source.clone()), false, activate) else {
+                                this.can_activate_query_result(selected) && this.cell_edit(cx).active.is_none();
+                            let Some(slot) = this.append_run(Some(source.clone()), false, activate, cx) else {
                                 return false;
                             };
                             run.set(Some(slot.run.number));
@@ -244,7 +244,7 @@ mod tests {
         let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             for terminal in [CursorStreamTerminal::Complete, CursorStreamTerminal::Cancelled] {
                 let cancelled = matches!(terminal, CursorStreamTerminal::Cancelled);
                 let sql = "SELECT * FROM orders".to_string();
@@ -275,7 +275,7 @@ mod tests {
                     Ok::<_, String>(())
                 })
                 .unwrap();
-                let slot = view.append_run(Some(source), false, true).unwrap();
+                let slot = view.append_run(Some(source), false, true, cx).unwrap();
                 let run = slot.run;
                 view.finish_stream_run(Some(run.number), (sql, None, None), Duration::ZERO, Ok(terminal), cx);
                 if cancelled {
@@ -286,9 +286,9 @@ mod tests {
                 }
                 let terminal_status = view.status.clone();
                 let stream_index = view.run_tabs.active;
-                view.append_run(None, false, true).unwrap();
+                view.append_run(None, false, true, cx).unwrap();
                 assert_ne!(view.run_tabs.active, stream_index);
-                view.select_run(stream_index);
+                view.select_run(stream_index, cx);
                 assert_eq!(view.status, terminal_status);
             }
         });

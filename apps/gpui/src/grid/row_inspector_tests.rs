@@ -108,7 +108,7 @@ fn row_details_switch_to_a_json_view_of_the_row(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     let json = view
-        .read_with(cx, |view, _| view.row_detail_json_text())
+        .read_with(cx, |view, cx| view.row_detail_json_text(cx))
         .expect("a row is active");
     let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
     assert_eq!(parsed["id"], serde_json::json!(1), "{json}");
@@ -125,8 +125,8 @@ fn alt_enter_opens_the_full_value_editor_for_a_short_value(cx: &mut TestAppConte
         cx.notify();
     });
     cx.simulate_keystrokes("alt-enter");
-    view.read_with(cx, |view, _| {
-        let editing = view.grid.cell_edit.active.as_ref().expect("an editor is open");
+    view.read_with(cx, |view, cx| {
+        let editing = view.cell_edit(cx).active.as_ref().expect("an editor is open");
         assert!(editing.full_value, "Alt+Enter opens the full value editor");
         assert_eq!(editing.column, 1);
     });

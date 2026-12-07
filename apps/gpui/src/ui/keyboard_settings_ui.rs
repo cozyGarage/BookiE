@@ -21,10 +21,10 @@ pub(crate) enum SettingsPage {
 const MODIFIER_KEYS: [&str; 6] = ["shift", "control", "alt", "platform", "function", "capslock"];
 
 impl GridView {
-    pub(crate) fn open_settings_page(&mut self, page: SettingsPage) {
+    pub(crate) fn open_settings_page(&mut self, page: SettingsPage, cx: &mut gpui::App) {
         self.tabs.open_settings();
         self.settings_page = (page, self.settings_page.1 + 1);
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
     }
 
     pub(crate) fn apply_loaded_keymap(&mut self, keymap: bookie_gpui::keymap::Keymap, ignored: Vec<String>) {

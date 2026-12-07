@@ -41,8 +41,8 @@ pub(crate) fn staged_values(
 }
 
 impl GridView {
-    pub(crate) fn set_cells_enabled(&self) -> bool {
-        !self.grid.cell_edit.set.open
+    pub(crate) fn set_cells_enabled(&self, cx: &App) -> bool {
+        !self.cell_edit(cx).set.open
             && self.grid.selection.is_some()
             && self
                 .grid
@@ -53,46 +53,53 @@ impl GridView {
     }
 
     pub(crate) fn focus_set_cells_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.grid.cell_edit.set.focus) {
+        if !self.cell_edit(cx).set.focus {
             return;
         }
-        if let Some(input) = &self.grid.cell_edit.set.input {
+        self.update_cell_edit(cx, |edit| edit.set.focus = false);
+        if let Some(input) = &self.cell_edit(cx).set.input {
             window.focus(&input.read(cx).focus_handle(cx), cx);
         }
     }
 
-    pub(crate) fn close_set_cells_bar(&mut self) {
-        self.grid.cell_edit.set.open = false;
+    pub(crate) fn close_set_cells_bar(&mut self, cx: &mut App) {
+        self.update_cell_edit(cx, |edit| edit.set.open = false);
     }
 
     pub(crate) fn open_set_cells_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.set_cells_enabled() || self.form_open() || self.save.in_flight() {
+        if !self.set_cells_enabled(cx) || self.form_open() || self.save.in_flight() {
             return;
         }
-        let input = self.grid.cell_edit.set.input.get_or_insert_with(|| {
-            let input = cx.new(|cx| TextInput::new("Value for the active column of every selected row", cx));
-            cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Submit) {
-                    this.apply_set_cells(false, cx);
-                }
-            })
-            .detach();
-            input
-        });
+        let input = match self.cell_edit(cx).set.input.clone() {
+            Some(input) => input,
+            None => {
+                let input = cx.new(|cx| TextInput::new("Value for the active column of every selected row", cx));
+                cx.subscribe(&input, |this, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Submit) {
+                        this.apply_set_cells(false, cx);
+                    }
+                })
+                .detach();
+                input
+            }
+        };
         input.update(cx, |input, cx| input.set_content("", cx));
-        self.grid.cell_edit.set.open = true;
-        self.grid.cell_edit.set.focus = true;
+        self.update_cell_edit(cx, |edit| {
+            edit.set.input = Some(input);
+            edit.set.open = true;
+            edit.set.focus = true;
+        });
         self.status = "Type the value to set on the selected rows".into();
         cx.notify();
     }
 
-    fn set_cells_targets(&self) -> Option<Vec<(u64, Cell)>> {
+    fn set_cells_targets(&self, cx: &App) -> Option<Vec<(u64, Cell)>> {
         let selection = self.grid.selection?;
         let column = self.grid.cell_cursor?.column;
         let cells = (selection.first()..=selection.last())
             .map(|index| {
                 let source = self.source_row(index);
-                (source, self.cell_at(source, column))
+                (source, self.cell_at(source, column, cx))
             })
             .collect::<Vec<_>>();
         let allowed = |cell: &Cell| {
@@ -109,19 +116,18 @@ impl GridView {
 
     pub(crate) fn apply_set_cells(&mut self, null: bool, cx: &mut Context<Self>) {
         let Some(input) = self
-            .grid
-            .cell_edit
+            .cell_edit(cx)
             .set
             .input
             .clone()
-            .filter(|_| self.grid.cell_edit.set.open)
+            .filter(|_| self.cell_edit(cx).set.open)
         else {
             return;
         };
         let Some(column) = self.grid.cell_cursor.map(|cursor| cursor.column) else {
             return;
         };
-        let Some(targets) = self.set_cells_targets() else {
+        let Some(targets) = self.set_cells_targets(cx) else {
             self.status = "A selected cell cannot be edited, so no cells were changed".into();
             cx.notify();
             return;
@@ -139,11 +145,11 @@ impl GridView {
                 }
                 let count = staged.len();
                 for (row, value) in staged {
-                    self.record_edit((row, column), value);
+                    self.record_edit((row, column), value, cx);
                 }
                 self.edits_changed();
-                self.close_set_cells_bar();
-                self.status = if self.grid.cell_edit.edits.is_empty() {
+                self.close_set_cells_bar(cx);
+                self.status = if self.cell_edit(cx).edits.is_empty() {
                     "No pending changes".into()
                 } else {
                     format!(
@@ -158,8 +164,8 @@ impl GridView {
     }
 
     pub(crate) fn set_cells_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let input = self.grid.cell_edit.set.input.clone()?;
-        if !self.grid.cell_edit.set.open {
+        let input = self.cell_edit(cx).set.input.clone()?;
+        if !self.cell_edit(cx).set.open {
             return None;
         }
         let rows = self.grid.selection.map_or(0, |selection| selection.count());
@@ -181,7 +187,7 @@ impl GridView {
                 .child(
                     button(ButtonKind::Ghost, "cancel-set-cells", "Cancel", theme).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.close_set_cells_bar();
+                            this.close_set_cells_bar(cx);
                             cx.notify();
                         },
                     )),

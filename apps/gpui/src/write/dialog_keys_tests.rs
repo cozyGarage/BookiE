@@ -60,15 +60,15 @@ fn escape_closes_every_one_shot_dialog_and_changes_nothing(cx: &mut TestAppConte
     let grid_focus = cx.update(|_, cx| view.read(cx).table_focus(cx));
     for (surface, opener) in openers() {
         open_surface(&view, cx, opener);
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.top_surface(), Some(surface), "{}", view.status)
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.top_surface(cx), Some(surface), "{}", view.status)
         });
         cx.simulate_keystrokes("escape");
         settle_saving(cx);
         cx.update(|window, cx| window.render_frame(cx));
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.top_surface(), None, "{surface:?} stays open");
-            assert!(view.grid.cell_edit.edits.is_empty(), "{surface:?} changed a cell");
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.top_surface(cx), None, "{surface:?} stays open");
+            assert!(view.cell_edit(cx).edits.is_empty(), "{surface:?} changed a cell");
             assert!(view.save.pending.is_none(), "{surface:?} started a write");
         });
         assert!(cx.debug_bounds("bar-dialog").is_none(), "{surface:?} is still drawn");
@@ -157,15 +157,15 @@ fn enter_submits_a_safe_step(cx: &mut TestAppContext) {
     open_surface(&view, cx, opener);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let input = view.grid.cell_edit.set.input.clone().expect("the value field");
+            let input = view.cell_edit(cx).set.input.clone().expect("the value field");
             input.update(cx, |input, cx| input.set_content("bulk", cx));
         })
     });
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.top_surface(), None, "{}", view.status);
-        assert_eq!(view.grid.cell_edit.edits.len(), 2, "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.top_surface(cx), None, "{}", view.status);
+        assert_eq!(view.cell_edit(cx).edits.len(), 2, "{}", view.status);
     });
     std::fs::remove_file(&path).ok();
 }
@@ -199,7 +199,9 @@ fn enter_does_not_confirm_a_destructive_review(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("escape");
     settle_saving(cx);
-    view.read_with(cx, |view, _| assert_eq!(view.top_surface(), Some(Surface::Structure)));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.top_surface(cx), Some(Surface::Structure))
+    });
     std::fs::remove_file(&path).ok();
 }
 
@@ -220,9 +222,9 @@ fn the_host_key_prompt_cancels_on_escape_and_has_no_enter_default(cx: &mut TestA
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("host-key-dialog").is_some());
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert_eq!(view.top_surface(), Some(Surface::HostKey)));
+    view.read_with(cx, |view, cx| assert_eq!(view.top_surface(cx), Some(Surface::HostKey)));
     cx.simulate_keystrokes("escape");
-    view.read_with(cx, |view, _| assert_eq!(view.top_surface(), None));
+    view.read_with(cx, |view, cx| assert_eq!(view.top_surface(cx), None));
     assert_eq!(answer.try_recv().ok(), Some(false), "escape refuses the key");
     cx.update(|window, cx| window.render_frame(cx));
     assert!(
@@ -292,7 +294,7 @@ fn host_key_dialog_keeps_tab_traversal_inside_its_focus_trap(cx: &mut TestAppCon
     cx.simulate_keystrokes("shift-tab");
     assert!(cx.update(|window, cx| trap.contains_focused(window, cx)));
     cx.simulate_keystrokes("escape");
-    view.read_with(cx, |view, _| assert_eq!(view.top_surface(), None));
+    view.read_with(cx, |view, cx| assert_eq!(view.top_surface(cx), None));
     std::fs::remove_file(&path).ok();
 }
 

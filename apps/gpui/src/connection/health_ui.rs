@@ -96,12 +96,12 @@ impl GridView {
             return;
         };
         self.tabs.open_query();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         if !self.grid_is_query {
             return;
         }
         self.status = format!("Reading {}…", report_label(report).to_lowercase());
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Health),
             cx,
             move |cancel| {
@@ -111,9 +111,9 @@ impl GridView {
                     session.run_query_bound(&report.sql(), &params, bookie_core::HEALTH_ROW_LIMIT as u64, &cancel);
                 (started.elapsed(), result)
             },
-            move |this, (elapsed, result)| match result {
+            move |this, (elapsed, result), cx| match result {
                 Ok(table) => {
-                    if !this.add_run(Some(std::sync::Arc::new(table))) {
+                    if !this.add_run(Some(std::sync::Arc::new(table)), cx) {
                         return;
                     }
                     if let Some(slot) = this.run_tabs.slots.last_mut() {

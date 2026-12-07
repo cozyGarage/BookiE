@@ -199,7 +199,7 @@ mod tests {
         let (view, cx) = crate::ui_tests::open(cx);
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
-                view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Data);
+                view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Data, cx);
                 view.edit_fonts(
                     |settings| {
                         settings.display.null = NullDisplayPref::Symbol;

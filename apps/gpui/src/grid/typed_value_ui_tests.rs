@@ -90,7 +90,7 @@ fn selection_and_copy_keep_every_core_value_variant(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.click_row(0, false);
         assert_eq!(
-            view.selected_rows(view.grid.selection.expect("selected row")),
+            view.selected_rows(view.grid.selection.expect("selected row"), cx),
             vec![values.clone()]
         );
         view.copy_selection(false, cx);

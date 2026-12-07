@@ -751,7 +751,7 @@ mod tests {
                 assert!(view.fk_label_requests.request.is_some());
 
                 view.tabs.open_home();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 assert!(
                     cancel.is_cancelled(),
                     "the hidden table no longer owns the label request"
@@ -900,8 +900,7 @@ mod tests {
             view.update(cx, |view, cx| {
                 view.start_edit_mode(0, column, crate::grid_edit::EditMode::Full, window, cx);
                 assert_eq!(
-                    view.grid
-                        .cell_edit
+                    view.cell_edit(cx)
                         .active
                         .as_ref()
                         .map(|editing| editing.original.as_str()),

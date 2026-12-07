@@ -157,9 +157,8 @@ impl GridView {
         self.grid.source.view_access().and_then(ViewAccess::edit_refusal)
     }
 
-    fn pending_changes(&self) -> Vec<CellChange> {
-        self.grid
-            .cell_edit
+    fn pending_changes(&self, cx: &App) -> Vec<CellChange> {
+        self.cell_edit(cx)
             .edits
             .iter()
             .map(|(&(row, column), cell)| CellChange {
@@ -170,7 +169,7 @@ impl GridView {
             .collect()
     }
 
-    pub(crate) fn save_session(&mut self) -> Option<Arc<LiveSession>> {
+    pub(crate) fn save_session(&mut self, cx: &mut App) -> Option<Arc<LiveSession>> {
         if self.transaction_open() {
             self.status = TRANSACTION_BLOCKS_SAVE.into();
             return None;
@@ -185,7 +184,7 @@ impl GridView {
             self.status = "A save is already running or waiting for your review".into();
             return None;
         }
-        if self.grid.cell_edit.active.is_some() {
+        if self.cell_edit(cx).active.is_some() {
             self.status = "Finish editing the cell first".into();
             return None;
         }
@@ -197,7 +196,7 @@ impl GridView {
             self.status = "Finish or cancel the open form first".into();
             return;
         }
-        if self.grid.cell_edit.edits.is_empty() && self.is_writable() {
+        if self.cell_edit(cx).edits.is_empty() && self.is_writable() {
             self.status = "No changes to save".into();
             return;
         }
@@ -210,14 +209,14 @@ impl GridView {
             cx.notify();
             return;
         }
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.save_session(cx) else {
             return;
         };
-        if self.draft_mode_active() {
+        if self.draft_mode_active(cx) {
             self.queue_grid_edits(&live, cx);
             return;
         }
-        let changes = self.pending_changes();
+        let changes = self.pending_changes(cx);
         let count = changes.len();
         let labels = ReviewLabels {
             title: format!("Save {} to {}?", plural(count, "change", "changes"), live.driver_id),
@@ -241,7 +240,7 @@ impl GridView {
             self.status = "Leave compare mode before deleting rows".into();
             return;
         }
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.save_session(cx) else {
             return;
         };
         if !self
@@ -264,7 +263,7 @@ impl GridView {
             self.status = "Select the rows to delete first".into();
             return;
         };
-        if !self.grid.cell_edit.edits.is_empty() {
+        if !self.cell_edit(cx).edits.is_empty() {
             self.status = "Save or discard the pending edits before deleting rows".into();
             return;
         }
@@ -272,7 +271,7 @@ impl GridView {
             self.status = format!("Select at most {MAX_DELETE_ROWS} rows to delete at once");
             return;
         }
-        let rows = self.selected_rows(selection);
+        let rows = self.selected_rows(selection, cx);
         let count = rows.len();
         let labels = ReviewLabels {
             title: format!(
@@ -474,7 +473,7 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.receive_plan(planned, labels, (generation, planned_table), checks, draft_id);
+                this.receive_plan(planned, labels, (generation, planned_table), checks, draft_id, cx);
                 cx.notify();
             })
             .ok();
@@ -613,7 +612,7 @@ impl GridView {
                         Ok((plan, columns)) => (Ok(plan), columns),
                         Err(error) => (Err(error), None),
                     };
-                    this.receive_plan(plan, labels, (generation, table), Vec::new(), None);
+                    this.receive_plan(plan, labels, (generation, table), Vec::new(), None, cx);
                     if let Some(pending) = &mut this.save.pending {
                         pending.diagram = Some((revision, columns));
                     }
@@ -631,6 +630,7 @@ impl GridView {
         (generation, table): (u64, bookie_core::TableInfo),
         checks: Vec<CellCheck>,
         draft: Option<uuid::Uuid>,
+        cx: &mut App,
     ) {
         self.save.busy = false;
         if self.save.generation != generation {
@@ -640,8 +640,8 @@ impl GridView {
         match planned {
             Ok((plan, _, None, _)) if plan.statements.is_empty() => {
                 self.remove_grid_draft(draft);
-                self.grid.cell_edit.edits.clear();
-                self.reset_edit_history();
+                self.update_cell_edit(cx, |edit| edit.edits.clear());
+                self.reset_edit_history(cx);
                 self.status = "Nothing changed, so there is nothing to save".into();
             }
             Ok((plan, relationship, typed_import, write_intent)) => {
@@ -982,12 +982,12 @@ impl GridView {
     }
 
     pub(crate) fn pending_marker(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let count = self.grid.cell_edit.edits.len();
+        let count = self.cell_edit(cx).edits.len();
         if count == 0 || self.grid.compare.is_some() || self.save.in_flight() {
             return None;
         }
         let can_save = self.can_save_edits();
-        let (save_label, save_tip) = if self.draft_mode_active() {
+        let (save_label, save_tip) = if self.draft_mode_active(cx) {
             ("Queue draft", "Keep these edits in the cross-tab review queue")
         } else {
             ("Save", "Review the statements, then save or cancel")
@@ -1031,7 +1031,7 @@ impl GridView {
                     compact_button(ButtonKind::Ghost, "discard-pending-edits", "Discard", theme)
                         .debug_selector(|| "discard-pending-edits".into())
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.discard_view_edits();
+                            this.discard_view_edits(cx);
                             cx.notify();
                         })),
                 ),

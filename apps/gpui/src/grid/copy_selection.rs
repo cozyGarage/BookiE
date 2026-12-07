@@ -29,8 +29,13 @@ struct CopyRows {
 }
 
 impl CopyRows {
-    fn capture(view: &GridView, indices: impl Iterator<Item = u64>, unavailable: &str) -> Result<Self, String> {
-        Self::capture_projected(view, indices, unavailable, None)
+    fn capture(
+        view: &GridView,
+        indices: impl Iterator<Item = u64>,
+        unavailable: &str,
+        cx: &App,
+    ) -> Result<Self, String> {
+        Self::capture_projected(view, indices, unavailable, None, cx)
     }
 
     fn capture_column(
@@ -38,8 +43,9 @@ impl CopyRows {
         indices: impl Iterator<Item = u64>,
         column: usize,
         unavailable: &str,
+        cx: &App,
     ) -> Result<Self, String> {
-        Self::capture_projected(view, indices, unavailable, Some(column))
+        Self::capture_projected(view, indices, unavailable, Some(column), cx)
     }
 
     fn capture_projected(
@@ -47,6 +53,7 @@ impl CopyRows {
         indices: impl Iterator<Item = u64>,
         unavailable: &str,
         projected_column: Option<usize>,
+        cx: &App,
     ) -> Result<Self, String> {
         let indices: Vec<_> = indices.map(|index| view.source_row(index)).collect();
         let streamed = view
@@ -57,8 +64,7 @@ impl CopyRows {
             .transpose()?;
         let selected: HashSet<_> = indices.iter().copied().collect();
         let edits: HashMap<(u64, usize), Cell> = view
-            .grid
-            .cell_edit
+            .cell_edit(cx)
             .edits
             .iter()
             .filter(|((row, column), _)| {
@@ -137,19 +143,19 @@ fn tsv_clipboard_item(text: String, metadata: Option<String>) -> ClipboardItem {
 }
 
 impl GridView {
-    pub(crate) fn selected_row_set(&self, selection: Selection) -> Option<SelectedRows<'_>> {
-        self.row_set(selection.first()..=selection.last())
+    pub(crate) fn selected_row_set(&self, selection: Selection, cx: &App) -> Option<SelectedRows<'_>> {
+        self.row_set(selection.first()..=selection.last(), cx)
     }
 
-    fn row_set(&self, indices: impl Iterator<Item = u64>) -> Option<SelectedRows<'_>> {
-        let edited_rows: HashSet<_> = self.grid.cell_edit.edits.keys().map(|(row, _)| *row).collect();
+    fn row_set<'a>(&'a self, indices: impl Iterator<Item = u64>, cx: &App) -> Option<SelectedRows<'a>> {
+        let edited_rows: HashSet<_> = self.cell_edit(cx).edits.keys().map(|(row, _)| *row).collect();
         let rows = indices
             .map(|index| {
                 let source_row = self.source_row(index);
                 let mut row = self.grid.source.available_row(source_row)?;
                 if edited_rows.contains(&source_row) {
                     for (column, cell) in row.to_mut().iter_mut().enumerate() {
-                        if let Some(edited) = self.grid.cell_edit.edits.get(&(source_row, column)) {
+                        if let Some(edited) = self.cell_edit(cx).edits.get(&(source_row, column)) {
                             *cell = edited.clone();
                         }
                     }
@@ -160,17 +166,17 @@ impl GridView {
         Some(SelectedRows { rows })
     }
 
-    pub(crate) fn selected_rows(&self, selection: Selection) -> Vec<Vec<Cell>> {
-        self.collect_rows(selection.first()..=selection.last())
+    pub(crate) fn selected_rows(&self, selection: Selection, cx: &App) -> Vec<Vec<Cell>> {
+        self.collect_rows(selection.first()..=selection.last(), cx)
     }
 
-    fn collect_rows(&self, indices: impl Iterator<Item = u64>) -> Vec<Vec<Cell>> {
+    fn collect_rows(&self, indices: impl Iterator<Item = u64>, cx: &App) -> Vec<Vec<Cell>> {
         indices
             .map(|index| {
                 let source = self.source_row(index);
                 let mut row = self.grid.source.row(source);
                 for (column, cell) in row.iter_mut().enumerate() {
-                    if let Some(edited) = self.grid.cell_edit.edits.get(&(source, column)) {
+                    if let Some(edited) = self.cell_edit(cx).edits.get(&(source, column)) {
                         *cell = edited.clone();
                     }
                 }
@@ -187,7 +193,7 @@ impl GridView {
         }
         let columns = column_infos_for(self.grid.source.columns());
         let unavailable = "Some selected rows are unavailable. Load their pages before copying";
-        let rows = match CopyRows::capture(self, selection.first()..=selection.last(), unavailable) {
+        let rows = match CopyRows::capture(self, selection.first()..=selection.last(), unavailable, cx) {
             Ok(rows) => rows,
             Err(message) => {
                 self.status = message;
@@ -232,7 +238,7 @@ impl GridView {
             return;
         }
         let unavailable = "Some rows are unavailable. Load their pages before copying";
-        let rows = match CopyRows::capture_column(self, page.clone(), source_col, unavailable) {
+        let rows = match CopyRows::capture_column(self, page.clone(), source_col, unavailable, cx) {
             Ok(rows) => rows,
             Err(message) => {
                 self.status = message;
@@ -339,7 +345,7 @@ impl GridView {
             columns
                 .iter()
                 .enumerate()
-                .any(|(column, info)| info.primary_key && self.grid.cell_edit.edits.contains_key(&(row, column)))
+                .any(|(column, info)| info.primary_key && self.cell_edit(cx).edits.contains_key(&(row, column)))
         }) {
             self.status = "Save or discard primary-key edits before copying SQL".into();
             return;
@@ -348,6 +354,7 @@ impl GridView {
             self,
             selection.first()..=selection.last(),
             "Some selected rows are unavailable. Load their pages before copying",
+            cx,
         ) {
             Ok(rows) => rows,
             Err(message) => {
@@ -464,9 +471,9 @@ impl GridView {
     }
 
     #[cfg(test)]
-    pub(crate) fn rows_for_export(&mut self) -> Option<(Vec<Vec<Cell>>, u64, bool)> {
+    pub(crate) fn rows_for_export(&mut self, cx: &App) -> Option<(Vec<Vec<Cell>>, u64, bool)> {
         let (start, limit, cut) = self.export_bounds()?;
-        let Some(rows) = self.row_set((0..limit).map(|offset| start + offset)) else {
+        let Some(rows) = self.row_set((0..limit).map(|offset| start + offset), cx) else {
             self.status = "Some rows are unavailable. Load their pages before exporting".into();
             return None;
         };
@@ -481,6 +488,7 @@ impl GridView {
             self,
             (0..count).map(|offset| start + offset),
             "Some rows are unavailable. Load their pages before exporting",
+            cx,
         ) {
             Ok(rows) => rows,
             Err(message) => {

@@ -76,7 +76,7 @@ impl GridView {
         self.grid.selection.is_some()
     }
 
-    pub(crate) fn selection_stat_items(&mut self) -> Vec<(&'static str, String)> {
+    pub(crate) fn selection_stat_items(&mut self, cx: &App) -> Vec<(&'static str, String)> {
         let (Some(selection), Some(cursor)) = (self.grid.selection, self.grid.cell_cursor) else {
             self.selection_stats_cache.clear();
             return Vec::new();
@@ -94,7 +94,7 @@ impl GridView {
             self.save.generation,
         ) {
             let items = {
-                let Some(rows) = self.selected_row_set(selection) else {
+                let Some(rows) = self.selected_row_set(selection, cx) else {
                     return Vec::new();
                 };
                 let columns = column_infos_for(self.grid.source.columns());
@@ -124,8 +124,8 @@ impl GridView {
         self.selection_stats_cache.items.clone()
     }
 
-    pub(crate) fn selection_stats_segment(&mut self, theme: Theme) -> Option<Div> {
-        let items = self.selection_stat_items();
+    pub(crate) fn selection_stats_segment(&mut self, theme: Theme, cx: &App) -> Option<Div> {
+        let items = self.selection_stat_items(cx);
         (!items.is_empty()).then(|| {
             div()
                 .flex()
@@ -148,7 +148,7 @@ impl GridView {
     pub(crate) fn show_selection_stats(&mut self, cx: &mut Context<Self>) {
         let Some(selection) = self.grid.selection else { return };
         let stats = {
-            let Some(rows) = self.selected_row_set(selection) else {
+            let Some(rows) = self.selected_row_set(selection, cx) else {
                 self.status = "Some selected rows are unavailable. Load their pages before summarising".into();
                 cx.notify();
                 return;

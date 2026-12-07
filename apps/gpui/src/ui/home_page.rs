@@ -298,7 +298,7 @@ impl GridView {
                     .child(home_shortcut("s-new", "plus", "New query", theme).on_click(cx.listener(
                         |this, _, window, cx| {
                             this.tabs.open_query();
-                            this.sync_grid_owner();
+                            this.sync_grid_owner(cx);
                             if this.live.is_some() {
                                 this.focus_editor = true;
                             } else {
@@ -473,7 +473,7 @@ impl GridView {
             .children(details)
             .children(count_rows)
             .when(!compact && !self.private_activity_result(), |bar| {
-                bar.children(self.selection_stats_segment(theme))
+                bar.children(self.selection_stats_segment(theme, cx))
             })
             .children(elapsed.map(|time| div().flex_none().child(time)))
             .child(

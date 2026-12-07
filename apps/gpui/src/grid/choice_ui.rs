@@ -23,10 +23,10 @@ struct ChoiceTarget {
 }
 
 impl ChoiceTarget {
-    fn is_current(&self, view: &GridView) -> bool {
+    fn is_current(&self, view: &GridView, cx: &gpui::App) -> bool {
         self.tab == *view.tabs.current()
             && self.generation == view.save.generation
-            && self.request == view.grid.cell_edit.choice_request
+            && self.request == view.cell_edit(cx).choice_request
             && self
                 .source
                 .upgrade()
@@ -34,7 +34,7 @@ impl ChoiceTarget {
             && view.grid.source.editable()
             && view.grid.compare.is_none()
             && !view.form_open()
-            && view.grid.cell_edit.active.is_none()
+            && view.cell_edit(cx).active.is_none()
             && self.row < view.grid.source.total()
             && self.column < view.grid.source.columns().len()
             && view.grid.source.update_column_not_denied(self.column)
@@ -65,7 +65,7 @@ impl GridView {
             source: Arc::downgrade(&self.grid.source),
             tab: self.tabs.current().clone(),
             generation: self.save.generation,
-            request: self.grid.cell_edit.choice_request,
+            request: self.cell_edit(cx).choice_request,
             row,
             column,
         };
@@ -95,7 +95,7 @@ impl GridView {
             return false;
         }
         let row = self.source_row(self.base() + cursor.row as u64);
-        if !matches!(self.cell_ref_at(row, cursor.column), Some(Cell::Bool(_))) {
+        if !matches!(self.cell_ref_at(row, cursor.column, cx), Some(Cell::Bool(_))) {
             return false;
         }
         self.start_edit(row, cursor.column, window, cx);
@@ -109,13 +109,13 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !target.is_current(self) {
+        if !target.is_current(self, cx) {
             return;
         }
         let (row, column) = (target.row, target.column);
         let meta = &self.grid.source.columns()[column];
         let info = columns.iter().find(|info| info.name == meta.name);
-        let cell = self.cell_at(row, column);
+        let cell = self.cell_at(row, column, cx);
         match choice_for(&meta.data_type, info, &cell) {
             Some(Choice::Toggle(next)) => self.stage_choice(row, column, next, cx),
             Some(Choice::Members(labels)) => self.open_choice_menu(target, labels, window, cx),
@@ -140,7 +140,7 @@ impl GridView {
                 .spawn(async move { live.enum_labels(&type_name) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                if !target.is_current(this) {
+                if !target.is_current(this, cx) {
                     return;
                 }
                 match labels {
@@ -163,17 +163,17 @@ impl GridView {
             cx.notify();
             return;
         }
-        if !self.can_stage_rows([row], cx) || exact_equal(&self.cell_at(row, column), &cell) {
+        if !self.can_stage_rows([row], cx) || exact_equal(&self.cell_at(row, column, cx), &cell) {
             return;
         }
-        self.record_edit((row, column), cell);
+        self.record_edit((row, column), cell, cx);
         self.edits_changed();
-        self.status = self.pending_edit_status();
+        self.status = self.pending_edit_status(cx);
         cx.notify();
     }
 
     fn pick_member(&mut self, target: &ChoiceTarget, label: &str, labels: &[String], cx: &mut Context<Self>) {
-        if target.is_current(self)
+        if target.is_current(self, cx)
             && let Some(cell) = member_cell(label, labels)
         {
             self.stage_choice(target.row, target.column, cell, cx);
@@ -188,7 +188,7 @@ impl GridView {
         cx: &mut Context<Self>,
     ) {
         let owner = cx.entity().downgrade();
-        let current = match self.cell_at(target.row, target.column) {
+        let current = match self.cell_at(target.row, target.column, cx) {
             Cell::Text(text) => Some(text),
             _ => None,
         };

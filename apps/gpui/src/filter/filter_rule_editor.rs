@@ -58,7 +58,7 @@ impl GridView {
             Ok(text) => {
                 self.grid.rule.open = false;
                 self.tabs.open_query();
-                self.sync_grid_owner();
+                self.sync_grid_owner(cx);
                 let current = self.sql_input.read(cx).value().to_string();
                 self.set_sql_text(editor_text_with(&current, &sql, text), window, cx);
                 self.focus_editor = true;

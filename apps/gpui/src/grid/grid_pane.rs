@@ -7,15 +7,22 @@ pub(crate) struct GridPane {
     pub table: Entity<TableState<GridDelegate>>,
     pub focus: FocusHandle,
     pub synced_width: f32,
+    pub cell_edit: crate::panel_state::CellEditState,
     _table_events: Subscription,
 }
 
 impl GridPane {
-    pub(crate) fn new(table: Entity<TableState<GridDelegate>>, focus: FocusHandle, table_events: Subscription) -> Self {
+    pub(crate) fn new(
+        table: Entity<TableState<GridDelegate>>,
+        focus: FocusHandle,
+        cell_edit: crate::panel_state::CellEditState,
+        table_events: Subscription,
+    ) -> Self {
         Self {
             table,
             focus,
             synced_width: 0.0,
+            cell_edit,
             _table_events: table_events,
         }
     }

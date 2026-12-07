@@ -130,7 +130,7 @@ impl GridView {
             self.status = "Open a table to filter it on the server".into();
             return;
         };
-        if self.reject_view_edits() {
+        if self.reject_view_edits(cx) {
             cx.notify();
             return;
         }
@@ -176,11 +176,11 @@ impl GridView {
                     }
                     return;
                 }
-                if this.reject_view_edits() {
+                if this.reject_view_edits(cx) {
                     return;
                 }
                 let sort_unchanged = this.local_sort == keep_local_sort;
-                this.show_loaded_table(identity.clone(), source);
+                this.show_loaded_table(identity.clone(), source, cx);
                 this.start_fk_labels(cx);
                 this.grid.server.applied.retain(|(table, _, _)| *table != identity);
                 if !where_sql.is_empty() {

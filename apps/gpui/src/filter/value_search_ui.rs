@@ -119,7 +119,7 @@ impl GridView {
         };
         self.grid.values.open = false;
         self.tabs.open_query();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         self.status = format!("Searching every table for \"{term}\"…");
         let searched = term.clone();
         self.begin_background(

@@ -10,7 +10,7 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_snippets = Some(vec![
                 bookie_app_services::snippets::Snippet {
                     name: "Count orders".into(),
@@ -22,7 +22,7 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
                 },
             ]);
             assert!(
-                view.palette_actions()
+                view.palette_actions(cx)
                     .iter()
                     .any(|action| action.id == "insert-snippet" && action.enabled)
             );
@@ -46,7 +46,7 @@ fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             cx.notify();
         });
     });
@@ -133,7 +133,7 @@ fn a_long_running_batch_is_announced_once_and_remains_stoppable(cx: &mut TestApp
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.status = "Running…".into();
             view.track_running_query_from(Instant::now() - Duration::from_secs(31), cx);
         })
@@ -184,7 +184,7 @@ fn a_long_running_query_status_stays_with_its_tab(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.status = "Running…".into();
             view.track_running_query_from(Instant::now() - Duration::from_secs(31), cx);
         })
@@ -194,7 +194,7 @@ fn a_long_running_query_status_stays_with_its_tab(cx: &mut TestAppContext) {
 
     view.update(cx, |view, cx| {
         view.tabs.open_settings();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.executor().advance_clock(Duration::from_secs(1));
@@ -273,10 +273,10 @@ fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppC
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
-            view.add_run(None);
-            view.add_run(None);
-            view.select_run(0);
+            view.sync_grid_owner(cx);
+            view.add_run(None, cx);
+            view.add_run(None, cx);
+            view.select_run(0, cx);
             view.panel.open = true;
             view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
         })
@@ -303,7 +303,7 @@ fn format_rewrites_the_editor_with_the_shared_formatter_and_leaves_empty_text_al
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input
                 .update(cx, |input, cx| input.set_value(original, window, cx));
             view.format_query(window, cx);
@@ -381,7 +381,7 @@ fn selecting_a_result_restores_its_statement_messages(cx: &mut TestAppContext) {
         cx.run_until_parked();
     }
     for (index, expected, other) in [(0, "SELECT 701", "SELECT 802"), (1, "SELECT 802", "SELECT 701")] {
-        cx.update(|_, cx| view.update(cx, |view, _| view.select_run(index)));
+        cx.update(|_, cx| view.update(cx, |view, cx| view.select_run(index, cx)));
         view.read_with(cx, |view, _| {
             let entries = view.active_result_messages().entries();
             assert!(
@@ -402,14 +402,14 @@ fn selecting_an_older_result_leaves_the_query_running(cx: &mut TestAppContext) {
     let selected = cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
-            view.add_run(None);
-            view.add_run(None);
+            view.sync_grid_owner(cx);
+            view.add_run(None, cx);
+            view.add_run(None, cx);
             assert_ne!(view.run_tabs.active, 0);
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
-            view.select_run(0);
+            view.select_run(0, cx);
             assert_eq!(view.status, view.run_tabs.slots[0].run.label());
             assert!(!view.queries.cancel.is_cancelled());
             view.run_tabs.slots[0].run.number
@@ -431,13 +431,13 @@ fn a_query_can_show_its_result_after_the_last_older_result_is_closed(cx: &mut Te
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
-            view.add_run(None);
+            view.sync_grid_owner(cx);
+            view.add_run(None, cx);
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
             while !view.run_tabs.slots.is_empty() {
-                view.close_run(0);
+                view.close_run(0, cx);
             }
         })
     });
@@ -454,13 +454,13 @@ fn a_query_finishing_behind_another_result_replaces_the_running_status(cx: &mut 
         let running = cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
-                view.sync_grid_owner();
-                view.add_run(None);
-                view.add_run(None);
+                view.sync_grid_owner(cx);
+                view.add_run(None, cx);
+                view.add_run(None, cx);
                 view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
                 view.run_query(cx);
                 let running = view.status.clone();
-                view.select_run(0);
+                view.select_run(0, cx);
                 running
             })
         });
@@ -479,14 +479,14 @@ fn a_completed_overdue_query_replaces_its_running_status(cx: &mut TestAppContext
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
-            view.add_run(None);
-            view.add_run(None);
+            view.sync_grid_owner(cx);
+            view.add_run(None, cx);
+            view.add_run(None, cx);
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
             view.status = "Query is still running after 30 seconds".into();
-            view.select_run(0);
+            view.select_run(0, cx);
         })
     });
     cx.run_until_parked();
@@ -536,7 +536,7 @@ fn ctrl_f_and_ctrl_h_in_the_editor_search_it_and_leave_the_grid_filter_closed(cx
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.grid.filter_visible = false;
             view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
         })
@@ -557,7 +557,7 @@ fn external_sql_preserves_the_open_query_until_it_is_closed(cx: &mut TestAppCont
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.set_sql_text("SELECT 'unsaved'", window, cx);
             view.load_favorite("SELECT 42", window, cx);
             assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");

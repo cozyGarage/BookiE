@@ -20,9 +20,9 @@ fn row_mode_reviews_before_leaving_the_edited_row(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_content("Changed by Row mode", cx));
             view.apply_active_cell_edit(window, cx);
         });
@@ -45,9 +45,9 @@ fn row_mode_reviews_before_leaving_the_edited_row(cx: &mut TestAppContext) {
     assert_eq!(saved_customer(&path, 1), "Ada");
     cx.simulate_keystrokes("escape");
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.save.pending.is_none());
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
     });
     assert_eq!(saved_customer(&path, 1), "Ada");
 }
@@ -67,9 +67,9 @@ fn row_mode_reviews_before_crossing_a_page_with_the_same_cursor_offset(cx: &mut 
             view.grid.pager = view.grid.pager.resized(1);
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_content("Changed before paging", cx));
             view.apply_active_cell_edit(window, cx);
         });
@@ -101,14 +101,14 @@ fn row_mode_rejects_a_multirow_paste_as_one_operation(cx: &mut TestAppContext) {
         });
     };
     paste(cx);
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty());
         assert!(view.save.pending.is_none());
     });
 
     select_edit_mode(cx, "Classic");
     paste(cx);
-    view.read_with(cx, |view, _| assert_eq!(view.grid.cell_edit.edits.len(), 2));
+    view.read_with(cx, |view, cx| assert_eq!(view.cell_edit(cx).edits.len(), 2));
 }
 
 #[gpui::test]
@@ -128,9 +128,9 @@ fn a_row_mode_apply_goes_through_review_and_is_verified_by_re_reading_the_row(cx
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_content("Row verified", cx));
             view.apply_active_cell_edit(window, cx);
         });

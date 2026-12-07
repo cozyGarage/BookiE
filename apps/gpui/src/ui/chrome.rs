@@ -196,7 +196,7 @@ impl GridView {
 
     fn overflow_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::component::menu::DropdownMenu;
-        let groups = crate::menus::command_groups(self, crate::menus::OVERFLOW_GROUPS);
+        let groups = crate::menus::command_groups(self, crate::menus::OVERFLOW_GROUPS, cx);
         crate::surfaces::menu_button(
             "more",
             crate::surfaces::MenuTrigger::new("More", Bar::Small).icon("ellipsis"),
@@ -502,7 +502,7 @@ impl GridView {
     fn toolbar_import_export_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::component::menu::DropdownMenu as _;
         let owner = cx.entity().downgrade();
-        let groups = crate::menus::command_groups(self, crate::menus::IMPORT_EXPORT_GROUPS);
+        let groups = crate::menus::command_groups(self, crate::menus::IMPORT_EXPORT_GROUPS, cx);
         crate::surfaces::menu_button(
             "import-export-menu",
             crate::surfaces::MenuTrigger::new("Import or export connections", Bar::Small).icon("arrow-down-up"),
@@ -916,7 +916,7 @@ impl GridView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let selected = index == active;
-        let dirty = self.table_tab_has_view_edits(tab);
+        let dirty = self.table_tab_has_view_edits(tab, cx);
         let mut item = div()
             .id(("tab", index))
             .debug_selector(move || format!("tab-{index}"))
@@ -994,7 +994,7 @@ impl GridView {
         if index == 0 {
             self.reload_history(cx);
         }
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         self.start_fk_labels(cx);
         if self.tabs.shows_grid_for(&self.catalog.grid_table) {
             self.focus_grid(window, cx);
