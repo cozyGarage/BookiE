@@ -9,6 +9,11 @@ fn add_notes(path: &std::path::Path) {
     let cancel = tokio_util::sync::CancellationToken::new();
     write
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[(
                 "CREATE TABLE notes(id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id), body TEXT)".into(),
                 Vec::new(),
@@ -20,6 +25,11 @@ fn add_notes(path: &std::path::Path) {
         .expect("create the child table");
     write
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[(
                 "INSERT INTO notes(order_id, body) VALUES (1, 'first'), (1, 'second'), (2, 'other')".into(),
                 Vec::new(),

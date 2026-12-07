@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bookie_core::{
-    Connection, DriverRegistry, OperationControl, QueryCursorId, QueryCursorPage, QueryResult, Session, TableInfo,
-    ViewEditability,
+    Connection, DriverRegistry, ObjectWriteCapabilities, OperationControl, QueryCursorId, QueryCursorPage, QueryResult,
+    Session, TableInfo, ViewEditability,
 };
 use bookie_policy::{AuditedSession, PolicyGuard, Principal};
 use bookie_storage::SavedConnection;
@@ -502,6 +502,18 @@ impl ReadSession {
             .map_err(|error| classify(&error))
     }
 
+    pub async fn read_table_write_capabilities(
+        &self,
+        table: &TableInfo,
+        control: &OperationControl,
+    ) -> Result<ObjectWriteCapabilities, DriverFailurePresentation> {
+        let guard = self.guard()?;
+        guard
+            .fetch_table_write_capabilities_controlled(table.schema.as_deref(), &table.name, control)
+            .await
+            .map_err(|error| classify(&error))
+    }
+
     pub async fn read_enum_labels(
         &self,
         type_name: &bookie_core::QualifiedTypeName,
@@ -728,6 +740,26 @@ impl ReadSession {
             .execute_in_transaction_checked_with_messages_controlled(statements, expect_one, control)
             .await
             .map_err(|error| classify(&error))
+    }
+
+    pub async fn apply_table_changes_with_messages(
+        &self,
+        table: &TableInfo,
+        intent: &crate::write_capabilities::TableWriteIntent,
+        statements: &[(String, Vec<bookie_core::Value>)],
+        expect_one: &[usize],
+        control: &OperationControl,
+    ) -> Result<bookie_core::TransactionExecResult, DriverFailurePresentation> {
+        if *intent != crate::write_capabilities::TableWriteIntent::Other {
+            let capabilities = match self.read_table_write_capabilities(table, control).await {
+                Ok(capabilities) => capabilities,
+                Err(error) if control.cancellation_token().is_cancelled() => return Err(error),
+                Err(_) => ObjectWriteCapabilities::unknown(),
+            };
+            crate::write_capabilities::validate_intent(&capabilities, intent)
+                .map_err(|error| DriverFailurePresentation::WriteCapabilityDenied(error.to_string()))?;
+        }
+        self.apply_changes_with_messages(statements, expect_one, control).await
     }
 
     pub async fn run_query_batch(
@@ -1102,6 +1134,213 @@ mod table_select_tests {
             let mut guard = shared.lock().await;
             let session = guard.as_mut().expect("open session");
             session.query_params_controlled(sql, &[], &control).await.map(|_| ())
+        }
+
+        struct GrantsConnection(Box<dyn bookie_core::Connection>);
+
+        #[async_trait::async_trait]
+        impl bookie_core::Connection for GrantsConnection {
+            async fn list_tables(&self) -> Result<Vec<TableInfo>, bookie_core::DriverError> {
+                self.0.list_tables().await
+            }
+            async fn fetch_columns(
+                &self,
+                schema: Option<&str>,
+                table: &str,
+            ) -> Result<Vec<bookie_core::ColumnInfo>, bookie_core::DriverError> {
+                self.0.fetch_columns(schema, table).await
+            }
+            async fn fetch_rows(
+                &self,
+                schema: Option<&str>,
+                table: &str,
+                offset: u64,
+                limit: u64,
+            ) -> Result<QueryResult, bookie_core::DriverError> {
+                self.0.fetch_rows(schema, table, offset, limit).await
+            }
+            async fn query(&self, sql: &str) -> Result<QueryResult, bookie_core::DriverError> {
+                self.0.query(sql).await
+            }
+            async fn query_params(
+                &self,
+                sql: &str,
+                params: &[bookie_core::Value],
+            ) -> Result<QueryResult, bookie_core::DriverError> {
+                self.0.query_params(sql, params).await
+            }
+            async fn execute(&self, sql: &str) -> Result<bookie_core::ExecResult, bookie_core::DriverError> {
+                self.0.execute(sql).await
+            }
+            async fn execute_params(
+                &self,
+                sql: &str,
+                params: &[bookie_core::Value],
+            ) -> Result<bookie_core::ExecResult, bookie_core::DriverError> {
+                self.0.execute_params(sql, params).await
+            }
+            async fn execute_in_transaction(
+                &self,
+                statements: &[(String, Vec<bookie_core::Value>)],
+            ) -> Result<Vec<u64>, bookie_core::DriverError> {
+                self.0.execute_in_transaction(statements).await
+            }
+            async fn ping(&self) -> Result<(), bookie_core::DriverError> {
+                self.0.ping().await
+            }
+            async fn execute_in_transaction_checked(
+                &self,
+                statements: &[(String, Vec<bookie_core::Value>)],
+                expect_one: &[usize],
+            ) -> Result<Vec<u64>, bookie_core::DriverError> {
+                self.0.execute_in_transaction_checked(statements, expect_one).await
+            }
+            async fn close(self: Box<Self>) -> Result<(), bookie_core::DriverError> {
+                self.0.close().await
+            }
+            async fn fetch_table_write_capabilities(
+                &self,
+                _schema: Option<&str>,
+                _table: &str,
+            ) -> Result<bookie_core::ObjectWriteCapabilities, bookie_core::DriverError> {
+                Ok(bookie_core::ObjectWriteCapabilities {
+                    update: bookie_core::WriteCapability::Denied,
+                    ..bookie_core::ObjectWriteCapabilities::unknown()
+                })
+            }
+        }
+
+        struct GrantsDriver;
+
+        #[async_trait::async_trait]
+        impl DatabaseDriver for GrantsDriver {
+            fn id(&self) -> &'static str {
+                "sqlite"
+            }
+            fn display_name(&self) -> &'static str {
+                "SQLite with denied updates"
+            }
+            fn default_port(&self) -> u16 {
+                0
+            }
+            fn is_file_based(&self) -> bool {
+                true
+            }
+            async fn connect(
+                &self,
+                opts: ConnectOptions,
+            ) -> Result<Box<dyn bookie_core::Connection>, bookie_core::DriverError> {
+                Ok(Box::new(GrantsConnection(
+                    drivers_sqlite::SqliteDriver.connect(opts).await?,
+                )))
+            }
+        }
+
+        fn grants_registry() -> Arc<DriverRegistry> {
+            let mut registry = DriverRegistry::new();
+            registry.register(Arc::new(GrantsDriver));
+            Arc::new(registry)
+        }
+
+        #[tokio::test]
+        async fn reported_capabilities_reach_read_sessions_and_refuse_a_denied_save() {
+            let (_directory, _path, writer, saved) = fixture().await;
+            let table = TableInfo {
+                schema: None,
+                name: "items".into(),
+            };
+            let control = OperationControl::with_timeout(Duration::from_secs(5));
+            let reader = ReadSession::open(
+                saved.clone(),
+                grants_registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::ReadOnly,
+            )
+            .await
+            .unwrap();
+            assert_eq!(
+                reader
+                    .read_table_write_capabilities(&table, &control)
+                    .await
+                    .unwrap()
+                    .update,
+                bookie_core::WriteCapability::Denied
+            );
+
+            let session = ReadSession::open(
+                saved,
+                grants_registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::Writable,
+            )
+            .await
+            .unwrap();
+            let refused = session
+                .apply_table_changes_with_messages(
+                    &table,
+                    &crate::write_capabilities::TableWriteIntent::Update {
+                        columns: vec!["name".into()],
+                    },
+                    &[("UPDATE items SET name = 'refused' WHERE id = 1".into(), Vec::new())],
+                    &[0],
+                    &control,
+                )
+                .await;
+            assert!(
+                matches!(refused, Err(DriverFailurePresentation::WriteCapabilityDenied(_))),
+                "{refused:?}"
+            );
+            assert_eq!(name(writer.as_ref()).await, bookie_core::Value::Text("a".into()));
+            session
+                .apply_table_changes_with_messages(
+                    &table,
+                    &crate::write_capabilities::TableWriteIntent::Insert {
+                        columns: vec!["id".into(), "name".into()],
+                    },
+                    &[("INSERT INTO items VALUES (2, 'b')".into(), Vec::new())],
+                    &[0],
+                    &control,
+                )
+                .await
+                .unwrap();
+        }
+
+        #[tokio::test]
+        async fn a_table_save_with_unknown_capabilities_still_reaches_the_database() {
+            let (_directory, _path, writer, saved) = fixture().await;
+            let session = ReadSession::open(
+                saved,
+                registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::Writable,
+            )
+            .await
+            .unwrap();
+            let table = TableInfo {
+                schema: None,
+                name: "items".into(),
+            };
+            let control = OperationControl::with_timeout(Duration::from_secs(5));
+            assert_eq!(
+                session.read_table_write_capabilities(&table, &control).await.unwrap(),
+                bookie_core::ObjectWriteCapabilities::unknown()
+            );
+            session
+                .apply_table_changes_with_messages(
+                    &table,
+                    &crate::write_capabilities::TableWriteIntent::Update {
+                        columns: vec!["name".into()],
+                    },
+                    &[("UPDATE items SET name = 'saved' WHERE id = 1".into(), Vec::new())],
+                    &[0],
+                    &control,
+                )
+                .await
+                .unwrap();
+            assert_eq!(name(writer.as_ref()).await, bookie_core::Value::Text("saved".into()));
         }
 
         #[tokio::test]

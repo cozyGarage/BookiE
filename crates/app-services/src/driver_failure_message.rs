@@ -33,6 +33,9 @@ pub fn driver_failure_message(presentation: &DriverFailurePresentation) -> Strin
         DriverFailurePresentation::PolicyDenied(detail) => {
             crate::tr!("Blocked by policy: {detail}").replace("{detail}", detail)
         }
+        DriverFailurePresentation::WriteCapabilityDenied(detail) => {
+            crate::tr!("The database role cannot perform this write: {detail}").replace("{detail}", detail)
+        }
         DriverFailurePresentation::Unsupported(detail) => {
             crate::tr!("This driver does not support: {detail}").replace("{detail}", detail)
         }

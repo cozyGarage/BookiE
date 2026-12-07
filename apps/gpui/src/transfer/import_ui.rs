@@ -57,6 +57,14 @@ impl GridView {
 
     fn import_session(&mut self) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
         if self.import_data_model() == Some(bookie_core::DataModel::Relational) {
+            if !self
+                .grid
+                .source
+                .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
+            {
+                self.status = "The current database role is not permitted to import rows into this table".into();
+                return None;
+            }
             return self.save_session();
         }
         if self.transaction_open() {

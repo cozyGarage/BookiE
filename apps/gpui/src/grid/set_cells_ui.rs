@@ -37,7 +37,10 @@ impl GridView {
     pub(crate) fn set_cells_enabled(&self) -> bool {
         !self.grid.cell_edit.set.open
             && self.grid.selection.is_some()
-            && self.grid.cell_cursor.is_some()
+            && self
+                .grid
+                .cell_cursor
+                .is_some_and(|cursor| self.grid.source.update_column_not_denied(cursor.column))
             && self.grid.source.editable()
             && self.grid.compare.is_none()
     }
@@ -86,7 +89,9 @@ impl GridView {
             })
             .collect::<Vec<_>>();
         let allowed = |cell: &Cell| {
-            if self.live.is_some() {
+            if !self.grid.source.update_column_not_denied(column) {
+                false
+            } else if self.live.is_some() {
                 !matches!(cell, Cell::Undecodable(_))
             } else {
                 is_editable(column, cell)

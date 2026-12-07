@@ -99,6 +99,11 @@ fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContex
     let external_update = |value: &str| {
         write
             .apply(
+                &bookie_core::TableInfo {
+                    schema: None,
+                    name: "orders".into(),
+                },
+                &bookie_app_services::write_capabilities::TableWriteIntent::Other,
                 &[(
                     "UPDATE orders SET customer = ? WHERE id = 1".into(),
                     vec![bookie_core::Value::Text(value.into())],

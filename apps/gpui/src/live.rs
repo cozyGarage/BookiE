@@ -15,12 +15,15 @@ use bookie_app_services::read_session_store::{
 use bookie_app_services::value_search::{
     SearchLimits, SearchOptions, SearchReport, SearchRequest, SearchSource, TableTarget, run_search,
 };
-use bookie_core::{ColumnInfo, DriverError, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo};
+use bookie_core::{
+    ColumnInfo, DriverError, ObjectWriteCapabilities, OperationControl, QueryResult, QueryResultBudget, QueryRows,
+    TableInfo,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::model::{Cell, ColumnMeta, Diff, FindResult, PAGE_ROWS, Predicate};
 use crate::shell::table_label;
-use crate::source::{ResultSource, ViewAccess, filter_buffered_rows, find_buffered_rows};
+use crate::source::{ResultSource, ViewAccess, WriteOperation, filter_buffered_rows, find_buffered_rows};
 
 #[path = "live_query_stream.rs"]
 mod live_query_stream;
@@ -126,6 +129,7 @@ type ColumnKey = (Option<String>, String);
 struct ColumnCache {
     tables: std::collections::HashMap<ColumnKey, Vec<ColumnInfo>>,
     pending: std::collections::HashMap<ColumnKey, Arc<()>>,
+    write_capabilities: std::collections::HashMap<ColumnKey, ObjectWriteCapabilities>,
     #[cfg(test)]
     reads: usize,
 }
@@ -138,6 +142,7 @@ impl ColumnCache {
     fn forget(&mut self) {
         self.tables.clear();
         self.pending.clear();
+        self.write_capabilities.clear();
     }
 
     fn begin(&mut self, key: ColumnKey) -> Arc<()> {
@@ -464,6 +469,7 @@ impl LiveSession {
             load_elapsed: started.elapsed(),
             table: None,
             view_access: ViewAccess::Editable,
+            write_capabilities: None,
         })
     }
 
@@ -572,6 +578,7 @@ impl LiveSession {
                     load_elapsed: started.elapsed(),
                     table: None,
                     view_access: ViewAccess::Editable,
+                    write_capabilities: None,
                 }
             })
             .collect();
@@ -597,6 +604,7 @@ impl LiveSession {
             load_elapsed: started.elapsed(),
             table: None,
             view_access: ViewAccess::Editable,
+            write_capabilities: None,
         })
     }
 
@@ -627,6 +635,7 @@ impl LiveSession {
             load_elapsed: started.elapsed(),
             table: None,
             view_access: ViewAccess::Editable,
+            write_capabilities: None,
         })
     }
 
@@ -728,9 +737,58 @@ impl LiveSession {
             cancellation.clone(),
             Some(tokio::time::Instant::now() + Duration::from_secs(10)),
         );
-        self.runtime
-            .block_on(self.sessions.read_view_editability(self.session_id, table, &control))
-            .map_err(|failure| driver_failure_message(&failure))
+        let fetch_capabilities = self.cached_write_capabilities(table).is_none();
+        let (editability, capabilities) = self.runtime.block_on(async {
+            let editability = self
+                .sessions
+                .read_view_editability(self.session_id, table, &control)
+                .await;
+            let capabilities = if fetch_capabilities {
+                Some(
+                    self.sessions
+                        .read_table_write_capabilities(self.session_id, table, &control)
+                        .await,
+                )
+            } else {
+                None
+            };
+            (editability, capabilities)
+        });
+        if let Some(Ok(capabilities)) = capabilities
+            && let Ok(mut cache) = self.column_cache.lock()
+        {
+            cache
+                .write_capabilities
+                .insert((table.schema.clone(), table.name.clone()), capabilities);
+        }
+        editability.map_err(|failure| driver_failure_message(&failure))
+    }
+
+    fn cached_write_capabilities(&self, table: &TableInfo) -> Option<ObjectWriteCapabilities> {
+        let key = (table.schema.clone(), table.name.clone());
+        self.column_cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.write_capabilities.get(&key).cloned())
+    }
+
+    pub fn table_write_capabilities_controlled(
+        &self,
+        table: &TableInfo,
+        cancellation: &CancellationToken,
+    ) -> Result<ObjectWriteCapabilities, String> {
+        if self.writable.is_none() {
+            return Ok(ObjectWriteCapabilities::unknown());
+        }
+        if let Some(cached) = self.cached_write_capabilities(table) {
+            return Ok(cached);
+        }
+        let editability = self.view_editability(table, cancellation);
+        self.cached_write_capabilities(table).ok_or_else(|| {
+            editability
+                .err()
+                .unwrap_or_else(|| "The table's write permissions could not be read".to_string())
+        })
     }
 
     pub fn enum_labels(&self, type_name: &bookie_core::QualifiedTypeName) -> Result<Vec<String>, String> {
@@ -1048,6 +1106,12 @@ impl LiveSession {
         let sort = sort.filter(|sort| !sort.is_empty());
         let table = find_table(&self.tables(), table)?.clone();
         let editability = self.view_editability(&table, cancellation);
+        let write_capabilities = if self.writable.is_none() {
+            ObjectWriteCapabilities::unknown()
+        } else {
+            self.cached_write_capabilities(&table)
+                .unwrap_or_else(ObjectWriteCapabilities::unknown)
+        };
         let (table_columns, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation)
         {
             Ok(columns) => view_plan(columns, editability),
@@ -1105,6 +1169,7 @@ impl LiveSession {
             load_elapsed: started.elapsed(),
             table: Some(table.clone()),
             view_access,
+            write_capabilities: Some(write_capabilities),
         })
     }
 
@@ -1332,6 +1397,7 @@ pub struct LiveTable {
     load_elapsed: Duration,
     table: Option<TableInfo>,
     view_access: ViewAccess,
+    write_capabilities: Option<ObjectWriteCapabilities>,
 }
 
 impl LiveTable {
@@ -1723,6 +1789,8 @@ impl WriteSession {
 
     pub fn apply(
         &self,
+        table: &TableInfo,
+        intent: &bookie_app_services::write_capabilities::TableWriteIntent,
         statements: &[(String, Vec<bookie_core::Value>)],
         expect_one: &[usize],
         cancellation: &CancellationToken,
@@ -1732,10 +1800,14 @@ impl WriteSession {
             Some(tokio::time::Instant::now() + Duration::from_secs(60)),
         );
         self.runtime
-            .block_on(
-                self.sessions
-                    .apply_changes_with_messages(self.session_id, statements, expect_one, &control),
-            )
+            .block_on(self.sessions.apply_table_changes_with_messages(
+                self.session_id,
+                table,
+                intent,
+                statements,
+                expect_one,
+                &control,
+            ))
             .map_err(|failure| SaveFailure {
                 message: driver_failure_message(&failure),
                 outcome_unknown: save_outcome_is_unknown(&failure),
@@ -2494,6 +2566,19 @@ impl ResultSource for LiveTable {
     }
 
     fn editable(&self) -> bool {
+        self.table.is_some()
+            && self.session.writable.is_some()
+            && self.view_access.edit_refusal().is_none()
+            && self.write_capabilities.as_ref().is_none_or(|capabilities| {
+                bookie_app_services::write_capabilities::operation_not_denied(capabilities, WriteOperation::Update)
+            })
+    }
+
+    fn write_capabilities(&self) -> Option<&ObjectWriteCapabilities> {
+        self.write_capabilities.as_ref()
+    }
+
+    fn table_mutable(&self) -> bool {
         self.table.is_some() && self.session.writable.is_some() && self.view_access.edit_refusal().is_none()
     }
 
@@ -2530,7 +2615,37 @@ impl ResultSource for LiveTable {
                 " · page order may change; rows may be skipped or repeated"
             }
         });
-        let access = if self.editable() { "editable" } else { "read-only" };
+        let access = if self.session.writable.is_none() {
+            "read-only connection".to_owned()
+        } else if let Some(reason) = self.view_access.edit_refusal() {
+            format!("read-only view: {reason}")
+        } else if let Some(capabilities) = &self.write_capabilities {
+            let unrestricted = |capability: &bookie_core::WriteCapability| {
+                matches!(
+                    capability,
+                    bookie_core::WriteCapability::Granted | bookie_core::WriteCapability::Unknown
+                )
+            };
+            if self.view_access.insert_refusal().is_none()
+                && unrestricted(&capabilities.insert)
+                && unrestricted(&capabilities.update)
+                && unrestricted(&capabilities.delete)
+            {
+                "editable".to_owned()
+            } else {
+                format!(
+                    "server write access: INSERT {}, UPDATE {}, DELETE {}",
+                    self.view_access.insert_refusal().map_or_else(
+                        || bookie_app_services::write_capabilities::capability_label(&capabilities.insert),
+                        |_| "unavailable for this view"
+                    ),
+                    bookie_app_services::write_capabilities::capability_label(&capabilities.update),
+                    bookie_app_services::write_capabilities::capability_label(&capabilities.delete),
+                )
+            }
+        } else {
+            "read-only query result".to_owned()
+        };
         format!("{} · {} · {access}{consistency}{cap}", self.session.driver_id, table)
     }
 
