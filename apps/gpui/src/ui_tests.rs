@@ -3253,6 +3253,76 @@ fn home_marks_a_saved_production_connection_before_connecting(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn home_compact_layout_keeps_connection_details_and_shortcuts_in_bounds(cx: &mut TestAppContext) {
+    use bookie_app_services::read_session::{ConnectionLocation, ConnectionSummary};
+    use gpui_kit::test::TestWindowExt as _;
+
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.tabs.open_home();
+        view.connections = vec![ConnectionSummary {
+            id: uuid::Uuid::new_v4(),
+            name: "Production orders — primary region".into(),
+            driver_id: "postgres".into(),
+            read_only: true,
+            environment: bookie_core::Environment::Prod,
+            color: Some("red".into()),
+            group: Some("transaction systems".into()),
+            tags: vec!["regional production".into()],
+            location: ConnectionLocation {
+                host: "orders-primary.db.production.example.internal".into(),
+                port: 5432,
+                database: "orders_prod_eu_west_1".into(),
+                socket: None,
+            },
+            last_opened_at: Some(chrono::Utc::now() - chrono::Duration::minutes(12)),
+        }];
+        cx.notify();
+    });
+
+    for width in [760.0, 1500.0] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+
+        let contains = |outer: gpui::Bounds<gpui::Pixels>, inner: gpui::Bounds<gpui::Pixels>| {
+            inner.left() >= outer.left()
+                && inner.right() <= outer.right()
+                && inner.top() >= outer.top()
+                && inner.bottom() <= outer.bottom()
+        };
+
+        let viewport = cx.debug_bounds("home-page-scroll").expect("Home viewport");
+        let shortcuts = cx.debug_bounds("home-shortcuts-card").expect("Shortcuts card");
+        assert!(
+            contains(viewport, shortcuts),
+            "Shortcuts extends past the Home viewport at {width}px"
+        );
+
+        let row = cx.debug_bounds("home-connection-0").expect("saved connection row");
+        assert!(
+            contains(viewport, row),
+            "saved connection row extends past the Home viewport at {width}px"
+        );
+        for element in [
+            "home-connection-name-0",
+            "environment-chip",
+            "home-connection-place-0",
+            "home-connection-used-0",
+            "home-connection-edit-0",
+        ] {
+            let bounds = cx
+                .debug_bounds(element)
+                .unwrap_or_else(|| panic!("{element} is rendered"));
+            assert!(
+                contains(row, bounds) && contains(viewport, bounds),
+                "{element} escapes its saved-connection row at {width}px"
+            );
+        }
+    }
+}
+
+#[gpui::test]
 fn the_home_search_filters_saved_connections_by_name(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let summary = |name: &str, driver: &str| bookie_app_services::read_session::ConnectionSummary {

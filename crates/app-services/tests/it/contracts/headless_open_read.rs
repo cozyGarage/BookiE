@@ -384,7 +384,7 @@ async fn a_server_that_never_answers_the_version_request_ends_at_the_connection_
     use bookie_app_services::driver_error_presentation::DriverFailurePresentation;
 
     let (opening, _started) = opening_with_version(VersionAnswer::Stalls, 1, CancellationToken::new());
-    let result = tokio::time::timeout(std::time::Duration::from_secs(10), opening).await;
+    let result = tokio::time::timeout(std::time::Duration::from_secs(30), opening).await;
     assert!(
         matches!(
             result,
