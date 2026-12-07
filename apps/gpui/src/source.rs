@@ -49,6 +49,9 @@ pub trait ResultSource: Send + Sync + 'static {
         false
     }
     fn columns(&self) -> &[ColumnMeta];
+    fn column_nullable(&self, _column: usize) -> Option<bool> {
+        None
+    }
     fn editable(&self) -> bool {
         false
     }
