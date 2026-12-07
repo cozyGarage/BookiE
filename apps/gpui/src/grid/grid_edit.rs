@@ -196,6 +196,18 @@ impl GridView {
             cx.notify();
             return;
         }
+        if !self.grid.source.update_column_not_denied(column) {
+            self.status = format!(
+                "The current database role cannot update column {}",
+                self.grid
+                    .source
+                    .columns()
+                    .get(column)
+                    .map_or("?", |meta| meta.name.as_str())
+            );
+            cx.notify();
+            return;
+        }
         if self
             .cell_ref_at(row, column)
             .is_some_and(|cell| exceeds_full_value_editor_limit(cell, self.binary_mode_for_column(column)))

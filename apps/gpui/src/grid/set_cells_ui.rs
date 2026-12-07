@@ -13,12 +13,19 @@ pub(crate) struct SetCellsState {
     pub focus: bool,
 }
 
-pub(crate) fn staged_values(cells: &[(u64, Cell)], text: Option<&str>) -> Result<Vec<(u64, Cell)>, String> {
+pub(crate) fn staged_values(
+    cells: &[(u64, Cell)],
+    text: Option<&str>,
+    nullable: Option<bool>,
+) -> Result<Vec<(u64, Cell)>, String> {
     if cells.is_empty() {
         return Err("No cells are selected".into());
     }
     if cells.len() > MAX_SET_CELLS {
         return Err("That is too many cells to set at once".into());
+    }
+    if text.is_none() && nullable == Some(false) {
+        return Err("this column does not accept NULL".into());
     }
     let mut staged = Vec::new();
     for (row, current) in cells {
@@ -37,7 +44,10 @@ impl GridView {
     pub(crate) fn set_cells_enabled(&self) -> bool {
         !self.grid.cell_edit.set.open
             && self.grid.selection.is_some()
-            && self.grid.cell_cursor.is_some()
+            && self
+                .grid
+                .cell_cursor
+                .is_some_and(|cursor| self.grid.source.update_column_not_denied(cursor.column))
             && self.grid.source.editable()
             && self.grid.compare.is_none()
     }
@@ -86,7 +96,9 @@ impl GridView {
             })
             .collect::<Vec<_>>();
         let allowed = |cell: &Cell| {
-            if self.live.is_some() {
+            if !self.grid.source.update_column_not_denied(column) {
+                false
+            } else if self.live.is_some() {
                 !matches!(cell, Cell::Undecodable(_))
             } else {
                 is_editable(column, cell)
@@ -115,7 +127,11 @@ impl GridView {
             return;
         };
         let typed = input.read(cx).content().to_string();
-        match staged_values(&targets, (!null).then_some(typed.as_str())) {
+        match staged_values(
+            &targets,
+            (!null).then_some(typed.as_str()),
+            self.grid.source.column_nullable(column),
+        ) {
             Ok(staged) if staged.is_empty() => self.status = "Every selected cell already has that value".into(),
             Ok(staged) => {
                 if !self.can_stage_rows(staged.iter().map(|(row, _)| *row), cx) {

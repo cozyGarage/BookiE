@@ -3715,6 +3715,11 @@ fn showing_referencing_rows_runs_the_child_query_and_a_plain_column_opens_nothin
     let cancel = tokio_util::sync::CancellationToken::new();
     write
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[(
                 "CREATE TABLE notes(id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id), body TEXT)".into(),
                 Vec::new(),
@@ -3726,6 +3731,11 @@ fn showing_referencing_rows_runs_the_child_query_and_a_plain_column_opens_nothin
         .expect("create the child table");
     write
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[(
                 "INSERT INTO notes(order_id, body) VALUES (1, 'first note'), (1, 'second note')".into(),
                 Vec::new(),

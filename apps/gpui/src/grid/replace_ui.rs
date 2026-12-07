@@ -93,6 +93,13 @@ impl GridView {
     pub(crate) fn replace_enabled(&self) -> bool {
         !self.replace.open
             && self.grid.source.editable()
+            && self
+                .grid
+                .source
+                .columns()
+                .iter()
+                .enumerate()
+                .any(|(index, _)| self.grid.source.update_column_not_denied(index))
             && self.grid.compare.is_none()
             && !self.grid_is_query
             && self.status_shows_grid()
@@ -197,7 +204,8 @@ impl GridView {
             .source
             .columns()
             .iter()
-            .map(|meta| !meta.primary_key)
+            .enumerate()
+            .map(|(index, meta)| !meta.primary_key && self.grid.source.update_column_not_denied(index))
             .collect();
         let query = ReplaceQuery {
             needle: find.read(cx).content().to_string(),

@@ -44,6 +44,7 @@ bookie-driver-oracle = { path = "../drivers/oracle" }
 testcontainers.workspace = true
 testcontainers-modules = { workspace = true, features = ["mssql_server", "postgres"] }
 oracledb = "=26.0.0-beta.6"
+syn = { version = "2", features = ["full", "visit"] }
 
 [lints]
 workspace = true

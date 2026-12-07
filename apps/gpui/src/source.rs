@@ -1,7 +1,10 @@
 use bookie_app_services::service_runtime::block_on;
 use std::sync::{Arc, Mutex};
 
-use bookie_core::{FilterValueKind, QueryResult, QueryRows, Value, filter_value_kind};
+pub use bookie_app_services::write_capabilities::WriteOperation;
+use bookie_core::{
+    FilterValueKind, ObjectWriteCapabilities, QueryResult, QueryRows, Value, WriteCapability, filter_value_kind,
+};
 use bookie_results::result_compare::{CompareError, CompareInput, CompareReport, CompareRequest, compare_results};
 use bookie_results::result_find::{FindError, find_matches_with_cap};
 use bookie_results::result_predicate::{CellTally, ColumnScope, ResultPredicate};
@@ -49,8 +52,41 @@ pub trait ResultSource: Send + Sync + 'static {
         false
     }
     fn columns(&self) -> &[ColumnMeta];
+    fn column_nullable(&self, _column: usize) -> Option<bool> {
+        None
+    }
     fn editable(&self) -> bool {
         false
+    }
+    fn write_capabilities(&self) -> Option<&ObjectWriteCapabilities> {
+        None
+    }
+    fn table_mutable(&self) -> bool {
+        self.editable()
+    }
+    fn operation_not_denied(&self, operation: WriteOperation) -> bool {
+        self.write_capabilities().is_none_or(|capabilities| {
+            bookie_app_services::write_capabilities::operation_not_denied(capabilities, operation)
+        })
+    }
+    fn write_capability(&self, operation: WriteOperation) -> Option<&WriteCapability> {
+        let capabilities = self.write_capabilities()?;
+        Some(match operation {
+            WriteOperation::Insert => &capabilities.insert,
+            WriteOperation::Update => &capabilities.update,
+            WriteOperation::Delete => &capabilities.delete,
+        })
+    }
+    fn update_column_not_denied(&self, column: usize) -> bool {
+        let Some(meta) = self.columns().get(column) else {
+            return false;
+        };
+        self.write_capability(WriteOperation::Update)
+            .is_none_or(|capability| bookie_app_services::write_capabilities::column_not_denied(capability, &meta.name))
+    }
+    fn insert_column_not_denied(&self, name: &str) -> bool {
+        self.write_capability(WriteOperation::Insert)
+            .is_none_or(|capability| bookie_app_services::write_capabilities::column_not_denied(capability, name))
     }
     fn view_access(&self) -> Option<&ViewAccess> {
         None

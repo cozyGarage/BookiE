@@ -375,6 +375,30 @@ async fn mysql_mode_change_cannot_retokenize_later_statements_in_the_same_reques
 }
 
 #[tokio::test]
+async fn mysql_ansi_quotes_cannot_change_a_quoted_value_into_a_write_statement() {
+    let script = SessionScript {
+        lexical_settings: Some(LexicalSettings::from_mysql_sql_mode("ANSI_QUOTES")),
+        ..SessionScript::default()
+    };
+    let h = harness_with_driver(script, false, "mysql");
+    let mut session = h.guard.open_session().await.expect("open session");
+    let sql = r#"SELECT "x\"; DELETE FROM users; --""#;
+
+    let error = run(&mut session, sql)
+        .await
+        .expect_err("the active ANSI_QUOTES mode changes the token boundary");
+
+    assert!(matches!(error, DriverError::PolicyDenied(_)), "{error:?}");
+    assert!(h.script.sent.lock().expect("sent lock").is_empty());
+    assert_eq!(
+        h.script
+            .lexical_settings_reads
+            .load(std::sync::atomic::Ordering::SeqCst),
+        1
+    );
+}
+
+#[tokio::test]
 async fn mysql_session_skips_lexical_settings_lookup_for_mode_stable_sql() {
     let h = harness_with_driver(SessionScript::default(), false, "mysql");
     let mut session = h.guard.open_session().await.expect("open session");

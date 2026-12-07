@@ -73,9 +73,17 @@ pub fn plan_cell_saves(
             .collect();
         let row_key = RowKey::from_pk_values(&key_values).ok_or(CellSaveError::UnreadableKey)?;
         let original = change.original_row.get(change.column).cloned().unwrap_or(Value::Null);
-        if !bookie_results::value_exact::exact_equal(&original, &change.new_value) {
-            tracker.track_cell_edit(row_key, table_column, original, change.new_value.clone());
+        if bookie_results::value_exact::exact_equal(&original, &change.new_value) {
+            continue;
         }
+        let column = &target.columns[table_column];
+        if matches!(change.new_value, Value::Null) && !column.nullable {
+            return Err(CellSaveError::InvalidValue {
+                column: column.name.clone(),
+                reason: "this column does not accept NULL".into(),
+            });
+        }
+        tracker.track_cell_edit(row_key, table_column, original, change.new_value.clone());
     }
     finish_plan(&tracker, target)
 }
@@ -296,6 +304,47 @@ mod tests {
         );
         assert_eq!(plan.expect_one, vec![0]);
         assert!(plan.preview.contains("UPDATE"), "{}", plan.preview);
+    }
+
+    #[test]
+    fn a_cell_edit_cannot_set_a_not_null_column_to_sql_null() {
+        let mut columns = orders();
+        columns[1].nullable = false;
+        let result = plan_cell_saves(
+            target(&columns),
+            &names(),
+            &[CellChange {
+                original_row: row(2, "bob", 2.5),
+                column: 1,
+                new_value: Value::Null,
+            }],
+        );
+
+        assert_eq!(
+            result,
+            Err(CellSaveError::InvalidValue {
+                column: "customer".into(),
+                reason: "this column does not accept NULL".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_cell_edit_can_set_a_nullable_column_to_sql_null() {
+        let columns = orders();
+        let plan = plan_cell_saves(
+            target(&columns),
+            &names(),
+            &[CellChange {
+                original_row: row(2, "bob", 2.5),
+                column: 1,
+                new_value: Value::Null,
+            }],
+        )
+        .expect("nullable columns accept SQL NULL");
+
+        assert_eq!(plan.statements.len(), 1);
+        assert!(plan.statements[0].1.contains(&Value::Null));
     }
 
     #[test]

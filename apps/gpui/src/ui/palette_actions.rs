@@ -461,14 +461,20 @@ impl GridView {
             action(
                 "import-csv",
                 "Import file…",
-                self.row_change_enabled() && self.driver_imports_rows(),
+                self.row_change_enabled()
+                    && self.driver_imports_rows()
+                    && (self.import_data_model() != Some(bookie_core::DataModel::Relational)
+                        || self
+                            .grid
+                            .source
+                            .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)),
             ),
             action(
                 "resolve-outcome",
                 "Resolve unknown write outcome…",
                 self.resolve_enabled(),
             ),
-            action("insert-row", "Add row…", self.row_change_enabled()),
+            action("insert-row", "Add row…", self.insert_operation_enabled()),
             action(
                 "replace-in-rows",
                 "Replace text in loaded rows…",
@@ -491,7 +497,7 @@ impl GridView {
             action(
                 "delete-rows",
                 "Delete rows…",
-                self.can_save_edits()
+                self.delete_operation_enabled()
                     && (self.grid.selection.is_some() || self.grid.cell_cursor.is_some())
                     && self.grid.cell_edit.edits.is_empty()
                     && self.grid.compare.is_none(),
@@ -551,7 +557,12 @@ impl GridView {
             action(
                 "pick-foreign-key",
                 "Choose a referenced value…",
-                self.fk_nav_enabled() && self.grid.source.editable(),
+                self.fk_nav_enabled()
+                    && self.grid.source.editable()
+                    && self
+                        .grid
+                        .cell_cursor
+                        .is_some_and(|cursor| self.grid.source.update_column_not_denied(cursor.column)),
             ),
             action("show-referencing", "Show referencing rows", self.fk_nav_enabled()),
             action("show-structure", "Structure", self.structure_info_enabled()),

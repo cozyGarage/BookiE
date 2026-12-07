@@ -869,4 +869,8 @@ pub(crate) mod query_walks {
 }
 
 #[cfg(test)]
+mod differential_tests;
+#[cfg(test)]
+mod legacy_oracle_tests;
+#[cfg(test)]
 mod tests;

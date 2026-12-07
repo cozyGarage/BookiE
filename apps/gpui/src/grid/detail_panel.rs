@@ -198,7 +198,11 @@ impl GridView {
             |detail| detail_body(detail, theme),
         );
         let preview_note = truncated.then(|| {
-            let message = if self.grid.source.editable() {
+            let message = if self.grid.source.editable()
+                && self.grid.cell_cursor.is_some_and(|cursor| {
+                    self.grid.source.update_column_not_denied(cursor.column)
+                })
+            {
                 format!(
                     "Previewing first 512 characters · Copy the selected row for the full value · {} opens the editor (1 MiB limit)",
                     bookie_gpui::keymap::full_value_chord().label()
