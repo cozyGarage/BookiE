@@ -371,7 +371,12 @@ fn render_selection_scene(
     );
 }
 
-fn render(scene: &Scene, database: &Path, out: &Path) {
+fn render(scene: &Scene, database: &Path, out: &Path, width: f32) {
+    let width = if matches!(scene.step, Step::Selection) {
+        WIDTH
+    } else {
+        width
+    };
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(
         platform.text_system(),
@@ -402,7 +407,7 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
     let slot = Rc::new(RefCell::new(None));
     let captured = slot.clone();
     let window = cx
-        .open_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
+        .open_window(size(px(width), px(HEIGHT)), move |window, cx| {
             let view = cx.new(|cx| match table {
                 Some(table) => {
                     let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
@@ -453,10 +458,16 @@ fn render(scene: &Scene, database: &Path, out: &Path) {
 #[test]
 #[ignore = "renders PNGs with a GPU or lavapipe; run scripts/gpui-screenshots.sh"]
 fn render_documentation_screenshots() {
+    let width = match std::env::var("BOOKIE_SCREENSHOT_WIDTH").as_deref() {
+        Err(std::env::VarError::NotPresent) => WIDTH,
+        Ok("760") => 760.0,
+        Ok("1500") => 1500.0,
+        _ => panic!("BOOKIE_SCREENSHOT_WIDTH must be 760 or 1500 when set"),
+    };
     let (_directory, database) = forum();
     let out = output_directory();
     std::fs::create_dir_all(&out).expect("create the screenshot directory");
     for scene in SCENES {
-        render(scene, &database, &out);
+        render(scene, &database, &out, width);
     }
 }
