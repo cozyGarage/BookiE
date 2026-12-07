@@ -692,10 +692,14 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     view.read_with(cx, |view, cx| {
         assert_eq!(view.save.banner, Some(("Saved 2 changes".to_string(), false)));
         assert!(
-            view.grid(cx).source.origin().contains("editable"),
+            view.grid(cx)
+                .source
+                .origin()
+                .contains("server write access: INSERT unknown, UPDATE unknown, DELETE unknown"),
             "{}",
             view.grid(cx).source.origin()
         );
+        assert!(view.can_save_edits(cx));
         assert!(view.cell_edit(cx).edits.is_empty());
         assert!(view.save.pending.is_none());
         assert_eq!(

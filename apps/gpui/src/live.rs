@@ -2669,16 +2669,12 @@ impl ResultSource for LiveTable {
         } else if let Some(reason) = self.view_access.edit_refusal() {
             format!("read-only view: {reason}")
         } else if let Some(capabilities) = &self.write_capabilities {
-            let unrestricted = |capability: &bookie_core::WriteCapability| {
-                matches!(
-                    capability,
-                    bookie_core::WriteCapability::Granted | bookie_core::WriteCapability::Unknown
-                )
-            };
+            let granted =
+                |capability: &bookie_core::WriteCapability| matches!(capability, bookie_core::WriteCapability::Granted);
             if self.view_access.insert_refusal().is_none()
-                && unrestricted(&capabilities.insert)
-                && unrestricted(&capabilities.update)
-                && unrestricted(&capabilities.delete)
+                && granted(&capabilities.insert)
+                && granted(&capabilities.update)
+                && granted(&capabilities.delete)
             {
                 "editable".to_owned()
             } else {
