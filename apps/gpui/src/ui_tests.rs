@@ -1586,6 +1586,45 @@ fn the_home_tab_has_no_grid_so_arrow_keys_do_nothing_until_the_table_tab_is_back
 }
 
 #[gpui::test]
+fn leaving_the_table_for_home_and_back_keeps_its_cursor_and_moves_focus_to_the_window(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    cx.simulate_keystrokes("down down down");
+    let cursor = view.read_with(cx, |view, _| view.grid.cell_cursor);
+    assert_eq!(cursor.map(|c| c.row), Some(3));
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_input("open home");
+    cx.simulate_keystrokes("enter");
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(!view.focus.is_focused(window), "the hidden table keeps no focus");
+        assert!(
+            view.root_focus.is_focused(window),
+            "the window takes focus while the table is hidden"
+        );
+    });
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("kept".into())));
+    cx.simulate_keystrokes("ctrl-c");
+    let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(
+        clipboard.as_deref(),
+        Some("kept"),
+        "copy on Home does not reach the hidden table"
+    );
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_input("open synthetic");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.grid.cell_cursor, cursor);
+        assert!(view.focus.is_focused(window), "the table takes focus back");
+    });
+}
+
+#[gpui::test]
 fn the_sidebar_search_takes_typed_text_and_filters_the_tree(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {

@@ -49,7 +49,6 @@ impl GridView {
                 .or_else(|| projection.source_index(0))
                 .unwrap_or(0);
             self.grid.cell_cursor = Some(Cursor { row: local, column });
-            self.scroll.scroll_to_item_strict(local, ScrollStrategy::Center);
         }
         self.status = self.grid.cursor.status(self.grid.capped);
     }
@@ -129,7 +128,6 @@ impl GridView {
                     this.status.clear();
                     this.grid.selection = None;
                     this.grid.compare = Some(std::sync::Arc::new(diff));
-                    this.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
                 }
                 Err(message) => this.status = message.into(),
             },

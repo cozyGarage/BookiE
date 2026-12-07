@@ -63,8 +63,7 @@ use bookie_gpui::theme::{Theme, size};
 use bookie_results::grid_cursor::Cursor;
 use gpui::{
     App, Bounds, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable, MouseButton, ScrollHandle,
-    ScrollStrategy, Stateful, UniformListScrollHandle, Window, WindowBounds, WindowOptions, div, prelude::*, px, rgb,
-    size,
+    ScrollStrategy, Stateful, Window, WindowBounds, WindowOptions, div, prelude::*, px, rgb, size,
 };
 use gpui_kit::component::input::{EditorState, InputEditsEvent};
 use text_input::{InputEvent, TextInput};
@@ -179,6 +178,7 @@ impl SurfaceFocus {
 struct GridView {
     table: gpui::Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>>,
     _table_events: gpui::Subscription,
+    _focus_lost: gpui::Subscription,
     keystroke_hook: Option<gpui::Subscription>,
     synced_width: f32,
     focus_editor: bool,
@@ -285,8 +285,8 @@ struct GridView {
     status: String,
     status_owner: Option<(Tab, String)>,
     selection_stats_cache: selection_stats_ui::SelectionStatsCache,
-    scroll: UniformListScrollHandle,
     focus: FocusHandle,
+    root_focus: FocusHandle,
     restore_grid_focus: bool,
     surface_focus: SurfaceFocus,
 }
@@ -349,7 +349,7 @@ fn env_number<T: std::str::FromStr>(name: &str) -> Option<T> {
 
 impl Focusable for GridView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus.clone()
+        self.root_focus.clone()
     }
 }
 
@@ -667,12 +667,19 @@ impl GridView {
         let pager = Pager::new(total).resized(saved_fonts.page_size);
 
         let (approval, host_key) = Self::install_prompts(cx);
+        let focus_lost = cx.on_focus_lost(window, |this, window, cx| {
+            if this.focus.is_focused(window) {
+                window.focus(&this.root_focus, cx);
+            }
+        });
         let view = GridView {
             table,
             _table_events: table_events,
+            _focus_lost: focus_lost,
             column_widths: bookie_app_services::column_widths::ColumnWidthStore::open(),
             binary_modes: Default::default(),
             focus: table_focus,
+            root_focus: cx.focus_handle(),
             surface_focus,
             table_source: source.clone(),
             grid: grid_state::GridState::new(
@@ -757,7 +764,6 @@ impl GridView {
             tabs: Tabs::default(),
             window_title_state: None,
             tab_scroll: ScrollHandle::new(),
-            scroll: UniformListScrollHandle::new(),
             sql_snippets: cfg!(test).then(Vec::new),
             sql_snippet_session: None,
             run_tabs: panel_state::RunTabs::new(runs::RunSlot::new(first_run(total), None)),
@@ -943,7 +949,6 @@ impl GridView {
         self.grid.pager = self.grid.pager.with_total(self.dataset_count());
         self.grid.selection = None;
         self.grid.cell_cursor = None;
-        self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
     }
 
     fn note_frame(&mut self) {
@@ -1101,16 +1106,18 @@ impl GridView {
         moved
     }
 
+    fn focus_grid(&self, window: &mut Window, cx: &mut App) {
+        let target = if self.tabs.shows_grid_for(&self.catalog.grid_table) {
+            &self.focus
+        } else {
+            &self.root_focus
+        };
+        window.focus(target, cx);
+    }
+
     fn place_cursor(&mut self, cursor: Option<Cursor>) {
-        let previous = self.grid.cell_cursor.map_or(0, |c| c.row);
         self.grid.cell_cursor = cursor;
         let Some(cursor) = cursor else { return };
-        let strategy = if cursor.row < previous {
-            ScrollStrategy::Top
-        } else {
-            ScrollStrategy::Bottom
-        };
-        self.scroll.scroll_to_item(cursor.row, strategy);
         self.status = cursor.label(&self.column_names(), self.base());
     }
 
@@ -1436,8 +1443,7 @@ fn main() {
                     None => GridView::new_home(started, window, cx),
                 });
                 view.update(cx, |view, cx| view.request_connection_info(cx));
-                let focus = view.read(cx).focus.clone();
-                focus.focus(window, cx);
+                view.update(cx, |view, cx| view.focus_grid(window, cx));
                 launch_request::subscribe_external_requests(&view, open_inbox, open_requests, cx);
                 view.update(cx, |view, cx| {
                     if let Some((path, initial)) = &privacy {

@@ -102,7 +102,7 @@ impl GridView {
         }
         self.prepare_tools(window, cx);
         self.note_frame();
-        self.pace_frame(window);
+        self.pace_frame(window, cx);
         self.viewport_rows = self.viewport_rows_for(window);
         self.sidebar
             .collapse_when_narrow(f32::from(window.viewport_size().width));
@@ -743,10 +743,10 @@ impl Render for GridView {
             window.focus(&name, cx);
         }
         if std::mem::take(&mut self.connection_form.restore_focus) {
-            window.focus(&self.focus, cx);
+            self.focus_grid(window, cx);
         }
         if std::mem::take(&mut self.restore_grid_focus) {
-            window.focus(&self.focus, cx);
+            self.focus_grid(window, cx);
         }
         self.restore_notifications_focus(window, cx);
         if let Some(focus) = self.connection_form.focus_validation.take() {
@@ -800,7 +800,7 @@ impl Render for GridView {
             .when(!self.fonts.settings.ui_family.is_empty(), |root| {
                 root.font_family(self.fonts.settings.ui_family.clone())
             })
-            .track_focus(&self.focus)
+            .track_focus(&self.root_focus)
             .tab_group()
             .on_key_down(cx.listener(Self::key_down))
             .on_mouse_move(cx.listener(Self::drag_resize))
