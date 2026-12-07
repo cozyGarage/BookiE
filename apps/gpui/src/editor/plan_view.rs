@@ -1,6 +1,7 @@
 use bookie_app_services::explain_plan::{PlanNode, full_scan_rows, misestimate, parse_plan, plan_text};
 use bookie_gpui::model::CellText;
 use bookie_gpui::source::ResultSource;
+use bookie_gpui::theme::Tokens as _;
 
 use crate::*;
 use bookie_gpui::shell::ResultView;
@@ -108,14 +109,14 @@ fn plan_row(node: &PlanNode, missed: Option<f64>, heaviest: f64, theme: Theme) -
     let full_scan = full_scan_rows(node).map(|rows| {
         div()
             .debug_selector(|| "plan-full-scan".into())
-            .text_size(px(size::TEXT_SMALL))
+            .caption()
             .text_color(rgb(theme.warning))
             .child(format!("Full scan of ~{rows:.0} rows"))
     });
     let warning = missed.map(|factor| {
         div()
             .debug_selector(|| "plan-misestimate".into())
-            .text_size(px(size::TEXT_SMALL))
+            .caption()
             .text_color(rgb(theme.warning))
             .child(format!("Row estimate off by {factor:.0}×"))
     });
@@ -126,18 +127,12 @@ fn plan_row(node: &PlanNode, missed: Option<f64>, heaviest: f64, theme: Theme) -
         .ml(px(size::TREE_INDENT * node.depth as f32))
         .child(div().font_weight(gpui::FontWeight::MEDIUM).child(node.title.clone()))
         .children(bar)
-        .children((!stats.is_empty()).then(|| {
-            div()
-                .text_size(px(size::TEXT_SMALL))
-                .text_color(rgb(theme.muted_foreground))
-                .child(stats.join(" · "))
-        }))
+        .children((!stats.is_empty()).then(|| div().caption().muted_text(theme).child(stats.join(" · "))))
         .children(full_scan)
         .children(warning)
-        .children(node.details.iter().map(|detail| {
-            div()
-                .text_size(px(size::TEXT_SMALL))
-                .text_color(rgb(theme.muted_foreground))
-                .child(detail.clone())
-        }))
+        .children(
+            node.details
+                .iter()
+                .map(|detail| div().caption().muted_text(theme).child(detail.clone())),
+        )
 }

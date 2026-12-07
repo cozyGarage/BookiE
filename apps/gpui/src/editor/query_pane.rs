@@ -1,8 +1,9 @@
 use bookie_gpui::keymap::Command;
 use bookie_gpui::messages::MessageKind;
+use bookie_gpui::theme::Tokens as _;
 use gpui::{Context, Div, MouseDownEvent, Stateful, Window, div, prelude::*, px, rgb};
-use gpui_component::RopeExt as _;
-use gpui_component::menu::DropdownMenu as _;
+use gpui_kit::component::RopeExt as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 
 use crate::chrome::{SQL, TOOLBAR_HEIGHT};
 use crate::surfaces::{
@@ -70,7 +71,7 @@ impl GridView {
             .flex_none()
             .bg(rgb(theme.chrome))
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(self.query_run_controls(theme, compact, cx))
             .child(self.query_editor_find(theme, cx))
             .child(self.query_editor_tools(compact, theme, cx))
@@ -146,7 +147,7 @@ impl GridView {
             .children(running.map(|seconds| {
                 div()
                     .debug_selector(|| "query-running-status".into())
-                    .text_color(rgb(theme.muted_foreground))
+                    .muted_text(theme)
                     .whitespace_nowrap()
                     .child(query_running_status_text(seconds, long_running, compact))
             }))
@@ -446,13 +447,9 @@ impl GridView {
                     .gap_3()
                     .overflow_hidden()
                     .children(self.live.is_none().then(|| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .text_color(rgb(theme.muted_foreground))
-                            .children(
-                                (1..=SQL.len()).map(|number| div().h(px(size::EDITOR_LINE)).child(number.to_string())),
-                            )
+                        div().flex().flex_col().muted_text(theme).children(
+                            (1..=SQL.len()).map(|number| div().h(px(size::EDITOR_LINE)).child(number.to_string())),
+                        )
                     }))
                     .children(self.live.is_none().then(|| {
                         div().flex().flex_col().children(
@@ -647,7 +644,7 @@ impl GridView {
             .flex_none()
             .bg(rgb(theme.chrome))
             .border_y_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .child(
                 segmented(
                     [div()
@@ -752,7 +749,7 @@ impl GridView {
                         }),
                 )
                 .children(if result_messages.entries().is_empty() && other_messages.is_empty() {
-                    vec![div().text_color(rgb(theme.muted_foreground)).child("No messages yet")]
+                    vec![div().muted_text(theme).child("No messages yet")]
                 } else {
                     result_messages
                         .entries()
@@ -776,7 +773,7 @@ impl GridView {
                                 .child(self.privacy_text(&message.text, summary).to_owned());
                             match message.kind {
                                 MessageKind::Error => line.text_color(rgb(theme.destructive)),
-                                MessageKind::Info => line.text_color(rgb(theme.muted_foreground)),
+                                MessageKind::Info => line.muted_text(theme),
                                 MessageKind::Success => line,
                             }
                         })
@@ -861,7 +858,7 @@ impl GridView {
                 .justify_center()
                 .gap_1()
                 .p_4()
-                .text_color(rgb(theme.muted_foreground))
+                .muted_text(theme)
                 .child(list_state(ListState::Empty("Run a query to see results"), theme))
                 .children(
                     [Command::RunAtCursor, Command::RunQuery, Command::Palette]
@@ -920,7 +917,7 @@ fn shortcut_hint(label: &'static str, keys: String, theme: Theme) -> Div {
         .justify_between()
         .gap_4()
         .w(px(size::SHORTCUT_HINT_WIDTH))
-        .text_size(px(size::TEXT_SMALL))
+        .caption()
         .child(truncated(format!("shortcut-hint-{label}"), label).flex_1())
         .children(shortcut(Some(keys), theme).map(|keycap| keycap.w(px(size::SHORTCUT_KEYCAP_WIDTH))))
 }

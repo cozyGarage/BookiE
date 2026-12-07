@@ -2,7 +2,7 @@ use bookie_app_services::data_compare::{DataCompare, DataCompareError};
 use bookie_app_services::driver_error_presentation::classify;
 use bookie_app_services::driver_failure_message::driver_failure_message;
 use bookie_core::{DriverError, TableInfo};
-use gpui_component::checkbox::Checkbox;
+use gpui_kit::component::checkbox::Checkbox;
 
 use crate::palette_state::PaletteMode;
 use crate::surfaces::{ButtonKind, ListState, button, list_state, note, section_header, task_bar, unavailable_button};

@@ -425,7 +425,7 @@ impl GridView {
     }
 
     fn condition_row(&self, index: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let extra = &self.grid.rule.extra[index];
         let entry = operator(OPERATORS[extra.operator % OPERATORS.len()].op);
         let owner = cx.entity().downgrade();
@@ -567,7 +567,7 @@ impl GridView {
     }
 
     fn operator_menu(&self, label: &str, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let selected = self.grid.rule.operator % OPERATORS.len();
         let allowed = operator_indices(self.rule_column_kind(cx));
         let owner = cx.entity().downgrade();
@@ -623,7 +623,7 @@ impl GridView {
     }
 
     fn column_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let current = self.rule_column_name(cx);
         let names: Vec<gpui::SharedString> = self
             .grid

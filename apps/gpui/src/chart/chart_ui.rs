@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -96,8 +97,8 @@ impl GridView {
                     .debug_selector(|| "chart-coverage".into())
                     .px_2()
                     .py_1()
-                    .text_size(px(size::TEXT_SMALL))
-                    .text_color(rgb(theme.muted_foreground))
+                    .caption()
+                    .muted_text(theme)
                     .child(chart_coverage(chart, self.panel.chart_loading)),
             )
             .child(chart_plot_area(chart, theme, cx))
@@ -203,13 +204,7 @@ fn chart_coverage(chart: &ChartState, loading: bool) -> String {
 fn chart_plot_area(chart: &ChartState, theme: Theme, cx: &App) -> Div {
     let data = chart.data.clone();
     let kind = chart.settings.kind;
-    let note = |text: &str| {
-        div()
-            .flex_1()
-            .p_4()
-            .text_color(rgb(theme.muted_foreground))
-            .child(text.to_string())
-    };
+    let note = |text: &str| div().flex_1().p_4().muted_text(theme).child(text.to_string());
     if data.rows == 0 {
         return note("No rows are available within the chart preview limits");
     }
@@ -275,8 +270,8 @@ fn chart_plot_area(chart: &ChartState, theme: Theme, cx: &App) -> Div {
             .flex_wrap()
             .gap_3()
             .px_2()
-            .text_size(px(size::TEXT_SMALL))
-            .text_color(rgb(theme.muted_foreground))
+            .caption()
+            .muted_text(theme)
             .children(names.iter().zip(colors.iter()).map(|(name, color)| {
                 div()
                     .flex()

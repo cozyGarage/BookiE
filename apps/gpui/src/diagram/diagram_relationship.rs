@@ -1,6 +1,6 @@
 use bookie_app_services::er_diagram::DiagramTable;
 use bookie_core::{ForeignKeyInfo, TableInfo};
-use gpui_component::menu::DropdownMenu as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 
 use crate::diagram_ui::DiagramView;
 use crate::surfaces::{Bar, ButtonKind, compact_button, select_button};

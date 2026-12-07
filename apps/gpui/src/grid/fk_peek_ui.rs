@@ -1,10 +1,11 @@
 use bookie_core::Value;
-use gpui::{Context, Div, Stateful, div, prelude::*, px, rgb};
+use bookie_gpui::theme::Tokens as _;
+use gpui::{Context, Div, Stateful, div, prelude::*, rgb};
 
 use crate::GridView;
 use crate::replace_query_confirm_ui::FollowUp;
 use crate::surfaces::{ButtonKind, compact_button, compact_icon_button};
-use bookie_gpui::theme::{Theme, size};
+use bookie_gpui::theme::Theme;
 
 #[derive(Clone, Debug)]
 pub(crate) struct FkPeekState {
@@ -27,7 +28,7 @@ impl GridView {
                 .min_h_0()
                 .p_2()
                 .border_t_1()
-                .border_color(rgb(theme.border))
+                .hairline(theme)
                 .bg(rgb(theme.popover))
                 .overflow_y_scroll()
                 .child(
@@ -37,21 +38,16 @@ impl GridView {
                         .justify_between()
                         .pb_1()
                         .border_b_1()
-                        .border_color(rgb(theme.border))
+                        .hairline(theme)
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_2()
+                                .child(div().caption().muted_text(theme).child("Foreign key peek"))
                                 .child(
                                     div()
-                                        .text_size(px(size::TEXT_SMALL))
-                                        .text_color(rgb(theme.muted_foreground))
-                                        .child("Foreign key peek"),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(size::TEXT_SMALL))
+                                        .caption()
                                         .font_weight(gpui::FontWeight::SEMIBOLD)
                                         .text_color(rgb(theme.foreground))
                                         .child(table_name),
@@ -87,8 +83,8 @@ impl GridView {
                                 .flex()
                                 .flex_col()
                                 .py_0p5()
-                                .text_size(px(size::TEXT_SMALL))
-                                .child(div().text_color(rgb(theme.muted_foreground)).child(col))
+                                .caption()
+                                .child(div().muted_text(theme).child(col))
                                 .child(div().min_w_0().text_color(rgb(theme.foreground)).child(val))
                         })),
                 ),

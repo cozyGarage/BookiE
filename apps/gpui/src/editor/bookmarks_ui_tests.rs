@@ -1,5 +1,5 @@
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use gpui_component::input::{LineDecorationProvider as _, Position};
+use gpui_kit::component::input::{LineDecorationProvider as _, Position};
 use gpui_kit::test::TestWindowExt as _;
 
 use super::GutterBookmarks;

@@ -160,6 +160,17 @@ impl ColumnCache {
     }
 }
 
+fn live_database_service(
+    prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
+) -> bookie_app_services::database_service::DatabaseService {
+    let database = bookie_app_services::database_service::DatabaseService::new();
+    database.enable_system_openssh_on_demand();
+    if let Some(prompter) = prompter {
+        database.enable_builtin_ssh_prompter(prompter);
+    }
+    database
+}
+
 impl LiveSession {
     pub fn review_saved_snapshot_recovery_controlled(
         connection_id: uuid::Uuid,
@@ -167,10 +178,7 @@ impl LiveSession {
         prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
     ) -> Result<bookie_app_services::database_snapshots::DatabaseSnapshotRecoveryReport, String> {
         let runtime = bookie_app_services::service_runtime::runtime()?;
-        let database = bookie_app_services::database_service::DatabaseService::new();
-        if let Some(prompter) = prompter {
-            database.enable_builtin_ssh_prompter(prompter);
-        }
+        let database = live_database_service(prompter);
         let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), Arc::new(database));
         let control = OperationControl::new(
             cancellation.clone(),
@@ -1370,11 +1378,7 @@ async fn open_session(
     prompter: Option<Arc<dyn bookie_app_services::ssh_prompt::Prompter>>,
 ) -> Result<OpenedParts, String> {
     let registry = Arc::new(drivers_registry::default_registry());
-    let database = bookie_app_services::database_service::DatabaseService::new();
-    database.enable_system_openssh_on_demand();
-    if let Some(prompter) = prompter {
-        database.enable_builtin_ssh_prompter(prompter);
-    }
+    let database = live_database_service(prompter);
     let sessions = ReadSessionStore::new(registry, Arc::new(database))
         .with_subscription_sampler(Arc::new(RegistrySubscriptionSampler));
     let epoch = Epoch(1);
@@ -1494,11 +1498,7 @@ impl WriteSession {
         if cancellation.is_cancelled() {
             return Err("Canceled the operation".into());
         }
-        let database = bookie_app_services::database_service::DatabaseService::new();
-        database.enable_system_openssh_on_demand();
-        if let Some(prompter) = prompter {
-            database.enable_builtin_ssh_prompter(prompter);
-        }
+        let database = live_database_service(prompter);
         let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), Arc::new(database));
         Self::open_saved_with_sessions(connection_id, approvals, opened_with, sessions, cancellation)
     }

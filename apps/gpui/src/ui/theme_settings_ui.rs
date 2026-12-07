@@ -1,5 +1,6 @@
 use bookie_gpui::theme::Theme;
-use gpui::{App, Entity, div, prelude::*, px, rgb};
+use bookie_gpui::theme::Tokens as _;
+use gpui::{App, Entity, div, prelude::*, rgb};
 use gpui_kit::component::setting::{SettingField, SettingGroup, SettingItem};
 
 use crate::GridView;
@@ -51,25 +52,20 @@ impl GridView {
                     name,
                     SettingField::render(move |_, _, _| {
                         let selector = format!("theme-option-{option}");
-                        let strip = div()
-                            .flex()
-                            .gap_0p5()
-                            .children(preview.into_iter().flatten().map(|color| {
-                                div()
-                                    .size_4()
-                                    .rounded_sm()
-                                    .border_1()
-                                    .border_color(rgb(theme.border))
-                                    .bg(rgb(color))
-                            }));
+                        let strip = div().flex().gap_0p5().children(
+                            preview
+                                .into_iter()
+                                .flatten()
+                                .map(|color| div().size_4().rounded_sm().border_1().hairline(theme).bg(rgb(color))),
+                        );
                         let action = if in_use {
                             div()
                                 .debug_selector(move || selector.clone())
                                 .flex()
                                 .items_center()
                                 .gap_1()
-                                .text_size(px(bookie_gpui::theme::size::TEXT_SMALL))
-                                .text_color(rgb(theme.muted_foreground))
+                                .caption()
+                                .muted_text(theme)
                                 .child(crate::assets::icon("check", theme.foreground))
                                 .child("In use")
                                 .into_any_element()

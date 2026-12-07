@@ -1,4 +1,5 @@
 use bookie_core::{FilterSet, TableInfo};
+use bookie_gpui::theme::Tokens as _;
 
 use crate::surfaces::{ButtonKind, compact_button, truncated};
 use crate::*;
@@ -260,7 +261,7 @@ impl GridView {
     }
 
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
         let active = self.active_filter_count();
         let clearable = self.can_clear_filters();
         let (by_rule, with_sql) = (self.can_filter_by_rule(), self.shows_server_filter());
@@ -367,7 +368,7 @@ impl GridView {
                 .flex_none()
                 .flex()
                 .items_center()
-                .text_color(rgb(theme.muted_foreground))
+                .muted_text(theme)
                 .child(truncated("sort-chip-column", column).max_w(px(size::FIND_WIDTH)))
                 .child(
                     div()

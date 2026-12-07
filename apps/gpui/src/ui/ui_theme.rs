@@ -60,7 +60,7 @@ impl ThemeExt for Theme {
     }
 }
 
-const OVERLAY_ALPHA: f32 = 0.16;
+pub(crate) const OVERLAY_ALPHA: f32 = 0.16;
 
 fn map_component_colors(theme: &Theme, cx: &mut App) {
     ComponentTheme::update(cx, |component| {
