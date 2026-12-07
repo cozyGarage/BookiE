@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -461,6 +462,7 @@ impl LiveSession {
         Ok(LiveTable {
             session: self.clone(),
             columns: result.columns.iter().map(column_meta).collect(),
+            column_nullability: vec![None; result.columns.len()],
             estimated_retained_bytes: result.estimated_row_bytes(),
             result,
             snapshot_consistent: false,
@@ -570,6 +572,7 @@ impl LiveSession {
                 LiveTable {
                     session: self.clone(),
                     columns: result.columns.iter().map(column_meta).collect(),
+                    column_nullability: vec![None; result.columns.len()],
                     estimated_retained_bytes: result.estimated_row_bytes(),
                     result,
                     snapshot_consistent: false,
@@ -596,6 +599,7 @@ impl LiveSession {
         Ok(LiveTable {
             session: self.clone(),
             columns: result.columns.iter().map(column_meta).collect(),
+            column_nullability: vec![None; result.columns.len()],
             estimated_retained_bytes: result.estimated_row_bytes(),
             result,
             messages: Default::default(),
@@ -627,6 +631,7 @@ impl LiveSession {
         Ok(LiveTable {
             session: self.clone(),
             columns: result.columns.iter().map(column_meta).collect(),
+            column_nullability: vec![None; result.columns.len()],
             estimated_retained_bytes: result.estimated_row_bytes(),
             result,
             snapshot_consistent: false,
@@ -1154,6 +1159,7 @@ impl LiveSession {
         let result = self
             .runtime
             .block_on(read_pages(reader, &table, max_rows, sort, cancellation))?;
+        let column_nullability = table_column_nullability(&result.columns, &table_columns);
         let mut columns: Vec<_> = result.columns.iter().map(column_meta).collect();
         for column in &mut columns {
             column.primary_key = key.contains(&column.name);
@@ -1161,6 +1167,7 @@ impl LiveSession {
         Ok(LiveTable {
             session: self.clone(),
             columns,
+            column_nullability,
             estimated_retained_bytes: result.estimated_row_bytes(),
             result,
             snapshot_consistent: self.supports_snapshot_cursor,
@@ -1389,6 +1396,7 @@ fn view_plan(
 pub struct LiveTable {
     session: Arc<LiveSession>,
     columns: Vec<ColumnMeta>,
+    column_nullability: Vec<Option<bool>>,
     result: QueryResult,
     estimated_retained_bytes: usize,
     snapshot_consistent: bool,
@@ -2438,6 +2446,17 @@ pub(crate) fn column_meta(info: &ColumnInfo) -> ColumnMeta {
     }
 }
 
+fn table_column_nullability(result_columns: &[ColumnInfo], table_columns: &[ColumnInfo]) -> Vec<Option<bool>> {
+    let nullable_by_name: HashMap<&str, bool> = table_columns
+        .iter()
+        .map(|column| (column.name.as_str(), column.nullable))
+        .collect();
+    result_columns
+        .iter()
+        .map(|column| nullable_by_name.get(column.name.as_str()).copied())
+        .collect()
+}
+
 fn column_width(name: &str, data_type: &str) -> f32 {
     let header = name.chars().count() as f32 * 9.0 + 48.0;
     let lower = data_type.to_ascii_lowercase();
@@ -2537,6 +2556,32 @@ mod column_meta_tests {
         });
         assert_eq!((column.data_type.as_str(), column.primary_key), ("integer", true));
     }
+
+    #[test]
+    fn table_nullability_is_matched_by_source_column_name() {
+        let column = |name: &str, nullable| ColumnInfo {
+            name: name.into(),
+            data_type: "TEXT".into(),
+            nullable,
+            primary_key: false,
+            is_auto_increment: false,
+            default_value: None,
+            is_generated: false,
+            comment: None,
+            collation: None,
+            ddl_data_type: None,
+            enum_type: None,
+            domain_type: None,
+        };
+        let result_columns = [column("nullable_value", false), column("required_value", true)];
+        let table_columns = [column("required_value", false), column("nullable_value", true)];
+
+        assert_eq!(
+            table_column_nullability(&result_columns, &table_columns),
+            [Some(true), Some(false)]
+        );
+        assert_eq!(table_column_nullability(&result_columns, &[]), [None, None]);
+    }
 }
 
 fn numeric_type(data_type: &str) -> bool {
@@ -2563,6 +2608,10 @@ impl ResultSource for LiveTable {
 
     fn columns(&self) -> &[ColumnMeta] {
         &self.columns
+    }
+
+    fn column_nullable(&self, index: usize) -> Option<bool> {
+        self.column_nullability.get(index).copied().flatten()
     }
 
     fn editable(&self) -> bool {

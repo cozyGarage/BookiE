@@ -12,6 +12,7 @@ pub(crate) struct PasteTarget {
     pub column: usize,
     pub text: Option<String>,
     pub current: Cell,
+    pub nullable: Option<bool>,
 }
 
 type StagedPaste = Result<Vec<((u64, usize), Cell)>, String>;
@@ -19,6 +20,13 @@ type StagedPaste = Result<Vec<((u64, usize), Cell)>, String>;
 pub(crate) fn staged_paste(targets: &[PasteTarget]) -> StagedPaste {
     let mut staged = Vec::new();
     for (index, target) in targets.iter().enumerate() {
+        if target.text.is_none() && target.nullable == Some(false) {
+            return Err(format!(
+                "row {}, column {}: this column does not accept NULL",
+                index + 1,
+                target.column + 1
+            ));
+        }
         let value = match &target.text {
             None => Cell::Null,
             Some(text) => {
@@ -86,6 +94,7 @@ impl GridView {
                     column: cell.col,
                     text: cell.text,
                     current,
+                    nullable: self.grid.source.column_nullable(cell.col),
                 })
             })
             .collect()
@@ -154,6 +163,7 @@ impl GridView {
             column: cell.col,
             text: cell.text,
             current,
+            nullable: self.grid.source.column_nullable(cell.col),
         })
     }
 
