@@ -14,6 +14,12 @@ pub enum DatabaseSnapshotObjectKind {
     Staging,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabaseSnapshotRestoreMode {
+    StagedWithSafetyCopy,
+    NativeDestructive,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseSnapshotIdentity {
@@ -57,6 +63,7 @@ pub trait DatabaseSnapshotDispatch: Send + Sync {
 #[async_trait]
 pub trait DatabaseSnapshotSession: Send {
     fn identity(&self) -> &DatabaseSnapshotIdentity;
+    fn restore_mode(&self) -> DatabaseSnapshotRestoreMode;
     fn generated_name(
         &self,
         kind: DatabaseSnapshotObjectKind,
@@ -87,6 +94,15 @@ pub trait DatabaseSnapshotSession: Send {
         metadata: &DatabaseSnapshotMetadata,
         control: &OperationControl,
     ) -> Result<(), DriverError>;
+    async fn restore_native(
+        &mut self,
+        _snapshot: &str,
+        _metadata: &DatabaseSnapshotMetadata,
+        _control: &OperationControl,
+        _dispatch: &dyn DatabaseSnapshotDispatch,
+    ) -> Result<(), DriverError> {
+        Err(DriverError::Unsupported("native database snapshot restore".into()))
+    }
     async fn preserve_live_database(
         &mut self,
         source: &str,

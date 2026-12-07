@@ -1659,6 +1659,7 @@ dependencies = [
  "rust_decimal",
  "secrecy",
  "serde_json",
+ "sha2 0.11.1",
  "socket2",
  "tempfile",
  "testcontainers",
