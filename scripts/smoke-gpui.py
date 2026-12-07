@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Run a SQLite query in an extracted GPUI preview on an isolated X display."""
+"""Run a SQLite query in an extracted BookiE GPUI build on an isolated X display."""
 
+import contextlib
 import os
 from pathlib import Path
 import sqlite3
@@ -24,7 +25,7 @@ def wait_for_window(connection, app, deadline):
             except error.BadWindow:
                 continue
         time.sleep(0.1)
-    raise RuntimeError(f"preview did not map a BookiE window (exit={app.poll()})")
+    raise RuntimeError(f"BookiE did not map a window (exit={app.poll()})")
 
 
 def type_keys(connection, key, *modifiers):
@@ -83,12 +84,12 @@ def verify_query(connection, window, app):
         if output.splitlines() == [b"smokevalue", b"1"]:
             return
         type_keys(connection, "Escape")
-    raise RuntimeError(f"preview did not return the expected SQLite query result: {output[:160]!r}")
+    raise RuntimeError(f"BookiE did not return the expected SQLite query result: {output[:160]!r}")
 
 
 def smoke(binary, home, log):
     fixture = home / "smoke.sqlite"
-    with sqlite3.connect(fixture) as db:
+    with contextlib.closing(sqlite3.connect(fixture)) as db, db:
         db.execute("CREATE TABLE smoke (id INTEGER PRIMARY KEY)")
         db.execute("INSERT INTO smoke VALUES (1)")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "WAYLAND_", "BOOKIE_"))}
@@ -101,7 +102,7 @@ def smoke(binary, home, log):
     )
     subprocess.run(
         ["gnome-keyring-daemon", "--unlock", "--components=secrets"],
-        input=b"preview-smoke",
+        input=b"gpui-smoke",
         stdout=subprocess.DEVNULL,
         check=True,
         timeout=10,
@@ -116,7 +117,7 @@ def smoke(binary, home, log):
             window.send_event(protocol.event.ClientMessage(window=window, client_type=protocols, data=(32, [close, 0, 0, 0, 0])))
             connection.sync()
             if app.wait(timeout=10) != 0:
-                raise RuntimeError(f"preview exited with {app.returncode}")
+                raise RuntimeError(f"BookiE exited with {app.returncode}")
         finally:
             if app.poll() is None:
                 app.kill()
@@ -124,17 +125,22 @@ def smoke(binary, home, log):
             connection.close()
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: smoke-gpui-preview.py /path/to/bookie")
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
+        raise SystemExit("usage: smoke-gpui.py /path/to/bookie")
     with tempfile.TemporaryDirectory(prefix="bookie-gpui-smoke-") as directory, tempfile.TemporaryFile() as log:
         try:
-            smoke(Path(sys.argv[1]).resolve(), Path(directory), log)
+            smoke(Path(args[0]).resolve(), Path(directory), log)
             log.seek(0)
             if b"panicked at" in log.read():
-                raise RuntimeError("preview reported a panic")
+                raise RuntimeError("BookiE reported a panic")
         except Exception:
             log.seek(0)
             sys.stderr.write(log.read().decode(errors="replace"))
             raise
-    print("GPUI preview opened a SQLite fixture, ran SELECT 1, copied its result, and exited cleanly")
+    print("BookiE GPUI opened a SQLite fixture, ran SELECT 1, copied its result, and exited cleanly")
+
+
+if __name__ == "__main__":
+    main()

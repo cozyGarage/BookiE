@@ -110,7 +110,7 @@ Journal integrity or availability failures fail closed. If the required journal 
 
 ## Secrets
 
-Linux uses `oo7::Keyring` with Secret Service. The macOS backend uses the system Keychain. Items use the schema `com.bookie.linux.Password` and attributes for `connection-id` and `kind`; development uses a separate schema. macOS installed acceptance is pending.
+Linux uses `oo7::Keyring` with Secret Service. The macOS backend uses the system Keychain (`Security.framework`). Items use the schema `com.bookie.linux.Password` and attributes for `connection-id` and `kind`; development uses a separate schema.
 
 The implemented kinds are:
 
