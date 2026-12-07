@@ -78,6 +78,14 @@ impl GridView {
             .then_some("Finish or discard the active cell edit using Commands before switching grids")
     }
 
+    pub(crate) fn active_grid_close_refusal(&self) -> Option<&'static str> {
+        if self.save.in_flight() {
+            return Some("Finish or cancel the save before closing the tab");
+        }
+        self.form_open()
+            .then_some("Finish or cancel the active form before closing the tab")
+    }
+
     pub(crate) fn drop_closed_table_panes(&mut self) {
         let shown = self.table_panes.last().map(|(_, pane)| pane.entity_id());
         let tabs = &self.tabs.items;

@@ -51,7 +51,7 @@ impl GridView {
         if !Self::pane_has_edits(&self.shown_table_pane(cx), cx) {
             return false;
         }
-        self.status = "Discard all view-only edits using Commands before closing or switching".into();
+        self.status = "Discard all view-only edits using Commands before reloading or sorting".into();
         true
     }
 
@@ -771,7 +771,7 @@ impl GridView {
             .table_pane_for(&identity)
             .is_some_and(|pane| Self::pane_has_edits(pane, cx))
         {
-            self.status = "Discard all view-only edits using Commands before closing or switching".into();
+            self.status = "Discard all view-only edits using Commands before reloading the table".into();
             return false;
         }
         let switches_grid = self.grid_is_query || self.grid_table() != &identity;

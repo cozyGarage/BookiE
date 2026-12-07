@@ -592,6 +592,13 @@ impl GridView {
         if closing_query && self.query_has_view_edits(cx) && self.reject_view_edits(cx) {
             return;
         }
+        if index == self.tabs.active
+            && matches!(self.tabs.items.get(index), Some(Tab::Table(_) | Tab::Query))
+            && let Some(refusal) = self.active_grid_close_refusal()
+        {
+            self.status = refusal.into();
+            return;
+        }
         if closing_query && !self.remember_query_draft(cx) {
             return;
         }
