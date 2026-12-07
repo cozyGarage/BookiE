@@ -64,7 +64,9 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
     if lexing.driver == "postgres" {
         for statement in plan.statements() {
             let trimmed = statement.text(text).trim();
-            if plan.tokens(statement.range.clone()).any(|token| token.kind == ScriptTokenKind::CopyData)
+            if plan
+                .tokens(statement.range.clone())
+                .any(|token| token.kind == ScriptTokenKind::CopyData)
                 && let Some(copy) = bookie_core::sql_lex::copy_in_parts(trimmed, lexing.driver)
                 && copy.data.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
             {
