@@ -8,6 +8,7 @@ fn target(row: u64, column: usize, text: Option<&str>, current: Cell) -> PasteTa
         column,
         text: text.map(str::to_string),
         current,
+        nullable: None,
     }
 }
 
@@ -42,6 +43,18 @@ fn one_cell_that_does_not_parse_changes_nothing() {
     ])
     .unwrap_err();
     assert!(error.contains("row 2"), "{error}");
+}
+
+#[test]
+fn a_null_paste_into_a_known_not_null_column_rejects_the_whole_paste() {
+    let first = target(0, 1, Some("updated"), Cell::Text("old".into()));
+    let mut second = target(1, 2, None, Cell::Int(7));
+    second.nullable = Some(false);
+
+    let error = staged_paste(&[first, second]).unwrap_err();
+
+    assert!(error.contains("row 2, column 3"), "{error}");
+    assert!(error.contains("does not accept NULL"), "{error}");
 }
 
 #[test]
