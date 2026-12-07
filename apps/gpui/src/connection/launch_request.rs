@@ -133,6 +133,7 @@ impl GridView {
             Ok(LaunchRequest::Database(path)) => self.open_launch_database(&path, cx),
             Ok(LaunchRequest::SqlScript(path)) => self.open_launch_script(path, cx),
             Ok(LaunchRequest::ConnectionUrl(url)) => {
+                self.reset_connection_form(cx);
                 self.open_connection_dialog(cx);
                 self.fill_from_connection_url(&url, cx);
                 if !self.connection_form.password.read(cx).content().is_empty() {
@@ -338,6 +339,42 @@ mod tests {
             })
         });
         view.read_with(cx, |view, _| assert!(view.status.contains("does not exist")));
+    }
+
+    #[gpui::test]
+    fn an_external_connection_url_starts_a_new_draft_after_a_save(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.update(|_, cx| {
+            view.update(cx, |view, cx| {
+                view.open_connection_dialog(cx);
+                view.connection_form
+                    .name
+                    .update(cx, |input, cx| input.set_content("Saved SQLite profile", cx));
+                let id = uuid::Uuid::new_v4();
+                assert_eq!(
+                    view.finish_connection_save(Ok((id, "Saved SQLite profile".into(), Vec::new(), true)), cx),
+                    Some(id)
+                );
+                assert!(!view.connection_form.open);
+                assert_eq!(view.connection_form.draft(cx).id, Some(id));
+                view.handle_external_launch_request(
+                    Ok(LaunchRequest::ConnectionUrl(
+                        "postgres://alice:fixture-password@db.example.com/app".into(),
+                    )),
+                    cx,
+                );
+            })
+        });
+        view.read_with(cx, |view, cx| {
+            assert!(view.connection_form.open);
+            let draft = view.connection_form.draft(cx);
+            assert_eq!(draft.id, None);
+            assert_ne!(draft.name, "Saved SQLite profile");
+            assert_eq!(draft.database, "app");
+            assert!(draft.read_only);
+            assert!(view.connection_form.password.read(cx).content().is_empty());
+            assert_eq!(view.connection_form.status, LAUNCH_PASSWORD_NOTICE);
+        });
     }
 
     #[gpui::test]
