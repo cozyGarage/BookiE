@@ -1109,6 +1109,18 @@ fn unknown_write_capabilities_are_not_reported_as_editable() {
         delete: bookie_core::WriteCapability::Granted,
     });
     assert!(table.origin().contains(" · editable ·"), "{}", table.origin());
+
+    table.write_capabilities = Some(ObjectWriteCapabilities {
+        insert: bookie_core::WriteCapability::Granted,
+        update: bookie_core::WriteCapability::Denied,
+        delete: bookie_core::WriteCapability::Unknown,
+    });
+    let origin = table.origin();
+    assert!(
+        origin.contains("server write access: INSERT granted, UPDATE denied, DELETE unknown"),
+        "{origin}"
+    );
+    assert!(!origin.contains(" · editable ·"), "{origin}");
 }
 
 #[test]
