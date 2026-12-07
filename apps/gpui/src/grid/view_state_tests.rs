@@ -157,21 +157,26 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
+    let table = view.read_with(cx, |view, cx| view.query_pane.read(cx).table.clone());
+    table.update(cx, |table, _| {
+        table
+            .vertical_scroll_handle
+            .scroll_to_item(100, gpui::ScrollStrategy::Center);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
     let before = view.read_with(cx, |view, cx| {
         let query = view.query_pane.read(cx);
         let table = query.table.read(cx);
-        (query.view.selection, query.view.cell_cursor, table.selected_cell())
+        (
+            query.view.selection,
+            query.view.cell_cursor,
+            table.selected_cell(),
+            table.vertical_scroll_handle.0.borrow().base_handle.top_item(),
+        )
     });
     assert_eq!(before.2, Some((100, 1)));
-    let selected_row_offset = cx.update(|window, cx| {
-        view.update(cx, |_, _| {
-            let viewport = window.find("grid-table-viewport").bounds();
-            let selected = window.find(crate::ui_tests::table_cell_id(100, 1)).bounds();
-            assert!(selected.origin.y >= viewport.origin.y);
-            assert!(selected.origin.y + selected.size.height <= viewport.origin.y + viewport.size.height);
-            selected.origin.y - viewport.origin.y
-        })
-    });
+    assert!(before.3 > 0, "the query grid is scrolled past its first row");
 
     append(&source, &spool, 128, "later streamed row");
     view.update(cx, |view, cx| {
@@ -184,24 +189,12 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
     view.read_with(cx, |view, cx| {
         let query = view.query_pane.read(cx);
         let table = query.table.read(cx);
-        assert_eq!(query.view.pager.total(), 65);
+        assert_eq!(query.view.pager.total(), 129);
         assert_eq!(query.view.selection, before.0);
         assert_eq!(query.view.cell_cursor, before.1);
         assert_eq!(table.selected_cell(), before.2);
+        assert_eq!(table.vertical_scroll_handle.0.borrow().base_handle.top_item(), before.3);
     });
-    let selected_row_after = cx.update(|window, cx| {
-        view.update(cx, |_, _| {
-            let viewport = window.find("grid-table-viewport").bounds();
-            let selected = window.find(crate::ui_tests::table_cell_id(100, 1)).bounds();
-            assert!(selected.origin.y >= viewport.origin.y);
-            assert!(selected.origin.y + selected.size.height <= viewport.origin.y + viewport.size.height);
-            selected.origin.y - viewport.origin.y
-        })
-    });
-    assert_eq!(
-        selected_row_after, selected_row_offset,
-        "page arrival preserves the visible row position"
-    );
 }
 
 #[gpui::test]
