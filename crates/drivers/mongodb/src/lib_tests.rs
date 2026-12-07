@@ -1,5 +1,33 @@
 use super::*;
 
+#[test]
+fn bounded_database_names_selects_the_sorted_visible_prefix() {
+    let listing = bounded_database_names(
+        ["zeta", "local", "delta", "admin", "alpha", "config", "beta"]
+            .map(str::to_owned)
+            .into(),
+        2,
+    );
+
+    assert_eq!(listing.items, ["alpha", "beta"]);
+    assert!(listing.truncated);
+}
+
+#[test]
+fn bounded_database_names_marks_only_an_actual_extra_visible_name() {
+    let exact = bounded_database_names(["zeta", "alpha", "admin"].map(str::to_owned).into(), 2);
+    assert_eq!(exact.items, ["alpha", "zeta"]);
+    assert!(!exact.truncated);
+
+    let empty = bounded_database_names(["admin", "local", "config"].map(str::to_owned).into(), 0);
+    assert!(empty.items.is_empty());
+    assert!(!empty.truncated);
+
+    let zero_limit = bounded_database_names(["beta"].map(str::to_owned).into(), 0);
+    assert!(zero_limit.items.is_empty());
+    assert!(zero_limit.truncated);
+}
+
 #[tokio::test]
 async fn bounded_collection_names_select_a_stable_sorted_prefix() {
     let listing = bounded_collection_names(
