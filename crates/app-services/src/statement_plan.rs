@@ -61,7 +61,7 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
             "GO repetition is not supported. Expand repeated batches explicitly before running."
         ));
     }
-    if lexing.driver == "postgres" {
+    if grammar == SqlGrammar::PostgreSql {
         for statement in plan.statements() {
             let trimmed = statement.text(text).trim();
             if trimmed.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
