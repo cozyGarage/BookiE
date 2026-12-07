@@ -33,7 +33,7 @@ impl GridView {
     }
 
     pub(crate) fn open_insert_form(&mut self, cx: &mut Context<Self>) {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Leave compare mode before adding a row".into();
             return;
         }
@@ -48,7 +48,7 @@ impl GridView {
             return;
         };
         if !self
-            .grid
+            .grid(cx)
             .source
             .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
         {
@@ -56,7 +56,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if let Some(refusal) = self.grid.source.view_access().and_then(ViewAccess::insert_refusal) {
+        if let Some(refusal) = self.grid(cx).source.view_access().and_then(ViewAccess::insert_refusal) {
             self.status = refusal;
             return;
         }
@@ -120,19 +120,23 @@ impl GridView {
         .detach();
     }
 
-    pub(crate) fn duplicate_active_row_enabled(&self) -> bool {
-        self.insert_operation_enabled() && self.grid.cell_cursor.is_some() && !self.grid_is_query
+    pub(crate) fn duplicate_active_row_enabled(&self, cx: &App) -> bool {
+        self.insert_operation_enabled(cx) && self.grid(cx).cell_cursor.is_some() && !self.grid_is_query
     }
 
     pub(crate) fn duplicate_active_row(&mut self, cx: &mut Context<Self>) {
-        let Some(cursor) = self.grid.cell_cursor.filter(|_| self.duplicate_active_row_enabled()) else {
+        let Some(cursor) = self
+            .grid(cx)
+            .cell_cursor
+            .filter(|_| self.duplicate_active_row_enabled(cx))
+        else {
             return;
         };
-        let source_row = self.source_row(self.base() + cursor.row as u64);
+        let source_row = self.source_row(self.base(cx) + cursor.row as u64, cx);
         let values = self
-            .column_names()
+            .column_names(cx)
             .into_iter()
-            .zip(self.grid.source.row(source_row))
+            .zip(self.grid(cx).source.row(source_row))
             .map(|(name, cell)| {
                 let text = match &cell {
                     Cell::Null | Cell::Bytes(_) | Cell::TextBytes(_) | Cell::Undecodable(_) => String::new(),

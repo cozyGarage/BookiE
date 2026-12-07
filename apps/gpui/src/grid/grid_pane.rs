@@ -8,6 +8,8 @@ pub(crate) struct GridPane {
     pub focus: FocusHandle,
     pub synced_width: f32,
     pub cell_edit: crate::panel_state::CellEditState,
+    pub filters: crate::grid::filter_state::FilterState,
+    pub view: crate::grid::view_state::ViewState,
     _table_events: Subscription,
 }
 
@@ -16,6 +18,8 @@ impl GridPane {
         table: Entity<TableState<GridDelegate>>,
         focus: FocusHandle,
         cell_edit: crate::panel_state::CellEditState,
+        filters: crate::grid::filter_state::FilterState,
+        view: crate::grid::view_state::ViewState,
         table_events: Subscription,
     ) -> Self {
         Self {
@@ -23,6 +27,8 @@ impl GridPane {
             focus,
             synced_width: 0.0,
             cell_edit,
+            filters,
+            view,
             _table_events: table_events,
         }
     }

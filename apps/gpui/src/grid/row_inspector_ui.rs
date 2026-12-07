@@ -126,10 +126,10 @@ impl GridView {
         if !self.row_detail_open || self.grid_is_query || keys.referenced_by.is_empty() {
             return;
         }
-        let Some(cursor) = self.grid.cell_cursor else {
+        let Some(cursor) = self.grid(cx).cell_cursor else {
             return;
         };
-        let source_row = self.source_row(self.base() + cursor.row as u64);
+        let source_row = self.source_row(self.base(cx) + cursor.row as u64, cx);
         let wanted = (keys.table.clone(), source_row);
         if self.row_inspector.references_for.as_ref() == Some(&wanted) {
             return;
@@ -139,8 +139,8 @@ impl GridView {
         let generation = self.row_inspector.work.next();
         let cancel = CancellationToken::new();
         self.row_inspector.work.cancel = cancel.clone();
-        let names = self.column_names();
-        let row: Vec<(String, Value)> = names.into_iter().zip(self.grid.source.row(source_row)).collect();
+        let names = self.column_names(cx);
+        let row: Vec<(String, Value)> = names.into_iter().zip(self.grid(cx).source.row(source_row)).collect();
         cx.spawn(async move |this, cx| {
             let query_session = live.clone();
             let counted = cx
@@ -166,15 +166,15 @@ impl GridView {
     }
 
     pub(crate) fn row_detail_json_text(&self, cx: &gpui::App) -> Option<String> {
-        let cursor = self.grid.cell_cursor?;
-        let source_row = self.source_row(self.base() + cursor.row as u64);
-        let mut row = self.grid.source.available_row(source_row)?.into_owned();
+        let cursor = self.grid(cx).cell_cursor?;
+        let source_row = self.source_row(self.base(cx) + cursor.row as u64, cx);
+        let mut row = self.grid(cx).source.available_row(source_row)?.into_owned();
         for (column, value) in row.iter_mut().enumerate() {
             if let Some(edited) = self.cell_edit(cx).edits.get(&(source_row, column)) {
                 *value = edited.clone();
             }
         }
-        let columns = bookie_gpui::core_bridge::column_infos_for(self.grid.source.columns());
+        let columns = bookie_gpui::core_bridge::column_infos_for(self.grid(cx).source.columns());
         let driver_id = self.live.as_ref().map_or("postgres", |live| live.driver_id.as_str());
         let context = CopyContext {
             columns: &columns,
@@ -186,12 +186,12 @@ impl GridView {
         Some(pretty_single_row(&copied.text))
     }
 
-    pub(crate) fn follows_link(&self, column: usize, modifiers: gpui::Modifiers) -> bool {
+    pub(crate) fn follows_link(&self, column: usize, modifiers: gpui::Modifiers, cx: &gpui::App) -> bool {
         let control = modifiers.control || (cfg!(target_os = "macos") && modifiers.platform);
-        control && !modifiers.shift && !modifiers.alt && self.link_columns().get(column).copied().unwrap_or(false)
+        control && !modifiers.shift && !modifiers.alt && self.link_columns(cx).get(column).copied().unwrap_or(false)
     }
 
-    pub(crate) fn link_columns(&self) -> Vec<bool> {
+    pub(crate) fn link_columns(&self, cx: &gpui::App) -> Vec<bool> {
         let Some(keys) = self
             .row_inspector
             .keys
@@ -200,10 +200,10 @@ impl GridView {
         else {
             return Vec::new();
         };
-        if self.grid_is_query || self.grid.compare.is_some() {
+        if self.grid_is_query || self.grid(cx).compare.is_some() {
             return Vec::new();
         }
-        self.grid
+        self.grid(cx)
             .source
             .columns()
             .iter()

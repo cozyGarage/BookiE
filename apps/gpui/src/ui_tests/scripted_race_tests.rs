@@ -354,10 +354,13 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
         "the stale table load completes or is cancelled",
     );
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, app| {
         assert_eq!(view.catalog.grid_table, items, "{}", view.status);
         assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
-        assert_eq!(view.table_source.row(0), vec![crate::Cell::Int(222)]);
+        assert_eq!(
+            view.table_pane.read(app).view.source.row(0),
+            vec![crate::Cell::Int(222)]
+        );
     });
 }
 

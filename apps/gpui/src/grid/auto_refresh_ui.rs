@@ -14,7 +14,7 @@ impl GridView {
             && !self.save.busy
             && self.save.pending.is_none()
             && !self.form_open()
-            && self.grid.compare.is_none()
+            && self.grid(cx).compare.is_none()
     }
 
     pub(crate) fn toggle_auto_refresh(&mut self, cx: &mut Context<Self>) {

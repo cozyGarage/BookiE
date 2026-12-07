@@ -1013,7 +1013,7 @@ fn grid_writes_are_refused_while_a_transaction_is_open_and_nothing_is_written(cx
             view.request_save(cx);
             assert_eq!(view.status, crate::save_ui::TRANSACTION_BLOCKS_SAVE);
             view.discard_view_edits(cx);
-            view.click_row(0, false);
+            view.click_row(0, false, cx);
             view.request_delete(cx);
             assert_eq!(view.status, crate::save_ui::TRANSACTION_BLOCKS_SAVE);
             view.open_insert_form(cx);

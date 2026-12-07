@@ -252,12 +252,13 @@ fn query_widths_survive_same_query_and_do_not_follow_a_different_query(cx: &mut 
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.grid_is_query = true;
+            view.update_grid(cx, |grid| grid.source = source("select id from a"));
             view.sync_table(window, cx);
             view.remember_grid_widths(&[gpui::px(180.0)], cx);
-            view.grid.source = source("select id from a");
+            view.update_grid(cx, |grid| grid.source = source("select id from a"));
             view.sync_table(window, cx);
             assert_eq!(f32::from(view.table(cx).read(cx).col_width(0).unwrap()), 180.0);
-            view.grid.source = source("select id from b");
+            view.update_grid(cx, |grid| grid.source = source("select id from b"));
             view.sync_table(window, cx);
             assert_ne!(f32::from(view.table(cx).read(cx).col_width(0).unwrap()), 180.0);
         })
@@ -428,7 +429,7 @@ fn hidden_middle_column_keeps_visible_cells_bound_to_their_source_columns(cx: &m
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(760.0)));
     cx.run_until_parked();
     view.update(cx, |view, cx| {
-        let column_count = view.grid.source.columns().len();
+        let column_count = view.grid(cx).source.columns().len();
         let hidden = std::collections::HashSet::from([1]);
         view.table(cx).update(cx, |table, cx| {
             let delegate = table.delegate_mut();
@@ -473,7 +474,9 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
                 .update(cx, |table, _| table.delegate_mut().label_of(0, 1).0),
             "AP9B"
         );
-        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+        view.update_grid(cx, |grid| {
+            grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
+        });
         assert_eq!(
             view.detail_target(cx).map(|(_, detail)| detail),
             Some(bookie_gpui::detail::Detail::Text("AP9B".into()))
@@ -504,8 +507,7 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.source = Arc::new(BinarySource(vec![0, 255, 65]));
-            view.table_source = view.grid.source.clone();
+            view.update_grid(cx, |grid| grid.source = Arc::new(BinarySource(vec![0, 255, 65])));
             view.sync_table(window, cx);
         })
     });
@@ -826,8 +828,8 @@ fn grid_column_menu_applies_and_clears_sort(cx: &mut TestAppContext) {
     let descending = cx.update(|window, _| window.find_by_label("Sort descending").bounds());
     cx.simulate_click(descending.center(), Default::default());
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.local_sort.as_ref().is_some_and(|sort| sort.keys()
+    view.read_with(cx, |view, cx| {
+        assert!(view.grid(cx).local_sort.as_ref().is_some_and(|sort| sort.keys()
             == [bookie_app_services::read_session::TableSort {
                 column: "id".into(),
                 ascending: false
@@ -842,7 +844,7 @@ fn grid_column_menu_applies_and_clears_sort(cx: &mut TestAppContext) {
     let clear = cx.update(|window, _| window.find_by_label("Clear sort").bounds());
     cx.simulate_click(clear.center(), Default::default());
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert!(view.local_sort.is_none()));
+    view.read_with(cx, |view, cx| assert!(view.grid(cx).local_sort.is_none()));
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("column-sort-direction-0").is_none());
 }
@@ -864,7 +866,9 @@ fn clear_sort_menu_works_when_the_result_has_no_rows(cx: &mut TestAppContext) {
             view.catalog.grid_table.clone(),
             bookie_app_services::sort_keys::SortKeys::single("previous_table_sort", true),
         ));
-        view.local_sort = Some(bookie_app_services::sort_keys::SortKeys::single("id", false));
+        view.update_grid(cx, |grid| {
+            grid.local_sort = Some(bookie_app_services::sort_keys::SortKeys::single("id", false))
+        });
         cx.notify();
     });
     cx.run_until_parked();
@@ -876,7 +880,7 @@ fn clear_sort_menu_works_when_the_result_has_no_rows(cx: &mut TestAppContext) {
     cx.simulate_click(clear.center(), Default::default());
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| assert!(view.local_sort.is_none()));
+    view.read_with(cx, |view, cx| assert!(view.grid(cx).local_sort.is_none()));
     assert!(cx.debug_bounds("sort-chip").is_none());
 }
 
@@ -1012,7 +1016,9 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
     }
 
     view.update(cx, |view, cx| {
-        view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 4_999, column: 59 });
+        view.update_grid(cx, |grid| {
+            grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 4_999, column: 59 })
+        });
         cx.notify();
     });
     cx.run_until_parked();
@@ -1044,7 +1050,7 @@ fn the_column_chooser_lists_every_column_with_its_state_and_toggles_one(cx: &mut
         view.update(cx, |view, cx| {
             view.run_palette_id("toggle-column", window, cx);
             let items = view.picker_items(cx);
-            assert_eq!(items.len(), view.grid.source.columns().len());
+            assert_eq!(items.len(), view.grid(cx).source.columns().len());
             assert!(items.iter().all(|item| item.subtitle == "Shown"));
             view.toggle_column(1, window, cx);
             let items = view.picker_items(cx);

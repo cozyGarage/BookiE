@@ -29,8 +29,12 @@ fn openers() -> Vec<(Surface, Opener)> {
             view.open_structure_bar(StructureChangeKind::DropColumn, cx)
         }),
         (Surface::SetCells, |view, cx| {
-            view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.update_grid(cx, |grid| {
+                grid.selection = Some(crate::Selection { anchor: 0, focus: 1 })
+            });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
+            });
             view.open_set_cells_bar(cx);
         }),
         (Surface::SqlFile, |view, cx| view.open_sql_file_bar(false, cx)),
@@ -467,14 +471,14 @@ fn enter_runs_the_value_search_dialog(cx: &mut TestAppContext) {
     open_surface(&view, cx, |view, cx| view.open_value_search_bar(cx));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let input = view.grid.values.input.clone().expect("value search input");
+            let input = view.value_search.input.clone().expect("value search input");
             input.update(cx, |input, cx| input.set_content("1", cx));
         })
     });
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
     view.read_with(cx, |view, _| {
-        assert!(!view.grid.values.open, "Enter runs the search and closes the dialog");
+        assert!(!view.value_search.open, "Enter runs the search and closes the dialog");
     });
     std::fs::remove_file(&path).ok();
 }
@@ -487,10 +491,10 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     open_surface(&view, cx, |view, cx| view.open_filter_rule_bar(cx));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let column = view.grid.source.columns()[0].name.clone();
+            let column = view.grid(cx).source.columns()[0].name.clone();
             let (column_input, value_input) = (
-                view.grid.rule.column.clone().expect("column input"),
-                view.grid.rule.value.clone().expect("value input"),
+                view.filters(cx).rule.column.clone().expect("column input"),
+                view.filters(cx).rule.value.clone().expect("value input"),
             );
             column_input.update(cx, |input, cx| input.set_content(&column, cx));
             value_input.update(cx, |input, cx| input.set_content("1", cx));
@@ -498,9 +502,9 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            !view.grid.rule.open,
+            !view.filters(cx).rule.open,
             "Enter runs the rule and closes the dialog: {}",
             view.status
         );

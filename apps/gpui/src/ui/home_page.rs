@@ -381,11 +381,11 @@ impl GridView {
                 && !self.private_activity_result())
     }
 
-    pub(crate) fn status_count_text(&self, compact: bool) -> String {
+    pub(crate) fn status_count_text(&self, compact: bool, cx: &gpui::App) -> String {
         if compact || !self.status_shows_grid() {
             return String::new();
         }
-        footer_columns(self.grid.source.columns().len())
+        footer_columns(self.grid(cx).source.columns().len())
     }
 
     pub fn status_bar(&mut self, theme: Theme, window_width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -393,16 +393,16 @@ impl GridView {
         crate::render_probe::hit("status_bar");
         let compact = window_width < size::STATUS_COMPACT_WIDTH;
         let grid = self.status_shows_grid();
-        let rows = self.status_count_text(compact);
+        let rows = self.status_count_text(compact, cx);
         let sql = (grid && !compact)
-            .then(|| self.grid.source.executed_sql())
+            .then(|| self.grid(cx).source.executed_sql())
             .flatten()
             .map(str::to_owned);
         let elapsed = grid
-            .then(|| self.grid.source.load_elapsed())
+            .then(|| self.grid(cx).source.load_elapsed())
             .flatten()
             .map(bookie_gpui::messages::format_elapsed);
-        let count_rows = (grid && !self.grid_is_query && self.grid.source.is_partial()).then(|| {
+        let count_rows = (grid && !self.grid_is_query && self.grid(cx).source.is_partial()).then(|| {
             compact_button(ButtonKind::Ghost, "count-rows", "Count rows", theme)
                 .tooltip("Count the rows of this table in the database")
                 .on_click(cx.listener(|this, _, _, cx| this.count_table_rows(cx)))
@@ -425,7 +425,7 @@ impl GridView {
                         .on_click(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(sql.clone()))),
                 )
         });
-        let connection_tooltip = self.connection_tooltip();
+        let connection_tooltip = self.connection_tooltip(cx);
         let connection = div()
             .id("status-connection")
             .debug_selector(|| "status-connection".into())
@@ -435,8 +435,8 @@ impl GridView {
             .whitespace_nowrap()
             .text_ellipsis()
             .tooltip(tip(connection_tooltip))
-            .child(self.connection_chip_text());
-        let filter = match (&self.grid.mode, grid) {
+            .child(self.connection_chip_text(cx));
+        let filter = match (&self.grid(cx).mode, grid) {
             (crate::Mode::Filtered { kept }, true) => Some(
                 div()
                     .id("status-filter")

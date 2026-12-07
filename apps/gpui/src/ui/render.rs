@@ -79,17 +79,11 @@ impl GridView {
                 view.update(cx, |this, cx| this.intercept_key(event, window, cx));
             }));
         }
-        if self.grid.pager.total() != self.dataset_count() {
-            self.grid.pager = self.grid.pager.with_total(self.dataset_count());
+        let total = self.dataset_count(cx);
+        if self.grid(cx).pager.total() != total {
+            self.update_grid(cx, |grid| grid.pager = grid.pager.with_total(total));
         }
         self.clear_status_on_tab_change();
-        if std::mem::take(&mut self.grid.reset) {
-            self.grid.find.update(cx, |find, cx| find.set_content_quiet("", cx));
-            self.grid
-                .filter
-                .update(cx, |filter, cx| filter.set_content_quiet("", cx));
-            self.grid.filter_visible = false;
-        }
         let placeholder = crate::editor_placeholder(&self.keymap);
         if self.editor_hint != placeholder {
             self.editor_hint = placeholder.clone();
@@ -151,7 +145,7 @@ impl GridView {
         use gpui_kit::component::menu::DropdownMenu as _;
 
         let owner = cx.entity().downgrade();
-        let rows = self.grid.pager.rows();
+        let rows = self.grid(cx).pager.rows();
         let continuous = self.continuous;
         let groups = crate::menus::command_groups(self, crate::menus::PAGE_GROUPS, cx);
         let modes = crate::menus::command_groups(self, &[&["continuous", "append-pages"]], cx);
@@ -178,7 +172,7 @@ impl GridView {
                     if this.review_before_leaving_table_row(None, window, cx) {
                         return;
                     }
-                    this.grid.pager = this.grid.pager.resized(size);
+                    this.resize_pages(size, cx);
                     this.continuous = false;
                     cx.notify();
                 });
@@ -192,22 +186,22 @@ impl GridView {
     }
 
     fn grid_pager(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let count = self.dataset_count();
-        let range = (!self.continuous && self.grid.pager.pages() > 1).then(|| self.grid.pager.range());
+        let count = self.dataset_count(cx);
+        let range = (!self.continuous && self.grid(cx).pager.pages() > 1).then(|| self.grid(cx).pager.range());
         let label = if self.synced_width(cx) < PAGER_COMPACT_WIDTH {
-            compact_page_summary(count, self.grid.source.is_partial(), range)
+            compact_page_summary(count, self.grid(cx).source.is_partial(), range)
         } else {
-            page_summary(count, self.grid.source.is_partial(), range)
+            page_summary(count, self.grid(cx).source.is_partial(), range)
         };
         let retry =
-            self.grid
+            self.grid(cx)
                 .source
                 .streamed()
                 .filter(|stream| stream.visible_pages_unavailable())
                 .map(|_| {
                     compact_icon_button("retry-stream-pages", "refresh-cw", "Retry loading saved pages", theme)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(stream) = this.grid.source.streamed() {
+                            if let Some(stream) = this.grid(cx).source.streamed() {
                                 stream.retry_visible_pages();
                                 let visible = this.table(cx).read(cx).delegate().stream_visible_indices();
                                 this.request_stream_rows(&visible, cx);
@@ -217,18 +211,18 @@ impl GridView {
                 });
         let can_page = range.is_some();
         let previous = compact_icon_button("pager-prev", "chevron-left", "Previous page", theme)
-            .disabled(!self.grid.pager.can_previous())
+            .disabled(!self.grid(cx).pager.can_previous())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.grid.pager.previous();
+                    this.update_grid(cx, |grid| grid.pager.previous());
                     cx.notify();
                 }
             }));
         let next = compact_icon_button("next", "chevron-right", "Next page", theme)
-            .disabled(!self.grid.pager.can_next())
+            .disabled(!self.grid(cx).pager.can_next())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.grid.pager.next();
+                    this.update_grid(cx, |grid| grid.pager.next());
                     cx.notify();
                 }
             }));
@@ -272,7 +266,7 @@ impl GridView {
     }
 
     fn add_row_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<crate::surfaces::Button> {
-        self.insert_operation_enabled()
+        self.insert_operation_enabled(cx)
             .then(|| self.grid_icon("insert-row", "plus", self.grid_command_tip("insert-row"), theme, cx))
     }
 
@@ -347,7 +341,7 @@ impl GridView {
                     .min_w(px(size::FIND_MIN_WIDTH))
                     .max_w(px(size::FIND_WIDTH))
                     .debug_selector(|| "grid-find-field".into())
-                    .child(self.grid.find.clone()),
+                    .child(self.filters(cx).find.clone()),
             )
             .child(
                 compact_icon_button("find-prev", "chevron-up", "Previous match", theme)
@@ -383,7 +377,9 @@ impl GridView {
     }
 
     fn grid_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        self.grid.filter_visible.then(|| {
+        let filters = self.filters(cx);
+        let filter = filters.filter.clone();
+        filters.filter_visible.then(|| {
             div()
                 .debug_selector(|| "loaded-row-filter".into())
                 .flex_none()
@@ -393,13 +389,7 @@ impl GridView {
                 .px_2()
                 .py_1()
                 .child(div().flex_none().child("Filter loaded rows"))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .max_w(px(size::FILTER_WIDTH))
-                        .child(self.grid.filter.clone()),
-                )
+                .child(div().flex_1().min_w_0().max_w(px(size::FILTER_WIDTH)).child(filter))
                 .child(
                     compact_button(ButtonKind::Primary, "apply", "Apply", theme)
                         .on_click(cx.listener(|this, _, _, cx| this.apply_filter(cx))),
@@ -416,7 +406,7 @@ impl GridView {
     }
 
     fn grid_compare_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        self.grid.compare.as_ref().map(|diff| {
+        self.grid(cx).compare.as_ref().map(|diff| {
             let s = &diff.summary;
             let summary = if s.keyed {
                 format!(
@@ -462,7 +452,7 @@ impl GridView {
                 .child(
                     button(ButtonKind::Ghost, "close-compare", "Close", theme).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.grid.compare = None;
+                            this.update_grid(cx, |grid| grid.compare = None);
                             cx.notify();
                         },
                     )),
@@ -529,7 +519,7 @@ impl GridView {
             .as_ref()
             .filter(|editing| editing.full_value)?;
         let column = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .get(editing.column)
@@ -734,6 +724,7 @@ impl Render for GridView {
         self.focus_ssh_secret(window, cx);
         self.load_restored_workspace_table(window, cx);
         self.sync_render_state(window, cx);
+        self.rehome_hidden_pane_focus(window, cx);
         if self.tabs.current() == &Tab::Home {
             self.sync_home_focus(window, cx);
         }

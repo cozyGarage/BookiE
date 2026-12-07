@@ -3,7 +3,7 @@ use bookie_gpui::shell::ResultView;
 use gpui::TestAppContext;
 
 use crate::live_ui_tests::open_live;
-use crate::ui_tests::test_kit::until;
+use crate::ui_tests::test_kit::{until, until_with_context};
 
 #[gpui::test]
 fn a_result_charts_its_totals_and_keeps_the_latest_picks_when_reopened(cx: &mut TestAppContext) {
@@ -17,8 +17,8 @@ fn a_result_charts_its_totals_and_keeps_the_latest_picks_when_reopened(cx: &mut 
             view.run_query(cx);
         })
     });
-    until(&view, cx, "the chart settles", |view| {
-        view.grid.source.executed_sql() == Some(sql)
+    until_with_context(&view, cx, "the chart settles", |view, cx| {
+        view.grid(cx).source.executed_sql() == Some(sql)
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.show_chart(cx)));
     until(&view, cx, "the chart settles", |view| {
@@ -76,7 +76,7 @@ fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut Test
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let table = view.grid.source.clone();
+            let table = view.grid(cx).source.clone();
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             view.add_run(Some(table), cx);
@@ -99,7 +99,7 @@ fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut Test
                 if closing {
                     view.close_run(view.run_tabs.active, cx);
                 } else {
-                    view.add_run(Some(view.grid.source.clone()), cx);
+                    view.add_run(Some(view.grid(cx).source.clone()), cx);
                 }
                 assert!(view.panel.chart.is_none());
                 assert!(!view.panel.chart_loading);
@@ -116,7 +116,7 @@ fn a_late_chart_preparation_or_recalculation_cannot_restore_a_replaced_result(cx
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.add_run(Some(view.grid.source.clone()), cx);
+            view.add_run(Some(view.grid(cx).source.clone()), cx);
             view.show_chart(cx);
             view.invalidate_background();
         })
@@ -170,8 +170,8 @@ fn a_wide_result_keeps_the_number_controls_bounded(cx: &mut TestAppContext) {
             view.run_query(cx);
         })
     });
-    until(&view, cx, "the chart settles", |view| {
-        view.grid.source.executed_sql() == Some(sql.as_str())
+    until_with_context(&view, cx, "the chart settles", |view, cx| {
+        view.grid(cx).source.executed_sql() == Some(sql.as_str())
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.show_chart(cx)));
     until(&view, cx, "the chart settles", |view| {

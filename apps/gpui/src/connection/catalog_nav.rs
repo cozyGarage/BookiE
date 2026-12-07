@@ -71,7 +71,7 @@ impl GridView {
         add_key: bool,
         cx: &mut Context<Self>,
     ) {
-        let current = self.current_sort().cloned().unwrap_or_default();
+        let current = self.current_sort(cx).cloned().unwrap_or_default();
         if add_key {
             match current.cycled(column) {
                 Ok(keys) => self.apply_sort_keys(keys, Some(column_index), cx),
@@ -121,7 +121,7 @@ impl GridView {
         let current_table = table.clone();
         let requested_sort = sort.clone();
         let active_tab = self.tabs.current().clone();
-        let where_sql = self.table_where(&table);
+        let where_sql = self.table_where(&table, cx);
         let sorting_status = format!("Sorting {label}…");
         self.status.clone_from(&sorting_status);
         let owner = (table.clone(), sorting_status.clone());
@@ -162,23 +162,19 @@ impl GridView {
     }
 
     fn sort_current_result(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Sorting is not available in a comparison view".into();
             cx.notify();
             return;
         }
         if keys.is_empty() {
-            self.grid.local_order = None;
-            self.local_sort = None;
-            self.grid.pager = self.grid.pager.with_total(self.dataset_count());
-            self.grid.selection = None;
-            self.grid.cell_cursor = None;
+            self.update_grid(cx, |grid| grid.set_local_order(None, None));
             self.status = "Restored the result's original row order".into();
             self.table(cx).update(cx, |table, cx| table.refresh(cx));
             cx.notify();
             return;
         }
-        let order = match crate::local_sort::resolve_keys(self.grid.source.columns(), &keys, hint) {
+        let order = match crate::local_sort::resolve_keys(self.grid(cx).source.columns(), &keys, hint) {
             Ok(order) => order,
             Err(message) => {
                 self.report_failure("sort", &message);
@@ -186,12 +182,12 @@ impl GridView {
                 return;
             }
         };
-        if self.grid.source.is_partial() {
+        if self.grid(cx).source.is_partial() {
             self.status = "This result is partial; sorting it could imply an incomplete order".into();
             cx.notify();
             return;
         }
-        let row_count = self.dataset_count();
+        let row_count = self.dataset_count(cx);
         if row_count > crate::local_sort::MAX_LOCAL_SORT_ROWS {
             self.status = format!(
                 "Local sorting is limited to {} rows; this result has {}",
@@ -201,32 +197,33 @@ impl GridView {
             cx.notify();
             return;
         }
-        let source_indices = match &self.grid.mode {
+        let source_indices = match &self.grid(cx).mode {
             Mode::All => (0..row_count).map(|index| index as u32).collect(),
             Mode::Filtered { kept, .. } => kept.as_ref().clone(),
         };
-        let source = self.grid.source.clone();
+        let source = self.grid(cx).source.clone();
         let source_for_apply = source.clone();
+        let pane = self.active_pane().clone();
         let label = sort_label(&keys);
         self.status = format!("Sorting {label}…");
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Scan,
             cx,
             move |cancel| crate::local_sort::sorted_source_indices(source.as_ref(), source_indices, &order, &cancel),
-            move |this, result| {
-                if this.grid.compare.is_some()
+            move |this, result, cx| {
+                let view = &pane.read(cx).view;
+                if this.active_pane() != &pane
+                    || view.compare.is_some()
                     || !this.uses_local_sort()
-                    || !std::sync::Arc::ptr_eq(&this.grid.source, &source_for_apply)
+                    || !std::sync::Arc::ptr_eq(&view.source, &source_for_apply)
                 {
                     return;
                 }
                 match result {
                     Ok(order) => {
-                        this.grid.local_order = Some(std::sync::Arc::new(order));
-                        this.local_sort = Some(keys);
-                        this.grid.pager = this.grid.pager.with_total(this.dataset_count());
-                        this.grid.selection = None;
-                        this.grid.cell_cursor = None;
+                        pane.update(cx, |pane, _| {
+                            pane.view.set_local_order(Some(std::sync::Arc::new(order)), Some(keys));
+                        });
                         this.status = format!(
                             "Sorted {} by {label}",
                             bookie_gpui::counts::count_noun(row_count, "row", "rows")
@@ -239,17 +236,15 @@ impl GridView {
     }
 
     pub(crate) fn count_table_rows(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self
-            .live
-            .clone()
-            .filter(|_| !self.grid_is_query && self.grid.compare.is_none() && !self.catalog.grid_table.name.is_empty())
-        else {
+        let Some(session) = self.live.clone().filter(|_| {
+            !self.grid_is_query && self.grid(cx).compare.is_none() && !self.catalog.grid_table.name.is_empty()
+        }) else {
             return;
         };
         let table = self.catalog.grid_table.clone();
         let current_session = session.clone();
         let current_table = table.clone();
-        let where_sql = self.table_where(&table);
+        let where_sql = self.table_where(&table, cx);
         let counted_filter = where_sql.clone();
         let scope = if where_sql.is_empty() {
             ""
@@ -257,15 +252,15 @@ impl GridView {
             " matching the WHERE filter"
         };
         self.status = format!("Counting all rows in {}…", table.name);
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Count,
             cx,
             move |cancel| session.count_table_rows(&table, &where_sql, &cancel),
-            move |this, result| {
+            move |this, result, cx| {
                 if this.grid_is_query
                     || this.catalog.grid_table != current_table
                     || !matches!(this.tabs.current(), Tab::Table(table) if table == &current_table)
-                    || this.table_where(&current_table) != counted_filter
+                    || this.table_where(&current_table, cx) != counted_filter
                     || !this
                         .live
                         .as_ref()
@@ -393,8 +388,10 @@ impl GridView {
         self.connection_info = None;
         self.table_sizes = Default::default();
         self.table_sorts.clear();
-        self.grid.server.applied.clear();
-        self.grid.server.shown_for = None;
+        self.update_server_filter(cx, |server| {
+            server.applied.clear();
+            server.shown_for = None;
+        });
         self.edits_changed();
         self.reset_all_edit_history(cx);
         self.close_insert_form();
@@ -415,6 +412,7 @@ impl GridView {
         self.run_tabs.slots.clear();
         self.run_tabs.active = 0;
         self.run_tabs.next_number = 1;
+        self.clear_query_pane(cx);
         self.clear_result_plan();
     }
 
@@ -480,27 +478,27 @@ impl GridView {
             return false;
         }
         self.clear_edits(cx);
-        self.grid.compare = None;
-        self.grid.cursor = Default::default();
+        for pane in [self.query_pane.clone(), self.table_pane.clone()] {
+            Self::reset_find_cursor(&pane, cx);
+        }
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
             Opened::Table(table) => {
-                self.grid.source = table.clone();
-                self.table_source = table.clone();
+                Self::reset_pane_view(&self.table_pane, table.clone(), cx);
                 self.attach_live_and_start_fk_labels(table, cx);
             }
             Opened::Empty(session) => {
                 let origin = format!("{} · {} · read-only", session.driver_id, session.label);
                 let source: Source = Arc::new(EmptySource(origin));
-                self.grid.source = source.clone();
-                self.table_source = source;
+                Self::reset_pane_view(&self.table_pane, source.clone(), cx);
+                Self::reset_pane_view(&self.query_pane, source, cx);
+                self.run_tabs.shown = None;
                 self.tabs.items.truncate(1);
                 self.tabs.open_query();
                 self.attach_session(session, table_info(""), cx);
                 self.grid_is_query = true;
             }
         }
-        self.set_mode(Mode::All);
         self.tabs.active = 1;
         self.sidebar.connection_open = true;
         self.sidebar.database_open = true;
@@ -580,7 +578,7 @@ impl GridView {
         self.status.clone_from(&loading_status);
         let wanted = table.clone();
         let sort = self.table_sort(&wanted).cloned();
-        let where_sql = self.table_where(&wanted);
+        let where_sql = self.table_where(&wanted, cx);
         let active_tab = self.tabs.current().clone();
         self.begin_background_with_context(
             Work::Load,
@@ -654,7 +652,7 @@ impl GridView {
         let wanted = self.catalog.grid_table.clone();
         let table_name = table_label(&wanted);
         let sort = self.table_sort(&wanted).cloned();
-        let where_sql = self.table_where(&wanted);
+        let where_sql = self.table_where(&wanted, cx);
         self.invalidate_load();
         let generation = self.loads.generation;
         let active_tab = Tab::Table(wanted.clone());
@@ -762,16 +760,13 @@ impl GridView {
         if identity != self.catalog.grid_table {
             Self::reset_pane_history(&self.table_pane, cx);
         }
+        Self::reset_find_cursor(&self.table_pane, cx);
         self.cancel_fk_labels();
         self.row_inspector.reset();
         self.catalog.grid_table = identity.clone();
-        self.table_source = table.clone();
+        Self::reset_pane_view(&self.table_pane, table, cx);
         if !self.grid_is_query {
-            self.grid.source = table;
-            self.grid.compare = None;
-            self.grid.cursor = Default::default();
             self.sidebar.fields.clear();
-            self.set_mode(Mode::All);
         }
         if !self.tabs.items.contains(&Tab::Table(identity.clone())) {
             self.tabs.items.push(Tab::Table(identity));
@@ -793,12 +788,9 @@ impl GridView {
         self.close_structure_bar();
         self.sidebar.fields.clear();
         self.catalog.grid_table = identity.clone();
-        self.grid.source = table.clone();
-        self.table_source = table;
+        Self::reset_pane_view(&self.table_pane, table, cx);
         self.clear_edits(cx);
-        self.grid.compare = None;
-        self.grid.cursor = Default::default();
-        self.set_mode(Mode::All);
+        Self::reset_find_cursor(&self.table_pane, cx);
         self.tabs.open_table(&identity);
         self.grid_is_query = false;
         self.sync_grid_owner(cx);
@@ -885,7 +877,7 @@ mod tests {
         let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
         view.update(cx, |view, cx| {
             let table = view.catalog.grid_table.clone();
-            let source = view.grid.source.clone();
+            let source = view.grid(cx).source.clone();
             view.row_inspector
                 .references
                 .push(crate::row_inspector_ui::ReferenceCount {
@@ -904,7 +896,11 @@ mod tests {
                     sql: "SELECT 1".into(),
                     params: Vec::new(),
                 });
-            view.cache_loaded_table(view.catalog.grid_table.clone(), view.table_source.clone(), cx);
+            view.cache_loaded_table(
+                view.catalog.grid_table.clone(),
+                view.table_pane.read(cx).view.source.clone(),
+                cx,
+            );
             assert!(view.row_inspector.references.is_empty());
         });
     }
@@ -935,7 +931,9 @@ mod tests {
         }
         let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
         view.update(cx, |view, cx| {
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
+            });
             view.row_detail_open = true;
             cx.notify();
         });
@@ -964,7 +962,9 @@ mod tests {
         let source = session.load_table_controlled(&table, 100, &cancel).unwrap();
         view.update(cx, |view, cx| {
             assert!(view.show_loaded_table(table, Arc::new(source), cx));
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
+            });
             view.row_detail_open = true;
             cx.notify();
         });

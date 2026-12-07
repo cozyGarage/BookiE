@@ -118,19 +118,19 @@ fn operator_indices(kind: Option<bookie_core::FilterValueKind>) -> Vec<usize> {
 }
 
 impl GridView {
-    pub(crate) fn filter_rule_actions(&self) -> Vec<Action> {
+    pub(crate) fn filter_rule_actions(&self, cx: &App) -> Vec<Action> {
         vec![Action {
             id: "filter-rule",
             label: "Filter this table or result by column conditions…".to_string(),
-            enabled: self.can_filter_by_rule(),
+            enabled: self.can_filter_by_rule(cx),
         }]
     }
 
     pub(crate) fn focus_filter_rule_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.grid.rule.focus) {
+        if !self.update_filters(cx, |filters| std::mem::take(&mut filters.rule.focus)) {
             return;
         }
-        if let Some(input) = &self.grid.rule.value {
+        if let Some(input) = self.filters(cx).rule.value.clone() {
             window.focus(&input.read(cx).focus_handle(cx), cx);
         }
     }
@@ -146,57 +146,59 @@ impl GridView {
         input
     }
 
-    pub(crate) fn can_filter_by_rule(&self) -> bool {
-        self.shows_live_table() || (self.grid_is_query && !self.grid.source.columns().is_empty())
+    pub(crate) fn can_filter_by_rule(&self, cx: &App) -> bool {
+        self.shows_live_table() || (self.grid_is_query && !self.grid(cx).source.columns().is_empty())
     }
 
     pub(crate) fn open_filter_rule_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.can_filter_by_rule() {
+        if !self.can_filter_by_rule(cx) {
             self.status = "Open a table or a result to filter it by a rule".into();
             return;
         }
-        if self.grid.rule.column.is_none() {
+        if self.filters(cx).rule.column.is_none() {
             let column = self.rule_input("Column", cx);
             let value = self.rule_input("Value (commas separate values for between and in)", cx);
-            self.grid.rule.column = Some(column);
-            self.grid.rule.value = Some(value);
+            self.update_filters(cx, |filters| {
+                filters.rule.column = Some(column);
+                filters.rule.value = Some(value);
+            });
         }
         let active = self
-            .grid
+            .grid(cx)
             .cell_cursor
-            .and_then(|cursor| self.grid.source.columns().get(cursor.column))
+            .and_then(|cursor| self.grid(cx).source.columns().get(cursor.column))
             .map(|column| column.name.clone())
             .unwrap_or_default();
-        if let Some(value) = self.grid.rule.value.clone() {
+        if let Some(value) = self.filters(cx).rule.value.clone() {
             value.update(cx, |input, cx| input.set_content("", cx));
         }
         self.set_filter_column(&active, cx);
-        self.grid.rule.extra.clear();
-        self.grid.rule.any = false;
-        self.grid.rule.table = Some(self.catalog.grid_table.clone());
-        self.grid.rule.open = true;
-        self.grid.rule.focus = true;
+        let table = self.catalog.grid_table.clone();
+        self.update_filters(cx, |filters| {
+            filters.rule.extra.clear();
+            filters.rule.any = false;
+            filters.rule.table = Some(table);
+            filters.rule.open = true;
+            filters.rule.focus = true;
+        });
         self.status = "Choose the operator, type a value and press Enter".into();
         cx.notify();
     }
 
     pub(crate) fn rule_set_from_dialog(&self, cx: &Context<Self>) -> Result<FilterSet, String> {
-        let (Some(column), Some(value)) = (self.grid.rule.column.clone(), self.grid.rule.value.clone()) else {
+        let state = &self.filters(cx).rule;
+        let (Some(column), Some(value)) = (state.column.clone(), state.value.clone()) else {
             return Err("Choose a column first".to_string());
         };
-        let op = OPERATORS[self.grid.rule.operator % OPERATORS.len()].op;
+        let op = OPERATORS[state.operator % OPERATORS.len()].op;
         let rule = rule_from_text(column.read(cx).content().trim(), op, value.read(cx).content())?;
         let mut rules = vec![rule];
-        for extra in &self.grid.rule.extra {
+        for extra in &state.extra {
             let op = OPERATORS[extra.operator % OPERATORS.len()].op;
             rules.push(rule_from_text(extra.column.trim(), op, extra.value.read(cx).content())?);
         }
         let set = FilterSet {
-            combinator: if self.grid.rule.any {
-                Combinator::Or
-            } else {
-                Combinator::And
-            },
+            combinator: if state.any { Combinator::Or } else { Combinator::And },
             rules,
             extra_sql: None,
         };
@@ -204,8 +206,9 @@ impl GridView {
     }
 
     pub(crate) fn run_filter_rule(&mut self, cx: &mut Context<Self>) {
-        if self.grid.rule.open && self.grid.rule.table.as_ref() != Some(&self.catalog.grid_table) {
-            self.grid.rule.open = false;
+        let rule = &self.filters(cx).rule;
+        if rule.open && rule.table.as_ref() != Some(&self.catalog.grid_table) {
+            self.update_filters(cx, |filters| filters.rule.open = false);
             self.status = "The table changed; open the filter again".into();
             cx.notify();
             return;
@@ -238,7 +241,7 @@ impl GridView {
 
     fn apply_rule_to_loaded_rows(&mut self, set: &FilterSet, cx: &mut Context<Self>) {
         let columns: Vec<String> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
@@ -265,7 +268,7 @@ impl GridView {
                 value: rule.value.clone(),
             });
         }
-        self.grid.rule.open = false;
+        self.update_filters(cx, |filters| filters.rule.open = false);
         let predicate = bookie_gpui::model::Predicate {
             column: 0,
             op: bookie_gpui::model::Op::Contains,
@@ -290,6 +293,7 @@ impl GridView {
         let fallback_session = session.clone();
         let (expected_session, expected_table) = (session.clone(), table.clone());
         let active_tab = self.tabs.current().clone();
+        let pane = self.active_pane().clone();
         self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Filter),
             cx,
@@ -306,7 +310,7 @@ impl GridView {
                 if !this.is_current_session(&expected_session)
                     || this.catalog.grid_table != expected_table
                     || this.tabs.current() != &active_tab
-                    || this.grid_is_query
+                    || this.active_pane() != &pane
                 {
                     if this.status == "Filtering…" {
                         this.status.clear();
@@ -315,8 +319,8 @@ impl GridView {
                 }
                 match result {
                     Ok(Some(where_sql)) => {
-                        this.grid.rule.open = false;
-                        if let Some(input) = this.grid.server.input.clone() {
+                        pane.update(cx, |pane, _| pane.filters.rule.open = false);
+                        if let Some(input) = this.server_filter(cx).input.clone() {
                             input.update(cx, |input, cx| input.set_content_quiet(&where_sql, cx));
                         }
                         this.load_where_with_rules(where_sql, Some(fallback), cx);
@@ -335,12 +339,13 @@ impl GridView {
         cx: &mut Context<Self>,
     ) {
         let table = self.catalog.grid_table.clone();
+        let origin = self.active_pane().clone();
         self.tabs.open_query();
         self.sync_grid_owner(cx);
         if !self.grid_is_query {
             return;
         }
-        self.grid.rule.open = false;
+        origin.update(cx, |pane, _| pane.filters.rule.open = false);
         self.status = "Filtering…".into();
         self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Filter),
@@ -368,33 +373,37 @@ impl GridView {
 
     pub(crate) fn add_filter_condition(&mut self, cx: &mut Context<Self>) {
         let column = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .first()
             .map(|column| column.name.clone())
             .unwrap_or_default();
         let value = self.rule_input("Value", cx);
-        self.grid.rule.extra.push(ExtraCondition {
-            column,
-            operator: 0,
-            value,
+        let index = self.update_filters(cx, |filters| {
+            filters.rule.extra.push(ExtraCondition {
+                column,
+                operator: 0,
+                value,
+            });
+            filters.rule.extra.len() - 1
         });
-        let index = self.grid.rule.extra.len() - 1;
-        self.fit_condition_operator(index);
+        self.fit_condition_operator(index, cx);
         cx.notify();
     }
 
     pub(crate) fn remove_filter_condition(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index < self.grid.rule.extra.len() {
-            self.grid.rule.extra.remove(index);
-        }
+        self.update_filters(cx, |filters| {
+            if index < filters.rule.extra.len() {
+                filters.rule.extra.remove(index);
+            }
+        });
         cx.notify();
     }
 
-    fn condition_kind(&self, index: usize) -> Option<bookie_core::FilterValueKind> {
-        let name = &self.grid.rule.extra.get(index)?.column;
-        self.grid
+    fn condition_kind(&self, index: usize, cx: &App) -> Option<bookie_core::FilterValueKind> {
+        let name = &self.filters(cx).rule.extra.get(index)?.column;
+        self.grid(cx)
             .source
             .columns()
             .iter()
@@ -402,46 +411,55 @@ impl GridView {
             .map(column_kind)
     }
 
-    fn fit_condition_operator(&mut self, index: usize) {
-        let allowed = operator_indices(self.condition_kind(index));
-        if let Some(extra) = self.grid.rule.extra.get_mut(index)
-            && !allowed.contains(&(extra.operator % OPERATORS.len()))
-        {
-            extra.operator = allowed.first().copied().unwrap_or(0);
-        }
+    fn fit_condition_operator(&mut self, index: usize, cx: &mut App) {
+        let allowed = operator_indices(self.condition_kind(index, cx));
+        self.update_filters(cx, |filters| {
+            if let Some(extra) = filters.rule.extra.get_mut(index)
+                && !allowed.contains(&(extra.operator % OPERATORS.len()))
+            {
+                extra.operator = allowed.first().copied().unwrap_or(0);
+            }
+        });
     }
 
-    pub(crate) fn set_condition_column(&mut self, index: usize, name: &str) {
-        if let Some(extra) = self.grid.rule.extra.get_mut(index) {
-            extra.column = name.to_string();
-        }
-        self.fit_condition_operator(index);
+    pub(crate) fn set_condition_column(&mut self, index: usize, name: &str, cx: &mut App) {
+        self.update_filters(cx, |filters| {
+            if let Some(extra) = filters.rule.extra.get_mut(index) {
+                extra.column = name.to_string();
+            }
+        });
+        self.fit_condition_operator(index, cx);
     }
 
-    pub(crate) fn set_condition_operator(&mut self, index: usize, operator: usize) {
-        if let Some(extra) = self.grid.rule.extra.get_mut(index) {
-            extra.operator = operator % OPERATORS.len();
-        }
+    pub(crate) fn set_condition_operator(&mut self, index: usize, operator: usize, cx: &mut App) {
+        self.update_filters(cx, |filters| {
+            if let Some(extra) = filters.rule.extra.get_mut(index) {
+                extra.operator = operator % OPERATORS.len();
+            }
+        });
     }
 
     fn condition_row(&self, index: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_kit::component::menu::DropdownMenu as _;
-        let extra = &self.grid.rule.extra[index];
-        let entry = operator(OPERATORS[extra.operator % OPERATORS.len()].op);
+        let rule = &self.filters(cx).rule;
+        let any = rule.any;
+        let extra = &rule.extra[index];
+        let (extra_column, extra_operator, extra_value) = (extra.column.clone(), extra.operator, extra.value.clone());
+        let entry = operator(OPERATORS[extra_operator % OPERATORS.len()].op);
         let owner = cx.entity().downgrade();
         let names: Vec<gpui::SharedString> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
             .map(|column| column.name.clone().into())
             .collect();
-        let current: gpui::SharedString = extra.column.clone().into();
+        let current: gpui::SharedString = extra_column.clone().into();
         let selected_column = current.clone();
         let column_owner = owner.clone();
         let column_menu = crate::surfaces::select_button(
             ("filter-condition-column", index),
-            Some(&extra.column),
+            Some(&extra_column),
             "Column to filter on",
             crate::surfaces::Bar::Small,
             theme,
@@ -452,13 +470,13 @@ impl GridView {
             let owner = column_owner.clone();
             crate::menus::select(menu, &options, Some(&selected_column), move |name, _, cx| {
                 let _ = owner.update(cx, |this, cx| {
-                    this.set_condition_column(index, &name);
+                    this.set_condition_column(index, &name, cx);
                     cx.notify();
                 });
             })
         });
-        let allowed = operator_indices(self.condition_kind(index));
-        let selected_operator = extra.operator % OPERATORS.len();
+        let allowed = operator_indices(self.condition_kind(index, cx));
+        let selected_operator = extra_operator % OPERATORS.len();
         let operator_owner = owner.clone();
         let operator_menu = crate::surfaces::select_button(
             ("filter-condition-operator", index),
@@ -473,20 +491,20 @@ impl GridView {
             let owner = operator_owner.clone();
             crate::menus::select(menu, &options, Some(&selected_operator), move |at, _, cx| {
                 let _ = owner.update(cx, |this, cx| {
-                    this.set_condition_operator(index, at);
+                    this.set_condition_operator(index, at, cx);
                     cx.notify();
                 });
             })
         });
         let row = task_bar_frame(theme)
             .debug_selector(move || format!("filter-condition-{index}"))
-            .child(task_title(if self.grid.rule.any { "or" } else { "and" }))
+            .child(task_title(if any { "or" } else { "and" }))
             .child(column_menu)
             .child(operator_menu);
         let row = if entry.shape == ValueShape::None {
             row.child(div().flex_1())
         } else {
-            row.child(div().flex_1().min_w_0().child(extra.value.clone()))
+            row.child(div().flex_1().min_w_0().child(extra_value))
         };
         row.child(
             icon_button(("remove-condition", index), "x", "Remove condition", theme)
@@ -495,7 +513,7 @@ impl GridView {
     }
 
     fn match_switch(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let any = self.grid.rule.any;
+        let any = self.filters(cx).rule.any;
         let choices = [
             ("rule-match-all", "All conditions", false),
             ("rule-match-any", "Any condition", true),
@@ -504,7 +522,7 @@ impl GridView {
             .into_iter()
             .map(|(id, label, value)| {
                 segment(id, label, any == value, theme).on_click(cx.listener(move |this, _, _, cx| {
-                    this.grid.rule.any = value;
+                    this.update_filters(cx, |filters| filters.rule.any = value);
                     cx.notify();
                 }))
             })
@@ -517,8 +535,8 @@ impl GridView {
             .child(segmented(switch, theme))
     }
 
-    pub(crate) fn rule_header(&self) -> String {
-        let count = 1 + self.grid.rule.extra.len();
+    pub(crate) fn rule_header(&self, cx: &App) -> String {
+        let count = 1 + self.filters(cx).rule.extra.len();
         format!(
             "Filter by rule · {}",
             bookie_gpui::counts::count_noun(count as u64, "condition", "conditions")
@@ -535,13 +553,13 @@ impl GridView {
             footer = footer.child(
                 button(ButtonKind::Ghost, "rule-use-sql", "Write SQL instead", theme).on_click(cx.listener(
                     |this, _, window, cx| {
-                        this.grid.rule.open = false;
+                        this.update_filters(cx, |filters| filters.rule.open = false);
                         this.focus_where(window, cx);
                     },
                 )),
             );
         }
-        if self.can_open_rule_in_editor() {
+        if self.can_open_rule_in_editor(cx) {
             footer = footer.child(
                 button(ButtonKind::Ghost, "rule-open-in-editor", "Open in SQL editor", theme)
                     .on_click(cx.listener(|this, _, window, cx| this.open_rule_in_editor(window, cx))),
@@ -551,7 +569,7 @@ impl GridView {
             .child(
                 button(ButtonKind::Ghost, "cancel-filter-rule", "Cancel", theme).on_click(cx.listener(
                     |this, _, _, cx| {
-                        this.grid.rule.open = false;
+                        this.update_filters(cx, |filters| filters.rule.open = false);
                         cx.notify();
                     },
                 )),
@@ -562,13 +580,13 @@ impl GridView {
             )
     }
 
-    pub(crate) fn set_filter_operator(&mut self, index: usize) {
-        self.grid.rule.operator = index % OPERATORS.len();
+    pub(crate) fn set_filter_operator(&mut self, index: usize, cx: &mut App) {
+        self.update_filters(cx, |filters| filters.rule.operator = index % OPERATORS.len());
     }
 
     fn operator_menu(&self, label: &str, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::component::menu::DropdownMenu as _;
-        let selected = self.grid.rule.operator % OPERATORS.len();
+        let selected = self.filters(cx).rule.operator % OPERATORS.len();
         let allowed = operator_indices(self.rule_column_kind(cx));
         let owner = cx.entity().downgrade();
         crate::surfaces::select_button(
@@ -586,7 +604,7 @@ impl GridView {
             let owner = owner.clone();
             crate::menus::select(menu, &options, Some(&selected), move |index, _, cx| {
                 let _ = owner.update(cx, |this, cx| {
-                    this.set_filter_operator(index);
+                    this.set_filter_operator(index, cx);
                     cx.notify();
                 });
             })
@@ -594,7 +612,7 @@ impl GridView {
     }
 
     fn rule_column_name(&self, cx: &gpui::App) -> String {
-        self.grid
+        self.filters(cx)
             .rule
             .column
             .as_ref()
@@ -604,7 +622,7 @@ impl GridView {
 
     fn rule_column_kind(&self, cx: &gpui::App) -> Option<bookie_core::FilterValueKind> {
         let name = self.rule_column_name(cx);
-        self.grid
+        self.grid(cx)
             .source
             .columns()
             .iter()
@@ -613,20 +631,22 @@ impl GridView {
     }
 
     pub(crate) fn set_filter_column(&mut self, name: &str, cx: &mut Context<Self>) {
-        if let Some(input) = self.grid.rule.column.clone() {
+        if let Some(input) = self.filters(cx).rule.column.clone() {
             input.update(cx, |input, cx| input.set_content(name, cx));
         }
         let allowed = operator_indices(self.rule_column_kind(cx));
-        if !allowed.contains(&(self.grid.rule.operator % OPERATORS.len())) {
-            self.grid.rule.operator = allowed.first().copied().unwrap_or(0);
-        }
+        self.update_filters(cx, |filters| {
+            if !allowed.contains(&(filters.rule.operator % OPERATORS.len())) {
+                filters.rule.operator = allowed.first().copied().unwrap_or(0);
+            }
+        });
     }
 
     fn column_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::component::menu::DropdownMenu as _;
         let current = self.rule_column_name(cx);
         let names: Vec<gpui::SharedString> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
@@ -659,14 +679,16 @@ impl GridView {
     }
 
     pub(crate) fn filter_rule_bar(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        let (_, value) = (self.grid.rule.column.clone()?, self.grid.rule.value.clone()?);
-        if !self.grid.rule.open {
+        let rule = &self.filters(cx).rule;
+        let (_, value) = (rule.column.clone()?, rule.value.clone()?);
+        if !rule.open {
             return None;
         }
-        let entry = operator(OPERATORS[self.grid.rule.operator % OPERATORS.len()].op);
+        let entry = operator(OPERATORS[rule.operator % OPERATORS.len()].op);
+        let extras = rule.extra.len();
         let needs_value = entry.shape != ValueShape::None;
-        let mut header = task_bar(self.rule_header(), theme);
-        if !self.grid.rule.extra.is_empty() {
+        let mut header = task_bar(self.rule_header(cx), theme);
+        if extras > 0 {
             header = header.child(div().flex_1()).child(self.match_switch(theme, cx));
         }
         let mut bar = task_bar_frame(theme)
@@ -679,9 +701,7 @@ impl GridView {
         } else {
             bar = bar.child(div().flex_1());
         }
-        let rows: Vec<Div> = (0..self.grid.rule.extra.len())
-            .map(|index| self.condition_row(index, theme, cx))
-            .collect();
+        let rows: Vec<Div> = (0..extras).map(|index| self.condition_row(index, theme, cx)).collect();
         Some(
             div()
                 .flex()

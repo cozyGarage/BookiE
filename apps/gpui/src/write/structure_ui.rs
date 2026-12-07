@@ -42,14 +42,14 @@ pub(crate) fn is_destructive(kind: StructureChangeKind) -> bool {
 
 impl GridView {
     pub(crate) fn row_change_enabled(&self, cx: &App) -> bool {
-        self.can_change_table()
+        self.can_change_table(cx)
             && self.cell_edit(cx).edits.is_empty()
-            && self.grid.compare.is_none()
+            && self.grid(cx).compare.is_none()
             && !self.form_open()
     }
 
     pub(crate) fn open_structure_bar(&mut self, kind: StructureChangeKind, cx: &mut Context<Self>) {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Leave compare mode before changing the structure".into();
             return;
         }
@@ -94,8 +94,8 @@ impl GridView {
                 .is_some_and(|live| bookie_core::sql_dialect::alters_foreign_keys(&live.driver_id))
     }
 
-    pub(crate) fn structure_info_enabled(&self) -> bool {
-        self.shows_live_table() && self.grid.compare.is_none() && self.structure.info.is_none()
+    pub(crate) fn structure_info_enabled(&self, cx: &App) -> bool {
+        self.shows_live_table() && self.grid(cx).compare.is_none() && self.structure.info.is_none()
     }
 
     pub(crate) fn show_structure(&mut self, cx: &mut Context<Self>) {
@@ -121,7 +121,7 @@ impl GridView {
     }
 
     fn read_structure_panel(&mut self, as_script: bool, cx: &mut Context<Self>) {
-        let Some(live) = self.live.clone().filter(|_| self.structure_info_enabled()) else {
+        let Some(live) = self.live.clone().filter(|_| self.structure_info_enabled(cx)) else {
             return;
         };
         let request = self.begin_info_request();

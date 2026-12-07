@@ -130,9 +130,12 @@ fn the_filter_indicator_survives_status_changes_and_clears_with_the_filter(cx: &
             schema: None,
             name: "orders".into(),
         });
-        view.set_mode(crate::Mode::Filtered {
-            kept: std::sync::Arc::new(vec![0]),
-        });
+        view.set_mode(
+            crate::Mode::Filtered {
+                kept: std::sync::Arc::new(vec![0]),
+            },
+            cx,
+        );
         view.status = "Row 1".into();
         cx.notify();
     });
@@ -140,7 +143,7 @@ fn the_filter_indicator_survives_status_changes_and_clears_with_the_filter(cx: &
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("status-filter").is_some());
     view.update(cx, |view, cx| {
-        view.set_mode(crate::Mode::All);
+        view.set_mode(crate::Mode::All, cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -151,14 +154,17 @@ fn the_filter_indicator_survives_status_changes_and_clears_with_the_filter(cx: &
 #[gpui::test]
 fn a_long_status_message_never_overlaps_the_status_chips(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.tabs.open_table(&bookie_core::TableInfo {
             schema: None,
             name: "orders".into(),
         });
-        view.set_mode(crate::Mode::Filtered {
-            kept: std::sync::Arc::new(vec![0]),
-        });
+        view.set_mode(
+            crate::Mode::Filtered {
+                kept: std::sync::Arc::new(vec![0]),
+            },
+            cx,
+        );
     });
     for width in [WIDE, NARROW] {
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
@@ -197,30 +203,30 @@ fn the_connection_chip_shows_the_server_version_after_it_loads(cx: &mut TestAppC
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| view.request_connection_info(cx));
     cx.run_until_parked();
-    let chip = view.read_with(cx, |view, _| view.connection_chip_text());
+    let chip = view.read_with(cx, |view, cx| view.connection_chip_text(cx));
     assert!(
         chip.starts_with("SQLite 3."),
         "the version leads so truncation cannot hide it: {chip}"
     );
     assert!(!chip.contains("sqlite ·"), "{chip}");
-    let tooltip = view.read_with(cx, |view, _| view.connection_tooltip());
+    let tooltip = view.read_with(cx, |view, cx| view.connection_tooltip(cx));
     assert!(tooltip.contains("Round trip:"), "{tooltip}");
 }
 
 #[gpui::test]
 fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    let table_origin = view.read_with(cx, |view, _| view.grid.source.origin());
+    let table_origin = view.read_with(cx, |view, cx| view.grid(cx).source.origin());
     view.update(cx, |view, cx| {
         view.tabs.open_query();
         view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.source.origin(), "Query");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).source.origin(), "Query");
         assert!(view.status.is_empty());
-        assert_eq!(view.dataset_count(), 0);
+        assert_eq!(view.dataset_count(cx), 0);
     });
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("status-page").is_none());
@@ -229,9 +235,9 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
         view.close_run(0, cx);
         cx.notify();
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.source.origin(), "Query");
-        assert_eq!(view.dataset_count(), 0);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).source.origin(), "Query");
+        assert_eq!(view.dataset_count(cx), 0);
     });
     view.update(cx, |view, cx| {
         let index = view
@@ -244,7 +250,7 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
         view.sync_grid_owner(cx);
         cx.notify();
     });
-    view.read_with(cx, |view, _| assert_eq!(view.grid.source.origin(), table_origin));
+    view.read_with(cx, |view, cx| assert_eq!(view.grid(cx).source.origin(), table_origin));
 }
 
 #[gpui::test]
@@ -281,14 +287,14 @@ fn a_query_tab_without_results_shows_the_connection_not_the_table(cx: &mut TestA
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("status-page").is_none(), "no page size on a query tab");
-    let (chip, connection) = view.read_with(cx, |view, _| {
-        (view.connection_chip_text(), view.catalog.connection.clone())
+    let (chip, connection) = view.read_with(cx, |view, cx| {
+        (view.connection_chip_text(cx), view.catalog.connection.clone())
     });
     assert_eq!(
         chip, connection,
         "a query tab shows the connection, not the table's origin"
     );
-    let rows = view.read_with(cx, |view, _| view.status_count_text(false));
+    let rows = view.read_with(cx, |view, cx| view.status_count_text(false, cx));
     assert!(!rows.contains("rows"), "no row count before a query ran: {rows}");
 }
 
@@ -354,9 +360,9 @@ fn privacy_masks_live_connection_details_without_losing_session_metadata(cx: &mu
         cx.notify();
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.connection_chip_text(), name);
-        let tooltip = view.connection_tooltip();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.connection_chip_text(cx), name);
+        let tooltip = view.connection_tooltip(cx);
         assert!(tooltip.contains(endpoint) && tooltip.contains(database), "{tooltip}");
     });
 
@@ -365,9 +371,9 @@ fn privacy_masks_live_connection_details_without_losing_session_metadata(cx: &mu
         cx.notify();
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.connection_chip_text(), "Connection");
-        let tooltip = view.connection_tooltip();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.connection_chip_text(cx), "Connection");
+        let tooltip = view.connection_tooltip(cx);
         assert_eq!(tooltip, "Connection\nSSH: 2 hops\nTLS: Verify Full");
         assert_eq!(view.catalog.connection, name);
         assert_eq!(view.catalog.database, database);

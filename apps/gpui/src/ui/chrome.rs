@@ -1289,7 +1289,7 @@ impl GridView {
         edit(&mut self.fonts.settings);
         self.sync_data_preferences(cx);
         if previous_page_size != self.fonts.settings.page_size {
-            self.grid.pager = self.grid.pager.resized(self.fonts.settings.page_size);
+            self.resize_pages(self.fonts.settings.page_size, cx);
         }
         for (input, value) in self.font_inputs.iter().zip([
             &self.fonts.settings.ui_family,

@@ -30,14 +30,14 @@ impl ChoiceTarget {
             && self
                 .source
                 .upgrade()
-                .is_some_and(|source| Arc::ptr_eq(&source, &view.grid.source))
-            && view.grid.source.editable()
-            && view.grid.compare.is_none()
+                .is_some_and(|source| Arc::ptr_eq(&source, &view.grid(cx).source))
+            && view.grid(cx).source.editable()
+            && view.grid(cx).compare.is_none()
             && !view.form_open()
             && view.cell_edit(cx).active.is_none()
-            && self.row < view.grid.source.total()
-            && self.column < view.grid.source.columns().len()
-            && view.grid.source.update_column_not_denied(self.column)
+            && self.row < view.grid(cx).source.total()
+            && self.column < view.grid(cx).source.columns().len()
+            && view.grid(cx).source.update_column_not_denied(self.column)
     }
 }
 
@@ -50,7 +50,7 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(meta) = self.grid.source.columns().get(column) else {
+        let Some(meta) = self.grid(cx).source.columns().get(column) else {
             return false;
         };
         let Some(live) = self.live.clone() else {
@@ -62,7 +62,7 @@ impl GridView {
         }
         let table = self.catalog.grid_table.clone();
         let target = ChoiceTarget {
-            source: Arc::downgrade(&self.grid.source),
+            source: Arc::downgrade(&self.grid(cx).source),
             tab: self.tabs.current().clone(),
             generation: self.save.generation,
             request: self.cell_edit(cx).choice_request,
@@ -88,13 +88,13 @@ impl GridView {
     }
 
     pub(crate) fn toggle_boolean_at_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(cursor) = self.grid.cell_cursor else {
+        let Some(cursor) = self.grid(cx).cell_cursor else {
             return false;
         };
-        if self.live.is_none() || self.grid.compare.is_some() || cursor.row >= self.visible_count() {
+        if self.live.is_none() || self.grid(cx).compare.is_some() || cursor.row >= self.visible_count(cx) {
             return false;
         }
-        let row = self.source_row(self.base() + cursor.row as u64);
+        let row = self.source_row(self.base(cx) + cursor.row as u64, cx);
         if !matches!(self.cell_ref_at(row, cursor.column, cx), Some(Cell::Bool(_))) {
             return false;
         }
@@ -113,7 +113,7 @@ impl GridView {
             return;
         }
         let (row, column) = (target.row, target.column);
-        let meta = &self.grid.source.columns()[column];
+        let meta = &self.grid(cx).source.columns()[column];
         let info = columns.iter().find(|info| info.name == meta.name);
         let cell = self.cell_at(row, column, cx);
         match choice_for(&meta.data_type, info, &cell) {
