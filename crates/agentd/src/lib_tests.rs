@@ -531,3 +531,12 @@ async fn a_session_unused_past_the_limit_is_closed_and_a_recent_one_is_kept() {
         "an idle session must release its database connection"
     );
 }
+
+#[test]
+fn a_data_query_opens_only_the_engine_it_was_authorized_for() {
+    let saved = saved_connection();
+
+    assert!(ensure_saved_engine(&saved, None).is_ok());
+    assert!(ensure_saved_engine(&saved, Some(saved.driver_id.as_str())).is_ok());
+    assert!(ensure_saved_engine(&saved, Some("duckdb")).is_err());
+}

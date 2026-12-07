@@ -680,6 +680,15 @@ pub struct DaemonProvider {
     ssh: bookie_transport::SshEnvironment,
 }
 
+fn ensure_saved_engine(saved: &SavedConnection, driver_id: Option<&str>) -> Result<(), String> {
+    match driver_id {
+        Some(driver_id) if saved.driver_id != driver_id => {
+            Err(format!("connection {} changed engine; retry the call", saved.id))
+        }
+        _ => Ok(()),
+    }
+}
+
 #[async_trait]
 impl ConnectionProvider for DaemonProvider {
     async fn list_saved_connections(&self) -> Result<Vec<SavedConnection>, String> {
@@ -703,20 +712,41 @@ impl ConnectionProvider for DaemonProvider {
     }
 
     async fn connection(&self, connection_id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String> {
+        self.open_guarded(connection_id, principal, None).await
+    }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        self.open_guarded(connection_id, principal, Some(driver_id)).await
+    }
+
+    async fn session_epoch(&self, connection_id: Uuid) -> Option<String> {
+        let sessions = self.sessions.lock().ok()?;
+        sessions.get(&connection_id).map(|session| session.epoch.to_string())
+    }
+}
+
+impl DaemonProvider {
+    async fn open_guarded(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: Option<&str>,
+    ) -> Result<Arc<dyn Connection>, String> {
         let saved = load_connections()
             .await
             .map_err(|e| e.to_string())?
             .into_iter()
             .find(|c| c.id == connection_id)
             .ok_or_else(|| format!("connection {connection_id} not found"))?;
+        ensure_saved_engine(&saved, driver_id)?;
 
         let raw = self.open_session_for(&saved, principal.clone()).await?;
         Ok(self.guarded(&saved, principal, raw))
-    }
-
-    async fn session_epoch(&self, connection_id: Uuid) -> Option<String> {
-        let sessions = self.sessions.lock().ok()?;
-        sessions.get(&connection_id).map(|session| session.epoch.to_string())
     }
 }
 

@@ -44,7 +44,8 @@ impl ReadSessionStore {
     pub async fn review_saved_snapshot_recovery(
         &self,
         id: uuid::Uuid,
-        control: &OperationControl,
+        cancellation: &tokio_util::sync::CancellationToken,
+        review_timeout: Duration,
     ) -> Result<DatabaseSnapshotRecoveryReport, super::ReadSessionStoreError> {
         let saved = crate::read_session::saved_connection(id)
             .await?
@@ -56,13 +57,14 @@ impl ReadSessionStore {
             self.registry.clone(),
             saved,
             environment,
-            control.cancellation_token().clone(),
+            cancellation.clone(),
         )
         .await
         .map_err(|failure| {
             let message = crate::driver_failure_message::open_failure_message(&failure);
             super::ReadSessionStoreError::Open { failure, message }
         })?;
+        let control = OperationControl::new(cancellation.clone(), Some(tokio::time::Instant::now() + review_timeout));
         let guard = match self.database.candidate_guard_factory().guard(
             candidate.connection.clone(),
             &candidate.metadata,
@@ -78,7 +80,7 @@ impl ReadSessionStore {
             }
         };
         let target_database = candidate.target_database.clone();
-        let store_result = review_snapshot_recovery_candidate(&guard, target_database, store, control).await;
+        let store_result = review_snapshot_recovery_candidate(&guard, target_database, store, &control).await;
         drop(guard);
         let close = candidate.close().await;
         combine_close(store_result, close).map_err(super::ReadSessionStoreError::Snapshot)

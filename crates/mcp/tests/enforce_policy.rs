@@ -496,6 +496,35 @@ async fn explain_uses_the_connection_engine_plan_form() {
 }
 
 #[tokio::test]
+async fn a_read_only_token_may_browse_and_explain_on_a_guarded_engine() {
+    let (provider, bridge, token, _dir) =
+        harness_with_driver(vec![Uuid::nil()], "sqlite", TokenPermissions::ReadOnly).await;
+
+    bookie_mcp::dispatch(
+        &bridge,
+        &token,
+        "browse_table",
+        serde_json::json!({"connection_id": Uuid::nil().to_string(), "table": "items", "offset": 0, "limit": 2}),
+    )
+    .await
+    .expect("a read-scoped token may browse a guarded engine");
+    bookie_mcp::dispatch(
+        &bridge,
+        &token,
+        "explain_query",
+        serde_json::json!({"connection_id": Uuid::nil().to_string(), "sql": "SELECT 1"}),
+    )
+    .await
+    .expect("a read-scoped token may read a plan on a guarded engine");
+
+    assert!(
+        provider
+            .executed_sql()
+            .contains(&"EXPLAIN QUERY PLAN SELECT 1".to_string())
+    );
+}
+
+#[tokio::test]
 async fn explain_analyze_still_requires_write_scope() {
     let dir = tempfile::TempDir::new().unwrap();
     let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
