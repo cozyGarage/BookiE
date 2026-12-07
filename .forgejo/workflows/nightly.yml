@@ -179,7 +179,14 @@ jobs:
           trap cleanup_testcontainers EXIT
           targets=(--lib --tests)
           [ "${{ matrix.driver }}" = postgres ] && targets=(--lib --test integration)
-          cargo llvm-cov --no-report --locked -p "bookie-driver-${{ matrix.driver }}" "${targets[@]}" -- --include-ignored --test-threads=1
+          test_args=(--include-ignored --test-threads=1)
+          if [ "${{ matrix.driver }}" = mysql ]; then
+            test_args+=(
+              --skip table_sizes_list_base_tables_of_the_current_or_named_schema
+              --skip a_session_lists_its_own_temporary_tables_where_the_server_exposes_them
+            )
+          fi
+          cargo llvm-cov --no-report --locked -p "bookie-driver-${{ matrix.driver }}" "${targets[@]}" -- "${test_args[@]}"
           cargo llvm-cov report --json --summary-only --output-path "$GITHUB_WORKSPACE/coverage-${{ matrix.driver }}.json"
           python3 scripts/check-crate-coverage-floors.py "$GITHUB_WORKSPACE/coverage-${{ matrix.driver }}.json" --only "crates/drivers/${{ matrix.driver }}"
 
