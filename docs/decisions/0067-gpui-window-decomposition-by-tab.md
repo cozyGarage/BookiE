@@ -67,6 +67,17 @@ None of them reached the target, and `GridView` kept growing. One grid still ser
 
    Field counts are not a target.
 
+## Clarifications for step 1 (2026-12-07)
+
+These clarify how decision 1 to decision 7 apply to the table tab step. They do not change the target.
+
+- **Pending edits no longer block tab changes.** Once each table tab owns its state, opening or switching tabs is allowed while another tab has unsaved edits. The edits stay in their tab until saved or discarded. This replaces the old rules that refused the change and reloaded on every switch.
+- **"Never reloads" applies after a tab's first load.** A tab restored from the saved workspace loads the first time it is shown. An explicit refresh, or a reload after a save in that tab, is still allowed.
+- **The run-slot swap stays until step 2.** Inside the query tab, run slots still move their source and edits into the query grid. Step 1 removes only the swap between the query side and table tabs.
+- **In step 1 only the table body becomes a per-tab child view.** The control strip, filter row and compare bar keep rendering from the window until a later step moves their listeners.
+- **Work tickets stay per window until step 3.** Opening a table while another table is loading may cancel that load, and saves stay one at a time. Results apply to the tab entity captured when the work started, never to whichever tab is current.
+- **The window's list of tab entities is allowed.** Holding one entity handle per open tab is how the window owns its tabs; it is not a per-tab `GridView` field under decision 3. With one session per window, a tab is keyed by its table identity and entity handle; stable tab ids arrive with several sessions per window.
+
 ## Rationale
 
 State is scoped to the tab: edits, loads, filters and transactions ([ADR 0057](0057-interactive-transactions-are-tab-owned-sessions.md)) belong to one tab. The defects of the shared grid come from storing tab-scoped state once per window, and splitting chrome first does not fix them. Peer GPUI clients that keep a thin root give each tab its own entity holding its editor and results.
