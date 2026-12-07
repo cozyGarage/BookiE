@@ -106,7 +106,7 @@ impl GridView {
         let Some(connection) = live.writable else {
             return;
         };
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let problem = if self
             .queued_drafts
             .iter()
@@ -170,7 +170,7 @@ impl GridView {
             && self.live.as_ref().is_some_and(|live| {
                 self.queued_drafts
                     .iter()
-                    .any(|draft| draft.matches_session(live) && draft.table == self.catalog.grid_table)
+                    .any(|draft| draft.matches_session(live) && draft.table == *self.grid_table())
             })
         {
             self.status = "Review or discard the queued draft for this table before editing it again".into();
@@ -247,7 +247,7 @@ impl GridView {
         let Some(draft) = self.grid_draft_for_review(id, cx) else {
             return;
         };
-        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == self.catalog.grid_table)
+        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == *self.grid_table())
             || self.grid_is_query
         {
             self.open_table_for(&draft.table, TableOpenAction::ReviewDraft(id), window, cx);
@@ -273,7 +273,7 @@ impl GridView {
         let Some(draft) = self.grid_draft_for_review(id, cx) else {
             return;
         };
-        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == self.catalog.grid_table)
+        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == *self.grid_table())
             || self.grid_is_query
         {
             self.status = "Open the draft's table to review it".into();

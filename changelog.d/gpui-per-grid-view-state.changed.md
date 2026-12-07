@@ -1,1 +1,1 @@
-GPUI keeps each grid's page, selected rows, cursor, find text, row filter, local sort and open rule or sort bar when you switch between the query results and the table, so coming back no longer resets or empties them.
+GPUI gives each open table tab its own grid, so every tab keeps its rows, page, selection, filters and unsaved edits, switching tabs no longer reloads the table, and you can open another table while one has unsaved edits.

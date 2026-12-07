@@ -10,6 +10,8 @@ pub(crate) struct GridPane {
     pub cell_edit: crate::panel_state::CellEditState,
     pub filters: crate::grid::filter_state::FilterState,
     pub view: crate::grid::view_state::ViewState,
+    pub auto_refresh: bool,
+    pub auto_refresh_generation: u64,
     _table_events: Subscription,
 }
 
@@ -29,6 +31,8 @@ impl GridPane {
             cell_edit,
             filters,
             view,
+            auto_refresh: false,
+            auto_refresh_generation: 0,
             _table_events: table_events,
         }
     }

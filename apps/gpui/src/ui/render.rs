@@ -103,7 +103,7 @@ impl GridView {
         let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width));
         let content_width = (f32::from(window.viewport_size().width) - sidebar_width).max(0.0);
         let grid_width = (content_width - self.detail_sidebar_width(content_width)).max(0.0);
-        if self.tabs.shows_grid_for(&self.catalog.grid_table) {
+        if self.shows_grid() {
             self.sync_table(window, cx);
         }
         if self.synced_width(cx) != grid_width {
@@ -767,8 +767,10 @@ impl Render for GridView {
                 };
                 self.query_page(theme, grid, compact_query, cx)
             }
-            Tab::Table(name) if name == self.catalog.grid_table => self.grid_content(theme, cx),
-            Tab::Table(table) => self.placeholder_page(&self.table_name_for_display(&table), theme),
+            Tab::Table(name) if self.table_pane_for(&name).is_some() && name == *self.grid_table() => {
+                self.grid_content(theme, cx)
+            }
+            Tab::Table(_) => div().flex_1(),
         };
         let sidebar = self.sidebar.open.then(|| self.sidebar(sidebar_width, theme, cx));
         let toolbar = self.toolbar(theme, window, cx);

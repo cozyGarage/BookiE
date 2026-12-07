@@ -450,11 +450,7 @@ impl GridView {
         };
         vec![
             action("quick-switcher", "Go to table…", !self.catalog.tables.is_empty()),
-            action(
-                "jump-column",
-                "Jump to column…",
-                self.tabs.shows_grid_for(&self.catalog.grid_table),
-            ),
+            action("jump-column", "Jump to column…", self.shows_grid()),
             action("shortcuts", "Keyboard shortcuts…", true),
             action(
                 "save-favorite",
@@ -503,7 +499,7 @@ impl GridView {
             ),
             action(
                 "auto-refresh",
-                if self.auto_refresh {
+                if self.auto_refresh(cx) {
                     "Stop refreshing the table automatically"
                 } else {
                     "Refresh the table every 15 seconds"
@@ -704,7 +700,7 @@ impl GridView {
             action("settings", "Open settings", true),
             action(
                 "table",
-                &format!("Open {}", self.table_name_for_display(&self.catalog.grid_table)),
+                &format!("Open {}", self.table_name_for_display(&self.quick_open_table())),
                 !self.catalog.tables.is_empty(),
             ),
         ];
@@ -1053,7 +1049,7 @@ impl GridView {
             "close-run" => self.close_run(self.run_tabs.active, cx),
             "results" => self.run_command(bookie_gpui::keymap::Command::ToggleResults, window, cx),
             "table" => {
-                let name = self.catalog.grid_table.clone();
+                let name = self.quick_open_table();
                 self.open_table_named(&name, window, cx);
             }
             "toggle-privacy" => self.toggle_privacy(cx),

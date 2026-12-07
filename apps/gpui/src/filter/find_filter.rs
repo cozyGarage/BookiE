@@ -71,20 +71,24 @@ impl GridView {
     }
 
     pub(crate) fn rehome_hidden_pane_focus(&self, window: &mut Window, cx: &mut App) {
-        let hidden = if self.grid_is_query {
-            &self.table_pane
-        } else {
-            &self.query_pane
-        };
         let focused = |input: &Entity<crate::text_input::TextInput>, cx: &App| {
             gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window)
         };
-        let hidden = &hidden.read(cx).filters;
-        let shown = &self.active_pane().read(cx).filters;
-        let grid_shown = self.tabs.shows_grid_for(&self.catalog.grid_table);
-        let target = if focused(&hidden.find, cx) {
+        let active = self.active_pane();
+        let hidden = self
+            .panes()
+            .filter(|pane| *pane != active)
+            .map(|pane| &pane.read(cx).filters);
+        let (mut find_hidden, mut filter_hidden) = (false, false);
+        for filters in hidden {
+            find_hidden |= focused(&filters.find, cx);
+            filter_hidden |= focused(&filters.filter, cx);
+        }
+        let shown = &active.read(cx).filters;
+        let grid_shown = self.shows_grid();
+        let target = if find_hidden {
             grid_shown.then(|| shown.find.clone())
-        } else if focused(&hidden.filter, cx) {
+        } else if filter_hidden {
             (grid_shown && shown.filter_visible).then(|| shown.filter.clone())
         } else {
             return;

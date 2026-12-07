@@ -93,7 +93,7 @@ impl GridView {
 
     pub(crate) fn show_current_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Tab::Table(table) = self.tabs.current().clone()
-            && table != self.catalog.grid_table
+            && self.table_pane_for(&table).is_none()
         {
             self.open_table_named(&table, window, cx);
         }

@@ -123,10 +123,15 @@ fn a_query_sort_indicator_ignores_a_saved_table_sort(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.update(cx, |view, cx| {
         view.grid_is_query = true;
-        view.table_sorts.push((
-            view.catalog.grid_table.clone(),
-            bookie_app_services::sort_keys::SortKeys::single("previous_table_sort", true),
-        ));
+        let table = view.grid_table().clone();
+        view.remember_table_sort(
+            &table,
+            Some(bookie_app_services::sort_keys::SortKeys::single(
+                "previous_table_sort",
+                true,
+            )),
+            cx,
+        );
         view.update_grid(cx, |grid| {
             grid.local_sort = Some(bookie_app_services::sort_keys::SortKeys::single("id", false))
         });
@@ -212,7 +217,7 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
     cx.update(|_, cx| view.update(cx, |view, cx| view.prepare_server_filter(cx)));
 
     view.read_with(cx, |view, cx| {
-        assert!(view.table_where(&view.catalog.grid_table, cx).is_empty());
+        assert!(view.table_where(view.grid_table(), cx).is_empty());
         let input = view.server_filter(cx).input.as_ref().expect("filter input");
         assert!(input.read(cx).content().is_empty());
     });
@@ -220,7 +225,7 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
 
 fn show_table_tab(view: &gpui::Entity<GridView>, cx: &mut VisualTestContext) {
     view.update(cx, |view, cx| {
-        let table = crate::Tab::Table(view.catalog.grid_table.clone());
+        let table = crate::Tab::Table(view.grid_table().clone());
         view.tabs.active = view.tabs.items.iter().position(|tab| *tab == table).expect("table tab");
         view.sync_grid_owner(cx);
         cx.notify();
@@ -262,12 +267,12 @@ fn the_loaded_row_filter_stays_with_its_grid_across_a_visit_to_the_query_grid(cx
 }
 
 #[gpui::test]
-fn loading_a_different_table_resets_only_the_table_grid_matches(cx: &mut TestAppContext) {
+fn loading_a_table_resets_only_its_own_grid_matches(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.update(cx, |view, cx| {
         view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
         view.query_pane.update(cx, |pane, _| pane.filters.cursor.set(vec![0]));
-        let source = view.table_pane.read(cx).view.source.clone();
+        let source = view.shown_table_pane().read(cx).view.source.clone();
         assert!(view.show_loaded_table(bookie_gpui::shell::table_info("customers"), source, cx));
     });
     view.read_with(cx, |view, cx| {
@@ -282,12 +287,17 @@ fn loading_a_different_table_resets_only_the_table_grid_matches(cx: &mut TestApp
         view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
         view.tabs.open_query();
         view.sync_grid_owner(cx);
-        let source = view.table_pane.read(cx).view.source.clone();
+        let source = view.shown_table_pane().read(cx).view.source.clone();
         assert!(view.cache_loaded_table(bookie_gpui::shell::table_info("orders"), source, cx));
     });
     view.read_with(cx, |view, cx| {
         assert!(view.grid_is_query);
-        assert!(view.table_pane.read(cx).filters.cursor.matches.is_empty());
+        let orders = view.table_pane_for(&bookie_gpui::shell::table_info("orders")).unwrap();
+        assert!(orders.read(cx).filters.cursor.matches.is_empty());
+        let customers = view
+            .table_pane_for(&bookie_gpui::shell::table_info("customers"))
+            .unwrap();
+        assert_eq!(customers.read(cx).filters.cursor.matches, vec![1]);
     });
 }
 

@@ -191,11 +191,7 @@ fn a_choice_metadata_reply_cannot_edit_a_replacement_grid(cx: &mut TestAppContex
         view.live
             .as_ref()
             .unwrap()
-            .load_table_controlled(
-                &view.catalog.grid_table,
-                100,
-                &tokio_util::sync::CancellationToken::new(),
-            )
+            .load_table_controlled(view.grid_table(), 100, &tokio_util::sync::CancellationToken::new())
             .unwrap()
     });
     cx.update(|window, cx| {

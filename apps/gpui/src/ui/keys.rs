@@ -269,7 +269,7 @@ impl GridView {
             && self.grid(cx).compare.is_none()
             && !self.continuous
             && !self.palette.open
-            && self.tabs.shows_grid_for(&self.catalog.grid_table)
+            && self.shows_grid()
     }
 
     fn extend_selection_with_arrow(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -444,7 +444,7 @@ impl GridView {
         if self.table_focus(cx).is_focused(window)
             && self.cell_edit(cx).active.is_none()
             && self.grid(cx).compare.is_none()
-            && self.tabs.shows_grid_for(&self.catalog.grid_table)
+            && self.shows_grid()
         {
             if chord == bookie_gpui::keymap::full_value_chord() {
                 self.open_value_editor(window, cx);
@@ -493,7 +493,7 @@ impl GridView {
             Command::CopyCells | Command::CopyCellsWithHeaders => {}
             Command::PasteCells
                 if self.table_focus(cx).is_focused(window)
-                    && self.tabs.shows_grid_for(&self.catalog.grid_table)
+                    && self.shows_grid()
                     && self.cell_edit(cx).active.is_none() =>
             {
                 self.paste_cells(cx)

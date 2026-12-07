@@ -294,7 +294,7 @@ fn clicking_another_table_of_a_live_connection_loads_it_into_the_grid(cx: &mut T
         view
     });
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table, table_info("orders"));
+        assert_eq!(*view.grid_table(), table_info("orders"));
         assert_eq!(view.catalog.tables, [table_info("customers"), table_info("orders")]);
         assert_eq!(view.grid(cx).source.total(), 6);
         assert!(
@@ -312,7 +312,7 @@ fn clicking_another_table_of_a_live_connection_loads_it_into_the_grid(cx: &mut T
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table, table_info("customers"));
+        assert_eq!(*view.grid_table(), table_info("customers"));
         assert_eq!(view.grid(cx).source.total(), 2);
         assert_eq!(view.grid(cx).source.columns().len(), 2);
         assert_eq!(
@@ -411,7 +411,7 @@ fn a_table_count_cannot_replace_status_after_the_filter_changes(cx: &mut TestApp
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.count_table_rows(cx);
-        let table = view.catalog.grid_table.clone();
+        let table = view.grid_table().clone();
         view.update_server_filter(cx, |server| server.applied.push((table, "id = 1".into(), None)));
         view.status = "Filtered table".into();
     });
@@ -471,7 +471,7 @@ fn a_window_too_narrow_for_both_panels_gives_the_grid_its_minimum_and_the_toggle
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(760.0), gpui::px(800.0)));
     view.update(cx, |view, cx| {
-        view.tabs.open_table(&view.catalog.grid_table);
+        view.tabs.open_table(&view.grid_table().clone());
         view.sidebar.open = true;
         view.detail_open = true;
         cx.notify();
@@ -504,7 +504,7 @@ fn a_narrow_window_keeps_the_grid_usable_with_both_sidebars_open(cx: &mut TestAp
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(800.0)));
     view.update(cx, |view, cx| {
-        view.tabs.open_table(&view.catalog.grid_table);
+        view.tabs.open_table(&view.grid_table().clone());
         view.sidebar.open = true;
         view.sidebar.width = 480.0;
         view.detail_open = true;
@@ -540,7 +540,7 @@ fn cell_and_row_details_open_in_a_sidebar_right_of_the_grid(cx: &mut TestAppCont
     cx.simulate_resize(gpui::size(gpui::px(1200.0), gpui::px(800.0)));
     for row_detail in [false, true] {
         view.update(cx, |view, cx| {
-            view.tabs.open_table(&view.catalog.grid_table);
+            view.tabs.open_table(&view.grid_table().clone());
             view.update_grid(cx, |grid| {
                 grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
             });
@@ -581,7 +581,7 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(800.0)));
     view.update(cx, |view, cx| {
-        view.tabs.open_table(&view.catalog.grid_table);
+        view.tabs.open_table(&view.grid_table().clone());
         view.update_grid(cx, |grid| {
             grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
         });
@@ -594,7 +594,7 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
         assert!(view.row_detail_open);
         assert_eq!(
             view.tabs.current(),
-            &bookie_gpui::shell::Tab::Table(view.catalog.grid_table.clone())
+            &bookie_gpui::shell::Tab::Table(view.grid_table().clone())
         );
     });
     cx.update(|window, cx| window.render_frame(cx));
@@ -1314,7 +1314,7 @@ fn connecting_from_the_home_page_swaps_the_synthetic_grid_for_the_first_table(cx
     let (view, cx) = open(cx);
     view.read_with(cx, |view, _| {
         assert!(view.live.is_none());
-        assert_eq!(view.catalog.grid_table, table_info("synthetic_rows"));
+        assert_eq!(*view.grid_table(), table_info("synthetic_rows"));
     });
     let origin = Origin::File(orders_copy.to_path_buf());
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
@@ -1325,7 +1325,7 @@ fn connecting_from_the_home_page_swaps_the_synthetic_grid_for_the_first_table(cx
         assert_eq!(view.catalog.tables, [table_info("customers"), table_info("orders")]);
         assert_eq!(view.catalog.connection, "sqlite · orders.sqlite");
         assert_eq!(view.catalog.database, "main");
-        assert_eq!(view.catalog.grid_table, table_info("customers"));
+        assert_eq!(*view.grid_table(), table_info("customers"));
         assert_eq!(view.grid(cx).source.total(), 2);
         assert_eq!(
             view.tabs.current(),
@@ -1347,7 +1347,7 @@ fn failed_connection_switch_preserves_the_current_reconnect_target(cx: &mut Test
     connect_and_settle(&view, cx, missing);
     view.read_with(cx, |view, _| {
         assert!(matches!(&view.search.origin, Some(Origin::File(current)) if *current == path));
-        assert_eq!(view.catalog.grid_table, table_info("customers"));
+        assert_eq!(*view.grid_table(), table_info("customers"));
         let notice = view.notices.items.first().expect("failed connection is retained");
         assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
         assert!(!notice.read, "connection failures need attention");
@@ -1601,7 +1601,7 @@ fn opening_normalization_distinct_tables_preserves_their_identity(cx: &mut TestA
         cx.executor().advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
-            assert_eq!(view.catalog.grid_table, table);
+            assert_eq!(*view.grid_table(), table);
             assert_eq!(view.grid(cx).source.total(), 1);
             assert_eq!(view.grid(cx).source.row(0)[0], Cell::Int(value));
         });
@@ -1609,7 +1609,7 @@ fn opening_normalization_distinct_tables_preserves_their_identity(cx: &mut TestA
 }
 
 #[gpui::test]
-fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut TestAppContext) {
+fn opening_another_table_keeps_every_view_edit_in_its_own_grid(cx: &mut TestAppContext) {
     let fixture = sqlite_fixture(&[
         "CREATE TABLE alpha (id INTEGER, name TEXT)",
         "INSERT INTO alpha VALUES (1, 'Ada')",
@@ -1649,11 +1649,16 @@ fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut T
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table, table_info("alpha"));
-        assert_eq!(view.cell_edit(cx).edits.len(), 1);
+        assert_eq!(*view.grid_table(), table_info("beta"));
+        assert!(view.cell_edit(cx).edits.is_empty());
+        let alpha = view.table_pane_for(&table_info("alpha")).expect("alpha keeps its grid");
+        assert_eq!(
+            alpha.read(cx).cell_edit.edits.get(&(0, 1)),
+            Some(&bookie_gpui::model::Cell::Text("table draft".into()))
+        );
         assert_eq!(view.query_pane.read(cx).cell_edit.edits.len(), 1);
         assert_eq!(view.run_tabs.slots[0].edits.len(), 1);
-        assert!(view.status.contains("Discard all view-only edits"));
+        assert!(view.needs_close_confirmation(cx));
     });
 }
 
@@ -1681,9 +1686,10 @@ fn a_late_table_load_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table, table_info("alpha"));
+        assert_eq!(*view.grid_table(), table_info("beta"));
+        let alpha = view.table_pane_for(&table_info("alpha")).expect("alpha keeps its grid");
         assert_eq!(
-            view.cell_edit(cx).edits.get(&(0, 1)),
+            alpha.read(cx).cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("late table draft".into()))
         );
     });
@@ -1705,7 +1711,7 @@ fn a_failed_table_switch_keeps_the_current_table(cx: &mut TestAppContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, table_info("alpha"));
+        assert_eq!(*view.grid_table(), table_info("alpha"));
         assert_eq!(
             view.tabs.current(),
             &bookie_gpui::shell::Tab::Table(table_info("alpha"))
@@ -1738,7 +1744,7 @@ fn cancelling_a_table_switch_keeps_the_current_table(cx: &mut TestAppContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, table_info("alpha"));
+        assert_eq!(*view.grid_table(), table_info("alpha"));
         assert_eq!(
             view.tabs.current(),
             &bookie_gpui::shell::Tab::Table(table_info("alpha"))
@@ -1822,7 +1828,7 @@ fn a_connection_that_cannot_be_opened_keeps_the_synthetic_view_and_says_why(cx: 
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(view.live.is_none());
-        assert_eq!(view.catalog.grid_table, table_info("synthetic_rows"));
+        assert_eq!(*view.grid_table(), table_info("synthetic_rows"));
         assert!(
             view.status.contains("none.sqlite"),
             "the failure must name the file that could not be opened: {}",
@@ -2885,7 +2891,7 @@ fn foreign_key_peek_does_not_invent_a_missing_row(cx: &mut TestAppContext) {
     ]);
     connect_and_settle(&view, cx, fixture.0.clone());
     view.update(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table, table_info("a_child"));
+        assert_eq!(*view.grid_table(), table_info("a_child"));
         view.update_grid(cx, |grid| {
             grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
         });
@@ -2940,7 +2946,7 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
     let table = table_info("a_child");
     let next = Arc::new(LiveTable::load(&Origin::File(replacement.0.clone()), &table, 100).expect("replacement table"));
     view.update(cx, |view, cx| {
-        assert_eq!(view.catalog.grid_table, table);
+        assert_eq!(*view.grid_table(), table);
         view.update_grid(cx, |grid| {
             grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
         });
@@ -2973,7 +2979,7 @@ fn clearing_a_foreign_key_peek_cancels_work_and_rejects_stale_context(cx: &mut T
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, _| {
         let session = view.live.as_ref().unwrap().clone();
-        let table = view.catalog.grid_table.clone();
+        let table = view.grid_table().clone();
         let generation = view.fk_peek_work.generation;
         let cancel = view.fk_peek_work.cancel.clone();
         assert!(view.fk_lookup_is_current(generation, &session, &table));
@@ -3002,7 +3008,7 @@ fn invalidating_background_work_cancels_a_pending_foreign_key_peek(cx: &mut Test
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, _| {
         let session = view.live.as_ref().unwrap().clone();
-        let table = view.catalog.grid_table.clone();
+        let table = view.grid_table().clone();
         let generation = view.fk_peek_work.generation;
         let cancel = view.fk_peek_work.cancel.clone();
         assert!(view.fk_lookup_is_current(generation, &session, &table));
@@ -3301,7 +3307,7 @@ fn approval_blocks_grid_and_keymap_shortcuts(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let table = bookie_gpui::shell::table_info("customers");
     view.update(cx, |view, cx| {
-        view.catalog.grid_table = table.clone();
+        view.set_grid_table(table.clone());
         view.tabs.open_table(&table);
         view.sync_grid_owner(cx);
         view.update_grid(cx, |grid| {
@@ -3711,7 +3717,7 @@ fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppC
     let (view, cx) = open(cx);
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(760.0)));
     view.update(cx, |view, cx| {
-        view.tabs.open_table(&view.catalog.grid_table);
+        view.tabs.open_table(&view.grid_table().clone());
         view.sync_grid_owner(cx);
         view.grid_is_query = true;
         view.continuous = false;
@@ -3898,7 +3904,7 @@ fn real_table_grid_keyboard_and_jump_column_follow_active_tab(cx: &mut TestAppCo
     let (view, cx) = open(cx);
     view.update(cx, |view, _| {
         let table = bookie_gpui::shell::table_info("customers");
-        view.catalog.grid_table = table.clone();
+        view.set_grid_table(table.clone());
         view.tabs.open_table(&table);
     });
     cx.simulate_keystrokes("down space shift-down");

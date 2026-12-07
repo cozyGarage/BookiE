@@ -173,7 +173,7 @@ impl GridView {
             value.update(cx, |input, cx| input.set_content("", cx));
         }
         self.set_filter_column(&active, cx);
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         self.update_filters(cx, |filters| {
             filters.rule.extra.clear();
             filters.rule.any = false;
@@ -207,7 +207,7 @@ impl GridView {
 
     pub(crate) fn run_filter_rule(&mut self, cx: &mut Context<Self>) {
         let rule = &self.filters(cx).rule;
-        if rule.open && rule.table.as_ref() != Some(&self.catalog.grid_table) {
+        if rule.open && rule.table.as_ref() != Some(self.grid_table()) {
             self.update_filters(cx, |filters| filters.rule.open = false);
             self.status = "The table changed; open the filter again".into();
             cx.notify();
@@ -287,7 +287,7 @@ impl GridView {
         set: FilterSet,
         cx: &mut Context<Self>,
     ) {
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         self.status = "Filtering…".into();
         let fallback = set.clone();
         let fallback_session = session.clone();
@@ -308,7 +308,7 @@ impl GridView {
             },
             move |this, result, cx| {
                 if !this.is_current_session(&expected_session)
-                    || this.catalog.grid_table != expected_table
+                    || *this.grid_table() != expected_table
                     || this.tabs.current() != &active_tab
                     || this.active_pane() != &pane
                 {
@@ -338,7 +338,7 @@ impl GridView {
         set: FilterSet,
         cx: &mut Context<Self>,
     ) {
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let origin = self.active_pane().clone();
         self.tabs.open_query();
         self.sync_grid_owner(cx);

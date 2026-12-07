@@ -14,7 +14,7 @@ pub(crate) enum EditSendMode {
 
 impl GridView {
     pub(crate) fn edit_send_mode_available(&self, cx: &gpui::App) -> bool {
-        matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table)
+        matches!(self.tabs.current(), Tab::Table(table) if *table == *self.grid_table())
             && !self.grid_is_query
             && self.grid(cx).compare.is_none()
             && self.can_save_edits(cx)

@@ -5,9 +5,9 @@ use bookie_results::sidebar_tree::{CollapseState, NodeKind, build_nodes, visible
 use regex::RegexBuilder;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SidebarFilter {
+pub struct SidebarFilter<'a> {
     pub regex: bool,
-    pub active_only: bool,
+    pub active_only: Option<&'a TableInfo>,
 }
 
 pub const CONNECTION: &str = "PostgreSQL · sample";
@@ -20,7 +20,6 @@ pub struct Catalog {
     pub connection: String,
     pub database: String,
     pub tables: Vec<TableInfo>,
-    pub grid_table: TableInfo,
 }
 
 impl Catalog {
@@ -29,7 +28,6 @@ impl Catalog {
             connection: CONNECTION.into(),
             database: DATABASE.into(),
             tables: TABLES.iter().map(|name| table_info(name)).collect(),
-            grid_table: table_info(DATA_TABLE),
         }
     }
 }
@@ -57,7 +55,7 @@ pub fn tree_rows_grouped(
     search: &str,
     connection_open: bool,
     database_open: bool,
-    filter: SidebarFilter,
+    filter: SidebarFilter<'_>,
     collapsed: &CollapseState,
 ) -> Vec<(usize, TreeRow)> {
     tree_rows_grouped_hiding(
@@ -76,12 +74,12 @@ pub fn tree_rows_grouped_hiding(
     search: &str,
     connection_open: bool,
     database_open: bool,
-    filter: SidebarFilter,
+    filter: SidebarFilter<'_>,
     collapsed: &CollapseState,
     hidden: &HashSet<String>,
 ) -> Vec<(usize, TreeRow)> {
     let flat = tree_rows_in(catalog, search, connection_open, database_open, filter);
-    let searching = filter.active_only || !search.trim().is_empty();
+    let searching = filter.active_only.is_some() || !search.trim().is_empty();
     let Some(first) = flat.iter().position(|(_, row)| matches!(row, TreeRow::Table(_))) else {
         return flat;
     };
@@ -129,10 +127,10 @@ pub fn tree_rows_in(
     search: &str,
     connection_open: bool,
     database_open: bool,
-    filter: SidebarFilter,
+    filter: SidebarFilter<'_>,
 ) -> Vec<(usize, TreeRow)> {
     let tables = filtered_tables(catalog, search, filter);
-    let searching = filter.active_only || !search.trim().is_empty();
+    let searching = filter.active_only.is_some() || !search.trim().is_empty();
     if searching && tables.is_empty() {
         return Vec::new();
     }
@@ -147,12 +145,12 @@ pub fn tree_rows_in(
     rows
 }
 
-fn filtered_tables(catalog: &Catalog, search: &str, filter: SidebarFilter) -> Vec<TableInfo> {
-    let mut tables: Vec<TableInfo> = if filter.active_only {
+fn filtered_tables(catalog: &Catalog, search: &str, filter: SidebarFilter<'_>) -> Vec<TableInfo> {
+    let mut tables: Vec<TableInfo> = if let Some(active) = filter.active_only {
         catalog
             .tables
             .iter()
-            .filter(|table| *table == &catalog.grid_table)
+            .filter(|table| *table == active)
             .cloned()
             .collect()
     } else {
@@ -319,18 +317,6 @@ impl Tabs {
             self.active = self.active.saturating_sub(1);
         }
     }
-
-    pub fn shows_grid(&self) -> bool {
-        self.shows_grid_for(&table_info(DATA_TABLE))
-    }
-
-    pub fn shows_grid_for(&self, grid_table: &TableInfo) -> bool {
-        match self.current() {
-            Tab::Query => true,
-            Tab::Table(table) => table == grid_table,
-            _ => false,
-        }
-    }
 }
 
 pub fn table_info(name: &str) -> TableInfo {
@@ -456,7 +442,6 @@ mod tests {
             connection: "pg".into(),
             database: "db".into(),
             tables: vec![table("sales", "orders"), table("hr", "staff"), table("sales", "items")],
-            grid_table: table("sales", "orders"),
         };
         let open = CollapseState::default();
         let rows = tree_rows_grouped(&catalog, "", true, true, SidebarFilter::default(), &open);
@@ -480,7 +465,6 @@ mod tests {
                 schema: Some("public".into()),
                 name: "orders".into(),
             }],
-            grid_table: table_info("orders"),
         };
         let rows = tree_rows_grouped(
             &catalog,
@@ -505,7 +489,6 @@ mod tests {
                     name: "orders".into(),
                 },
             ],
-            grid_table: table_info("orders"),
         };
         let rows = tree_rows_in(&catalog, "", true, true, SidebarFilter::default());
         assert_eq!(rows.len(), 4);
@@ -523,7 +506,7 @@ mod tests {
     }
 
     #[test]
-    fn active_only_keeps_the_grid_table_and_regex_matches_names() {
+    fn active_only_keeps_the_given_table_and_regex_matches_names() {
         let catalog = Catalog::synthetic();
         let active = tree_rows_in(
             &catalog,
@@ -531,7 +514,7 @@ mod tests {
             true,
             true,
             SidebarFilter {
-                active_only: true,
+                active_only: Some(&table_info(DATA_TABLE)),
                 ..SidebarFilter::default()
             },
         );
@@ -583,7 +566,6 @@ mod tests {
             connection: "postgres · shop".into(),
             database: "shop".into(),
             tables: vec![first.clone(), second.clone()],
-            grid_table: first.clone(),
         };
         let rows = tree_rows_in(&catalog, "orders", true, true, SidebarFilter::default());
         assert!(rows.iter().any(|(_, row)| *row == TreeRow::Table(first.clone())));
@@ -640,7 +622,6 @@ mod tests {
     #[test]
     fn opening_a_table_adds_one_tab_and_reopening_reuses_it() {
         let mut tabs = Tabs::default();
-        assert!(tabs.shows_grid());
         let orders = table_info("orders");
         tabs.open_table(&orders);
         assert_eq!(tabs.items.len(), 3);
@@ -648,7 +629,7 @@ mod tests {
         tabs.open_table(&orders);
         assert_eq!(tabs.items.len(), 3, "the same table is not opened twice");
         tabs.open_table(&table_info(DATA_TABLE));
-        assert!(tabs.shows_grid());
+        assert_eq!(tabs.current(), &Tab::Table(table_info(DATA_TABLE)));
         assert_eq!(tabs.items.len(), 3);
     }
 
@@ -668,16 +649,14 @@ mod tests {
     }
 
     #[test]
-    fn a_query_tab_opens_once_shows_the_grid_and_can_be_closed() {
+    fn a_query_tab_opens_once_and_can_be_closed() {
         let mut tabs = Tabs::default();
         tabs.open_query();
         assert_eq!(tabs.current(), &Tab::Query);
-        assert!(tabs.shows_grid());
         tabs.open_query();
         assert_eq!(tabs.items.len(), 3, "the query tab is reused");
         let orders = table_info("orders");
         tabs.open_table(&orders);
-        assert!(!tabs.shows_grid());
         tabs.close(2);
         assert_eq!(tabs.current(), &Tab::Table(orders));
     }

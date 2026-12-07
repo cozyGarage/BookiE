@@ -27,7 +27,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let prefer = (!self.grid_is_query).then(|| self.catalog.grid_table.clone());
+        let prefer = (!self.grid_is_query).then(|| self.grid_table().clone());
         self.connect_preferring(origin, prefer, cx);
     }
 
@@ -45,6 +45,7 @@ impl GridView {
         if let Some(live) = self.live.as_ref() {
             live.forget_columns();
         }
-        self.reload_after_save("Refreshed the table".into(), cx);
+        let table = self.grid_table().clone();
+        self.reload_after_save(table, "Refreshed the table".into(), cx);
     }
 }

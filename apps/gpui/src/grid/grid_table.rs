@@ -1244,7 +1244,7 @@ impl GridView {
             self.grid(cx).local_sort.clone()
         } else {
             server_sortable
-                .then(|| self.table_sort(&self.catalog.grid_table))
+                .then(|| self.table_sort(self.grid_table(), cx))
                 .flatten()
                 .cloned()
         };

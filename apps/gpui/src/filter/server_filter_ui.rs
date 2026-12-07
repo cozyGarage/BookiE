@@ -22,7 +22,12 @@ pub(crate) struct ServerFilterState {
 
 impl GridView {
     pub(crate) fn table_where(&self, table: &TableInfo, cx: &App) -> String {
-        self.server_filter(cx)
+        let Some(pane) = self.table_pane_for(table) else {
+            return String::new();
+        };
+        pane.read(cx)
+            .filters
+            .server
             .applied
             .iter()
             .find(|(identity, _, _)| identity == table)
@@ -53,7 +58,7 @@ impl GridView {
             Action {
                 id: "clear-where",
                 label: "Clear the server WHERE filter".to_string(),
-                enabled: enabled && !self.table_where(&self.catalog.grid_table, cx).is_empty(),
+                enabled: enabled && !self.table_where(self.grid_table(), cx).is_empty(),
             },
         ]
     }
@@ -75,7 +80,7 @@ impl GridView {
         };
         let driver_id = self.live.as_ref().map_or("sqlite", |live| live.driver_id.as_str());
         let names = self
-            .table_pane
+            .shown_table_pane()
             .read(cx)
             .view
             .source
@@ -85,10 +90,10 @@ impl GridView {
             .chain(FILTER_KEYWORDS.iter().map(|keyword| (*keyword).to_owned()))
             .collect();
         input.update(cx, |input, _| input.set_completions(names));
-        if self.server_filter(cx).shown_for.as_ref() != Some(&self.catalog.grid_table) {
-            let text = self.table_where(&self.catalog.grid_table, cx);
+        if self.server_filter(cx).shown_for.as_ref() != Some(self.grid_table()) {
+            let text = self.table_where(self.grid_table(), cx);
             input.update(cx, |input, cx| input.set_content_quiet(&text, cx));
-            let table = self.catalog.grid_table.clone();
+            let table = self.grid_table().clone();
             self.update_server_filter(cx, |server| server.shown_for = Some(table));
         }
     }
@@ -138,13 +143,14 @@ impl GridView {
             self.status = "Open a table to filter it on the server".into();
             return;
         };
-        if self.reject_view_edits(cx) {
+        if self.reject_table_edits(cx) {
             cx.notify();
             return;
         }
-        let table = self.catalog.grid_table.clone();
-        let sort = self.table_sort(&table).cloned();
-        let local_sort = self.table_pane.read(cx).view.local_sort.clone();
+        let table = self.grid_table().clone();
+        let pane = self.shown_table_pane().clone();
+        let sort = self.table_sort(&table, cx).cloned();
+        let local_sort = pane.read(cx).view.local_sort.clone();
         let keep_local_sort = local_sort.clone();
         let current_session = session.clone();
         let active_tab = self.tabs.current().clone();
@@ -178,26 +184,29 @@ impl GridView {
                         return;
                     }
                 };
-                if this.catalog.grid_table != identity {
+                if this.table_pane_for(&identity) != Some(&pane) || this.grid_table() != &identity {
                     if this.status == loading_status {
                         this.status.clear();
                     }
                     return;
                 }
-                if this.reject_view_edits(cx) {
+                if this.reject_table_edits(cx) {
                     return;
                 }
-                let sort_unchanged = this.table_pane.read(cx).view.local_sort == keep_local_sort;
-                this.show_loaded_table(identity.clone(), source, cx);
+                let sort_unchanged = pane.read(cx).view.local_sort == keep_local_sort;
+                if !this.show_loaded_table(identity.clone(), source, cx) {
+                    return;
+                }
                 this.start_fk_labels(cx);
-                this.update_server_filter(cx, |server| {
+                pane.update(cx, |pane, _| {
+                    let server = &mut pane.filters.server;
                     server.applied.retain(|(table, _, _)| *table != identity);
                     if !where_sql.is_empty() {
                         server.applied.push((identity.clone(), where_sql.clone(), rules));
                     }
                 });
                 if let (true, Some(order), Some(sort)) = (sort_unchanged, order, keep_local_sort) {
-                    this.table_pane.update(cx, |pane, _| {
+                    pane.update(cx, |pane, _| {
                         pane.view.set_local_order(Some(std::sync::Arc::new(order)), Some(sort));
                     });
                 }
@@ -215,7 +224,7 @@ impl GridView {
                 }
             },
         );
-        self.table_load_owner = Some((self.catalog.grid_table.clone(), self.status.clone()));
+        self.table_load_owner = Some((self.grid_table().clone(), self.status.clone()));
     }
 
     fn sort_chip(&self, cx: &App) -> Option<(String, String)> {
@@ -229,7 +238,7 @@ impl GridView {
         let sort = if self.grid_is_query {
             self.grid(cx).local_sort.as_ref()
         } else {
-            self.table_sort(&self.catalog.grid_table)
+            self.table_sort(self.grid_table(), cx)
                 .or(self.grid(cx).local_sort.as_ref())
         };
         sort.filter(|sort| !sort.is_empty())
@@ -240,7 +249,7 @@ impl GridView {
     }
 
     pub(crate) fn active_filter_count(&self, cx: &App) -> usize {
-        let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table, cx).is_empty();
+        let server = self.shows_server_filter() && !self.table_where(self.grid_table(), cx).is_empty();
         let loaded = matches!(self.grid(cx).mode, crate::Mode::Filtered { .. });
         usize::from(server) + usize::from(loaded)
     }
@@ -325,7 +334,7 @@ impl GridView {
     }
 
     pub(crate) fn clear_all_filters(&mut self, cx: &mut Context<Self>) {
-        if !self.table_where(&self.catalog.grid_table, cx).is_empty() {
+        if !self.table_where(self.grid_table(), cx).is_empty() {
             self.clear_where(cx);
         }
         self.clear_filter(cx);

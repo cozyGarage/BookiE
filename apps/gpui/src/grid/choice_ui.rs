@@ -60,7 +60,7 @@ impl GridView {
         if !possible_postgres_enum && !is_choice_candidate(&meta.data_type, cell) {
             return false;
         }
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let target = ChoiceTarget {
             source: Arc::downgrade(&self.grid(cx).source),
             tab: self.tabs.current().clone(),

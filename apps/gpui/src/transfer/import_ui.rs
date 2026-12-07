@@ -155,7 +155,7 @@ impl GridView {
             return;
         };
         let labels = ReviewLabels {
-            title: format!("Import {{rows}} into {}?", self.catalog.grid_table.name),
+            title: format!("Import {{rows}} into {}?", self.grid_table().name),
             done: "Imported {rows}".into(),
             cancelled: "Canceled the import; no rows were imported",
             review: "Review the import, then import or cancel".into(),
@@ -319,7 +319,7 @@ impl GridView {
                         .child(
                             div()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child(format!("Import a file into {}", self.catalog.grid_table.name)),
+                                .child(format!("Import a file into {}", self.grid_table().name)),
                         )
                         .child(div().caption().muted_text(theme).child(file_description)),
                 )

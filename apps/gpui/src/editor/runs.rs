@@ -592,6 +592,7 @@ impl GridView {
             self.reset_diagram();
         }
         self.tabs.close(index);
+        self.drop_closed_table_panes();
         self.sync_grid_owner(cx);
         if !closing_query {
             return;
@@ -612,9 +613,12 @@ impl GridView {
     }
 
     pub(crate) fn table_tab_has_view_edits(&self, tab: &Tab, cx: &App) -> bool {
-        let table = &self.table_pane.read(cx).cell_edit;
-        matches!(tab, Tab::Table(name) if *name == self.catalog.grid_table)
-            && (table.active.is_some() || !table.edits.is_empty())
+        match tab {
+            Tab::Table(name) => self
+                .table_pane_for(name)
+                .is_some_and(|pane| Self::pane_has_edits(pane, cx)),
+            _ => false,
+        }
     }
 
     pub(crate) fn query_has_view_edits(&self, cx: &App) -> bool {
@@ -626,42 +630,48 @@ impl GridView {
 
     pub(crate) fn sync_grid_owner(&mut self, cx: &mut App) {
         self.tab_scroll.scroll_to_item(strip_position(self.tabs.active));
-        let query = match self.tabs.current() {
-            Tab::Query => true,
-            Tab::Table(name) if *name == self.catalog.grid_table => false,
+        let target = match self.tabs.current().clone() {
+            Tab::Query => None,
+            Tab::Table(name) if self.table_pane_for(&name).is_some() => Some(name),
             Tab::Home | Tab::Settings | Tab::History | Tab::AuditLog | Tab::Diagram | Tab::Snapshots => {
                 self.cancel_fk_labels();
                 return;
             }
-            _ => {
+            Tab::Table(_) => {
                 self.invalidate_grid_work();
                 return;
             }
         };
-        if query {
+        let unchanged = match &target {
+            None => self.grid_is_query,
+            Some(name) => !self.grid_is_query && self.grid_table() == name,
+        };
+        if target.is_none() {
             self.clear_fk_peek();
         }
-        if query == self.grid_is_query {
+        if unchanged {
             return;
         }
-        let saving = self.save.in_flight() || self.form_open();
-        if saving || self.cell_edit(cx).active.is_some() {
-            self.status = if saving {
-                "Finish or cancel the save before switching grids".into()
+        if let Some(refusal) = self.grid_switch_refusal(cx) {
+            self.status = refusal.into();
+            let shown = if self.grid_is_query {
+                Tab::Query
             } else {
-                "Finish or discard the active cell edit using Commands before switching grids".into()
+                Tab::Table(self.grid_table().clone())
             };
-            if let Some(index) = self.tabs.items.iter().position(|tab| match (self.grid_is_query, tab) {
-                (true, Tab::Query) => true,
-                (false, Tab::Table(name)) => name == &self.catalog.grid_table,
-                _ => false,
-            }) {
+            if let Some(index) = self.tabs.items.iter().position(|tab| *tab == shown) {
                 self.tabs.active = index;
                 self.tab_scroll.scroll_to_item(strip_position(index));
             }
             return;
         }
         self.invalidate_grid_work();
+        let query = target.is_none();
+        if let Some(name) = target {
+            self.clear_fk_peek();
+            self.row_inspector.reset();
+            self.bring_table_pane_forward(&name);
+        }
         self.grid_is_query = query;
         if query {
             self.show_active_run(cx);

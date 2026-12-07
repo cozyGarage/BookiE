@@ -270,12 +270,12 @@ impl GridView {
                             format!(
                                 "{} → {}",
                                 self.catalog_connection_for_display(),
-                                self.table_name_for_display(&self.catalog.grid_table)
+                                self.table_name_for_display(&self.quick_open_table())
                             ),
                             theme,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
-                            let name = this.catalog.grid_table.clone();
+                            let name = this.quick_open_table();
                             this.open_table_named(&name, window, cx);
                             cx.notify();
                         })),
@@ -360,18 +360,6 @@ impl GridView {
                 }))
         };
         card(theme).child(card_title("Query history", theme)).child(content)
-    }
-
-    pub fn placeholder_page(&self, name: &str, theme: Theme) -> Div {
-        div()
-            .flex_1()
-            .flex()
-            .items_center()
-            .justify_center()
-            .muted_text(theme)
-            .child(format!(
-                "No data loaded for {name}. Select an active table or run a query."
-            ))
     }
 
     pub(crate) fn status_shows_grid(&self) -> bool {

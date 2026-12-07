@@ -320,8 +320,8 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
     });
     gate.notify_one();
     let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.catalog.grid_table != items) {
-        let (status, grid) = view.read_with(cx, |v, _| (v.status.clone(), v.catalog.grid_table.clone()));
+    while view.read_with(cx, |view, _| *view.grid_table() != items) {
+        let (status, grid) = view.read_with(cx, |v, _| (v.status.clone(), v.grid_table().clone()));
         assert!(
             started.elapsed().as_secs() < 10,
             "the newer table must load; status {status:?} grid {grid:?}"
@@ -334,7 +334,7 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, items, "{}", view.status);
+        assert_eq!(*view.grid_table(), items, "{}", view.status);
         assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
     });
 }
@@ -355,7 +355,7 @@ fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppCont
         view.update(cx, |view, cx| {
             view.live = Some(session);
             view.catalog.tables = vec![owner.clone(), other.clone()];
-            view.catalog.grid_table = other.clone();
+            view.set_grid_table(other.clone());
             view.tabs.open_table(&owner);
             view.tabs.open_table(&other);
             view.open_table_named(&owner, window, cx);
@@ -373,7 +373,11 @@ fn closing_the_table_that_owns_a_load_cancels_only_its_work(cx: &mut TestAppCont
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert!(!view.tabs.items.contains(&owner_tab));
-        assert_eq!(view.catalog.grid_table, other);
+        assert!(
+            view.table_pane_for(&owner).is_none(),
+            "the cancelled load fills no grid"
+        );
+        assert!(view.table_pane_for(&other).is_none(), "a closed tab drops its grid");
     });
 }
 
@@ -467,9 +471,9 @@ fn a_reload_that_fails_after_a_save_says_the_save_happened_and_the_reload_did_no
         view.update(cx, |view, cx| {
             view.live = Some(session.clone());
             view.catalog.tables = vec![orders.clone()];
-            view.catalog.grid_table = orders.clone();
+            view.set_grid_table(orders.clone());
             view.tabs.open_table(&orders);
-            view.reload_after_save("Saved 1 change".into(), cx);
+            view.reload_after_save(orders.clone(), "Saved 1 change".into(), cx);
         })
     });
     let started = std::time::Instant::now();

@@ -7,6 +7,7 @@ pub(crate) struct ViewState {
     pub cell_cursor: Option<Cursor>,
     pub local_order: Option<std::sync::Arc<Vec<u32>>>,
     pub local_sort: Option<bookie_app_services::sort_keys::SortKeys>,
+    pub table_sort: Option<bookie_app_services::sort_keys::SortKeys>,
     pub source: crate::Source,
     pub compare: Option<std::sync::Arc<crate::Diff>>,
 }
@@ -20,6 +21,7 @@ impl ViewState {
             cell_cursor: None,
             local_order: None,
             local_sort: None,
+            table_sort: None,
             source,
             compare: None,
         }

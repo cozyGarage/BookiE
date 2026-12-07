@@ -175,7 +175,7 @@ impl SurfaceFocus {
 
 struct GridView {
     query_pane: Entity<grid::grid_pane::GridPane>,
-    table_pane: Entity<grid::grid_pane::GridPane>,
+    table_panes: Vec<(bookie_core::TableInfo, Entity<grid::grid_pane::GridPane>)>,
     _focus_lost: gpui::Subscription,
     keystroke_hook: Option<gpui::Subscription>,
     focus_editor: bool,
@@ -202,16 +202,13 @@ struct GridView {
     row_inspector: row_inspector_ui::RowInspector,
     wrap_text: bool,
     recording_shortcut: Option<bookie_gpui::keymap::Command>,
-    auto_refresh: bool,
     replace: crate::grid::replace_ui::ReplaceState,
     pending_sequence: Option<bookie_core::CatalogObject>,
-    auto_refresh_generation: u64,
     pending_shortcut: Option<(bookie_gpui::keymap::Command, bookie_gpui::keymap::Chord)>,
     settings_page: (keyboard_settings_ui::SettingsPage, u64),
     row_detail_filter: Entity<TextInput>,
     row_detail_hide_null: bool,
     catalog: Catalog,
-    table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::sort_keys::SortKeys)>,
     column_widths: Option<bookie_app_services::column_widths::ColumnWidthStore>,
     binary_modes: binary_mode::ColumnModes,
     live: Option<std::sync::Arc<bookie_gpui::live::LiveSession>>,
@@ -361,6 +358,7 @@ impl GridView {
             items: vec![Tab::Home],
             active: 0,
         };
+        view.table_panes.clear();
         view.catalog.connection.clear();
         view.catalog.database.clear();
         view.catalog.tables.clear();
@@ -447,83 +445,36 @@ impl GridView {
         (sidebar_search, palette_input)
     }
 
-    fn init_grid_pane(
-        cell_edit: panel_state::CellEditState,
-        view: grid::view_state::ViewState,
+    fn new_grid_table(
+        owner: gpui::WeakEntity<Self>,
         window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<grid::grid_pane::GridPane> {
-        let owner = cx.weak_entity();
-        let table = cx.new(|cx| {
+        cx: &mut App,
+    ) -> Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>> {
+        cx.new(|cx| {
             let delegate = grid_table::GridDelegate::new(owner);
             gpui_kit::component::table::TableState::new(delegate, window, cx)
                 .sortable(false)
                 .cell_selectable(true)
                 .row_header(false)
-        });
+        })
+    }
+
+    fn init_grid_pane(
+        cell_edit: panel_state::CellEditState,
+        view: grid::view_state::ViewState,
+        table: Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>>,
+        cx: &mut Context<Self>,
+    ) -> Entity<grid::grid_pane::GridPane> {
         let table_focus = gpui::Focusable::focus_handle(table.read(cx), cx);
-        let table_events = cx.subscribe_in(
-            &table,
-            window,
-            |this: &mut Self, table, event: &gpui_kit::component::table::TableEvent, window, cx| match event {
-                gpui_kit::component::table::TableEvent::ColumnWidthsChanged(widths) => {
-                    this.remember_grid_widths(widths, cx);
-                }
-                gpui_kit::component::table::TableEvent::SelectCell(row, column) => {
-                    let synced = table.update(cx, |table, _| table.delegate_mut().synced_cell.take());
-                    let column_index = *column;
-                    let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
-                    let cursor = bookie_results::grid_cursor::Cursor { row: *row, column };
-                    if synced == Some((*row, column_index)) {
-                        this.update_grid(cx, |grid| grid.cell_cursor = Some(cursor));
-                        return;
-                    }
-                    if this.review_before_selecting(*row, window, cx) {
-                        return;
-                    }
-                    let follow = this.follows_link(column, window.modifiers(), cx);
-                    if this.grid(cx).cell_cursor == Some(cursor) && !follow {
-                        return;
-                    }
-                    this.update_grid(cx, |grid| grid.cell_cursor = Some(cursor));
-                    let dataset = this.base(cx) + *row as u64;
-                    this.status = match this.grid(cx).selection {
-                        Some(selection) if selection.focus == dataset => selection.label(),
-                        _ => cursor.label(&this.column_names(cx), this.base(cx)),
-                    };
-                    if follow {
-                        this.go_to_referenced_row(cx);
-                    }
-                    cx.notify();
-                }
-                gpui_kit::component::table::TableEvent::RightClickedCell(row, column) => {
-                    let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
-                    if this.review_before_selecting(*row, window, cx) {
-                        return;
-                    }
-                    this.update_grid(cx, |grid| {
-                        grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column })
-                    });
-                    let dataset = this.base(cx) + *row as u64;
-                    if !this
-                        .grid(cx)
-                        .selection
-                        .is_some_and(|selection| selection.contains(dataset))
-                    {
-                        this.click_row(dataset, false, cx);
-                    }
-                    this.open_cell_menu(window, cx);
-                }
-                gpui_kit::component::table::TableEvent::DoubleClickedRow(row) => {
-                    this.edit_clicked_row(*row, None, window, cx);
-                }
-                gpui_kit::component::table::TableEvent::DoubleClickedCell(row, column) => {
-                    let source_column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
-                    this.edit_clicked_row(*row, Some(source_column), window, cx);
-                }
-                _ => {}
-            },
-        );
+        let owner = cx.weak_entity();
+        let table_events = App::subscribe(cx, &table, move |table, event, cx| {
+            let Some(owner) = owner.upgrade() else {
+                return;
+            };
+            cx.with_window(owner.entity_id(), |window, cx| {
+                owner.update(cx, |this, cx| this.on_grid_table_event(&table, event, window, cx));
+            });
+        });
         let filters = grid::filter_state::FilterState::new(
             cx.new(|cx| TextInput::new("Find in loaded rows", cx)),
             cx.new(|cx| TextInput::new("label contains 7", cx)),
@@ -532,6 +483,77 @@ impl GridView {
             cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, cell_edit, filters, view, table_events));
         Self::subscribe_filter_inputs(&pane, cx);
         pane
+    }
+
+    fn on_grid_table_event(
+        &mut self,
+        table: &Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>>,
+        event: &gpui_kit::component::table::TableEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let this = self;
+        if &this.table(cx) != table {
+            return;
+        }
+        match event {
+            gpui_kit::component::table::TableEvent::ColumnWidthsChanged(widths) => {
+                this.remember_grid_widths(widths, cx);
+            }
+            gpui_kit::component::table::TableEvent::SelectCell(row, column) => {
+                let synced = table.update(cx, |table, _| table.delegate_mut().synced_cell.take());
+                let column_index = *column;
+                let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
+                let cursor = bookie_results::grid_cursor::Cursor { row: *row, column };
+                if synced == Some((*row, column_index)) {
+                    this.update_grid(cx, |grid| grid.cell_cursor = Some(cursor));
+                    return;
+                }
+                if this.review_before_selecting(*row, window, cx) {
+                    return;
+                }
+                let follow = this.follows_link(column, window.modifiers(), cx);
+                if this.grid(cx).cell_cursor == Some(cursor) && !follow {
+                    return;
+                }
+                this.update_grid(cx, |grid| grid.cell_cursor = Some(cursor));
+                let dataset = this.base(cx) + *row as u64;
+                this.status = match this.grid(cx).selection {
+                    Some(selection) if selection.focus == dataset => selection.label(),
+                    _ => cursor.label(&this.column_names(cx), this.base(cx)),
+                };
+                if follow {
+                    this.go_to_referenced_row(cx);
+                }
+                cx.notify();
+            }
+            gpui_kit::component::table::TableEvent::RightClickedCell(row, column) => {
+                let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
+                if this.review_before_selecting(*row, window, cx) {
+                    return;
+                }
+                this.update_grid(cx, |grid| {
+                    grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column })
+                });
+                let dataset = this.base(cx) + *row as u64;
+                if !this
+                    .grid(cx)
+                    .selection
+                    .is_some_and(|selection| selection.contains(dataset))
+                {
+                    this.click_row(dataset, false, cx);
+                }
+                this.open_cell_menu(window, cx);
+            }
+            gpui_kit::component::table::TableEvent::DoubleClickedRow(row) => {
+                this.edit_clicked_row(*row, None, window, cx);
+            }
+            gpui_kit::component::table::TableEvent::DoubleClickedCell(row, column) => {
+                let source_column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
+                this.edit_clicked_row(*row, Some(source_column), window, cx);
+            }
+            _ => {}
+        }
     }
 
     fn subscribe_filter_inputs(pane: &Entity<grid::grid_pane::GridPane>, cx: &mut Context<Self>) {
@@ -694,16 +716,18 @@ impl GridView {
         let (sidebar_search, palette_input) = Self::init_chrome_inputs(window, cx);
         let saved_fonts = font_settings::load();
         let query_source: Source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
+        let query_table = Self::new_grid_table(cx.weak_entity(), window, cx);
         let query_pane = Self::init_grid_pane(
             panel_state::CellEditState::new(editor.clone(), value_editor.clone()),
             grid::view_state::ViewState::new(Pager::new(0).resized(saved_fonts.page_size), query_source),
-            window,
+            query_table,
             cx,
         );
+        let first_table = Self::new_grid_table(cx.weak_entity(), window, cx);
         let table_pane = Self::init_grid_pane(
             panel_state::CellEditState::new(editor, value_editor),
             grid::view_state::ViewState::new(Pager::new(total).resized(saved_fonts.page_size), source),
-            window,
+            first_table,
             cx,
         );
         let surface_focus = SurfaceFocus::new(cx);
@@ -716,13 +740,16 @@ impl GridView {
 
         let (approval, host_key) = Self::install_prompts(cx);
         let focus_lost = cx.on_focus_lost(window, |this, window, cx| {
-            if this.table_pane.read(cx).focus.is_focused(window) || this.query_pane.read(cx).focus.is_focused(window) {
+            if this.panes().any(|pane| pane.read(cx).focus.is_focused(window)) {
                 window.focus(&this.root_focus, cx);
             }
         });
         let view = GridView {
             query_pane,
-            table_pane,
+            table_panes: vec![(
+                bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE),
+                table_pane,
+            )],
             _focus_lost: focus_lost,
             column_widths: bookie_app_services::column_widths::ColumnWidthStore::open(),
             binary_modes: Default::default(),
@@ -786,16 +813,13 @@ impl GridView {
             row_inspector: Default::default(),
             wrap_text: false,
             recording_shortcut: None,
-            auto_refresh: false,
             replace: Default::default(),
             pending_sequence: None,
-            auto_refresh_generation: 0,
             pending_shortcut: None,
             settings_page: (keyboard_settings_ui::SettingsPage::Appearance, 0),
             row_detail_filter,
             row_detail_hide_null: false,
             catalog: Catalog::synthetic(),
-            table_sorts: Vec::new(),
             live: None,
             schema_context: None,
             keymap: Keymap::default(),
@@ -1167,12 +1191,12 @@ impl GridView {
         if self.grid_is_query {
             &self.query_pane
         } else {
-            &self.table_pane
+            self.shown_table_pane()
         }
     }
 
     fn panes(&self) -> impl Iterator<Item = &Entity<grid::grid_pane::GridPane>> {
-        [&self.query_pane, &self.table_pane].into_iter()
+        std::iter::once(&self.query_pane).chain(self.table_panes.iter().map(|(_, pane)| pane))
     }
 
     fn cell_edit<'a>(&self, cx: &'a App) -> &'a panel_state::CellEditState {
@@ -1192,7 +1216,7 @@ impl GridView {
     }
 
     fn server_filter<'a>(&self, cx: &'a App) -> &'a server_filter_ui::ServerFilterState {
-        &self.table_pane.read(cx).filters.server
+        &self.shown_table_pane().read(cx).filters.server
     }
 
     fn update_server_filter<R>(
@@ -1200,7 +1224,8 @@ impl GridView {
         cx: &mut App,
         update: impl FnOnce(&mut server_filter_ui::ServerFilterState) -> R,
     ) -> R {
-        self.table_pane.update(cx, |pane, _| update(&mut pane.filters.server))
+        self.shown_table_pane()
+            .update(cx, |pane, _| update(&mut pane.filters.server))
     }
 
     fn grid<'a>(&self, cx: &'a App) -> &'a grid::view_state::ViewState {
@@ -1224,7 +1249,7 @@ impl GridView {
     }
 
     fn focus_grid(&self, window: &mut Window, cx: &mut App) {
-        let target = if self.tabs.shows_grid_for(&self.catalog.grid_table) {
+        let target = if self.shows_grid() {
             self.table_focus(cx)
         } else {
             self.root_focus.clone()
