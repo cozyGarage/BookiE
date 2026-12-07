@@ -13,6 +13,7 @@ pub(crate) mod draft_review;
 #[cfg(test)]
 pub(crate) mod draft_review_tests;
 pub(crate) mod edit_history;
+pub(crate) mod filter_state;
 pub(crate) mod fk_labels;
 pub(crate) mod fk_nav_ui;
 pub(crate) mod fk_peek_ui;

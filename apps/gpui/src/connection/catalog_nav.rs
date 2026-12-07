@@ -121,7 +121,7 @@ impl GridView {
         let current_table = table.clone();
         let requested_sort = sort.clone();
         let active_tab = self.tabs.current().clone();
-        let where_sql = self.table_where(&table);
+        let where_sql = self.table_where(&table, cx);
         let sorting_status = format!("Sorting {label}…");
         self.status.clone_from(&sorting_status);
         let owner = (table.clone(), sorting_status.clone());
@@ -249,7 +249,7 @@ impl GridView {
         let table = self.catalog.grid_table.clone();
         let current_session = session.clone();
         let current_table = table.clone();
-        let where_sql = self.table_where(&table);
+        let where_sql = self.table_where(&table, cx);
         let counted_filter = where_sql.clone();
         let scope = if where_sql.is_empty() {
             ""
@@ -257,15 +257,15 @@ impl GridView {
             " matching the WHERE filter"
         };
         self.status = format!("Counting all rows in {}…", table.name);
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Count,
             cx,
             move |cancel| session.count_table_rows(&table, &where_sql, &cancel),
-            move |this, result| {
+            move |this, result, cx| {
                 if this.grid_is_query
                     || this.catalog.grid_table != current_table
                     || !matches!(this.tabs.current(), Tab::Table(table) if table == &current_table)
-                    || this.table_where(&current_table) != counted_filter
+                    || this.table_where(&current_table, cx) != counted_filter
                     || !this
                         .live
                         .as_ref()
@@ -393,8 +393,10 @@ impl GridView {
         self.connection_info = None;
         self.table_sizes = Default::default();
         self.table_sorts.clear();
-        self.grid.server.applied.clear();
-        self.grid.server.shown_for = None;
+        self.update_server_filter(cx, |server| {
+            server.applied.clear();
+            server.shown_for = None;
+        });
         self.edits_changed();
         self.reset_all_edit_history(cx);
         self.close_insert_form();
@@ -481,7 +483,9 @@ impl GridView {
         }
         self.clear_edits(cx);
         self.grid.compare = None;
-        self.grid.cursor = Default::default();
+        for pane in [self.query_pane.clone(), self.table_pane.clone()] {
+            Self::reset_find_cursor(&pane, cx);
+        }
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
             Opened::Table(table) => {
@@ -580,7 +584,7 @@ impl GridView {
         self.status.clone_from(&loading_status);
         let wanted = table.clone();
         let sort = self.table_sort(&wanted).cloned();
-        let where_sql = self.table_where(&wanted);
+        let where_sql = self.table_where(&wanted, cx);
         let active_tab = self.tabs.current().clone();
         self.begin_background_with_context(
             Work::Load,
@@ -654,7 +658,7 @@ impl GridView {
         let wanted = self.catalog.grid_table.clone();
         let table_name = table_label(&wanted);
         let sort = self.table_sort(&wanted).cloned();
-        let where_sql = self.table_where(&wanted);
+        let where_sql = self.table_where(&wanted, cx);
         self.invalidate_load();
         let generation = self.loads.generation;
         let active_tab = Tab::Table(wanted.clone());
@@ -762,6 +766,7 @@ impl GridView {
         if identity != self.catalog.grid_table {
             Self::reset_pane_history(&self.table_pane, cx);
         }
+        Self::reset_find_cursor(&self.table_pane, cx);
         self.cancel_fk_labels();
         self.row_inspector.reset();
         self.catalog.grid_table = identity.clone();
@@ -769,7 +774,6 @@ impl GridView {
         if !self.grid_is_query {
             self.grid.source = table;
             self.grid.compare = None;
-            self.grid.cursor = Default::default();
             self.sidebar.fields.clear();
             self.set_mode(Mode::All);
         }
@@ -797,7 +801,7 @@ impl GridView {
         self.table_source = table;
         self.clear_edits(cx);
         self.grid.compare = None;
-        self.grid.cursor = Default::default();
+        Self::reset_find_cursor(&self.table_pane, cx);
         self.set_mode(Mode::All);
         self.tabs.open_table(&identity);
         self.grid_is_query = false;

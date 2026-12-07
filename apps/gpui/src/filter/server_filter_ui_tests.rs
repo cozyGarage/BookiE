@@ -84,7 +84,7 @@ fn ctrl_space_completes_a_column_name_in_the_where_row(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("ctrl-space");
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let input = view.grid.server.input.as_ref().expect("filter input");
+        let input = view.server_filter(cx).input.as_ref().expect("filter input");
         assert_eq!(input.read(cx).content(), "paid = 1 AND \"customer\"");
     });
 }
@@ -202,38 +202,92 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
     cx.update(|_, cx| view.update(cx, |view, cx| view.prepare_server_filter(cx)));
 
     view.read_with(cx, |view, cx| {
-        assert!(view.table_where(&view.catalog.grid_table).is_empty());
-        let input = view.grid.server.input.as_ref().expect("filter input");
+        assert!(view.table_where(&view.catalog.grid_table, cx).is_empty());
+        let input = view.server_filter(cx).input.as_ref().expect("filter input");
         assert!(input.read(cx).content().is_empty());
     });
 }
 
+fn show_table_tab(view: &gpui::Entity<GridView>, cx: &mut VisualTestContext) {
+    view.update(cx, |view, cx| {
+        let table = crate::Tab::Table(view.catalog.grid_table.clone());
+        view.tabs.active = view.tabs.items.iter().position(|tab| *tab == table).expect("table tab");
+        view.sync_grid_owner(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
 #[gpui::test]
-fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAppContext) {
+fn the_loaded_row_filter_stays_with_its_grid_across_a_visit_to_the_query_grid(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.update(cx, |view, cx| {
-        view.grid.filter_visible = true;
-        view.grid
-            .filter
-            .update(cx, |filter, cx| filter.set_content("label contains 7", cx));
+        let (find, filter) = view.update_filters(cx, |filters| {
+            filters.filter_visible = true;
+            (filters.find.clone(), filters.filter.clone())
+        });
+        filter.update(cx, |filter, cx| filter.set_content("label contains 7", cx));
+        find.update(cx, |find, cx| find.set_content("Ada", cx));
         view.tabs.open_query();
         view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert!(!view.grid.filter_visible);
-        assert_eq!(view.grid.filter.read(cx).content(), "");
+        assert!(view.grid_is_query);
+        assert!(
+            !view.filters(cx).filter_visible,
+            "the query grid has its own filter row"
+        );
+        assert_eq!(view.filters(cx).filter.read(cx).content(), "");
+        assert_eq!(view.filters(cx).find.read(cx).content(), "");
+    });
+    show_table_tab(&view, cx);
+    view.read_with(cx, |view, cx| {
+        assert!(!view.grid_is_query);
+        assert!(view.filters(cx).filter_visible, "the table keeps its filter row open");
+        assert_eq!(view.filters(cx).filter.read(cx).content(), "label contains 7");
+        assert_eq!(view.filters(cx).find.read(cx).content(), "Ada");
+    });
+}
+
+#[gpui::test]
+fn loading_a_different_table_resets_only_the_table_grid_matches(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_first_two_orders(cx);
+    view.update(cx, |view, cx| {
+        view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
+        view.query_pane.update(cx, |pane, _| pane.filters.cursor.set(vec![0]));
+        let source = view.table_source.clone();
+        assert!(view.show_loaded_table(bookie_gpui::shell::table_info("customers"), source, cx));
+    });
+    view.read_with(cx, |view, cx| {
+        assert!(
+            view.filters(cx).cursor.matches.is_empty(),
+            "a new table drops the old matches"
+        );
+        assert_eq!(view.query_pane.read(cx).filters.cursor.matches, vec![0]);
+    });
+
+    view.update(cx, |view, cx| {
+        view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
+        view.tabs.open_query();
+        view.sync_grid_owner(cx);
+        let source = view.table_source.clone();
+        assert!(view.cache_loaded_table(bookie_gpui::shell::table_info("orders"), source, cx));
+    });
+    view.read_with(cx, |view, cx| {
+        assert!(view.grid_is_query);
+        assert!(view.table_pane.read(cx).filters.cursor.matches.is_empty());
     });
 }
 
 #[gpui::test]
 fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
-    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 0));
+    view.read_with(cx, |view, cx| assert_eq!(view.active_filter_count(cx), 0));
     submit_where(&view, cx, "id = 6");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.active_filter_count(), 1, "{}", view.status)
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.active_filter_count(cx), 1, "{}", view.status)
     });
     view.update(cx, |view, cx| {
         view.set_mode(crate::Mode::Filtered {
@@ -241,7 +295,7 @@ fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
         });
         cx.notify();
     });
-    view.read_with(cx, |view, _| assert_eq!(view.active_filter_count(), 2));
+    view.read_with(cx, |view, cx| assert_eq!(view.active_filter_count(cx), 2));
     cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("server-filter-row").is_some());
@@ -255,8 +309,8 @@ fn the_funnel_counts_the_filters_that_are_active(cx: &mut TestAppContext) {
         cx.debug_bounds("server-filter-row").is_none(),
         "clearing closes the WHERE row"
     );
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.active_filter_count(), 0);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.active_filter_count(cx), 0);
         assert!(matches!(view.grid.mode, crate::Mode::All));
         assert_eq!(
             view.grid.source.total(),
@@ -273,7 +327,7 @@ fn clearing_only_a_loaded_row_filter_does_not_reload_the_table(cx: &mut TestAppC
         view.set_mode(crate::Mode::Filtered {
             kept: std::sync::Arc::new(vec![0]),
         });
-        assert_eq!(view.active_filter_count(), 1);
+        assert_eq!(view.active_filter_count(cx), 1);
         view.clear_all_filters(cx);
         cx.notify();
     });
@@ -293,26 +347,31 @@ fn clearing_only_a_loaded_row_filter_does_not_reload_the_table(cx: &mut TestAppC
 #[gpui::test]
 fn clear_all_is_available_while_a_filter_row_is_open_even_with_nothing_applied(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
-    view.read_with(cx, |view, _| assert!(!view.can_clear_filters(), "nothing to clear yet"));
+    view.read_with(cx, |view, cx| {
+        assert!(!view.can_clear_filters(cx), "nothing to clear yet")
+    });
     view.update(cx, |view, cx| {
-        view.grid.filter_visible = true;
+        view.update_filters(cx, |filters| filters.filter_visible = true);
         cx.notify();
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.can_clear_filters(), "an open loaded-row filter row can be cleared")
+    view.read_with(cx, |view, cx| {
+        assert!(
+            view.can_clear_filters(cx),
+            "an open loaded-row filter row can be cleared"
+        )
     });
     view.update(cx, |view, cx| {
         view.clear_all_filters(cx);
         cx.notify();
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(!view.can_clear_filters(), "clearing closes the row")
+    view.read_with(cx, |view, cx| {
+        assert!(!view.can_clear_filters(cx), "clearing closes the row")
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.focus_where(window, cx)));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.can_clear_filters(), "an open WHERE row can be cleared too")
+    view.read_with(cx, |view, cx| {
+        assert!(view.can_clear_filters(cx), "an open WHERE row can be cleared too")
     });
 }
 
@@ -338,8 +397,7 @@ fn the_where_row_completes_null_and_operators_as_well_as_columns(cx: &mut TestAp
     cx.simulate_keystrokes("ctrl-space");
     cx.run_until_parked();
     let text = view.read_with(cx, |view, cx| {
-        view.grid
-            .server
+        view.server_filter(cx)
             .input
             .as_ref()
             .expect("the WHERE row exists")

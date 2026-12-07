@@ -88,7 +88,7 @@ impl GridView {
     }
 
     pub(crate) fn current_filter_text(&self, cx: &App) -> String {
-        self.grid.filter.read(cx).content().trim().to_string()
+        self.filters(cx).filter.read(cx).content().trim().to_string()
     }
 
     pub(crate) fn save_current_filter_as(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -98,12 +98,11 @@ impl GridView {
         };
         let text = self.current_filter_text(cx);
         let active_rules = self
-            .grid
-            .server
+            .server_filter(cx)
             .applied
             .iter()
             .find(|(identity, _, _)| *identity == self.catalog.grid_table)
-            .and_then(|(_, _, rules)| rules.as_ref());
+            .and_then(|(_, _, rules)| rules.clone());
         let server_side = active_rules.is_some();
         let set = if let Some(rules) = active_rules {
             if !text.is_empty() {
@@ -111,7 +110,7 @@ impl GridView {
                 cx.notify();
                 return;
             }
-            rules.clone()
+            rules
         } else {
             let predicate = match parse_predicate(&text, self.grid.source.columns()) {
                 Ok(predicate) => predicate,
@@ -166,10 +165,11 @@ impl GridView {
             return;
         }
         let line = format!("{column} {} {text}", operator_word(op));
-        self.grid.filter_visible = true;
-        self.grid
-            .filter
-            .update(cx, |input, cx| input.set_content_quiet(&line, cx));
+        let filter = self.update_filters(cx, |filters| {
+            filters.filter_visible = true;
+            filters.filter.clone()
+        });
+        filter.update(cx, |input, cx| input.set_content_quiet(&line, cx));
         let predicate = Predicate {
             column: index,
             op: model_op(op),

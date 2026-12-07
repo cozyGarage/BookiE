@@ -21,9 +21,8 @@ pub(crate) struct ServerFilterState {
 }
 
 impl GridView {
-    pub(crate) fn table_where(&self, table: &TableInfo) -> String {
-        self.grid
-            .server
+    pub(crate) fn table_where(&self, table: &TableInfo, cx: &App) -> String {
+        self.server_filter(cx)
             .applied
             .iter()
             .find(|(identity, _, _)| identity == table)
@@ -43,7 +42,7 @@ impl GridView {
         })
     }
 
-    pub(crate) fn server_filter_actions(&self) -> Vec<Action> {
+    pub(crate) fn server_filter_actions(&self, cx: &App) -> Vec<Action> {
         let enabled = self.shows_server_filter();
         vec![
             Action {
@@ -54,13 +53,13 @@ impl GridView {
             Action {
                 id: "clear-where",
                 label: "Clear the server WHERE filter".to_string(),
-                enabled: enabled && !self.table_where(&self.catalog.grid_table).is_empty(),
+                enabled: enabled && !self.table_where(&self.catalog.grid_table, cx).is_empty(),
             },
         ]
     }
 
     pub(crate) fn prepare_server_filter(&mut self, cx: &mut Context<Self>) {
-        let input = match self.grid.server.input.clone() {
+        let input = match self.server_filter(cx).input.clone() {
             Some(input) => input,
             None => {
                 let input = cx.new(|cx| TextInput::new(PLACEHOLDER, cx));
@@ -70,7 +69,7 @@ impl GridView {
                     }
                 })
                 .detach();
-                self.grid.server.input = Some(input.clone());
+                self.update_server_filter(cx, |server| server.input = Some(input.clone()));
                 input
             }
         };
@@ -83,17 +82,23 @@ impl GridView {
             .chain(FILTER_KEYWORDS.iter().map(|keyword| (*keyword).to_owned()))
             .collect();
         input.update(cx, |input, _| input.set_completions(names));
-        if self.grid.server.shown_for.as_ref() != Some(&self.catalog.grid_table) {
-            let text = self.table_where(&self.catalog.grid_table);
+        if self.server_filter(cx).shown_for.as_ref() != Some(&self.catalog.grid_table) {
+            let text = self.table_where(&self.catalog.grid_table, cx);
             input.update(cx, |input, cx| input.set_content_quiet(&text, cx));
-            self.grid.server.shown_for = Some(self.catalog.grid_table.clone());
+            let table = self.catalog.grid_table.clone();
+            self.update_server_filter(cx, |server| server.shown_for = Some(table));
         }
     }
 
     pub(crate) fn focus_where(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.grid.server.input.clone().filter(|_| self.shows_server_filter()) {
+        match self
+            .server_filter(cx)
+            .input
+            .clone()
+            .filter(|_| self.shows_server_filter())
+        {
             Some(input) => {
-                self.grid.server.visible = true;
+                self.update_server_filter(cx, |server| server.visible = true);
                 window.focus(&input.read(cx).focus_handle(cx), cx);
                 cx.notify();
             }
@@ -102,7 +107,7 @@ impl GridView {
     }
 
     pub(crate) fn apply_where(&mut self, cx: &mut Context<Self>) {
-        let Some(input) = self.grid.server.input.clone() else {
+        let Some(input) = self.server_filter(cx).input.clone() else {
             return;
         };
         let where_sql = input.read(cx).content().trim().to_string();
@@ -110,7 +115,7 @@ impl GridView {
     }
 
     pub(crate) fn clear_where(&mut self, cx: &mut Context<Self>) {
-        if let Some(input) = &self.grid.server.input {
+        if let Some(input) = self.server_filter(cx).input.clone() {
             input.update(cx, |input, cx| input.set_content_quiet("", cx));
         }
         self.load_where(String::new(), cx);
@@ -182,13 +187,12 @@ impl GridView {
                 let sort_unchanged = this.local_sort == keep_local_sort;
                 this.show_loaded_table(identity.clone(), source, cx);
                 this.start_fk_labels(cx);
-                this.grid.server.applied.retain(|(table, _, _)| *table != identity);
-                if !where_sql.is_empty() {
-                    this.grid
-                        .server
-                        .applied
-                        .push((identity.clone(), where_sql.clone(), rules));
-                }
+                this.update_server_filter(cx, |server| {
+                    server.applied.retain(|(table, _, _)| *table != identity);
+                    if !where_sql.is_empty() {
+                        server.applied.push((identity.clone(), where_sql.clone(), rules));
+                    }
+                });
                 if let (true, Some(order), Some(sort)) = (sort_unchanged, order, keep_local_sort) {
                     this.grid.local_order = Some(std::sync::Arc::new(order));
                     this.local_sort = Some(sort);
@@ -227,12 +231,12 @@ impl GridView {
         sort.filter(|sort| !sort.is_empty())
     }
 
-    pub(crate) fn can_clear_filters(&self) -> bool {
-        self.active_filter_count() > 0 || self.grid.filter_visible || self.grid.server.visible
+    pub(crate) fn can_clear_filters(&self, cx: &App) -> bool {
+        self.active_filter_count(cx) > 0 || self.filters(cx).filter_visible || self.server_filter(cx).visible
     }
 
-    pub(crate) fn active_filter_count(&self) -> usize {
-        let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table).is_empty();
+    pub(crate) fn active_filter_count(&self, cx: &App) -> usize {
+        let server = self.shows_server_filter() && !self.table_where(&self.catalog.grid_table, cx).is_empty();
         let loaded = matches!(self.grid.mode, crate::Mode::Filtered { .. });
         usize::from(server) + usize::from(loaded)
     }
@@ -262,8 +266,8 @@ impl GridView {
 
     pub(crate) fn filter_funnel(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_kit::component::menu::DropdownMenu as _;
-        let active = self.active_filter_count();
-        let clearable = self.can_clear_filters();
+        let active = self.active_filter_count(cx);
+        let clearable = self.can_clear_filters(cx);
         let (by_rule, with_sql) = (self.can_filter_by_rule(), self.shows_server_filter());
         let can_sort = self.sort_state().0 && self.painted_cursor().is_some();
         let sorted = self.sort_chip().is_some();
@@ -317,19 +321,19 @@ impl GridView {
     }
 
     pub(crate) fn clear_all_filters(&mut self, cx: &mut Context<Self>) {
-        if !self.table_where(&self.catalog.grid_table).is_empty() {
+        if !self.table_where(&self.catalog.grid_table, cx).is_empty() {
             self.clear_where(cx);
         }
         self.clear_filter(cx);
-        self.grid.filter_visible = false;
-        self.grid.server.visible = false;
+        self.update_filters(cx, |filters| filters.filter_visible = false);
+        self.update_server_filter(cx, |server| server.visible = false);
     }
 
     pub(crate) fn server_filter_row(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.shows_server_filter() || !self.grid.server.visible {
+        if !self.shows_server_filter() || !self.server_filter(cx).visible {
             return None;
         }
-        let input = self.grid.server.input.clone()?;
+        let input = self.server_filter(cx).input.clone()?;
         Some(
             div()
                 .debug_selector(|| "server-filter-row".into())

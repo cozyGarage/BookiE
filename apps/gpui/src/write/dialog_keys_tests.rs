@@ -489,8 +489,8 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             let column = view.grid.source.columns()[0].name.clone();
             let (column_input, value_input) = (
-                view.grid.rule.column.clone().expect("column input"),
-                view.grid.rule.value.clone().expect("value input"),
+                view.filters(cx).rule.column.clone().expect("column input"),
+                view.filters(cx).rule.value.clone().expect("value input"),
             );
             column_input.update(cx, |input, cx| input.set_content(&column, cx));
             value_input.update(cx, |input, cx| input.set_content("1", cx));
@@ -498,9 +498,9 @@ fn enter_runs_the_filter_rule_dialog(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("enter");
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            !view.grid.rule.open,
+            !view.filters(cx).rule.open,
             "Enter runs the rule and closes the dialog: {}",
             view.status
         );

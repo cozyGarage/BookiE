@@ -283,8 +283,8 @@ fn apply_filter_rule_and_wait(
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
             view.set_filter_column("reputation", cx);
-            view.set_filter_operator(5);
-            if let Some(value) = view.grid.rule.value.clone() {
+            view.set_filter_operator(5, cx);
+            if let Some(value) = view.filters(cx).rule.value.clone() {
                 value.update(cx, |input, cx| input.set_content("12000", cx));
             }
             view.run_filter_rule(cx);
@@ -296,8 +296,8 @@ fn apply_filter_rule_and_wait(
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
             view.set_filter_column("reputation", cx);
-            view.set_filter_operator(5);
-            if let Some(value) = view.grid.rule.value.clone() {
+            view.set_filter_operator(5, cx);
+            if let Some(value) = view.filters(cx).rule.value.clone() {
                 value.update(cx, |input, cx| input.set_content("12000", cx));
             }
             cx.notify();

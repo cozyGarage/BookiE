@@ -173,7 +173,7 @@ fn find_scope_and_grid_controls_fit_at_default_and_compact_widths(cx: &mut TestA
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.filter_visible = true;
+            view.update_filters(cx, |filters| filters.filter_visible = true);
             cx.notify();
         })
     });
@@ -722,7 +722,7 @@ fn the_undecodable_cell_cannot_be_edited(cx: &mut TestAppContext) {
 fn the_find_field_takes_typed_text_and_enter_runs_the_search(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
-        let handle = view.read(cx).grid.find.read(cx).focus_handle_for_tests();
+        let handle = view.read(cx).filters(cx).find.read(cx).focus_handle_for_tests();
         window.focus(&handle, cx);
     });
     cx.simulate_input("sample 149999");
@@ -730,8 +730,8 @@ fn the_find_field_takes_typed_text_and_enter_runs_the_search(cx: &mut TestAppCon
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.grid.find.read(cx).content(), "sample 149999");
-        assert_eq!(view.grid.cursor.matches, vec![149_999]);
+        assert_eq!(view.filters(cx).find.read(cx).content(), "sample 149999");
+        assert_eq!(view.filters(cx).cursor.matches, vec![149_999]);
     });
 }
 
@@ -740,20 +740,49 @@ fn changing_find_text_discards_a_pending_search_result(cx: &mut TestAppContext) 
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.find.update(cx, |input, cx| input.set_content("Sample 7", cx));
+            view.filters(cx)
+                .find
+                .clone()
+                .update(cx, |input, cx| input.set_content("Sample 7", cx));
             view.run_find(true, cx);
         });
     });
     let cancel = view.read_with(cx, |view, _| view.scans.cancel.clone());
     view.update(cx, |view, cx| {
-        view.grid
+        view.filters(cx)
             .find
+            .clone()
             .update(cx, |input, cx| input.set_content("new search", cx))
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     assert!(cancel.is_cancelled());
-    view.read_with(cx, |view, _| assert!(view.grid.cursor.matches.is_empty()));
+    view.read_with(cx, |view, cx| assert!(view.filters(cx).cursor.matches.is_empty()));
+}
+
+#[gpui::test]
+fn a_find_started_on_one_grid_never_lands_on_the_other(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let find = view.filters(cx).find.clone();
+            find.update(cx, |input, cx| input.set_content("Sample 7", cx));
+            view.run_find(true, cx);
+            view.tabs.open_query();
+            view.sync_grid_owner(cx);
+            assert!(view.grid_is_query);
+        });
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(
+            view.filters(cx).cursor.matches.is_empty(),
+            "the query grid got the table matches"
+        );
+        assert!(view.table_pane.read(cx).filters.cursor.matches.is_empty());
+        assert_eq!(view.table_pane.read(cx).filters.find.read(cx).content(), "Sample 7");
+    });
 }
 
 fn flag() -> (std::rc::Rc<std::cell::Cell<bool>>, std::rc::Rc<std::cell::Cell<bool>>) {
@@ -768,7 +797,10 @@ fn starting_a_find_does_not_discard_a_pending_load(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.begin_background(Work::Load, cx, |_| (), move |_, ()| mark.set(true));
-            view.grid.find.update(cx, |input, cx| input.set_content("Sample 7", cx));
+            view.filters(cx)
+                .find
+                .clone()
+                .update(cx, |input, cx| input.set_content("Sample 7", cx));
             view.run_find(true, cx);
             assert!(!view.loads.cancel.is_cancelled(), "a find must not cancel the load");
         });
@@ -785,8 +817,9 @@ fn applying_a_filter_does_not_discard_a_pending_load(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.begin_background(Work::Load, cx, |_| (), move |_, ()| mark.set(true));
-            view.grid
+            view.filters(cx)
                 .filter
+                .clone()
                 .update(cx, |input, cx| input.set_content("label contains 7", cx));
             view.apply_filter(cx);
             assert!(!view.loads.cancel.is_cancelled(), "a filter must not cancel the load");
@@ -801,8 +834,9 @@ fn applying_a_filter_does_not_discard_a_pending_load(cx: &mut TestAppContext) {
 fn clearing_a_filter_clears_its_expression_and_restores_all_rows(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
-        view.grid
+        view.filters(cx)
             .filter
+            .clone()
             .update(cx, |input, cx| input.set_content("label contains 7", cx));
         view.apply_filter(cx);
     });
@@ -812,7 +846,7 @@ fn clearing_a_filter_clears_its_expression_and_restores_all_rows(cx: &mut TestAp
     cx.run_until_parked();
 
     view.read_with(cx, |view, cx| {
-        assert!(view.grid.filter.read(cx).content().is_empty());
+        assert!(view.filters(cx).filter.read(cx).content().is_empty());
         assert!(matches!(view.grid.mode, crate::Mode::All));
         assert!(view.status.is_empty());
     });
@@ -1003,16 +1037,18 @@ fn changing_filter_text_discards_a_pending_filter(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
+            view.filters(cx)
                 .filter
+                .clone()
                 .update(cx, |input, cx| input.set_content("label contains 7", cx));
             view.apply_filter(cx);
         });
     });
     let cancel = view.read_with(cx, |view, _| view.scans.cancel.clone());
     view.update(cx, |view, cx| {
-        view.grid
+        view.filters(cx)
             .filter
+            .clone()
             .update(cx, |input, cx| input.set_content("label contains 8", cx))
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -1028,14 +1064,17 @@ fn changing_filter_text_discards_a_pending_filter(cx: &mut TestAppContext) {
 fn applying_an_empty_loaded_row_filter_is_a_no_op(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
-        view.grid.filter_visible = true;
+        view.update_filters(cx, |filters| filters.filter_visible = true);
         cx.notify();
     });
     cx.run_until_parked();
 
     for text in ["", "   "] {
         view.update(cx, |view, cx| {
-            view.grid.filter.update(cx, |input, cx| input.set_content(text, cx));
+            view.filters(cx)
+                .filter
+                .clone()
+                .update(cx, |input, cx| input.set_content(text, cx));
         });
         cx.run_until_parked();
         let previous_status = view.read_with(cx, |view, _| view.status.clone());
@@ -2297,7 +2336,7 @@ fn composed_text_selects_inside_its_replacement_after_a_unicode_prefix(cx: &mut 
     use gpui::EntityInputHandler;
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
-        let input = view.read(cx).grid.find.clone();
+        let input = view.read(cx).filters(cx).find.clone();
         input.update(cx, |input, cx| {
             input.set_content("α OLD tail", cx);
             input.replace_and_mark_text_in_range(Some(2..5), "💾é", Some(2..3), window, cx);
@@ -2315,16 +2354,16 @@ fn platform_input_flattens_newlines_like_single_line_paste(cx: &mut TestAppConte
     use gpui::EntityInputHandler;
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
-        let focus = view.read(cx).grid.find.read(cx).focus_handle_for_tests();
+        let focus = view.read(cx).filters(cx).find.read(cx).focus_handle_for_tests();
         window.focus(&focus, cx);
     });
     cx.simulate_input("first\nsecond");
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.grid.find.read(cx).content(), "first second")
+        assert_eq!(view.filters(cx).find.read(cx).content(), "first second")
     });
     cx.update(|window, cx| {
-        let input = view.read(cx).grid.find.clone();
+        let input = view.read(cx).filters(cx).find.clone();
         input.update(cx, |input, cx| {
             input.replace_and_mark_text_in_range(Some(0..12), "a\n💾", Some(0..4), window, cx);
             assert_eq!(input.content(), "a 💾");
@@ -2397,14 +2436,14 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
         assert_eq!(view.cell_at(1, 1, cx), Cell::Text("tiny 1".into()));
     });
     cx.update(|window, cx| {
-        let handle = view.read(cx).grid.find.read(cx).focus_handle_for_tests();
+        let handle = view.read(cx).filters(cx).find.read(cx).focus_handle_for_tests();
         window.focus(&handle, cx);
     });
     cx.simulate_input("tiny 2");
     cx.simulate_keystrokes("enter");
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert_eq!(view.grid.cursor.matches, vec![2]));
+    view.read_with(cx, |view, cx| assert_eq!(view.filters(cx).cursor.matches, vec![2]));
 }
 
 #[gpui::test]
@@ -2418,7 +2457,7 @@ fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestApp
         view.grid.cell_cursor = Some(Cursor { row: 0, column: 1 });
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).grid.find.read(cx).focus_handle_for_tests();
+        let focus = view.read(cx).filters(cx).find.read(cx).focus_handle_for_tests();
         window.focus(&focus, cx);
     });
     cx.simulate_input("tiny 2");
@@ -2817,17 +2856,17 @@ fn a_match_in_filtered_rows_uses_its_filtered_position_for_paging(cx: &mut TestA
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
             });
-            view.grid.cursor.set(vec![20_000]);
+            view.update_filters(cx, |filters| filters.cursor.set(vec![20_000]));
             view.step_match(true, cx);
             assert_eq!(view.grid.pager.page(), 0);
             assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(1_000));
             assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 1_000, column: 0 }));
-            view.grid.cursor.set(vec![110_000]);
+            view.update_filters(cx, |filters| filters.cursor.set(vec![110_000]));
             view.step_match(true, cx);
             assert_eq!(view.grid.pager.page(), 1);
             assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(5_500));
             assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 500, column: 0 }));
-            view.grid.cursor.set(vec![1]);
+            view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
             view.step_match(true, cx);
             assert_eq!(view.grid.pager.page(), 1);
             assert_eq!(view.status, "Match is outside the filtered rows");
@@ -2844,7 +2883,7 @@ fn searching_after_filter_selects_the_matching_filtered_row(cx: &mut TestAppCont
             view.set_mode(crate::Mode::Filtered {
                 kept: std::sync::Arc::new(kept),
             });
-            window.focus(&view.grid.find.read(cx).focus_handle_for_tests(), cx);
+            window.focus(&view.filters(cx).find.read(cx).focus_handle_for_tests(), cx);
         });
     });
     cx.simulate_input("Sample 20000");
@@ -3231,8 +3270,9 @@ fn a_search_typed_on_one_tab_is_not_left_in_the_find_box_of_the_next(cx: &mut Te
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
+            view.filters(cx)
                 .find
+                .clone()
                 .update(cx, |find, cx| find.set_content("Sample 99999", cx))
         })
     });
@@ -3244,7 +3284,7 @@ fn a_search_typed_on_one_tab_is_not_left_in_the_find_box_of_the_next(cx: &mut Te
     view.read_with(cx, |view, cx| {
         assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
         assert_eq!(
-            view.grid.find.read(cx).content(),
+            view.filters(cx).find.read(cx).content(),
             "",
             "the Query result must not inherit the table's search"
         );

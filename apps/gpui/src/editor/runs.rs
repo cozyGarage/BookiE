@@ -609,7 +609,7 @@ impl GridView {
             });
             Self::reset_pane_history(&self.query_pane, cx);
             self.grid.compare = None;
-            self.grid.cursor = MatchCursor::default();
+            Self::reset_find_cursor(&self.query_pane, cx);
             self.set_mode(Mode::All);
         }
         self.clear_result_plan();
@@ -671,8 +671,6 @@ impl GridView {
         self.invalidate_grid_work();
         self.update_cell_edit(cx, |edit| edit.active = None);
         self.grid.compare = None;
-        self.grid.cursor = MatchCursor::default();
-        self.grid.reset = true;
         if query {
             if let Some(run) = self.run_tabs.slots.get(self.run_tabs.active).map(|slot| slot.run) {
                 self.show_run(self.run_tabs.active, run, cx);
@@ -751,7 +749,7 @@ impl GridView {
             .and_then(|slot| slot.source.clone())
             .unwrap_or_else(|| std::sync::Arc::new(Synthetic::new(run.rows)));
         self.grid.compare = None;
-        self.grid.cursor = MatchCursor::default();
+        Self::reset_find_cursor(&self.query_pane, cx);
         self.set_mode(Mode::All);
         self.show_plan_of(self.grid.source.clone().as_ref());
         if self.run_tabs.slots[index].failure.is_some() {
@@ -820,7 +818,7 @@ impl GridView {
             self.grid.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
             self.query_pane.update(cx, |pane, _| pane.cell_edit.active = None);
             self.grid.compare = None;
-            self.grid.cursor = MatchCursor::default();
+            Self::reset_find_cursor(&self.query_pane, cx);
             self.set_mode(Mode::All);
             self.status = "No results".into();
             return;

@@ -74,8 +74,6 @@ pub const GUTTER_WIDTH: f32 = 56.0;
 
 type QueryInputs = (
     Entity<TextInput>,
-    Entity<TextInput>,
-    Entity<TextInput>,
     Entity<EditorState>,
     Entity<EditorState>,
     std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
@@ -373,30 +371,6 @@ impl GridView {
     }
 
     fn init_query_inputs(window: &mut Window, cx: &mut Context<Self>) -> QueryInputs {
-        let find = cx.new(|cx| TextInput::new("Find in loaded rows", cx));
-        let filter = cx.new(|cx| TextInput::new("label contains 7", cx));
-        cx.subscribe(&find, |this, _, event: &InputEvent, cx| match event {
-            InputEvent::Changed => {
-                this.invalidate_scans();
-                this.grid.cursor = MatchCursor::default();
-                this.status.clear();
-                cx.notify();
-            }
-            InputEvent::Submit => this.run_find(true, cx),
-            InputEvent::Cancel => this.status.clear(),
-        })
-        .detach();
-        cx.subscribe(&filter, |this, _, event: &InputEvent, cx| match event {
-            InputEvent::Changed => {
-                this.invalidate_scans();
-                if this.status == "Filtering…" {
-                    this.status.clear();
-                }
-            }
-            InputEvent::Submit => this.apply_filter(cx),
-            InputEvent::Cancel => {}
-        })
-        .detach();
         let editor = cx.new(|cx| TextInput::new("", cx).compact());
         cx.subscribe_in(&editor, window, |this, _, event: &InputEvent, window, cx| {
             this.on_editor_event(event, window, cx);
@@ -436,7 +410,7 @@ impl GridView {
         editor::sql_editor::retain_sql_selection(&sql_input, window, cx);
         let sql_mark_revision = Self::observe_sql_marks(&sql_input, cx);
         let value_editor = cx.new(|cx| EditorState::new(window, cx).placeholder("Edit full value"));
-        (find, filter, editor, sql_input, value_editor, sql_mark_revision)
+        (editor, sql_input, value_editor, sql_mark_revision)
     }
 
     fn init_chrome_inputs(window: &mut Window, cx: &mut Context<Self>) -> (Entity<TextInput>, Entity<TextInput>) {
@@ -544,7 +518,58 @@ impl GridView {
                 _ => {}
             },
         );
-        cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, cell_edit, table_events))
+        let filters = grid::filter_state::FilterState::new(
+            cx.new(|cx| TextInput::new("Find in loaded rows", cx)),
+            cx.new(|cx| TextInput::new("label contains 7", cx)),
+        );
+        let pane = cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, cell_edit, filters, table_events));
+        Self::subscribe_filter_inputs(&pane, cx);
+        pane
+    }
+
+    fn subscribe_filter_inputs(pane: &Entity<grid::grid_pane::GridPane>, cx: &mut Context<Self>) {
+        let (find, filter) = {
+            let filters = &pane.read(cx).filters;
+            (filters.find.clone(), filters.filter.clone())
+        };
+        let owner = pane.downgrade();
+        cx.subscribe(&find, move |this, _, event: &InputEvent, cx| {
+            let Some(pane) = owner.upgrade() else {
+                return;
+            };
+            if &pane != this.active_pane() {
+                pane.update(cx, |pane, _| pane.filters.cursor = MatchCursor::default());
+                return;
+            }
+            match event {
+                InputEvent::Changed => {
+                    this.invalidate_scans();
+                    this.update_filters(cx, |filters| filters.cursor = MatchCursor::default());
+                    this.status.clear();
+                    cx.notify();
+                }
+                InputEvent::Submit => this.run_find(true, cx),
+                InputEvent::Cancel => this.status.clear(),
+            }
+        })
+        .detach();
+        let owner = pane.downgrade();
+        cx.subscribe(&filter, move |this, _, event: &InputEvent, cx| {
+            if owner.upgrade().as_ref() != Some(this.active_pane()) {
+                return;
+            }
+            match event {
+                InputEvent::Changed => {
+                    this.invalidate_scans();
+                    if this.status == "Filtering…" {
+                        this.status.clear();
+                    }
+                }
+                InputEvent::Submit => this.apply_filter(cx),
+                InputEvent::Cancel => {}
+            }
+        })
+        .detach();
     }
 
     fn close_blocker(&self) -> Option<&'static str> {
@@ -656,7 +681,7 @@ impl GridView {
     fn with_source(source: Source, started: Instant, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::prepare_window(window, cx);
         let total = source.total();
-        let (find, filter, editor, sql_input, value_editor, sql_mark_revision) = Self::init_query_inputs(window, cx);
+        let (editor, sql_input, value_editor, sql_mark_revision) = Self::init_query_inputs(window, cx);
         let bookmarks = editor::bookmarks_ui::BookmarkState::install(&sql_input, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
         let (sidebar_search, palette_input) = Self::init_chrome_inputs(window, cx);
@@ -692,7 +717,7 @@ impl GridView {
             queued_drafts: Vec::new(),
             surface_focus,
             table_source: source.clone(),
-            grid: grid_state::GridState::new(pager, source, find, filter),
+            grid: grid_state::GridState::new(pager, source),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -1127,6 +1152,26 @@ impl GridView {
 
     fn update_cell_edit<R>(&self, cx: &mut App, update: impl FnOnce(&mut panel_state::CellEditState) -> R) -> R {
         self.active_pane().update(cx, |pane, _| update(&mut pane.cell_edit))
+    }
+
+    fn filters<'a>(&self, cx: &'a App) -> &'a grid::filter_state::FilterState {
+        &self.active_pane().read(cx).filters
+    }
+
+    fn update_filters<R>(&self, cx: &mut App, update: impl FnOnce(&mut grid::filter_state::FilterState) -> R) -> R {
+        self.active_pane().update(cx, |pane, _| update(&mut pane.filters))
+    }
+
+    fn server_filter<'a>(&self, cx: &'a App) -> &'a server_filter_ui::ServerFilterState {
+        &self.table_pane.read(cx).filters.server
+    }
+
+    fn update_server_filter<R>(
+        &self,
+        cx: &mut App,
+        update: impl FnOnce(&mut server_filter_ui::ServerFilterState) -> R,
+    ) -> R {
+        self.table_pane.update(cx, |pane, _| update(&mut pane.filters.server))
     }
 
     fn table(&self, cx: &App) -> Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>> {

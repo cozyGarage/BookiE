@@ -103,7 +103,7 @@ impl GridView {
             .chain(self.bookmark_actions())
             .chain(self.paste_actions())
             .chain(self.filter_rule_actions())
-            .chain(self.server_filter_actions())
+            .chain(self.server_filter_actions(cx))
             .chain(self.sort_dialog_actions())
             .chain(self.update_actions())
             .chain(self.backup_actions())
@@ -847,11 +847,8 @@ impl GridView {
             "last" => self.grid.pager.last(),
             "fit-visible-columns" => self.fit_visible_grid_columns(window, cx),
             "reset-grid-widths" => self.reset_grid_widths(window, cx),
-            "find" => window.focus(&self.grid.find.read(cx).focus_handle(cx), cx),
-            "filter" => {
-                self.grid.filter_visible = true;
-                window.focus(&self.grid.filter.read(cx).focus_handle(cx), cx);
-            }
+            "find" => window.focus(&self.filters(cx).find.read(cx).focus_handle(cx), cx),
+            "filter" => self.show_filter_input(window, cx),
             "clear-filter" => self.clear_filter(cx),
             "compare" => self.compare(false, cx),
             "detail" => self.toggle_detail(),

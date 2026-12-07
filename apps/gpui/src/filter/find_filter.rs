@@ -5,11 +5,13 @@ impl GridView {
         if self.dataset_count() == 0 || self.find_text(cx).is_empty() {
             return;
         }
-        if !self.grid.cursor.matches.is_empty() && self.grid.cursor.status(false) != "No match" {
+        let cursor = &self.filters(cx).cursor;
+        if !cursor.matches.is_empty() && cursor.status(false) != "No match" {
             self.step_match(forward, cx);
             return;
         }
         let (source, query) = (self.grid.source.clone(), self.find_text(cx));
+        let pane = self.active_pane().clone();
         self.status = "Searching…".into();
         self.begin_background_with_context(
             Work::Scan,
@@ -17,9 +19,13 @@ impl GridView {
             move |cancel| source.find(&query, MAX_FIND_MATCHES, &cancel),
             move |this, found, cx| match found {
                 Ok(found) => {
-                    this.grid.capped = found.capped;
-                    this.grid.cursor.set(found.matches);
-                    this.step_match(forward, cx);
+                    pane.update(cx, |pane, _| {
+                        pane.filters.capped = found.capped;
+                        pane.filters.cursor.set(found.matches);
+                    });
+                    if &pane == this.active_pane() {
+                        this.step_match(forward, cx);
+                    }
                 }
                 Err(message) => this.status = message.into(),
             },
@@ -27,7 +33,7 @@ impl GridView {
     }
 
     pub(crate) fn step_match(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if let Some(row) = self.grid.cursor.step(forward) {
+        if let Some(row) = self.update_filters(cx, |filters| filters.cursor.step(forward)) {
             if self.review_staged_row(Some(row), cx) {
                 return;
             }
@@ -50,15 +56,28 @@ impl GridView {
                 .unwrap_or(0);
             self.grid.cell_cursor = Some(Cursor { row: local, column });
         }
-        self.status = self.grid.cursor.status(self.grid.capped);
+        let filters = self.filters(cx);
+        self.status = filters.cursor.status(filters.capped);
     }
 
     pub(crate) fn find_text(&self, cx: &App) -> String {
-        self.grid.find.read(cx).content().to_string()
+        self.filters(cx).find.read(cx).content().to_string()
+    }
+
+    pub(crate) fn reset_find_cursor(pane: &Entity<crate::grid::grid_pane::GridPane>, cx: &mut App) {
+        pane.update(cx, |pane, _| pane.filters.cursor = MatchCursor::default());
+    }
+
+    pub(crate) fn show_filter_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let filter = self.update_filters(cx, |filters| {
+            filters.filter_visible = true;
+            filters.filter.clone()
+        });
+        window.focus(&filter.read(cx).focus_handle(cx), cx);
     }
 
     pub(crate) fn apply_filter(&mut self, cx: &mut Context<Self>) {
-        let content = self.grid.filter.read(cx).content().to_string();
+        let content = self.filters(cx).filter.read(cx).content().to_string();
         if content.trim().is_empty() {
             return;
         }
@@ -105,10 +124,11 @@ impl GridView {
             return;
         }
         self.invalidate_scans();
-        self.grid.cursor = MatchCursor::default();
-        self.grid
-            .filter
-            .update(cx, |filter, cx| filter.set_content_quiet("", cx));
+        let filter = self.update_filters(cx, |filters| {
+            filters.cursor = MatchCursor::default();
+            filters.filter.clone()
+        });
+        filter.update(cx, |filter, cx| filter.set_content_quiet("", cx));
         self.set_mode(Mode::All);
         self.status.clear();
     }

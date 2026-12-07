@@ -34,14 +34,14 @@ fn rule_filter_refuses_duplicate_result_columns(cx: &mut gpui::TestAppContext) {
         assert_eq!(view.dataset_count(), 2);
         view.open_filter_rule_bar(cx);
         view.set_filter_column("value", cx);
-        view.grid
+        view.filters(cx)
             .rule
             .value
             .clone()
             .unwrap()
             .update(cx, |input, cx| input.set_content("2", cx));
         view.run_filter_rule(cx);
-        assert!(view.grid.rule.open);
+        assert!(view.filters(cx).rule.open);
         assert_eq!(view.dataset_count(), 2);
         assert!(view.status.contains("more than once"), "{}", view.status);
     });

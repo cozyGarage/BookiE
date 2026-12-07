@@ -148,8 +148,8 @@ impl GridView {
                 self.connection_bundle.pending.is_some() || self.connection_bundle.encrypted.is_some()
             }
             Surface::StructureInfo => self.structure.info.is_some(),
-            Surface::FilterRule => self.grid.rule.open,
-            Surface::SortBy => self.grid.sort.open,
+            Surface::FilterRule => self.filters(cx).rule.open,
+            Surface::SortBy => self.filters(cx).sort.open,
             Surface::ValueSearch => self.grid.values.open && !matches!(self.tabs.current(), Tab::Query),
             Surface::DiagramDraft => self.diagram_draft_open(),
             Surface::SnapshotConfirm => self.snapshot_confirmation_open(),
@@ -198,8 +198,8 @@ impl GridView {
             Surface::TablesExport => self.search.tables_export.open = false,
             Surface::ConnectionBundle => self.cancel_connection_import(cx),
             Surface::StructureInfo => self.structure.info = None,
-            Surface::FilterRule => self.grid.rule.open = false,
-            Surface::SortBy => self.grid.sort.open = false,
+            Surface::FilterRule => self.update_filters(cx, |filters| filters.rule.open = false),
+            Surface::SortBy => self.update_filters(cx, |filters| filters.sort.open = false),
             Surface::ValueSearch => self.grid.values.open = false,
             Surface::DiagramDraft => {
                 self.search.diagram.ddl = None;
@@ -355,8 +355,8 @@ impl GridView {
     fn typing_target_focused(&self, window: &Window, cx: &App) -> bool {
         self.cell_edit(cx).active.is_some()
             || self.sql_input.read(cx).focus_handle(cx).is_focused(window)
-            || self.grid.find.read(cx).focus_handle(cx).is_focused(window)
-            || self.grid.filter.read(cx).focus_handle(cx).is_focused(window)
+            || self.filters(cx).find.read(cx).focus_handle(cx).is_focused(window)
+            || self.filters(cx).filter.read(cx).focus_handle(cx).is_focused(window)
             || self.palette.input.read(cx).focus_handle(cx).is_focused(window)
             || self.sidebar.search.read(cx).focus_handle(cx).is_focused(window)
             || self.row_detail_filter.read(cx).focus_handle(cx).is_focused(window)
@@ -481,10 +481,7 @@ impl GridView {
             Command::Undo if self.table_focus(cx).is_focused(window) => self.undo_edit(cx),
             Command::Redo if self.table_focus(cx).is_focused(window) => self.redo_edit(cx),
             Command::Undo | Command::Redo => {}
-            Command::Filter => {
-                self.grid.filter_visible = true;
-                window.focus(&self.grid.filter.read(cx).focus_handle(cx), cx);
-            }
+            Command::Filter => self.show_filter_input(window, cx),
             Command::CopyCells if self.table_focus(cx).is_focused(window) => self.copy_selection(false, cx),
             Command::CopyCellsWithHeaders if self.table_focus(cx).is_focused(window) => self.copy_selection(true, cx),
             Command::CopyCells | Command::CopyCellsWithHeaders => {}
