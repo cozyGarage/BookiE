@@ -5,8 +5,21 @@ use bookie_core::{TableInfo, Value};
 use gpui::TestAppContext;
 use tokio::sync::Notify;
 
+use crate::ui_tests::test_kit::until;
+
 fn scripted_session(script: &Arc<Script>) -> Arc<bookie_gpui::live::LiveSession> {
     scripted_session_with_tables(script, &["orders"])
+}
+
+fn wait_for_signal(cx: &mut TestAppContext, signal: impl std::future::Future<Output = ()>, what: &str) {
+    let foreground = cx.foreground_executor.clone();
+    let background = cx.executor();
+    foreground.block_test(async move {
+        tokio::select! {
+            _ = signal => {},
+            _ = background.timer(std::time::Duration::from_secs(10)) => panic!("{what} timed out"),
+        }
+    });
 }
 
 fn scripted_session_with_tables(script: &Arc<Script>, names: &[&str]) -> Arc<bookie_gpui::live::LiveSession> {
@@ -165,15 +178,6 @@ fn from_another_thread_once_the_driver_is_called(
     })
 }
 
-fn tick_until_idle(view: &gpui::Entity<crate::GridView>, cx: &mut gpui::VisualTestContext) {
-    let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.panel.running.is_some()) {
-        assert!(started.elapsed().as_secs() < 10, "the run must end");
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
-
 #[gpui::test]
 fn stopping_a_query_the_driver_never_confirms_ends_promptly_and_says_the_outcome_is_unconfirmed(
     cx: &mut TestAppContext,
@@ -186,7 +190,7 @@ fn stopping_a_query_the_driver_never_confirms_ends_promptly_and_says_the_outcome
     start_query(&view, cx, &session, "SELECT HELD");
     let stop = view.read_with(cx, |view, _| view.queries.cancel.clone());
     let cancel = from_another_thread_once_the_driver_is_called(dispatch, move || stop.cancel());
-    tick_until_idle(&view, cx);
+    until(&view, cx, "the query ends", |view| view.panel.running.is_none());
     cancel.join().expect("cancel the held operation");
 
     assert_eq!(
@@ -211,7 +215,7 @@ fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut 
     let session = scripted_session(&script);
     let (view, cx) = crate::ui_tests::open(cx);
     start_query(&view, cx, &session, "SELECT BROKEN");
-    tick_until_idle(&view, cx);
+    until(&view, cx, "the query ends", |view| view.panel.running.is_none());
 
     view.read_with(cx, |view, _| {
         let notice = view.notices.items.first().expect("query failure has a notice");
@@ -223,7 +227,7 @@ fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut 
 }
 
 #[gpui::test]
-async fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
+fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let script = Script::new();
     script.on("SELECT N", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
@@ -232,12 +236,9 @@ async fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppCont
     start_query(&view, cx, &session, "SELECT N");
     cx.update(|window, cx| view.update(cx, |view, cx| view.select_tab(0, window, cx)));
     gate.notify_one();
-    let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.panel.running.is_some()) {
-        assert!(started.elapsed().as_secs() < 10, "the released query finishes");
-        cx.run_until_parked();
-        cx.executor().timer(std::time::Duration::from_millis(10)).await;
-    }
+    until(&view, cx, "the released query finishes", |view| {
+        view.panel.running.is_none()
+    });
     view.read_with(cx, |view, _| {
         assert_eq!(view.tabs.active, 0, "completion must not switch tabs");
         let slot = view.run_tabs.slots.last().expect("query result remains available");
@@ -270,7 +271,7 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
     let before = view.read_with(cx, |view, _| view.run_tabs.slots.len());
     cx.update(|_, cx| view.update(cx, |view, _| view.live = Some(second_session.clone())));
     let release = from_another_thread_once_the_driver_is_called(dispatch, move || gate.notify_one());
-    tick_until_idle(&view, cx);
+    until(&view, cx, "the old query ends", |view| view.panel.running.is_none());
     release.join().expect("release the old result");
 
     view.read_with(cx, |view, _| {
@@ -282,7 +283,7 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
     });
 
     start_query(&view, cx, &second_session, "SELECT N");
-    tick_until_idle(&view, cx);
+    until(&view, cx, "the second query ends", |view| view.panel.running.is_none());
     view.read_with(cx, |view, _| {
         let slot = view.run_tabs.slots.last().expect("the second run keeps a tab");
         assert!(slot.failure.is_none(), "{}", view.status);
@@ -298,8 +299,23 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
 fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(cx: &mut TestAppContext) {
     let gate = Arc::new(Notify::new());
     let script = Script::new();
-    script.on("ROWS orders", Reply::AfterGate(gate.clone(), Box::new(numbers(111))));
-    script.on("ROWS items", numbers(222));
+    let (orders_completed, mut orders_completion) = tokio::sync::watch::channel(false);
+    let (items_completed, mut items_completion) = tokio::sync::watch::channel(false);
+    let orders_entered = Arc::new(Notify::new());
+    script.on(
+        "ROWS orders",
+        Reply::Notify(
+            orders_entered.clone(),
+            Box::new(Reply::SignalAfter(
+                orders_completed,
+                Box::new(Reply::AfterGate(gate.clone(), Box::new(numbers(111)))),
+            )),
+        ),
+    );
+    script.on(
+        "ROWS items",
+        Reply::SignalAfter(items_completed, Box::new(numbers(222))),
+    );
     let session = scripted_session_with_tables(&script, &["orders", "items"]);
     let orders = TableInfo {
         schema: None,
@@ -315,27 +331,33 @@ fn a_table_load_overtaken_by_opening_another_table_never_replaces_the_newer_one(
             view.live = Some(session.clone());
             view.catalog.tables = vec![orders.clone(), items.clone()];
             view.open_table_named(&orders, window, cx);
+        })
+    });
+    cx.run_until_parked();
+    wait_for_signal(cx, orders_entered.notified(), "the older table request starts");
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
             view.open_table_named(&items, window, cx);
         })
     });
+    cx.run_until_parked();
+    wait_for_signal(
+        cx,
+        async move { items_completion.changed().await.expect("current table request ends") },
+        "the current table load completes",
+    );
+    cx.run_until_parked();
     gate.notify_one();
-    let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.catalog.grid_table != items) {
-        let (status, grid) = view.read_with(cx, |v, _| (v.status.clone(), v.catalog.grid_table.clone()));
-        assert!(
-            started.elapsed().as_secs() < 10,
-            "the newer table must load; status {status:?} grid {grid:?}"
-        );
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    for _ in 0..20 {
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    wait_for_signal(
+        cx,
+        async move { orders_completion.changed().await.expect("stale table request ends") },
+        "the stale table load completes or is cancelled",
+    );
+    cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert_eq!(view.catalog.grid_table, items, "{}", view.status);
         assert!(matches!(view.tabs.current(), crate::Tab::Table(table) if *table == items));
+        assert_eq!(view.table_source.row(0), vec![crate::Cell::Int(222)]);
     });
 }
 
@@ -433,15 +455,9 @@ fn stopping_a_transaction_statement_the_driver_holds_ends_it_and_keeps_the_trans
     let stop = view.read_with(cx, |view, _| view.transaction_statement().map(|s| s.cancel.clone()));
     let stop = stop.expect("the statement is running");
     let cancel = from_another_thread_once_the_driver_is_called(dispatch, move || stop.cancel());
-    let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.transaction_statement_running()) {
-        assert!(
-            started.elapsed().as_secs() < 10,
-            "Stop must end a held transaction statement"
-        );
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    until(&view, cx, "Stop ends the held transaction statement", |view| {
+        !view.transaction_statement_running()
+    });
     cancel.join().expect("cancel the held operation");
     assert_eq!(script.abandoned(), 1, "the held driver call was dropped");
     view.read_with(cx, |view, _| {
@@ -472,12 +488,7 @@ fn a_reload_that_fails_after_a_save_says_the_save_happened_and_the_reload_did_no
             view.reload_after_save("Saved 1 change".into(), cx);
         })
     });
-    let started = std::time::Instant::now();
-    while view.read_with(cx, |view, _| view.save.busy) {
-        assert!(started.elapsed().as_secs() < 10, "the reload must finish");
-        cx.executor().tick();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+    until(&view, cx, "the reload finishes", |view| !view.save.busy);
     view.read_with(cx, |view, _| {
         assert!(
             view.status

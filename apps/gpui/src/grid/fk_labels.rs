@@ -789,10 +789,9 @@ mod tests {
         });
         view.update(cx, |view, cx| view.request_connection_info(cx));
 
-        crate::ui_tests::test_kit::until_with_context(&view, cx, "composite foreign-key labels", |view, app| {
-            let row = view.grid.source.row(0);
-            view.table(app)
-                .read(app)
+        let (table, row) = view.read_with(cx, |view, app| (view.table(app).clone(), view.grid.source.row(0)));
+        crate::ui_tests::test_kit::until_entity(&table, cx, "composite foreign-key labels", |table| {
+            table
                 .delegate()
                 .fk_labels
                 .get(0, 2, &row[2], |column| row.get(column).cloned())

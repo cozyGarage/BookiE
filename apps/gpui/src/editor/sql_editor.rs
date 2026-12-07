@@ -643,8 +643,9 @@ mod interaction_tests {
                 });
             });
         });
-        crate::ui_tests::test_kit::until_with_context(&view, cx, "completion menu", |view, app| {
-            view.sql_input.read(app).completion_menu_state().open
+        let editor = view.read_with(cx, |view, _| view.sql_input.clone());
+        crate::ui_tests::test_kit::until_entity(&editor, cx, "completion menu", |editor| {
+            editor.completion_menu_state().open
         });
         view.read_with(cx, |view, cx| {
             let editor = view.sql_input.read(cx);
@@ -666,8 +667,8 @@ mod interaction_tests {
                     .update(cx, |editor, cx| editor.show_completions(window, cx))
             })
         });
-        crate::ui_tests::test_kit::until_with_context(&view, cx, "completion menu to reopen", |view, app| {
-            view.sql_input.read(app).completion_menu_state().open
+        crate::ui_tests::test_kit::until_entity(&editor, cx, "completion menu to reopen", |editor| {
+            editor.completion_menu_state().open
         });
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
