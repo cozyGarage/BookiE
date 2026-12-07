@@ -3226,6 +3226,20 @@ fn quick_quit_theme_save_child(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_pending_theme_save_prevents_starting_another_process(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.choose_theme("BookiE Dark", window, cx);
+            view.open_new_window(cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Settings are saving; wait before opening a new window");
+    });
+}
+
+#[gpui::test]
 fn discard_confirmation_keeps_window_open_while_settings_are_saving(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
