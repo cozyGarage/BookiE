@@ -509,15 +509,8 @@ impl GridView {
         }
         self.dark_mode = Theme::current(cx).dark;
         self.fonts.settings.theme = name.to_string();
-        let saved = if cfg!(test) {
-            Ok(())
-        } else {
-            bookie_gpui::font_settings::save(&self.fonts.settings)
-        };
-        self.status = match saved {
-            Ok(()) => format!("Theme: {name}"),
-            Err(error) => format!("Theme: {name} (not saved: {error})"),
-        };
+        self.save_font_settings(cx);
+        self.status = format!("Theme: {name}");
         window.refresh();
     }
 }

@@ -46,11 +46,26 @@ impl PanelState {
     }
 }
 
+pub(crate) fn save_if_current<T>(
+    lock: &std::sync::Mutex<()>,
+    generation: &std::sync::atomic::AtomicU64,
+    revision: u64,
+    save: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<Option<T>> {
+    let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if generation.load(std::sync::atomic::Ordering::SeqCst) != revision {
+        return Ok(None);
+    }
+    save().map(Some)
+}
+
 pub(crate) struct FontState {
     pub settings: bookie_gpui::font_settings::FontSettings,
     pub current: gpui::SharedString,
     pub names: Vec<String>,
     pub save: Option<gpui::Task<()>>,
+    pub save_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub save_lock: std::sync::Arc<std::sync::Mutex<()>>,
 }
 
 impl FontState {
@@ -64,6 +79,8 @@ impl FontState {
             current,
             names,
             save: None,
+            save_generation: Default::default(),
+            save_lock: Default::default(),
         }
     }
 }
@@ -167,5 +184,78 @@ impl RunTabs {
             next_number: 2,
             shown: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod font_save_order_tests {
+    use super::save_if_current;
+    use std::sync::{Mutex, atomic::AtomicU64};
+
+    #[test]
+    fn stale_save_does_not_overwrite_newer_settings() {
+        let lock = Mutex::new(());
+        let generation = AtomicU64::new(2);
+        let saved = Mutex::new(String::new());
+        save_if_current(&lock, &generation, 2, || {
+            *saved.lock().unwrap() = "new".into();
+            Ok(())
+        })
+        .unwrap();
+        save_if_current(&lock, &generation, 1, || {
+            *saved.lock().unwrap() = "old".into();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(*saved.lock().unwrap(), "new");
+    }
+
+    #[test]
+    fn newer_save_follows_an_older_write_already_in_progress() {
+        use std::sync::{Arc, atomic::Ordering, mpsc};
+        let lock = Arc::new(Mutex::new(()));
+        let generation = Arc::new(AtomicU64::new(1));
+        let saved = Arc::new(Mutex::new(String::new()));
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        std::thread::scope(|scope| {
+            let old_lock = lock.clone();
+            let old_generation = generation.clone();
+            let old_saved = saved.clone();
+            let old = scope.spawn(move || {
+                save_if_current(&old_lock, &old_generation, 1, || {
+                    entered_tx.send(()).unwrap();
+                    release_rx.recv().unwrap();
+                    *old_saved.lock().unwrap() = "old".into();
+                    Ok(())
+                })
+                .unwrap();
+            });
+            entered_rx.recv().unwrap();
+            generation.store(2, Ordering::SeqCst);
+            let new_lock = lock.clone();
+            let new_generation = generation.clone();
+            let new_saved = saved.clone();
+            let new = scope.spawn(move || {
+                save_if_current(&new_lock, &new_generation, 2, || {
+                    *new_saved.lock().unwrap() = "new".into();
+                    Ok(())
+                })
+                .unwrap();
+            });
+            release_tx.send(()).unwrap();
+            old.join().unwrap();
+            new.join().unwrap();
+        });
+        assert_eq!(*saved.lock().unwrap(), "new");
+    }
+
+    #[test]
+    fn current_save_failure_is_returned() {
+        let error = save_if_current(&Mutex::new(()), &AtomicU64::new(1), 1, || {
+            Err::<(), _>(std::io::Error::other("disk error"))
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "disk error");
     }
 }
