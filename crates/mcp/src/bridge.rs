@@ -28,11 +28,11 @@ pub trait ConnectionProvider: Send + Sync {
     async fn connection(&self, connection_id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String>;
     async fn connection_for_driver(
         &self,
-        connection_id: Uuid,
-        principal: Principal,
+        _connection_id: Uuid,
+        _principal: Principal,
         _driver_id: &str,
     ) -> Result<Arc<dyn Connection>, String> {
-        self.connection(connection_id, principal).await
+        Err("MCP provider does not verify the authorized engine".into())
     }
     async fn session_epoch(&self, _connection_id: Uuid) -> Option<String> {
         None
