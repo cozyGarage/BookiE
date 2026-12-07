@@ -960,3 +960,11 @@ fn a_copy_from_stdin_block_runs_as_one_statement_with_its_data() {
         ("COPY t FROM STDIN", "1\tit's; DROP TABLE t", true)
     );
 }
+
+#[test]
+fn oversized_copy_is_refused_before_statement_is_owned() {
+    let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES + 1);
+    let sql = format!("COPY t FROM STDIN;\n{data}\n\\.\nSELECT 1;");
+    let error = script_statements(&sql, "postgres").unwrap_err();
+    assert!(error.contains("64 MiB"), "{error}");
+}

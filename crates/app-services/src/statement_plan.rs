@@ -69,6 +69,12 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
         if trimmed.is_empty() {
             continue;
         }
+        if lexing.driver == "postgres"
+            && let Some(copy) = bookie_core::sql_lex::copy_in_parts(trimmed, lexing.driver)
+            && copy.data.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
+        {
+            return Err(crate::tr!("COPY ... FROM STDIN data is larger than 64 MiB"));
+        }
         let start = statement.range.start + original.len() - original.trim_start().len();
         source_ranges.push(start..start + trimmed.len());
         statements.push(trimmed.to_string());
