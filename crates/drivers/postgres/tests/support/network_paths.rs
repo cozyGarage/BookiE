@@ -38,8 +38,8 @@ async fn start_pgbouncer(
         .with_env_var("LISTEN_PORT", port.to_string())
         .with_env_var("MAX_PREPARED_STATEMENTS", prepared.to_string())
         .with_env_var("ADMIN_USERS", "postgres")
-        // Session mode pins one server connection per client connection; the driver pool may open 4.
-        .with_env_var("DEFAULT_POOL_SIZE", "5")
+        // Keep the server pool small so the two-client cancellation cases exercise backend ownership.
+        .with_env_var("DEFAULT_POOL_SIZE", "2")
         .start()
         .await
         .expect("start pgbouncer");
@@ -217,27 +217,41 @@ async fn pgbouncer_without_prepared_statement_tracking_succeeds_or_explains_a_co
     );
 }
 
-async fn query_is_active(observer: &dyn Connection, marker: &str) -> bool {
+async fn active_query_pid(observer: &dyn Connection, marker: &str) -> Option<i64> {
     let result = observer
         .query(&format!(
-            "SELECT count(*)::bigint FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%{marker}%'"
+            "SELECT pid::bigint FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND state = 'active' AND query LIKE '%{marker}%'"
         ))
         .await
         .unwrap();
-    matches!(result.rows.first().and_then(|row| row.first()), Some(Value::Int(count)) if *count > 0)
+    match result.rows.first().and_then(|row| row.first()) {
+        Some(Value::Int(pid)) => Some(*pid),
+        _ => None,
+    }
 }
 
-async fn wait_for_query_state(observer: &dyn Connection, marker: &str, active: bool) {
+async fn query_pid_is_active(observer: &dyn Connection, pid: i64) -> bool {
+    let result = observer
+        .query_params(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid::bigint = $1 AND state = 'active')",
+            &[Value::Int(pid)],
+        )
+        .await
+        .unwrap();
+    matches!(result.rows.first().and_then(|row| row.first()), Some(Value::Bool(true)))
+}
+
+async fn wait_for_query_pid(observer: &dyn Connection, marker: &str) -> i64 {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            if query_is_active(observer, marker).await == active {
-                return;
+            if let Some(pid) = active_query_pid(observer, marker).await {
+                return pid;
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
     })
     .await
-    .unwrap();
+    .unwrap()
 }
 
 async fn check_pool_cancellation(pool_mode: &'static str, target_sql: &'static str, marker: &'static str, write: bool) {
@@ -260,7 +274,7 @@ async fn check_pool_cancellation(pool_mode: &'static str, target_sql: &'static s
             .query_controlled("SELECT pg_sleep(30) /* bookie_pgbouncer_blocker */", &blocker_control)
             .await
     });
-    wait_for_query_state(observer.as_ref(), "bookie_pgbouncer_blocker", true).await;
+    let blocker_pid = wait_for_query_pid(observer.as_ref(), "bookie_pgbouncer_blocker").await;
 
     let target_token = CancellationToken::new();
     let target_control = OperationControl::new(target_token.clone(), None);
@@ -268,13 +282,18 @@ async fn check_pool_cancellation(pool_mode: &'static str, target_sql: &'static s
         let result = target.query_params_controlled(target_sql, &[], &target_control).await;
         (target, result)
     });
-    wait_for_query_state(observer.as_ref(), marker, true).await;
+    let target_pid = wait_for_query_pid(observer.as_ref(), marker).await;
+    assert_ne!(
+        target_pid, blocker_pid,
+        "concurrent pooler clients must use distinct backends"
+    );
     target_token.cancel();
     let (mut target, target_result) = tokio::time::timeout(Duration::from_secs(10), target_task)
         .await
         .unwrap()
         .unwrap();
-    let blocker_kept_running = query_is_active(observer.as_ref(), "bookie_pgbouncer_blocker").await;
+    let blocker_kept_running = query_pid_is_active(observer.as_ref(), blocker_pid).await;
+    let target_stopped = !query_pid_is_active(observer.as_ref(), target_pid).await;
     blocker_token.cancel();
     let blocker_result = tokio::time::timeout(Duration::from_secs(10), blocker_task)
         .await
@@ -283,7 +302,11 @@ async fn check_pool_cancellation(pool_mode: &'static str, target_sql: &'static s
 
     assert!(
         blocker_kept_running,
-        "cancelling one client stopped the other client's query"
+        "cancelling backend {target_pid} stopped the other client's backend {blocker_pid}"
+    );
+    assert!(
+        target_stopped,
+        "cancelled query remained active on backend {target_pid}"
     );
     assert!(
         matches!(target_result, Err(bookie_core::DriverError::Cancelled)),
