@@ -7,6 +7,7 @@ use bookie_gpui::streamed_source::StreamedSource;
 use bookie_results::grid_cursor::Cursor;
 use bookie_results::stream_result_spool::StreamResultSpoolManager;
 use gpui::{App, Entity, TestAppContext};
+use gpui_kit::test::TestWindowExt;
 
 use crate::grid::grid_pane::GridPane;
 use crate::ui_tests::open;
@@ -126,6 +127,81 @@ fn a_query_page_streamed_while_the_table_is_shown_lands_in_the_query_pane(cx: &m
         assert!(Arc::ptr_eq(&view.grid(cx).source, &table_source));
         assert_eq!(snapshot(view.shown_table_pane(), cx), table);
     });
+}
+
+#[gpui::test]
+fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let spool = StreamResultSpoolManager::default().create().unwrap();
+    let source = Arc::new(StreamedSource::new(
+        "SELECT * FROM orders".into(),
+        bookie_gpui::core_bridge::column_infos(),
+        spool.clone(),
+    ));
+    for index in 0..128 {
+        append(&source, &spool, index, "streamed row");
+    }
+    let run = Cell::new(None);
+    let selected = view.read_with(cx, |view, _cx| {
+        view.run_tabs
+            .slots
+            .get(view.run_tabs.active)
+            .map(|slot| slot.run.number)
+    });
+    view.update(cx, |view, cx| {
+        show_query(view, cx);
+        assert!(view.show_stream_page(&run, &source, selected, &Default::default(), cx));
+        view.click_row(100, false, cx);
+        view.place_cursor(Some(Cursor { row: 100, column: 1 }), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let before = view.read_with(cx, |view, cx| {
+        let query = view.query_pane.read(cx);
+        let table = query.table.read(cx);
+        (query.view.selection, query.view.cell_cursor, table.selected_cell())
+    });
+    assert_eq!(before.2, Some((100, 1)));
+    let selected_row_offset = cx.update(|window, cx| {
+        view.update(cx, |_, _| {
+            let viewport = window.find("grid-table-viewport").bounds();
+            let selected = window.find(crate::ui_tests::table_cell_id(100, 1)).bounds();
+            assert!(selected.origin.y >= viewport.origin.y);
+            assert!(selected.origin.y + selected.size.height <= viewport.origin.y + viewport.size.height);
+            selected.origin.y - viewport.origin.y
+        })
+    });
+
+    append(&source, &spool, 128, "later streamed row");
+    view.update(cx, |view, cx| {
+        assert!(view.show_stream_page(&run, &source, selected, &Default::default(), cx));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.read_with(cx, |view, cx| {
+        let query = view.query_pane.read(cx);
+        let table = query.table.read(cx);
+        assert_eq!(query.view.pager.total(), 65);
+        assert_eq!(query.view.selection, before.0);
+        assert_eq!(query.view.cell_cursor, before.1);
+        assert_eq!(table.selected_cell(), before.2);
+    });
+    let selected_row_after = cx.update(|window, cx| {
+        view.update(cx, |_, _| {
+            let viewport = window.find("grid-table-viewport").bounds();
+            let selected = window.find(crate::ui_tests::table_cell_id(100, 1)).bounds();
+            assert!(selected.origin.y >= viewport.origin.y);
+            assert!(selected.origin.y + selected.size.height <= viewport.origin.y + viewport.size.height);
+            selected.origin.y - viewport.origin.y
+        })
+    });
+    assert_eq!(
+        selected_row_after, selected_row_offset,
+        "page arrival preserves the visible row position"
+    );
 }
 
 #[gpui::test]
