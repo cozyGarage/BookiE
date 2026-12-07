@@ -64,7 +64,15 @@ pub(super) async fn recover_after_failure<T>(
         }),
         Ok(Recovered::Completed) => Err(DriverError::Internal(match intent.operation {
             SnapshotIntentOperation::Delete => format!("the snapshot was deleted, but the delete reported: {failure}"),
-            _ => format!("the snapshot was restored and its safety copy kept, but the restore reported: {failure}"),
+            SnapshotIntentOperation::Restore if intent.staging_name.is_none() => {
+                format!("the snapshot was restored without a safety copy, but the restore reported: {failure}")
+            }
+            SnapshotIntentOperation::Restore => {
+                format!("the snapshot was restored and its safety copy kept, but the restore reported: {failure}")
+            }
+            SnapshotIntentOperation::Create => {
+                format!("the snapshot was created, but the operation reported: {failure}")
+            }
         })),
         Err(recovery) => Err(DriverError::OperationOutcomeUnknown {
             source: Box::new(DriverError::Internal(format!(
@@ -123,8 +131,26 @@ async fn recover_restore(
 ) -> Result<bool, DriverError> {
     let (Some(staging), Some(safety_copy)) = (intent.staging_name.as_deref(), intent.safety_copy_name.as_deref())
     else {
+        match intent.phase {
+            SnapshotRecoveryPhase::IntentWritten => return Ok(false),
+            SnapshotRecoveryPhase::NativeRestoreCompleted => {
+                store
+                    .complete_restore(&intent.identity, intent.id, None)
+                    .await
+                    .map_err(storage_error)?;
+                return Ok(true);
+            }
+            SnapshotRecoveryPhase::NativeRestoreDispatched => {
+                return Err(DriverError::OperationOutcomeUnknown {
+                    source: Box::new(DriverError::Internal(
+                        "the native restore may still be running; inspect the database on the server before clearing this operation".into(),
+                    )),
+                });
+            }
+            _ => {}
+        }
         return Err(DriverError::Internal(
-            "the restore intent has no staging database".into(),
+            "the restore intent has neither a staging database nor a valid native restore phase".into(),
         ));
     };
     let source = intent.identity.database_name.as_str();

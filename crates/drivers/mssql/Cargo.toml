@@ -22,11 +22,13 @@ futures.workspace = true
 rust_decimal.workspace = true
 secrecy.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tiberius.workspace = true
 tracing.workspace = true
 tokio.workspace = true
 socket2 = { version = "0.6", features = ["all"] }
 tokio-util = { workspace = true, features = ["compat"] }
+uuid.workspace = true
 
 [dev-dependencies]
 bookie-app-services = { path = "../../app-services" }
@@ -35,7 +37,6 @@ tempfile.workspace = true
 testcontainers.workspace = true
 testcontainers-modules = { workspace = true, features = ["mssql_server"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
-uuid.workspace = true
 
 # The shared conformance suite is included by path and imports tempfile.
 [package.metadata.cargo-shear]
