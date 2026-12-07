@@ -130,7 +130,7 @@ impl GridView {
             qualified_table(&live.driver_id, table.schema.as_deref(), &table.name)
         );
         if self.open_external_sql(&sql, window, cx) {
-            self.sql_input.update(cx, |input, cx| input.focus(window, cx));
+            self.sql_input(cx).update(cx, |input, cx| input.focus(window, cx));
         }
     }
 }

@@ -87,11 +87,11 @@ impl GridView {
         let placeholder = crate::editor_placeholder(&self.keymap);
         if self.editor_hint != placeholder {
             self.editor_hint = placeholder.clone();
-            self.sql_input
+            self.sql_input(cx)
                 .update(cx, |editor, cx| editor.set_placeholder(placeholder, window, cx));
         }
         if std::mem::take(&mut self.focus_editor) {
-            let editor = self.sql_input.read(cx).focus_handle(cx);
+            let editor = self.sql_input(cx).read(cx).focus_handle(cx);
             window.focus(&editor, cx);
         }
         self.prepare_tools(window, cx);
@@ -100,14 +100,15 @@ impl GridView {
         self.viewport_rows = self.viewport_rows_for(window);
         self.sidebar
             .collapse_when_narrow(f32::from(window.viewport_size().width));
-        let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width));
+        let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width), cx);
         let content_width = (f32::from(window.viewport_size().width) - sidebar_width).max(0.0);
         let grid_width = (content_width - self.detail_sidebar_width(content_width)).max(0.0);
         if self.shows_grid() {
             self.sync_table(window, cx);
         }
         if self.synced_width(cx) != grid_width {
-            self.active_pane().update(cx, |pane, _| pane.synced_width = grid_width);
+            self.active_pane(cx)
+                .update(cx, |pane, _| pane.synced_width = grid_width);
             let table = self.table(cx);
             window.on_next_frame(move |_, cx| table.update(cx, |_, cx| cx.notify()));
         }
@@ -319,7 +320,7 @@ impl GridView {
                 .dropdown_menu(crate::menus::command_menu(cx.entity().downgrade(), columns)),
             )
             .children(
-                (self.live.is_none() && self.run_tabs.slots.len() > 1)
+                (self.live.is_none() && self.runs(cx).slots.len() > 1)
                     .then(|| self.grid_icon("compare", "git-compare", "Compare results", theme, cx)),
             )
             .child(self.export_menu_button(theme, cx))
@@ -510,7 +511,7 @@ impl GridView {
     }
 
     fn full_value_editor_overlay(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        if self.private_activity_result() {
+        if self.private_activity_result(cx) {
             return None;
         }
         let editing = self
@@ -749,7 +750,7 @@ impl Render for GridView {
             None
         };
         let surface_overlays = self.surface_overlays(theme, cx);
-        let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width));
+        let sidebar_width = self.displayed_sidebar_width(f32::from(window.viewport_size().width), cx);
         let content_width = f32::from(window.viewport_size().width) - sidebar_width;
         let compact_query = content_width < size::COMPACT_QUERY_WIDTH;
         let content = match self.tabs.current().clone() {
@@ -760,7 +761,7 @@ impl Render for GridView {
             Tab::Diagram => self.diagram_page(theme, cx),
             Tab::Snapshots => self.snapshot_page(theme, cx),
             Tab::Query => {
-                let grid = if self.private_activity_result() {
+                let grid = if self.private_activity_result(cx) {
                     div()
                 } else {
                     self.grid_content(theme, cx)
@@ -815,7 +816,7 @@ impl Render for GridView {
             )
             .child(toolbar)
             .child(self.main_layout(sidebar, tab_row, content))
-            .when(!self.private_activity_result(), |root| {
+            .when(!self.private_activity_result(cx), |root| {
                 root.children(self.row_menu_overlay())
             })
             .child(self.status_bar(theme, f32::from(window.viewport_size().width), cx))

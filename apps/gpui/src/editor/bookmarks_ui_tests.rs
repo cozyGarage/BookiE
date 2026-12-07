@@ -14,7 +14,7 @@ fn open_script(cx: &mut TestAppContext) -> (Entity<GridView>, &mut VisualTestCon
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value(SCRIPT, window, cx);
                 input.focus(window, cx);
             });
@@ -27,7 +27,7 @@ fn open_script(cx: &mut TestAppContext) -> (Entity<GridView>, &mut VisualTestCon
 fn move_to(view: &Entity<GridView>, line: u32, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_cursor_position(Position::new(line, 0), window, cx)
             })
         })
@@ -39,7 +39,7 @@ fn marked(view: &Entity<GridView>, cx: &mut VisualTestContext) -> Vec<u32> {
 }
 
 fn cursor_line(view: &Entity<GridView>, cx: &mut VisualTestContext) -> u32 {
-    view.read_with(cx, |view, cx| view.sql_input.read(cx).cursor_position().line)
+    view.read_with(cx, |view, cx| view.sql_input(cx).read(cx).cursor_position().line)
 }
 
 fn run(view: &Entity<GridView>, id: &'static str, cx: &mut VisualTestContext) {
@@ -163,7 +163,7 @@ fn bookmarks_on_deleted_lines_are_dropped(cx: &mut TestAppContext) {
     }
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT 1;\nSELECT 4;\nSELECT 5;", window, cx);
             })
         })
@@ -197,7 +197,8 @@ fn bookmarks_come_back_with_a_reopened_closed_query(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.search.closed = Default::default();
-            view.sql_input.update(cx, |input, cx| input.set_value("", window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value("", window, cx));
             view.forget_bookmarks();
         })
     });

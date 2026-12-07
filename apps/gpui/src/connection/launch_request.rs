@@ -435,7 +435,7 @@ mod tests {
             view.update(app, |view, app| view.apply_opened_sql(window, app));
         });
         view.read_with(cx, |view, cx| {
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 99;");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 99;");
         });
     }
 
@@ -448,7 +448,7 @@ mod tests {
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
             assert!(view.status.contains("Open one file or connection URL at a time"));
-            assert!(view.sql_input.read(cx).value().is_empty());
+            assert!(view.sql_input(cx).read(cx).value().is_empty());
         });
     }
 
@@ -469,7 +469,7 @@ mod tests {
         });
         view.read_with(cx, |view, cx| {
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 42;");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 42;");
             assert!(view.status.starts_with("Opened "), "{}", view.status);
         });
     }
@@ -494,7 +494,7 @@ mod tests {
             view.update(cx, |view, cx| view.apply_opened_sql(window, cx));
         });
         view.read_with(cx, |view, cx| {
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1;");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 1;");
         });
     }
 
@@ -517,7 +517,7 @@ mod tests {
         });
         view.read_with(cx, |view, cx| {
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Settings);
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'draft';");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'draft';");
             assert!(view.status.contains("editor is not empty"), "{}", view.status);
         });
     }
@@ -538,7 +538,7 @@ mod tests {
         cx.update(|window, cx| window.render_frame(cx));
         view.read_with(cx, |view, cx| {
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 7;");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 7;");
             assert!(!view.status.contains("Connect to a database"), "{}", view.status);
         });
     }

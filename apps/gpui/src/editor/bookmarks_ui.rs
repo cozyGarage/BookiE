@@ -103,7 +103,7 @@ impl GridView {
             return;
         }
         self.prune_bookmarks(cx);
-        let line = self.sql_input.read(cx).cursor_position().line;
+        let line = self.sql_input(cx).read(cx).cursor_position().line;
         let toggled = self.bookmarks.set.borrow_mut().toggle(line);
         self.status = match toggled {
             Toggled::Added => format!("Bookmarked line {}", line + 1),
@@ -118,7 +118,7 @@ impl GridView {
             return;
         }
         self.prune_bookmarks(cx);
-        let from = self.sql_input.read(cx).cursor_position().line;
+        let from = self.sql_input(cx).read(cx).cursor_position().line;
         let target = self.bookmarks.set.borrow().step(from, forward);
         let Some(line) = target else {
             self.status = if self.bookmarks.is_empty() {
@@ -129,7 +129,7 @@ impl GridView {
             cx.notify();
             return;
         };
-        self.sql_input.update(cx, |editor, cx| {
+        self.sql_input(cx).update(cx, |editor, cx| {
             editor.set_cursor_position(Position::new(line, 0), window, cx)
         });
         self.status = format!("Bookmark on line {}", line + 1);
@@ -163,11 +163,11 @@ impl GridView {
     }
 
     fn editor_line_count(&self, cx: &App) -> u32 {
-        u32::try_from(self.sql_input.read(cx).text().lines_len()).unwrap_or(u32::MAX)
+        u32::try_from(self.sql_input(cx).read(cx).text().lines_len()).unwrap_or(u32::MAX)
     }
 
     fn redraw_bookmarks(&mut self, cx: &mut Context<Self>) {
-        self.sql_input.update(cx, |_, cx| cx.notify());
+        self.sql_input(cx).update(cx, |_, cx| cx.notify());
         cx.notify();
     }
 }

@@ -105,6 +105,9 @@ fn new_query_from_the_table_menu_prefills_a_quoted_select(cx: &mut TestAppContex
     });
     view.read_with(cx, |view, cx| {
         assert_eq!(view.tabs.current(), &Tab::Query);
-        assert_eq!(view.sql_input.read(cx).value().as_ref(), "SELECT * FROM \"customers\";");
+        assert_eq!(
+            view.sql_input(cx).read(cx).value().as_ref(),
+            "SELECT * FROM \"customers\";"
+        );
     });
 }

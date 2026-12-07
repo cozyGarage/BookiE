@@ -174,7 +174,7 @@ impl SurfaceFocus {
 }
 
 struct GridView {
-    query_pane: Entity<grid::grid_pane::GridPane>,
+    query_tab: Entity<editor::query_tab::QueryTab>,
     table_panes: Vec<(bookie_core::TableInfo, Entity<grid::grid_pane::GridPane>)>,
     _focus_lost: gpui::Subscription,
     keystroke_hook: Option<gpui::Subscription>,
@@ -197,7 +197,6 @@ struct GridView {
     closed_drafts: Option<bookie_app_services::closed_drafts::ClosedDraftStore>,
     workspace: connection::workspace_tabs::WorkspaceSync,
     recovered_query_context: Option<(Option<uuid::Uuid>, Option<String>)>,
-    last_edit: Option<gpui_kit::component::input::Position>,
     table_sizes: bookie_app_services::table_sizes::SizeIndex,
     row_inspector: row_inspector_ui::RowInspector,
     wrap_text: bool,
@@ -225,12 +224,8 @@ struct GridView {
     tabs: Tabs,
     window_title_state: Option<(Tab, bool)>,
     tab_scroll: ScrollHandle,
-    sql_input: Entity<EditorState>,
-    sql_mark_revision: std::rc::Rc<editor::sql_editor_marks::SqlMarkRevision>,
     bookmarks: editor::bookmarks_ui::BookmarkState,
     pub(crate) sql_snippets: Option<Vec<bookie_app_services::snippets::Snippet>>,
-    sql_snippet_session: Option<sql_editor::SqlSnippetSession>,
-    run_tabs: panel_state::RunTabs,
     check_histories: Vec<(String, bookie_app_services::checks::History)>,
     palette: palette_state::PaletteState,
     favorites: favorites_ui::FavoritesState,
@@ -362,8 +357,10 @@ impl GridView {
         view.catalog.connection.clear();
         view.catalog.database.clear();
         view.catalog.tables.clear();
-        view.run_tabs.slots.clear();
-        view.run_tabs.next_number = 1;
+        view.update_runs(cx, |runs| {
+            runs.slots.clear();
+            runs.next_number = 1;
+        });
         view
     }
 
@@ -389,7 +386,8 @@ impl GridView {
             &sql_input,
             |this, input, event: &gpui_kit::component::input::InputEvent, cx| {
                 if matches!(event, gpui_kit::component::input::InputEvent::Change) {
-                    this.last_edit = Some(input.read(cx).cursor_position());
+                    let position = input.read(cx).cursor_position();
+                    this.query_tab.update(cx, |tab, _| tab.last_edit = Some(position));
                 }
                 if matches!(
                     event,
@@ -400,8 +398,8 @@ impl GridView {
             },
         )
         .detach();
-        cx.subscribe(&sql_input, |this, _, event: &InputEditsEvent, _| {
-            this.update_sql_snippet_edits(event);
+        cx.subscribe(&sql_input, |this, _, event: &InputEditsEvent, cx| {
+            this.update_sql_snippet_edits(event, cx);
         })
         .detach();
         editor::sql_editor::retain_sql_selection(&sql_input, window, cx);
@@ -566,7 +564,7 @@ impl GridView {
             let Some(pane) = owner.upgrade() else {
                 return;
             };
-            if &pane != this.active_pane() {
+            if pane != this.active_pane(cx) {
                 pane.update(cx, |pane, _| pane.filters.cursor = MatchCursor::default());
                 return;
             }
@@ -584,7 +582,7 @@ impl GridView {
         .detach();
         let owner = pane.downgrade();
         cx.subscribe(&filter, move |this, _, event: &InputEvent, cx| {
-            if owner.upgrade().as_ref() != Some(this.active_pane()) {
+            if owner.upgrade() != Some(this.active_pane(cx)) {
                 return;
             }
             match event {
@@ -740,12 +738,20 @@ impl GridView {
 
         let (approval, host_key) = Self::install_prompts(cx);
         let focus_lost = cx.on_focus_lost(window, |this, window, cx| {
-            if this.panes().any(|pane| pane.read(cx).focus.is_focused(window)) {
+            if this.panes(cx).any(|pane| pane.read(cx).focus.is_focused(window)) {
                 window.focus(&this.root_focus, cx);
             }
         });
+        let query_tab = cx.new(|_| {
+            editor::query_tab::QueryTab::new(
+                query_pane,
+                sql_input,
+                sql_mark_revision,
+                panel_state::RunTabs::new(runs::RunSlot::new(first_run(total), None)),
+            )
+        });
         let view = GridView {
-            query_pane,
+            query_tab,
             table_panes: vec![(
                 bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE),
                 table_pane,
@@ -758,8 +764,6 @@ impl GridView {
             surface_focus,
             saved_filters: Default::default(),
             value_search: Default::default(),
-            sql_input,
-            sql_mark_revision,
             bookmarks,
             palette: palette_state::PaletteState::new(palette_input),
             favorites: favorites_ui::FavoritesState::default(),
@@ -808,7 +812,6 @@ impl GridView {
             closed_drafts: Self::closed_draft_store(),
             workspace: connection::workspace_tabs::WorkspaceSync::open(),
             recovered_query_context: None,
-            last_edit: None,
             table_sizes: Default::default(),
             row_inspector: Default::default(),
             wrap_text: false,
@@ -829,8 +832,6 @@ impl GridView {
             window_title_state: None,
             tab_scroll: ScrollHandle::new(),
             sql_snippets: cfg!(test).then(Vec::new),
-            sql_snippet_session: None,
-            run_tabs: panel_state::RunTabs::new(runs::RunSlot::new(first_run(total), None)),
             viewport_rows: 10,
             dark_mode: Theme::current(cx).dark,
             privacy_mode: false,
@@ -936,7 +937,7 @@ impl GridView {
     }
 
     fn dataset_count(&self, cx: &App) -> u64 {
-        if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
+        if matches!(self.tabs.current(), Tab::Query) && self.runs(cx).slots.is_empty() {
             return 0;
         }
         self.grid(cx).dataset_count()
@@ -1010,14 +1011,14 @@ impl GridView {
     }
 
     fn resize_pages(&self, size: u64, cx: &mut App) {
-        for pane in self.panes() {
+        for pane in self.panes(cx) {
             pane.update(cx, |pane, _| pane.view.pager = pane.view.pager.resized(size));
         }
     }
 
     fn toggle_append_pages(&self, cx: &mut App) {
         let append = !self.grid(cx).pager.append;
-        for pane in self.panes() {
+        for pane in self.panes(cx) {
             pane.update(cx, |pane, _| pane.view.pager.append = append);
         }
     }
@@ -1065,7 +1066,7 @@ impl GridView {
         match work_kind {
             Work::Load => self.invalidate_load(),
             Work::Tool(kind) => self.tool_jobs.entry(kind).or_default().invalidate(),
-            Work::Query => self.invalidate_query(),
+            Work::Query => self.invalidate_query(cx),
             Work::Scan => self.invalidate_scans(),
             Work::Count => self.counts.invalidate(),
             Work::Chart => self.charts.invalidate(),
@@ -1151,9 +1152,9 @@ impl GridView {
         self.charts.invalidate();
     }
 
-    fn invalidate_query(&mut self) {
+    fn invalidate_query(&mut self, cx: &App) {
         self.queries.invalidate();
-        for stream in self.run_tabs.slots.iter().filter_map(runs::RunSlot::streamed) {
+        for stream in self.runs(cx).slots.iter().filter_map(runs::RunSlot::streamed) {
             stream.finish(bookie_results::stream_page_cache::StreamTerminal::Cancelled);
         }
         self.panel.running = None;
@@ -1187,36 +1188,36 @@ impl GridView {
         })
     }
 
-    fn active_pane(&self) -> &Entity<grid::grid_pane::GridPane> {
+    fn active_pane(&self, cx: &App) -> Entity<grid::grid_pane::GridPane> {
         if self.grid_is_query {
-            &self.query_pane
+            self.query_pane(cx)
         } else {
-            self.shown_table_pane()
+            self.shown_table_pane(cx)
         }
     }
 
-    fn panes(&self) -> impl Iterator<Item = &Entity<grid::grid_pane::GridPane>> {
-        std::iter::once(&self.query_pane).chain(self.table_panes.iter().map(|(_, pane)| pane))
+    fn panes<'a>(&'a self, cx: &App) -> impl Iterator<Item = Entity<grid::grid_pane::GridPane>> + use<'a> {
+        std::iter::once(self.query_pane(cx)).chain(self.table_panes.iter().map(|(_, pane)| pane.clone()))
     }
 
     fn cell_edit<'a>(&self, cx: &'a App) -> &'a panel_state::CellEditState {
-        &self.active_pane().read(cx).cell_edit
+        &self.active_pane(cx).read(cx).cell_edit
     }
 
     fn update_cell_edit<R>(&self, cx: &mut App, update: impl FnOnce(&mut panel_state::CellEditState) -> R) -> R {
-        self.active_pane().update(cx, |pane, _| update(&mut pane.cell_edit))
+        self.active_pane(cx).update(cx, |pane, _| update(&mut pane.cell_edit))
     }
 
     fn filters<'a>(&self, cx: &'a App) -> &'a grid::filter_state::FilterState {
-        &self.active_pane().read(cx).filters
+        &self.active_pane(cx).read(cx).filters
     }
 
     fn update_filters<R>(&self, cx: &mut App, update: impl FnOnce(&mut grid::filter_state::FilterState) -> R) -> R {
-        self.active_pane().update(cx, |pane, _| update(&mut pane.filters))
+        self.active_pane(cx).update(cx, |pane, _| update(&mut pane.filters))
     }
 
     fn server_filter<'a>(&self, cx: &'a App) -> &'a server_filter_ui::ServerFilterState {
-        &self.shown_table_pane().read(cx).filters.server
+        &self.shown_table_pane(cx).read(cx).filters.server
     }
 
     fn update_server_filter<R>(
@@ -1224,28 +1225,28 @@ impl GridView {
         cx: &mut App,
         update: impl FnOnce(&mut server_filter_ui::ServerFilterState) -> R,
     ) -> R {
-        self.shown_table_pane()
+        self.shown_table_pane(cx)
             .update(cx, |pane, _| update(&mut pane.filters.server))
     }
 
     fn grid<'a>(&self, cx: &'a App) -> &'a grid::view_state::ViewState {
-        &self.active_pane().read(cx).view
+        &self.active_pane(cx).read(cx).view
     }
 
     fn update_grid<R>(&self, cx: &mut App, update: impl FnOnce(&mut grid::view_state::ViewState) -> R) -> R {
-        self.active_pane().update(cx, |pane, _| update(&mut pane.view))
+        self.active_pane(cx).update(cx, |pane, _| update(&mut pane.view))
     }
 
     fn table(&self, cx: &App) -> Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>> {
-        self.active_pane().read(cx).table.clone()
+        self.active_pane(cx).read(cx).table.clone()
     }
 
     fn table_focus(&self, cx: &App) -> FocusHandle {
-        self.active_pane().read(cx).focus.clone()
+        self.active_pane(cx).read(cx).focus.clone()
     }
 
     fn synced_width(&self, cx: &App) -> f32 {
-        self.active_pane().read(cx).synced_width
+        self.active_pane(cx).read(cx).synced_width
     }
 
     fn focus_grid(&self, window: &mut Window, cx: &mut App) {

@@ -271,8 +271,9 @@ fn loading_a_table_resets_only_its_own_grid_matches(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_first_two_orders(cx);
     view.update(cx, |view, cx| {
         view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
-        view.query_pane.update(cx, |pane, _| pane.filters.cursor.set(vec![0]));
-        let source = view.shown_table_pane().read(cx).view.source.clone();
+        view.query_pane(cx)
+            .update(cx, |pane, _| pane.filters.cursor.set(vec![0]));
+        let source = view.shown_table_pane(cx).read(cx).view.source.clone();
         assert!(view.show_loaded_table(bookie_gpui::shell::table_info("customers"), source, cx));
     });
     view.read_with(cx, |view, cx| {
@@ -280,14 +281,14 @@ fn loading_a_table_resets_only_its_own_grid_matches(cx: &mut TestAppContext) {
             view.filters(cx).cursor.matches.is_empty(),
             "a new table drops the old matches"
         );
-        assert_eq!(view.query_pane.read(cx).filters.cursor.matches, vec![0]);
+        assert_eq!(view.query_pane(cx).read(cx).filters.cursor.matches, vec![0]);
     });
 
     view.update(cx, |view, cx| {
         view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
         view.tabs.open_query();
         view.sync_grid_owner(cx);
-        let source = view.shown_table_pane().read(cx).view.source.clone();
+        let source = view.shown_table_pane(cx).read(cx).view.source.clone();
         assert!(view.cache_loaded_table(bookie_gpui::shell::table_info("orders"), source, cx));
     });
     view.read_with(cx, |view, cx| {

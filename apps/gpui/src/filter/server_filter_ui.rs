@@ -80,7 +80,7 @@ impl GridView {
         };
         let driver_id = self.live.as_ref().map_or("sqlite", |live| live.driver_id.as_str());
         let names = self
-            .shown_table_pane()
+            .shown_table_pane(cx)
             .read(cx)
             .view
             .source
@@ -148,7 +148,7 @@ impl GridView {
             return;
         }
         let table = self.grid_table().clone();
-        let pane = self.shown_table_pane().clone();
+        let pane = self.shown_table_pane(cx);
         let sort = self.table_sort(&table, cx).cloned();
         let local_sort = pane.read(cx).view.local_sort.clone();
         let keep_local_sort = local_sort.clone();

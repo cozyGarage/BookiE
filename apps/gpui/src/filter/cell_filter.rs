@@ -4,7 +4,7 @@ use crate::*;
 
 impl GridView {
     pub(crate) fn cell_filter_enabled(&self, cx: &App) -> bool {
-        self.grid(cx).cell_cursor.is_some() && self.grid(cx).compare.is_none() && self.status_shows_grid()
+        self.grid(cx).cell_cursor.is_some() && self.grid(cx).compare.is_none() && self.status_shows_grid(cx)
     }
 
     pub(crate) fn filter_by_active_cell(&mut self, exclude: bool, cx: &mut Context<Self>) {

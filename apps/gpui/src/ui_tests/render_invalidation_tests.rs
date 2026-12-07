@@ -35,3 +35,22 @@ fn one_notify_renders_every_window_part_once(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(render_probe::take(), parts(1));
 }
+
+#[gpui::test]
+fn typing_in_the_sql_editor_renders_every_window_part_once(cx: &mut TestAppContext) {
+    let (view, cx, _orders) = open_live(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner(cx);
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_input("S");
+    cx.run_until_parked();
+    render_probe::take();
+    cx.simulate_input("E");
+    cx.run_until_parked();
+    assert_eq!(render_probe::take(), parts(1));
+}

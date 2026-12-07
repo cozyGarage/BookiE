@@ -103,9 +103,9 @@ fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut Test
         assert!(matches!(view.tabs.current(), bookie_gpui::shell::Tab::Home));
         assert!(view.catalog.tables.is_empty());
         assert_eq!(view.grid(cx).source.total(), 0);
-        assert!(view.run_tabs.slots.is_empty());
+        assert!(view.runs(cx).slots.is_empty());
         view.run_sql("SELECT 1".into(), cx);
-        assert!(view.run_tabs.slots.is_empty());
+        assert!(view.runs(cx).slots.is_empty());
         assert!(view.status.contains("Connect"));
     });
     cx.run_until_parked();
@@ -473,8 +473,8 @@ fn closing_a_run_forgets_the_undo_history_so_redo_cannot_stage_an_edit_in_anothe
     });
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.close_run(1, cx)));
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.run_tabs.slots.len(), 1, "the active run closed: {}", view.status)
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.runs(cx).slots.len(), 1, "the active run closed: {}", view.status)
     });
     cx.simulate_keystrokes("ctrl-y");
     view.read_with(cx, |view, cx| {
@@ -521,7 +521,7 @@ fn a_table_loaded_behind_the_query_grid_starts_with_its_own_undo_history(cx: &mu
         view.tabs.open_query();
         view.sync_grid_owner(cx);
         let other = bookie_gpui::shell::table_info("other_table");
-        let source = view.shown_table_pane().read(cx).view.source.clone();
+        let source = view.shown_table_pane(cx).read(cx).view.source.clone();
         assert!(view.cache_loaded_table(other.clone(), source, cx));
         let table = &view.table_pane_for(&other).unwrap().read(cx).cell_edit;
         assert!(
@@ -529,7 +529,7 @@ fn a_table_loaded_behind_the_query_grid_starts_with_its_own_undo_history(cx: &mu
             "the new table starts with no history"
         );
         assert_eq!(
-            view.shown_table_pane().read(cx).cell_edit.redo.len(),
+            view.shown_table_pane(cx).read(cx).cell_edit.redo.len(),
             1,
             "the first table keeps its own history"
         );
@@ -549,11 +549,11 @@ fn query_and_table_edits_stay_in_their_own_grid(cx: &mut TestAppContext) {
             view.sync_grid_owner(cx);
             view.add_run(None, cx);
             view.record_edit((2, 1), query_value.clone(), cx);
-            let query = &view.query_pane.read(cx).cell_edit;
+            let query = &view.query_pane(cx).read(cx).cell_edit;
             assert_eq!(query.edits.len(), 1);
             assert_eq!(query.edits.get(&(2, 1)), Some(&query_value));
             assert_eq!(query.undo.len(), 1);
-            let staged = &view.shown_table_pane().read(cx).cell_edit;
+            let staged = &view.shown_table_pane(cx).read(cx).cell_edit;
             assert_eq!(staged.edits.len(), 1);
             assert_eq!(staged.edits.get(&(1, 1)), Some(&table_value));
             assert_eq!(staged.undo.len(), 1);
@@ -561,7 +561,7 @@ fn query_and_table_edits_stay_in_their_own_grid(cx: &mut TestAppContext) {
             view.undo_edit(cx);
             assert!(view.cell_edit(cx).edits.is_empty(), "undo only touches the query grid");
             assert_eq!(
-                view.shown_table_pane().read(cx).cell_edit.edits.get(&(1, 1)),
+                view.shown_table_pane(cx).read(cx).cell_edit.edits.get(&(1, 1)),
                 Some(&table_value)
             );
 
@@ -784,9 +784,9 @@ fn a_find_started_on_one_grid_never_lands_on_the_other(cx: &mut TestAppContext) 
             view.filters(cx).cursor.matches.is_empty(),
             "the query grid got the table matches"
         );
-        assert!(view.shown_table_pane().read(cx).filters.cursor.matches.is_empty());
+        assert!(view.shown_table_pane(cx).read(cx).filters.cursor.matches.is_empty());
         assert_eq!(
-            view.shown_table_pane().read(cx).filters.find.read(cx).content(),
+            view.shown_table_pane(cx).read(cx).filters.find.read(cx).content(),
             "Sample 7"
         );
     });
@@ -1356,7 +1356,7 @@ fn the_quick_switcher_lists_favorites_first_and_opens_one_in_the_editor(cx: &mut
     view.read_with(cx, |view, cx| {
         assert_eq!(*view.tabs.current(), bookie_gpui::shell::Tab::Query);
         assert_eq!(
-            view.sql_input.read(cx).value(),
+            view.sql_input(cx).read(cx).value(),
             "SELECT * FROM orders WHERE total > 100"
         );
     });
@@ -1569,7 +1569,7 @@ fn favorites_are_saved_from_the_editor_listed_loaded_and_deleted(cx: &mut TestAp
             view.favorites.path = Some(file.clone());
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
         })
     });
@@ -1587,7 +1587,8 @@ fn favorites_are_saved_from_the_editor_listed_loaded_and_deleted(cx: &mut TestAp
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| input.set_value("", window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value("", window, cx));
         })
     });
     cx.simulate_keystrokes("ctrl-shift-b");
@@ -1600,7 +1601,7 @@ fn favorites_are_saved_from_the_editor_listed_loaded_and_deleted(cx: &mut TestAp
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value(),
+            view.sql_input(cx).read(cx).value(),
             "SELECT 1",
             "the favorite fills the editor"
         );
@@ -1632,7 +1633,7 @@ fn favorite_storage_failures_are_reported_in_notifications(cx: &mut TestAppConte
             view.favorites.path = Some(directory.path().to_path_buf());
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
             view.save_favorite(cx);
         });
@@ -1760,8 +1761,8 @@ fn the_query_and_the_table_each_draw_their_own_table_state(cx: &mut TestAppConte
     let (view, cx) = open(cx);
     let (table_side, query_side) = view.read_with(cx, |view, app| {
         (
-            view.shown_table_pane().read(app).table.clone(),
-            view.query_pane.read(app).table.clone(),
+            view.shown_table_pane(app).read(app).table.clone(),
+            view.query_pane(app).read(app).table.clone(),
         )
     });
     assert_ne!(table_side.entity_id(), query_side.entity_id());
@@ -2499,12 +2500,12 @@ fn ctrl_t_opens_one_query_tab_and_disconnected_execution_is_refused(cx: &mut Tes
     cx.simulate_keystrokes("ctrl-t");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.tabs.current(), &Tab::Query);
-        assert_eq!(view.run_tabs.slots.len(), 1);
+        assert_eq!(view.runs(cx).slots.len(), 1);
         assert_eq!(view.dataset_count(cx), 150_000);
     });
     cx.simulate_keystrokes("ctrl-enter");
-    view.read_with(cx, |view, _| {
-        assert_eq!((view.run_tabs.slots.len(), view.run_tabs.active), (1, 0));
+    view.read_with(cx, |view, cx| {
+        assert_eq!((view.runs(cx).slots.len(), view.runs(cx).active), (1, 0));
         assert!(view.status.contains("Connect to a database"));
     });
     cx.simulate_keystrokes("ctrl-t");
@@ -2540,7 +2541,7 @@ fn selecting_the_active_result_keeps_its_filter_and_selection(cx: &mut TestAppCo
                 cx,
             );
             view.click_row(1, false, cx);
-            view.select_run(view.run_tabs.active, cx);
+            view.select_run(view.runs(cx).active, cx);
             assert_eq!(view.dataset_count(cx), 2);
             assert_eq!(view.grid(cx).selection.map(|selection| selection.focus), Some(1));
         });
@@ -2603,9 +2604,9 @@ fn switching_results_keeps_an_active_cell_editor_open(cx: &mut TestAppContext) {
                 .editor
                 .clone()
                 .update(cx, |editor, cx| editor.set_content("result draft", cx));
-            let active_run = view.run_tabs.active;
+            let active_run = view.runs(cx).active;
             view.select_run(0, cx);
-            assert_eq!(view.run_tabs.active, active_run);
+            assert_eq!(view.runs(cx).active, active_run);
         });
     });
     view.read_with(cx, |view, cx| {
@@ -2624,19 +2625,19 @@ fn closing_runs_releases_edits_and_allows_a_new_run_after_the_last_close(cx: &mu
             view.add_run(None, cx);
             view.update_cell_edit(cx, |edit| edit.edits.insert((1, 1), Cell::Text("second".into())));
             view.close_run(0, cx);
-            assert_eq!(view.run_tabs.slots.len(), 2);
+            assert_eq!(view.runs(cx).slots.len(), 2);
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("second".into()));
             assert!(view.status.contains("Discard all view-only edits"));
             view.discard_view_edits(cx);
             view.close_run(0, cx);
-            assert_eq!(view.run_tabs.slots.len(), 1);
+            assert_eq!(view.runs(cx).slots.len(), 1);
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("Sample 1".into()));
             view.close_run(0, cx);
-            assert!(view.run_tabs.slots.is_empty());
+            assert!(view.runs(cx).slots.is_empty());
             assert!(view.cell_edit(cx).edits.is_empty());
             assert_eq!(view.dataset_count(cx), 0);
             view.add_run(None, cx);
-            assert_eq!(view.run_tabs.slots[0].run.number, 3);
+            assert_eq!(view.runs(cx).slots[0].run.number, 3);
             assert!(view.cell_edit(cx).edits.is_empty());
         });
     });
@@ -2653,8 +2654,8 @@ fn closing_the_final_run_renders_an_empty_result_pane(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.run_tabs.slots.is_empty());
+    view.read_with(cx, |view, cx| {
+        assert!(view.runs(cx).slots.is_empty());
         assert_eq!(view.status, "No results");
     });
 }
@@ -2736,8 +2737,8 @@ fn closing_query_tab_releases_its_runs_and_keeps_table_edits(cx: &mut TestAppCon
             view.add_run(None, cx);
             let index = view.tabs.active;
             view.close_tab(index, cx);
-            assert!(view.run_tabs.slots.is_empty());
-            assert!(view.run_tabs.slots.is_empty());
+            assert!(view.runs(cx).slots.is_empty());
+            assert!(view.runs(cx).slots.is_empty());
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("table".into()));
             view.tabs.open_query();
             view.sync_grid_owner(cx);
@@ -2764,7 +2765,7 @@ fn closing_an_inactive_query_tab_preserves_the_table(cx: &mut TestAppContext) {
                 .open_table(&bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE));
             view.sync_grid_owner(cx);
             view.close_tab(query, cx);
-            assert!(view.run_tabs.slots.is_empty());
+            assert!(view.runs(cx).slots.is_empty());
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("table".into()));
         })
     });
@@ -2788,7 +2789,7 @@ fn closing_query_from_home_restores_the_table_owner(cx: &mut TestAppContext) {
             view.tabs
                 .open_table(&bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE));
             view.sync_grid_owner(cx);
-            assert!(view.run_tabs.slots.is_empty());
+            assert!(view.runs(cx).slots.is_empty());
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("table".into()));
         })
     });
@@ -2848,7 +2849,7 @@ fn the_command_palette_can_close_the_current_result(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-t ctrl-shift-p");
     cx.simulate_input("close current result");
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert!(view.run_tabs.slots.is_empty()));
+    view.read_with(cx, |view, cx| assert!(view.runs(cx).slots.is_empty()));
 }
 
 #[gpui::test]
@@ -2861,11 +2862,11 @@ fn the_command_palette_navigates_between_results(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("previous result");
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert_eq!(view.run_tabs.active, 0));
+    view.read_with(cx, |view, cx| assert_eq!(view.runs(cx).active, 0));
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("next result");
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| assert_eq!(view.run_tabs.active, 1));
+    view.read_with(cx, |view, cx| assert_eq!(view.runs(cx).active, 1));
 }
 
 #[gpui::test]
@@ -2936,7 +2937,7 @@ fn selecting_a_result_scrolls_its_tab_into_view(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert!(view.run_tabs.scroll.offset().x < gpui::px(0.0)));
+    view.read_with(cx, |view, cx| assert!(view.runs(cx).scroll.offset().x < gpui::px(0.0)));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.activate_run(0, cx);
@@ -2944,7 +2945,9 @@ fn selecting_a_result_scrolls_its_tab_into_view(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert_eq!(view.run_tabs.scroll.offset().x, gpui::px(0.0)));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.runs(cx).scroll.offset().x, gpui::px(0.0))
+    });
 }
 
 #[gpui::test]
@@ -2957,12 +2960,12 @@ fn closing_the_active_run_restores_the_surviving_runs_edits(cx: &mut TestAppCont
             view.add_run(None, cx);
             view.update_cell_edit(cx, |edit| edit.edits.insert((1, 1), Cell::Text("second".into())));
             view.close_run(1, cx);
-            assert_eq!(view.run_tabs.slots.len(), 2);
+            assert_eq!(view.runs(cx).slots.len(), 2);
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("second".into()));
             assert!(view.status.contains("Discard all view-only edits"));
             view.discard_view_edits(cx);
             view.close_run(1, cx);
-            assert_eq!(view.run_tabs.active, 0);
+            assert_eq!(view.runs(cx).active, 0);
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("Sample 1".into()));
         });
     });

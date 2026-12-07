@@ -30,7 +30,7 @@ impl PendingReplace {
 
 impl GridView {
     pub(crate) fn query_editor_blocks_external_sql(&self, cx: &App) -> bool {
-        let current = self.sql_input.read(cx).value();
+        let current = self.sql_input(cx).read(cx).value();
         let unchanged_activity = self.search.sql_file.activity_sql.as_deref() == Some(current.as_ref());
         self.tabs.items.contains(&bookie_gpui::shell::Tab::Query) && !current.is_empty() && !unchanged_activity
     }
@@ -191,12 +191,12 @@ mod tests {
         cx.update(|window, cx| view.update(cx, |view, cx| view.reuse_statement("SELECT 1", window, cx)));
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_some());
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
         });
         cx.update(|window, cx| view.update(cx, |view, cx| view.confirm_replace_query(window, cx)));
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_none());
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 1");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 1");
         });
     }
 
@@ -208,7 +208,7 @@ mod tests {
         cx.update(|_, cx| view.update(cx, |view, cx| view.keep_query_editor(cx)));
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_none());
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
         });
     }
 
@@ -231,7 +231,7 @@ mod tests {
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_none());
             assert_eq!(
-                view.sql_input.read(cx).value(),
+                view.sql_input(cx).read(cx).value(),
                 "SELECT 3",
                 "the editor shows the run with its params"
             );
@@ -257,7 +257,7 @@ mod tests {
                 view.replace_query_confirm.is_none(),
                 "no dialog for a run that cannot happen"
             );
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
             assert_eq!(view.status, "Open a connection first");
         });
     }
@@ -277,7 +277,7 @@ mod tests {
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_none());
             assert_eq!(
-                view.sql_input.read(cx).value(),
+                view.sql_input(cx).read(cx).value(),
                 "SELECT 'unsaved'",
                 "the user's text is not wiped"
             );
@@ -314,7 +314,7 @@ mod tests {
         cx.update(|window, cx| view.update(cx, |view, cx| view.load_favorite("SELECT 2", window, cx)));
         cx.update(|window, cx| view.update(cx, |view, cx| view.confirm_replace_query(window, cx)));
         view.read_with(cx, |view, cx| {
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 2");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 2");
             assert_eq!(view.status, "Loaded the favorite into the editor");
         });
     }
@@ -339,7 +339,7 @@ mod tests {
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_none());
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
         });
         ask(cx);
         let replace = cx.debug_bounds("confirm-replace-query");
@@ -351,7 +351,7 @@ mod tests {
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
             assert!(view.replace_query_confirm.is_none());
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 1");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 1");
         });
     }
 }

@@ -158,7 +158,7 @@ fn start_query(
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.live = Some(session.clone());
-            view.invalidate_query();
+            view.invalidate_query(cx);
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             view.run_sql(sql.to_string(), cx);
@@ -198,8 +198,8 @@ fn stopping_a_query_the_driver_never_confirms_ends_promptly_and_says_the_outcome
         1,
         "the held driver call was dropped, not left running"
     );
-    view.read_with(cx, |view, _| {
-        let slot = view.run_tabs.slots.last().expect("the stopped run keeps a tab");
+    view.read_with(cx, |view, cx| {
+        let slot = view.runs(cx).slots.last().expect("the stopped run keeps a tab");
         assert!(
             slot.failure.is_some() && view.status.contains("could not be confirmed"),
             "a driver that never confirms the cancel is reported as unconfirmed, not as cancelled: {}",
@@ -217,12 +217,12 @@ fn a_failed_query_reaches_the_notification_centre_and_keeps_its_result(cx: &mut 
     start_query(&view, cx, &session, "SELECT BROKEN");
     until(&view, cx, "the query ends", |view| view.panel.running.is_none());
 
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let notice = view.notices.items.first().expect("query failure has a notice");
         assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
         assert!(!notice.read, "query failures stay unread");
         assert_eq!(view.status, notice.text);
-        assert!(view.run_tabs.slots.last().is_some_and(|slot| slot.failure.is_some()));
+        assert!(view.runs(cx).slots.last().is_some_and(|slot| slot.failure.is_some()));
     });
 }
 
@@ -239,9 +239,9 @@ fn a_query_finishes_after_switching_away_from_its_tab(cx: &mut TestAppContext) {
     until(&view, cx, "the released query finishes", |view| {
         view.panel.running.is_none()
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.tabs.active, 0, "completion must not switch tabs");
-        let slot = view.run_tabs.slots.last().expect("query result remains available");
+        let slot = view.runs(cx).slots.last().expect("query result remains available");
         assert!(slot.failure.is_none(), "{}", view.status);
         assert_eq!(
             slot.source.as_ref().expect("result").row(0),
@@ -268,24 +268,24 @@ fn a_result_that_arrives_after_a_connection_switch_is_dropped_and_the_next_run_w
     let (view, cx) = crate::ui_tests::open(cx);
 
     start_query(&view, cx, &first_session, "SELECT N");
-    let before = view.read_with(cx, |view, _| view.run_tabs.slots.len());
+    let before = view.read_with(cx, |view, cx| view.runs(cx).slots.len());
     cx.update(|_, cx| view.update(cx, |view, _| view.live = Some(second_session.clone())));
     let release = from_another_thread_once_the_driver_is_called(dispatch, move || gate.notify_one());
     until(&view, cx, "the old query ends", |view| view.panel.running.is_none());
     release.join().expect("release the old result");
 
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.run_tabs.slots.len(), before, "the late result added no run");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.runs(cx).slots.len(), before, "the late result added no run");
         assert!(
-            view.run_tabs.slots.iter().all(|slot| slot.source.is_none()),
+            view.runs(cx).slots.iter().all(|slot| slot.source.is_none()),
             "the old connection's late rows must not reach a result tab"
         );
     });
 
     start_query(&view, cx, &second_session, "SELECT N");
     until(&view, cx, "the second query ends", |view| view.panel.running.is_none());
-    view.read_with(cx, |view, _| {
-        let slot = view.run_tabs.slots.last().expect("the second run keeps a tab");
+    view.read_with(cx, |view, cx| {
+        let slot = view.runs(cx).slots.last().expect("the second run keeps a tab");
         assert!(slot.failure.is_none(), "{}", view.status);
         assert!(
             slot.source.is_some(),

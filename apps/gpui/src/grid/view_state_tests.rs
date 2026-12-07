@@ -62,7 +62,7 @@ fn the_table_page_selection_cursor_and_filter_survive_a_visit_to_the_query_grid(
             cx,
         );
         move_into_page_two(view, cx);
-        snapshot(view.shown_table_pane(), cx)
+        snapshot(&view.shown_table_pane(cx), cx)
     });
     view.update(cx, |view, cx| {
         show_query(view, cx);
@@ -71,7 +71,7 @@ fn the_table_page_selection_cursor_and_filter_survive_a_visit_to_the_query_grid(
             "the query grid has no table filter"
         );
         show_table(view, cx);
-        assert_eq!(snapshot(view.shown_table_pane(), cx), before);
+        assert_eq!(snapshot(&view.shown_table_pane(cx), cx), before);
         assert_eq!(view.filters(cx).filter.read(cx).content(), "label contains 7");
     });
 }
@@ -82,12 +82,12 @@ fn the_query_page_and_selection_survive_a_visit_to_the_table(cx: &mut TestAppCon
     view.update(cx, |view, cx| {
         show_query(view, cx);
         move_into_page_two(view, cx);
-        let before = snapshot(&view.query_pane, cx);
+        let before = snapshot(&view.query_pane(cx), cx);
         let source = view.grid(cx).source.clone();
         show_table(view, cx);
         show_query(view, cx);
         assert!(Arc::ptr_eq(&view.grid(cx).source, &source));
-        assert_eq!(snapshot(&view.query_pane, cx), before);
+        assert_eq!(snapshot(&view.query_pane(cx), cx), before);
     });
 }
 
@@ -104,13 +104,13 @@ fn a_query_page_streamed_while_the_table_is_shown_lands_in_the_query_pane(cx: &m
     let run = Cell::new(None);
     view.update(cx, |view, cx| {
         move_into_page_two(view, cx);
-        let table = snapshot(view.shown_table_pane(), cx);
-        let table_source = view.shown_table_pane().read(cx).view.source.clone();
+        let table = snapshot(&view.shown_table_pane(cx), cx);
+        let table_source = view.shown_table_pane(cx).read(cx).view.source.clone();
         show_query(view, cx);
         let selected = view
-            .run_tabs
+            .runs(cx)
             .slots
-            .get(view.run_tabs.active)
+            .get(view.runs(cx).active)
             .map(|slot| slot.run.number);
         assert!(view.show_stream_page(&run, &source, selected, &Default::default(), cx));
         assert_eq!(view.grid(cx).pager.total(), 1);
@@ -118,13 +118,13 @@ fn a_query_page_streamed_while_the_table_is_shown_lands_in_the_query_pane(cx: &m
 
         append(&source, &spool, 1, "second streamed row");
         assert!(view.show_stream_page(&run, &source, selected, &Default::default(), cx));
-        let query = &view.query_pane.read(cx).view;
+        let query = &view.query_pane(cx).read(cx).view;
         let shown: crate::Source = source.clone();
         assert!(Arc::ptr_eq(&query.source, &shown));
         assert_eq!(query.pager.total(), 2, "the page counts toward the query pager");
         assert!(!view.grid_is_query);
         assert!(Arc::ptr_eq(&view.grid(cx).source, &table_source));
-        assert_eq!(snapshot(view.shown_table_pane(), cx), table);
+        assert_eq!(snapshot(&view.shown_table_pane(cx), cx), table);
     });
 }
 
@@ -141,14 +141,14 @@ fn loading_a_different_table_fills_its_own_view_and_leaves_the_others(cx: &mut T
         });
         show_query(view, cx);
         move_into_page_two(view, cx);
-        let query = snapshot(&view.query_pane, cx);
+        let query = snapshot(&view.query_pane(cx), cx);
 
-        let kept = snapshot(view.shown_table_pane(), cx);
+        let kept = snapshot(&view.shown_table_pane(cx), cx);
         assert!(view.cache_loaded_table(table_info("other"), Arc::new(Synthetic::new(50_000)), cx));
         assert!(view.grid_is_query);
-        assert_eq!(snapshot(&view.query_pane, cx), query);
+        assert_eq!(snapshot(&view.query_pane(cx), cx), query);
         assert_eq!(
-            snapshot(view.shown_table_pane(), cx),
+            snapshot(&view.shown_table_pane(cx), cx),
             kept,
             "the shown table keeps its view"
         );
@@ -164,7 +164,7 @@ fn loading_a_different_table_fills_its_own_view_and_leaves_the_others(cx: &mut T
         assert_eq!(*view.grid_table(), table_info("other"));
         move_into_page_two(view, cx);
         assert!(view.show_loaded_table(table_info("third"), Arc::new(Synthetic::new(40_000)), cx));
-        let table = &view.shown_table_pane().read(cx).view;
+        let table = &view.shown_table_pane(cx).read(cx).view;
         assert_eq!(table.pager.range().0, 1);
         assert!(table.selection.is_none() && table.cell_cursor.is_none());
     });
@@ -173,7 +173,7 @@ fn loading_a_different_table_fills_its_own_view_and_leaves_the_others(cx: &mut T
 #[gpui::test]
 fn focus_in_the_hidden_grid_find_field_moves_to_the_shown_grid(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let table_find = view.update(cx, |view, cx| view.shown_table_pane().read(cx).filters.find.clone());
+    let table_find = view.update(cx, |view, cx| view.shown_table_pane(cx).read(cx).filters.find.clone());
     cx.update(|window, cx| {
         let handle = table_find.read(cx).focus_handle_for_tests();
         window.focus(&handle, cx);
@@ -183,7 +183,7 @@ fn focus_in_the_hidden_grid_find_field_moves_to_the_shown_grid(cx: &mut TestAppC
     cx.run_until_parked();
     cx.update(|window, cx| {
         assert!(!table_find.read(cx).focus_handle_for_tests().is_focused(window));
-        let query_find = view.read(cx).query_pane.read(cx).filters.find.clone();
+        let query_find = view.read(cx).query_pane(cx).read(cx).filters.find.clone();
         assert!(query_find.read(cx).focus_handle_for_tests().is_focused(window));
     });
 }

@@ -28,7 +28,7 @@ pub(crate) const STATUS_HEIGHT: f32 = 24.0;
 
 fn expand_sidebar_button(tooltip: String, theme: Theme, cx: &mut Context<GridView>) -> Button {
     icon_button("sidebar-open-top-left", "chevrons-right", tooltip, theme).on_click(cx.listener(|this, _, _, cx| {
-        this.toggle_sidebar();
+        this.toggle_sidebar(cx);
         cx.notify();
     }))
 }
@@ -161,7 +161,7 @@ impl GridView {
                     .items_center()
                     .gap_1()
                     .child(self.home_button(theme, cx))
-                    .children((!self.sidebar_visible()).then(|| {
+                    .children((!self.sidebar_visible(cx)).then(|| {
                         expand_sidebar_button(self.labelled_tip("Show sidebar", Command::ToggleSidebar), theme, cx)
                     }))
                     .children(environment_chip(self.live_environment(), theme))
@@ -716,7 +716,7 @@ impl GridView {
             )
     }
 
-    pub(crate) fn displayed_sidebar_width(&self, window_width: f32) -> f32 {
+    pub(crate) fn displayed_sidebar_width(&self, window_width: f32, cx: &gpui::App) -> f32 {
         if !self.sidebar.open {
             return 0.0;
         }
@@ -726,9 +726,9 @@ impl GridView {
                 self.panel.open
                     && self.panel.view == bookie_gpui::shell::ResultView::Table
                     && self
-                        .run_tabs
+                        .runs(cx)
                         .slots
-                        .get(self.run_tabs.active)
+                        .get(self.runs(cx).active)
                         .is_some_and(|slot| slot.failure.is_none())
             }
             _ => false,
@@ -744,21 +744,21 @@ impl GridView {
         self.sidebar.width
     }
 
-    pub(crate) fn sidebar_visible(&self) -> bool {
-        self.displayed_sidebar_width(self.sidebar.window_width) > 0.0
+    pub(crate) fn sidebar_visible(&self, cx: &gpui::App) -> bool {
+        self.displayed_sidebar_width(self.sidebar.window_width, cx) > 0.0
     }
 
-    pub(crate) fn toggle_sidebar(&mut self) {
-        if self.sidebar_visible() {
+    pub(crate) fn toggle_sidebar(&mut self, cx: &gpui::App) {
+        if self.sidebar_visible(cx) {
             self.sidebar.open = false;
         } else {
-            self.show_sidebar();
+            self.show_sidebar(cx);
         }
     }
 
-    pub(crate) fn show_sidebar(&mut self) {
+    pub(crate) fn show_sidebar(&mut self, cx: &gpui::App) {
         self.sidebar.open = true;
-        if !self.sidebar_visible() {
+        if !self.sidebar_visible(cx) {
             self.detail_open = false;
             self.row_detail_open = false;
             self.fk_peek = None;
@@ -835,7 +835,7 @@ impl GridView {
     }
 
     pub(crate) fn locate_active_table(&mut self, cx: &mut Context<Self>) {
-        self.show_sidebar();
+        self.show_sidebar(cx);
         self.sidebar.active_only = false;
         self.sidebar.regex = false;
         self.reveal_in_sidebar(cx);
@@ -1276,7 +1276,10 @@ impl GridView {
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
         let display = self.fonts.settings.display;
-        let tables = self.panes().map(|pane| pane.read(cx).table.clone()).collect::<Vec<_>>();
+        let tables = self
+            .panes(cx)
+            .map(|pane| pane.read(cx).table.clone())
+            .collect::<Vec<_>>();
         for table in tables {
             table.update(cx, |table, cx| {
                 if table.delegate().display != display {
