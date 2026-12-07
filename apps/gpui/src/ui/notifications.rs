@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use gpui_kit::TestSupportExt as _;
 
 use gpui::{Context, Div, FocusHandle, Stateful, Window, div, prelude::*, px, rgb};
@@ -157,7 +158,7 @@ impl GridView {
                 button.child(
                     div()
                         .debug_selector(|| "notifications-count".into())
-                        .text_size(px(size::TEXT_SMALL))
+                        .caption()
                         .text_color(rgb(colour))
                         .child(unread.to_string()),
                 )
@@ -198,7 +199,7 @@ impl GridView {
                                 .px_3()
                                 .py_2()
                                 .border_b_1()
-                                .border_color(rgb(theme.border))
+                                .hairline(theme)
                                 .child(div().flex_1().child(section_header("Notifications", theme)))
                                 .children(self.notices.items.iter().any(|notice| notice.read).then(|| {
                                     compact_button(ButtonKind::Ghost, "clear-read-notices", "Clear read", theme)

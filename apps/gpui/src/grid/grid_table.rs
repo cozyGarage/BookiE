@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::{
     collections::{HashMap, HashSet},
     ops::Range,
@@ -5,8 +6,8 @@ use std::{
 };
 
 use gpui::{App, Context, IntoElement, WeakEntity, Window, div, prelude::*, px};
-use gpui_component::VirtualListScrollHandle;
 use gpui_kit::component::Sizable;
+use gpui_kit::component::VirtualListScrollHandle;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle, ScrollbarMode};
 use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
 use sha2::{Digest, Sha256};
@@ -226,7 +227,7 @@ fn header_menu(menu: HeaderMenu, theme: Theme) -> impl IntoElement {
         copy_values,
         pin_action,
     } = menu;
-    use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+    use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
     crate::surfaces::menu_button(
         format!("column-menu-{col_ix}"),
@@ -549,7 +550,7 @@ impl TableDelegate for GridDelegate {
                         div()
                             .debug_selector(move || format!("column-sort-rank-{col_ix}"))
                             .flex_none()
-                            .text_size(px(bookie_gpui::theme::size::TEXT_SMALL))
+                            .caption()
                             .text_color(gpui::rgb(theme.muted_foreground))
                             .child(rank.to_string())
                     }))
@@ -568,7 +569,7 @@ impl TableDelegate for GridDelegate {
                                 .overflow_hidden()
                                 .whitespace_nowrap()
                                 .text_ellipsis()
-                                .text_size(px(bookie_gpui::theme::size::TEXT_SMALL))
+                                .caption()
                                 .text_color(gpui::rgb(theme.muted_foreground))
                                 .child(kind),
                         )
@@ -1395,7 +1396,7 @@ impl GridView {
         } else {
             line_height + cell_padding
         };
-        let row_size = gpui_component::Size::Size(px(row_height));
+        let row_size = gpui_kit::component::Size::Size(px(row_height));
         div()
             .size_full()
             .min_w_0()
@@ -1457,7 +1458,7 @@ impl GridView {
                     .flex_none()
                     .flex()
                     .flex_col()
-                    .child(div().h(px(bookie_gpui::theme::size::GRID_HEADER)).flex_none())
+                    .child(div().h(px(header_height)).flex_none())
                     .child(
                         div()
                             .id("grid-vertical-scrollbar-gutter")

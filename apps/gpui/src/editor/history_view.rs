@@ -1,4 +1,5 @@
 use bookie_app_services::service_runtime::block_on;
+use bookie_gpui::theme::Tokens as _;
 use std::time::SystemTime;
 
 use bookie_app_services::statement_history::{self, HistoryQuery, HistoryRow, StatusFilter, TimeWindow};
@@ -189,7 +190,7 @@ impl GridView {
             return row
                 .child(
                     div()
-                        .text_color(rgb(theme.muted_foreground))
+                        .muted_text(theme)
                         .child("Delete every statement that is not pinned? Pinned ones stay."),
                 )
                 .child(
@@ -291,13 +292,13 @@ impl GridView {
                     .flex_col()
                     .child(
                         truncated(("history-sql", index), preview)
-                            .text_size(px(size::TEXT_SMALL))
+                            .caption()
                             .font_family("monospace"),
                     )
                     .child(
                         truncated(("history-meta", index), meta(row, connection))
-                            .text_size(px(size::TEXT_SMALL))
-                            .text_color(rgb(theme.muted_foreground)),
+                            .caption()
+                            .muted_text(theme),
                     ),
             )
             .child(copy)

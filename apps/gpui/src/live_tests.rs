@@ -57,16 +57,7 @@ fn saved_write_with_a_lost_ack_is_audited_as_unknown_not_success() {
     assert!(status.success());
 }
 
-fn run_saved_write_with_lost_ack() {
-    use bookie_app_services::database_service::DatabaseService;
-    use bookie_app_services::read_session_store::ReadSessionStore;
-    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
-    use bookie_core::DriverRegistry;
-    use std::sync::Arc;
-
-    let mut saved = bookie_app_services::scripted_driver::saved_connection();
-    saved.read_only = false;
-    let connection_id = saved.id;
+fn write_isolated_connection(connection: serde_json::Value) {
     let profile = if option_env!("BOOKIE_PROFILE") == Some("development") {
         "bookie-devel"
     } else {
@@ -77,9 +68,22 @@ fn run_saved_write_with_lost_ack() {
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(
         config.join("connections.json"),
-        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [saved]})).unwrap(),
+        serde_json::to_vec(&serde_json::json!({"version": 2, "connections": [connection]})).unwrap(),
     )
     .unwrap();
+}
+
+fn run_saved_write_with_lost_ack() {
+    use bookie_app_services::database_service::DatabaseService;
+    use bookie_app_services::read_session_store::ReadSessionStore;
+    use bookie_app_services::scripted_driver::{Reply, Script, ScriptedDriver};
+    use bookie_core::DriverRegistry;
+    use std::sync::Arc;
+
+    let mut saved = bookie_app_services::scripted_driver::saved_connection();
+    saved.read_only = false;
+    let connection_id = saved.id;
+    write_isolated_connection(serde_json::to_value(&saved).unwrap());
 
     let sql = "UPDATE orders SET status = 'paid' WHERE id = 1";
     let script = Script::new();
@@ -1492,4 +1496,62 @@ fn a_table_has_no_view_definition() {
         name: "orders".into(),
     };
     assert_eq!(session.view_definition(&table), Ok(None));
+}
+
+#[test]
+fn live_database_service_enables_system_openssh_on_demand() {
+    assert!(
+        super::live_database_service(None)
+            .ssh_environment()
+            .system_openssh_on_demand
+    );
+}
+
+#[test]
+fn review_saved_snapshot_recovery_enables_system_openssh_on_demand() {
+    if std::env::var_os("BOOKIE_SNAPSHOT_OPENSSH_CHILD").is_some() {
+        run_saved_snapshot_recovery_openssh_probe();
+        return;
+    }
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--exact")
+        .arg("live::tests::review_saved_snapshot_recovery_enables_system_openssh_on_demand")
+        .env("BOOKIE_SNAPSHOT_OPENSSH_CHILD", "1")
+        .env("PATH", "")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+
+fn run_saved_snapshot_recovery_openssh_probe() {
+    let mut saved = bookie_app_services::scripted_driver::saved_connection();
+    saved.driver_id = "postgres".into();
+    saved.host = "127.0.0.1".into();
+    saved.port = 5432;
+    saved.database = "app".into();
+    saved.username = "postgres".into();
+    let connection_id = saved.id;
+    let mut saved = serde_json::to_value(saved).unwrap();
+    saved["ssh"] = serde_json::json!({
+        "hop_id": uuid::Uuid::new_v4(),
+        "credential_revision": 0,
+        "host": "bastion.example",
+        "port": 22,
+        "username": "ops",
+        "auth": {"kind": "password"},
+        "client": "open_ssh",
+        "agent": true
+    });
+    write_isolated_connection(saved);
+
+    let error = LiveSession::review_saved_snapshot_recovery_controlled(connection_id, &CancellationToken::new(), None)
+        .expect_err("empty PATH should stop after enabling system OpenSSH on demand");
+    assert!(
+        error.contains("the ssh program was not found on PATH"),
+        "expected system OpenSSH lookup instead of disabled OpenSSH error: {error}"
+    );
+    assert!(
+        !error.contains("not available in this process"),
+        "system_openssh_on_demand must be enabled for recovery: {error}"
+    );
 }

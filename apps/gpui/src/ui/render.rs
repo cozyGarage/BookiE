@@ -7,9 +7,10 @@ use crate::surfaces::{
     scrim, segment, segmented, shortcut, truncated, truncated_with,
 };
 use crate::*;
+use bookie_gpui::theme::Tokens as _;
 use gpui::uniform_list;
-use gpui_component::Disableable as _;
-use gpui_component::FocusTrapElement as _;
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::FocusTrapElement as _;
 
 impl GridView {
     fn sync_surface_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -123,7 +124,8 @@ impl GridView {
             self.drag_diagram_card(event, cx);
         }
         if self.sidebar.resizing {
-            self.sidebar.width = f32::from(event.position.x).clamp(size::CONNECTION_SIDEBAR_MIN_WIDTH, 480.0);
+            self.sidebar.width = f32::from(event.position.x)
+                .clamp(size::CONNECTION_SIDEBAR_MIN_WIDTH, size::CONNECTION_SIDEBAR_MAX_WIDTH);
             cx.notify();
         }
         if self.panel.resizing {
@@ -146,7 +148,7 @@ impl GridView {
     }
 
     fn page_options(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu as _;
+        use gpui_kit::component::menu::DropdownMenu as _;
 
         let owner = cx.entity().downgrade();
         let rows = self.grid.pager.rows();
@@ -240,8 +242,8 @@ impl GridView {
             .px_2()
             .py_1()
             .border_t_1()
-            .border_color(rgb(theme.border))
-            .text_color(rgb(theme.muted_foreground))
+            .hairline(theme)
+            .muted_text(theme)
             .children(can_page.then_some(previous))
             .child(crate::surfaces::truncated("page-summary", label))
             .children(can_page.then_some(next))
@@ -275,7 +277,7 @@ impl GridView {
     }
 
     fn export_menu_button(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let groups = crate::menus::command_groups(self, crate::menus::EXPORT_GROUPS);
         crate::surfaces::menu_button(
             "grid-export",
@@ -286,7 +288,7 @@ impl GridView {
     }
 
     fn grid_more_menu(&self, hidden: usize, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let mut groups = crate::menus::command_groups(self, crate::menus::GRID_MORE_GROUPS);
         crate::menus::set_enabled(&mut groups, "show-hidden-columns", hidden > 0);
         crate::menus::set_enabled(&mut groups, "compare", self.live.is_none());
@@ -299,7 +301,7 @@ impl GridView {
     }
 
     fn grid_wide_actions(&self, hidden: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
-        use gpui_component::menu::DropdownMenu;
+        use gpui_kit::component::menu::DropdownMenu;
         let columns = crate::menus::command_groups(self, crate::menus::COLUMN_GROUPS);
         div()
             .flex()
@@ -375,7 +377,7 @@ impl GridView {
             .py_1()
             .bg(rgb(theme.chrome))
             .border_b_1()
-            .border_color(rgb(theme.border))
+            .hairline(theme)
             .children(self.sort_chip_view(theme, cx))
             .child(self.grid_action_buttons(theme, cx))
     }
@@ -493,7 +495,7 @@ impl GridView {
                     .min_w_0()
                     .min_h_0()
                     .border_1()
-                    .border_color(rgb(theme.border))
+                    .hairline(theme)
                     .child(self.data_table(cx)),
             )
             .child(self.grid_pager(theme, cx));
@@ -573,7 +575,7 @@ impl GridView {
                             .flex_1()
                             .min_h_0()
                             .border_1()
-                            .border_color(rgb(theme.border))
+                            .hairline(theme)
                             .child(
                                 gpui_kit::component::input::Editor::new(&self.grid.cell_edit.value_editor)
                                     .h(gpui::relative(1.0)),
@@ -587,7 +589,7 @@ impl GridView {
                             .child(
                                 div()
                                     .min_w_0()
-                                    .text_color(rgb(theme.muted_foreground))
+                                    .muted_text(theme)
                                     .child(self.status_for_display(&self.status).to_owned()),
                             )
                             .child(
@@ -638,112 +640,73 @@ impl GridView {
                     dialog.into_any_element()
                 }
             });
-        let notifications = self.notifications_list(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "notifications-focus-trap",
-                    &self.surface_focus.handles[&Surface::Notifications],
-                )
-                .into_any_element()
+        let connection = self.connection_form.open.then(|| self.connection_dialog(theme, cx));
+        let trapped = [
+            (
+                "notifications-focus-trap",
+                Surface::Notifications,
+                self.notifications_list(theme, cx),
+            ),
+            ("connection-dialog-focus-trap", Surface::ConnectionForm, connection),
+            (
+                "delete-connection-focus-trap",
+                Surface::DeleteConnection,
+                self.delete_connection_overlay(theme, cx),
+            ),
+            (
+                "approval-focus-trap",
+                Surface::Approval,
+                self.approval_overlay(theme, cx),
+            ),
+            (
+                "host-key-focus-trap",
+                Surface::HostKey,
+                self.host_key_overlay(theme, cx),
+            ),
+            (
+                "close-confirm-focus-trap",
+                Surface::CloseConfirm,
+                self.close_confirm_overlay(theme, cx),
+            ),
+            (
+                "cancel-process-focus-trap",
+                Surface::CancelProcess,
+                self.cancel_process_overlay(theme, cx),
+            ),
+            (
+                "transaction-confirm-focus-trap",
+                Surface::TransactionConfirm,
+                self.transaction_confirm_overlay(theme, cx),
+            ),
+            (
+                "replace-query-focus-trap",
+                Surface::ReplaceQuery,
+                self.replace_query_overlay(theme, cx),
+            ),
+            (
+                "discard-draft-focus-trap",
+                Surface::DiscardDraft,
+                self.discard_draft_overlay(theme, cx),
+            ),
+            (
+                "whats-new-focus-trap",
+                Surface::WhatsNew,
+                self.whats_new_overlay(theme, cx),
+            ),
+            (
+                "snapshot-confirm-focus-trap",
+                Surface::SnapshotConfirm,
+                self.snapshot_confirmation(theme, cx),
+            ),
+        ];
+        let trapped = trapped.into_iter().filter_map(|(id, surface, dialog)| {
+            dialog.map(|dialog| {
+                dialog
+                    .focus_trap(id, &self.surface_focus.handles[&surface])
+                    .into_any_element()
+            })
         });
-        let connection = self.connection_form.open.then(|| {
-            self.connection_dialog(theme, cx)
-                .focus_trap(
-                    "connection-dialog-focus-trap",
-                    &self.surface_focus.handles[&Surface::ConnectionForm],
-                )
-                .into_any_element()
-        });
-        let delete_connection = self.delete_connection_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "delete-connection-focus-trap",
-                    &self.surface_focus.handles[&Surface::DeleteConnection],
-                )
-                .into_any_element()
-        });
-        let approval = self.approval_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap("approval-focus-trap", &self.surface_focus.handles[&Surface::Approval])
-                .into_any_element()
-        });
-        let host_key = self.host_key_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap("host-key-focus-trap", &self.surface_focus.handles[&Surface::HostKey])
-                .into_any_element()
-        });
-        let close_confirm = self.close_confirm_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "close-confirm-focus-trap",
-                    &self.surface_focus.handles[&Surface::CloseConfirm],
-                )
-                .into_any_element()
-        });
-        let cancel_process = self.cancel_process_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "cancel-process-focus-trap",
-                    &self.surface_focus.handles[&Surface::CancelProcess],
-                )
-                .into_any_element()
-        });
-        let transaction_confirm = self.transaction_confirm_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "transaction-confirm-focus-trap",
-                    &self.surface_focus.handles[&Surface::TransactionConfirm],
-                )
-                .into_any_element()
-        });
-        let replace_query = self.replace_query_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "replace-query-focus-trap",
-                    &self.surface_focus.handles[&Surface::ReplaceQuery],
-                )
-                .into_any_element()
-        });
-        let discard_draft = self.discard_draft_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "discard-draft-focus-trap",
-                    &self.surface_focus.handles[&Surface::DiscardDraft],
-                )
-                .into_any_element()
-        });
-        let whats_new = self.whats_new_overlay(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap("whats-new-focus-trap", &self.surface_focus.handles[&Surface::WhatsNew])
-                .into_any_element()
-        });
-        let snapshot_confirm = self.snapshot_confirmation(theme, cx).map(|dialog| {
-            dialog
-                .focus_trap(
-                    "snapshot-confirm-focus-trap",
-                    &self.surface_focus.handles[&Surface::SnapshotConfirm],
-                )
-                .into_any_element()
-        });
-        vec![
-            full_value,
-            bar,
-            notifications,
-            connection,
-            delete_connection,
-            approval,
-            host_key,
-            close_confirm,
-            cancel_process,
-            transaction_confirm,
-            replace_query,
-            discard_draft,
-            whats_new,
-            snapshot_confirm,
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        [full_value, bar].into_iter().flatten().chain(trapped).collect()
     }
 }
 
@@ -995,7 +958,7 @@ impl GridView {
                         div()
                             .flex_none()
                             .whitespace_nowrap()
-                            .text_color(rgb(theme.muted_foreground))
+                            .muted_text(*theme)
                             .child(item.subtitle.clone())
                             .into_any_element(),
                     )
@@ -1087,17 +1050,14 @@ impl GridView {
                     )
                     .children(empty)
                     .children(table_limit_reached.then(|| {
-                        div()
-                            .text_size(px(size::TEXT_SMALL))
-                            .text_color(rgb(theme.muted_foreground))
-                            .child(format!(
-                                "Showing up to {}. Type to narrow the results.",
-                                bookie_gpui::counts::count_noun(
-                                    bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
-                                    "table",
-                                    "tables",
-                                )
-                            ))
+                        div().caption().muted_text(theme).child(format!(
+                            "Showing up to {}. Type to narrow the results.",
+                            bookie_gpui::counts::count_noun(
+                                bookie_app_services::quick_switcher::TABLE_PICKER_LIMIT as u64,
+                                "table",
+                                "tables",
+                            )
+                        ))
                     })),
             )
     }

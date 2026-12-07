@@ -2,6 +2,7 @@ use bookie_app_services::service_runtime::block_on;
 use bookie_app_services::unknown_outcomes::{
     OutcomeDecision, UnknownOutcome, UnknownOutcomeError, list_unknown_outcomes, resolve_unknown_outcome,
 };
+use bookie_gpui::theme::Tokens as _;
 
 use crate::surfaces::{ButtonKind, button, sql_preview, task_bar_frame, task_title};
 use crate::*;
@@ -270,15 +271,10 @@ impl GridView {
                     size::SAVE_PREVIEW_MAX_HEIGHT,
                     theme,
                 ))
-                .child(
-                    div()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(
-                            "Check the database yourself first. Your choice is recorded as your claim, not proof; \
+                .child(div().caption().muted_text(theme).child(
+                    "Check the database yourself first. Your choice is recorded as your claim, not proof; \
                              BookiE will not replay or re-check the write. Do not put secrets in the reason.",
-                        ),
-                )
+                ))
                 .child(match self.resolve.choice {
                     Some(decision) => self.resolve_confirm(decision, item, theme, cx),
                     None => self.resolve_choices(reason, theme, cx),

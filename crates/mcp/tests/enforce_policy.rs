@@ -85,12 +85,12 @@ async fn read_only_token_cannot_call_administrative_function() {
             None,
         )
         .unwrap();
-    let provider = Arc::new(RecordingProvider::default());
+    let provider = Arc::new(RecordingProvider::with_driver("sqlite"));
     let bridge = McpBridge::new(provider.clone(), store);
     let token = bridge.authenticate(&plaintext).unwrap();
 
     let error = bridge
-        .execute_query(&token, connection_id, "SELECT pg_terminate_backend(42)")
+        .execute_query(&token, connection_id, "SELECT load_extension('/tmp/evil.so')")
         .await
         .unwrap_err();
 
@@ -477,7 +477,7 @@ async fn explain_uses_the_connection_engine_plan_form() {
     let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
     let connection_id = Uuid::nil();
     let (_metadata, plaintext) = store
-        .issue("ro".into(), TokenPermissions::ReadOnly, vec![connection_id], None)
+        .issue("writer".into(), TokenPermissions::ReadWrite, vec![connection_id], None)
         .unwrap();
     let provider = Arc::new(RecordingProvider::with_driver("sqlite"));
     let bridge = McpBridge::new(provider.clone(), store);
@@ -490,7 +490,7 @@ async fn explain_uses_the_connection_engine_plan_form() {
         serde_json::json!({"connection_id": connection_id.to_string(), "sql": "SELECT 1"}),
     )
     .await
-    .expect("a read-scoped token may read a query plan");
+    .expect("a write-scoped token may read a query plan");
 
     assert_eq!(provider.executed_sql(), vec!["EXPLAIN QUERY PLAN SELECT 1".to_string()]);
 }
@@ -583,12 +583,13 @@ async fn read_only_harness(
     bookie_mcp::McpToken,
     tempfile::TempDir,
 ) {
-    read_only_harness_with_driver(allowlist, "postgres").await
+    harness_with_driver(allowlist, "postgres", TokenPermissions::ReadOnly).await
 }
 
-async fn read_only_harness_with_driver(
+async fn harness_with_driver(
     allowlist: Vec<Uuid>,
     driver_id: &str,
+    permissions: TokenPermissions,
 ) -> (
     Arc<RecordingProvider>,
     McpBridge,
@@ -597,9 +598,7 @@ async fn read_only_harness_with_driver(
 ) {
     let dir = tempfile::TempDir::new().unwrap();
     let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
-    let (_metadata, plaintext) = store
-        .issue("ro".into(), TokenPermissions::ReadOnly, allowlist, None)
-        .unwrap();
+    let (_metadata, plaintext) = store.issue("test".into(), permissions, allowlist, None).unwrap();
     let provider = Arc::new(RecordingProvider::with_driver(driver_id));
     let bridge = McpBridge::new(provider.clone(), store);
     let token = bridge.authenticate(&plaintext).unwrap();
@@ -702,7 +701,8 @@ async fn count_rows_is_denied_for_a_token_with_an_empty_allowlist() {
 
 #[tokio::test]
 async fn browse_table_pages_within_the_row_limit() {
-    let (provider, bridge, token, _dir) = read_only_harness_with_driver(vec![Uuid::nil()], "sqlite").await;
+    let (provider, bridge, token, _dir) =
+        harness_with_driver(vec![Uuid::nil()], "sqlite", TokenPermissions::ReadWrite).await;
 
     let page = bookie_mcp::dispatch(
         &bridge,
@@ -711,7 +711,7 @@ async fn browse_table_pages_within_the_row_limit() {
         serde_json::json!({"connection_id": Uuid::nil().to_string(), "table": "items", "offset": 10, "limit": 3}),
     )
     .await
-    .expect("a read-scoped token may browse a page");
+    .expect("a write-scoped token may browse a page");
     assert_eq!(page["value_format"], "bookie-tagged-v1");
     assert_eq!(page["offset"], serde_json::json!({"$type": "uint64", "value": "10"}));
     assert_eq!(
@@ -768,7 +768,8 @@ async fn browse_table_refuses_a_negative_page_and_an_unlisted_connection() {
 
 #[tokio::test]
 async fn browse_table_refuses_an_offset_beyond_the_ceiling_before_reaching_the_driver() {
-    let (provider, bridge, token, _dir) = read_only_harness_with_driver(vec![Uuid::nil()], "sqlite").await;
+    let (provider, bridge, token, _dir) =
+        harness_with_driver(vec![Uuid::nil()], "sqlite", TokenPermissions::ReadWrite).await;
 
     for offset in [100_001_u64, 1_000_000_000_000, u64::MAX] {
         let error = bookie_mcp::dispatch(

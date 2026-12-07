@@ -2,7 +2,7 @@ use bookie_core::TableInfo;
 use bookie_core::sql_dialect::qualified_table;
 use bookie_gpui::shell::table_label;
 use gpui::{ClipboardItem, Context, WeakEntity, Window};
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 
 use crate::GridView;
 use crate::catalog_nav::TableOpenAction;
