@@ -1,5 +1,5 @@
 use bookie_core::sql_syntax::SqlGrammar;
-use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings, ScriptPlan};
+use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings, ScriptPlan, ScriptTokenKind};
 
 use crate::result_editability::grammar_for_driver as grammar_for;
 pub use bookie_policy::TransactionControl;
@@ -60,6 +60,20 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
         return Err(crate::tr!(
             "GO repetition is not supported. Expand repeated batches explicitly before running."
         ));
+    }
+    if grammar == SqlGrammar::PostgreSql {
+        for statement in plan.statements() {
+            let trimmed = statement.text(text).trim();
+            if trimmed.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
+                && plan
+                    .tokens(statement.range.clone())
+                    .any(|token| token.kind == ScriptTokenKind::CopyData)
+                && let Some(copy) = bookie_core::sql_lex::copy_in_parts(trimmed, lexing.driver)
+                && copy.data.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
+            {
+                return Err(crate::tr!("COPY ... FROM STDIN data is larger than 64 MiB"));
+            }
+        }
     }
     let mut statements = Vec::new();
     let mut source_ranges = Vec::new();

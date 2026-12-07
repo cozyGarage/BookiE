@@ -109,7 +109,7 @@ fn original_error_location(
 
 impl GridView {
     pub(crate) fn run_query(&mut self, cx: &mut Context<Self>) {
-        let sql = self.sql_input.read(cx).value().to_string();
+        let sql = self.sql_input.read(cx).text().to_string();
         if self.live.is_some() && sql.trim().is_empty() {
             self.status = "Type a statement first".into();
             return;
@@ -123,7 +123,7 @@ impl GridView {
             self.status = "Connect to a database to explain a query".into();
             return;
         };
-        let sql = self.sql_input.read(cx).value().to_string();
+        let sql = self.sql_input.read(cx).text().to_string();
         if sql.trim().is_empty() {
             self.status = "Type a statement first".into();
             return;
