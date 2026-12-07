@@ -99,7 +99,7 @@ impl GridView {
     }
 
     fn sort_current_table(&mut self, keys: SortKeys, cx: &mut Context<Self>) {
-        self.table.update(cx, |table, cx| table.refresh(cx));
+        self.table(cx).update(cx, |table, cx| table.refresh(cx));
         let Some(session) = self
             .live
             .clone()
@@ -173,9 +173,8 @@ impl GridView {
             self.grid.pager = self.grid.pager.with_total(self.dataset_count());
             self.grid.selection = None;
             self.grid.cell_cursor = None;
-            self.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
             self.status = "Restored the result's original row order".into();
-            self.table.update(cx, |table, cx| table.refresh(cx));
+            self.table(cx).update(cx, |table, cx| table.refresh(cx));
             cx.notify();
             return;
         }
@@ -228,7 +227,6 @@ impl GridView {
                         this.grid.pager = this.grid.pager.with_total(this.dataset_count());
                         this.grid.selection = None;
                         this.grid.cell_cursor = None;
-                        this.scroll.scroll_to_item_strict(0, gpui::ScrollStrategy::Top);
                         this.status = format!(
                             "Sorted {} by {label}",
                             bookie_gpui::counts::count_noun(row_count, "row", "rows")
@@ -567,7 +565,7 @@ impl GridView {
             self.tabs.open_table(table);
             self.sync_grid_owner();
             if matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table) {
-                window.focus(&self.focus, cx);
+                self.focus_grid(window, cx);
                 self.complete_table_open(action, cx);
             }
             return;

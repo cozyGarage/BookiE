@@ -302,7 +302,7 @@ impl GridView {
                             if this.live.is_some() {
                                 this.focus_editor = true;
                             } else {
-                                window.focus(&this.focus, cx);
+                                this.focus_grid(window, cx);
                             }
                             cx.notify();
                         },

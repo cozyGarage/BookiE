@@ -80,7 +80,7 @@ impl GridView {
                         }
                         if this.active_stream_run() == run.get() {
                             this.grid.pager = this.grid.pager.with_received_total(rows);
-                            let visible = this.table.read(cx).delegate().stream_visible_indices();
+                            let visible = this.table(cx).read(cx).delegate().stream_visible_indices();
                             this.request_stream_rows(&visible, cx);
                         }
                         cx.notify();
@@ -119,7 +119,7 @@ impl GridView {
                 }
                 let _ = entity.update(cx, |view, cx| {
                     if Arc::ptr_eq(&view.grid.source, &source) {
-                        let visible = view.table.read(cx).delegate().stream_visible_indices();
+                        let visible = view.table(cx).read(cx).delegate().stream_visible_indices();
                         view.request_stream_rows(&visible, cx);
                         cx.notify();
                     }

@@ -161,7 +161,7 @@ pub(crate) fn open(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut Vis
     cx.update(text_input::bind_keys);
     let (view, cx) = add_rooted_grid(cx, |window, cx| GridView::new(150_000, Instant::now(), window, cx));
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.run_until_parked();
@@ -1586,6 +1586,72 @@ fn the_home_tab_has_no_grid_so_arrow_keys_do_nothing_until_the_table_tab_is_back
 }
 
 #[gpui::test]
+fn leaving_the_table_for_home_and_back_keeps_its_cursor_and_moves_focus_to_the_window(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    let (view, cx) = open(cx);
+    cx.simulate_keystrokes("down down down");
+    let cursor = view.read_with(cx, |view, _| view.grid.cell_cursor);
+    assert_eq!(cursor.map(|c| c.row), Some(3));
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_input("open home");
+    cx.simulate_keystrokes("enter");
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(
+            !view.table_focus(cx).is_focused(window),
+            "the hidden table keeps no focus"
+        );
+        assert!(
+            view.root_focus.is_focused(window),
+            "the window takes focus while the table is hidden"
+        );
+    });
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("kept".into())));
+    cx.simulate_keystrokes("ctrl-c");
+    let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(
+        clipboard.as_deref(),
+        Some("kept"),
+        "copy on Home does not reach the hidden table"
+    );
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.simulate_input("open synthetic");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert_eq!(view.grid.cell_cursor, cursor);
+        assert!(view.table_focus(cx).is_focused(window), "the table takes focus back");
+    });
+}
+
+#[gpui::test]
+fn the_query_and_the_table_each_draw_their_own_table_state(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let (table_side, query_side) = view.read_with(cx, |view, app| {
+        (
+            view.table_pane.read(app).table.clone(),
+            view.query_pane.read(app).table.clone(),
+        )
+    });
+    assert_ne!(table_side.entity_id(), query_side.entity_id());
+    view.read_with(cx, |view, app| {
+        assert_eq!(view.table(app).entity_id(), table_side.entity_id())
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.tabs.open_query();
+            view.sync_grid_owner();
+        })
+    });
+    view.read_with(cx, |view, app| {
+        assert_eq!(view.table(app).entity_id(), query_side.entity_id())
+    });
+}
+
+#[gpui::test]
 fn the_sidebar_search_takes_typed_text_and_filters_the_tree(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
@@ -1900,11 +1966,11 @@ fn grid_sync_refreshes_a_mutable_source_without_replacing_its_handle(cx: &mut Te
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.sync_table(window, cx);
-            view.table
+            view.table(cx)
                 .update(cx, |table, _| assert_eq!(table.delegate_mut().label_of(1, 1).0, "1"));
             value.store(2, Ordering::Relaxed);
             view.sync_table(window, cx);
-            view.table
+            view.table(cx)
                 .update(cx, |table, _| assert_eq!(table.delegate_mut().label_of(1, 1).0, "2"));
         })
     });
@@ -1959,18 +2025,18 @@ fn unchanged_grid_sync_reuses_cached_row_and_edit_invalidates_it(cx: &mut TestAp
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 table.delegate_mut().label_of(1, 1);
             });
             requests.store(0, Ordering::Relaxed);
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 table.delegate_mut().label_of(1, 1);
             });
             assert_eq!(requests.load(Ordering::Relaxed), 0);
             view.grid.cell_edit.edits.insert((1, 1), Cell::Text("changed".into()));
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(1, 1).0, "changed")
             });
             assert_eq!(requests.load(Ordering::Relaxed), 1);
@@ -1992,7 +2058,7 @@ fn painting_a_row_reads_the_source_once_and_keeps_pending_edits_available(cx: &m
             view.grid.cell_edit.edits.insert((1, 1), Cell::Text(full.clone()));
             requests.store(0, Ordering::Relaxed);
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 let delegate = table.delegate_mut();
                 let edited = delegate.label_of(1, 1).0;
                 assert_eq!(edited, bookie_gpui::preview::cell_preview(&Cell::Text(full.clone())));
@@ -2024,7 +2090,7 @@ fn grid_table_shares_wide_viewport_space_without_widening_numeric_columns(cx: &m
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(760.0)));
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
-            let table = view.table.read(cx);
+            let table = view.table(cx).read(cx);
             let widths: Vec<f32> = (0..4)
                 .map(|column| f32::from(table.col_width(column).expect("synthetic column is rendered")))
                 .collect();
@@ -2240,7 +2306,7 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
     let (view, cx) =
         cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.run_until_parked();
@@ -2883,7 +2949,7 @@ fn a_source_with_other_columns_sets_the_cursor_range_the_labels_and_read_only_ed
         GridView::with_source(std::sync::Arc::new(TwoColumns), Instant::now(), window, cx)
     });
     cx.update(|window, cx| {
-        let focus = view.read(cx).focus.clone();
+        let focus = view.read(cx).table_focus(cx);
         window.focus(&focus, cx);
     });
     cx.run_until_parked();
@@ -2902,7 +2968,7 @@ fn a_source_with_other_columns_sets_the_cursor_range_the_labels_and_read_only_ed
 #[gpui::test]
 fn a_table_cell_selection_sets_the_cursor_and_the_arrows_move_from_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let table = view.read_with(cx, |view, _| view.table.clone());
+    let table = view.read_with(cx, |view, app| view.table(app));
     cx.update(|_, cx| {
         table.update(cx, |_, cx| {
             cx.emit(gpui_kit::component::table::TableEvent::SelectCell(2, 1))
@@ -2949,7 +3015,7 @@ fn home_frames_skip_grid_sync_until_a_grid_tab_returns(cx: &mut TestAppContext) 
     let (view, cx) = open(cx);
     let replacement: bookie_gpui::source::Source = std::sync::Arc::new(bookie_gpui::source::Synthetic::new(3));
     let synced = |view: &GridView, cx: &gpui::App| {
-        view.table
+        view.table(cx)
             .read(cx)
             .delegate()
             .synced_source()

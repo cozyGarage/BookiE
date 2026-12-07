@@ -44,7 +44,7 @@ impl GridView {
         self.recording_shortcut = Some(command);
         self.pending_shortcut = None;
         self.status = format!("Press the new shortcut for {}, or Escape to cancel", command.title());
-        window.focus(&self.focus, cx);
+        self.focus_grid(window, cx);
         cx.notify();
     }
 

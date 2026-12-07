@@ -129,7 +129,7 @@ impl GridView {
     }
 
     fn toggle_column_items(&self, cx: &App, needle: &str) -> Vec<PickerItem> {
-        let table = self.table.read(cx);
+        let table = self.table(cx).read(cx);
         self.column_items(needle)
             .into_iter()
             .filter_map(|mut item| {

@@ -193,7 +193,7 @@ fn the_run_button_names_and_runs_the_unfocused_selection_in_both_layouts(cx: &mu
                     editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
                     editor.set_selected_range(10..16, cx);
                 });
-                window.focus(&view.focus, cx);
+                window.focus(&view.table_focus(cx), cx);
                 assert!(!view.sql_input.read(cx).has_selection_focus(window, cx));
             });
             window.render_frame(cx);

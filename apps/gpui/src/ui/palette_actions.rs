@@ -768,7 +768,7 @@ impl GridView {
         self.palette.open = false;
         self.palette.fonts = false;
         self.palette.mode = PaletteMode::Commands;
-        window.focus(&self.focus, cx);
+        self.focus_grid(window, cx);
         cx.notify();
     }
 
@@ -820,7 +820,7 @@ impl GridView {
         if self.live.is_some() {
             self.focus_editor = true;
         } else {
-            window.focus(&self.focus, cx);
+            self.focus_grid(window, cx);
         }
     }
 
@@ -858,7 +858,6 @@ impl GridView {
             "count-table-rows" => self.count_table_rows(cx),
             "continuous" => {
                 self.continuous = !self.continuous;
-                self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
             }
             "copy" => self.copy_selection(false, cx),
             "filter-by-value" => self.filter_by_active_cell(false, cx),

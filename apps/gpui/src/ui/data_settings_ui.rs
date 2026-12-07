@@ -208,7 +208,7 @@ mod tests {
                     },
                     cx,
                 );
-                let display = view.table.read(cx).delegate().display;
+                let display = view.table(cx).read(cx).delegate().display;
                 assert_eq!(display.null, NullDisplayPref::Symbol);
                 assert_eq!(display.date, DateFormatPref::UsShort);
                 assert_eq!(view.grid.pager.rows(), 500);
