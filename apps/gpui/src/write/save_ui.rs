@@ -129,32 +129,32 @@ impl GridView {
         self.save.pending = None;
     }
 
-    pub(crate) fn can_save_edits(&self) -> bool {
-        self.is_writable() && self.grid.source.editable()
+    pub(crate) fn can_save_edits(&self, cx: &App) -> bool {
+        self.is_writable() && self.grid(cx).source.editable()
     }
 
-    pub(crate) fn can_change_table(&self) -> bool {
-        self.is_writable() && self.grid.source.table_mutable()
+    pub(crate) fn can_change_table(&self, cx: &App) -> bool {
+        self.is_writable() && self.grid(cx).source.table_mutable()
     }
 
-    pub(crate) fn insert_operation_enabled(&self) -> bool {
-        self.can_change_table()
+    pub(crate) fn insert_operation_enabled(&self, cx: &App) -> bool {
+        self.can_change_table(cx)
             && self
-                .grid
+                .grid(cx)
                 .source
                 .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
     }
 
-    pub(crate) fn delete_operation_enabled(&self) -> bool {
-        self.can_change_table()
+    pub(crate) fn delete_operation_enabled(&self, cx: &App) -> bool {
+        self.can_change_table(cx)
             && self
-                .grid
+                .grid(cx)
                 .source
                 .operation_not_denied(bookie_gpui::source::WriteOperation::Delete)
     }
 
-    pub(crate) fn view_edit_refusal(&self) -> Option<String> {
-        self.grid.source.view_access().and_then(ViewAccess::edit_refusal)
+    pub(crate) fn view_edit_refusal(&self, cx: &App) -> Option<String> {
+        self.grid(cx).source.view_access().and_then(ViewAccess::edit_refusal)
     }
 
     fn pending_changes(&self, cx: &App) -> Vec<CellChange> {
@@ -162,7 +162,7 @@ impl GridView {
             .edits
             .iter()
             .map(|(&(row, column), cell)| CellChange {
-                original_row: self.grid.source.row(row),
+                original_row: self.grid(cx).source.row(row),
                 column,
                 new_value: cell.clone(),
             })
@@ -174,9 +174,9 @@ impl GridView {
             self.status = TRANSACTION_BLOCKS_SAVE.into();
             return None;
         }
-        let Some(live) = self.live.clone().filter(|_| self.can_change_table()) else {
+        let Some(live) = self.live.clone().filter(|_| self.can_change_table(cx)) else {
             self.status = self
-                .view_edit_refusal()
+                .view_edit_refusal(cx)
                 .unwrap_or_else(|| "Saving needs a table from a saved connection that is not read-only".into());
             return None;
         };
@@ -201,7 +201,7 @@ impl GridView {
             return;
         }
         if !self
-            .grid
+            .grid(cx)
             .source
             .operation_not_denied(bookie_gpui::source::WriteOperation::Update)
         {
@@ -236,7 +236,7 @@ impl GridView {
             self.status = "Finish or cancel the open form first".into();
             return;
         }
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Leave compare mode before deleting rows".into();
             return;
         }
@@ -244,7 +244,7 @@ impl GridView {
             return;
         };
         if !self
-            .grid
+            .grid(cx)
             .source
             .operation_not_denied(bookie_gpui::source::WriteOperation::Delete)
         {
@@ -252,14 +252,14 @@ impl GridView {
             cx.notify();
             return;
         }
-        let cursor_row = self.grid.cell_cursor.map(|cursor| {
-            let row = self.base() + cursor.row as u64;
+        let cursor_row = self.grid(cx).cell_cursor.map(|cursor| {
+            let row = self.base(cx) + cursor.row as u64;
             bookie_gpui::selection::Selection {
                 anchor: row,
                 focus: row,
             }
         });
-        let Some(selection) = self.grid.selection.or(cursor_row) else {
+        let Some(selection) = self.grid(cx).selection.or(cursor_row) else {
             self.status = "Select the rows to delete first".into();
             return;
         };
@@ -313,12 +313,12 @@ impl GridView {
         };
         let grid_columns = match &request {
             SaveRequest::Draft(draft) => draft.columns.iter().map(|column| column.name.clone()).collect(),
-            _ => self.column_names(),
+            _ => self.column_names(cx),
         };
         let checks = match &request {
             SaveRequest::Draft(draft) => draft.checks(),
             SaveRequest::Edits(changes) => cell_checks(
-                self.grid.source.columns(),
+                self.grid(cx).source.columns(),
                 changes
                     .iter()
                     .map(|change| (&change.original_row[..], change.column, &change.new_value)),
@@ -983,10 +983,10 @@ impl GridView {
 
     pub(crate) fn pending_marker(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
         let count = self.cell_edit(cx).edits.len();
-        if count == 0 || self.grid.compare.is_some() || self.save.in_flight() {
+        if count == 0 || self.grid(cx).compare.is_some() || self.save.in_flight() {
             return None;
         }
-        let can_save = self.can_save_edits();
+        let can_save = self.can_save_edits(cx);
         let (save_label, save_tip) = if self.draft_mode_active(cx) {
             ("Queue draft", "Keep these edits in the cross-tab review queue")
         } else {
@@ -1000,7 +1000,7 @@ impl GridView {
         } else {
             (
                 format!("{count} view only"),
-                self.view_edit_refusal()
+                self.view_edit_refusal(cx)
                     .unwrap_or_else(|| "Edits in this view only; nothing is saved".into()),
             )
         };

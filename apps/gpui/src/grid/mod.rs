@@ -22,7 +22,6 @@ pub(crate) mod grid_edit;
 pub(crate) mod grid_pane;
 #[cfg(test)]
 pub(crate) mod grid_pin_tests;
-pub(crate) mod grid_state;
 pub(crate) mod grid_table;
 pub(crate) mod insert_ui;
 pub(crate) mod local_sort;
@@ -40,3 +39,6 @@ pub(crate) mod selection_stats_ui;
 pub(crate) mod set_cells_ui;
 #[cfg(test)]
 pub(crate) mod typed_value_ui_tests;
+pub(crate) mod view_state;
+#[cfg(test)]
+pub(crate) mod view_state_tests;

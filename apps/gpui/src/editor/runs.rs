@@ -601,17 +601,9 @@ impl GridView {
         self.panel.error_location = None;
         if self.grid_is_query {
             self.invalidate_grid_work();
-            self.grid.source = self.table_source.clone();
             self.grid_is_query = false;
-            self.query_pane.update(cx, |pane, _| {
-                pane.cell_edit.active = None;
-                pane.cell_edit.edits.clear();
-            });
-            Self::reset_pane_history(&self.query_pane, cx);
-            self.grid.compare = None;
-            Self::reset_find_cursor(&self.query_pane, cx);
-            self.set_mode(Mode::All);
         }
+        self.clear_query_pane(cx);
         self.clear_result_plan();
         let released = std::mem::take(&mut self.run_tabs.slots);
         cx.background_executor().spawn(async move { drop(released) }).detach();
@@ -627,7 +619,8 @@ impl GridView {
 
     pub(crate) fn query_has_view_edits(&self, cx: &App) -> bool {
         let query = &self.query_pane.read(cx).cell_edit;
-        (self.grid_is_query && (query.active.is_some() || !query.edits.is_empty()))
+        query.active.is_some()
+            || !query.edits.is_empty()
             || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
@@ -669,27 +662,39 @@ impl GridView {
             return;
         }
         self.invalidate_grid_work();
-        self.update_cell_edit(cx, |edit| edit.active = None);
-        self.grid.compare = None;
-        if query {
-            if let Some(run) = self.run_tabs.slots.get(self.run_tabs.active).map(|slot| slot.run) {
-                self.show_run(self.run_tabs.active, run, cx);
-            } else {
-                self.grid.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
-                self.status.clear();
-                self.set_mode(Mode::All);
-            }
-        } else {
-            if let Some(slot) = self.run_tabs.slots.get_mut(self.run_tabs.active) {
-                slot.edits = self
-                    .query_pane
-                    .update(cx, |pane, _| std::mem::take(&mut pane.cell_edit.edits));
-            }
-            self.grid.source = self.table_source.clone();
-            self.status.clear();
-            self.set_mode(Mode::All);
-        }
         self.grid_is_query = query;
+        if query {
+            self.show_active_run(cx);
+        } else {
+            self.status.clear();
+        }
+    }
+
+    fn show_active_run(&mut self, cx: &mut App) {
+        let index = self.run_tabs.active;
+        match self.run_tabs.slots.get(index).map(|slot| slot.run) {
+            Some(run) if self.run_tabs.shown == Some(run.number) => self.show_run_status(index, run, cx),
+            Some(run) => self.show_run(index, run, cx),
+            None => {
+                self.clear_query_pane(cx);
+                self.status.clear();
+            }
+        }
+    }
+
+    pub(crate) fn clear_query_pane(&mut self, cx: &mut App) {
+        self.run_tabs.shown = None;
+        self.query_pane.update(cx, |pane, _| {
+            pane.cell_edit.active = None;
+            pane.cell_edit.edits.clear();
+        });
+        Self::reset_pane_history(&self.query_pane, cx);
+        Self::reset_find_cursor(&self.query_pane, cx);
+        Self::reset_pane_view(
+            &self.query_pane,
+            std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into())),
+            cx,
+        );
     }
 
     pub(crate) fn active_result_messages(&self) -> &bookie_gpui::messages::MessageLog {
@@ -742,16 +747,22 @@ impl GridView {
         });
         Self::reset_pane_history(&self.query_pane, cx);
         self.run_tabs.active = index;
-        self.grid.source = self
+        self.run_tabs.shown = Some(run.number);
+        let source = self
             .run_tabs
             .slots
             .get(index)
             .and_then(|slot| slot.source.clone())
             .unwrap_or_else(|| std::sync::Arc::new(Synthetic::new(run.rows)));
-        self.grid.compare = None;
+        Self::reset_pane_view(&self.query_pane, source, cx);
         Self::reset_find_cursor(&self.query_pane, cx);
-        self.set_mode(Mode::All);
-        self.show_plan_of(self.grid.source.clone().as_ref());
+        self.show_run_status(index, run, cx);
+    }
+
+    fn show_run_status(&mut self, index: usize, run: Run, cx: &App) {
+        self.run_tabs.scroll.scroll_to_item(index);
+        let source = self.query_pane.read(cx).view.source.clone();
+        self.show_plan_of(source.as_ref());
         if self.run_tabs.slots[index].failure.is_some() {
             self.panel.view = ResultView::Messages;
             self.status = format!("{} · failed", run.label());
@@ -815,11 +826,7 @@ impl GridView {
         Self::reset_pane_history(&self.query_pane, cx);
         if self.run_tabs.slots.is_empty() {
             self.clear_result_plan();
-            self.grid.source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
-            self.query_pane.update(cx, |pane, _| pane.cell_edit.active = None);
-            self.grid.compare = None;
-            Self::reset_find_cursor(&self.query_pane, cx);
-            self.set_mode(Mode::All);
+            self.clear_query_pane(cx);
             self.status = "No results".into();
             return;
         }

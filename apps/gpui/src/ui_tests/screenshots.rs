@@ -114,13 +114,13 @@ fn wait_for(
     window: gpui::AnyWindowHandle,
     view: &Entity<GridView>,
     what: &str,
-    ready: impl Fn(&GridView) -> bool,
+    ready: impl Fn(&GridView, &gpui::App) -> bool,
 ) {
     let deadline = Instant::now() + DEADLINE;
     loop {
         cx.advance_clock(Duration::from_millis(100));
         settle(cx, window);
-        if cx.update(|cx| ready(view.read(cx))) {
+        if cx.update(|cx| ready(view.read(cx), cx)) {
             return;
         }
         assert!(Instant::now() < deadline, "{what} did not happen within {DEADLINE:?}");
@@ -259,7 +259,7 @@ fn run_query_and_wait(
         })
     })
     .expect("start the query");
-    wait_for(cx, window, view, "the query result", |view| {
+    wait_for(cx, window, view, "the query result", |view, _| {
         view.panel.running.is_none()
             && view.run_tabs.slots.last().is_some_and(|slot| {
                 slot.failure.is_none()
@@ -278,7 +278,7 @@ fn apply_filter_rule_and_wait(
     sql: &'static str,
 ) {
     run_query_and_wait(cx, window, view, sql);
-    let initial = cx.update(|cx| view.read(cx).dataset_count());
+    let initial = cx.update(|cx| view.read(cx).dataset_count(cx));
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
@@ -291,7 +291,9 @@ fn apply_filter_rule_and_wait(
         })
     })
     .expect("apply rule filter");
-    wait_for(cx, window, view, "filtered rows", |view| view.dataset_count() < initial);
+    wait_for(cx, window, view, "filtered rows", |view, cx| {
+        view.dataset_count(cx) < initial
+    });
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);

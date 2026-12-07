@@ -75,16 +75,15 @@ impl GridView {
 
     pub(crate) fn refresh_saved_filter_names(&mut self) {
         let Some((id, schema, table)) = self.saved_filter_target() else {
-            self.grid.saved.names.clear();
+            self.saved_filters.names.clear();
             return;
         };
         let names = self
-            .grid
-            .saved
+            .saved_filters
             .store()
             .map(|store| store.list(id, schema.as_deref(), &table))
             .unwrap_or_default();
-        self.grid.saved.names = names;
+        self.saved_filters.names = names;
     }
 
     pub(crate) fn current_filter_text(&self, cx: &App) -> String {
@@ -112,17 +111,17 @@ impl GridView {
             }
             rules
         } else {
-            let predicate = match parse_predicate(&text, self.grid.source.columns()) {
+            let predicate = match parse_predicate(&text, self.grid(cx).source.columns()) {
                 Ok(predicate) => predicate,
                 Err(message) => {
                     self.status = message;
                     return;
                 }
             };
-            let column = &self.grid.source.columns()[predicate.column].name;
+            let column = &self.grid(cx).source.columns()[predicate.column].name;
             simple_filter_set(column, simple_op(predicate.op), &predicate.text)
         };
-        let saved = self.grid.saved.store().map(|store| {
+        let saved = self.saved_filters.store().map(|store| {
             store
                 .save_with_scope(id, schema.as_deref(), &table, name, set, server_side)
                 .and_then(|()| store.flush())
@@ -141,8 +140,7 @@ impl GridView {
             return;
         };
         let set = self
-            .grid
-            .saved
+            .saved_filters
             .store()
             .and_then(|store| store.load_with_scope(id, schema.as_deref(), &table, name));
         let Some((set, server_side)) = set else {
@@ -154,7 +152,7 @@ impl GridView {
             self.apply_filter_set(set, cx);
             return;
         };
-        let columns = self.grid.source.columns();
+        let columns = self.grid(cx).source.columns();
         let Some(index) = columns.iter().position(|meta| meta.name == column) else {
             self.status =
                 format!("The filter \u{201c}{name}\u{201d} names the column {column}, which this table does not have");
@@ -183,7 +181,7 @@ impl GridView {
         let Some((id, schema, table)) = self.saved_filter_target() else {
             return;
         };
-        let removed = self.grid.saved.store().map(|store| {
+        let removed = self.saved_filters.store().map(|store| {
             store
                 .delete(id, schema.as_deref(), &table, name)
                 .and_then(|gone| store.flush().map(|()| gone))

@@ -123,13 +123,13 @@ impl GridView {
         let count = self.cell_edit(cx).edits.len();
         if count == 0 {
             "No pending changes".into()
-        } else if self.can_save_edits() {
+        } else if self.can_save_edits(cx) {
             format!(
                 "{} pending; {}",
                 bookie_gpui::messages::plural(count, "change", "changes"),
                 self.save_hint("save")
             )
-        } else if let Some(refusal) = self.view_edit_refusal() {
+        } else if let Some(refusal) = self.view_edit_refusal(cx) {
             format!("{refusal}; {count} edited here only, nothing is saved")
         } else {
             format!("{count} edited in this view only; nothing is saved")
@@ -151,10 +151,10 @@ impl GridView {
     }
 
     pub(crate) fn open_value_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(cursor) = self.grid.cell_cursor else {
+        let Some(cursor) = self.grid(cx).cell_cursor else {
             return;
         };
-        let source = self.source_row(self.base() + cursor.row as u64);
+        let source = self.source_row(self.base(cx) + cursor.row as u64, cx);
         self.start_edit_mode(source, cursor.column, EditMode::Full, window, cx);
     }
 
@@ -191,15 +191,15 @@ impl GridView {
             cx.notify();
             return;
         }
-        if !self.grid.source.editable() {
+        if !self.grid(cx).source.editable() {
             self.status = "This cell cannot be edited".into();
             cx.notify();
             return;
         }
-        if !self.grid.source.update_column_not_denied(column) {
+        if !self.grid(cx).source.update_column_not_denied(column) {
             self.status = format!(
                 "The current database role cannot update column {}",
-                self.grid
+                self.grid(cx)
                     .source
                     .columns()
                     .get(column)
@@ -210,7 +210,7 @@ impl GridView {
         }
         if self
             .cell_ref_at(row, column, cx)
-            .is_some_and(|cell| exceeds_full_value_editor_limit(cell, self.binary_mode_for_column(column)))
+            .is_some_and(|cell| exceeds_full_value_editor_limit(cell, self.binary_mode_for_column(column, cx)))
         {
             self.status = "This value exceeds the 1 MiB full-value editor limit".into();
             cx.notify();
@@ -230,7 +230,7 @@ impl GridView {
         if mode == EditMode::Choice && self.live.is_some() && self.begin_choice_edit(row, column, &cell, window, cx) {
             return;
         }
-        let binary_mode = matches!(cell, Cell::Bytes(_)).then(|| self.binary_mode_for_column(column));
+        let binary_mode = matches!(cell, Cell::Bytes(_)).then(|| self.binary_mode_for_column(column, cx));
         if let (Cell::Bytes(bytes), Some(mode)) = (&cell, binary_mode)
             && crate::binary_mode::edit_text_len(bytes.len(), mode) > MAX_FULL_VALUE_EDIT_BYTES
         {
@@ -264,7 +264,10 @@ impl GridView {
             cx.notify();
             return;
         }
-        let is_numeric = crate::right_aligned(self.grid.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
+        let is_numeric = crate::right_aligned(
+            self.grid(cx).source.columns().get(column).is_some_and(|c| c.numeric),
+            &cell,
+        );
         self.update_cell_edit(cx, |edit| {
             edit.active = Some(Editing {
                 row,
@@ -305,14 +308,14 @@ impl GridView {
             .edits
             .get(&(row, column))
             .cloned()
-            .unwrap_or_else(|| self.grid.source.row(row).swap_remove(column))
+            .unwrap_or_else(|| self.grid(cx).source.row(row).swap_remove(column))
     }
 
     pub(crate) fn cell_ref_at<'a>(&'a self, row: u64, column: usize, cx: &'a gpui::App) -> Option<&'a Cell> {
         self.cell_edit(cx)
             .edits
             .get(&(row, column))
-            .or_else(|| self.grid.source.row_ref(row).and_then(|cells| cells.get(column)))
+            .or_else(|| self.grid(cx).source.row_ref(row).and_then(|cells| cells.get(column)))
     }
 
     pub(crate) fn edit_clicked_row(
@@ -322,12 +325,17 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.grid.compare.is_some() || row >= self.visible_count() || self.review_before_selecting(row, window, cx) {
+        if self.grid(cx).compare.is_some()
+            || row >= self.visible_count(cx)
+            || self.review_before_selecting(row, window, cx)
+        {
             return;
         }
-        let column = clicked_column.unwrap_or_else(|| self.grid.cell_cursor.map_or(0, |cursor| cursor.column));
-        let source = self.source_row(self.base() + row as u64);
-        self.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row, column });
+        let column = clicked_column.unwrap_or_else(|| self.grid(cx).cell_cursor.map_or(0, |cursor| cursor.column));
+        let source = self.source_row(self.base(cx) + row as u64, cx);
+        self.update_grid(cx, |grid| {
+            grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row, column })
+        });
         self.start_edit(source, column, window, cx);
     }
 }

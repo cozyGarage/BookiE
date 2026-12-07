@@ -58,7 +58,7 @@ impl GridView {
     fn import_session(&mut self, cx: &mut App) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
         if self.import_data_model() == Some(bookie_core::DataModel::Relational) {
             if !self
-                .grid
+                .grid(cx)
                 .source
                 .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
             {
@@ -88,7 +88,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Leave compare mode before importing".into();
             return;
         }

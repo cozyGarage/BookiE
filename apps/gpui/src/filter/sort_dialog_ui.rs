@@ -14,17 +14,17 @@ pub(crate) struct SortDialogState {
 }
 
 impl GridView {
-    pub(crate) fn sort_dialog_actions(&self) -> Vec<Action> {
+    pub(crate) fn sort_dialog_actions(&self, cx: &App) -> Vec<Action> {
         vec![Action {
             id: "sort-by",
             label: "Sort this table or result by several columns…".to_string(),
-            enabled: self.sort_state().0,
+            enabled: self.sort_state(cx).0,
         }]
     }
 
-    fn sort_dialog_columns(&self) -> Vec<String> {
+    fn sort_dialog_columns(&self, cx: &App) -> Vec<String> {
         let mut names: Vec<String> = Vec::new();
-        for column in self.grid.source.columns() {
+        for column in self.grid(cx).source.columns() {
             if !names.contains(&column.name) {
                 names.push(column.name.clone());
             }
@@ -32,28 +32,31 @@ impl GridView {
         names
     }
 
-    fn next_unused_sort_column(&self, keys: &[TableSort]) -> Option<String> {
-        self.sort_dialog_columns()
+    fn next_unused_sort_column(&self, keys: &[TableSort], cx: &App) -> Option<String> {
+        self.sort_dialog_columns(cx)
             .into_iter()
             .find(|name| !keys.iter().any(|key| key.column == *name))
     }
 
     pub(crate) fn open_sort_dialog(&mut self, cx: &mut Context<Self>) {
-        if !self.sort_state().0 {
+        if !self.sort_state(cx).0 {
             self.status = "Sorting is not available for this view".into();
             cx.notify();
             return;
         }
-        let mut keys = self.current_sort().map(|sort| sort.keys().to_vec()).unwrap_or_default();
+        let mut keys = self
+            .current_sort(cx)
+            .map(|sort| sort.keys().to_vec())
+            .unwrap_or_default();
         keys.retain(|key| {
-            self.grid
+            self.grid(cx)
                 .source
                 .columns()
                 .iter()
                 .any(|column| column.name == key.column)
         });
         if keys.is_empty()
-            && let Some(column) = self.next_unused_sort_column(&keys)
+            && let Some(column) = self.next_unused_sort_column(&keys, cx)
         {
             keys.push(TableSort {
                 column,
@@ -73,7 +76,7 @@ impl GridView {
         let keys = self.filters(cx).sort.keys.clone();
         if keys.len() >= MAX_SORT_KEYS {
             self.status = bookie_app_services::sort_keys::SortKeysError::TooMany.to_string();
-        } else if let Some(column) = self.next_unused_sort_column(&keys) {
+        } else if let Some(column) = self.next_unused_sort_column(&keys, cx) {
             self.update_filters(cx, |filters| {
                 filters.sort.keys.push(TableSort {
                     column,
@@ -157,7 +160,7 @@ impl GridView {
 
     fn sort_key_row(&self, index: usize, key: &TableSort, last: bool, theme: Theme, cx: &mut Context<Self>) -> Div {
         use gpui_kit::component::menu::DropdownMenu as _;
-        let names: Vec<gpui::SharedString> = self.sort_dialog_columns().into_iter().map(Into::into).collect();
+        let names: Vec<gpui::SharedString> = self.sort_dialog_columns(cx).into_iter().map(Into::into).collect();
         let selected: gpui::SharedString = key.column.clone().into();
         let owner = cx.entity().downgrade();
         let column_menu = crate::surfaces::select_button(

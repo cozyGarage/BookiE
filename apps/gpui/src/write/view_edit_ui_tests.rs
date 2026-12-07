@@ -83,8 +83,8 @@ fn a_join_view_offers_no_save_and_says_why(cx: &mut TestAppContext) {
     );
     cx.simulate_keystrokes("ctrl-s");
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(!view.can_save_edits());
+    view.read_with(cx, |view, cx| {
+        assert!(!view.can_save_edits(cx));
         assert!(view.save.pending.is_none(), "no review opens");
         assert!(
             view.status.starts_with("This view cannot be edited: "),

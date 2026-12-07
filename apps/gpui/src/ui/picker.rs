@@ -40,10 +40,10 @@ impl GridView {
         match self.palette.mode {
             PaletteMode::Commands => Vec::new(),
             PaletteMode::Tables => self.favorite_and_table_items(needle),
-            PaletteMode::Columns => self.column_items(needle),
+            PaletteMode::Columns => self.column_items(needle, cx),
             PaletteMode::ToggleColumn => self.toggle_column_items(cx, needle),
             PaletteMode::ChartValues => self
-                .column_items(needle)
+                .column_items(needle, cx)
                 .into_iter()
                 .filter_map(|mut item| {
                     let Pick::Column(column) = item.pick else { return None };
@@ -130,7 +130,7 @@ impl GridView {
 
     fn toggle_column_items(&self, cx: &App, needle: &str) -> Vec<PickerItem> {
         let table = self.table(cx).read(cx);
-        self.column_items(needle)
+        self.column_items(needle, cx)
             .into_iter()
             .filter_map(|mut item| {
                 let Pick::Column(position) = item.pick else { return None };
@@ -146,9 +146,9 @@ impl GridView {
             .collect()
     }
 
-    fn column_items(&self, needle: &str) -> Vec<PickerItem> {
+    fn column_items(&self, needle: &str, cx: &App) -> Vec<PickerItem> {
         let mut scored: Vec<(u32, usize, PickerItem)> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
@@ -277,8 +277,7 @@ impl GridView {
     fn saved_filter_items(&self, needle: &str) -> Vec<PickerItem> {
         let delete = self.palette.mode == PaletteMode::DeleteSavedFilter;
         let mut scored: Vec<(u32, usize, PickerItem)> = self
-            .grid
-            .saved
+            .saved_filters
             .names
             .iter()
             .enumerate()
@@ -436,8 +435,8 @@ impl GridView {
                 cx,
             ),
             Pick::Column(column) => {
-                let row = self.grid.cell_cursor.map_or(0, |cursor| cursor.row);
-                self.place_cursor(Some(Cursor { row, column }));
+                let row = self.grid(cx).cell_cursor.map_or(0, |cursor| cursor.row);
+                self.place_cursor(Some(Cursor { row, column }), cx);
             }
         }
         cx.notify();

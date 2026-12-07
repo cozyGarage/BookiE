@@ -43,13 +43,13 @@ pub(crate) fn staged_values(
 impl GridView {
     pub(crate) fn set_cells_enabled(&self, cx: &App) -> bool {
         !self.cell_edit(cx).set.open
-            && self.grid.selection.is_some()
+            && self.grid(cx).selection.is_some()
             && self
-                .grid
+                .grid(cx)
                 .cell_cursor
-                .is_some_and(|cursor| self.grid.source.update_column_not_denied(cursor.column))
-            && self.grid.source.editable()
-            && self.grid.compare.is_none()
+                .is_some_and(|cursor| self.grid(cx).source.update_column_not_denied(cursor.column))
+            && self.grid(cx).source.editable()
+            && self.grid(cx).compare.is_none()
     }
 
     pub(crate) fn focus_set_cells_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -94,16 +94,16 @@ impl GridView {
     }
 
     fn set_cells_targets(&self, cx: &App) -> Option<Vec<(u64, Cell)>> {
-        let selection = self.grid.selection?;
-        let column = self.grid.cell_cursor?.column;
+        let selection = self.grid(cx).selection?;
+        let column = self.grid(cx).cell_cursor?.column;
         let cells = (selection.first()..=selection.last())
             .map(|index| {
-                let source = self.source_row(index);
+                let source = self.source_row(index, cx);
                 (source, self.cell_at(source, column, cx))
             })
             .collect::<Vec<_>>();
         let allowed = |cell: &Cell| {
-            if !self.grid.source.update_column_not_denied(column) {
+            if !self.grid(cx).source.update_column_not_denied(column) {
                 false
             } else if self.live.is_some() {
                 !matches!(cell, Cell::Undecodable(_))
@@ -124,7 +124,7 @@ impl GridView {
         else {
             return;
         };
-        let Some(column) = self.grid.cell_cursor.map(|cursor| cursor.column) else {
+        let Some(column) = self.grid(cx).cell_cursor.map(|cursor| cursor.column) else {
             return;
         };
         let Some(targets) = self.set_cells_targets(cx) else {
@@ -136,7 +136,7 @@ impl GridView {
         match staged_values(
             &targets,
             (!null).then_some(typed.as_str()),
-            self.grid.source.column_nullable(column),
+            self.grid(cx).source.column_nullable(column),
         ) {
             Ok(staged) if staged.is_empty() => self.status = "Every selected cell already has that value".into(),
             Ok(staged) => {
@@ -168,7 +168,7 @@ impl GridView {
         if !self.cell_edit(cx).set.open {
             return None;
         }
-        let rows = self.grid.selection.map_or(0, |selection| selection.count());
+        let rows = self.grid(cx).selection.map_or(0, |selection| selection.count());
         let title = format!(
             "Set {}",
             bookie_gpui::messages::plural(rows, "selected row", "selected rows")

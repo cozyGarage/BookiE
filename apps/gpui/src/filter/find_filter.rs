@@ -2,7 +2,7 @@ use crate::*;
 
 impl GridView {
     pub(crate) fn run_find(&mut self, forward: bool, cx: &mut Context<Self>) {
-        if self.dataset_count() == 0 || self.find_text(cx).is_empty() {
+        if self.dataset_count(cx) == 0 || self.find_text(cx).is_empty() {
             return;
         }
         let cursor = &self.filters(cx).cursor;
@@ -10,7 +10,7 @@ impl GridView {
             self.step_match(forward, cx);
             return;
         }
-        let (source, query) = (self.grid.source.clone(), self.find_text(cx));
+        let (source, query) = (self.grid(cx).source.clone(), self.find_text(cx));
         let pane = self.active_pane().clone();
         self.status = "Searching…".into();
         self.begin_background_with_context(
@@ -37,24 +37,26 @@ impl GridView {
             if self.review_staged_row(Some(row), cx) {
                 return;
             }
-            let Some(at) = self.dataset_index_of(row) else {
+            let Some(at) = self.dataset_index_of(row, cx) else {
                 self.status = "Match is outside the filtered rows".into();
                 return;
             };
-            self.grid.selection = Some(Selection::after_click(None, at, false));
+            self.update_grid(cx, |grid| {
+                grid.selection = Some(Selection::after_click(None, at, false))
+            });
             if !self.continuous {
-                self.grid.pager.contains_row(at);
+                self.update_grid(cx, |grid| grid.pager.contains_row(at));
             }
-            let local = at.saturating_sub(self.base()) as usize;
+            let local = at.saturating_sub(self.base(cx)) as usize;
             let projection = self.table(cx).read(cx).delegate().clone_projection();
             let column = self
-                .grid
+                .grid(cx)
                 .cell_cursor
                 .map(|cursor| cursor.column)
                 .filter(|column| projection.visible_index(*column).is_some())
                 .or_else(|| projection.source_index(0))
                 .unwrap_or(0);
-            self.grid.cell_cursor = Some(Cursor { row: local, column });
+            self.update_grid(cx, |grid| grid.cell_cursor = Some(Cursor { row: local, column }));
         }
         let filters = self.filters(cx);
         self.status = filters.cursor.status(filters.capped);
@@ -66,6 +68,34 @@ impl GridView {
 
     pub(crate) fn reset_find_cursor(pane: &Entity<crate::grid::grid_pane::GridPane>, cx: &mut App) {
         pane.update(cx, |pane, _| pane.filters.cursor = MatchCursor::default());
+    }
+
+    pub(crate) fn rehome_hidden_pane_focus(&self, window: &mut Window, cx: &mut App) {
+        let hidden = if self.grid_is_query {
+            &self.table_pane
+        } else {
+            &self.query_pane
+        };
+        let focused = |input: &Entity<crate::text_input::TextInput>, cx: &App| {
+            gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window)
+        };
+        let hidden = &hidden.read(cx).filters;
+        let shown = &self.active_pane().read(cx).filters;
+        let grid_shown = self.tabs.shows_grid_for(&self.catalog.grid_table);
+        let target = if focused(&hidden.find, cx) {
+            grid_shown.then(|| shown.find.clone())
+        } else if focused(&hidden.filter, cx) {
+            (grid_shown && shown.filter_visible).then(|| shown.filter.clone())
+        } else {
+            return;
+        };
+        match target {
+            Some(input) => {
+                let handle = gpui::Focusable::focus_handle(input.read(cx), cx);
+                window.focus(&handle, cx);
+            }
+            None => self.focus_grid(window, cx),
+        }
     }
 
     pub(crate) fn show_filter_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -81,7 +111,7 @@ impl GridView {
         if content.trim().is_empty() {
             return;
         }
-        match parse_predicate(&content, self.grid.source.columns()) {
+        match parse_predicate(&content, self.grid(cx).source.columns()) {
             Ok(predicate) => self.apply_predicate(predicate, cx),
             Err(message) => self.status = message,
         }
@@ -94,13 +124,14 @@ impl GridView {
         if self.review_staged_row(None, cx) {
             return;
         }
-        let source = self.grid.source.clone();
+        let source = self.grid(cx).source.clone();
+        let pane = self.active_pane().clone();
         self.status = "Filtering…".into();
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Scan,
             cx,
             move |cancel| source.filter(&predicate, &cancel),
-            move |this, kept| {
+            move |this, kept, cx| {
                 let kept = match kept {
                     Ok(kept) => kept,
                     Err(message) => {
@@ -108,12 +139,14 @@ impl GridView {
                         return;
                     }
                 };
-                this.set_mode(Mode::Filtered {
-                    kept: std::sync::Arc::new(kept),
+                let kept = std::sync::Arc::new(kept);
+                let shown = pane.update(cx, |pane, _| {
+                    pane.view.set_mode(Mode::Filtered { kept });
+                    pane.view.dataset_count()
                 });
                 this.status = format!(
                     "Showing {} matching",
-                    bookie_gpui::counts::count_noun(this.dataset_count(), "row", "rows")
+                    bookie_gpui::counts::count_noun(shown, "row", "rows")
                 );
             },
         );
@@ -129,7 +162,7 @@ impl GridView {
             filters.filter.clone()
         });
         filter.update(cx, |filter, cx| filter.set_content_quiet("", cx));
-        self.set_mode(Mode::All);
+        self.set_mode(Mode::All, cx);
         self.status.clear();
     }
 
@@ -137,17 +170,20 @@ impl GridView {
         if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
             return;
         }
-        let source = self.grid.source.clone();
+        let source = self.grid(cx).source.clone();
+        let pane = self.active_pane().clone();
         self.status = "Comparing…".into();
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Scan,
             cx,
             move |cancel| source.compare(keyed, &cancel),
-            |this, result| match result {
+            move |this, result, cx| match result {
                 Ok(diff) => {
                     this.status.clear();
-                    this.grid.selection = None;
-                    this.grid.compare = Some(std::sync::Arc::new(diff));
+                    pane.update(cx, |pane, _| {
+                        pane.view.selection = None;
+                        pane.view.compare = Some(std::sync::Arc::new(diff));
+                    });
                 }
                 Err(message) => this.status = message.into(),
             },

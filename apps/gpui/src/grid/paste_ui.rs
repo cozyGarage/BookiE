@@ -41,10 +41,10 @@ pub(crate) fn staged_paste(targets: &[PasteTarget]) -> StagedPaste {
 }
 
 impl GridView {
-    pub(crate) fn paste_actions(&self) -> Vec<Action> {
-        let enabled = self.grid.cell_cursor.is_some_and(|cursor| {
-            self.grid.source.editable() && self.grid.source.update_column_not_denied(cursor.column)
-        }) && self.grid.compare.is_none();
+    pub(crate) fn paste_actions(&self, cx: &App) -> Vec<Action> {
+        let enabled = self.grid(cx).cell_cursor.is_some_and(|cursor| {
+            self.grid(cx).source.editable() && self.grid(cx).source.update_column_not_denied(cursor.column)
+        }) && self.grid(cx).compare.is_none();
         vec![
             Action {
                 id: "paste-cells",
@@ -60,7 +60,7 @@ impl GridView {
     }
 
     fn paste_targets(&self, grid: &[Vec<Option<String>>], cx: &App) -> Result<Vec<PasteTarget>, String> {
-        let cursor = self.grid.cell_cursor.ok_or("Click the cell to paste into first")?;
+        let cursor = self.grid(cx).cell_cursor.ok_or("Click the cell to paste into first")?;
         let projection = self.table(cx).read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
             .filter_map(|index| projection.source_index(index))
@@ -69,7 +69,7 @@ impl GridView {
             cursor.row as u32,
             cursor.column,
             grid,
-            self.visible_count() as u32,
+            self.visible_count(cx) as u32,
             &displayed,
         )?;
         let allowed = |column: usize, cell: &Cell| {
@@ -81,9 +81,9 @@ impl GridView {
         };
         plan.into_iter()
             .map(|cell| {
-                let row = self.source_row(self.base() + u64::from(cell.row));
+                let row = self.source_row(self.base(cx) + u64::from(cell.row), cx);
                 let current = self.cell_at(row, cell.col, cx);
-                if !allowed(cell.col, &current) || !self.grid.source.update_column_not_denied(cell.col) {
+                if !allowed(cell.col, &current) || !self.grid(cx).source.update_column_not_denied(cell.col) {
                     return Err(format!(
                         "A cell in column {} cannot be edited, so nothing was pasted",
                         cell.col + 1
@@ -94,7 +94,7 @@ impl GridView {
                     column: cell.col,
                     text: cell.text,
                     current,
-                    nullable: self.grid.source.column_nullable(cell.col),
+                    nullable: self.grid(cx).source.column_nullable(cell.col),
                 })
             })
             .collect()
@@ -104,27 +104,27 @@ impl GridView {
         if text.len() > MAX_LITERAL_PASTE_BYTES {
             return Err("The clipboard text is larger than 1 MiB".into());
         }
-        let cursor = self.grid.cell_cursor.ok_or("Click the cell to paste into first")?;
+        let cursor = self.grid(cx).cell_cursor.ok_or("Click the cell to paste into first")?;
         let projection = self.table(cx).read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
             .filter_map(|index| projection.source_index(index))
             .collect();
         let row = u32::try_from(cursor.row).map_err(|_| "The selected row is no longer available")?;
-        let loaded_rows = u32::try_from(self.visible_count()).unwrap_or(u32::MAX);
+        let loaded_rows = u32::try_from(self.visible_count(cx)).unwrap_or(u32::MAX);
         let grid = [vec![Some(text.to_owned())]];
         let cell = paste_plan(row, cursor.column, &grid, loaded_rows, &displayed)?
             .into_iter()
             .next()
             .ok_or("The selected cell is no longer available")?;
         let column = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .get(cell.col)
             .ok_or("The selected column is no longer available")?;
-        let source_row = self.source_row(self.base() + u64::from(cell.row));
+        let source_row = self.source_row(self.base(cx) + u64::from(cell.row), cx);
         let current = self.cell_at(source_row, cell.col, cx);
-        if !self.grid.source.update_column_not_denied(cell.col) {
+        if !self.grid(cx).source.update_column_not_denied(cell.col) {
             return Err(format!(
                 "The current database role cannot update column {}",
                 column.name
@@ -163,7 +163,7 @@ impl GridView {
             column: cell.col,
             text: cell.text,
             current,
-            nullable: self.grid.source.column_nullable(cell.col),
+            nullable: self.grid(cx).source.column_nullable(cell.col),
         })
     }
 
@@ -198,12 +198,12 @@ impl GridView {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.grid.source.editable()
+        if !self.grid(cx).source.editable()
             || self
-                .grid
+                .grid(cx)
                 .cell_cursor
-                .is_none_or(|cursor| !self.grid.source.update_column_not_denied(cursor.column))
-            || self.grid.compare.is_some()
+                .is_none_or(|cursor| !self.grid(cx).source.update_column_not_denied(cursor.column))
+            || self.grid(cx).compare.is_some()
         {
             self.status = "The selected result cannot be edited".into();
             return;
@@ -225,12 +225,12 @@ impl GridView {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.grid.source.editable()
+        if !self.grid(cx).source.editable()
             || self
-                .grid
+                .grid(cx)
                 .cell_cursor
-                .is_none_or(|cursor| !self.grid.source.update_column_not_denied(cursor.column))
-            || self.grid.compare.is_some()
+                .is_none_or(|cursor| !self.grid(cx).source.update_column_not_denied(cursor.column))
+            || self.grid(cx).compare.is_some()
         {
             self.status = "The selected result cannot be edited".into();
             return;

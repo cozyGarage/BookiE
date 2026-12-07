@@ -101,10 +101,10 @@ impl GridView {
             .chain(self.data_compare_actions())
             .chain(self.run_cursor_actions())
             .chain(self.bookmark_actions())
-            .chain(self.paste_actions())
-            .chain(self.filter_rule_actions())
+            .chain(self.paste_actions(cx))
+            .chain(self.filter_rule_actions(cx))
             .chain(self.server_filter_actions(cx))
-            .chain(self.sort_dialog_actions())
+            .chain(self.sort_dialog_actions(cx))
             .chain(self.update_actions())
             .chain(self.backup_actions())
             .chain(self.snapshot_actions())
@@ -161,13 +161,13 @@ impl GridView {
     }
 
     fn grid_actions(&self, cx: &App) -> Vec<Action> {
-        let mut actions = self.grid_nav_actions();
+        let mut actions = self.grid_nav_actions(cx);
         actions.extend(self.grid_selection_actions(cx));
         actions
     }
 
-    fn grid_nav_actions(&self) -> Vec<Action> {
-        let filtering = matches!(self.grid.mode, Mode::Filtered { .. });
+    fn grid_nav_actions(&self, cx: &App) -> Vec<Action> {
+        let filtering = matches!(self.grid(cx).mode, Mode::Filtered { .. });
         let paged = !self.continuous;
         let action = |id, label: &str, enabled| Action {
             id,
@@ -179,19 +179,19 @@ impl GridView {
             action(
                 "previous",
                 "Go to previous page",
-                paged && self.grid.pager.can_previous(),
+                paged && self.grid(cx).pager.can_previous(),
             ),
-            action("next", "Go to next page", paged && self.grid.pager.can_next()),
+            action("next", "Go to next page", paged && self.grid(cx).pager.can_next()),
             action("last", "Go to last page", paged),
             action(
                 "fit-visible-columns",
                 "Fit visible columns",
-                !self.grid.source.columns().is_empty(),
+                !self.grid(cx).source.columns().is_empty(),
             ),
             action(
                 "reset-grid-widths",
                 "Reset column widths",
-                !self.grid.source.columns().is_empty(),
+                !self.grid(cx).source.columns().is_empty(),
             ),
             action("find", "Find in loaded rows", !filtering),
             action("filter", "Filter rows", true),
@@ -200,12 +200,12 @@ impl GridView {
             action(
                 "toggle-column",
                 "Show or hide a column…",
-                !self.grid.source.columns().is_empty() && self.grid.compare.is_none(),
+                !self.grid(cx).source.columns().is_empty() && self.grid(cx).compare.is_none(),
             ),
             action(
                 "show-hidden-columns",
                 "Show hidden columns",
-                !self.grid.source.columns().is_empty(),
+                !self.grid(cx).source.columns().is_empty(),
             ),
             action(
                 "detail",
@@ -223,7 +223,7 @@ impl GridView {
                 } else {
                     "Show row details"
                 },
-                self.grid.cell_cursor.is_some() && self.grid.compare.is_none(),
+                self.grid(cx).cell_cursor.is_some() && self.grid(cx).compare.is_none(),
             ),
             action("keyboard-shortcuts", "Edit keyboard shortcuts", true),
             action("go-to-last-edit", "Go to last edit", self.last_edit.is_some()),
@@ -240,7 +240,7 @@ impl GridView {
                 "count-table-rows",
                 "Count rows in database table",
                 self.live.as_ref().is_some_and(|live| {
-                    live.supports_table_row_count() && !self.grid_is_query && self.grid.compare.is_none()
+                    live.supports_table_row_count() && !self.grid_is_query && self.grid(cx).compare.is_none()
                 }),
             ),
             action(
@@ -265,15 +265,19 @@ impl GridView {
             action(
                 "filter-by-value",
                 "Filter by the active cell's value",
-                self.cell_filter_enabled(),
+                self.cell_filter_enabled(cx),
             ),
             action(
                 "exclude-value",
                 "Exclude the active cell's value",
-                self.cell_filter_enabled(),
+                self.cell_filter_enabled(cx),
             ),
-            action("copy", "Copy selected rows as TSV", self.grid.selection.is_some()),
-            action("copy-csv", "Copy selected rows as CSV", self.grid.selection.is_some()),
+            action("copy", "Copy selected rows as TSV", self.grid(cx).selection.is_some()),
+            action(
+                "copy-csv",
+                "Copy selected rows as CSV",
+                self.grid(cx).selection.is_some(),
+            ),
             action(
                 "set-cells",
                 "Set selected cells to a value…",
@@ -282,55 +286,59 @@ impl GridView {
             action(
                 "selection-stats",
                 "Show statistics for the selected rows",
-                self.selection_stats_enabled(),
+                self.selection_stats_enabled(cx),
             ),
-            action("export-file", "Export to a file…", self.export_file_enabled()),
+            action("export-file", "Export to a file…", self.export_file_enabled(cx)),
             action("export-csv", "Copy current page or selection as CSV", true),
-            action("copy-json", "Copy selected rows as JSON", self.grid.selection.is_some()),
+            action(
+                "copy-json",
+                "Copy selected rows as JSON",
+                self.grid(cx).selection.is_some(),
+            ),
             action(
                 "copy-markdown",
                 "Copy selected rows as a Markdown table",
-                self.grid.selection.is_some(),
+                self.grid(cx).selection.is_some(),
             ),
             action(
                 "copy-in-list",
                 "Copy the active column as an IN list",
-                self.grid.selection.is_some(),
+                self.grid(cx).selection.is_some(),
             ),
             action(
                 "copy-insert",
                 "Copy selected rows as INSERT statements",
-                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid(cx).selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-json-lines",
                 "Copy selected rows as JSON Lines",
-                self.grid.selection.is_some(),
+                self.grid(cx).selection.is_some(),
             ),
             action(
                 "copy-values",
                 "Copy selected rows as a VALUES list",
-                self.grid.selection.is_some(),
+                self.grid(cx).selection.is_some(),
             ),
             action(
                 "copy-update",
                 "Copy selected rows as UPDATE statements",
-                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid(cx).selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-delete",
                 "Copy selected rows as DELETE statements",
-                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid(cx).selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-select",
                 "Copy selected rows as SELECT statements",
-                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid(cx).selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-upsert",
                 "Copy selected rows as upsert statements",
-                self.grid.selection.is_some()
+                self.grid(cx).selection.is_some()
                     && !self.grid_is_query
                     && self
                         .live
@@ -340,15 +348,19 @@ impl GridView {
             action(
                 "copy-where",
                 "Copy selected rows as a WHERE clause",
-                self.grid.selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
+                self.grid(cx).selection.is_some() && !self.grid_is_query && !self.catalog.tables.is_empty(),
             ),
             action(
                 "copy-text-table",
                 "Copy selected rows as a text table",
-                self.grid.selection.is_some(),
+                self.grid(cx).selection.is_some(),
             ),
-            action("clear-selection", "Clear row selection", self.grid.selection.is_some()),
-            action("edit", "Edit the active cell", self.grid.cell_cursor.is_some()),
+            action(
+                "clear-selection",
+                "Clear row selection",
+                self.grid(cx).selection.is_some(),
+            ),
+            action("edit", "Edit the active cell", self.grid(cx).cell_cursor.is_some()),
             action(
                 "discard-view-edits",
                 "Discard all view-only edits",
@@ -460,7 +472,7 @@ impl GridView {
             action(
                 "save-changes",
                 "Save changes…",
-                self.can_save_edits() && !self.cell_edit(cx).edits.is_empty(),
+                self.can_save_edits(cx) && !self.cell_edit(cx).edits.is_empty(),
             ),
             action(
                 "import-csv",
@@ -469,7 +481,7 @@ impl GridView {
                     && self.driver_imports_rows()
                     && (self.import_data_model() != Some(bookie_core::DataModel::Relational)
                         || self
-                            .grid
+                            .grid(cx)
                             .source
                             .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)),
             ),
@@ -478,16 +490,16 @@ impl GridView {
                 "Resolve unknown write outcome…",
                 self.resolve_enabled(),
             ),
-            action("insert-row", "Add row…", self.insert_operation_enabled()),
+            action("insert-row", "Add row…", self.insert_operation_enabled(cx)),
             action(
                 "replace-in-rows",
                 "Replace text in loaded rows…",
-                self.replace_enabled(),
+                self.replace_enabled(cx),
             ),
             action(
                 "duplicate-row",
                 "Duplicate the active row…",
-                self.duplicate_active_row_enabled(),
+                self.duplicate_active_row_enabled(cx),
             ),
             action(
                 "auto-refresh",
@@ -501,10 +513,10 @@ impl GridView {
             action(
                 "delete-rows",
                 "Delete rows…",
-                self.delete_operation_enabled()
-                    && (self.grid.selection.is_some() || self.grid.cell_cursor.is_some())
+                self.delete_operation_enabled(cx)
+                    && (self.grid(cx).selection.is_some() || self.grid(cx).cell_cursor.is_some())
                     && self.cell_edit(cx).edits.is_empty()
-                    && self.grid.compare.is_none(),
+                    && self.grid(cx).compare.is_none(),
             ),
             action("delete-favorite", "Delete a favorite…", true),
             action(
@@ -518,7 +530,7 @@ impl GridView {
             action("sidebar-regex", "Filter the sidebar with a regular expression", true),
             action(
                 "append-pages",
-                if self.grid.pager.append {
+                if self.grid(cx).pager.append {
                     "Replace the page when paging"
                 } else {
                     "Append the next page when paging"
@@ -552,24 +564,24 @@ impl GridView {
             action(
                 "show-create-table",
                 "Show CREATE statement",
-                self.structure_info_enabled(),
+                self.structure_info_enabled(cx),
             ),
             action("empty-table", "Empty table…", self.row_change_enabled(cx)),
             action("drop-table", "Drop table…", self.row_change_enabled(cx)),
-            action("go-to-reference", "Go to the referenced row", self.fk_nav_enabled()),
-            action("peek-foreign-key", "Peek referenced row", self.fk_nav_enabled()),
+            action("go-to-reference", "Go to the referenced row", self.fk_nav_enabled(cx)),
+            action("peek-foreign-key", "Peek referenced row", self.fk_nav_enabled(cx)),
             action(
                 "pick-foreign-key",
                 "Choose a referenced value…",
-                self.fk_nav_enabled()
-                    && self.grid.source.editable()
+                self.fk_nav_enabled(cx)
+                    && self.grid(cx).source.editable()
                     && self
-                        .grid
+                        .grid(cx)
                         .cell_cursor
-                        .is_some_and(|cursor| self.grid.source.update_column_not_denied(cursor.column)),
+                        .is_some_and(|cursor| self.grid(cx).source.update_column_not_denied(cursor.column)),
             ),
-            action("show-referencing", "Show referencing rows", self.fk_nav_enabled()),
-            action("show-structure", "Structure", self.structure_info_enabled()),
+            action("show-referencing", "Show referencing rows", self.fk_nav_enabled(cx)),
+            action("show-structure", "Structure", self.structure_info_enabled(cx)),
             action("add-column", "Add a column…", self.row_change_enabled(cx)),
             action("rename-column", "Rename a column…", self.row_change_enabled(cx)),
             action("alter-column", "Change a column…", self.row_change_enabled(cx)),
@@ -841,10 +853,10 @@ impl GridView {
         }
         match id {
             "pick-foreign-key" => self.begin_fk_pick(window, cx),
-            "first" => self.grid.pager.first(),
-            "previous" => self.grid.pager.previous(),
-            "next" => self.grid.pager.next(),
-            "last" => self.grid.pager.last(),
+            "first" => self.update_grid(cx, |grid| grid.pager.first()),
+            "previous" => self.update_grid(cx, |grid| grid.pager.previous()),
+            "next" => self.update_grid(cx, |grid| grid.pager.next()),
+            "last" => self.update_grid(cx, |grid| grid.pager.last()),
             "fit-visible-columns" => self.fit_visible_grid_columns(window, cx),
             "reset-grid-widths" => self.reset_grid_widths(window, cx),
             "find" => window.focus(&self.filters(cx).find.read(cx).focus_handle(cx), cx),
@@ -885,7 +897,7 @@ impl GridView {
             "copy-where" => self.copy_selection_as(CopyFormat::WhereClause, cx),
             "copy-text-table" => self.copy_selection_as(CopyFormat::TextTable, cx),
             "discard-view-edits" => self.discard_view_edits(cx),
-            "clear-selection" => self.grid.selection = None,
+            "clear-selection" => self.update_grid(cx, |grid| grid.selection = None),
             "edit" => self.grid_key("enter", false, false, window, cx),
             _ => return false,
         }
@@ -997,7 +1009,7 @@ impl GridView {
             "sidebar-active-only" => self.toggle_sidebar_active_only(),
             "notifications" => self.toggle_notifications(window, cx),
             "sidebar-regex" => self.toggle_sidebar_regex(cx),
-            "append-pages" => self.grid.pager.append = !self.grid.pager.append,
+            "append-pages" => self.toggle_append_pages(cx),
             "import-connections" => self.pick_connection_import(cx),
             "export-connections" => self.pick_connection_export(cx),
             "save-snippet" => self.open_picker(PaletteMode::NameSnippet, window, cx),

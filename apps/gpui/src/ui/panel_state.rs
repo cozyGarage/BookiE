@@ -155,6 +155,7 @@ pub(crate) struct RunTabs {
     pub active: usize,
     pub scroll: gpui::ScrollHandle,
     pub next_number: usize,
+    pub shown: Option<usize>,
 }
 
 impl RunTabs {
@@ -164,6 +165,7 @@ impl RunTabs {
             active: 0,
             scroll: gpui::ScrollHandle::new(),
             next_number: 2,
+            shown: None,
         }
     }
 }

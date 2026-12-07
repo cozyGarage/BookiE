@@ -15,8 +15,9 @@ fn key(column: &str, ascending: bool) -> TableSort {
 }
 
 fn keys(view: &gpui::Entity<GridView>, cx: &mut VisualTestContext) -> Vec<TableSort> {
-    view.read_with(cx, |view, _| {
-        view.local_sort
+    view.read_with(cx, |view, cx| {
+        view.grid(cx)
+            .local_sort
             .as_ref()
             .map(|sort| sort.keys().to_vec())
             .unwrap_or_default()
@@ -57,8 +58,8 @@ fn shift_click_adds_a_key_cycles_it_and_removes_it(cx: &mut TestAppContext) {
     assert_eq!(keys(&view, cx), vec![key("paid", true), key("customer", true)]);
     click_header_sort(cx, "customer", Modifiers::shift());
     assert_eq!(keys(&view, cx), vec![key("paid", true), key("customer", false)]);
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.local_order.as_deref(), Some(&vec![1_u32, 5, 3, 4, 2, 0]));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).local_order.as_deref(), Some(&vec![1_u32, 5, 3, 4, 2, 0]));
     });
     click_header_sort(cx, "customer", Modifiers::shift());
     assert_eq!(keys(&view, cx), vec![key("paid", true)]);
@@ -111,8 +112,8 @@ fn the_chip_names_every_key_and_its_clear_button_removes_the_sort(cx: &mut TestA
     let (view, cx, _orders) = sorted_view(cx);
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("sort-chip").is_some());
-    view.read_with(cx, |view, _| {
-        let sort = view.current_sort().expect("the grid is sorted");
+    view.read_with(cx, |view, cx| {
+        let sort = view.current_sort(cx).expect("the grid is sorted");
         assert_eq!(sort.len(), 2);
     });
     click(cx, "sort-chip-clear");
@@ -158,7 +159,7 @@ fn the_sort_by_dialog_adds_reorders_and_applies_keys(cx: &mut TestAppContext) {
     click(cx, "apply-sort-by");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.top_surface(cx), None);
-        assert_eq!(view.local_sort.as_ref().map(SortKeys::len), Some(2));
+        assert_eq!(view.grid(cx).local_sort.as_ref().map(SortKeys::len), Some(2));
     });
 }
 
@@ -207,7 +208,7 @@ fn a_dialog_apply_after_the_table_changed_is_refused(cx: &mut TestAppContext) {
                 filters.sort.table = Some(bookie_gpui::shell::table_info("elsewhere"))
             });
             view.apply_sort_dialog(cx);
-            assert!(view.local_sort.is_none());
+            assert!(view.grid(cx).local_sort.is_none());
             assert!(!view.filters(cx).sort.open);
         })
     });

@@ -13,15 +13,15 @@ pub(crate) enum EditSendMode {
 }
 
 impl GridView {
-    pub(crate) fn edit_send_mode_available(&self) -> bool {
+    pub(crate) fn edit_send_mode_available(&self, cx: &gpui::App) -> bool {
         matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table)
             && !self.grid_is_query
-            && self.grid.compare.is_none()
-            && self.can_save_edits()
+            && self.grid(cx).compare.is_none()
+            && self.can_save_edits(cx)
     }
 
     fn row_review_active(&self, cx: &gpui::App) -> bool {
-        self.cell_edit(cx).send_mode == EditSendMode::Row && self.edit_send_mode_available()
+        self.cell_edit(cx).send_mode == EditSendMode::Row && self.edit_send_mode_available(cx)
     }
 
     fn can_change_edit_send_mode(&self, cx: &gpui::App) -> bool {
@@ -33,7 +33,7 @@ impl GridView {
     }
 
     pub(crate) fn edit_send_mode_control(&self, theme: Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.edit_send_mode_available() {
+        if !self.edit_send_mode_available(cx) {
             return None;
         }
         let options = [
@@ -57,7 +57,7 @@ impl GridView {
                 })
                 .disabled(!enabled)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.edit_send_mode_available()
+                    if this.edit_send_mode_available(cx)
                         && this.can_change_edit_send_mode(cx)
                         && this.cell_edit(cx).send_mode != mode
                     {
@@ -79,7 +79,7 @@ impl GridView {
     }
 
     pub(crate) fn review_before_selecting(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let target = self.source_row(self.base() + row as u64);
+        let target = self.source_row(self.base(cx) + row as u64, cx);
         self.review_before_leaving_table_row(Some(target), window, cx)
     }
 
@@ -116,9 +116,9 @@ impl GridView {
         }
         if !self.cell_edit(cx).edits.keys().any(|&(row, _)| Some(row) != target) {
             let previous = self
-                .grid
+                .grid(cx)
                 .cell_cursor
-                .map(|cursor| self.source_row(self.base() + cursor.row as u64));
+                .map(|cursor| self.source_row(self.base(cx) + cursor.row as u64, cx));
             if previous != target {
                 self.update_cell_edit(cx, |edit| edit.choice_request = edit.choice_request.wrapping_add(1));
             }

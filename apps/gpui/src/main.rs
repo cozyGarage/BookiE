@@ -25,8 +25,8 @@ use editor::{
 };
 use filter::{filter_rule_ui, saved_filters_ui, server_filter_ui, sort_dialog_ui, value_search_ui};
 use grid::{
-    binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, fk_picker, grid_edit, grid_state,
-    grid_table, insert_ui, local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
+    binary_mode, choice_edit, column_projection, edit_history, fk_peek_ui, fk_picker, grid_edit, grid_table, insert_ui,
+    local_sort, row_inspector_ui, selection_stats_ui, set_cells_ui,
 };
 #[cfg(test)]
 use sidebar::table_menu;
@@ -179,8 +179,8 @@ struct GridView {
     _focus_lost: gpui::Subscription,
     keystroke_hook: Option<gpui::Subscription>,
     focus_editor: bool,
-    table_source: Source,
-    grid: grid_state::GridState,
+    saved_filters: crate::saved_filters_ui::SavedFilters,
+    value_search: crate::value_search_ui::ValueSearchState,
     continuous: bool,
     grid_is_query: bool,
     search: panel_state::SearchState,
@@ -212,7 +212,6 @@ struct GridView {
     row_detail_hide_null: bool,
     catalog: Catalog,
     table_sorts: Vec<(bookie_core::TableInfo, bookie_app_services::sort_keys::SortKeys)>,
-    local_sort: Option<bookie_app_services::sort_keys::SortKeys>,
     column_widths: Option<bookie_app_services::column_widths::ColumnWidthStore>,
     binary_modes: binary_mode::ColumnModes,
     live: Option<std::sync::Arc<bookie_gpui::live::LiveSession>>,
@@ -450,6 +449,7 @@ impl GridView {
 
     fn init_grid_pane(
         cell_edit: panel_state::CellEditState,
+        view: grid::view_state::ViewState,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<grid::grid_pane::GridPane> {
@@ -475,21 +475,21 @@ impl GridView {
                     let column = table.read(cx).delegate().source_column(*column).unwrap_or(*column);
                     let cursor = bookie_results::grid_cursor::Cursor { row: *row, column };
                     if synced == Some((*row, column_index)) {
-                        this.grid.cell_cursor = Some(cursor);
+                        this.update_grid(cx, |grid| grid.cell_cursor = Some(cursor));
                         return;
                     }
                     if this.review_before_selecting(*row, window, cx) {
                         return;
                     }
-                    let follow = this.follows_link(column, window.modifiers());
-                    if this.grid.cell_cursor == Some(cursor) && !follow {
+                    let follow = this.follows_link(column, window.modifiers(), cx);
+                    if this.grid(cx).cell_cursor == Some(cursor) && !follow {
                         return;
                     }
-                    this.grid.cell_cursor = Some(cursor);
-                    let dataset = this.base() + *row as u64;
-                    this.status = match this.grid.selection {
+                    this.update_grid(cx, |grid| grid.cell_cursor = Some(cursor));
+                    let dataset = this.base(cx) + *row as u64;
+                    this.status = match this.grid(cx).selection {
                         Some(selection) if selection.focus == dataset => selection.label(),
-                        _ => cursor.label(&this.column_names(), this.base()),
+                        _ => cursor.label(&this.column_names(cx), this.base(cx)),
                     };
                     if follow {
                         this.go_to_referenced_row(cx);
@@ -501,10 +501,16 @@ impl GridView {
                     if this.review_before_selecting(*row, window, cx) {
                         return;
                     }
-                    this.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column });
-                    let dataset = this.base() + *row as u64;
-                    if !this.grid.selection.is_some_and(|selection| selection.contains(dataset)) {
-                        this.click_row(dataset, false);
+                    this.update_grid(cx, |grid| {
+                        grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: *row, column })
+                    });
+                    let dataset = this.base(cx) + *row as u64;
+                    if !this
+                        .grid(cx)
+                        .selection
+                        .is_some_and(|selection| selection.contains(dataset))
+                    {
+                        this.click_row(dataset, false, cx);
                     }
                     this.open_cell_menu(window, cx);
                 }
@@ -522,7 +528,8 @@ impl GridView {
             cx.new(|cx| TextInput::new("Find in loaded rows", cx)),
             cx.new(|cx| TextInput::new("label contains 7", cx)),
         );
-        let pane = cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, cell_edit, filters, table_events));
+        let pane =
+            cx.new(|_| grid::grid_pane::GridPane::new(table, table_focus, cell_edit, filters, view, table_events));
         Self::subscribe_filter_inputs(&pane, cx);
         pane
     }
@@ -685,21 +692,27 @@ impl GridView {
         let bookmarks = editor::bookmarks_ui::BookmarkState::install(&sql_input, cx);
         let row_detail_filter = Self::init_row_detail_filter(cx);
         let (sidebar_search, palette_input) = Self::init_chrome_inputs(window, cx);
+        let saved_fonts = font_settings::load();
+        let query_source: Source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into()));
         let query_pane = Self::init_grid_pane(
             panel_state::CellEditState::new(editor.clone(), value_editor.clone()),
+            grid::view_state::ViewState::new(Pager::new(0).resized(saved_fonts.page_size), query_source),
             window,
             cx,
         );
-        let table_pane = Self::init_grid_pane(panel_state::CellEditState::new(editor, value_editor), window, cx);
+        let table_pane = Self::init_grid_pane(
+            panel_state::CellEditState::new(editor, value_editor),
+            grid::view_state::ViewState::new(Pager::new(total).resized(saved_fonts.page_size), source),
+            window,
+            cx,
+        );
         let surface_focus = SurfaceFocus::new(cx);
         let font_names = installed_font_names(cx);
-        let saved_fonts = font_settings::load();
         let font_inputs = Self::init_font_inputs(&saved_fonts, cx);
         for pane in [&query_pane, &table_pane] {
             let table = pane.read(cx).table.clone();
             table.update(cx, |table, _| table.delegate_mut().display = saved_fonts.display);
         }
-        let pager = Pager::new(total).resized(saved_fonts.page_size);
 
         let (approval, host_key) = Self::install_prompts(cx);
         let focus_lost = cx.on_focus_lost(window, |this, window, cx| {
@@ -716,8 +729,8 @@ impl GridView {
             root_focus: cx.focus_handle(),
             queued_drafts: Vec::new(),
             surface_focus,
-            table_source: source.clone(),
-            grid: grid_state::GridState::new(pager, source),
+            saved_filters: Default::default(),
+            value_search: Default::default(),
             sql_input,
             sql_mark_revision,
             bookmarks,
@@ -783,7 +796,6 @@ impl GridView {
             row_detail_hide_null: false,
             catalog: Catalog::synthetic(),
             table_sorts: Vec::new(),
-            local_sort: None,
             live: None,
             schema_context: None,
             keymap: Keymap::default(),
@@ -899,52 +911,47 @@ impl GridView {
         .detach();
     }
 
-    fn dataset_count(&self) -> u64 {
+    fn dataset_count(&self, cx: &App) -> u64 {
         if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
             return 0;
         }
-        if let Some(order) = &self.grid.local_order {
-            return order.len() as u64;
-        }
-        match &self.grid.mode {
-            Mode::All => self.grid.source.total(),
-            Mode::Filtered { kept, .. } => kept.len() as u64,
-        }
+        self.grid(cx).dataset_count()
     }
 
-    fn window(&self) -> std::ops::Range<u64> {
+    fn window(&self, cx: &App) -> std::ops::Range<u64> {
         if self.continuous {
-            0..self.dataset_count()
+            0..self.dataset_count(cx)
         } else {
-            self.page_window()
+            self.page_window(cx)
         }
     }
 
-    fn page_window(&self) -> std::ops::Range<u64> {
-        let window = self.grid.pager.window();
-        let total = self.dataset_count();
+    fn page_window(&self, cx: &App) -> std::ops::Range<u64> {
+        let window = self.grid(cx).pager.window();
+        let total = self.dataset_count(cx);
         window.start.min(total)..window.end.min(total)
     }
 
-    fn base(&self) -> u64 {
-        self.window().start
+    fn base(&self, cx: &App) -> u64 {
+        self.window(cx).start
     }
 
-    fn visible_count(&self) -> usize {
-        if let Some(diff) = &self.grid.compare {
+    fn visible_count(&self, cx: &App) -> usize {
+        if let Some(diff) = &self.grid(cx).compare {
             return diff.rows.len();
         }
-        let window = self.window();
+        let window = self.window(cx);
         (window.end - window.start) as usize
     }
 
-    fn source_row(&self, dataset_index: u64) -> u64 {
-        if let Some(order) = &self.grid.local_order {
+    fn source_row(&self, dataset_index: u64, cx: &App) -> u64 {
+        let grid = self.grid(cx);
+        if let Some(order) = &grid.local_order {
             return order
                 .get(dataset_index as usize)
                 .map_or(dataset_index, |index| u64::from(*index));
         }
-        match &self.grid.mode {
+        match &grid.mode {
             Mode::All => dataset_index,
             Mode::Filtered { kept, .. } => kept
                 .get(dataset_index as usize)
@@ -952,31 +959,47 @@ impl GridView {
         }
     }
 
-    fn dataset_index_of(&self, source: u64) -> Option<u64> {
-        if let Some(order) = &self.grid.local_order {
+    fn dataset_index_of(&self, source: u64, cx: &App) -> Option<u64> {
+        let grid = self.grid(cx);
+        if let Some(order) = &grid.local_order {
             return order
                 .iter()
                 .position(|index| u64::from(*index) == source)
                 .map(|index| index as u64);
         }
-        match &self.grid.mode {
+        match &grid.mode {
             Mode::All => Some(source),
             Mode::Filtered { kept, .. } => kept.binary_search(&(source as u32)).ok().map(|index| index as u64),
         }
     }
 
-    fn click_row(&mut self, dataset_index: u64, shift: bool) {
-        self.grid.selection = Some(Selection::after_click(self.grid.selection, dataset_index, shift));
-        self.status = self.grid.selection.map(Selection::label).unwrap_or_default();
+    fn click_row(&mut self, dataset_index: u64, shift: bool, cx: &mut App) {
+        let selection = self.update_grid(cx, |grid| {
+            grid.selection = Some(Selection::after_click(grid.selection, dataset_index, shift));
+            grid.selection
+        });
+        self.status = selection.map(Selection::label).unwrap_or_default();
     }
 
-    fn set_mode(&mut self, mode: Mode) {
-        self.grid.mode = mode;
-        self.grid.local_order = None;
-        self.local_sort = None;
-        self.grid.pager = self.grid.pager.with_total(self.dataset_count());
-        self.grid.selection = None;
-        self.grid.cell_cursor = None;
+    fn set_mode(&mut self, mode: Mode, cx: &mut App) {
+        self.update_grid(cx, |grid| grid.set_mode(mode));
+    }
+
+    fn resize_pages(&self, size: u64, cx: &mut App) {
+        for pane in self.panes() {
+            pane.update(cx, |pane, _| pane.view.pager = pane.view.pager.resized(size));
+        }
+    }
+
+    fn toggle_append_pages(&self, cx: &mut App) {
+        let append = !self.grid(cx).pager.append;
+        for pane in self.panes() {
+            pane.update(cx, |pane, _| pane.view.pager.append = append);
+        }
+    }
+
+    fn reset_pane_view(pane: &Entity<grid::grid_pane::GridPane>, source: Source, cx: &mut App) {
+        pane.update(cx, |pane, _| pane.view.show_source(source));
     }
 
     fn note_frame(&mut self) {
@@ -1118,20 +1141,26 @@ impl GridView {
         self.scans.invalidate();
     }
 
-    fn next_page(&mut self) -> bool {
-        let moved = !self.continuous && self.grid.pager.can_next();
-        if moved {
-            self.grid.pager.next();
-        }
-        moved
+    fn next_page(&mut self, cx: &mut App) -> bool {
+        let continuous = self.continuous;
+        self.update_grid(cx, |grid| {
+            let moved = !continuous && grid.pager.can_next();
+            if moved {
+                grid.pager.next();
+            }
+            moved
+        })
     }
 
-    fn previous_page(&mut self) -> bool {
-        let moved = !self.continuous && self.grid.pager.can_previous();
-        if moved {
-            self.grid.pager.previous();
-        }
-        moved
+    fn previous_page(&mut self, cx: &mut App) -> bool {
+        let continuous = self.continuous;
+        self.update_grid(cx, |grid| {
+            let moved = !continuous && grid.pager.can_previous();
+            if moved {
+                grid.pager.previous();
+            }
+            moved
+        })
     }
 
     fn active_pane(&self) -> &Entity<grid::grid_pane::GridPane> {
@@ -1174,6 +1203,14 @@ impl GridView {
         self.table_pane.update(cx, |pane, _| update(&mut pane.filters.server))
     }
 
+    fn grid<'a>(&self, cx: &'a App) -> &'a grid::view_state::ViewState {
+        &self.active_pane().read(cx).view
+    }
+
+    fn update_grid<R>(&self, cx: &mut App, update: impl FnOnce(&mut grid::view_state::ViewState) -> R) -> R {
+        self.active_pane().update(cx, |pane, _| update(&mut pane.view))
+    }
+
     fn table(&self, cx: &App) -> Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>> {
         self.active_pane().read(cx).table.clone()
     }
@@ -1195,14 +1232,14 @@ impl GridView {
         window.focus(&target, cx);
     }
 
-    fn place_cursor(&mut self, cursor: Option<Cursor>) {
-        self.grid.cell_cursor = cursor;
+    fn place_cursor(&mut self, cursor: Option<Cursor>, cx: &mut App) {
+        self.update_grid(cx, |grid| grid.cell_cursor = cursor);
         let Some(cursor) = cursor else { return };
-        self.status = cursor.label(&self.column_names(), self.base());
+        self.status = cursor.label(&self.column_names(cx), self.base(cx));
     }
 
-    fn column_names(&self) -> Vec<String> {
-        self.grid
+    fn column_names(&self, cx: &App) -> Vec<String> {
+        self.grid(cx)
             .source
             .columns()
             .iter()

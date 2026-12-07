@@ -1,0 +1,1 @@
+GPUI keeps each grid's page, selected rows, cursor, find text, row filter, local sort and open rule or sort bar when you switch between the query results and the table, so coming back no longer resets or empties them.

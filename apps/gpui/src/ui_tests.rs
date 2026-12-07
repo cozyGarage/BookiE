@@ -22,7 +22,7 @@ mod screenshots;
 mod scripted_race_tests;
 mod state_isolation_tests;
 pub(crate) mod status_bar_tests;
-mod streamed_grid_tests;
+pub(crate) mod streamed_grid_tests;
 pub(crate) mod test_config;
 pub(crate) mod test_kit;
 mod themes;
@@ -101,7 +101,7 @@ fn a_disconnected_launch_shows_no_sample_data_or_fake_query_result(cx: &mut Test
     view.update(cx, |view, cx| {
         assert!(matches!(view.tabs.current(), bookie_gpui::shell::Tab::Home));
         assert!(view.catalog.tables.is_empty());
-        assert_eq!(view.grid.source.total(), 0);
+        assert_eq!(view.grid(cx).source.total(), 0);
         assert!(view.run_tabs.slots.is_empty());
         view.run_sql("SELECT 1".into(), cx);
         assert!(view.run_tabs.slots.is_empty());
@@ -134,7 +134,7 @@ fn paging_options_change_the_page_size_and_keep_the_visible_row(cx: &mut TestApp
 
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
-        view.grid.pager.next();
+        view.update_grid(cx, |grid| grid.pager.next());
         cx.notify();
     });
     cx.run_until_parked();
@@ -151,9 +151,9 @@ fn paging_options_change_the_page_size_and_keep_the_visible_row(cx: &mut TestApp
         .expect("the menu offers a smaller page size");
     cx.simulate_click(choice.center(), Default::default());
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.pager.rows(), 1_000);
-        assert_eq!(view.grid.pager.range().0, 5_001);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).pager.rows(), 1_000);
+        assert_eq!(view.grid(cx).pager.range().0, 5_001);
     });
 }
 
@@ -521,7 +521,7 @@ fn a_different_table_loaded_behind_the_query_grid_drops_the_old_tables_undo_hist
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             let other = bookie_gpui::shell::table_info("other_table");
-            let source = view.table_source.clone();
+            let source = view.table_pane.read(cx).view.source.clone();
             assert!(view.cache_loaded_table(other, source, cx));
             let table = &view.table_pane.read(cx).cell_edit;
             assert!(
@@ -574,7 +574,7 @@ fn returning_an_edited_cell_to_its_original_value_clears_the_pending_change(cx: 
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            let original = view.grid.source.row(1)[1].clone();
+            let original = view.grid(cx).source.row(1)[1].clone();
             let changed = Cell::Text("a different value".into());
             view.record_edit((1, 1), changed.clone(), cx);
             view.record_edit((1, 1), original, cx);
@@ -847,7 +847,7 @@ fn clearing_a_filter_clears_its_expression_and_restores_all_rows(cx: &mut TestAp
 
     view.read_with(cx, |view, cx| {
         assert!(view.filters(cx).filter.read(cx).content().is_empty());
-        assert!(matches!(view.grid.mode, crate::Mode::All));
+        assert!(matches!(view.grid(cx).mode, crate::Mode::All));
         assert!(view.status.is_empty());
     });
 }
@@ -1054,8 +1054,8 @@ fn changing_filter_text_discards_a_pending_filter(cx: &mut TestAppContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     assert!(cancel.is_cancelled());
-    view.read_with(cx, |view, _| {
-        assert!(matches!(view.grid.mode, crate::Mode::All));
+    view.read_with(cx, |view, cx| {
+        assert!(matches!(view.grid(cx).mode, crate::Mode::All));
         assert_ne!(view.status, "Filtering…");
     });
 }
@@ -1082,9 +1082,9 @@ fn applying_an_empty_loaded_row_filter_is_a_no_op(cx: &mut TestAppContext) {
         cx.simulate_click(apply.center(), Default::default());
         cx.run_until_parked();
 
-        view.read_with(cx, |view, _| {
+        view.read_with(cx, |view, cx| {
             assert_eq!(view.status, previous_status);
-            assert!(matches!(view.grid.mode, crate::Mode::All));
+            assert!(matches!(view.grid(cx).mode, crate::Mode::All));
         });
     }
 }
@@ -1093,20 +1093,20 @@ fn applying_an_empty_loaded_row_filter_is_a_no_op(cx: &mut TestAppContext) {
 fn the_arrow_keys_move_the_active_cell_and_space_selects_its_row(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("down down right");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 2, column: 1 }));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 2, column: 1 }));
         assert_eq!(view.status, "Row 3, label");
     });
     cx.simulate_keystrokes("space");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.selection.map(|s| s.count()), Some(1))
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).selection.map(|s| s.count()), Some(1))
     });
     cx.simulate_keystrokes("shift-down shift-down");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 4, column: 1 }));
-        assert_eq!(view.grid.selection.map(|s| s.count()), Some(3));
-        assert_eq!(view.grid.selection.map(|s| s.anchor), Some(2));
-        assert_eq!(view.grid.selection.map(|s| s.focus), Some(4));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 4, column: 1 }));
+        assert_eq!(view.grid(cx).selection.map(|s| s.count()), Some(3));
+        assert_eq!(view.grid(cx).selection.map(|s| s.anchor), Some(2));
+        assert_eq!(view.grid(cx).selection.map(|s| s.focus), Some(4));
         assert_eq!(view.status, "3 rows selected");
     });
 }
@@ -1115,16 +1115,16 @@ fn the_arrow_keys_move_the_active_cell_and_space_selects_its_row(cx: &mut TestAp
 fn shift_arrow_seeds_a_range_from_the_active_cell(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("down down");
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.selection.is_none());
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 2, column: 0 }));
+    view.read_with(cx, |view, cx| {
+        assert!(view.grid(cx).selection.is_none());
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 2, column: 0 }));
     });
     cx.simulate_keystrokes("shift-down");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 3, column: 0 }));
-        assert_eq!(view.grid.selection.map(|s| s.count()), Some(2));
-        assert_eq!(view.grid.selection.map(|s| s.anchor), Some(2));
-        assert_eq!(view.grid.selection.map(|s| s.focus), Some(3));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 3, column: 0 }));
+        assert_eq!(view.grid(cx).selection.map(|s| s.count()), Some(2));
+        assert_eq!(view.grid(cx).selection.map(|s| s.anchor), Some(2));
+        assert_eq!(view.grid(cx).selection.map(|s| s.focus), Some(3));
     });
 }
 
@@ -1133,15 +1133,15 @@ fn an_arrow_past_the_page_edge_takes_the_neighbouring_page(cx: &mut TestAppConte
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.place_cursor(Some(Cursor { row: 4_998, column: 3 }));
+            view.place_cursor(Some(Cursor { row: 4_998, column: 3 }), cx);
             assert!(!view.cross_page_edge("down", cx), "not the last row yet");
-            view.place_cursor(Some(Cursor { row: 4_999, column: 3 }));
+            view.place_cursor(Some(Cursor { row: 4_999, column: 3 }), cx);
             assert!(view.cross_page_edge("down", cx));
-            assert_eq!(view.grid.pager.page(), 1);
-            assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 0, column: 3 }));
+            assert_eq!(view.grid(cx).pager.page(), 1);
+            assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 0, column: 3 }));
             assert!(view.cross_page_edge("up", cx));
-            assert_eq!(view.grid.pager.page(), 0);
-            assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
+            assert_eq!(view.grid(cx).pager.page(), 0);
+            assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
             assert!(!view.cross_page_edge("left", cx));
         })
     });
@@ -1151,19 +1151,19 @@ fn an_arrow_past_the_page_edge_takes_the_neighbouring_page(cx: &mut TestAppConte
 fn the_cursor_crosses_to_the_next_page_and_back(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-end");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
-        assert_eq!(view.grid.pager.page(), 0);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
+        assert_eq!(view.grid(cx).pager.page(), 0);
     });
     cx.simulate_keystrokes("down");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.pager.page(), 1);
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 0, column: 3 }));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).pager.page(), 1);
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 0, column: 3 }));
     });
     cx.simulate_keystrokes("up");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.pager.page(), 0);
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).pager.page(), 0);
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 4_999, column: 3 }));
     });
 }
 
@@ -1202,9 +1202,9 @@ fn the_palette_filters_runs_and_closes_on_escape(cx: &mut TestAppContext) {
         assert_eq!(labels, ["Go to last page"]);
     });
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.palette.open);
-        assert_eq!(view.grid.pager.page(), 29);
+        assert_eq!(view.grid(cx).pager.page(), 29);
     });
     cx.simulate_keystrokes("ctrl-shift-p escape");
     view.read_with(cx, |view, _| assert!(!view.palette.open));
@@ -1401,7 +1401,7 @@ fn jump_to_column_lists_the_columns_and_moves_the_cursor_to_the_chosen_one(cx: &
     cx.simulate_keystrokes("ctrl-shift-j");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.palette.mode, PaletteMode::Columns);
-        assert_eq!(view.picker_items(cx).len(), view.grid.source.columns().len());
+        assert_eq!(view.picker_items(cx).len(), view.grid(cx).source.columns().len());
     });
     cx.simulate_input("lab");
     view.read_with(cx, |view, cx| {
@@ -1409,9 +1409,9 @@ fn jump_to_column_lists_the_columns_and_moves_the_cursor_to_the_chosen_one(cx: &
         assert_eq!(titles, ["label"]);
     });
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.palette.mode, PaletteMode::Commands);
-        let cursor = view.grid.cell_cursor.expect("the cursor stays on a cell");
+        let cursor = view.grid(cx).cell_cursor.expect("the cursor stays on a cell");
         assert_eq!((cursor.row, cursor.column), (2, 1), "same row, the label column");
     });
 }
@@ -1696,15 +1696,17 @@ fn the_home_tab_has_no_grid_so_arrow_keys_do_nothing_until_the_table_tab_is_back
     cx.simulate_input("open home");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| assert_eq!(view.tabs.active, 0));
-    let before = view.read_with(cx, |view, _| view.grid.cell_cursor);
+    let before = view.read_with(cx, |view, cx| view.grid(cx).cell_cursor);
     cx.simulate_keystrokes("down down");
-    view.read_with(cx, |view, _| assert_eq!(view.grid.cell_cursor, before));
+    view.read_with(cx, |view, cx| assert_eq!(view.grid(cx).cell_cursor, before));
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("open synthetic");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| assert!(view.tabs.shows_grid()));
     cx.simulate_keystrokes("down");
-    view.read_with(cx, |view, _| assert_eq!(view.grid.cell_cursor.map(|c| c.row), Some(1)));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor.map(|c| c.row), Some(1))
+    });
 }
 
 #[gpui::test]
@@ -1712,7 +1714,7 @@ fn leaving_the_table_for_home_and_back_keeps_its_cursor_and_moves_focus_to_the_w
     use gpui_kit::test::TestWindowExt;
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("down down down");
-    let cursor = view.read_with(cx, |view, _| view.grid.cell_cursor);
+    let cursor = view.read_with(cx, |view, cx| view.grid(cx).cell_cursor);
     assert_eq!(cursor.map(|c| c.row), Some(3));
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("open home");
@@ -1744,7 +1746,7 @@ fn leaving_the_table_for_home_and_back_keeps_its_cursor_and_moves_focus_to_the_w
     cx.run_until_parked();
     cx.update(|window, cx| {
         let view = view.read(cx);
-        assert_eq!(view.grid.cell_cursor, cursor);
+        assert_eq!(view.grid(cx).cell_cursor, cursor);
         assert!(view.table_focus(cx).is_focused(window), "the table takes focus back");
     });
 }
@@ -2109,15 +2111,18 @@ fn clipboard_csv_reads_only_the_limited_prefix_of_the_visible_rows(cx: &mut Test
     cx.run_until_parked();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(vec![0, 2]),
-            });
-            view.grid.local_order = Some(std::sync::Arc::new(vec![2, 0]));
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(vec![0, 2]),
+                },
+                cx,
+            );
+            view.update_grid(cx, |grid| grid.local_order = Some(std::sync::Arc::new(vec![2, 0])));
             view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text("edited".into())));
             view.set_export_limit_to(Some(1));
 
             for selection in [None, Some(crate::Selection { anchor: 1, focus: 0 })] {
-                view.grid.selection = selection;
+                view.update_grid(cx, |grid| grid.selection = selection);
                 requests.store(0, Ordering::Relaxed);
                 let (rows, count, cut) = view.rows_for_export(cx).expect("copy rows as CSV");
                 assert_eq!(requests.load(Ordering::Relaxed), 1);
@@ -2231,11 +2236,14 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
     let value = "=full\t\"value\"\r\nwith unicode 💾";
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(vec![10, 20]),
-            });
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(vec![10, 20]),
+                },
+                cx,
+            );
             view.update_cell_edit(cx, |edit| edit.edits.insert((20, 1), Cell::Text(value.into())));
-            view.click_row(1, false);
+            view.click_row(1, false, cx);
             view.copy_selection(false, cx);
         });
     });
@@ -2255,12 +2263,15 @@ fn copying_a_filtered_row_includes_its_full_pending_edit(cx: &mut TestAppContext
 fn a_row_past_the_filtered_rows_maps_to_itself_instead_of_panicking(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(vec![10, 20]),
-            });
-            assert_eq!(view.source_row(1), 20);
-            assert_eq!(view.source_row(5), 5);
+        view.update(cx, |view, cx| {
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(vec![10, 20]),
+                },
+                cx,
+            );
+            assert_eq!(view.source_row(1, cx), 20);
+            assert_eq!(view.source_row(5, cx), 5);
         });
     });
 }
@@ -2271,12 +2282,15 @@ fn local_sort_keeps_selection_and_pending_edits_attached_to_source_rows(cx: &mut
     let value = "edited source row";
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(vec![0, 2, 4]),
-            });
-            view.grid.local_order = Some(std::sync::Arc::new(vec![4, 0, 2]));
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(vec![0, 2, 4]),
+                },
+                cx,
+            );
+            view.update_grid(cx, |grid| grid.local_order = Some(std::sync::Arc::new(vec![4, 0, 2])));
             view.update_cell_edit(cx, |edit| edit.edits.insert((0, 1), Cell::Text(value.into())));
-            view.click_row(1, false);
+            view.click_row(1, false, cx);
             view.copy_selection(false, cx);
         });
     });
@@ -2294,15 +2308,15 @@ fn comparing_results_clears_selection_from_the_previous_grid(cx: &mut TestAppCon
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.click_row(4, false);
+            view.click_row(4, false, cx);
             view.compare(false, cx);
         });
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.compare.is_some());
-        assert!(view.grid.selection.is_none());
+    view.read_with(cx, |view, cx| {
+        assert!(view.grid(cx).compare.is_some());
+        assert!(view.grid(cx).selection.is_none());
     });
 }
 
@@ -2432,7 +2446,7 @@ fn the_view_renders_and_searches_whatever_source_it_is_given(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.dataset_count(), 3);
+        assert_eq!(view.dataset_count(cx), 3);
         assert_eq!(view.cell_at(1, 1, cx), Cell::Text("tiny 1".into()));
     });
     cx.update(|window, cx| {
@@ -2452,9 +2466,9 @@ fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestApp
     let (view, cx) =
         cx.add_window_view(|window, cx| GridView::with_source(std::sync::Arc::new(Tiny), Instant::now(), window, cx));
     cx.run_until_parked();
-    view.update(cx, |view, _| {
-        view.grid.local_order = Some(std::sync::Arc::new(vec![1, 2, 0]));
-        view.grid.cell_cursor = Some(Cursor { row: 0, column: 1 });
+    view.update(cx, |view, cx| {
+        view.update_grid(cx, |grid| grid.local_order = Some(std::sync::Arc::new(vec![1, 2, 0])));
+        view.update_grid(cx, |grid| grid.cell_cursor = Some(Cursor { row: 0, column: 1 }));
     });
     cx.update(|window, cx| {
         let focus = view.read(cx).filters(cx).find.read(cx).focus_handle_for_tests();
@@ -2465,8 +2479,8 @@ fn find_moves_the_active_cell_to_a_match_in_locally_sorted_rows(cx: &mut TestApp
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(1));
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 1, column: 1 }));
+        assert_eq!(view.grid(cx).selection.map(|selection| selection.focus), Some(1));
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 1, column: 1 }));
         assert_eq!(
             view.detail_target(cx),
             Some(("label".into(), bookie_gpui::detail::Detail::Text("tiny 2".into())))
@@ -2479,10 +2493,10 @@ fn ctrl_t_opens_one_query_tab_and_disconnected_execution_is_refused(cx: &mut Tes
     use bookie_gpui::shell::Tab;
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-t");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.tabs.current(), &Tab::Query);
         assert_eq!(view.run_tabs.slots.len(), 1);
-        assert_eq!(view.dataset_count(), 150_000);
+        assert_eq!(view.dataset_count(cx), 150_000);
     });
     cx.simulate_keystrokes("ctrl-enter");
     view.read_with(cx, |view, _| {
@@ -2499,12 +2513,12 @@ fn ctrl_t_opens_one_query_tab_and_disconnected_execution_is_refused(cx: &mut Tes
 fn selecting_an_earlier_run_restores_its_result_and_clears_the_view_state(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-t ctrl-enter down down");
-    view.read_with(cx, |view, _| assert!(view.grid.cell_cursor.is_some()));
+    view.read_with(cx, |view, cx| assert!(view.grid(cx).cell_cursor.is_some()));
     cx.update(|_, cx| view.update(cx, |view, cx| view.activate_run(0, cx)));
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.dataset_count(), 150_000);
-        assert_eq!(view.grid.cell_cursor, None);
-        assert!(view.grid.selection.is_none() && view.cell_edit(cx).edits.is_empty());
+        assert_eq!(view.dataset_count(cx), 150_000);
+        assert_eq!(view.grid(cx).cell_cursor, None);
+        assert!(view.grid(cx).selection.is_none() && view.cell_edit(cx).edits.is_empty());
         assert!(view.status.contains("Run 1"));
     });
 }
@@ -2515,13 +2529,16 @@ fn selecting_the_active_result_keeps_its_filter_and_selection(cx: &mut TestAppCo
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(vec![2, 4]),
-            });
-            view.click_row(1, false);
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(vec![2, 4]),
+                },
+                cx,
+            );
+            view.click_row(1, false, cx);
             view.select_run(view.run_tabs.active, cx);
-            assert_eq!(view.dataset_count(), 2);
-            assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(1));
+            assert_eq!(view.dataset_count(cx), 2);
+            assert_eq!(view.grid(cx).selection.map(|selection| selection.focus), Some(1));
         });
     });
 }
@@ -2613,7 +2630,7 @@ fn closing_runs_releases_edits_and_allows_a_new_run_after_the_last_close(cx: &mu
             view.close_run(0, cx);
             assert!(view.run_tabs.slots.is_empty());
             assert!(view.cell_edit(cx).edits.is_empty());
-            assert_eq!(view.dataset_count(), 0);
+            assert_eq!(view.dataset_count(cx), 0);
             view.add_run(None, cx);
             assert_eq!(view.run_tabs.slots[0].run.number, 3);
             assert!(view.cell_edit(cx).edits.is_empty());
@@ -2645,11 +2662,11 @@ fn closing_the_last_query_result_keeps_the_synthetic_table_available(cx: &mut Te
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.close_run(0, cx);
-            assert_eq!(view.dataset_count(), 0);
+            assert_eq!(view.dataset_count(cx), 0);
             view.tabs
                 .open_table(&bookie_gpui::shell::table_info(bookie_gpui::shell::DATA_TABLE));
             view.sync_grid_owner(cx);
-            assert_eq!(view.dataset_count(), 150_000);
+            assert_eq!(view.dataset_count(cx), 150_000);
         });
     });
 }
@@ -2720,7 +2737,7 @@ fn closing_query_tab_releases_its_runs_and_keeps_table_edits(cx: &mut TestAppCon
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("table".into()));
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            assert_eq!(view.dataset_count(), 0);
+            assert_eq!(view.dataset_count(cx), 0);
             view.add_run(None, cx);
             assert_eq!(view.cell_at(1, 1, cx), Cell::Text("Sample 1".into()));
         })
@@ -2853,22 +2870,25 @@ fn a_match_in_filtered_rows_uses_its_filtered_position_for_paging(cx: &mut TestA
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(kept),
-            });
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(kept),
+                },
+                cx,
+            );
             view.update_filters(cx, |filters| filters.cursor.set(vec![20_000]));
             view.step_match(true, cx);
-            assert_eq!(view.grid.pager.page(), 0);
-            assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(1_000));
-            assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 1_000, column: 0 }));
+            assert_eq!(view.grid(cx).pager.page(), 0);
+            assert_eq!(view.grid(cx).selection.map(|selection| selection.focus), Some(1_000));
+            assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 1_000, column: 0 }));
             view.update_filters(cx, |filters| filters.cursor.set(vec![110_000]));
             view.step_match(true, cx);
-            assert_eq!(view.grid.pager.page(), 1);
-            assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(5_500));
-            assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 500, column: 0 }));
+            assert_eq!(view.grid(cx).pager.page(), 1);
+            assert_eq!(view.grid(cx).selection.map(|selection| selection.focus), Some(5_500));
+            assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 500, column: 0 }));
             view.update_filters(cx, |filters| filters.cursor.set(vec![1]));
             view.step_match(true, cx);
-            assert_eq!(view.grid.pager.page(), 1);
+            assert_eq!(view.grid(cx).pager.page(), 1);
             assert_eq!(view.status, "Match is outside the filtered rows");
         });
     });
@@ -2880,9 +2900,12 @@ fn searching_after_filter_selects_the_matching_filtered_row(cx: &mut TestAppCont
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             let kept: Vec<u32> = (0..6_000).map(|row| row * 20).collect();
-            view.set_mode(crate::Mode::Filtered {
-                kept: std::sync::Arc::new(kept),
-            });
+            view.set_mode(
+                crate::Mode::Filtered {
+                    kept: std::sync::Arc::new(kept),
+                },
+                cx,
+            );
             window.focus(&view.filters(cx).find.read(cx).focus_handle_for_tests(), cx);
         });
     });
@@ -2890,9 +2913,9 @@ fn searching_after_filter_selects_the_matching_filtered_row(cx: &mut TestAppCont
     cx.simulate_keystrokes("enter");
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.pager.page(), 0);
-        assert_eq!(view.grid.selection.map(|selection| selection.focus), Some(1_000));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).pager.page(), 0);
+        assert_eq!(view.grid(cx).selection.map(|selection| selection.focus), Some(1_000));
     });
 }
 
@@ -3072,8 +3095,8 @@ fn a_source_with_other_columns_sets_the_cursor_range_the_labels_and_read_only_ed
     });
     cx.run_until_parked();
     cx.simulate_keystrokes("right right right");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 0, column: 1 }));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 0, column: 1 }));
         assert_eq!(view.status, "Row 1, customer_name");
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
@@ -3093,12 +3116,12 @@ fn a_table_cell_selection_sets_the_cursor_and_the_arrows_move_from_it(cx: &mut T
         });
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 2, column: 1 }))
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 2, column: 1 }))
     });
     cx.simulate_keystrokes("down");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_cursor, Some(Cursor { row: 3, column: 1 }))
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 3, column: 1 }))
     });
 }
 
@@ -3142,7 +3165,7 @@ fn home_frames_skip_grid_sync_until_a_grid_tab_returns(cx: &mut TestAppContext) 
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_home();
-            view.grid.source = replacement.clone();
+            view.update_grid(cx, |grid| grid.source = replacement.clone());
             cx.notify();
         });
     });
@@ -3296,7 +3319,7 @@ fn a_double_click_on_a_table_row_opens_the_active_column_for_editing(cx: &mut Te
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.place_cursor(Some(Cursor { row: 0, column: 1 }));
+            view.place_cursor(Some(Cursor { row: 0, column: 1 }), cx);
             view.edit_clicked_row(1, None, window, cx);
         })
     });

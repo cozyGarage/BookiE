@@ -31,7 +31,7 @@ fn rule_filter_refuses_duplicate_result_columns(cx: &mut gpui::TestAppContext) {
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.update(cx, |view, cx| {
-        assert_eq!(view.dataset_count(), 2);
+        assert_eq!(view.dataset_count(cx), 2);
         view.open_filter_rule_bar(cx);
         view.set_filter_column("value", cx);
         view.filters(cx)
@@ -42,7 +42,7 @@ fn rule_filter_refuses_duplicate_result_columns(cx: &mut gpui::TestAppContext) {
             .update(cx, |input, cx| input.set_content("2", cx));
         view.run_filter_rule(cx);
         assert!(view.filters(cx).rule.open);
-        assert_eq!(view.dataset_count(), 2);
+        assert_eq!(view.dataset_count(cx), 2);
         assert!(view.status.contains("more than once"), "{}", view.status);
     });
 }

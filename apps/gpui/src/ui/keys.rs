@@ -150,7 +150,7 @@ impl GridView {
             Surface::StructureInfo => self.structure.info.is_some(),
             Surface::FilterRule => self.filters(cx).rule.open,
             Surface::SortBy => self.filters(cx).sort.open,
-            Surface::ValueSearch => self.grid.values.open && !matches!(self.tabs.current(), Tab::Query),
+            Surface::ValueSearch => self.value_search.open && !matches!(self.tabs.current(), Tab::Query),
             Surface::DiagramDraft => self.diagram_draft_open(),
             Surface::SnapshotConfirm => self.snapshot_confirmation_open(),
         }
@@ -200,7 +200,7 @@ impl GridView {
             Surface::StructureInfo => self.structure.info = None,
             Surface::FilterRule => self.update_filters(cx, |filters| filters.rule.open = false),
             Surface::SortBy => self.update_filters(cx, |filters| filters.sort.open = false),
-            Surface::ValueSearch => self.grid.values.open = false,
+            Surface::ValueSearch => self.value_search.open = false,
             Surface::DiagramDraft => {
                 self.search.diagram.ddl = None;
                 self.search.diagram.relationship = None;
@@ -266,34 +266,34 @@ impl GridView {
         !blocked
             && self.table_focus(cx).is_focused(window)
             && self.cell_edit(cx).active.is_none()
-            && self.grid.compare.is_none()
+            && self.grid(cx).compare.is_none()
             && !self.continuous
             && !self.palette.open
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
     }
 
     fn extend_selection_with_arrow(&mut self, key: &str, cx: &mut Context<Self>) {
-        if let (None, Some(cursor)) = (self.grid.selection, self.grid.cell_cursor) {
-            self.click_row(self.base() + cursor.row as u64, false);
+        if let (None, Some(cursor)) = (self.grid(cx).selection, self.grid(cx).cell_cursor) {
+            self.click_row(self.base(cx) + cursor.row as u64, false, cx);
         }
-        let page = self.grid.pager.page();
+        let page = self.grid(cx).pager.page();
         if self.cross_page_edge(key, cx) {
-            if self.grid.pager.page() != page
-                && let Some(cursor) = self.grid.cell_cursor
+            if self.grid(cx).pager.page() != page
+                && let Some(cursor) = self.grid(cx).cell_cursor
             {
-                self.click_row(self.base() + cursor.row as u64, true);
+                self.click_row(self.base(cx) + cursor.row as u64, true, cx);
             }
             return;
         }
         let projection = self.table(cx).read(cx).delegate().clone_projection();
-        let current = self.grid.cell_cursor.map(|cursor| Cursor {
+        let current = self.grid(cx).cell_cursor.map(|cursor| Cursor {
             row: cursor.row,
             column: projection.visible_index(cursor.column).unwrap_or(0),
         });
         let Some(mut next) = move_cursor(
             current,
             key,
-            self.visible_count(),
+            self.visible_count(cx),
             projection.len(),
             self.viewport_rows,
             false,
@@ -301,41 +301,47 @@ impl GridView {
             return;
         };
         next.column = projection.source_index(next.column).unwrap_or(0);
-        if self.review_staged_row(Some(self.source_row(self.base() + next.row as u64)), cx) {
+        if self.review_staged_row(Some(self.source_row(self.base(cx) + next.row as u64, cx)), cx) {
             return;
         }
-        self.place_cursor(Some(next));
-        self.click_row(self.base() + next.row as u64, true);
+        self.place_cursor(Some(next), cx);
+        self.click_row(self.base(cx) + next.row as u64, true, cx);
     }
 
     pub(crate) fn cross_page_edge(&mut self, key: &str, cx: &mut Context<Self>) -> bool {
-        let Some(cursor) = self.grid.cell_cursor.filter(|_| !self.continuous) else {
+        let Some(cursor) = self.grid(cx).cell_cursor.filter(|_| !self.continuous) else {
             return false;
         };
-        let rows = self.visible_count();
+        let rows = self.visible_count(cx);
         let crossing = match key {
-            "down" => cursor.row + 1 == rows && self.grid.pager.can_next(),
-            "up" => cursor.row == 0 && self.grid.pager.can_previous(),
+            "down" => cursor.row + 1 == rows && self.grid(cx).pager.can_next(),
+            "up" => cursor.row == 0 && self.grid(cx).pager.can_previous(),
             _ => false,
         };
         if crossing && self.review_staged_row(None, cx) {
             return true;
         }
         match key {
-            "down" if cursor.row + 1 == rows && self.next_page() => {
-                let row = if self.grid.pager.append { rows } else { 0 };
-                self.place_cursor(Some(Cursor {
-                    row,
-                    column: cursor.column,
-                }));
+            "down" if cursor.row + 1 == rows && self.next_page(cx) => {
+                let row = if self.grid(cx).pager.append { rows } else { 0 };
+                self.place_cursor(
+                    Some(Cursor {
+                        row,
+                        column: cursor.column,
+                    }),
+                    cx,
+                );
                 true
             }
-            "up" if cursor.row == 0 && self.previous_page() => {
-                let row = self.visible_count().saturating_sub(1);
-                self.place_cursor(Some(Cursor {
-                    row,
-                    column: cursor.column,
-                }));
+            "up" if cursor.row == 0 && self.previous_page(cx) => {
+                let row = self.visible_count(cx).saturating_sub(1);
+                self.place_cursor(
+                    Some(Cursor {
+                        row,
+                        column: cursor.column,
+                    }),
+                    cx,
+                );
                 true
             }
             _ => false,
@@ -437,7 +443,7 @@ impl GridView {
         }
         if self.table_focus(cx).is_focused(window)
             && self.cell_edit(cx).active.is_none()
-            && self.grid.compare.is_none()
+            && self.grid(cx).compare.is_none()
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
         {
             if chord == bookie_gpui::keymap::full_value_chord() {
@@ -525,29 +531,29 @@ impl GridView {
     }
 
     pub(crate) fn grid_key(&mut self, key: &str, shift: bool, ctrl: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let rows = self.visible_count();
+        let rows = self.visible_count(cx);
         if self.cross_page_edge(key, cx) {
             cx.notify();
             return;
         }
         match key {
             "space" => {
-                if let Some(cursor) = self.grid.cell_cursor {
+                if let Some(cursor) = self.grid(cx).cell_cursor {
                     if self.toggle_boolean_at_cursor(window, cx) {
                         return;
                     }
-                    self.click_row(self.base() + cursor.row as u64, false);
+                    self.click_row(self.base(cx) + cursor.row as u64, false, cx);
                 }
             }
             "enter" | "f2" => {
-                if let Some(cursor) = self.grid.cell_cursor {
-                    let source = self.source_row(self.base() + cursor.row as u64);
+                if let Some(cursor) = self.grid(cx).cell_cursor {
+                    let source = self.source_row(self.base(cx) + cursor.row as u64, cx);
                     self.start_edit(source, cursor.column, window, cx);
                 }
             }
             _ => {
                 let projection = self.table(cx).read(cx).delegate().clone_projection();
-                let current = self.grid.cell_cursor.map(|cursor| Cursor {
+                let current = self.grid(cx).cell_cursor.map(|cursor| Cursor {
                     row: cursor.row,
                     column: projection.visible_index(cursor.column).unwrap_or(0),
                 });
@@ -555,12 +561,12 @@ impl GridView {
                     return;
                 };
                 next.column = projection.source_index(next.column).unwrap_or(0);
-                if self.review_staged_row(Some(self.source_row(self.base() + next.row as u64)), cx) {
+                if self.review_staged_row(Some(self.source_row(self.base(cx) + next.row as u64, cx)), cx) {
                     return;
                 }
-                self.place_cursor(Some(next));
+                self.place_cursor(Some(next), cx);
                 if shift && matches!(key, "up" | "down") {
-                    self.click_row(self.base() + next.row as u64, true);
+                    self.click_row(self.base(cx) + next.row as u64, true, cx);
                 }
             }
         }

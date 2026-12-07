@@ -118,11 +118,11 @@ fn operator_indices(kind: Option<bookie_core::FilterValueKind>) -> Vec<usize> {
 }
 
 impl GridView {
-    pub(crate) fn filter_rule_actions(&self) -> Vec<Action> {
+    pub(crate) fn filter_rule_actions(&self, cx: &App) -> Vec<Action> {
         vec![Action {
             id: "filter-rule",
             label: "Filter this table or result by column conditions…".to_string(),
-            enabled: self.can_filter_by_rule(),
+            enabled: self.can_filter_by_rule(cx),
         }]
     }
 
@@ -146,12 +146,12 @@ impl GridView {
         input
     }
 
-    pub(crate) fn can_filter_by_rule(&self) -> bool {
-        self.shows_live_table() || (self.grid_is_query && !self.grid.source.columns().is_empty())
+    pub(crate) fn can_filter_by_rule(&self, cx: &App) -> bool {
+        self.shows_live_table() || (self.grid_is_query && !self.grid(cx).source.columns().is_empty())
     }
 
     pub(crate) fn open_filter_rule_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.can_filter_by_rule() {
+        if !self.can_filter_by_rule(cx) {
             self.status = "Open a table or a result to filter it by a rule".into();
             return;
         }
@@ -164,9 +164,9 @@ impl GridView {
             });
         }
         let active = self
-            .grid
+            .grid(cx)
             .cell_cursor
-            .and_then(|cursor| self.grid.source.columns().get(cursor.column))
+            .and_then(|cursor| self.grid(cx).source.columns().get(cursor.column))
             .map(|column| column.name.clone())
             .unwrap_or_default();
         if let Some(value) = self.filters(cx).rule.value.clone() {
@@ -241,7 +241,7 @@ impl GridView {
 
     fn apply_rule_to_loaded_rows(&mut self, set: &FilterSet, cx: &mut Context<Self>) {
         let columns: Vec<String> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
@@ -373,7 +373,7 @@ impl GridView {
 
     pub(crate) fn add_filter_condition(&mut self, cx: &mut Context<Self>) {
         let column = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .first()
@@ -403,7 +403,7 @@ impl GridView {
 
     fn condition_kind(&self, index: usize, cx: &App) -> Option<bookie_core::FilterValueKind> {
         let name = &self.filters(cx).rule.extra.get(index)?.column;
-        self.grid
+        self.grid(cx)
             .source
             .columns()
             .iter()
@@ -448,7 +448,7 @@ impl GridView {
         let entry = operator(OPERATORS[extra_operator % OPERATORS.len()].op);
         let owner = cx.entity().downgrade();
         let names: Vec<gpui::SharedString> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
@@ -559,7 +559,7 @@ impl GridView {
                 )),
             );
         }
-        if self.can_open_rule_in_editor() {
+        if self.can_open_rule_in_editor(cx) {
             footer = footer.child(
                 button(ButtonKind::Ghost, "rule-open-in-editor", "Open in SQL editor", theme)
                     .on_click(cx.listener(|this, _, window, cx| this.open_rule_in_editor(window, cx))),
@@ -622,7 +622,7 @@ impl GridView {
 
     fn rule_column_kind(&self, cx: &gpui::App) -> Option<bookie_core::FilterValueKind> {
         let name = self.rule_column_name(cx);
-        self.grid
+        self.grid(cx)
             .source
             .columns()
             .iter()
@@ -646,7 +646,7 @@ impl GridView {
         use gpui_kit::component::menu::DropdownMenu as _;
         let current = self.rule_column_name(cx);
         let names: Vec<gpui::SharedString> = self
-            .grid
+            .grid(cx)
             .source
             .columns()
             .iter()
