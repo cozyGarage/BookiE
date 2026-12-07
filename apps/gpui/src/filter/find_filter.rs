@@ -11,7 +11,7 @@ impl GridView {
             return;
         }
         let (source, query) = (self.grid(cx).source.clone(), self.find_text(cx));
-        let pane = self.active_pane().clone();
+        let pane = self.active_pane(cx);
         self.status = "Searching…".into();
         self.begin_background_with_context(
             Work::Scan,
@@ -23,7 +23,7 @@ impl GridView {
                         pane.filters.capped = found.capped;
                         pane.filters.cursor.set(found.matches);
                     });
-                    if &pane == this.active_pane() {
+                    if pane == this.active_pane(cx) {
                         this.step_match(forward, cx);
                     }
                 }
@@ -74,9 +74,9 @@ impl GridView {
         let focused = |input: &Entity<crate::text_input::TextInput>, cx: &App| {
             gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window)
         };
-        let active = self.active_pane();
+        let active = self.active_pane(cx);
         let hidden = self
-            .panes()
+            .panes(cx)
             .filter(|pane| *pane != active)
             .map(|pane| &pane.read(cx).filters);
         let (mut find_hidden, mut filter_hidden) = (false, false);
@@ -122,14 +122,14 @@ impl GridView {
     }
 
     pub(crate) fn apply_predicate(&mut self, predicate: Predicate, cx: &mut Context<Self>) {
-        if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
+        if matches!(self.tabs.current(), Tab::Query) && self.runs(cx).slots.is_empty() {
             return;
         }
         if self.review_staged_row(None, cx) {
             return;
         }
         let source = self.grid(cx).source.clone();
-        let pane = self.active_pane().clone();
+        let pane = self.active_pane(cx);
         self.status = "Filtering…".into();
         self.begin_background_with_context(
             Work::Scan,
@@ -171,11 +171,11 @@ impl GridView {
     }
 
     pub(crate) fn compare(&mut self, keyed: bool, cx: &mut Context<Self>) {
-        if matches!(self.tabs.current(), Tab::Query) && self.run_tabs.slots.is_empty() {
+        if matches!(self.tabs.current(), Tab::Query) && self.runs(cx).slots.is_empty() {
             return;
         }
         let source = self.grid(cx).source.clone();
-        let pane = self.active_pane().clone();
+        let pane = self.active_pane(cx);
         self.status = "Comparing…".into();
         self.begin_background_with_context(
             Work::Scan,

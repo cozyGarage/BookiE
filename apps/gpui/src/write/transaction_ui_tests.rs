@@ -127,7 +127,7 @@ fn transaction_result_retention_failure_leaves_a_warning(cx: &mut TestAppContext
     open_transaction(&view, cx, &path);
     view.update(cx, |view, cx| {
         assert!(view.add_run(None, cx));
-        view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
+        view.update_runs(cx, |runs| runs.slots[runs.active].estimated_bytes = usize::MAX);
         view.run_in_transaction("SELECT 42".into(), cx);
     });
     until(&view, cx, "the statement finishes", |view| {
@@ -587,10 +587,10 @@ fn a_cancelled_transaction_statement_gets_a_cancelled_run_and_message(cx: &mut T
     until(&view, cx, "the transaction step finishes", |view| {
         !view.transaction_statement_running()
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let transaction = view.transaction.as_ref().expect("still open");
         assert_eq!(transaction.statements, 0, "{}", view.status);
-        let slot = view.run_tabs.slots.last().expect("the stopped run has a tab");
+        let slot = view.runs(cx).slots.last().expect("the stopped run has a tab");
         assert!(slot.cancelled, "{}", view.status);
         assert!(slot.failure.is_none(), "a stop is not a failure");
         let entries = slot.messages.entries();
@@ -1101,10 +1101,10 @@ fn a_transaction_statement_can_be_stopped_and_unrelated_loads_do_not_cancel_or_d
     until(&view, cx, "the transaction step finishes", |view| {
         !view.transaction_statement_running()
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let transaction = view.transaction.as_ref().expect("still open");
         assert_eq!(transaction.statements, 1, "{}", view.status);
-        assert_eq!(view.run_tabs.slots.len(), 1, "the result is kept: {}", view.status);
+        assert_eq!(view.runs(cx).slots.len(), 1, "the result is kept: {}", view.status);
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {

@@ -44,7 +44,7 @@ impl GridView {
             self.status = "Open a query tab to save a favorite".into();
             return;
         }
-        let sql = self.sql_input.read(cx).value().to_string();
+        let sql = self.sql_input(cx).read(cx).value().to_string();
         if sql.trim().is_empty() {
             self.status = "Type a statement first".into();
             return;

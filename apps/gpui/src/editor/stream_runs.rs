@@ -49,7 +49,7 @@ impl GridView {
                             return false;
                         }
                         if let Some(number) = run.get()
-                            && !this.run_tabs.slots.iter().any(|slot| slot.run.number == number)
+                            && !this.runs(cx).slots.iter().any(|slot| slot.run.number == number)
                         {
                             return false;
                         }
@@ -86,41 +86,38 @@ impl GridView {
         cx: &mut Context<Self>,
     ) -> bool {
         if run.get().is_none() {
-            let activate = self.can_activate_query_result(selected) && self.cell_edit(cx).active.is_none();
-            let Some(slot) = self.append_run(Some(source.clone()), false, activate, cx) else {
+            let activate = self.can_activate_query_result(selected, cx) && self.cell_edit(cx).active.is_none();
+            if !self.append_run(Some(source.clone()), false, activate, cx) {
                 return false;
-            };
-            run.set(Some(slot.run.number));
+            }
+            run.set(self.runs(cx).slots.last().map(|slot| slot.run.number));
         }
         let rows = source.total();
-        if let Some(slot) = self
-            .run_tabs
-            .slots
-            .iter_mut()
-            .find(|slot| Some(slot.run.number) == run.get())
-        {
-            slot.run.rows = rows;
-            slot.messages.server_messages(messages);
-        }
-        if run.get().is_some() && self.run_tabs.shown == run.get() {
-            self.query_pane.update(cx, |pane, _| {
+        self.update_runs(cx, |runs| {
+            if let Some(slot) = runs.slots.iter_mut().find(|slot| Some(slot.run.number) == run.get()) {
+                slot.run.rows = rows;
+                slot.messages.server_messages(messages);
+            }
+        });
+        if run.get().is_some() && self.runs(cx).shown == run.get() {
+            self.query_pane(cx).update(cx, |pane, _| {
                 pane.view.pager = pane.view.pager.with_received_total(rows)
             });
         }
-        if self.active_stream_run() == run.get() {
+        if self.active_stream_run(cx) == run.get() {
             self.request_visible_stream_rows(cx);
         }
         true
     }
 
     fn request_visible_stream_rows(&self, cx: &mut Context<Self>) {
-        let table = self.query_pane.read(cx).table.clone();
+        let table = self.query_pane(cx).read(cx).table.clone();
         let visible = table.read(cx).delegate().stream_visible_indices();
         self.request_stream_rows(&visible, cx);
     }
 
     pub(crate) fn request_stream_rows(&self, indices: &[u64], cx: &mut Context<Self>) {
-        let source = self.query_pane.read(cx).view.source.clone();
+        let source = self.query_pane(cx).read(cx).view.source.clone();
         let Some(stream) = source.streamed() else {
             return;
         };
@@ -141,7 +138,7 @@ impl GridView {
                     stream.fail_page_load(index);
                 }
                 let _ = entity.update(cx, |view, cx| {
-                    if view.grid_is_query && Arc::ptr_eq(&view.query_pane.read(cx).view.source, &source) {
+                    if view.grid_is_query && Arc::ptr_eq(&view.query_pane(cx).read(cx).view.source, &source) {
                         view.request_visible_stream_rows(cx);
                         cx.notify();
                     }
@@ -151,11 +148,12 @@ impl GridView {
         }
     }
 
-    fn active_stream_run(&self) -> Option<usize> {
+    fn active_stream_run(&self, cx: &App) -> Option<usize> {
         if !matches!(self.tabs.current(), Tab::Query) {
             return None;
         }
-        let slot = self.run_tabs.slots.get(self.run_tabs.active)?;
+        let runs = self.runs(cx);
+        let slot = runs.slots.get(runs.active)?;
         slot.streamed().map(|_| slot.run.number)
     }
 
@@ -169,7 +167,7 @@ impl GridView {
     ) {
         self.panel.running = None;
         self.panel.long_running_notice_sent = false;
-        if number.is_some_and(|number| !self.run_tabs.slots.iter().any(|slot| slot.run.number == number)) {
+        if number.is_some_and(|number| !self.runs(cx).slots.iter().any(|slot| slot.run.number == number)) {
             return;
         }
         let terminal = match result {
@@ -195,15 +193,15 @@ impl GridView {
                 return;
             }
         };
-        let active = number.is_some() && self.active_stream_run() == number;
-        let Some(slot) = self
-            .run_tabs
+        let active = number.is_some() && self.active_stream_run(cx) == number;
+        let Some(index) = self
+            .runs(cx)
             .slots
-            .iter_mut()
-            .find(|slot| Some(slot.run.number) == number)
+            .iter()
+            .position(|slot| Some(slot.run.number) == number)
         else {
             if terminal == StreamTerminal::Cancelled {
-                self.add_cancelled_run(&submitted.0, elapsed);
+                self.add_cancelled_run(&submitted.0, elapsed, cx);
                 self.status = "Query cancelled".into();
             } else {
                 let detail = match terminal {
@@ -211,31 +209,36 @@ impl GridView {
                     StreamTerminal::Failed(message) => message,
                     _ => "The server returned no result page".into(),
                 };
-                if self.append_failed_run(detail.clone(), elapsed)
-                    && let Some(slot) = self.run_tabs.slots.last_mut()
-                {
-                    slot.messages.statement_failed(&submitted.0, &detail, elapsed);
+                if self.append_failed_run(detail.clone(), elapsed, cx) {
+                    self.update_last_run(cx, |slot| {
+                        slot.messages.statement_failed(&submitted.0, &detail, elapsed)
+                    });
                 }
             }
             return;
         };
-        let Some(source) = slot.streamed() else { return };
-        let cancelled = terminal == StreamTerminal::Cancelled;
-        source.finish(terminal);
-        let partial = source.is_partial();
-        if active {
-            self.status = slot.footer_label();
+        let footer = self.update_runs(cx, |runs| {
+            let slot = &mut runs.slots[index];
+            let source = slot.streamed()?;
+            let cancelled = terminal == StreamTerminal::Cancelled;
+            source.finish(terminal);
+            let partial = source.is_partial();
+            let footer = slot.footer_label();
+            let rows = source.total();
+            let origin = source.origin();
+            if cancelled {
+                slot.messages.statement_cancelled(&submitted.0, elapsed);
+            } else if partial {
+                slot.messages.statement_failed(&submitted.0, &origin, elapsed);
+            } else {
+                slot.messages.statement_ok(&submitted.0, rows, false, elapsed);
+            }
+            slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
+            Some(footer)
+        });
+        if active && let Some(footer) = footer {
+            self.status = footer;
         }
-        let rows = source.total();
-        let origin = source.origin();
-        if cancelled {
-            slot.messages.statement_cancelled(&submitted.0, elapsed);
-        } else if partial {
-            slot.messages.statement_failed(&submitted.0, &origin, elapsed);
-        } else {
-            slot.messages.statement_ok(&submitted.0, rows, false, elapsed);
-        }
-        slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
     }
 }
 
@@ -247,7 +250,7 @@ mod tests {
     fn completion_does_not_reopen_a_closed_stream_result(cx: &mut gpui::TestAppContext) {
         let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
         view.update(cx, |view, cx| {
-            let count = view.run_tabs.slots.len();
+            let count = view.runs(cx).slots.len();
             let status = view.status.clone();
             view.finish_stream_run(
                 Some(usize::MAX),
@@ -256,7 +259,7 @@ mod tests {
                 Ok(CursorStreamTerminal::Cancelled),
                 cx,
             );
-            assert_eq!(view.run_tabs.slots.len(), count);
+            assert_eq!(view.runs(cx).slots.len(), count);
             assert_eq!(view.status, status);
         });
     }
@@ -297,8 +300,8 @@ mod tests {
                     Ok::<_, String>(())
                 })
                 .unwrap();
-                let slot = view.append_run(Some(source), false, true, cx).unwrap();
-                let run = slot.run;
+                assert!(view.append_run(Some(source), false, true, cx));
+                let run = view.runs(cx).slots.last().unwrap().run;
                 view.finish_stream_run(Some(run.number), (sql, None, None), Duration::ZERO, Ok(terminal), cx);
                 if cancelled {
                     assert!(view.status.starts_with("Canceled"));
@@ -307,9 +310,9 @@ mod tests {
                     assert_eq!(view.status, run.label());
                 }
                 let terminal_status = view.status.clone();
-                let stream_index = view.run_tabs.active;
-                view.append_run(None, false, true, cx).unwrap();
-                assert_ne!(view.run_tabs.active, stream_index);
+                let stream_index = view.runs(cx).active;
+                assert!(view.append_run(None, false, true, cx));
+                assert_ne!(view.runs(cx).active, stream_index);
                 view.select_run(stream_index, cx);
                 assert_eq!(view.status, terminal_status);
             }

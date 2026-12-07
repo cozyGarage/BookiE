@@ -64,13 +64,13 @@ impl GridView {
             return;
         }
         if key == "tab"
-            && self.sql_input.read(cx).focus_handle(cx).is_focused(window)
+            && self.sql_input(cx).read(cx).focus_handle(cx).is_focused(window)
             && self.move_sql_snippet_tab_stop(event.keystroke.modifiers.shift, cx)
         {
             cx.stop_propagation();
             return;
         }
-        if key == "escape" && self.can_stop_query() && self.sql_input.read(cx).focus_handle(cx).is_focused(window) {
+        if key == "escape" && self.can_stop_query() && self.sql_input(cx).read(cx).focus_handle(cx).is_focused(window) {
             self.stop_query();
             cx.stop_propagation();
             cx.notify();
@@ -360,7 +360,7 @@ impl GridView {
 
     fn typing_target_focused(&self, window: &Window, cx: &App) -> bool {
         self.cell_edit(cx).active.is_some()
-            || self.sql_input.read(cx).focus_handle(cx).is_focused(window)
+            || self.sql_input(cx).read(cx).focus_handle(cx).is_focused(window)
             || self.filters(cx).find.read(cx).focus_handle(cx).is_focused(window)
             || self.filters(cx).filter.read(cx).focus_handle(cx).is_focused(window)
             || self.palette.input.read(cx).focus_handle(cx).is_focused(window)
@@ -455,7 +455,9 @@ impl GridView {
     }
 
     fn editor_search_key(&mut self, chord: &Chord, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !matches!(self.tabs.current(), Tab::Query) || !self.sql_input.read(cx).focus_handle(cx).is_focused(window) {
+        if !matches!(self.tabs.current(), Tab::Query)
+            || !self.sql_input(cx).read(cx).focus_handle(cx).is_focused(window)
+        {
             return false;
         }
         let replace = if chord.ctrl && !chord.shift && !chord.alt && chord.key == "h" {
@@ -465,7 +467,8 @@ impl GridView {
         } else {
             return false;
         };
-        self.sql_input.update(cx, |editor, cx| editor.open_search(replace, cx));
+        self.sql_input(cx)
+            .update(cx, |editor, cx| editor.open_search(replace, cx));
         cx.notify();
         true
     }
@@ -499,14 +502,14 @@ impl GridView {
                 self.paste_cells(cx)
             }
             Command::PasteCells => {}
-            Command::ToggleSidebar => self.toggle_sidebar(),
+            Command::ToggleSidebar => self.toggle_sidebar(cx),
             Command::TogglePrivacy => self.toggle_privacy(cx),
             Command::NewQuery => self.open_query_tab(window, cx),
             Command::RunAtCursor if matches!(self.tabs.current(), Tab::Query) => self.run_at_cursor(cx),
             Command::RunAtCursor => {}
             Command::RunQuery if matches!(self.tabs.current(), Tab::Query) => self.run_query(cx),
             Command::RunQuery => {}
-            Command::ToggleResults => self.toggle_results(),
+            Command::ToggleResults => self.toggle_results(cx),
             Command::ToggleDetail => self.toggle_detail(),
             Command::CloseTab => {
                 let index = self.tabs.active;

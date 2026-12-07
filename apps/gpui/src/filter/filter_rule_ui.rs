@@ -293,7 +293,7 @@ impl GridView {
         let fallback_session = session.clone();
         let (expected_session, expected_table) = (session.clone(), table.clone());
         let active_tab = self.tabs.current().clone();
-        let pane = self.active_pane().clone();
+        let pane = self.active_pane(cx);
         self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Filter),
             cx,
@@ -310,7 +310,7 @@ impl GridView {
                 if !this.is_current_session(&expected_session)
                     || *this.grid_table() != expected_table
                     || this.tabs.current() != &active_tab
-                    || this.active_pane() != &pane
+                    || this.active_pane(cx) != pane
                 {
                     if this.status == "Filtering…" {
                         this.status.clear();
@@ -339,7 +339,7 @@ impl GridView {
         cx: &mut Context<Self>,
     ) {
         let table = self.grid_table().clone();
-        let origin = self.active_pane().clone();
+        let origin = self.active_pane(cx);
         self.tabs.open_query();
         self.sync_grid_owner(cx);
         if !self.grid_is_query {
@@ -361,9 +361,9 @@ impl GridView {
                     if !this.add_run(Some(std::sync::Arc::new(table)), cx) {
                         return;
                     }
-                    if let Some(slot) = this.run_tabs.slots.last_mut() {
+                    this.update_last_run(cx, |slot| {
                         slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
-                    }
+                    });
                     this.status = "Filtered rows are shown as a result".into();
                 }
                 Err(message) => this.report_failure("filter", &message),

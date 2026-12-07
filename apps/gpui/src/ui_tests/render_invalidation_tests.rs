@@ -43,7 +43,7 @@ fn typing_in_the_sql_editor_renders_every_window_part_once(cx: &mut TestAppConte
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
         })
     });
     cx.run_until_parked();

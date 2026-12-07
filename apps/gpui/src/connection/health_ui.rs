@@ -116,9 +116,9 @@ impl GridView {
                     if !this.add_run(Some(std::sync::Arc::new(table)), cx) {
                         return;
                     }
-                    if let Some(slot) = this.run_tabs.slots.last_mut() {
+                    this.update_last_run(cx, |slot| {
                         slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
-                    }
+                    });
                     this.status = bookie_app_services::health_report::report_hint(report);
                 }
                 Err(message) => this.status = message,

@@ -381,7 +381,7 @@ fn escape_closes_notifications_without_stopping_a_focused_query(cx: &mut TestApp
             view.notices.open = true;
             view.queries.cancel = tokio_util::sync::CancellationToken::new();
             view.panel.running = Some((view.queries.generation, std::time::Instant::now()));
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
         })
     });
     view.read_with(cx, |view, _| assert!(view.can_stop_query(), "the test query is active"));
@@ -398,7 +398,7 @@ fn escape_closes_notifications_without_stopping_a_focused_query(cx: &mut TestApp
         );
     });
     assert!(
-        cx.update(|window, cx| { view.read(cx).sql_input.read(cx).focus_handle(cx).is_focused(window) }),
+        cx.update(|window, cx| { view.read(cx).sql_input(cx).read(cx).focus_handle(cx).is_focused(window) }),
         "closing the drawer returns focus to the query editor"
     );
     std::fs::remove_file(&path).ok();

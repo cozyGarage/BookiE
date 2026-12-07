@@ -63,7 +63,7 @@ impl GridView {
     pub(crate) fn remember_query_draft(&mut self, cx: &App) -> bool {
         let context = self.recovered_query_context.clone();
         let draft = ClosedDraft {
-            sql: self.sql_input.read(cx).value().to_string(),
+            sql: self.sql_input(cx).read(cx).value().to_string(),
             connection: context
                 .as_ref()
                 .map_or_else(|| self.saved_connection_id(), |(connection, _)| *connection),
@@ -87,7 +87,7 @@ impl GridView {
     }
 
     pub(crate) fn remember_open_query_draft(&mut self, cx: &App) -> bool {
-        if !self.sql_input.read(cx).value().trim().is_empty() {
+        if !self.sql_input(cx).read(cx).value().trim().is_empty() {
             return self.remember_query_draft(cx);
         }
         true
@@ -97,21 +97,21 @@ impl GridView {
         if let Some(drafts) = &self.closed_drafts {
             if let Some((connection, database)) = &self.recovered_query_context {
                 drafts.forget_latest(&ClosedDraft {
-                    sql: self.sql_input.read(cx).value().to_string(),
+                    sql: self.sql_input(cx).read(cx).value().to_string(),
                     connection: *connection,
                     database: database.clone(),
                     from_workspace: true,
                     bookmarks: Vec::new(),
                 });
             } else {
-                drafts.forget_latest_if(self.sql_input.read(cx).value().as_ref(), self.saved_connection_id());
+                drafts.forget_latest_if(self.sql_input(cx).read(cx).value().as_ref(), self.saved_connection_id());
             }
         }
     }
 
     pub(crate) fn restore_query_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.tabs.items.contains(&Tab::Query)
-            && !self.sql_input.read(cx).value().is_empty()
+            && !self.sql_input(cx).read(cx).value().is_empty()
             && self.closed_drafts.as_ref().is_some_and(|drafts| !drafts.is_empty())
         {
             self.status = "Close the current query before reopening a saved draft".into();
@@ -145,7 +145,7 @@ impl GridView {
     }
 
     pub(crate) fn go_to_last_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(position) = self.last_edit else {
+        let Some(position) = self.query_tab.read(cx).last_edit else {
             self.status = "There is no edit to return to".into();
             return;
         };
@@ -153,7 +153,7 @@ impl GridView {
             self.tabs.open_query();
             self.sync_grid_owner(cx);
         }
-        self.sql_input
+        self.sql_input(cx)
             .update(cx, |input, cx| input.set_cursor_position(position, window, cx));
     }
 }

@@ -202,7 +202,7 @@ fn closing_a_table_tab_with_edits_is_refused_while_other_tabs_close(cx: &mut Tes
     view.update(cx, |view, cx| view.close_tab(beta, cx));
     view.read_with(cx, |view, cx| {
         assert!(view.table_pane_for(&table_info("beta")).is_none());
-        assert_eq!(view.panes().count(), 3);
+        assert_eq!(view.panes(cx).count(), 3);
         assert!(view.needs_close_confirmation(cx));
         assert_eq!(*view.grid_table(), table_info("gamma"));
     });

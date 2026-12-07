@@ -15,9 +15,9 @@ use bookie_gpui::shell::{ResultView, Run, Tab};
 use bookie_gpui::theme::{Theme, size};
 
 impl GridView {
-    pub(crate) fn toggle_results(&mut self) {
+    pub(crate) fn toggle_results(&mut self, cx: &gpui::App) {
         if self.panel.explaining {
-            self.invalidate_query();
+            self.invalidate_query(cx);
             self.status = "Canceled the explain".into();
         }
         self.panel.open = !self.panel.open;
@@ -32,7 +32,7 @@ impl GridView {
             self.status = "Formatting is unavailable for this connection".into();
             return;
         };
-        let text = self.sql_input.read(cx).value().to_string();
+        let text = self.sql_input(cx).read(cx).value().to_string();
         if text.trim().is_empty() {
             return;
         }
@@ -88,7 +88,7 @@ impl GridView {
     }
 
     fn query_run_controls(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> Div {
-        let selected = !self.sql_input.read(cx).selected_range().is_empty();
+        let selected = !self.sql_input(cx).read(cx).selected_range().is_empty();
         let running_started = self
             .panel
             .running
@@ -218,7 +218,8 @@ impl GridView {
                 menu = menu.item(crate::menus::item(label, None, Some(keys.into()), false).on_click(
                     move |_, _, cx| {
                         let _ = owner.update(cx, |view, cx| {
-                            view.sql_input.update(cx, |editor, cx| editor.open_search(replace, cx));
+                            view.sql_input(cx)
+                                .update(cx, |editor, cx| editor.open_search(replace, cx));
                         });
                     },
                 ));
@@ -268,7 +269,7 @@ impl GridView {
             menu = menu.item(
                 crate::menus::item("Suggest SQL", None, suggest_keys.clone(), false).on_click(move |_, window, cx| {
                     let _ = complete.update(cx, |view, cx| {
-                        view.sql_input
+                        view.sql_input(cx)
                             .update(cx, |editor, cx| editor.show_completions(window, cx));
                     });
                 }),
@@ -357,11 +358,11 @@ impl GridView {
     }
 
     fn statement_marker_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let editor = self.sql_input.read(cx);
-        let revision = self.sql_mark_revision.revision();
+        let editor = self.sql_input(cx).read(cx);
+        let revision = self.sql_mark_revision(cx).revision();
         let line_height = editor.line_height().unwrap_or(px(size::EDITOR_LINE));
         let scroll_y = editor.scroll_y_f64() as f32;
-        let statements = self.sql_mark_revision.statement_ranges();
+        let statements = self.sql_mark_revision(cx).statement_ranges();
         let visible = editor.visible_row_range().map_or(0..statements.len(), |rows| {
             let line_offset = |line: usize| {
                 editor
@@ -408,7 +409,7 @@ impl GridView {
                         .cursor_pointer()
                         .hover(move |style| style.text_color(rgb(theme.foreground)))
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            if this.sql_mark_revision.revision() != revision {
+                            if this.sql_mark_revision(cx).revision() != revision {
                                 return;
                             }
                             this.run_statement_at_offset(offset, window, cx);
@@ -464,7 +465,7 @@ impl GridView {
                             .relative()
                             .pl(px(size::SQL_STATEMENT_MARKER_WIDTH))
                             .child(
-                                gpui_kit::component::input::Editor::new(&self.sql_input)
+                                gpui_kit::component::input::Editor::new(&self.sql_input(cx))
                                     .h(gpui::relative(1.0))
                                     .when(!self.fonts.settings.editor_family.is_empty(), |editor| {
                                         editor.font_family(self.fonts.settings.editor_family.clone())
@@ -527,7 +528,7 @@ impl GridView {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> crate::surfaces::Button {
-        let pinned = self.run_tabs.slots.get(index).is_some_and(|slot| slot.pinned);
+        let pinned = self.runs(cx).slots.get(index).is_some_and(|slot| slot.pinned);
         let label = if pinned {
             format!("{} (kept)", run.label())
         } else {
@@ -596,7 +597,7 @@ impl GridView {
         if !self.panel.plan.is_empty() {
             views.push(("Plan".into(), ResultView::Plan));
         }
-        if !self.run_tabs.slots.is_empty() {
+        if !self.runs(cx).slots.is_empty() {
             views.push(("Chart".into(), ResultView::Chart));
         }
         let current = views.iter().find(|(_, view)| *view == selected).map_or_else(
@@ -615,12 +616,12 @@ impl GridView {
     }
 
     pub(crate) fn result_header(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> Div {
-        let run_tabs = self
-            .run_tabs
-            .slots
+        let active = self.runs(cx).active;
+        let runs = self.runs(cx).slots.iter().map(|slot| slot.run).collect::<Vec<_>>();
+        let run_tabs = runs
             .iter()
             .enumerate()
-            .map(|(index, slot)| self.result_tab_item(index, &slot.run, index == self.run_tabs.active, theme, cx))
+            .map(|(index, run)| self.result_tab_item(index, run, index == active, theme, cx))
             .collect::<Vec<_>>();
         let empty = run_tabs.is_empty();
         let mut views = vec![
@@ -631,7 +632,7 @@ impl GridView {
         if !self.panel.plan.is_empty() {
             views.push(self.result_view_switch("view-plan", "Plan", ResultView::Plan, theme, cx));
         }
-        if !self.run_tabs.slots.is_empty() {
+        if !self.runs(cx).slots.is_empty() {
             views.push(self.result_view_switch("view-chart", "Chart", ResultView::Chart, theme, cx));
         }
         div()
@@ -653,7 +654,7 @@ impl GridView {
                         .min_w_0()
                         .gap(px(size::OPTICAL))
                         .overflow_x_scroll()
-                        .track_scroll(&self.run_tabs.scroll)
+                        .track_scroll(&self.runs(cx).scroll)
                         .children(run_tabs)],
                     theme,
                 )
@@ -679,14 +680,14 @@ impl GridView {
                     theme,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.toggle_results();
+                    this.toggle_results(cx);
                     cx.notify();
                 })),
             )
     }
 
     pub(crate) fn result_messages_body(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let result_messages = self.active_result_messages();
+        let result_messages = self.active_result_messages(cx);
         let other_messages = if std::ptr::eq(result_messages, &self.panel.messages) {
             &[][..]
         } else {
@@ -702,17 +703,17 @@ impl GridView {
                 .p_4()
                 .overflow_y_scroll()
                 .children(
-                    self.active_result_error_location()
+                    self.active_result_error_location(cx)
                         .filter(|(_, _, id, _)| {
                             matches!(self.tabs.current(), Tab::Query)
                                 && self
-                                    .active_result_messages()
+                                    .active_result_messages(cx)
                                     .entries()
                                     .last()
                                     .is_some_and(|message| message.id == *id)
                         })
                         .and_then(|(sql, position, _, source)| {
-                            let current = self.sql_input.read(cx).value();
+                            let current = self.sql_input(cx).read(cx).value();
                             let ((line, column), token) = crate::run_cursor_ui::mapped_error_location(
                                 current.as_ref(),
                                 sql,
@@ -732,9 +733,9 @@ impl GridView {
                                 .debug_selector(|| "go-to-query-error".into())
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     if matches!(this.tabs.current(), Tab::Query)
-                                        && this.sql_input.read(cx).value().as_ref() == expected
+                                        && this.sql_input(cx).read(cx).value().as_ref() == expected
                                     {
-                                        this.sql_input.update(cx, |editor, cx| {
+                                        this.sql_input(cx).update(cx, |editor, cx| {
                                             editor.set_cursor_position(
                                                 gpui_kit::component::input::Position::new(line, column),
                                                 window,
@@ -822,16 +823,16 @@ impl GridView {
     pub(crate) fn result_body(&self, theme: Theme, grid: Div, cx: &mut Context<Self>) -> Div {
         if self.panel.view == ResultView::Messages {
             self.result_messages_body(theme, cx)
-        } else if self.private_activity_result() {
+        } else if self.private_activity_result(cx) {
             div()
                 .debug_selector(|| "activity-result-hidden".into())
                 .flex_1()
                 .p_4()
                 .child("Server activity details hidden in privacy mode")
         } else if let Some(failure) = self
-            .run_tabs
+            .runs(cx)
             .slots
-            .get(self.run_tabs.active)
+            .get(self.runs(cx).active)
             .and_then(|slot| slot.failure.as_ref())
         {
             div()
@@ -840,16 +841,16 @@ impl GridView {
                 .child(self.privacy_text(failure, "Query failed. Details hidden").to_owned())
         } else if self.panel.view == ResultView::Plan && !self.panel.plan.is_empty() {
             self.plan_body(theme)
-        } else if self.panel.view == ResultView::Chart && !self.run_tabs.slots.is_empty() {
+        } else if self.panel.view == ResultView::Chart && !self.runs(cx).slots.is_empty() {
             self.chart_body(theme, cx)
         } else if let Some(slot) = self
-            .run_tabs
+            .runs(cx)
             .slots
-            .get(self.run_tabs.active)
+            .get(self.runs(cx).active)
             .filter(|_| self.panel.view == ResultView::Summary)
         {
             self.result_summary_body(&slot.run, cx)
-        } else if self.run_tabs.slots.is_empty() {
+        } else if self.runs(cx).slots.is_empty() {
             div()
                 .flex_1()
                 .flex()

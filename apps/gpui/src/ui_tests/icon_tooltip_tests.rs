@@ -76,7 +76,7 @@ fn every_icon_only_control_in_the_query_toolbar_and_results_has_a_tooltip(cx: &m
     cx.run_until_parked();
     assert_tooltips(cx, &[("toggle-results", "toggle-results tooltip: Hide results")]);
     view.update(cx, |view, cx| {
-        view.toggle_results();
+        view.toggle_results(cx);
         cx.notify();
     });
     cx.run_until_parked();

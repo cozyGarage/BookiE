@@ -5,13 +5,13 @@ use gpui::{Div, Stateful, div, prelude::*};
 use crate::GridView;
 
 impl GridView {
-    pub(crate) fn private_activity_result(&self) -> bool {
+    pub(crate) fn private_activity_result(&self, cx: &gpui::App) -> bool {
         self.privacy_mode
             && matches!(self.tabs.current(), crate::Tab::Query)
             && self
-                .run_tabs
+                .runs(cx)
                 .slots
-                .get(self.run_tabs.active)
+                .get(self.runs(cx).active)
                 .is_some_and(|slot| slot.activity)
     }
 
