@@ -40,7 +40,7 @@ fn relation_view(
     cx.update(crate::text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -68,11 +68,11 @@ fn a_join_view_offers_no_save_and_says_why(cx: &mut TestAppContext) {
     let fixture = orders_with_views();
     let (view, cx) = relation_view(cx, writable_relation(&fixture, "order_customers"));
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+        view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()))
+            });
             view.edits_changed();
         })
     });

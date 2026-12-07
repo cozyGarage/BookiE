@@ -101,7 +101,7 @@ impl GridView {
             return;
         };
         self.tabs.open_diagram();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         let state = &mut self.search.diagram;
         if state.scope != scope {
             state.view = None;

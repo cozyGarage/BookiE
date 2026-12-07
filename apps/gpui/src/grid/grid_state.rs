@@ -6,7 +6,6 @@ pub(crate) struct GridState {
     pub selection: Option<Selection>,
     pub cell_cursor: Option<Cursor>,
     pub local_order: Option<std::sync::Arc<Vec<u32>>>,
-    pub cell_edit: crate::panel_state::CellEditState,
     pub source: crate::Source,
     pub find: gpui::Entity<crate::text_input::TextInput>,
     pub filter: gpui::Entity<crate::text_input::TextInput>,
@@ -25,7 +24,6 @@ pub(crate) struct GridState {
 impl GridState {
     pub(crate) fn new(
         pager: Pager,
-        cell_edit: crate::panel_state::CellEditState,
         source: crate::Source,
         find: gpui::Entity<crate::text_input::TextInput>,
         filter: gpui::Entity<crate::text_input::TextInput>,
@@ -36,7 +34,6 @@ impl GridState {
             selection: None,
             cell_cursor: None,
             local_order: None,
-            cell_edit,
             source,
             compare: None,
             find,
@@ -51,28 +48,5 @@ impl GridState {
             server: Default::default(),
             sort: Default::default(),
         }
-    }
-}
-
-impl GridState {
-    pub(crate) fn park_table_edits(&mut self) {
-        self.cell_edit.table = std::mem::take(&mut self.cell_edit.edits);
-    }
-
-    pub(crate) fn restore_table_edits(&mut self) {
-        self.cell_edit.edits = std::mem::take(&mut self.cell_edit.table);
-    }
-
-    pub(crate) fn clear_edits(&mut self) {
-        self.cell_edit.edits.clear();
-        self.cell_edit.table.clear();
-    }
-
-    pub(crate) fn has_parked_table_edits(&self) -> bool {
-        !self.cell_edit.table.is_empty()
-    }
-
-    pub(crate) fn parked_table_edit_count(&self) -> usize {
-        self.cell_edit.table.len()
     }
 }

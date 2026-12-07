@@ -180,9 +180,9 @@ mod tests {
         });
         cx.simulate_click(choice.center(), Default::default());
         cx.run_until_parked();
-        view.read_with(cx, |view, _| {
+        view.read_with(cx, |view, cx| {
             assert!(view.privacy_mode);
-            let groups = crate::menus::command_groups(view, crate::menus::OVERFLOW_GROUPS);
+            let groups = crate::menus::command_groups(view, crate::menus::OVERFLOW_GROUPS, cx);
             let entry = groups
                 .iter()
                 .flatten()

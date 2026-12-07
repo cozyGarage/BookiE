@@ -12,7 +12,7 @@ fn a_result_charts_its_totals_and_keeps_the_latest_picks_when_reopened(cx: &mut 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
@@ -75,11 +75,11 @@ fn a_result_charts_its_totals_and_keeps_the_latest_picks_when_reopened(cx: &mut 
 fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let table = view.grid.source.clone();
             view.tabs.open_query();
-            view.sync_grid_owner();
-            view.add_run(Some(table));
+            view.sync_grid_owner(cx);
+            view.add_run(Some(table), cx);
         })
     });
     for closing in [false, true] {
@@ -95,11 +95,11 @@ fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut Test
             )
         });
         cx.update(|_, cx| {
-            view.update(cx, |view, _| {
+            view.update(cx, |view, cx| {
                 if closing {
-                    view.close_run(view.run_tabs.active);
+                    view.close_run(view.run_tabs.active, cx);
                 } else {
-                    view.add_run(Some(view.grid.source.clone()));
+                    view.add_run(Some(view.grid.source.clone()), cx);
                 }
                 assert!(view.panel.chart.is_none());
                 assert!(!view.panel.chart_loading);
@@ -116,7 +116,7 @@ fn a_late_chart_preparation_or_recalculation_cannot_restore_a_replaced_result(cx
     let (view, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.add_run(Some(view.grid.source.clone()));
+            view.add_run(Some(view.grid.source.clone()), cx);
             view.show_chart(cx);
             view.invalidate_background();
         })
@@ -133,7 +133,7 @@ fn a_late_chart_preparation_or_recalculation_cannot_restore_a_replaced_result(cx
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.edit_chart(|settings| settings.aggregate = Aggregate::Average, cx);
-            view.close_run(view.run_tabs.active);
+            view.close_run(view.run_tabs.active, cx);
         })
     });
     cx.run_until_parked();
@@ -165,7 +165,7 @@ fn a_wide_result_keeps_the_number_controls_bounded(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| input.set_value(&sql, window, cx));
             view.run_query(cx);
         })

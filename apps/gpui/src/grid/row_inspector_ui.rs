@@ -165,12 +165,12 @@ impl GridView {
         self.run_sql_with(reference.sql, reference.params, cx);
     }
 
-    pub(crate) fn row_detail_json_text(&self) -> Option<String> {
+    pub(crate) fn row_detail_json_text(&self, cx: &gpui::App) -> Option<String> {
         let cursor = self.grid.cell_cursor?;
         let source_row = self.source_row(self.base() + cursor.row as u64);
         let mut row = self.grid.source.available_row(source_row)?.into_owned();
         for (column, value) in row.iter_mut().enumerate() {
-            if let Some(edited) = self.grid.cell_edit.edits.get(&(source_row, column)) {
+            if let Some(edited) = self.cell_edit(cx).edits.get(&(source_row, column)) {
                 *value = edited.clone();
             }
         }

@@ -2,14 +2,19 @@ use crate::surfaces::{ButtonKind, ConfirmDialog, button, confirm_dialog};
 use crate::*;
 
 impl GridView {
-    pub(crate) fn needs_close_confirmation(&self) -> bool {
-        self.has_view_edits() || !self.grid.cell_edit.drafts.is_empty()
+    pub(crate) fn needs_close_confirmation(&self, cx: &App) -> bool {
+        self.has_view_edits(cx) || !self.queued_drafts.is_empty()
     }
 
-    fn pending_edit_count(&self) -> usize {
-        self.queued_draft_edit_count()
-            + self.grid.cell_edit.edits.len()
-            + self.grid.parked_table_edit_count()
+    fn pending_edit_count(&self, cx: &App) -> usize {
+        self.panes()
+            .map(|pane| pane.read(cx).cell_edit.edits.len())
+            .sum::<usize>()
+            + self
+                .queued_drafts
+                .iter()
+                .map(|draft| draft.changes.len())
+                .sum::<usize>()
             + self.run_tabs.slots.iter().map(|slot| slot.edits.len()).sum::<usize>()
     }
 
@@ -35,7 +40,7 @@ impl GridView {
         if !self.close_confirm {
             return None;
         }
-        let count = self.pending_edit_count().max(1);
+        let count = self.pending_edit_count(cx).max(1);
         let dialog = ConfirmDialog {
             id: "close-confirm",
             title: format!(

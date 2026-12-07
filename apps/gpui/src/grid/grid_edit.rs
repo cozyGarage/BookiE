@@ -57,8 +57,8 @@ impl GridView {
     }
 
     fn stop_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.grid.cell_edit.active = None;
-        self.grid.cell_edit.editor.update(cx, |editor, cx| {
+        self.update_cell_edit(cx, |edit| edit.active = None);
+        self.cell_edit(cx).editor.clone().update(cx, |editor, cx| {
             editor.set_text_align(gpui::TextAlign::Left, cx);
         });
         self.focus_grid(window, cx);
@@ -66,7 +66,7 @@ impl GridView {
     }
 
     pub(crate) fn commit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editing) = self.grid.cell_edit.active.as_ref() else {
+        let Some(editing) = self.cell_edit(cx).active.as_ref() else {
             return;
         };
         if self.save.in_flight() {
@@ -76,9 +76,9 @@ impl GridView {
         }
         let full_value = editing.full_value;
         let text = if full_value {
-            self.grid.cell_edit.value_editor.read(cx).value().to_string()
+            self.cell_edit(cx).value_editor.read(cx).value().to_string()
         } else {
-            self.grid.cell_edit.editor.read(cx).content().to_string()
+            self.cell_edit(cx).editor.read(cx).content().to_string()
         };
         if full_value && text.len() > MAX_FULL_VALUE_EDIT_BYTES {
             self.status = "This value exceeds the 1 MiB full-value editor limit".into();
@@ -96,13 +96,13 @@ impl GridView {
         match parsed {
             Ok(cell) => {
                 let key = (editing.row, editing.column);
-                if exact_equal(&self.cell_at(key.0, key.1), &cell) {
+                if exact_equal(&self.cell_at(key.0, key.1, cx), &cell) {
                     self.stop_edit(window, cx);
                     return;
                 }
-                self.record_edit(key, cell);
+                self.record_edit(key, cell, cx);
                 self.edits_changed();
-                self.status = self.pending_edit_status();
+                self.status = self.pending_edit_status(cx);
                 self.stop_edit(window, cx);
             }
             Err(reason) => {
@@ -119,8 +119,8 @@ impl GridView {
         )
     }
 
-    pub(crate) fn pending_edit_status(&self) -> String {
-        let count = self.grid.cell_edit.edits.len();
+    pub(crate) fn pending_edit_status(&self, cx: &gpui::App) -> String {
+        let count = self.cell_edit(cx).edits.len();
         if count == 0 {
             "No pending changes".into()
         } else if self.can_save_edits() {
@@ -141,11 +141,11 @@ impl GridView {
     }
 
     pub(crate) fn toggle_value_wrap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wrap = !self.grid.cell_edit.value_wrap;
-        self.grid.cell_edit.value_wrap = wrap;
-        self.grid
-            .cell_edit
+        let wrap = !self.cell_edit(cx).value_wrap;
+        self.update_cell_edit(cx, |edit| edit.value_wrap = wrap);
+        self.cell_edit(cx)
             .value_editor
+            .clone()
             .update(cx, |editor, cx| editor.set_soft_wrap(wrap, window, cx));
         cx.notify();
     }
@@ -166,21 +166,21 @@ impl GridView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.grid.cell_edit.active.as_ref().is_some_and(|editing| {
+        if self.cell_edit(cx).active.as_ref().is_some_and(|editing| {
             editing.row == row && editing.column == column && (mode != EditMode::Full || editing.full_value)
         }) {
             return;
         }
-        if self.grid.cell_edit.active.is_some() {
+        if self.cell_edit(cx).active.is_some() {
             self.commit_edit(window, cx);
-            if self.grid.cell_edit.active.is_some() {
+            if self.cell_edit(cx).active.is_some() {
                 return;
             }
         }
         if !self.can_edit_draft_table(cx) || self.review_staged_row(Some(row), cx) {
             return;
         }
-        self.grid.cell_edit.choice_request = self.grid.cell_edit.choice_request.wrapping_add(1);
+        self.update_cell_edit(cx, |edit| edit.choice_request = edit.choice_request.wrapping_add(1));
         if self.form_open() {
             self.status = "Finish or cancel the open form before editing cells".into();
             cx.notify();
@@ -209,14 +209,14 @@ impl GridView {
             return;
         }
         if self
-            .cell_ref_at(row, column)
+            .cell_ref_at(row, column, cx)
             .is_some_and(|cell| exceeds_full_value_editor_limit(cell, self.binary_mode_for_column(column)))
         {
             self.status = "This value exceeds the 1 MiB full-value editor limit".into();
             cx.notify();
             return;
         }
-        let cell = self.cell_at(row, column);
+        let cell = self.cell_at(row, column, cx);
         let allowed = if self.live.is_some() {
             !matches!(cell, Cell::Undecodable(_) | Cell::TextBytes(_))
         } else {
@@ -265,24 +265,26 @@ impl GridView {
             return;
         }
         let is_numeric = crate::right_aligned(self.grid.source.columns().get(column).is_some_and(|c| c.numeric), &cell);
-        self.grid.cell_edit.active = Some(Editing {
-            row,
-            column,
-            kind: cell.kind(),
-            binary_mode,
-            full_value,
-            original: text.clone(),
+        self.update_cell_edit(cx, |edit| {
+            edit.active = Some(Editing {
+                row,
+                column,
+                kind: cell.kind(),
+                binary_mode,
+                full_value,
+                original: text.clone(),
+            })
         });
         if full_value {
             let wrap = text.split(['\n', '\r']).all(|line| line.len() <= LONG_LINE_BYTES);
-            self.grid.cell_edit.value_wrap = wrap;
-            self.grid.cell_edit.value_editor.update(cx, |editor, cx| {
+            self.update_cell_edit(cx, |edit| edit.value_wrap = wrap);
+            self.cell_edit(cx).value_editor.clone().update(cx, |editor, cx| {
                 editor.set_soft_wrap(wrap, window, cx);
                 editor.set_value(&text, window, cx);
             });
-            window.focus(&self.grid.cell_edit.value_editor.read(cx).focus_handle(cx), cx);
+            window.focus(&self.cell_edit(cx).value_editor.read(cx).focus_handle(cx), cx);
         } else {
-            self.grid.cell_edit.editor.update(cx, |editor, cx| {
+            self.cell_edit(cx).editor.clone().update(cx, |editor, cx| {
                 editor.set_text_align(
                     if is_numeric {
                         gpui::TextAlign::Right
@@ -293,23 +295,21 @@ impl GridView {
                 );
                 editor.set_content(&text, cx);
             });
-            window.focus(&self.grid.cell_edit.editor.read(cx).focus_handle(cx), cx);
+            window.focus(&self.cell_edit(cx).editor.read(cx).focus_handle(cx), cx);
         }
         cx.notify();
     }
 
-    pub fn cell_at(&self, row: u64, column: usize) -> Cell {
-        self.grid
-            .cell_edit
+    pub fn cell_at(&self, row: u64, column: usize, cx: &gpui::App) -> Cell {
+        self.cell_edit(cx)
             .edits
             .get(&(row, column))
             .cloned()
             .unwrap_or_else(|| self.grid.source.row(row).swap_remove(column))
     }
 
-    pub(crate) fn cell_ref_at(&self, row: u64, column: usize) -> Option<&Cell> {
-        self.grid
-            .cell_edit
+    pub(crate) fn cell_ref_at<'a>(&'a self, row: u64, column: usize, cx: &'a gpui::App) -> Option<&'a Cell> {
+        self.cell_edit(cx)
             .edits
             .get(&(row, column))
             .or_else(|| self.grid.source.row_ref(row).and_then(|cells| cells.get(column)))

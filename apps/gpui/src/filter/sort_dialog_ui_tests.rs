@@ -126,15 +126,15 @@ fn the_sort_by_dialog_opens_from_the_palette_with_the_current_keys(cx: &mut Test
     let (view, cx, _orders) = sorted_view(cx);
     cx.update(|window, cx| view.update(cx, |view, cx| view.run_palette_id("sort-by", window, cx)));
     cx.update(|window, cx| window.render_frame(cx));
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.top_surface(), Some(Surface::SortBy));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.top_surface(cx), Some(Surface::SortBy));
         assert_eq!(view.grid.sort.keys, vec![key("paid", true), key("customer", false)]);
     });
     assert!(cx.debug_bounds("bar-dialog").is_some());
     assert!(cx.debug_bounds("sort-key-0").is_some());
     assert!(cx.debug_bounds("sort-key-1").is_some());
     cx.simulate_keystrokes("escape");
-    view.read_with(cx, |view, _| assert_eq!(view.top_surface(), None));
+    view.read_with(cx, |view, cx| assert_eq!(view.top_surface(cx), None));
 }
 
 #[gpui::test]
@@ -153,8 +153,8 @@ fn the_sort_by_dialog_adds_reorders_and_applies_keys(cx: &mut TestAppContext) {
         assert!(!view.grid.sort.keys[0].ascending, "the flipped key moved first");
     });
     click(cx, "apply-sort-by");
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.top_surface(), None);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.top_surface(cx), None);
         assert_eq!(view.local_sort.as_ref().map(SortKeys::len), Some(2));
     });
 }
@@ -190,7 +190,7 @@ fn the_funnel_menu_offers_sort_by(cx: &mut TestAppContext) {
     let entry = cx.update(|window, _| window.find_by_label("Sort by…").bounds());
     cx.simulate_click(entry.center(), Modifiers::default());
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert_eq!(view.top_surface(), Some(Surface::SortBy)));
+    view.read_with(cx, |view, cx| assert_eq!(view.top_surface(cx), Some(Surface::SortBy)));
 }
 
 #[gpui::test]

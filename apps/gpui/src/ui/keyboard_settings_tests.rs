@@ -133,7 +133,7 @@ fn a_plain_bound_key_does_not_run_while_typing_in_the_editor_or_a_form_field(cx:
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
         });
     });
@@ -198,7 +198,7 @@ fn the_appearance_page_lists_every_theme_and_applies_one_on_click(cx: &mut TestA
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(2400.0)));
     cx.update(|_, cx| crate::ui_theme::load_bundled_themes(cx));
     view.update(cx, |view, cx| {
-        view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Appearance);
+        view.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Appearance, cx);
         cx.notify();
     });
     cx.run_until_parked();

@@ -9,7 +9,7 @@ fn opening_a_multiline_staged_text_edit_uses_the_complete_effective_value(cx: &m
     let full_value = "first line\r\nsecond line 💾";
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), Cell::Text(full_value.into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text(full_value.into())));
             view.start_edit(2, 1, window, cx);
         });
     });
@@ -18,9 +18,9 @@ fn opening_a_multiline_staged_text_edit_uses_the_complete_effective_value(cx: &m
         cx.debug_bounds("full-value-editor-dialog").is_some(),
         "the multiline editor should be visible"
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            view.grid.cell_edit.active.is_some(),
+            view.cell_edit(cx).active.is_some(),
             "multiline text should open an editor"
         );
         assert_ne!(
@@ -29,7 +29,7 @@ fn opening_a_multiline_staged_text_edit_uses_the_complete_effective_value(cx: &m
         );
     });
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), full_value);
+        assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), full_value);
     });
 }
 
@@ -39,24 +39,21 @@ fn applying_a_full_value_preserves_line_endings_and_unicode(cx: &mut TestAppCont
     let replacement = "first\r\nsecond\nthird 💾";
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((2, 1), Cell::Text("old\nvalue".into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text("old\nvalue".into())));
             view.start_edit(2, 1, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .value_editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_value(replacement, window, cx));
             view.apply_active_cell_edit(window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(2, 1)),
+            view.cell_edit(cx).edits.get(&(2, 1)),
             Some(&Cell::Text(replacement.into()))
         );
-        assert!(view.grid.cell_edit.active.is_none());
+        assert!(view.cell_edit(cx).active.is_none());
     });
 }
 
@@ -66,14 +63,14 @@ fn cancelling_a_full_value_edit_leaves_the_previous_staged_value(cx: &mut TestAp
     let previous = Cell::Text("staged\nvalue".into());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), previous.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), previous.clone()));
             view.start_edit(2, 1, window, cx);
             view.cancel_active_cell_edit(window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 1)), Some(&previous));
-        assert!(view.grid.cell_edit.active.is_none());
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 1)), Some(&previous));
+        assert!(view.cell_edit(cx).active.is_none());
     });
 }
 
@@ -83,20 +80,19 @@ fn invalid_json_full_value_does_not_replace_the_staged_value(cx: &mut TestAppCon
     let previous = Cell::Json(Box::new(serde_json::json!({"ok": true})));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 3), previous.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 3), previous.clone()));
             view.start_edit(2, 3, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .value_editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_value("{\"ok\":}", window, cx));
             view.apply_active_cell_edit(window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 3)), Some(&previous));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 3)), Some(&previous));
         assert!(
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .active
                 .as_ref()
                 .is_some_and(|editing| editing.full_value)
@@ -110,13 +106,13 @@ fn empty_text_remains_distinct_from_json_null(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), Cell::Text(String::new()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text(String::new())));
             view.start_edit(2, 1, window, cx);
             view.apply_active_cell_edit(window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 1)), Some(&Cell::Text(String::new())));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 1)), Some(&Cell::Text(String::new())));
     });
 }
 
@@ -126,14 +122,14 @@ fn applying_json_null_keeps_the_json_value_kind(cx: &mut TestAppContext) {
     let json_null = Cell::Json(Box::new(serde_json::Value::Null));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 3), json_null.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 3), json_null.clone()));
             view.start_edit(2, 3, window, cx);
-            assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), "null");
+            assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), "null");
             view.apply_active_cell_edit(window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 3)), Some(&json_null));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 3)), Some(&json_null));
     });
 }
 
@@ -143,13 +139,13 @@ fn oversized_full_value_refuses_edit_without_replacing_the_staged_value(cx: &mut
     let previous = Cell::Text(format!("{}\n", "x".repeat(1024 * 1024)));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), previous.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), previous.clone()));
             view.start_edit(2, 1, window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 1)), Some(&previous));
-        assert!(view.grid.cell_edit.active.is_none());
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 1)), Some(&previous));
+        assert!(view.cell_edit(cx).active.is_none());
         assert!(view.status.contains("1 MiB"));
     });
 }
@@ -160,19 +156,18 @@ fn oversized_full_value_replacement_is_rejected_without_closing_editor(cx: &mut 
     let previous = Cell::Text("old\nvalue".into());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), previous.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), previous.clone()));
             view.start_edit(2, 1, window, cx);
-            view.grid.cell_edit.value_editor.update(cx, |editor, cx| {
+            view.cell_edit(cx).value_editor.clone().update(cx, |editor, cx| {
                 editor.set_value("x".repeat(1024 * 1024 + 1), window, cx);
             });
             view.apply_active_cell_edit(window, cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 1)), Some(&previous));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 1)), Some(&previous));
         assert!(
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .active
                 .as_ref()
                 .is_some_and(|editing| editing.full_value)
@@ -185,23 +180,22 @@ fn oversized_full_value_replacement_is_rejected_without_closing_editor(cx: &mut 
 fn opening_a_multiline_value_preserves_it_in_the_full_value_editor(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let value = Cell::Text("first\nsecond".into());
-    view.update(cx, |view, _| {
-        view.grid.cell_edit.edits.insert((0, 1), value.clone());
+    view.update(cx, |view, cx| {
+        view.update_cell_edit(cx, |edit| edit.edits.insert((0, 1), value.clone()));
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("full-value-editor-dialog").is_some());
     view.read_with(cx, |view, cx| {
         assert!(
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .active
                 .as_ref()
                 .is_some_and(|editing| editing.full_value)
         );
-        assert_eq!(view.grid.cell_edit.edits.get(&(0, 1)), Some(&value));
+        assert_eq!(view.cell_edit(cx).edits.get(&(0, 1)), Some(&value));
         assert_eq!(
-            view.grid.cell_edit.value_editor.read(cx).value().as_ref(),
+            view.cell_edit(cx).value_editor.read(cx).value().as_ref(),
             "first\nsecond"
         );
     });
@@ -212,10 +206,7 @@ fn the_full_value_editor_offers_apply_before_cancel(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((2, 1), Cell::Text("first\nsecond".into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text("first\nsecond".into())));
             view.start_edit(2, 1, window, cx);
         });
     });
@@ -235,11 +226,11 @@ fn escape_closes_the_full_value_editor_without_staging_what_was_typed(cx: &mut T
     let previous = Cell::Text("staged\nvalue".into());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), previous.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), previous.clone()));
             view.start_edit(2, 1, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .value_editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_value("typed\nand dropped", window, cx));
         });
     });
@@ -247,9 +238,9 @@ fn escape_closes_the_full_value_editor_without_staging_what_was_typed(cx: &mut T
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(cx.debug_bounds("full-value-editor-dialog").is_none());
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.active.is_none());
-        assert_eq!(view.grid.cell_edit.edits.get(&(2, 1)), Some(&previous));
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).active.is_none());
+        assert_eq!(view.cell_edit(cx).edits.get(&(2, 1)), Some(&previous));
     });
 }
 
@@ -259,29 +250,26 @@ fn a_one_mib_value_opens_unwrapped_and_wrapping_can_be_turned_back_on(cx: &mut T
     let value = "x".repeat(1024 * 1024);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((2, 1), Cell::Text(value.clone()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text(value.clone())));
             view.start_edit(2, 1, window, cx);
         });
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert!(!view.grid.cell_edit.value_wrap);
-        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), value);
+        assert!(!view.cell_edit(cx).value_wrap);
+        assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), value);
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.toggle_value_wrap(window, cx)));
-    view.read_with(cx, |view, _| assert!(view.grid.cell_edit.value_wrap));
+    view.read_with(cx, |view, cx| assert!(view.cell_edit(cx).value_wrap));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.cancel_active_cell_edit(window, cx);
-            view.grid
-                .cell_edit
-                .edits
-                .insert((2, 1), Cell::Text("first\nsecond".into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text("first\nsecond".into())));
             view.start_edit(2, 1, window, cx);
         });
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| assert!(view.grid.cell_edit.value_wrap));
+    view.read_with(cx, |view, cx| assert!(view.cell_edit(cx).value_wrap));
 }
 
 #[gpui::test]
@@ -294,14 +282,14 @@ fn default_wrapping_depends_on_the_longest_line_not_total_size(cx: &mut TestAppC
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.cancel_active_cell_edit(window, cx);
-                view.grid.cell_edit.edits.insert((2, 1), Cell::Text(value.clone()));
+                view.update_cell_edit(cx, |edit| edit.edits.insert((2, 1), Cell::Text(value.clone())));
                 view.start_edit(2, 1, window, cx);
             });
         });
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
-            assert_eq!(view.grid.cell_edit.value_wrap, expected_wrap);
-            assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), value);
+            assert_eq!(view.cell_edit(cx).value_wrap, expected_wrap);
+            assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), value);
         });
     }
 }

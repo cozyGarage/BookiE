@@ -10,7 +10,7 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
     let write = write_session(path, false);
     let shared = write.begin_transaction().expect("begin a transaction");
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.transaction = Some(crate::transaction_ui::TransactionState {
                 write,
                 shared,
@@ -21,7 +21,7 @@ fn open_transaction(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestCont
                 running: None,
             });
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
 }
@@ -126,7 +126,7 @@ fn transaction_result_retention_failure_leaves_a_warning(cx: &mut TestAppContext
     let (view, cx) = saving_view(cx, &path);
     open_transaction(&view, cx, &path);
     view.update(cx, |view, cx| {
-        assert!(view.add_run(None));
+        assert!(view.add_run(None, cx));
         view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
         view.run_in_transaction("SELECT 42".into(), cx);
     });
@@ -217,7 +217,7 @@ fn begin_transaction_fits_with_the_sidebar_open(cx: &mut TestAppContext) {
     let (view, cx) = saving_view(cx, &path);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.sidebar.open = true;
         cx.notify();
     });
@@ -507,9 +507,9 @@ fn a_transaction_statement_survives_unrelated_load_invalidation(cx: &mut TestApp
             let statement = view.transaction_statement().expect("the statement runs");
             let cancel = statement.cancel.clone();
             view.tabs.open_home();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             assert!(
                 !cancel.is_cancelled(),
                 "switching tabs must leave the transaction statement running"
@@ -623,16 +623,16 @@ fn grid_save_requests_are_refused_inside_a_manual_transaction(cx: &mut TestAppCo
                 .position(|tab| matches!(tab, bookie_gpui::shell::Tab::Table(_)))
                 .expect("the table tab remains open");
             view.tabs.active = index;
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             cx.notify();
         })
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Blocked".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Blocked".into()))
+            });
             view.request_save(cx);
         })
     });
@@ -655,10 +655,10 @@ fn a_reviewed_grid_save_cannot_write_outside_a_transaction_that_opened_later(cx:
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Blocked".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Blocked".into()))
+            });
             view.request_save(cx);
         })
     });
@@ -993,10 +993,10 @@ fn grid_writes_are_refused_while_a_transaction_is_open_and_nothing_is_written(cx
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Outside".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Outside".into()))
+            });
             view.edits_changed();
             view.request_save(cx);
         })
@@ -1012,7 +1012,7 @@ fn grid_writes_are_refused_while_a_transaction_is_open_and_nothing_is_written(cx
             view.cancel_save(cx);
             view.request_save(cx);
             assert_eq!(view.status, crate::save_ui::TRANSACTION_BLOCKS_SAVE);
-            view.discard_view_edits();
+            view.discard_view_edits(cx);
             view.click_row(0, false);
             view.request_delete(cx);
             assert_eq!(view.status, crate::save_ui::TRANSACTION_BLOCKS_SAVE);
@@ -1045,10 +1045,10 @@ fn a_transaction_does_not_start_while_a_save_waits_for_review(cx: &mut TestAppCo
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Pending".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Pending".into()))
+            });
             view.edits_changed();
             view.request_save(cx);
         })

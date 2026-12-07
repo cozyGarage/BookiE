@@ -26,8 +26,8 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("larger than 1 MiB"), "{}", view.status);
     });
     cx.update(|window, cx| {
@@ -40,8 +40,8 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("row is no longer available"), "{}", view.status);
     });
     cx.update(|window, cx| {
@@ -51,8 +51,8 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("only for text columns"), "{}", view.status);
     });
     cx.update(|window, cx| {
@@ -62,10 +62,10 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "{}", view.status);
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text(value.into())),
             "{}",
             view.status
@@ -79,9 +79,9 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text(value.into()))
         );
         assert!(view.status.contains("review before pasting"), "{}", view.status);
@@ -101,9 +101,9 @@ fn literal_cell_paste_preserves_clipboard_text_through_guarded_save(cx: &mut Tes
             assert!(view.execute_tool_palette_action("paste-literal-cell", window, cx));
         });
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text(String::new()))
         );
     });

@@ -109,10 +109,10 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
     });
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.transaction_confirm.is_some());
         assert!(view.panel.running.is_none(), "BEGIN must not run before confirmation");
-        assert_eq!(view.top_surface(), Some(crate::ui::keys::Surface::TransactionConfirm));
+        assert_eq!(view.top_surface(cx), Some(crate::ui::keys::Surface::TransactionConfirm));
     });
     assert!(cx.debug_bounds("transaction-confirm-dialog").is_some());
 
@@ -526,7 +526,7 @@ fn privacy_hides_retained_activity_rows_and_preserves_normal_query_rows(cx: &mut
     assert!(cx.debug_bounds("activity-result-hidden").is_none());
 
     view.update(cx, |view, cx| {
-        view.activate_run(0);
+        view.activate_run(0, cx);
         view.toggle_privacy(cx);
     });
     cx.run_until_parked();

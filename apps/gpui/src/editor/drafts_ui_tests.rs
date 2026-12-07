@@ -172,7 +172,7 @@ fn a_closed_query_comes_back_from_the_draft_store_when_no_closed_tab_is_left(cx:
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT 'kept' AS draft", window, cx));
             let index = view.tabs.active;
@@ -199,7 +199,7 @@ fn go_to_last_edit_returns_the_caret_to_where_the_query_was_last_changed(cx: &mu
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value("SELECT 1;\nSELECT 2;\nSELECT 3;", window, cx);
                 input.set_cursor_position(Position::new(1, 6), window, cx);

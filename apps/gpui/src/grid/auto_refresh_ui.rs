@@ -5,12 +5,12 @@ use crate::*;
 pub(crate) const AUTO_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 
 impl GridView {
-    pub(crate) fn auto_refresh_due(&self) -> bool {
+    pub(crate) fn auto_refresh_due(&self, cx: &App) -> bool {
         self.auto_refresh
             && self.shows_live_table()
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
-            && self.grid.cell_edit.edits.is_empty()
-            && self.grid.cell_edit.active.is_none()
+            && self.cell_edit(cx).edits.is_empty()
+            && self.cell_edit(cx).active.is_none()
             && !self.save.busy
             && self.save.pending.is_none()
             && !self.form_open()
@@ -35,7 +35,7 @@ impl GridView {
                         if !view.auto_refresh || view.auto_refresh_generation != generation {
                             return false;
                         }
-                        if view.auto_refresh_due() {
+                        if view.auto_refresh_due(cx) {
                             view.refresh_table(cx);
                         }
                         true

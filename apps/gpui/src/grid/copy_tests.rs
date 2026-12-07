@@ -106,7 +106,7 @@ fn the_copy_check_catches_each_rule() {
 #[gpui::test]
 fn palette_labels_groups_and_shortcut_titles_follow_the_copy_rules(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    let actions = view.read_with(cx, |view, _| view.palette_actions());
+    let actions = view.read_with(cx, |view, cx| view.palette_actions(cx));
     assert!(!actions.is_empty());
     let mut problems: Vec<String> = actions.iter().flat_map(|action| copy_problems(&action.label)).collect();
     problems.extend(GROUPS.iter().flat_map(|group| copy_problems(group)));
@@ -132,7 +132,7 @@ fn palette_labels_groups_and_shortcut_titles_follow_the_copy_rules(cx: &mut Test
 #[gpui::test]
 fn a_command_has_one_name_in_the_palette_and_the_shortcut_list(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    let actions = view.read_with(cx, |view, _| view.palette_actions());
+    let actions = view.read_with(cx, |view, cx| view.palette_actions(cx));
     let mismatched: Vec<(String, &str)> = actions
         .iter()
         .filter(|action| !matches!(action.id, "sidebar" | "detail" | "results"))
@@ -146,8 +146,8 @@ fn a_command_has_one_name_in_the_palette_and_the_shortcut_list(cx: &mut TestAppC
 fn every_toolbar_menu_item_is_a_palette_command_with_the_same_name(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     let menus = crate::menus::MENUS;
-    view.read_with(cx, |view, _| {
-        let actions = view.palette_actions();
+    view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions(cx);
         let missing: Vec<&str> = menus
             .iter()
             .flat_map(|groups| groups.iter().flat_map(|group| group.iter().copied()))
@@ -176,10 +176,10 @@ fn every_menu_item_has_a_handler(cx: &mut TestAppContext) {
 fn choose_font_from_the_menu_opens_the_font_list(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
     cx.update(|window, cx| view.update(cx, |view, cx| view.run_palette_id("font", window, cx)));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.palette.open, "the font list opens");
         assert!(view.palette.fonts);
-        assert!(view.palette_actions().iter().all(|action| action.id == "font-choice"));
+        assert!(view.palette_actions(cx).iter().all(|action| action.id == "font-choice"));
     });
 }
 
@@ -197,7 +197,7 @@ fn the_palette_shows_shortcuts_in_the_same_format_as_the_editor_hints(cx: &mut T
 #[gpui::test]
 fn a_label_ends_with_an_ellipsis_exactly_when_the_command_asks_for_more(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    let actions = view.read_with(cx, |view, _| view.palette_actions());
+    let actions = view.read_with(cx, |view, cx| view.palette_actions(cx));
     let mut wrong: Vec<String> = actions
         .iter()
         .filter(|action| action.id != "font-choice")
@@ -251,8 +251,8 @@ fn menu_groups_hold_at_most_seven_items() {
 #[gpui::test]
 fn menu_items_show_the_keymap_shortcut_and_a_check_for_the_current_state(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    view.read_with(cx, |view, _| {
-        let groups = crate::menus::command_groups(view, crate::menus::OVERFLOW_GROUPS);
+    view.read_with(cx, |view, cx| {
+        let groups = crate::menus::command_groups(view, crate::menus::OVERFLOW_GROUPS, cx);
         let entries: Vec<_> = groups.iter().flatten().collect();
         let entry = |id: &str| entries.iter().find(|entry| entry.id == id).copied().expect("listed");
         assert_eq!(entry("run").shortcut.as_deref(), Some("Ctrl+Shift+Enter"));
@@ -270,7 +270,7 @@ fn the_palette_has_one_command_for_the_session_list(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             assert!(
                 !view
-                    .palette_actions()
+                    .palette_actions(cx)
                     .iter()
                     .any(|action| action.id == "activity-console")
             );

@@ -37,14 +37,14 @@ impl GridView {
             self.status = "Leave compare mode before adding a row".into();
             return;
         }
-        if !self.grid.cell_edit.edits.is_empty() {
+        if !self.cell_edit(cx).edits.is_empty() {
             self.status = "Save or discard the pending edits before adding a row".into();
             return;
         }
         if self.form_open() || self.insert.loading {
             return;
         }
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.save_session(cx) else {
             return;
         };
         if !self
@@ -205,7 +205,7 @@ impl GridView {
         if !self.insert.open {
             return;
         }
-        let Some(live) = self.save_session() else {
+        let Some(live) = self.save_session(cx) else {
             return;
         };
         let values: Vec<(String, Option<String>)> = self

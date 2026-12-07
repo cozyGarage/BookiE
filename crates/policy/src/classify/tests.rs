@@ -1,6 +1,70 @@
 use super::*;
 
 #[test]
+#[ignore = "prints timings measured for #571; compare exact revisions"]
+fn profile_current_policy_analysis_paths() {
+    use std::hint::black_box;
+    use std::time::Instant;
+
+    const WARMUP: usize = 1_000;
+    const ITERATIONS: usize = 10_000;
+    const SAMPLES: usize = 5;
+
+    let masks = SensitivePatterns::new(&["*pan*".to_owned(), "*email*".to_owned()]);
+    let cases = [
+        (
+            "select_join_projection",
+            "SELECT p.id, p.card_pan, a.email FROM payments p JOIN accounts a ON a.id = p.account_id WHERE p.state = 'open'",
+        ),
+        (
+            "joined_update",
+            "UPDATE payments p SET state = 'closed' FROM accounts a WHERE a.id = p.account_id AND a.region = 'eu'",
+        ),
+        (
+            "cte_window_join",
+            "WITH ranked AS (SELECT p.account_id, p.amount, row_number() OVER (PARTITION BY p.account_id ORDER BY p.created_at DESC) AS position FROM payments p JOIN accounts a ON a.id = p.account_id WHERE a.region = 'eu') SELECT account_id, amount FROM ranked WHERE position = 1",
+        ),
+        (
+            "nested_subqueries",
+            "SELECT a.id FROM accounts a WHERE EXISTS (SELECT 1 FROM payments p WHERE p.account_id = a.id AND p.amount > (SELECT avg(p2.amount) FROM payments p2 WHERE p2.account_id = a.id))",
+        ),
+        (
+            "mixed_script",
+            "SELECT id, card_pan FROM payments WHERE state = 'open'; UPDATE payments SET state = 'closed' WHERE state = 'expired'",
+        ),
+    ];
+
+    fn median_ns_per_call(mut operation: impl FnMut()) -> u128 {
+        for _ in 0..WARMUP {
+            operation();
+        }
+        let mut samples = Vec::with_capacity(SAMPLES);
+        for _ in 0..SAMPLES {
+            let started = Instant::now();
+            for _ in 0..ITERATIONS {
+                operation();
+            }
+            samples.push(started.elapsed().as_nanos() / ITERATIONS as u128);
+        }
+        samples.sort_unstable();
+        samples[SAMPLES / 2]
+    }
+
+    eprintln!("path,case,median_ns_per_call,iterations_per_sample,samples");
+    for (name, sql) in cases {
+        let sql = black_box(sql);
+        let classify_ns = median_ns_per_call(|| {
+            black_box(super::classify(sql, "postgres"));
+        });
+        let analysis_ns = median_ns_per_call(|| {
+            black_box(super::analyze_statement(sql, "postgres", Some(&masks)));
+        });
+        eprintln!("classify,{name},{classify_ns},{ITERATIONS},{SAMPLES}");
+        eprintln!("full_analysis,{name},{analysis_ns},{ITERATIONS},{SAMPLES}");
+    }
+}
+
+#[test]
 fn mongodb_find_shell_is_a_read_and_write_shell_stays_a_write() {
     for command in [
         "db.people.find({})",

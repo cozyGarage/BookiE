@@ -103,6 +103,27 @@ async fn a_truncated_page_never_offers_a_complete_export() {
 }
 
 #[tokio::test]
+async fn cancelled_timed_out_and_failed_streams_keep_rows_but_reject_complete_export() {
+    for (terminal, expected_prefix) in [
+        (StreamTerminal::Cancelled, "Canceled"),
+        (StreamTerminal::TimedOut, "Timed out"),
+        (StreamTerminal::Failed("fetch failed".into()), "Incomplete"),
+    ] {
+        let source = source();
+        let row = crate::model::row_at(0);
+        append(&source, 0, vec![row.clone()], false).await;
+
+        source.finish(terminal);
+
+        assert_eq!(source.row(0), row);
+        assert!(source.is_partial());
+        assert!(source.complete_spool().is_none());
+        assert!(source.origin().starts_with(expected_prefix), "{}", source.origin());
+        assert!(source.origin().contains("received"), "{}", source.origin());
+    }
+}
+
+#[tokio::test]
 async fn find_filter_and_filtered_navigation_use_saved_noncontiguous_pages() {
     let source = source();
     let mut row = crate::model::row_at(0);

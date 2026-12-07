@@ -130,7 +130,7 @@ impl GridView {
         };
         let different_connection = draft.connection.is_some() && draft.connection != self.saved_connection_id();
         self.tabs.open_query();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         self.set_sql_text(draft.sql, window, cx);
         self.restore_bookmarks(&draft.bookmarks, cx);
         self.recovered_query_context = draft.from_workspace.then(|| (draft.connection, draft.database.clone()));
@@ -151,7 +151,7 @@ impl GridView {
         };
         if self.tabs.current() != &Tab::Query {
             self.tabs.open_query();
-            self.sync_grid_owner();
+            self.sync_grid_owner(cx);
         }
         self.sql_input
             .update(cx, |input, cx| input.set_cursor_position(position, window, cx));
