@@ -53,6 +53,30 @@ index 7032c06..98fa3e5 100644
  zstd = { version = "0.14", optional = true }
  macro_magic = "0.5.1"
  tokio-util = { version = "0.7.0", features = ["compat", "rt"] }
+diff --git a/src/action/list_databases.rs b/src/action/list_databases.rs
+index a7a5013..224c43e 100644
+--- a/src/action/list_databases.rs
++++ b/src/action/list_databases.rs
+@@ -94,6 +94,19 @@ impl<'a, M> ListDatabases<'a, M> {
+     }
+ }
+ 
++impl ListDatabases<'_, ListNames> {
++    /// Return the smallest matching database names in ascending order and whether more matched.
++    /// The full server reply is read, but only names in the prefix are copied.
++    pub async fn sorted_prefix(self, limit: usize, include: fn(&str) -> bool) -> Result<(Vec<String>, bool)> {
++        let operation = op::SortedDatabasePrefix {
++            operation: op::ListDatabases::new(self.client.clone(), true, self.options),
++            limit,
++            include,
++        };
++        self.client.execute_operation(operation, self.session).await
++    }
++}
++
+ #[action_impl]
+ impl<'a> Action for ListDatabases<'a, ListSpecifications> {
+     type Future = ListDatabasesFuture;
 diff --git a/src/client/options.rs b/src/client/options.rs
 index e8b6ad2..69cc2c1 100644
 --- a/src/client/options.rs
@@ -79,6 +103,111 @@ index e8b6ad2..69cc2c1 100644
          } = self;
          let mut d = f.debug_struct("TlsOptions");
          d.field("allow_invalid_certificates", allow_invalid_certificates)
+diff --git a/src/operation/list_databases.rs b/src/operation/list_databases.rs
+index 6de00cc..9db8626 100644
+--- a/src/operation/list_databases.rs
++++ b/src/operation/list_databases.rs
+@@ -1,13 +1,16 @@
++use std::{borrow::Cow, collections::BinaryHeap};
++
+ use crate::{bson::rawdoc, options::ClientOptions, Client};
++use futures_util::future::BoxFuture;
+ use serde::Deserialize;
+ 
+ use crate::{
+-    bson::{doc, RawDocumentBuf},
++    bson::{doc, raw::RawArray, RawDocumentBuf},
+     bson_compat::{cstr, CStr},
+     cmap::{Command, RawCommandResponse, StreamDescription},
+     db::options::ListDatabasesOptions,
+-    error::Result,
+-    operation::{Base, BaseOperation, OperationImpl, Retryability},
++    error::{Error, ErrorKind, Result},
++    operation::{Base, BaseOperation, OperationImpl, Retryability, Wrapped, WrappedOperation},
+     selection_criteria::{ReadPreference, SelectionCriteria},
+ };
+ 
+@@ -82,3 +85,80 @@ impl crate::otel::OtelInfoDefaults for ListDatabases {}
+ pub(crate) struct Response {
+     databases: Vec<RawDocumentBuf>,
+ }
++
++#[derive(Deserialize)]
++struct BorrowedResponse<'a> {
++    #[serde(borrow)]
++    databases: &'a RawArray,
++}
++
++pub(crate) struct SortedDatabasePrefix {
++    pub(crate) operation: ListDatabases,
++    pub(crate) limit: usize,
++    pub(crate) include: fn(&str) -> bool,
++}
++
++impl OperationImpl for SortedDatabasePrefix {
++    type Kind = Wrapped;
++}
++
++impl WrappedOperation for SortedDatabasePrefix {
++    type Wrapped = ListDatabases;
++    type O = (Vec<String>, bool);
++
++    fn wrapped(&self) -> &ListDatabases {
++        &self.operation
++    }
++
++    fn wrapped_mut(&mut self) -> &mut ListDatabases {
++        &mut self.operation
++    }
++
++    fn handle_response<'a>(
++        &'a self,
++        response: Cow<'a, RawCommandResponse>,
++        _context: ResponseContext<'a>,
++    ) -> BoxFuture<'a, Result<Self::O>> {
++        Box::pin(async move {
++            let body: BorrowedResponse<'_> = response.body()?;
++            sorted_prefix(body.databases, self.limit, self.include)
++        })
++    }
++
++    #[cfg(feature = "opentelemetry")]
++    type Otel = crate::otel::Witness<Self>;
++}
++
++fn invalid_catalog() -> Error {
++    ErrorKind::InvalidResponse {
++        message: "Expected a databases array containing string names".into(),
++    }
++    .into()
++}
++
++fn sorted_prefix(databases: &RawArray, limit: usize, include: fn(&str) -> bool) -> Result<(Vec<String>, bool)> {
++    let mut names = BinaryHeap::new();
++    let mut truncated = false;
++    for entry in databases {
++        let entry = entry.map_err(|_| invalid_catalog())?;
++        let document = entry.as_document().ok_or_else(invalid_catalog)?;
++        let name = document.get_str("name").map_err(|_| invalid_catalog())?;
++        if !include(name) {
++            continue;
++        }
++        if names.len() < limit {
++            names.push(name);
++        } else {
++            truncated = true;
++            if let Some(mut largest) = names.peek_mut() {
++                if name < *largest {
++                    *largest = name;
++                }
++            }
++        }
++    }
++    Ok((
++        names.into_sorted_vec().into_iter().map(str::to_owned).collect(),
++        truncated,
++    ))
++}
 diff --git a/src/runtime/tls_openssl.rs b/src/runtime/tls_openssl.rs
 index 20d8c40..9e2ddb6 100644
 --- a/src/runtime/tls_openssl.rs

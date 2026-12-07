@@ -404,25 +404,15 @@ where
     })
 }
 
-fn bounded_database_names(mut names: Vec<String>, limit: usize) -> CatalogListing<String> {
-    names.retain(|name| !matches!(name.as_str(), "admin" | "local" | "config"));
-    let truncated = names.len() > limit;
-    if truncated {
-        names.select_nth_unstable(limit);
-        names.truncate(limit);
-    }
-    names.sort_unstable();
-    CatalogListing {
-        items: names,
-        truncated,
-    }
+fn visible_database(name: &str) -> bool {
+    !matches!(name, "admin" | "local" | "config")
 }
 
 #[async_trait]
 impl Connection for MongodbConnection {
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
         let mut names = self.database_names().await?;
-        names.retain(|name| !matches!(name.as_str(), "admin" | "local" | "config"));
+        names.retain(|name| visible_database(name));
         names.sort_unstable();
         Ok(names)
     }
@@ -431,8 +421,18 @@ impl Connection for MongodbConnection {
         &self,
         control: &OperationControl,
     ) -> Result<CatalogListing<String>, DriverError> {
-        let names = run_controlled(async { self.database_names().await }, control).await?;
-        Ok(bounded_database_names(names, CATALOG_OBJECT_LIMIT))
+        let (items, truncated) = run_controlled(
+            async {
+                self.client
+                    .list_database_names()
+                    .sorted_prefix(CATALOG_OBJECT_LIMIT, visible_database)
+                    .await
+                    .map_err(map_mongo_error)
+            },
+            control,
+        )
+        .await?;
+        Ok(CatalogListing { items, truncated })
     }
 
     async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {

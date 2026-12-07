@@ -212,6 +212,32 @@ fn cancelling_a_busy_transaction_returns_to_the_editor_without_losing_the_transa
 }
 
 #[gpui::test]
+fn begin_transaction_fits_with_the_sidebar_open(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner();
+        view.sidebar.open = true;
+        cx.notify();
+    });
+    for width in [760.0, WIDE] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        let toolbar = cx
+            .debug_bounds("query-editor-toolbar")
+            .expect("query toolbar is visible");
+        let begin = cx
+            .debug_bounds("begin-transaction")
+            .expect("Begin transaction is visible");
+        assert!(
+            begin.origin.x + begin.size.width <= toolbar.origin.x + toolbar.size.width,
+            "Begin transaction at {width}px: {begin:?} in {toolbar:?}"
+        );
+    }
+}
+
+#[gpui::test]
 fn compact_query_toolbar_keeps_transaction_controls_visible(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
