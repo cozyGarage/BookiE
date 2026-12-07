@@ -962,29 +962,27 @@ fn a_copy_from_stdin_block_runs_as_one_statement_with_its_data() {
 }
 
 #[test]
-fn oversized_copy_is_refused_before_statement_is_owned() {
-    let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES + 1);
-    let sql = format!("SELECT 0;\nCOPY t FROM STDIN;\n{data}\n\\.\nSELECT 1;");
-    let error = script_statements(&sql, "postgres").unwrap_err();
-    assert!(error.contains("64 MiB"), "{error}");
-}
-
-#[test]
-fn copy_payload_at_limit_is_accepted_with_crlf_and_multiple_statements() {
-    let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
-    let sql = format!("SELECT 1;\r\nCOPY t FROM STDIN;\r\n{data}\r\n\\.\r\nSELECT 2;");
-    let plan = script_statements(&sql, "postgres").unwrap();
-    assert_eq!(plan.statements.len(), 3);
-    let copy = bookie_core::sql_lex::copy_in_parts(&plan.statements[1], "postgres").unwrap();
-    assert!(copy.terminated);
-    assert_eq!(copy.data.len(), bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
-}
-
-#[test]
-fn large_non_copy_statement_is_not_subject_to_copy_limit() {
-    let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES + 1);
-    let sql = format!("SELECT '{data}';");
-    let plan = script_statements(&sql, "postgres").unwrap();
-    assert_eq!(plan.statements.len(), 1);
-    assert!(plan.statements[0] == sql.trim_end_matches(';'));
+fn copy_size_limit_and_non_copy_statements() {
+    {
+        let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES + 1);
+        let sql = format!("SELECT 0;\nCOPY t FROM STDIN;\n{data}\n\\.\nSELECT 1;");
+        let error = script_statements(&sql, "postgres").unwrap_err();
+        assert!(error.contains("64 MiB"), "{error}");
+    }
+    {
+        let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
+        let sql = format!("SELECT 1;\r\nCOPY t FROM STDIN;\r\n{data}\r\n\\.\r\nSELECT 2;");
+        let plan = script_statements(&sql, "postgres").unwrap();
+        assert_eq!(plan.statements.len(), 3);
+        let copy = bookie_core::sql_lex::copy_in_parts(&plan.statements[1], "postgres").unwrap();
+        assert!(copy.terminated);
+        assert_eq!(copy.data.len(), bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
+    }
+    {
+        let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES + 1);
+        let sql = format!("SELECT '{data}';");
+        let plan = script_statements(&sql, "postgres").unwrap();
+        assert_eq!(plan.statements.len(), 1);
+        assert!(plan.statements[0] == sql.trim_end_matches(';'));
+    }
 }
