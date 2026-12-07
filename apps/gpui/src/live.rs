@@ -737,9 +737,39 @@ impl LiveSession {
             cancellation.clone(),
             Some(tokio::time::Instant::now() + Duration::from_secs(10)),
         );
-        self.runtime
-            .block_on(self.sessions.read_view_editability(self.session_id, table, &control))
-            .map_err(|failure| driver_failure_message(&failure))
+        let fetch_capabilities = self.cached_write_capabilities(table).is_none();
+        let (editability, capabilities) = self.runtime.block_on(async {
+            let editability = self
+                .sessions
+                .read_view_editability(self.session_id, table, &control)
+                .await;
+            let capabilities = if fetch_capabilities {
+                Some(
+                    self.sessions
+                        .read_table_write_capabilities(self.session_id, table, &control)
+                        .await,
+                )
+            } else {
+                None
+            };
+            (editability, capabilities)
+        });
+        if let Some(Ok(capabilities)) = capabilities
+            && let Ok(mut cache) = self.column_cache.lock()
+        {
+            cache
+                .write_capabilities
+                .insert((table.schema.clone(), table.name.clone()), capabilities);
+        }
+        editability.map_err(|failure| driver_failure_message(&failure))
+    }
+
+    fn cached_write_capabilities(&self, table: &TableInfo) -> Option<ObjectWriteCapabilities> {
+        let key = (table.schema.clone(), table.name.clone());
+        self.column_cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.write_capabilities.get(&key).cloned())
     }
 
     pub fn table_write_capabilities_controlled(
@@ -750,30 +780,15 @@ impl LiveSession {
         if self.writable.is_none() {
             return Ok(ObjectWriteCapabilities::unknown());
         }
-        let key = (table.schema.clone(), table.name.clone());
-        if let Some(cached) = self
-            .column_cache
-            .lock()
-            .ok()
-            .and_then(|cache| cache.write_capabilities.get(&key).cloned())
-        {
+        if let Some(cached) = self.cached_write_capabilities(table) {
             return Ok(cached);
         }
-        let control = OperationControl::new(
-            cancellation.clone(),
-            Some(tokio::time::Instant::now() + Duration::from_secs(10)),
-        );
-        let capabilities = self
-            .runtime
-            .block_on(
-                self.sessions
-                    .read_table_write_capabilities(self.session_id, table, &control),
-            )
-            .map_err(|failure| driver_failure_message(&failure))?;
-        if let Ok(mut cache) = self.column_cache.lock() {
-            cache.write_capabilities.insert(key, capabilities.clone());
-        }
-        Ok(capabilities)
+        let editability = self.view_editability(table, cancellation);
+        self.cached_write_capabilities(table).ok_or_else(|| {
+            editability
+                .err()
+                .unwrap_or_else(|| "The table's write permissions could not be read".to_string())
+        })
     }
 
     pub fn enum_labels(&self, type_name: &bookie_core::QualifiedTypeName) -> Result<Vec<String>, String> {
@@ -1091,9 +1106,12 @@ impl LiveSession {
         let sort = sort.filter(|sort| !sort.is_empty());
         let table = find_table(&self.tables(), table)?.clone();
         let editability = self.view_editability(&table, cancellation);
-        let write_capabilities = self
-            .table_write_capabilities_controlled(&table, cancellation)
-            .unwrap_or_else(|_| ObjectWriteCapabilities::unknown());
+        let write_capabilities = if self.writable.is_none() {
+            ObjectWriteCapabilities::unknown()
+        } else {
+            self.cached_write_capabilities(&table)
+                .unwrap_or_else(ObjectWriteCapabilities::unknown)
+        };
         let (table_columns, view_access) = match self.read_columns(&table, false, Duration::from_secs(10), cancellation)
         {
             Ok(columns) => view_plan(columns, editability),
