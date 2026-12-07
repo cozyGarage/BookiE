@@ -979,3 +979,12 @@ fn copy_payload_at_limit_is_accepted_with_crlf_and_multiple_statements() {
     assert!(copy.terminated);
     assert_eq!(copy.data.len(), bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
 }
+
+#[test]
+fn large_non_copy_statement_is_not_subject_to_copy_limit() {
+    let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES + 1);
+    let sql = format!("SELECT '{data}';");
+    let plan = script_statements(&sql, "postgres").unwrap();
+    assert_eq!(plan.statements.len(), 1);
+    assert!(plan.statements[0] == sql.trim_end_matches(';'));
+}
