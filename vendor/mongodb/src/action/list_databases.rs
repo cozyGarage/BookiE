@@ -94,6 +94,19 @@ impl<'a, M> ListDatabases<'a, M> {
     }
 }
 
+impl ListDatabases<'_, ListNames> {
+    /// Return the smallest matching database names in ascending order and whether more matched.
+    /// The full server reply is read, but only names in the prefix are copied.
+    pub async fn sorted_prefix(self, limit: usize, include: fn(&str) -> bool) -> Result<(Vec<String>, bool)> {
+        let operation = op::SortedDatabasePrefix {
+            operation: op::ListDatabases::new(self.client.clone(), true, self.options),
+            limit,
+            include,
+        };
+        self.client.execute_operation(operation, self.session).await
+    }
+}
+
 #[action_impl]
 impl<'a> Action for ListDatabases<'a, ListSpecifications> {
     type Future = ListDatabasesFuture;
