@@ -98,6 +98,7 @@ Dependencies point toward `core`. Domain and driver crates never import a GUI to
 ## UI and async rules
 
 - Before changing UI, read [DESIGN.md](DESIGN.md) (sole visual authority) and [docs/ui-design.md](docs/ui-design.md) (building rules, surface placement and review checklist). Write a UI pattern twice if needed; the third copy becomes one shared part in the same pull request. Spacing comes from the scale and UI state is passed in, never read from a global.
+- Structural GPUI changes (moving state out of `GridView`, tabs, work tickets, dialogs, chrome entities, the grid renderer) follow [ADR 0061](docs/decisions/0061-unified-workspace-and-gpui-architecture.md) §6 in the order of [ADR 0067](docs/decisions/0067-gpui-window-decomposition-by-tab.md). Do not start another decomposition plan or add per-tab state as new `GridView` fields.
 - Database and blocking work never run on the UI thread. Cancellation and timeouts reach the database operation (ADR 0005). A dropped future is not proof that a driver stopped.
 - Late results never replace state from a newer connection, query or request: use a generation or request id.
 

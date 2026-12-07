@@ -3,6 +3,7 @@
 - **Status**: Accepted (2026-11-29)
 - **Date**: 2026-11-29
 - **Supersedes**: [0037](archive/0037-results-crate-split.md), [0039](archive/0039-gpui-source-for-experiments.md), [0040](archive/0040-multi-session-window-workspace.md), [0041](archive/0041-frontends-render-services-decide.md), [0049](archive/0049-command-event-bridge.md)
+- **Amended by**: [ADR 0067](0067-gpui-window-decomposition-by-tab.md) (decomposition seam, order and rendering rule for §5 and §6)
 - **Related**: [0018](0018-headless-app-services-crate.md), [0057](0057-interactive-transactions-are-tab-owned-sessions.md), [0058](0058-gpui-primary-gtk-historical.md), [0059](0059-gpui-030-cutover.md)
 
 ## Context

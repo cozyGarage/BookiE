@@ -108,12 +108,13 @@ Other options and why they were rejected.
 | [0058](0058-gpui-primary-gtk-historical.md) | GPUI is the primary frontend; GTK is historical | Accepted | New frontend work targets GPUI; GTK gets security, data-integrity and release-blocking fixes; installed accessibility, packaging and acceptance gate the supported GPUI artifact cutover. |
 | [0059](0059-gpui-030-cutover.md) | 0.3.0 GPUI release cutover | Accepted | Tags, Linux and macOS GPUI packages, GTK tree retirement and acceptance criteria; the maintainer removed `apps/linux/` on 2026-12-05 (amendment in the ADR) and release builds ship both Linux (`x86_64`) and macOS (`arm64`) packages directly. |
 | [0060](0060-erase-gtk-from-live-docs.md) | Erase GTK from live documentation | Accepted; amended | Live docs describe GPUI only; the GTK documentation archive was deleted with the GTK frontend. |
-| [0061](0061-unified-workspace-and-gpui-architecture.md) | Unified workspace and GPUI architecture | Accepted | One Cargo workspace, headless multi-session model, services-decide boundary, live spool path and typed command/event traffic for GPUI. |
+| [0061](0061-unified-workspace-and-gpui-architecture.md) | Unified workspace and GPUI architecture | Accepted; amended | One Cargo workspace, headless multi-session model, services-decide boundary, live spool path and typed command/event traffic for GPUI. |
 | [0062](0062-cross-platform-credential-store.md) | Cross-platform credential store | Accepted | OS `CredentialStore` in `bookie-storage` (Linux Secret Service + macOS Keychain) with unified paths and fail-closed absent vs failed. |
-| [0063](0063-gpui-design-system.md) | GPUI design system | Accepted | [DESIGN.md](../../DESIGN.md) is the sole visual authority; ui-design holds process; GPUI adapts `gpui-component`. |
+| [0063](0063-gpui-design-system.md) | GPUI design system | Accepted; amended | [DESIGN.md](../../DESIGN.md) is the sole visual authority; ui-design holds process; GPUI adapts `gpui-component`. |
 | [0064](0064-auxiliary-tools.md) | Auxiliary tools | Accepted | Ownership of checks, sessions, samples, Kafka/Avro helpers, dump, `bookie-agentd`, `bookie-audit` and askpass in supported bundles. |
 | [0065](0065-governed-non-sql-import.md) | Govern non-SQL imports as typed writes | Proposed | Policy, audit, value and partial-write contracts for Redis and MongoDB imports. |
 | [0066](0066-tls-fingerprint-compatibility.md) | Preserve legacy TLS fingerprint settings and refuse them | Proposed | Keep serialized compatibility data; reject configured pins because BookiE does not verify them. |
+| [0067](0067-gpui-window-decomposition-by-tab.md) | GPUI window decomposition by tab | Accepted | The tab is the seam toward the 0061 workspace model, in one fixed order; `DataTable` stays; `TextInput` and the surface stack are recorded exceptions to 0063. |
 
 Three records use "snapshot" for different things: ADR 0011 a read-only snapshot session, ADR 0014 the read snapshot a full export holds, and ADR 0015 a saved copy of a database.
 
