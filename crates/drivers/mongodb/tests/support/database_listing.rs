@@ -20,4 +20,21 @@ async fn list_databases_returns_databases_with_data_and_hides_internal_ones() {
     let bounded = conn.list_databases_bounded_controlled(&control).await.unwrap();
     assert!(!bounded.truncated);
     assert_eq!(bounded.items, names);
+
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}/alpha_db"))
+        .await
+        .unwrap();
+    for db in ["zeta_db", "beta_db"] {
+        client.database(db).create_collection("things").await.unwrap();
+    }
+    let (prefix, truncated) = client
+        .list_database_names()
+        .sorted_prefix(2, |name| name.ends_with("_db"))
+        .await
+        .unwrap();
+    assert_eq!(prefix, ["alpha_db", "beta_db"]);
+    assert!(truncated);
+    let (empty, truncated) = client.list_database_names().sorted_prefix(0, |_| false).await.unwrap();
+    assert!(empty.is_empty());
+    assert!(!truncated);
 }
