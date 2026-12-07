@@ -922,6 +922,69 @@ async fn an_unfinished_restore_can_be_recovered_later() {
 }
 
 #[tokio::test]
+async fn recovery_keeps_an_in_place_restore_pending_when_staging_remains_after_dispatch() {
+    let (_directory, store) = store();
+    let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
+    let mut session = FakeSnapshot::new();
+    let snapshot = create_with_intent(&mut session, &store, None, &control, Arc::new(AtomicBool::new(false)))
+        .await
+        .expect("snapshot creation");
+    let staging = "bookie_r_20261206t120000z_33333333";
+    let safety = "bookie_b_20261206t120000z_33333333";
+    session.metadata.payload_json = "{\"later\":true}".into();
+    let safety_metadata = session.metadata.clone();
+    let id = Uuid::new_v4();
+    store
+        .begin_intent(restore_intent(
+            session.identity.clone(),
+            id,
+            &snapshot.record,
+            staging.into(),
+            safety.into(),
+            safety_metadata.clone(),
+        ))
+        .await
+        .expect("restore intent");
+    for phase in [
+        SnapshotRecoveryPhase::StageDispatched,
+        SnapshotRecoveryPhase::StageCreated,
+        SnapshotRecoveryPhase::StageVerified,
+        SnapshotRecoveryPhase::SafetyCopyDispatched,
+        SnapshotRecoveryPhase::LiveDatabaseRenamed,
+        SnapshotRecoveryPhase::PromotionDispatched,
+    ] {
+        store
+            .advance_intent(&session.identity, id, phase)
+            .await
+            .expect("restore phase");
+    }
+    session
+        .objects
+        .push(FakeSnapshot::info(staging, DatabaseSnapshotObjectKind::Staging));
+    session
+        .object_metadata
+        .insert(staging.into(), snapshot.record.metadata.clone());
+    session
+        .objects
+        .push(FakeSnapshot::info(safety, DatabaseSnapshotObjectKind::SafetyCopy));
+    session.object_metadata.insert(safety.into(), safety_metadata);
+    session.live_exists = true;
+    session.metadata = snapshot.record.metadata.clone();
+
+    let error = recover_database_snapshots_authorized(&mut session, &store, &control)
+        .await
+        .expect_err("an in-place promotion may already have changed the live database");
+
+    assert!(matches!(error, DriverError::OperationOutcomeUnknown { .. }));
+    let pending = store.catalog().await.expect("snapshot catalog").intents;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].phase, SnapshotRecoveryPhase::PromotionDispatched);
+    assert!(session.objects.iter().any(|object| object.name == staging));
+    assert!(session.objects.iter().any(|object| object.name == safety));
+    assert_eq!(session.metadata, snapshot.record.metadata);
+}
+
+#[tokio::test]
 async fn a_restore_that_promoted_but_failed_its_check_is_recorded_and_reported_as_restored() {
     let (_directory, store) = store();
     let control = OperationControl::with_timeout(std::time::Duration::from_secs(5));
