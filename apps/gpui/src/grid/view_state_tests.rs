@@ -157,11 +157,16 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    let table = view.read_with(cx, |view, cx| view.query_pane.read(cx).table.clone());
-    table.update(cx, |table, _| {
+    cx.debug_bounds("grid-table-viewport").expect("query grid is rendered");
+    let query_table = view.read_with(cx, |view, cx| view.query_pane.read(cx).table.clone());
+    query_table.update(cx, |table, cx| {
         table
             .vertical_scroll_handle
-            .scroll_to_item(100, gpui::ScrollStrategy::Center);
+            .0
+            .borrow()
+            .base_handle
+            .set_offset(gpui::point(gpui::px(0.), gpui::px(-1200.)));
+        cx.notify();
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
@@ -172,11 +177,11 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
             query.view.selection,
             query.view.cell_cursor,
             table.selected_cell(),
-            table.vertical_scroll_handle.0.borrow().base_handle.top_item(),
+            table.vertical_scroll_handle.0.borrow().base_handle.offset().y,
         )
     });
     assert_eq!(before.2, Some((100, 1)));
-    assert!(before.3 > 0, "the query grid is scrolled past its first row");
+    assert!(before.3 < gpui::px(0.), "the query grid has a nonzero scroll offset");
 
     append(&source, &spool, 128, "later streamed row");
     view.update(cx, |view, cx| {
@@ -193,7 +198,7 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
         assert_eq!(query.view.selection, before.0);
         assert_eq!(query.view.cell_cursor, before.1);
         assert_eq!(table.selected_cell(), before.2);
-        assert_eq!(table.vertical_scroll_handle.0.borrow().base_handle.top_item(), before.3);
+        assert_eq!(table.vertical_scroll_handle.0.borrow().base_handle.offset().y, before.3);
     });
 }
 
