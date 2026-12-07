@@ -32,6 +32,18 @@ impl ConnectionProvider for Provider {
     async fn connection(&self, _: Uuid, _: Principal) -> Result<Arc<dyn Connection>, String> {
         Ok(self.connection.clone())
     }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if connection_id != self.saved.id || driver_id != self.saved.driver_id {
+            return Err("unexpected connection or driver".into());
+        }
+        self.connection(connection_id, principal).await
+    }
 }
 
 struct Fixture<I: Image> {
@@ -187,6 +199,18 @@ impl ConnectionProvider for GuardedProvider {
                 audit_state: Arc::new(AuditState::new()),
             },
         )))
+    }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if connection_id != self.saved.id || driver_id != self.saved.driver_id {
+            return Err("unexpected connection or driver".into());
+        }
+        self.connection(connection_id, principal).await
     }
 }
 

@@ -55,6 +55,18 @@ impl ConnectionProvider for MongoProvider {
             .then(|| self.connection.clone())
             .ok_or_else(|| "unexpected MongoDB connection id".into())
     }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if driver_id != self.saved.driver_id.as_str() {
+            return Err("authorized engine mismatch".into());
+        }
+        self.connection(connection_id, principal).await
+    }
 }
 
 #[tokio::test]

@@ -52,6 +52,18 @@ impl ConnectionProvider for GuardedRowsProvider {
             context,
         )))
     }
+
+    async fn connection_for_driver(
+        &self,
+        id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if driver_id != "postgres" {
+            return Err("authorized engine mismatch".into());
+        }
+        self.connection(id, principal).await
+    }
 }
 
 #[async_trait]
@@ -62,6 +74,18 @@ impl ConnectionProvider for RowsProvider {
 
     async fn connection(&self, _: Uuid, _: Principal) -> Result<Arc<dyn Connection>, String> {
         Ok(Arc::new(RowsConnection { fixture: self.fixture }))
+    }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if driver_id != "postgres" {
+            return Err("authorized engine mismatch".into());
+        }
+        self.connection(connection_id, principal).await
     }
 }
 

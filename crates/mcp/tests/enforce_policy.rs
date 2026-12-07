@@ -439,6 +439,18 @@ async fn guarded_tool_path_journals_policy_decision() {
             };
             Ok(Arc::new(PolicyGuard::new(raw, ctx)) as Arc<dyn Connection>)
         }
+
+        async fn connection_for_driver(
+            &self,
+            connection_id: Uuid,
+            principal: Principal,
+            driver_id: &str,
+        ) -> Result<Arc<dyn Connection>, String> {
+            if driver_id != "sqlite" {
+                return Err("authorized engine mismatch".into());
+            }
+            self.connection(connection_id, principal).await
+        }
     }
 
     let provider = Arc::new(GuardedProvider {
@@ -1091,6 +1103,18 @@ impl ConnectionProvider for RecordingProvider {
             result: self.result.clone(),
             result_sets: self.result_sets.clone(),
         }))
+    }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if driver_id != self.driver_id {
+            return Err("authorized engine mismatch".into());
+        }
+        self.connection(connection_id, principal).await
     }
 }
 
