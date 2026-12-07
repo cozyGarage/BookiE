@@ -213,7 +213,7 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
     let table_origin = view.read_with(cx, |view, _| view.grid.source.origin());
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -225,8 +225,8 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("status-page").is_none());
     view.update(cx, |view, cx| {
-        view.add_run(None);
-        view.close_run(0);
+        view.add_run(None, cx);
+        view.close_run(0, cx);
         cx.notify();
     });
     view.read_with(cx, |view, _| {
@@ -241,7 +241,7 @@ fn an_empty_query_does_not_display_the_previous_table(cx: &mut TestAppContext) {
             .position(|tab| matches!(tab, bookie_gpui::shell::Tab::Table(_)))
             .unwrap();
         view.tabs.active = index;
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     view.read_with(cx, |view, _| assert_eq!(view.grid.source.origin(), table_origin));
@@ -275,7 +275,7 @@ fn a_query_tab_without_results_shows_the_connection_not_the_table(cx: &mut TestA
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -298,7 +298,7 @@ fn the_empty_results_keycaps_line_up_in_one_column(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(900.0)));
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();

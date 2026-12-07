@@ -13,6 +13,7 @@ use gpui::{AppContext, Entity, HeadlessAppContext, px, size};
 use uuid::Uuid;
 
 use crate::GridView;
+use tokio::sync::Notify;
 
 const WIDTH: f32 = 1280.0;
 const HEIGHT: f32 = 800.0;
@@ -116,6 +117,10 @@ fn wait_for(
     what: &str,
     ready: impl Fn(&GridView) -> bool,
 ) {
+    let changed = Arc::new(Notify::new());
+    let notify = changed.clone();
+    let _subscription = cx.update(|app| app.observe(view, move |_, _| notify.notify_one()));
+    let executor = cx.foreground_executor.clone();
     let deadline = Instant::now() + DEADLINE;
     loop {
         cx.advance_clock(Duration::from_millis(100));
@@ -123,8 +128,20 @@ fn wait_for(
         if cx.update(|cx| ready(view.read(cx))) {
             return;
         }
-        assert!(Instant::now() < deadline, "{what} did not happen within {DEADLINE:?}");
-        std::thread::sleep(Duration::from_millis(20));
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(!remaining.is_zero(), "{what} did not happen within {DEADLINE:?}");
+        let timeout = cx.background_executor.timer(remaining.min(Duration::from_secs(10)));
+        let changed = changed.notified();
+        let notified = executor.block_test(async move {
+            tokio::select! {
+                _ = changed => true,
+                _ = timeout => false,
+            }
+        });
+        assert!(
+            notified || Instant::now() < deadline,
+            "{what} did not happen within {DEADLINE:?}"
+        );
     }
 }
 
@@ -253,7 +270,7 @@ fn run_query_and_wait(
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
@@ -325,7 +342,7 @@ fn render_selection_scene(
         cx.update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 let editor = view.sql_input.update(cx, |editor, cx| {
                     editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
                     editor.set_selected_range(selection.clone(), cx);
@@ -412,7 +429,7 @@ fn render(scene: &Scene, database: &Path, out: &Path, width: f32) {
             let view = cx.new(|cx| match table {
                 Some(table) => {
                     let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-                    view.attach_live(table);
+                    view.attach_live(table, cx);
                     view
                 }
                 None => GridView::new_home(Instant::now(), window, cx),

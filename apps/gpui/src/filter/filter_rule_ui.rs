@@ -336,13 +336,13 @@ impl GridView {
     ) {
         let table = self.catalog.grid_table.clone();
         self.tabs.open_query();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         if !self.grid_is_query {
             return;
         }
         self.grid.rule.open = false;
         self.status = "Filtering…".into();
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Tool(crate::ToolKind::Filter),
             cx,
             move |cancel| {
@@ -351,9 +351,9 @@ impl GridView {
                 let result = session.run_query_bound(&sql, &params, bookie_gpui::live::ROW_CAP, &cancel);
                 result.map(|loaded| (started.elapsed(), loaded))
             },
-            move |this, result| match result {
+            move |this, result, cx| match result {
                 Ok((elapsed, table)) => {
-                    if !this.add_run(Some(std::sync::Arc::new(table))) {
+                    if !this.add_run(Some(std::sync::Arc::new(table)), cx) {
                         return;
                     }
                     if let Some(slot) = this.run_tabs.slots.last_mut() {

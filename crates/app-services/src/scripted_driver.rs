@@ -18,8 +18,10 @@ pub enum Reply {
     AppliedThenUnknown(String),
     Fail(String),
     Hold,
+    Notify(Arc<Notify>, Box<Reply>),
     AfterGate(Arc<Notify>, Box<Reply>),
     Signal(std::sync::mpsc::Sender<()>, Box<Reply>),
+    SignalAfter(tokio::sync::watch::Sender<bool>, Box<Reply>),
 }
 
 #[derive(Default)]
@@ -96,15 +98,35 @@ impl Drop for Abandon<'_> {
     }
 }
 
+#[derive(Default)]
+struct SignalOnDrop(Vec<tokio::sync::watch::Sender<bool>>);
+
+impl Drop for SignalOnDrop {
+    fn drop(&mut self) {
+        for signal in self.0.drain(..) {
+            let _ = signal.send(true);
+        }
+    }
+}
+
 async fn answer(mut reply: Reply) -> Result<QueryResult, DriverError> {
+    let mut completed = SignalOnDrop::default();
     loop {
         reply = match reply {
+            Reply::Notify(notify, next) => {
+                notify.notify_one();
+                *next
+            }
             Reply::AfterGate(gate, next) => {
                 gate.notified().await;
                 *next
             }
             Reply::Signal(entered, next) => {
                 let _ = entered.send(());
+                *next
+            }
+            Reply::SignalAfter(signal, next) => {
+                completed.0.push(signal);
                 *next
             }
             Reply::Hold => std::future::pending().await,

@@ -40,7 +40,7 @@ impl GridView {
         })
     }
 
-    pub(crate) fn detail_target(&self) -> Option<(String, Detail)> {
+    pub(crate) fn detail_target(&self, cx: &gpui::App) -> Option<(String, Detail)> {
         let cursor = self.painted_cursor()?;
         let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
         if dataset_index >= self.dataset_count() {
@@ -49,16 +49,16 @@ impl GridView {
         let source = self.source_row(dataset_index);
         let name = self.grid.source.columns().get(cursor.column)?.name.clone();
         let mode = self.binary_mode_for_column(cursor.column);
-        let detail = if let Some(cell) = self.cell_ref_at(source, cursor.column) {
+        let detail = if let Some(cell) = self.cell_ref_at(source, cursor.column, cx) {
             detail_for_cell(cell, mode)
         } else {
-            let cell = self.cell_at(source, cursor.column);
+            let cell = self.cell_at(source, cursor.column, cx);
             detail_for_cell(&cell, mode)
         };
         Some((name, detail))
     }
 
-    pub(crate) fn detail_image(&self) -> Option<(std::sync::Arc<gpui::Image>, String)> {
+    pub(crate) fn detail_image(&self, cx: &gpui::App) -> Option<(std::sync::Arc<gpui::Image>, String)> {
         if self.grid.compare.is_some() {
             return None;
         }
@@ -68,7 +68,7 @@ impl GridView {
             return None;
         }
         let source = self.source_row(dataset_index);
-        let cell = self.cell_ref_at(source, cursor.column)?;
+        let cell = self.cell_ref_at(source, cursor.column, cx)?;
         let (Cell::Bytes(bytes) | Cell::TextBytes(bytes)) = cell else {
             return None;
         };
@@ -100,7 +100,12 @@ impl GridView {
         Some((image, label))
     }
 
-    pub(crate) fn row_detail_target(&self, filter: &str, hide_null: bool) -> Option<Vec<(usize, String, String)>> {
+    pub(crate) fn row_detail_target(
+        &self,
+        filter: &str,
+        hide_null: bool,
+        cx: &gpui::App,
+    ) -> Option<Vec<(usize, String, String)>> {
         if self.grid.compare.is_some() {
             return None;
         }
@@ -112,7 +117,7 @@ impl GridView {
         let source_row = self.source_row(dataset_index);
         let mut row = self.grid.source.row(source_row);
         for (column, value) in row.iter_mut().enumerate() {
-            if let Some(edited_value) = self.grid.cell_edit.edits.get(&(source_row, column)) {
+            if let Some(edited_value) = self.cell_edit(cx).edits.get(&(source_row, column)) {
                 *value = edited_value.clone();
             }
         }
@@ -128,7 +133,7 @@ impl GridView {
 
     pub(crate) fn detail_sidebar(&self, theme: Theme, cx: &mut gpui::Context<Self>) -> Option<Stateful<Div>> {
         let panels: Vec<Stateful<Div>> = [
-            self.detail_panel(theme),
+            self.detail_panel(theme, cx),
             self.row_detail_panel(theme, cx),
             self.fk_peek_panel(theme, cx),
         ]
@@ -156,17 +161,17 @@ impl GridView {
         )
     }
 
-    pub(crate) fn detail_panel(&self, theme: Theme) -> Option<Stateful<Div>> {
+    pub(crate) fn detail_panel(&self, theme: Theme, cx: &gpui::App) -> Option<Stateful<Div>> {
         if !self.detail_open {
             return None;
         }
-        let (header, detail) = match self.detail_target() {
+        let (header, detail) = match self.detail_target(cx) {
             None => (None, None),
             Some((name, detail)) => (Some(div().muted_text(theme).child(name)), Some(detail)),
         };
         let truncated = matches!(&detail, Some(Detail::TruncatedText(_)));
         let muted = theme.muted_foreground;
-        let picture = self.detail_image().map(|(image, label)| {
+        let picture = self.detail_image(cx).map(|(image, label)| {
             div()
                 .id("cell-detail-image")
                 .debug_selector(|| "cell-detail-image".into())
@@ -240,33 +245,34 @@ impl GridView {
         let filter = self.row_detail_filter.read(cx).content().to_string();
         let json = self.row_inspector.json;
         let fields_body = (!json).then(|| {
-            self.row_detail_target(&filter, self.row_detail_hide_null).map_or_else(
-                || list_state(ListState::Empty("Select a row to view its values"), theme),
-                |fields| {
-                    if fields.is_empty() {
-                        return list_state(
-                            ListState::Empty("No fields to show. Clear the filter or turn off Hide NULL fields"),
-                            theme,
-                        )
-                        .debug_selector(|| "row-detail-empty".into());
-                    }
-                    div()
-                        .flex()
-                        .flex_col()
-                        .children(fields.into_iter().map(|(column, name, value)| {
-                            div()
-                                .id(format!("row-detail-field-{column}"))
-                                .debug_selector(move || format!("row-detail-field-{column}"))
-                                .flex()
-                                .flex_col()
-                                .py_1()
-                                .border_b_1()
-                                .hairline(theme)
-                                .child(div().caption().muted_text(theme).child(name))
-                                .child(div().min_w_0().child(value))
-                        }))
-                },
-            )
+            self.row_detail_target(&filter, self.row_detail_hide_null, cx)
+                .map_or_else(
+                    || list_state(ListState::Empty("Select a row to view its values"), theme),
+                    |fields| {
+                        if fields.is_empty() {
+                            return list_state(
+                                ListState::Empty("No fields to show. Clear the filter or turn off Hide NULL fields"),
+                                theme,
+                            )
+                            .debug_selector(|| "row-detail-empty".into());
+                        }
+                        div()
+                            .flex()
+                            .flex_col()
+                            .children(fields.into_iter().map(|(column, name, value)| {
+                                div()
+                                    .id(format!("row-detail-field-{column}"))
+                                    .debug_selector(move || format!("row-detail-field-{column}"))
+                                    .flex()
+                                    .flex_col()
+                                    .py_1()
+                                    .border_b_1()
+                                    .hairline(theme)
+                                    .child(div().caption().muted_text(theme).child(name))
+                                    .child(div().min_w_0().child(value))
+                            }))
+                    },
+                )
         });
         let json_body = json.then(|| {
             div()
@@ -274,7 +280,7 @@ impl GridView {
                 .font_family(MONO)
                 .whitespace_normal()
                 .child(
-                    self.row_detail_json_text()
+                    self.row_detail_json_text(cx)
                         .unwrap_or_else(|| "Select a row to view its values".into()),
                 )
         });

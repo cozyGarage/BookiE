@@ -22,7 +22,7 @@ fn cell_weight(cell: &Cell) -> usize {
 }
 
 impl GridView {
-    pub(crate) fn record_edit(&mut self, key: (u64, usize), after: Cell) {
+    pub(crate) fn record_edit(&mut self, key: (u64, usize), after: Cell, cx: &mut App) {
         let unchanged = self.grid.source.row_ref(key.0).map_or_else(
             || {
                 self.grid
@@ -37,41 +37,61 @@ impl GridView {
             },
         );
         let after = (!unchanged).then_some(after);
-        let before = self.grid.cell_edit.edits.remove(&key);
+        let before = self.update_cell_edit(cx, |edit| edit.edits.remove(&key));
         if let Some(cell) = &after {
-            self.grid.cell_edit.edits.insert(key, cell.clone());
+            self.update_cell_edit(cx, |edit| edit.edits.insert(key, cell.clone()));
         }
         let weight = before.as_ref().map_or(0, cell_weight) + after.as_ref().map_or(0, cell_weight);
-        self.grid.cell_edit.undo.push(EditOp {
-            key,
-            before,
-            after,
-            weight,
+        self.update_cell_edit(cx, |edit| {
+            edit.undo.push(EditOp {
+                key,
+                before,
+                after,
+                weight,
+            })
         });
-        self.grid.cell_edit.redo.clear();
-        self.trim_undo_history();
+        self.update_cell_edit(cx, |edit| edit.redo.clear());
+        self.trim_undo_history(cx);
     }
 
-    fn trim_undo_history(&mut self) {
-        let mut bytes: usize = self.grid.cell_edit.undo.iter().map(|op| op.weight).sum();
-        while self.grid.cell_edit.undo.len() > 1
-            && (self.grid.cell_edit.undo.len() > MAX_UNDO_OPS || bytes > MAX_UNDO_BYTES)
+    fn trim_undo_history(&mut self, cx: &mut App) {
+        let mut bytes: usize = self.cell_edit(cx).undo.iter().map(|op| op.weight).sum();
+        while self.cell_edit(cx).undo.len() > 1
+            && (self.cell_edit(cx).undo.len() > MAX_UNDO_OPS || bytes > MAX_UNDO_BYTES)
         {
-            bytes -= self.grid.cell_edit.undo.remove(0).weight;
+            bytes -= self.update_cell_edit(cx, |edit| edit.undo.remove(0).weight);
         }
     }
 
-    pub(crate) fn reset_edit_history(&mut self) {
-        self.grid.cell_edit.undo.clear();
-        self.grid.cell_edit.redo.clear();
+    pub(crate) fn reset_edit_history(&mut self, cx: &mut App) {
+        Self::reset_pane_history(self.active_pane(), cx);
     }
 
-    pub(crate) fn can_undo_edit(&self) -> bool {
-        !self.grid.cell_edit.undo.is_empty() && !self.save.in_flight()
+    pub(crate) fn reset_all_edit_history(&mut self, cx: &mut App) {
+        for pane in self.panes() {
+            Self::reset_pane_history(pane, cx);
+        }
     }
 
-    pub(crate) fn can_redo_edit(&self) -> bool {
-        !self.grid.cell_edit.redo.is_empty() && !self.save.in_flight()
+    pub(crate) fn reset_pane_history(pane: &Entity<crate::grid::grid_pane::GridPane>, cx: &mut App) {
+        pane.update(cx, |pane, _| {
+            pane.cell_edit.undo.clear();
+            pane.cell_edit.redo.clear();
+        });
+    }
+
+    pub(crate) fn clear_edits(&self, cx: &mut App) {
+        for pane in self.panes() {
+            pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
+        }
+    }
+
+    pub(crate) fn can_undo_edit(&self, cx: &App) -> bool {
+        !self.cell_edit(cx).undo.is_empty() && !self.save.in_flight()
+    }
+
+    pub(crate) fn can_redo_edit(&self, cx: &App) -> bool {
+        !self.cell_edit(cx).redo.is_empty() && !self.save.in_flight()
     }
 
     pub(crate) fn undo_edit(&mut self, cx: &mut Context<Self>) {
@@ -79,17 +99,17 @@ impl GridView {
             self.status = "Save or cancel the review before undoing".into();
             return;
         }
-        if let Some(row) = self.grid.cell_edit.undo.last().map(|op| op.key.0)
+        if let Some(row) = self.cell_edit(cx).undo.last().map(|op| op.key.0)
             && !self.can_stage_rows([row], cx)
         {
             return;
         }
-        let Some(op) = self.grid.cell_edit.undo.pop() else {
+        let Some(op) = self.update_cell_edit(cx, |edit| edit.undo.pop()) else {
             self.status = "Nothing to undo".into();
             return;
         };
-        self.set_staged(op.key, op.before.clone());
-        self.grid.cell_edit.redo.push(op);
+        self.set_staged(op.key, op.before.clone(), cx);
+        self.update_cell_edit(cx, |edit| edit.redo.push(op));
         self.edits_changed();
         self.status = "Undid an edit".into();
         cx.notify();
@@ -100,29 +120,29 @@ impl GridView {
             self.status = "Save or cancel the review before redoing".into();
             return;
         }
-        if let Some(row) = self.grid.cell_edit.redo.last().map(|op| op.key.0)
+        if let Some(row) = self.cell_edit(cx).redo.last().map(|op| op.key.0)
             && !self.can_stage_rows([row], cx)
         {
             return;
         }
-        let Some(op) = self.grid.cell_edit.redo.pop() else {
+        let Some(op) = self.update_cell_edit(cx, |edit| edit.redo.pop()) else {
             self.status = "Nothing to redo".into();
             return;
         };
-        self.set_staged(op.key, op.after.clone());
-        self.grid.cell_edit.undo.push(op);
+        self.set_staged(op.key, op.after.clone(), cx);
+        self.update_cell_edit(cx, |edit| edit.undo.push(op));
         self.edits_changed();
         self.status = "Redid an edit".into();
         cx.notify();
     }
 
-    fn set_staged(&mut self, key: (u64, usize), value: Option<Cell>) {
+    fn set_staged(&mut self, key: (u64, usize), value: Option<Cell>, cx: &mut App) {
         match value {
             Some(cell) => {
-                self.grid.cell_edit.edits.insert(key, cell);
+                self.update_cell_edit(cx, |edit| edit.edits.insert(key, cell));
             }
             None => {
-                self.grid.cell_edit.edits.remove(&key);
+                self.update_cell_edit(cx, |edit| edit.edits.remove(&key));
             }
         }
     }

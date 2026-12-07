@@ -45,7 +45,7 @@ pub(crate) fn command_palette_row_for_selection(rows: &[CommandPaletteRow], sele
 }
 
 impl GridView {
-    pub(crate) fn palette_actions(&self) -> Vec<Action> {
+    pub(crate) fn palette_actions(&self, cx: &App) -> Vec<Action> {
         if self.palette.fonts {
             return self
                 .fonts
@@ -91,7 +91,7 @@ impl GridView {
             .chain(stop)
             .chain(self.csv_delimiter_actions())
             .chain(self.export_limit_actions())
-            .chain(self.grid_actions())
+            .chain(self.grid_actions(cx))
             .chain(self.activity_actions())
             .chain(self.health_actions())
             .chain(self.value_search_actions())
@@ -116,7 +116,7 @@ impl GridView {
             .chain(self.closed_tab_actions())
             .chain(self.recent_tab_actions())
             .chain(self.tables_export_actions())
-            .chain(self.chrome_actions())
+            .chain(self.chrome_actions(cx))
             .collect()
     }
 
@@ -160,9 +160,9 @@ impl GridView {
         typed.into_iter().chain(reset).collect()
     }
 
-    fn grid_actions(&self) -> Vec<Action> {
+    fn grid_actions(&self, cx: &App) -> Vec<Action> {
         let mut actions = self.grid_nav_actions();
-        actions.extend(self.grid_selection_actions());
+        actions.extend(self.grid_selection_actions(cx));
         actions
     }
 
@@ -255,7 +255,7 @@ impl GridView {
         ]
     }
 
-    fn grid_selection_actions(&self) -> Vec<Action> {
+    fn grid_selection_actions(&self, cx: &App) -> Vec<Action> {
         let action = |id, label: &str, enabled| Action {
             id,
             label: label.to_string(),
@@ -274,7 +274,11 @@ impl GridView {
             ),
             action("copy", "Copy selected rows as TSV", self.grid.selection.is_some()),
             action("copy-csv", "Copy selected rows as CSV", self.grid.selection.is_some()),
-            action("set-cells", "Set selected cells to a value…", self.set_cells_enabled()),
+            action(
+                "set-cells",
+                "Set selected cells to a value…",
+                self.set_cells_enabled(cx),
+            ),
             action(
                 "selection-stats",
                 "Show statistics for the selected rows",
@@ -348,7 +352,7 @@ impl GridView {
             action(
                 "discard-view-edits",
                 "Discard all view-only edits",
-                self.has_view_edits(),
+                self.has_view_edits(cx),
             ),
         ]
     }
@@ -417,16 +421,16 @@ impl GridView {
         ]
     }
 
-    fn chrome_actions(&self) -> Vec<Action> {
-        let mut actions = self.picker_actions();
-        actions.extend(self.structure_actions());
+    fn chrome_actions(&self, cx: &App) -> Vec<Action> {
+        let mut actions = self.picker_actions(cx);
+        actions.extend(self.structure_actions(cx));
         actions.extend(self.workspace_actions());
         actions.extend(self.filter_actions());
         actions.extend(self.style_actions());
         actions
     }
 
-    fn picker_actions(&self) -> Vec<Action> {
+    fn picker_actions(&self, cx: &App) -> Vec<Action> {
         let action = |id, label: &str, enabled| Action {
             id,
             label: label.to_string(),
@@ -451,17 +455,17 @@ impl GridView {
                 "Import saved workspace queries",
                 self.saved_connection_id().is_some(),
             ),
-            action("undo-edit", "Undo edit", self.can_undo_edit()),
-            action("redo-edit", "Redo edit", self.can_redo_edit()),
+            action("undo-edit", "Undo edit", self.can_undo_edit(cx)),
+            action("redo-edit", "Redo edit", self.can_redo_edit(cx)),
             action(
                 "save-changes",
                 "Save changes…",
-                self.can_save_edits() && !self.grid.cell_edit.edits.is_empty(),
+                self.can_save_edits() && !self.cell_edit(cx).edits.is_empty(),
             ),
             action(
                 "import-csv",
                 "Import file…",
-                self.row_change_enabled()
+                self.row_change_enabled(cx)
                     && self.driver_imports_rows()
                     && (self.import_data_model() != Some(bookie_core::DataModel::Relational)
                         || self
@@ -499,7 +503,7 @@ impl GridView {
                 "Delete rows…",
                 self.delete_operation_enabled()
                     && (self.grid.selection.is_some() || self.grid.cell_cursor.is_some())
-                    && self.grid.cell_edit.edits.is_empty()
+                    && self.cell_edit(cx).edits.is_empty()
                     && self.grid.compare.is_none(),
             ),
             action("delete-favorite", "Delete a favorite…", true),
@@ -538,7 +542,7 @@ impl GridView {
         ]
     }
 
-    fn structure_actions(&self) -> Vec<Action> {
+    fn structure_actions(&self, cx: &App) -> Vec<Action> {
         let action = |id, label: &str, enabled| Action {
             id,
             label: label.to_string(),
@@ -550,8 +554,8 @@ impl GridView {
                 "Show CREATE statement",
                 self.structure_info_enabled(),
             ),
-            action("empty-table", "Empty table…", self.row_change_enabled()),
-            action("drop-table", "Drop table…", self.row_change_enabled()),
+            action("empty-table", "Empty table…", self.row_change_enabled(cx)),
+            action("drop-table", "Drop table…", self.row_change_enabled(cx)),
             action("go-to-reference", "Go to the referenced row", self.fk_nav_enabled()),
             action("peek-foreign-key", "Peek referenced row", self.fk_nav_enabled()),
             action(
@@ -566,25 +570,25 @@ impl GridView {
             ),
             action("show-referencing", "Show referencing rows", self.fk_nav_enabled()),
             action("show-structure", "Structure", self.structure_info_enabled()),
-            action("add-column", "Add a column…", self.row_change_enabled()),
-            action("rename-column", "Rename a column…", self.row_change_enabled()),
-            action("alter-column", "Change a column…", self.row_change_enabled()),
+            action("add-column", "Add a column…", self.row_change_enabled(cx)),
+            action("rename-column", "Rename a column…", self.row_change_enabled(cx)),
+            action("alter-column", "Change a column…", self.row_change_enabled(cx)),
             action(
                 "edit-column-comment",
                 "Edit a column comment…",
-                self.row_change_enabled()
+                self.row_change_enabled(cx)
                     && self.live.as_ref().is_some_and(|live| {
                         bookie_app_services::structure_change_plan::supports_edit_column_comment(&live.driver_id)
                     }),
             ),
-            action("drop-column", "Drop a column…", self.row_change_enabled()),
-            action("add-index", "Create an index…", self.row_change_enabled()),
-            action("drop-index", "Drop an index…", self.row_change_enabled()),
-            action("rename-table", "Rename the table…", self.row_change_enabled()),
+            action("drop-column", "Drop a column…", self.row_change_enabled(cx)),
+            action("add-index", "Create an index…", self.row_change_enabled(cx)),
+            action("drop-index", "Drop an index…", self.row_change_enabled(cx)),
+            action("rename-table", "Rename the table…", self.row_change_enabled(cx)),
             action(
                 "edit-table-comment",
                 "Edit the table comment…",
-                self.row_change_enabled()
+                self.row_change_enabled(cx)
                     && self
                         .live
                         .as_ref()
@@ -593,12 +597,12 @@ impl GridView {
             action(
                 "add-foreign-key",
                 "Add a foreign key…",
-                self.foreign_key_change_enabled(),
+                self.foreign_key_change_enabled(cx),
             ),
             action(
                 "drop-foreign-key",
                 "Drop a foreign key…",
-                self.foreign_key_change_enabled(),
+                self.foreign_key_change_enabled(cx),
             ),
         ]
     }
@@ -736,13 +740,13 @@ impl GridView {
     pub(crate) fn palette_shown(&self, cx: &App) -> Vec<usize> {
         palette_matches(
             self.palette.input.read(cx).content(),
-            &self.palette_actions(),
+            &self.palette_actions(cx),
             &self.palette.recent,
         )
     }
 
     pub(crate) fn palette_command_display(&self, cx: &App) -> (Vec<Action>, Vec<CommandPaletteRow>, usize) {
-        let actions = self.palette_actions();
+        let actions = self.palette_actions(cx);
         let query = self.palette.input.read(cx).content();
         let shown = palette_matches(query, &actions, &self.palette.recent);
         let recent_count = bookie_gpui::palette::recent_shown(query, &actions, &self.palette.recent).len();
@@ -776,7 +780,7 @@ impl GridView {
         if self.palette.mode != PaletteMode::Commands {
             return self.run_picker(window, cx);
         }
-        let actions = self.palette_actions();
+        let actions = self.palette_actions(cx);
         let shown = palette_matches(self.palette.input.read(cx).content(), &actions, &self.palette.recent);
         let Some(index) = shown
             .get(self.palette.index.min(shown.len().saturating_sub(1)))
@@ -816,7 +820,7 @@ impl GridView {
             return;
         }
         self.tabs.open_query();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         if self.live.is_some() {
             self.focus_editor = true;
         } else {
@@ -853,7 +857,7 @@ impl GridView {
             "detail" => self.toggle_detail(),
             "wrap-text" => self.wrap_text = !self.wrap_text,
             "go-to-last-edit" => self.go_to_last_edit(window, cx),
-            "keyboard-shortcuts" => self.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Keyboard),
+            "keyboard-shortcuts" => self.open_settings_page(crate::keyboard_settings_ui::SettingsPage::Keyboard, cx),
             "show-row-vertically" => self.toggle_row_detail(),
             "count-table-rows" => self.count_table_rows(cx),
             "continuous" => {
@@ -883,7 +887,7 @@ impl GridView {
             "copy-upsert" => self.copy_selection_as(CopyFormat::Upsert, cx),
             "copy-where" => self.copy_selection_as(CopyFormat::WhereClause, cx),
             "copy-text-table" => self.copy_selection_as(CopyFormat::TextTable, cx),
-            "discard-view-edits" => self.discard_view_edits(),
+            "discard-view-edits" => self.discard_view_edits(cx),
             "clear-selection" => self.grid.selection = None,
             "edit" => self.grid_key("enter", false, false, window, cx),
             _ => return false,
@@ -1009,23 +1013,23 @@ impl GridView {
             "new-connection" => {
                 self.reset_connection_form(cx);
                 self.open_connection_dialog(cx);
-                self.sync_grid_owner();
+                self.sync_grid_owner(cx);
             }
             "toggle-column" => self.open_picker(PaletteMode::ToggleColumn, window, cx),
             "show-hidden-columns" => self.show_all_hidden_columns(window, cx),
             "audit" => {
                 self.tabs.open_audit_log();
                 self.reload_audit_page(cx);
-                self.sync_grid_owner();
+                self.sync_grid_owner(cx);
             }
             "history" => {
                 self.tabs.open_history();
                 self.reload_history_page(cx);
-                self.sync_grid_owner();
+                self.sync_grid_owner(cx);
             }
             "settings" => {
                 self.tabs.open_settings();
-                self.sync_grid_owner();
+                self.sync_grid_owner(cx);
             }
             "home" => self.select_tab(0, window, cx),
             "query" => self.open_query_tab(window, cx),
@@ -1034,10 +1038,10 @@ impl GridView {
             "explain" => self.explain_query(cx),
             "data-dictionary" => self.show_data_dictionary(cx),
             _ if self.execute_tool_palette_action(id, window, cx) => {}
-            "previous-run" => self.activate_run(self.run_tabs.active - 1),
-            "next-run" => self.activate_run(self.run_tabs.active + 1),
+            "previous-run" => self.activate_run(self.run_tabs.active - 1, cx),
+            "next-run" => self.activate_run(self.run_tabs.active + 1, cx),
             "pin-run" => self.toggle_run_pin(),
-            "close-run" => self.close_run(self.run_tabs.active),
+            "close-run" => self.close_run(self.run_tabs.active, cx),
             "results" => self.run_command(bookie_gpui::keymap::Command::ToggleResults, window, cx),
             "table" => {
                 let name = self.catalog.grid_table.clone();

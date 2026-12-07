@@ -82,7 +82,7 @@ impl GridView {
         plan.into_iter()
             .map(|cell| {
                 let row = self.source_row(self.base() + u64::from(cell.row));
-                let current = self.cell_at(row, cell.col);
+                let current = self.cell_at(row, cell.col, cx);
                 if !allowed(cell.col, &current) || !self.grid.source.update_column_not_denied(cell.col) {
                     return Err(format!(
                         "A cell in column {} cannot be edited, so nothing was pasted",
@@ -123,7 +123,7 @@ impl GridView {
             .get(cell.col)
             .ok_or("The selected column is no longer available")?;
         let source_row = self.source_row(self.base() + u64::from(cell.row));
-        let current = self.cell_at(source_row, cell.col);
+        let current = self.cell_at(source_row, cell.col, cx);
         if !self.grid.source.update_column_not_denied(cell.col) {
             return Err(format!(
                 "The current database role cannot update column {}",
@@ -176,10 +176,10 @@ impl GridView {
                 }
                 let count = staged.len();
                 for (key, value) in staged {
-                    self.record_edit(key, value);
+                    self.record_edit(key, value, cx);
                 }
                 self.edits_changed();
-                self.status = if self.grid.cell_edit.edits.is_empty() {
+                self.status = if self.cell_edit(cx).edits.is_empty() {
                     "No pending changes".into()
                 } else {
                     format!(

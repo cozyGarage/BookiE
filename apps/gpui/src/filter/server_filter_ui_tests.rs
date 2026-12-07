@@ -31,7 +31,7 @@ fn open_first_two_orders(
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     (view, cx, orders_copy)
@@ -68,7 +68,7 @@ fn where_stays_in_the_table_view_and_opens_on_demand(cx: &mut TestAppContext) {
 
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -198,7 +198,7 @@ fn changing_connection_clears_where_text_for_the_same_table(cx: &mut TestAppCont
         )
         .expect("load second connection"),
     );
-    cx.update(|_window, cx| view.update(cx, |view, _| view.attach_live(table)));
+    cx.update(|_window, cx| view.update(cx, |view, cx| view.attach_live(table, cx)));
     cx.update(|_, cx| view.update(cx, |view, cx| view.prepare_server_filter(cx)));
 
     view.read_with(cx, |view, cx| {
@@ -217,7 +217,7 @@ fn the_loaded_row_filter_does_not_follow_the_grid_to_another_tab(cx: &mut TestAp
             .filter
             .update(cx, |filter, cx| filter.set_content("label contains 7", cx));
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();

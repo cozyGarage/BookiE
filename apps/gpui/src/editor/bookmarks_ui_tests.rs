@@ -13,7 +13,7 @@ fn open_script(cx: &mut TestAppContext) -> (Entity<GridView>, &mut VisualTestCon
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value(SCRIPT, window, cx);
                 input.focus(window, cx);
@@ -71,8 +71,8 @@ fn the_palette_toggles_jumps_wraps_and_clears_bookmarks(cx: &mut TestAppContext)
     run(&view, "clear-bookmarks", cx);
     assert!(marked(&view, cx).is_empty());
     let enabled = |id: &str, view: &Entity<GridView>, cx: &mut VisualTestContext| {
-        view.read_with(cx, |view, _| {
-            view.palette_actions()
+        view.read_with(cx, |view, cx| {
+            view.palette_actions(cx)
                 .iter()
                 .find(|action| action.id == id)
                 .map(|action| action.enabled)

@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-
+use std::time::Duration;
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
@@ -28,40 +27,48 @@ pub(crate) fn add_rooted_grid(
     (view, cx)
 }
 
-const DEADLINE: Duration = Duration::from_secs(15);
-const CLOCK_STEP: Duration = Duration::from_millis(100);
-const REAL_STEP: Duration = Duration::from_millis(10);
-
 pub(crate) fn until(
     view: &Entity<GridView>,
     cx: &mut VisualTestContext,
     what: &str,
-    ready: impl Fn(&GridView) -> bool,
+    ready: impl FnMut(&GridView) -> bool,
 ) {
-    until_with_context(view, cx, what, |view, _| ready(view));
+    until_entity(view, cx, what, ready);
 }
 
-pub(crate) fn until_with_context(
-    view: &Entity<GridView>,
+pub(crate) fn until_entity<T: 'static>(
+    entity: &Entity<T>,
     cx: &mut VisualTestContext,
     what: &str,
-    ready: impl Fn(&GridView, &gpui::App) -> bool,
+    mut ready: impl FnMut(&T) -> bool,
 ) {
-    let deadline = Instant::now() + DEADLINE;
-    loop {
-        cx.executor().advance_clock(CLOCK_STEP);
-        cx.run_until_parked();
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        if view.read_with(cx, |view, app| ready(view, app)) {
-            return;
+    const DEADLINE: Duration = Duration::from_secs(15);
+    let (notify, mut notifications) = tokio::sync::mpsc::channel(1);
+    let subscription = cx.update(|_, app| {
+        app.observe(entity, move |_, _| {
+            let _ = notify.try_send(());
+        })
+    });
+    let app = cx.cx.clone();
+    let executor = cx.foreground_executor.clone();
+    let timer = cx.executor().timer(DEADLINE);
+    executor.block_test(async move {
+        tokio::pin!(timer);
+        loop {
+            if entity.read_with(&app, |entity, _| ready(entity)) {
+                return;
+            }
+            tokio::select! {
+                notification = notifications.recv() => {
+                    if notification.is_none() {
+                        panic!("{what} entity dropped while waiting");
+                    }
+                }
+                _ = &mut timer => panic!("{what} did not happen within {DEADLINE:?}"),
+            }
         }
-        if Instant::now() >= deadline {
-            let status = view.read_with(cx, |view, _| view.status.clone());
-            panic!("{what} did not happen within {DEADLINE:?}; status: {status}");
-        }
-        std::thread::sleep(REAL_STEP);
-    }
+    });
+    drop(subscription);
 }
 
 pub(crate) struct Orders {

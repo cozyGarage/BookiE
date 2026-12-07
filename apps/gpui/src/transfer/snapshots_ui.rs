@@ -419,7 +419,7 @@ impl GridView {
         self.snapshot_page.recovery_profile = Some((id, label));
         self.snapshot_page.running = Some(SnapshotRun::ReviewingRecovery);
         self.tabs.open_snapshots();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         let prompter = std::sync::Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
             self.host_key.tx.clone(),
         ));
@@ -480,7 +480,7 @@ impl GridView {
         }
         self.snapshot_page.connection_key = Some(key);
         self.tabs.open_snapshots();
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         if self.tabs.current() == &crate::Tab::Snapshots {
             self.reload_snapshot_page(cx);
         }

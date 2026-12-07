@@ -64,9 +64,9 @@ fn f3_toggles_a_detail_panel_that_follows_the_active_cell(cx: &mut TestAppContex
     cx.simulate_keystrokes("down right right right");
     view.read_with(cx, |view, _| assert!(!view.detail_open));
     cx.simulate_keystrokes("f3");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.detail_open);
-        let (name, detail) = view.detail_target().expect("a cell is active");
+        let (name, detail) = view.detail_target(cx).expect("a cell is active");
         assert_eq!(name, "typed");
         let bookie_gpui::detail::Detail::Hex { lines, total, .. } = detail else {
             panic!("row 1 holds bytes");
@@ -75,8 +75,8 @@ fn f3_toggles_a_detail_panel_that_follows_the_active_cell(cx: &mut TestAppContex
         assert_eq!(lines[0].hex, "de ad be ef");
     });
     cx.simulate_keystrokes("down");
-    view.read_with(cx, |view, _| {
-        let (_, detail) = view.detail_target().expect("still active");
+    view.read_with(cx, |view, cx| {
+        let (_, detail) = view.detail_target(cx).expect("still active");
         assert!(matches!(detail, bookie_gpui::detail::Detail::Text(text) if text == "2026-11-04"));
     });
     cx.simulate_keystrokes("f3");
@@ -112,7 +112,9 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
     row_copies.store(0, Ordering::Relaxed);
 
     cx.update(|window, cx| window.render_frame(cx));
-    let detail = view.read_with(cx, |view, _| view.detail_target().expect("selected cell has detail").1);
+    let detail = view.read_with(cx, |view, cx| {
+        view.detail_target(cx).expect("selected cell has detail").1
+    });
     assert!(matches!(detail, bookie_gpui::detail::Detail::TruncatedText(preview) if preview.chars().count() == 512));
     assert!(cx.debug_bounds("cell-detail-preview-note").is_some());
     assert_eq!(
@@ -128,8 +130,8 @@ fn large_cell_details_stay_bounded_and_reject_over_limit_edits_without_copying_t
         0,
         "an oversized editor request must be rejected before cloning the row"
     );
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.active.is_none());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).active.is_none());
         assert!(view.status.contains("1 MiB"));
     });
 
@@ -284,7 +286,7 @@ fn clicking_another_table_of_a_live_connection_loads_it_into_the_grid(cx: &mut T
     cx.update(text_input::bind_keys);
     let (view, cx) = add_rooted_grid(cx, move |window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     view.read_with(cx, |view, _| {
@@ -341,37 +343,38 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("edited Ada".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("edited Ada".into()))
+            });
             view.run_palette_id("show-row-vertically", window, cx);
             assert!(view.row_detail_open);
-            let fields = view.row_detail_target("", false).expect("selected row details");
+            let fields = view.row_detail_target("", false, cx).expect("selected row details");
             assert_eq!(fields.len(), 5);
             assert_eq!(fields[0], (0, "id".into(), "1".into()));
             assert_eq!(fields[1], (1, "customer".into(), "edited Ada".into()));
             assert_eq!(
-                view.row_detail_target("edited", false).expect("filtered row"),
+                view.row_detail_target("edited", false, cx).expect("filtered row"),
                 [fields[1].clone()]
             );
             assert_eq!(view.grid.source.row(0)[1], bookie_gpui::model::Cell::Text("Ada".into()));
             assert_eq!(
-                view.grid.cell_edit.edits.get(&(0, 1)),
+                view.cell_edit(cx).edits.get(&(0, 1)),
                 Some(&bookie_gpui::model::Cell::Text("edited Ada".into()))
             );
             view.row_detail_filter
                 .update(cx, |filter, cx| filter.set_content("edited", cx));
             cx.notify();
             assert_eq!(
-                view.row_detail_target("edited", false).expect("filtered fixture row"),
+                view.row_detail_target("edited", false, cx)
+                    .expect("filtered fixture row"),
                 [fields[1].clone()]
             );
             view.run_palette_id("count-table-rows", window, cx);
@@ -440,8 +443,8 @@ fn hidden_query_results_do_not_shrink_the_connection_sidebar(cx: &mut TestAppCon
         "messages should not narrow the sidebar"
     );
     view.update(cx, |view, cx| {
-        view.sync_grid_owner();
-        view.add_run(None);
+        view.sync_grid_owner(cx);
+        view.add_run(None, cx);
         view.panel.view = bookie_gpui::shell::ResultView::Table;
         cx.notify();
     });
@@ -629,11 +632,16 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
     });
     cx.simulate_event(gpui::KeyUpEvent { keystroke });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.row_detail_hide_null);
-        assert_eq!(view.row_detail_target("sample 0", true).expect("selected row").len(), 1);
+        assert_eq!(
+            view.row_detail_target("sample 0", true, cx)
+                .expect("selected row")
+                .len(),
+            1
+        );
         assert!(
-            view.row_detail_target("", true)
+            view.row_detail_target("", true, cx)
                 .expect("selected row")
                 .iter()
                 .all(|(column, _, _)| *column != 2)
@@ -653,14 +661,14 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
         cx.debug_bounds("row-detail-empty").is_some(),
         "empty matches are explained"
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            view.row_detail_target("sample 0", true)
+            view.row_detail_target("sample 0", true, cx)
                 .expect("selected row")
                 .is_empty()
         );
         assert!(
-            view.row_detail_target("", false)
+            view.row_detail_target("", false, cx)
                 .expect("selected row")
                 .iter()
                 .any(|(column, _, value)| *column == 2 && value == "FALSE")
@@ -693,7 +701,7 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     view.update(cx, |view, _| view.click_row(0, false));
@@ -759,7 +767,7 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     );
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((0, 0), Cell::Int(99)));
             view.edits_changed();
             view.copy_selection_as(CopyFormat::WhereClause, cx);
         })
@@ -767,10 +775,10 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     view.read_with(cx, |view, _| {
         assert_eq!(view.status, "Save or discard primary-key edits before copying SQL")
     });
-    cx.update(|_, cx| view.update(cx, |view, _| view.grid.cell_edit.edits.clear()));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.update_cell_edit(cx, |edit| edit.edits.clear())));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((0, 0), Cell::Int(99));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((0, 0), Cell::Int(99)));
             view.edits_changed();
             view.copy_selection_as(CopyFormat::Delete, cx);
         })
@@ -780,7 +788,7 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.clear();
+            view.update_cell_edit(cx, |edit| edit.edits.clear());
             view.edits_changed();
             view.live.as_ref().unwrap().forget_columns();
             view.copy_selection_as(CopyFormat::Update, cx);
@@ -825,7 +833,7 @@ fn copy_as_update_and_delete_match_every_column_of_a_composite_key(cx: &mut Test
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     view.update(cx, |view, _| view.click_row(1, false));
@@ -843,7 +851,7 @@ fn copy_as_update_and_delete_match_every_column_of_a_composite_key(cx: &mut Test
     assert_eq!(sqlite(&delete), "1", "the copied DELETE removes only the selected row");
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((1, 1), Cell::Text("c".into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((1, 1), Cell::Text("c".into())));
             view.edits_changed();
             view.copy_selection_as(CopyFormat::Update, cx);
         })
@@ -859,7 +867,7 @@ fn csv_clipboard_keeps_two_rows_and_a_multiline_cell(cx: &mut TestAppContext) {
     let value = "line one\nline \"two\"";
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((1, 1), Cell::Text(value.into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((1, 1), Cell::Text(value.into())));
             view.click_row(0, false);
             view.click_row(1, true);
             view.copy_selection_as(bookie_app_services::result_copy::CopyFormat::Csv, cx);
@@ -931,12 +939,12 @@ fn table_row_palette_lists_the_copy_formats(cx: &mut TestAppContext) {
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         for id in ["copy", "copy-csv", "copy-json", "copy-insert", "copy-select"] {
-            assert!(view.palette_actions().iter().any(|action| action.id == id));
+            assert!(view.palette_actions(cx).iter().any(|action| action.id == id));
         }
     });
 }
@@ -960,7 +968,7 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -1034,7 +1042,7 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.click_row(0, false);
-            let selected = view.selected_rows(view.grid.selection.expect("selected row"));
+            let selected = view.selected_rows(view.grid.selection.expect("selected row"), cx);
             assert_eq!(
                 selected,
                 vec![vec![
@@ -1044,7 +1052,7 @@ fn live_sqlite_selection_copies_exact_typed_values(cx: &mut TestAppContext) {
                     Value::Text("α".into()),
                 ]]
             );
-            view.grid.cell_edit.edits.insert((0, 3), Value::Text("edited α".into()));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((0, 3), Value::Text("edited α".into())));
             view.copy_selection(false, cx);
         })
     });
@@ -1084,10 +1092,10 @@ fn the_detail_panel_draws_a_picture_for_image_bytes_and_nothing_for_other_bytes(
         "a decodable picture is drawn"
     );
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            let (first, label) = view.detail_image().expect("a PNG is an image");
+        view.update(cx, |view, cx| {
+            let (first, label) = view.detail_image(cx).expect("a PNG is an image");
             assert!(label.starts_with("PNG image"), "{label}");
-            let (again, _) = view.detail_image().expect("the same cell again");
+            let (again, _) = view.detail_image(cx).expect("the same cell again");
             assert!(
                 std::sync::Arc::ptr_eq(&first, &again),
                 "a repeat paint reuses the decoded picture"
@@ -1122,13 +1130,13 @@ fn query_results_do_not_copy_inserts_to_the_previously_browsed_table(cx: &mut Te
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value("SELECT customer FROM orders", window, cx)
             });
@@ -1146,11 +1154,11 @@ fn query_results_do_not_copy_inserts_to_the_previously_browsed_table(cx: &mut Te
     });
     let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(clipboard.as_deref(), Some("unchanged"));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.status, "Copy as INSERT is available for table rows only");
         assert!(
             !view
-                .palette_actions()
+                .palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "copy-insert" && action.enabled)
         );
@@ -1176,7 +1184,7 @@ fn copy_as_uses_the_live_tables_columns_driver_and_name(cx: &mut TestAppContext)
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     let copied =
@@ -1233,7 +1241,7 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -1372,7 +1380,7 @@ fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContex
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.live.is_some(), "{}", view.status);
         assert!(view.catalog.tables.is_empty());
         assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
@@ -1380,7 +1388,7 @@ fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContex
         assert!(!view.grid.source.origin().contains("Synthetic"));
         assert!(
             !view
-                .palette_actions()
+                .palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "table" && action.enabled)
         );
@@ -1407,11 +1415,11 @@ fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContex
     });
     let clipboard = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(clipboard.as_deref(), Some("unchanged"));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.status, "Copy as INSERT is available for table rows only");
         assert!(
             !view
-                .palette_actions()
+                .palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "copy-insert" && action.enabled)
         );
@@ -1426,12 +1434,12 @@ fn an_empty_table_name_is_not_an_empty_catalog(cx: &mut TestAppContext) {
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.live.is_some(), "{}", view.status);
         assert_eq!(view.catalog.tables, [table_info("")]);
         assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Table(table_info("")));
         assert!(
-            view.palette_actions()
+            view.palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "table" && action.enabled)
         );
@@ -1444,17 +1452,17 @@ fn connecting_does_not_discard_an_active_cell_editor(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.start_edit(0, 1, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_content("draft text", cx));
             view.connect(bookie_gpui::live::Origin::File("/missing/bookie.db".into()), cx);
         });
     });
     view.read_with(cx, |view, cx| {
         assert!(view.live.is_none());
-        assert!(view.grid.cell_edit.active.is_some());
-        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "draft text");
+        assert!(view.cell_edit(cx).active.is_some());
+        assert_eq!(view.cell_edit(cx).editor.read(cx).content(), "draft text");
         assert!(view.status.contains("view-only edits"));
     });
 }
@@ -1468,9 +1476,9 @@ fn a_late_connection_does_not_replace_a_cell_editor(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.connect(origin, cx);
             view.start_edit(0, 1, window, cx);
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .editor
+                .clone()
                 .update(cx, |editor, cx| editor.set_content("late draft", cx));
         });
     });
@@ -1478,8 +1486,8 @@ fn a_late_connection_does_not_replace_a_cell_editor(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
         assert!(view.live.is_none());
-        assert!(view.grid.cell_edit.active.is_some());
-        assert_eq!(view.grid.cell_edit.editor.read(cx).content(), "late draft");
+        assert!(view.cell_edit(cx).active.is_some());
+        assert_eq!(view.cell_edit(cx).editor.read(cx).content(), "late draft");
         assert!(view.status.contains("view-only edits"));
     });
 }
@@ -1491,14 +1499,15 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
     let origin = bookie_gpui::live::Origin::File(fixture.0.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("active".into()));
-            view.grid
-                .cell_edit
-                .table
-                .insert((1, 1), bookie_gpui::model::Cell::Text("table".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("active".into()))
+            });
+            view.query_pane.update(cx, |pane, _| {
+                pane.cell_edit
+                    .edits
+                    .insert((1, 1), bookie_gpui::model::Cell::Text("table".into()))
+            });
             view.run_tabs.slots[0]
                 .edits
                 .insert((2, 1), bookie_gpui::model::Cell::Text("run".into()));
@@ -1507,12 +1516,12 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.live.is_none());
         assert_eq!(
             (
-                view.grid.cell_edit.edits.len(),
-                view.grid.cell_edit.table.len(),
+                view.cell_edit(cx).edits.len(),
+                view.query_pane.read(cx).cell_edit.edits.len(),
                 view.run_tabs.slots[0].edits.len()
             ),
             (1, 1, 1)
@@ -1522,8 +1531,8 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("Discard all view-only edits");
     cx.simulate_keystrokes("enter");
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty() && view.grid.cell_edit.table.is_empty());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty() && view.query_pane.read(cx).cell_edit.edits.is_empty());
         assert!(view.run_tabs.slots.iter().all(|slot| slot.edits.is_empty()));
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
@@ -1540,18 +1549,18 @@ fn a_late_connection_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.connect(origin, cx);
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("late edit".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("late edit".into()))
+            });
         });
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.live.is_none());
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("late edit".into()))
         );
         assert!(view.status.contains("view-only edits"));
@@ -1598,14 +1607,15 @@ fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut T
     cx.run_until_parked();
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("table draft".into()));
-            view.grid
-                .cell_edit
-                .table
-                .insert((1, 1), bookie_gpui::model::Cell::Text("saved table draft".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("table draft".into()))
+            });
+            view.query_pane.update(cx, |pane, _| {
+                pane.cell_edit
+                    .edits
+                    .insert((1, 1), bookie_gpui::model::Cell::Text("saved table draft".into()))
+            });
             view.run_tabs.slots.push(crate::runs::RunSlot::new(
                 bookie_gpui::shell::Run {
                     number: 1,
@@ -1623,10 +1633,10 @@ fn switching_tables_keeps_all_view_edits_until_the_user_discards_them(cx: &mut T
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.catalog.grid_table, table_info("alpha"));
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
-        assert_eq!(view.grid.cell_edit.table.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
+        assert_eq!(view.query_pane.read(cx).cell_edit.edits.len(), 1);
         assert_eq!(view.run_tabs.slots[0].edits.len(), 1);
         assert!(view.status.contains("Discard all view-only edits"));
     });
@@ -1647,18 +1657,18 @@ fn a_late_table_load_does_not_discard_a_new_view_edit(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_table_named(&table_info("beta"), window, cx);
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("late table draft".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("late table draft".into()))
+            });
         });
     });
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.catalog.grid_table, table_info("alpha"));
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("late table draft".into()))
         );
     });
@@ -1726,8 +1736,8 @@ fn closing_a_query_tab_with_result_edits_requires_explicit_discard(cx: &mut Test
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
-        view.add_run(None);
+        view.sync_grid_owner(cx);
+        view.add_run(None, cx);
         view.run_tabs.slots[view.run_tabs.active]
             .edits
             .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()));
@@ -1748,19 +1758,19 @@ fn closing_a_query_tab_with_result_edits_requires_explicit_discard(cx: &mut Test
 #[gpui::test]
 fn closing_a_result_with_pending_edits_requires_explicit_discard(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.update(cx, |view, _cx| {
+    view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
-        view.add_run(None);
-        view.grid
-            .cell_edit
-            .edits
-            .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()));
-        view.close_run(view.run_tabs.active);
+        view.sync_grid_owner(cx);
+        view.add_run(None, cx);
+        view.update_cell_edit(cx, |edit| {
+            edit.edits
+                .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()))
+        });
+        view.close_run(view.run_tabs.active, cx);
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.run_tabs.slots.len(), 2);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
         assert!(view.status.contains("Discard all view-only edits"));
     });
 }
@@ -1776,9 +1786,9 @@ fn buffered_result_load_time_is_not_reported_as_time_to_first_row(cx: &mut TestA
 
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.add_run(Some(std::sync::Arc::new(source)));
+            view.add_run(Some(std::sync::Arc::new(source)), cx);
             assert_eq!(view.run_tabs.slots.last().map(|slot| slot.run.first_row_ms), Some(None));
         });
     });
@@ -1825,7 +1835,7 @@ fn the_sql_editor_takes_several_lines_and_ctrl_enter_runs_them(cx: &mut TestAppC
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -1876,7 +1886,7 @@ fn the_sessions_command_is_hidden_and_does_nothing_off_postgres(cx: &mut TestApp
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -1907,7 +1917,7 @@ fn the_selected_run_owns_the_plan_and_closing_it_clears_the_pane(cx: &mut TestAp
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 view.sql_input.update(cx, |input, cx| {
                     input.set_value("SELECT customer FROM orders", window, cx)
                 });
@@ -1932,21 +1942,21 @@ fn the_selected_run_owns_the_plan_and_closing_it_clears_the_pane(cx: &mut TestAp
         assert!(view.panel.plan.is_empty(), "a normal run drops the old plan");
         assert_ne!(view.panel.view, ResultView::Plan);
     });
-    cx.update(|_, cx| view.update(cx, |view, _| view.select_run(0)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.select_run(0, cx)));
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.view, ResultView::Plan);
         assert!(!view.panel.plan.is_empty(), "reselecting Explain restores its plan");
     });
-    cx.update(|_, cx| view.update(cx, |view, _| view.close_run(0)));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.close_run(0, cx)));
     view.read_with(cx, |view, _| {
         assert!(view.panel.plan.is_empty(), "closing Explain selects the normal run");
         assert_ne!(view.panel.view, ResultView::Plan);
     });
     run(&view, cx, true);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.close_run(0);
-            view.close_run(0);
+        view.update(cx, |view, cx| {
+            view.close_run(0, cx);
+            view.close_run(0, cx);
         })
     });
     view.read_with(cx, |view, _| {
@@ -1967,7 +1977,7 @@ fn a_named_parameter_asks_for_its_value_first_and_then_runs_the_query_bound(cx: 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value("SELECT id FROM orders WHERE id = :id", window, cx)
             });
@@ -2005,7 +2015,7 @@ fn parameter_enter_runs_the_original_selection_after_the_editor_changes(cx: &mut
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value(format!("SELECT 99; {selected}"), window, cx);
                 input.set_selected_range(11..11 + selected.len(), cx);
@@ -2032,7 +2042,7 @@ fn run_all_keeps_each_statement_result(cx: &mut TestAppContext) {
     let before = cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             let before = view.run_tabs.slots.len();
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT 19; SELECT 23", window, cx));
@@ -2056,7 +2066,7 @@ fn run_all_stops_at_the_first_failing_statement_and_names_it(cx: &mut TestAppCon
     let before = cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             let before = view.run_tabs.slots.len();
             view.sql_input.update(cx, |input, cx| {
                 input.set_value("SELECT 19; SELECT * FROM no_such_table; SELECT 23", window, cx)
@@ -2088,7 +2098,7 @@ fn a_parameter_typed_as_text_keeps_its_leading_zeros_while_auto_turns_it_into_a_
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT :v AS v", window, cx));
         })
@@ -2131,7 +2141,7 @@ fn a_typed_explain_opens_in_the_plan_view(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| {
                 input.set_value("  explain query plan SELECT customer FROM orders", window, cx)
             });
@@ -2154,7 +2164,7 @@ fn an_unparsed_explain_switches_from_summary_to_its_raw_rows(cx: &mut TestAppCon
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.panel.view = ResultView::Summary;
             view.sql_input.update(cx, |input, cx| {
                 input.set_value(
@@ -2185,7 +2195,7 @@ fn explain_refuses_a_statement_with_parameters_instead_of_sending_a_literal_name
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input
                 .update(cx, |input, cx| input.set_value("SELECT :v", window, cx));
         })
@@ -2226,7 +2236,7 @@ pub(crate) fn open_live(
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -2241,8 +2251,8 @@ fn a_query_that_cannot_be_retained_reports_it_without_replacing_the_previous_res
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
-        assert!(view.add_run(None));
+        view.sync_grid_owner(cx);
+        assert!(view.add_run(None, cx));
         view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
         view.run_tabs.slots[view.run_tabs.active].run.elapsed_ms = Some(123);
         view.run_sql("SELECT 42".into(), cx);
@@ -2300,7 +2310,7 @@ fn escape_in_the_sql_editor_stops_a_running_query(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.panel.running = Some((view.queries.generation, std::time::Instant::now()));
             view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
         })
@@ -2317,14 +2327,14 @@ fn the_palette_stop_command_cancels_the_run_and_marks_it_cancelled_not_failed(cx
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let stop = view
-            .palette_actions()
+            .palette_actions(cx)
             .into_iter()
             .find(|action| action.id == "stop-query");
         assert!(
@@ -2350,7 +2360,7 @@ fn a_failed_statement_with_a_curly_quote_names_the_character(cx: &mut TestAppCon
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
@@ -2374,7 +2384,7 @@ fn diagram_palette_prefers_opening_the_diagram_to_exporting_it(cx: &mut TestAppC
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.simulate_input("diagram");
     view.read_with(cx, |view, cx| {
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         let ids: Vec<_> = view
             .palette_shown(cx)
             .into_iter()
@@ -2395,7 +2405,7 @@ fn diagram_palette_prefers_opening_the_diagram_to_exporting_it(cx: &mut TestAppC
         input.update(cx, |input, cx| input.set_content("export diagram", cx));
     });
     view.read_with(cx, |view, cx| {
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         let first = view.palette_shown(cx).into_iter().next().expect("an export action");
         assert_eq!(actions[first].id, "export-schema-diagram");
     });
@@ -2412,7 +2422,7 @@ fn a_typed_host_and_port_offers_a_tcp_check_that_lands_in_messages(cx: &mut Test
         let labels: Vec<String> = view
             .palette_shown(cx)
             .into_iter()
-            .map(|index| view.palette_actions()[index].label.clone())
+            .map(|index| view.palette_actions(cx)[index].label.clone())
             .collect();
         assert!(labels.iter().all(|label| !label.starts_with("Check TCP")), "{labels:?}");
     });
@@ -2447,7 +2457,7 @@ fn the_redis_listen_command_is_not_offered_on_other_engines(cx: &mut TestAppCont
         let labels: Vec<String> = view
             .palette_shown(cx)
             .into_iter()
-            .map(|index| view.palette_actions()[index].label.clone())
+            .map(|index| view.palette_actions(cx)[index].label.clone())
             .collect();
         assert!(labels.iter().all(|label| !label.contains("Redis")), "{labels:?}");
     });
@@ -2472,7 +2482,7 @@ fn the_status_command_reports_a_healthy_direct_connection_in_messages(cx: &mut T
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.show_status(cx)));
@@ -2509,7 +2519,7 @@ fn slow_typing_into_a_large_sql_editor_reuses_the_incremental_mark_plan(cx: &mut
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -2572,7 +2582,7 @@ fn a_new_query_tab_focuses_its_editor_so_typing_lands_there(cx: &mut TestAppCont
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -2628,7 +2638,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -2715,8 +2725,8 @@ fn activity_palette_queries_reflect_driver_capabilities(cx: &mut TestAppContext)
         let session = view.live.as_ref().unwrap().with_driver_id("postgres");
         view.live = Some(session);
     });
-    view.read_with(cx, |view, _| {
-        let actions = view.palette_actions();
+    view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions(cx);
         for id in [
             "sessions",
             "blocking-locks",
@@ -2734,8 +2744,8 @@ fn activity_palette_queries_reflect_driver_capabilities(cx: &mut TestAppContext)
         let session = view.live.as_ref().unwrap().with_driver_id("mysql");
         view.live = Some(session);
     });
-    view.read_with(cx, |view, _| {
-        let actions = view.palette_actions();
+    view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions(cx);
         for id in ["sessions", "long-running", "server-variables", "server-status"] {
             let action = actions.iter().find(|a| a.id == id).expect(id);
             assert!(action.enabled, "MySQL should enable activity query {id}");
@@ -2750,8 +2760,8 @@ fn activity_palette_queries_reflect_driver_capabilities(cx: &mut TestAppContext)
         let session = view.live.as_ref().unwrap().with_driver_id("sqlite");
         view.live = Some(session);
     });
-    view.read_with(cx, |view, _| {
-        let actions = view.palette_actions();
+    view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions(cx);
         for id in [
             "sessions",
             "blocking-locks",
@@ -2802,14 +2812,14 @@ fn activity_query_execution_sets_sql_and_switches_tab(cx: &mut TestAppContext) {
 #[gpui::test]
 fn process_cancellation_is_available_only_for_marked_activity_results(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    view.update(cx, |view, _| {
-        view.add_run(None);
+    view.update(cx, |view, cx| {
+        view.add_run(None, cx);
         let session = view.live.as_ref().unwrap().with_driver_id("postgres");
         view.live = Some(session);
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let cancel = view
-            .palette_actions()
+            .palette_actions(cx)
             .into_iter()
             .find(|action| action.id == "cancel-process")
             .unwrap();
@@ -2823,9 +2833,9 @@ fn process_cancellation_is_available_only_for_marked_activity_results(cx: &mut T
         view.grid_is_query = true;
         view.run_tabs.slots[view.run_tabs.active].cancel_process = true;
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let cancel = view
-            .palette_actions()
+            .palette_actions(cx)
             .into_iter()
             .find(|action| action.id == "cancel-process")
             .unwrap();
@@ -2835,11 +2845,11 @@ fn process_cancellation_is_available_only_for_marked_activity_results(cx: &mut T
         );
     });
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.run_tabs.slots[view.run_tabs.active].cancel_process = false;
         assert!(
             !view
-                .palette_actions()
+                .palette_actions(cx)
                 .into_iter()
                 .find(|action| action.id == "cancel-process")
                 .unwrap()
@@ -2916,7 +2926,7 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
         assert_eq!(view.catalog.grid_table, table);
         view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
         view.go_to_referenced_row(cx);
-        view.attach_live(next);
+        view.attach_live(next, cx);
     });
     cx.run_until_parked();
     view.read_with(cx, |view, _| {
@@ -2931,9 +2941,9 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
         view.go_to_referenced_row(cx);
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
-        assert_eq!(view.cell_at(0, 1), Cell::Text("replacement".into()));
+        assert_eq!(view.cell_at(0, 1, cx), Cell::Text("replacement".into()));
     });
 }
 
@@ -3020,9 +3030,9 @@ fn export_selection_or_page_copies_csv_to_clipboard(cx: &mut TestAppContext) {
 fn the_csv_delimiter_command_changes_exports_until_it_is_reset(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.palette.delimiter = bookie_gpui::csv_delimiter::parse_command("csv delimiter ||");
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         let set = actions
             .iter()
             .find(|action| action.id == "set-csv-delimiter")
@@ -3044,15 +3054,15 @@ fn the_csv_delimiter_command_changes_exports_until_it_is_reset(cx: &mut TestAppC
             "{text}"
         );
         assert!(
-            view.palette_actions()
+            view.palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "reset-csv-delimiter")
         );
     });
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.palette.delimiter = bookie_gpui::csv_delimiter::parse_command("csv delimiter 'x");
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         let bad = actions
             .iter()
             .find(|action| action.id == "set-csv-delimiter")
@@ -3079,9 +3089,9 @@ fn the_csv_delimiter_command_changes_exports_until_it_is_reset(cx: &mut TestAppC
 fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.palette.limit = bookie_gpui::export_limit::parse_command("export limit 1");
-        let actions = view.palette_actions();
+        let actions = view.palette_actions(cx);
         let set = actions
             .iter()
             .find(|action| action.id == "set-export-limit")
@@ -3098,7 +3108,7 @@ fn the_export_limit_command_stops_the_csv_export_until_it_is_removed(cx: &mut Te
         assert_eq!(text.lines().count(), 2, "1 header line + 1 data row: {text}");
         assert!(view.status.contains("Exported the first 1 row"), "{}", view.status);
         assert!(
-            view.palette_actions()
+            view.palette_actions(cx)
                 .iter()
                 .any(|action| action.id == "reset-export-limit")
         );
@@ -3270,7 +3280,7 @@ fn approval_blocks_grid_and_keymap_shortcuts(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.catalog.grid_table = table.clone();
         view.tabs.open_table(&table);
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
         view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 1, column: 0 });
         cx.notify();
@@ -3675,7 +3685,7 @@ fn export_scope_choices_wrap_inside_the_dialog_at_narrow_width(cx: &mut TestAppC
     cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(760.0)));
     view.update(cx, |view, cx| {
         view.tabs.open_table(&view.catalog.grid_table);
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.grid_is_query = true;
         view.continuous = false;
         view.set_mode(crate::Mode::Filtered {
@@ -3726,9 +3736,12 @@ fn narrow_grid_toolbar_keeps_actions_inside_window(cx: &mut TestAppContext) {
 #[gpui::test]
 fn compact_grid_menu_preserves_grid_commands(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.read_with(cx, |view, _| {
-        let groups =
-            crate::menus::command_groups(view, &[&["first", "last"], &["compare", "export-file", "continuous"]]);
+    view.read_with(cx, |view, cx| {
+        let groups = crate::menus::command_groups(
+            view,
+            &[&["first", "last"], &["compare", "export-file", "continuous"]],
+            cx,
+        );
         let ids: Vec<_> = groups.iter().flatten().map(|entry| entry.id).collect();
         assert_eq!(ids, ["first", "last", "compare", "export-file", "continuous"]);
     });
@@ -3744,8 +3757,8 @@ fn a_narrow_grid_keeps_add_row_compare_and_hidden_columns_in_the_more_menu(cx: &
         "the narrow strip has a More menu"
     );
     assert!(cx.debug_bounds("compare").is_none(), "Compare moved into More");
-    let ids: Vec<&str> = view.read_with(cx, |view, _| {
-        crate::menus::command_groups(view, crate::menus::GRID_MORE_GROUPS)
+    let ids: Vec<&str> = view.read_with(cx, |view, cx| {
+        crate::menus::command_groups(view, crate::menus::GRID_MORE_GROUPS, cx)
             .iter()
             .flatten()
             .map(|entry| entry.id)
@@ -3859,19 +3872,19 @@ fn real_table_grid_keyboard_and_jump_column_follow_active_tab(cx: &mut TestAppCo
         view.tabs.open_table(&table);
     });
     cx.simulate_keystrokes("down space shift-down");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.grid.selection.map(|s| s.count()), Some(2));
         assert!(
-            view.palette_actions()
+            view.palette_actions(cx)
                 .iter()
                 .any(|a| a.id == "jump-column" && a.enabled)
         );
     });
     view.update(cx, |view, _| view.tabs.open_home());
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
             !view
-                .palette_actions()
+                .palette_actions(cx)
                 .iter()
                 .any(|a| a.id == "jump-column" && a.enabled)
         );
@@ -3885,7 +3898,7 @@ fn a_large_sequential_scan_shows_a_full_scan_chip_in_the_plan_view(cx: &mut Test
     cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(900.0)));
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.panel.plan = bookie_app_services::explain_plan::parse_plan(
             "Seq Scan on orders  (cost=0.00..80.00 rows=40000 width=4)\n  Filter: (customer = 'x')",
         );
@@ -3950,8 +3963,8 @@ fn the_grid_strip_has_one_export_menu_for_files_and_the_clipboard(cx: &mut TestA
     assert_eq!(export.size.height, gpui::px(bookie_gpui::theme::size::COMPACT_CONTROL));
     assert!(cx.debug_bounds("export").is_none(), "no separate export button");
     assert!(cx.debug_bounds("copy-csv").is_none(), "no separate Copy CSV button");
-    let items = view.read_with(cx, |view, _| {
-        crate::menus::command_groups(view, crate::menus::EXPORT_GROUPS)
+    let items = view.read_with(cx, |view, cx| {
+        crate::menus::command_groups(view, crate::menus::EXPORT_GROUPS, cx)
     });
     let ids: Vec<&str> = items.iter().flatten().map(|entry| entry.id).collect();
     assert_eq!(ids, ["export-file", "export-csv"]);
@@ -4040,19 +4053,19 @@ fn switching_between_the_tool_tabs_does_not_cancel_running_work(cx: &mut TestApp
     connect_and_settle(&view, cx, orders_copy.to_path_buf());
     let (generation, token) = view.read_with(cx, |view, _| (view.loads.generation, view.loads.cancel.clone()));
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.tabs.open_home();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_settings();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_history();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_audit_log();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_diagram();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_home();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
     view.read_with(cx, |view, _| {
@@ -4101,16 +4114,16 @@ fn the_export_dialog_is_a_form_with_rows_format_and_csv_options(cx: &mut TestApp
 #[gpui::test]
 fn the_top_bar_menu_is_for_connections_and_the_editor_has_the_file_menu(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let top: Vec<&str> = view.read_with(cx, |view, _| {
-        crate::menus::command_groups(view, crate::menus::IMPORT_EXPORT_GROUPS)
+    let top: Vec<&str> = view.read_with(cx, |view, cx| {
+        crate::menus::command_groups(view, crate::menus::IMPORT_EXPORT_GROUPS, cx)
             .into_iter()
             .flatten()
             .map(|entry| entry.id)
             .collect()
     });
     assert_eq!(top, ["import-connections", "export-connections"]);
-    let file: Vec<&str> = view.read_with(cx, |view, _| {
-        crate::menus::command_groups(view, crate::menus::FILE_GROUPS)
+    let file: Vec<&str> = view.read_with(cx, |view, cx| {
+        crate::menus::command_groups(view, crate::menus::FILE_GROUPS, cx)
             .into_iter()
             .flatten()
             .map(|entry| entry.id)
@@ -4163,9 +4176,12 @@ fn import_support_uses_driver_data_models_and_refuses_unknown_engines(cx: &mut T
 #[gpui::test]
 fn compare_results_is_not_offered_for_a_live_table(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.shows_live_table());
-        let compare = view.palette_actions().into_iter().find(|action| action.id == "compare");
+        let compare = view
+            .palette_actions(cx)
+            .into_iter()
+            .find(|action| action.id == "compare");
         assert!(compare.is_some_and(|action| !action.enabled));
     });
 }
@@ -4173,25 +4189,25 @@ fn compare_results_is_not_offered_for_a_live_table(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_session_helpers_are_off_without_a_live_table(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.is_writable());
         assert!(!view.shows_live_table());
         assert_eq!(view.saved_connection_id(), None);
-        assert!(!view.row_change_enabled());
+        assert!(!view.row_change_enabled(cx));
     });
 }
 
 #[gpui::test]
 fn the_session_helpers_follow_the_live_table_and_its_saved_connection(cx: &mut TestAppContext) {
     let (view, cx, _orders) = open_live(cx);
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         assert!(view.shows_live_table());
         assert!(
             view.saved_connection_id().is_some(),
             "a file connection has a stable saved id"
         );
         assert_eq!(
-            view.row_change_enabled(),
+            view.row_change_enabled(cx),
             view.is_writable() && view.grid.source.editable()
         );
         view.grid_is_query = true;
@@ -4281,7 +4297,7 @@ fn the_messages_log_and_status_start_empty_for_a_different_connection(cx: &mut T
         )
         .expect("load a second session"),
     );
-    view.update(cx, |view, _| view.attach_live(other));
+    view.update(cx, |view, cx| view.attach_live(other, cx));
     view.read_with(cx, |view, _| {
         assert!(view.panel.messages.entries().is_empty());
         assert!(view.status.is_empty(), "{}", view.status);
@@ -4397,7 +4413,7 @@ fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut Tes
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.status = "Query is ready".into();
         cx.notify();
     });
@@ -4406,7 +4422,7 @@ fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut Tes
 
     view.update(cx, |view, cx| {
         view.tabs.open_settings();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.status = "Settings are ready".into();
         cx.notify();
     });
@@ -4418,7 +4434,7 @@ fn a_footer_status_clears_on_tab_change_but_keeps_a_new_tab_message(cx: &mut Tes
 
     view.update(cx, |view, cx| {
         view.tabs.open_history();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -4433,7 +4449,7 @@ fn a_running_query_shows_its_status_again_when_you_return_to_the_query_tab(cx: &
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.queries.cancel = tokio_util::sync::CancellationToken::new();
         view.panel.running = Some((view.queries.generation, std::time::Instant::now()));
         view.status = crate::editor::runs::RUNNING_STATUS.into();
@@ -4443,14 +4459,14 @@ fn a_running_query_shows_its_status_again_when_you_return_to_the_query_tab(cx: &
     cx.update(|window, cx| window.render_frame(cx));
     view.update(cx, |view, cx| {
         view.tabs.open_history();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -4465,7 +4481,7 @@ fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut Tes
     let (view, cx, _orders) = open_live(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.status = "Query is running".into();
         cx.notify();
     });
@@ -4480,7 +4496,7 @@ fn a_late_background_status_does_not_replace_the_current_tab_status(cx: &mut Tes
             |view, ()| view.status = "Query finished".into(),
         );
         view.tabs.open_settings();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.status = "Settings are ready".into();
         cx.notify();
     });

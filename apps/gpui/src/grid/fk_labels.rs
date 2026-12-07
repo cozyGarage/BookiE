@@ -751,7 +751,7 @@ mod tests {
                 assert!(view.fk_label_requests.request.is_some());
 
                 view.tabs.open_home();
-                view.sync_grid_owner();
+                view.sync_grid_owner(cx);
                 assert!(
                     cancel.is_cancelled(),
                     "the hidden table no longer owns the label request"
@@ -789,10 +789,9 @@ mod tests {
         });
         view.update(cx, |view, cx| view.request_connection_info(cx));
 
-        crate::ui_tests::test_kit::until_with_context(&view, cx, "composite foreign-key labels", |view, app| {
-            let row = view.grid.source.row(0);
-            view.table(app)
-                .read(app)
+        let (table, row) = view.read_with(cx, |view, app| (view.table(app).clone(), view.grid.source.row(0)));
+        crate::ui_tests::test_kit::until_entity(&table, cx, "composite foreign-key labels", |table| {
+            table
                 .delegate()
                 .fk_labels
                 .get(0, 2, &row[2], |column| row.get(column).cloned())
@@ -900,8 +899,7 @@ mod tests {
             view.update(cx, |view, cx| {
                 view.start_edit_mode(0, column, crate::grid_edit::EditMode::Full, window, cx);
                 assert_eq!(
-                    view.grid
-                        .cell_edit
+                    view.cell_edit(cx)
                         .active
                         .as_ref()
                         .map(|editing| editing.original.as_str()),

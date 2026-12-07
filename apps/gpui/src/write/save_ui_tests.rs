@@ -103,7 +103,7 @@ pub(crate) fn saving_view<'a>(
     cx.update(text_input::bind_keys);
     let (view, cx) = add_rooted_grid(cx, move |window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -133,11 +133,10 @@ fn read_when_written(
 
 fn queue_edit(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext, text: &str) {
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text(text.into()));
+        view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits.insert((0, 1), bookie_gpui::model::Cell::Text(text.into()))
+            });
             view.edits_changed();
         })
     });
@@ -182,11 +181,11 @@ fn saving_an_edit_after_another_writer_changed_the_row_preserves_the_other_value
     until(&view, cx, "save conflict", |view| {
         !view.save.busy && view.save.banner.is_some()
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let (message, is_error) = view.save.banner.as_ref().expect("a save failure is shown");
         assert!(*is_error && message.contains("row changed"), "{message}");
         assert!(
-            !view.grid.cell_edit.edits.is_empty(),
+            !view.cell_edit(cx).edits.is_empty(),
             "the failed edit remains available"
         );
     });
@@ -209,8 +208,8 @@ fn a_cell_value_that_looks_like_sql_is_saved_as_literal_text(cx: &mut TestAppCon
     cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
     until(&view, cx, "save review", |view| view.save.pending.is_some());
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
-    until(&view, cx, "save finishes", |view| {
-        !view.save.busy && view.save.pending.is_none() && view.grid.cell_edit.edits.is_empty()
+    crate::ui_tests::test_kit::until_with_context(&view, cx, "save finishes", |view, cx| {
+        !view.save.busy && view.save.pending.is_none() && view.cell_edit(cx).edits.is_empty()
     });
     assert_eq!(saved_customer(&path, 1), value, "the value is bound, never evaluated");
     let live =
@@ -241,7 +240,7 @@ fn a_write_the_guard_denies_leaves_the_database_unchanged_and_keeps_the_edit(cx:
     settle_saving(cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
             view.status.starts_with("Could not save") && view.status.contains("read-only"),
             "expected the read-only policy denial: {}",
@@ -253,7 +252,7 @@ fn a_write_the_guard_denies_leaves_the_database_unchanged_and_keeps_the_edit(cx:
         assert_eq!(notice.kind, crate::notifications::NoticeKind::Error);
         assert!(!notice.read && notice.text.starts_with("Could not save"));
         assert_eq!(
-            view.grid.cell_edit.edits.len(),
+            view.cell_edit(cx).edits.len(),
             1,
             "the edit is kept so it can be retried"
         );
@@ -360,7 +359,7 @@ fn a_plan_prepared_before_the_edits_changed_is_dropped_and_a_stale_review_cannot
     });
     queue_edit(&view, cx, "First");
     cx.simulate_keystrokes("ctrl-s");
-    cx.update(|_, cx| view.update(cx, |view, _| view.discard_view_edits()));
+    cx.update(|_, cx| view.update(cx, |view, cx| view.discard_view_edits(cx)));
     settle_saving(cx);
     view.read_with(cx, |view, _| {
         assert!(
@@ -395,10 +394,10 @@ fn a_grid_switch_is_refused_while_a_save_is_running_so_no_other_tabs_edits_are_t
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.save.busy = true;
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
     view.read_with(cx, |view, _| {
@@ -498,10 +497,9 @@ fn deleting_needs_a_selection_and_no_pending_edits(cx: &mut TestAppContext) {
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.click_row(0, false);
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("x".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits.insert((0, 1), bookie_gpui::model::Cell::Text("x".into()))
+            });
             view.request_delete(cx);
         })
     });
@@ -551,9 +549,9 @@ fn restoring_a_cell_before_save_does_not_open_a_write_review(cx: &mut TestAppCon
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 view.start_edit(0, 1, window, cx);
-                view.grid
-                    .cell_edit
+                view.cell_edit(cx)
                     .editor
+                    .clone()
                     .update(cx, |editor, cx| editor.set_content(text, cx));
                 view.apply_active_cell_edit(window, cx);
             })
@@ -561,8 +559,8 @@ fn restoring_a_cell_before_save_does_not_open_a_write_review(cx: &mut TestAppCon
     }
     view.read_with(cx, |view, _| assert_eq!(view.status, "No pending changes"));
     cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty());
         assert!(view.save.pending.is_none());
         assert_eq!(view.status, "No changes to save");
     });
@@ -579,7 +577,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -600,19 +598,18 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
                 .and_then(|live| live.writable)
                 .expect("a writable connection");
             view.save.write = Some((id, write));
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text(staged.clone()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text(staged.clone()))
+            });
             view.start_edit(0, 1, window, cx);
             assert!(
-                view.grid
-                    .cell_edit
+                view.cell_edit(cx)
                     .active
                     .as_ref()
                     .is_some_and(|editing| editing.full_value)
             );
-            assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), staged);
+            assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), staged);
         })
     });
     cx.run_until_parked();
@@ -625,26 +622,25 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     cx.simulate_keystrokes(select_all_and_paste);
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), replacement);
+        assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), replacement);
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.apply_active_cell_edit(window, cx)));
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((1, 1), bookie_gpui::model::Cell::Text("temporary\nvalue".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((1, 1), bookie_gpui::model::Cell::Text("temporary\nvalue".into()))
+            });
             view.start_edit(1, 1, window, cx);
             assert!(
-                view.grid
-                    .cell_edit
+                view.cell_edit(cx)
                     .active
                     .as_ref()
                     .is_some_and(|editing| editing.full_value)
             );
             assert_eq!(
-                view.grid.cell_edit.value_editor.read(cx).value().as_ref(),
+                view.cell_edit(cx).value_editor.read(cx).value().as_ref(),
                 "temporary\nvalue"
             );
         });
@@ -657,13 +653,13 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.grid.cell_edit.value_editor.read(cx).value().as_ref(), "");
+        assert_eq!(view.cell_edit(cx).value_editor.read(cx).value().as_ref(), "");
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.apply_active_cell_edit(window, cx)));
 
     cx.simulate_keystrokes("ctrl-s");
     settle(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let pending = view
             .save
             .pending
@@ -679,7 +675,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
                 .any(|value| value == &bookie_gpui::model::Cell::Text(replacement.clone()))
         );
         assert_eq!(
-            view.grid.cell_edit.edits.len(),
+            view.cell_edit(cx).edits.len(),
             2,
             "nothing is saved before the user confirms"
         );
@@ -687,7 +683,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
     settle(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.save.banner, Some(("Saved 2 changes".to_string(), false)));
         assert!(
             view.grid
@@ -698,7 +694,7 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
             view.grid.source.origin()
         );
         assert!(view.can_save_edits());
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert!(view.cell_edit(cx).edits.is_empty());
         assert!(view.save.pending.is_none());
         assert_eq!(
             view.grid.source.row(0)[1].display(),
@@ -722,7 +718,7 @@ fn cancelling_the_review_keeps_the_edit_and_a_read_only_table_cannot_start_a_sav
     cx.update(text_input::bind_keys);
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
-        view.attach_live(table.clone());
+        view.attach_live(table.clone(), cx);
         view
     });
     cx.update(|window, cx| {
@@ -735,47 +731,46 @@ fn cancelling_the_review_keeps_the_edit_and_a_read_only_table_cannot_start_a_sav
     };
     settle(cx);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+        view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()))
+            });
         })
     });
     cx.simulate_keystrokes("ctrl-s");
     settle(cx);
     view.read_with(cx, |view, _| assert!(view.save.pending.is_some(), "{}", view.status));
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 2, window, cx)));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            view.grid.cell_edit.active.is_none(),
+            view.cell_edit(cx).active.is_none(),
             "no new edit while the review is open"
         );
         assert_eq!(view.status, "Save or cancel the review before editing more cells");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.cancel_save(cx)));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.save.pending.is_none());
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "cancelling keeps the pending edit");
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "cancelling keeps the pending edit");
     });
     cx.simulate_keystrokes("ctrl-s");
     settle(cx);
-    cx.update(|_, cx| view.update(cx, |view, _| view.discard_view_edits()));
-    view.read_with(cx, |view, _| {
+    cx.update(|_, cx| view.update(cx, |view, cx| view.discard_view_edits(cx)));
+    view.read_with(cx, |view, cx| {
         assert!(
             view.save.pending.is_none(),
             "discarding the edits closes a stale review"
         );
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert!(view.cell_edit(cx).edits.is_empty());
     });
 
     let (read_only, cx, _orders) = open_live(cx);
     cx.update(|_, cx| {
         read_only.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("x".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits.insert((0, 1), bookie_gpui::model::Cell::Text("x".into()))
+            });
             view.request_save(cx);
         })
     });
@@ -794,10 +789,10 @@ fn open_review(cx: &mut TestAppContext) -> (gpui::Entity<GridView>, &mut gpui::V
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.grid.selection = Some(crate::Selection { anchor: 0, focus: 0 });
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()))
+            });
             cx.notify();
         })
     });
@@ -815,9 +810,9 @@ fn escape_cancels_the_review_and_keeps_the_pending_edit(cx: &mut TestAppContext)
     cx.simulate_keystrokes("escape");
     settle_saving(cx);
     cx.update(|window, cx| window.render_frame(cx));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.save.pending.is_none());
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "cancelling keeps the pending edit");
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "cancelling keeps the pending edit");
     });
     assert!(cx.debug_bounds("bar-dialog").is_none());
 }
@@ -835,7 +830,7 @@ fn an_edit_review_confirms_with_the_primary_button_and_enter_never_deletes(cx: &
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.cancel_save(cx);
-            view.discard_view_edits();
+            view.discard_view_edits(cx);
             view.click_row(2, false);
             view.request_delete(cx);
         })
@@ -856,9 +851,9 @@ fn keys_do_not_reach_the_grid_behind_the_review(cx: &mut TestAppContext) {
     let selection = view.read_with(cx, |view, _| view.grid.selection);
     cx.simulate_keystrokes("shift-down delete");
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.grid.selection, selection);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
         assert!(view.save.pending.is_some(), "the review stays open");
     });
 }
@@ -869,16 +864,16 @@ fn the_window_blocks_a_running_save_and_confirms_before_discarding_edits(cx: &mu
     let (view, cx) = saving_view(cx, &path);
     view.read_with(cx, |view, _| assert_eq!(view.close_blocker(), None));
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+        view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()))
+            });
         })
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.close_blocker(), None);
-        assert!(view.needs_close_confirmation());
+        assert!(view.needs_close_confirmation(cx));
     });
     cx.update(|_, cx| view.update(cx, |view, _| view.save.busy = true));
     view.read_with(cx, |view, _| {
@@ -888,16 +883,16 @@ fn the_window_blocks_a_running_save_and_confirms_before_discarding_edits(cx: &mu
         );
     });
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.save.busy = false;
-            view.discard_view_edits();
+            view.discard_view_edits(cx);
         })
     });
     view.read_with(cx, |view, _| assert_eq!(view.close_blocker(), None));
 }
 
 #[gpui::test]
-fn closing_the_table_keeps_active_and_parked_table_edits_accessible(cx: &mut TestAppContext) {
+fn closing_the_table_keeps_its_pane_edits_accessible_from_the_query(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     queue_edit(&view, cx, "Changed");
@@ -908,30 +903,30 @@ fn closing_the_table_keeps_active_and_parked_table_edits_accessible(cx: &mut Tes
 
             view.close_tab(index, cx);
             assert_eq!(view.tabs.items.get(index), Some(&table));
-            assert!(view.table_tab_has_view_edits(&table));
-            assert!(!view.table_tab_has_view_edits(&crate::Tab::Query));
-            assert!(!view.table_tab_has_view_edits(&crate::Tab::Table(bookie_gpui::shell::table_info("other"))));
-            assert_eq!(view.grid.cell_edit.edits.len(), 1);
+            assert!(view.table_tab_has_view_edits(&table, cx));
+            assert!(!view.table_tab_has_view_edits(&crate::Tab::Query, cx));
+            assert!(!view.table_tab_has_view_edits(&crate::Tab::Table(bookie_gpui::shell::table_info("other")), cx));
+            assert_eq!(view.cell_edit(cx).edits.len(), 1);
 
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             assert!(view.grid_is_query);
-            assert!(view.grid.cell_edit.edits.is_empty());
-            assert_eq!(view.grid.cell_edit.table.len(), 1);
-            assert!(view.table_tab_has_view_edits(&table));
+            assert!(view.cell_edit(cx).edits.is_empty());
+            assert_eq!(view.table_pane.read(cx).cell_edit.edits.len(), 1);
+            assert!(view.table_tab_has_view_edits(&table, cx));
             view.close_tab(index, cx);
             assert_eq!(view.tabs.items.get(index), Some(&table));
             assert_eq!(view.tabs.current(), &crate::Tab::Query);
 
-            view.discard_view_edits();
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Query only".into()));
-            assert!(!view.table_tab_has_view_edits(&table));
+            view.discard_view_edits(cx);
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Query only".into()))
+            });
+            assert!(!view.table_tab_has_view_edits(&table, cx));
             view.close_tab(index, cx);
             assert!(!view.tabs.items.contains(&table));
-            assert_eq!(view.grid.cell_edit.edits.len(), 1);
+            assert_eq!(view.cell_edit(cx).edits.len(), 1);
         })
     });
 }
@@ -1111,16 +1106,15 @@ fn replacing_text_stages_pending_edits_and_changes_the_database_only_when_saved(
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.replace.open, "{}", view.status);
         assert!(view.status.starts_with("Replaced "), "{}", view.status);
         assert!(
-            !view.grid.cell_edit.edits.is_empty(),
+            !view.cell_edit(cx).edits.is_empty(),
             "the replacement is a pending edit"
         );
         assert!(
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .edits
                 .values()
                 .all(|cell| bookie_gpui::model::CellText::display(cell).contains("Replaced"))
@@ -1155,10 +1149,10 @@ fn closing_replace_cancels_pending_changes(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.replace.open);
         assert!(
-            view.grid.cell_edit.edits.is_empty(),
+            view.cell_edit(cx).edits.is_empty(),
             "closing must not stage a late replacement"
         );
     });
@@ -1182,22 +1176,21 @@ fn replacement_does_not_overwrite_a_newer_edit(cx: &mut TestAppContext) {
                 .unwrap()
                 .update(cx, |input, cx| input.set_content("changed", cx));
             view.apply_replace(cx);
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_core::Value::Text("newer".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits.insert((0, 1), bookie_core::Value::Text("newer".into()))
+            });
             view.edits_changed();
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
         assert_eq!(
             view.status,
             "Replacement cancelled because the result or inputs changed"
         );
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_core::Value::Text("newer".into()))
         );
     });
@@ -1210,7 +1203,7 @@ fn a_replacement_over_the_size_budget_leaves_pending_edits_unchanged(cx: &mut Te
     let oversized = bookie_core::Value::Text("a".repeat(17 * 1024 * 1024));
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.insert((0, 1), oversized.clone());
+            view.update_cell_edit(cx, |edit| edit.edits.insert((0, 1), oversized.clone()));
             view.edits_changed();
             view.open_replace_bar(cx);
             view.replace
@@ -1227,7 +1220,7 @@ fn a_replacement_over_the_size_budget_leaves_pending_edits_unchanged(cx: &mut Te
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
             view.status.starts_with("No cells were changed"),
             "status: {}",
@@ -1241,8 +1234,8 @@ fn a_replacement_over_the_size_budget_leaves_pending_edits_unchanged(cx: &mut Te
                     && notice.text.starts_with("No cells were changed")),
             "a refused replacement is kept in the notification centre"
         );
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
-        assert_eq!(view.grid.cell_edit.edits.get(&(0, 1)), Some(&oversized));
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.get(&(0, 1)), Some(&oversized));
         assert!(
             view.replace.open,
             "the bar stays open so the user can narrow the search"
@@ -1273,9 +1266,9 @@ fn replacing_in_active_column_requires_an_active_cell(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            view.grid.cell_edit.edits.is_empty(),
+            view.cell_edit(cx).edits.is_empty(),
             "no selected column must not replace across all columns"
         );
         assert_eq!(view.status, "Select a cell to replace in its column");
@@ -1292,10 +1285,10 @@ fn replacing_with_no_search_text_changes_nothing_and_says_so(cx: &mut TestAppCon
             view.apply_replace(cx);
         })
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.replace.open, "the bar stays open so the text can be typed");
         assert_eq!(view.status, "Type the text to find");
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert!(view.cell_edit(cx).edits.is_empty());
     });
 }
 
@@ -1350,8 +1343,8 @@ fn a_value_that_does_not_fit_stops_the_review_keeps_the_form_and_cells_stay_lock
     });
 
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.active.is_none());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).active.is_none());
         assert_eq!(view.status, "Finish or cancel the open form before editing cells");
     });
 
@@ -1577,17 +1570,17 @@ fn keyboard_actions_target_the_import_review_before_the_path_form(cx: &mut TestA
     set_import_path(&view, cx, &file);
     cx.update(|_, cx| view.update(cx, |view, cx| view.review_import(cx)));
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.top_surface(), Some(Surface::SaveReview));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.top_surface(cx), Some(Surface::SaveReview));
         assert!(view.save.pending.is_some());
     });
 
     cx.simulate_keystrokes("escape");
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.save.pending.is_none(), "Escape cancels the visible review");
         assert!(view.import.open, "the path form remains available for correction");
-        assert_eq!(view.top_surface(), Some(Surface::Import));
+        assert_eq!(view.top_surface(cx), Some(Surface::Import));
         assert_eq!(view.status, "Canceled the import; no rows were imported");
     });
     assert_eq!(order_count(&path), "6", "canceling the review imports no rows");
@@ -1638,8 +1631,8 @@ fn a_missing_or_unmatched_file_stops_the_review_keeps_the_bar_and_locks_editing(
     });
 
     cx.update(|window, cx| view.update(cx, |view, cx| view.start_edit(0, 1, window, cx)));
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.active.is_none());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).active.is_none());
         assert_eq!(view.status, "Finish or cancel the open form before editing cells");
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.cancel_import_bar(cx)));
@@ -1893,7 +1886,7 @@ fn opening_a_table_or_running_a_query_is_refused_while_a_save_is_writing(cx: &mu
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.save.busy = true;
-            assert!(view.reject_view_edits());
+            assert!(view.reject_view_edits(cx));
             view.run_sql("SELECT 1".into(), cx);
             assert!(view.status.contains("A save is running"), "{}", view.status);
         })
@@ -2525,8 +2518,8 @@ fn one_value_is_staged_on_every_selected_row_of_the_active_column(cx: &mut TestA
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| view.update(cx, |view, cx| view.open_set_cells_bar(cx)));
-    view.read_with(cx, |view, _| {
-        assert!(!view.grid.cell_edit.set.open, "nothing selected yet")
+    view.read_with(cx, |view, cx| {
+        assert!(!view.cell_edit(cx).set.open, "nothing selected yet")
     });
 
     cx.update(|_, cx| {
@@ -2535,8 +2528,7 @@ fn one_value_is_staged_on_every_selected_row_of_the_active_column(cx: &mut TestA
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
             view.open_set_cells_bar(cx);
             let input = view
-                .grid
-                .cell_edit
+                .cell_edit(cx)
                 .set
                 .input
                 .clone()
@@ -2545,17 +2537,16 @@ fn one_value_is_staged_on_every_selected_row_of_the_active_column(cx: &mut TestA
             view.apply_set_cells(false, cx);
         })
     });
-    view.read_with(cx, |view, _| {
-        assert!(!view.grid.cell_edit.set.open, "{}", view.status);
-        assert_eq!(view.grid.cell_edit.edits.len(), 3, "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert!(!view.cell_edit(cx).set.open, "{}", view.status);
+        assert_eq!(view.cell_edit(cx).edits.len(), 3, "{}", view.status);
         assert!(
-            view.grid
-                .cell_edit
+            view.cell_edit(cx)
                 .edits
                 .values()
                 .all(|cell| *cell == bookie_gpui::model::Cell::Text("bulk".into()))
         );
-        assert!((0..3).all(|row| view.grid.cell_edit.edits.contains_key(&(row, 1))));
+        assert!((0..3).all(|row| view.cell_edit(cx).edits.contains_key(&(row, 1))));
     });
 }
 
@@ -2594,7 +2585,7 @@ fn the_status_bar_sums_the_cursor_column_of_the_selected_rows(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.grid.selection = Some(crate::Selection { anchor: 0, focus: 2 });
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
-            let items = view.selection_stat_items();
+            let items = view.selection_stat_items(cx);
             assert_eq!(
                 items,
                 vec![
@@ -2605,7 +2596,7 @@ fn the_status_bar_sums_the_cursor_column_of_the_selected_rows(cx: &mut TestAppCo
                     ("Max", "3".to_string()),
                 ]
             );
-            assert_eq!(view.selection_stat_items(), items);
+            assert_eq!(view.selection_stat_items(cx), items);
             assert_eq!(view.selection_stats_computations(), 1);
             cx.notify();
         })
@@ -2618,28 +2609,28 @@ fn the_status_bar_sums_the_cursor_column_of_the_selected_rows(cx: &mut TestAppCo
     );
 
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
-            assert!(view.selection_stat_items().is_empty(), "a text column has no stats");
+            assert!(view.selection_stat_items(cx).is_empty(), "a text column has no stats");
         })
     });
 
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
             view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
-            let items = view.selection_stat_items();
+            let items = view.selection_stat_items(cx);
             assert_eq!(items[1], ("Sum", "3".to_string()));
             assert_eq!(view.selection_stats_computations(), 3);
 
-            view.grid.cell_edit.edits.insert((0, 0), bookie_core::Value::Int(10));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((0, 0), bookie_core::Value::Int(10)));
             view.edits_changed();
-            let edited_items = view.selection_stat_items();
+            let edited_items = view.selection_stat_items(cx);
             assert_eq!(edited_items[1], ("Sum", "12".to_string()));
             assert_eq!(view.selection_stats_computations(), 4);
 
             view.grid.selection = Some(crate::Selection { anchor: 1, focus: 1 });
-            assert!(view.selection_stat_items().is_empty(), "one row is not summarised");
+            assert!(view.selection_stat_items(cx).is_empty(), "one row is not summarised");
         })
     });
 }
@@ -2652,11 +2643,11 @@ fn selection_stats_drop_edits_cleared_by_a_reload_after_save(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.grid.selection = Some(crate::Selection { anchor: 0, focus: 1 });
             view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
-            view.grid.cell_edit.edits.insert((0, 0), bookie_core::Value::Int(10));
+            view.update_cell_edit(cx, |edit| edit.edits.insert((0, 0), bookie_core::Value::Int(10)));
             view.edits_changed();
-            assert_eq!(view.selection_stat_items()[1], ("Sum", "12".to_string()));
+            assert_eq!(view.selection_stat_items(cx)[1], ("Sum", "12".to_string()));
             view.reload_after_save("Saved".into(), cx);
-            assert_eq!(view.selection_stat_items()[1], ("Sum", "3".to_string()));
+            assert_eq!(view.selection_stat_items(cx)[1], ("Sum", "3".to_string()));
         })
     });
 }
@@ -2669,18 +2660,18 @@ fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &m
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.reload_after_save("Saved".into(), cx);
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 0), bookie_gpui::model::Cell::Text("query edit".into()));
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 0), bookie_gpui::model::Cell::Text("query edit".into()))
+            });
         })
     });
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!std::sync::Arc::ptr_eq(&before, &view.table_source), "{}", view.status);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "the query edit is kept");
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "the query edit is kept");
     });
 }
 
@@ -2695,9 +2686,9 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
             let reload = view.loads.cancel.clone();
             let table = view.catalog.grid_table.clone();
             view.tabs.open_home();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.tabs.open_table(&table);
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             assert!(
                 !reload.is_cancelled(),
                 "switching tabs must leave the post-save reload running"
@@ -2726,7 +2717,7 @@ fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut Test
         view.update(cx, |view, cx| {
             view.open_table_named(&customers, window, cx);
             view.tabs.open_query();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
     let query_source = view.read_with(cx, |view, _| view.grid.source.clone());
@@ -2753,15 +2744,15 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
     cx.update(|window, cx| view.update(cx, |view, cx| view.open_table_named(&customers, window, cx)));
     queue_edit(&view, cx, "edited while loading");
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.tabs.active = 0;
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.catalog.grid_table.name, "orders");
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
         assert!(!view.tabs.items.contains(&bookie_gpui::shell::Tab::Table(customers)));
         assert_eq!(
             view.status, "Loading customers…",
@@ -2795,7 +2786,7 @@ fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContex
             view.open_table_named(&customers, window, cx);
             view.tabs.items.push(other.clone());
             view.tabs.active = view.tabs.items.len() - 1;
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
     settle_saving(cx);
@@ -2820,7 +2811,7 @@ fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppCont
             });
             view.reload_after_save("Saved".into(), cx);
             view.tabs.open_home();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
             view.status = "Home status".into();
         })
     });
@@ -2855,7 +2846,7 @@ fn an_unavailable_post_save_reload_is_reported_after_switching_tabs(cx: &mut Tes
             });
             view.reload_after_save("Saved".into(), cx);
             view.tabs.open_home();
-            view.sync_grid_owner();
+            view.sync_grid_owner(cx);
         })
     });
     settle_saving(cx);
@@ -3018,8 +3009,8 @@ fn pasting_an_original_value_clears_the_last_edit_and_reports_no_pending_changes
             });
         });
     }
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty());
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty());
         assert_eq!(view.status, "No pending changes");
     });
 }
@@ -3035,8 +3026,8 @@ fn pasting_clipboard_rows_stages_them_down_the_column_from_the_active_cell(cx: &
             view.paste_cells(cx);
         })
     });
-    view.read_with(cx, |view, _| {
-        let edits = &view.grid.cell_edit.edits;
+    view.read_with(cx, |view, cx| {
+        let edits = &view.cell_edit(cx).edits;
         assert_eq!(
             edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("Zed".into())),
@@ -3049,13 +3040,13 @@ fn pasting_clipboard_rows_stages_them_down_the_column_from_the_active_cell(cx: &
     cx.update(|_, cx| {
         cx.write_to_clipboard(gpui::ClipboardItem::new_string("a\tb\tc\td\te\tf".into()));
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.clear();
+            view.update_cell_edit(cx, |edit| edit.edits.clear());
             view.paste_cells(cx);
         })
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.status.starts_with("Nothing was pasted"), "{}", view.status);
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert!(view.cell_edit(cx).edits.is_empty());
     });
 }
 
@@ -3324,13 +3315,13 @@ fn refreshing_reloads_the_table_but_never_throws_pending_edits_away(cx: &mut Tes
     let (view, cx) = saving_view(cx, &path);
     queue_edit(&view, cx, "pending");
     cx.update(|_, cx| view.update(cx, |view, cx| view.refresh_table(cx)));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.status.contains("pending edits"), "{}", view.status);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "the edit is kept");
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "the edit is kept");
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.clear();
+            view.update_cell_edit(cx, |edit| edit.edits.clear());
             view.refresh_table(cx);
         })
     });
@@ -3491,9 +3482,9 @@ fn switching_connections_cancels_the_chart_find_and_count_work_of_the_old_one(cx
     let (view, cx) = saving_view(cx, &path);
     let next = writable_table(&other);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             let before = (view.charts.generation, view.scans.generation, view.counts.generation);
-            view.attach_live(next);
+            view.attach_live(next, cx);
             assert!(
                 view.charts.generation > before.0,
                 "a chart read of the old connection is cancelled"
@@ -3518,7 +3509,7 @@ fn switching_connections_forgets_the_plan_and_the_tab_history_of_the_old_one(cx:
     let (view, cx) = saving_view(cx, &path);
     let next = writable_table(&other);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.search
                 .closed
                 .remember(Tab::Table(bookie_gpui::shell::table_info("customers")));
@@ -3533,7 +3524,7 @@ fn switching_connections_forgets_the_plan_and_the_tab_history_of_the_old_one(cx:
                 details: Vec::new(),
             }];
             view.panel.view = ResultView::Plan;
-            view.attach_live(next);
+            view.attach_live(next, cx);
             assert!(view.panel.plan.is_empty());
             assert_ne!(view.panel.view, ResultView::Plan);
             assert_eq!(view.search.closed.len(), 0);
@@ -3555,7 +3546,7 @@ fn clicking_another_table_tab_keeps_the_current_tab_when_the_switch_is_refused(c
             view.tabs.active = current;
             view.select_tab(other, window, cx);
             assert_eq!(view.tabs.active, current, "{}", view.status);
-            assert_eq!(view.grid.cell_edit.edits.len(), 1);
+            assert_eq!(view.cell_edit(cx).edits.len(), 1);
         })
     });
 }
@@ -3650,13 +3641,13 @@ fn reconnecting_refreshes_the_table_list_and_never_with_pending_edits(cx: &mut T
     });
     queue_edit(&view, cx, "pending");
     cx.update(|_, cx| view.update(cx, |view, cx| view.reconnect_now(cx)));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.status.contains("pending edits"), "{}", view.status);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1);
+        assert_eq!(view.cell_edit(cx).edits.len(), 1);
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_edit.edits.clear();
+            view.update_cell_edit(cx, |edit| edit.edits.clear());
             view.tabs.open_query();
             view.reconnect_now(cx);
         })
@@ -3681,10 +3672,10 @@ fn disconnecting_is_refused_while_edits_are_pending_and_offered_only_when_connec
     });
     queue_edit(&view, cx, "pending");
     cx.update(|_, cx| view.update(cx, |view, cx| view.disconnect(cx)));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.status.contains("pending edits"), "{}", view.status);
         assert_eq!(
-            view.grid.cell_edit.edits.len(),
+            view.cell_edit(cx).edits.len(),
             1,
             "the edit is kept and the app is still running"
         );
@@ -3804,13 +3795,10 @@ fn paste_skips_a_hidden_middle_column(cx: &mut TestAppContext) {
             view.paste_cells(cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.contains_key(&(0, 1)), "{}", view.status);
-        assert!(
-            !view.grid.cell_edit.edits.contains_key(&(0, 2)),
-            "hidden column changed"
-        );
-        assert!(view.grid.cell_edit.edits.contains_key(&(0, 4)), "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.contains_key(&(0, 1)), "{}", view.status);
+        assert!(!view.cell_edit(cx).edits.contains_key(&(0, 2)), "hidden column changed");
+        assert!(view.cell_edit(cx).edits.contains_key(&(0, 4)), "{}", view.status);
     });
     cx.simulate_keystrokes("ctrl-s");
     settle_saving(cx);
@@ -3887,13 +3875,10 @@ fn paste_after_a_hidden_column_uses_the_clicked_pinned_scrolled_column(cx: &mut 
         view.save.write = Some((id, write));
     });
     cx.simulate_keystrokes("secondary-v");
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.contains_key(&(0, 3)), "{}", view.status);
-        assert!(view.grid.cell_edit.edits.contains_key(&(0, 4)), "{}", view.status);
-        assert!(
-            !view.grid.cell_edit.edits.contains_key(&(0, 2)),
-            "hidden column changed"
-        );
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.contains_key(&(0, 3)), "{}", view.status);
+        assert!(view.cell_edit(cx).edits.contains_key(&(0, 4)), "{}", view.status);
+        assert!(!view.cell_edit(cx).edits.contains_key(&(0, 2)), "hidden column changed");
     });
 
     cx.simulate_keystrokes("ctrl-s");
@@ -3921,9 +3906,9 @@ fn grid_paste_shortcut_stages_clipboard_values(cx: &mut TestAppContext) {
         });
     });
     cx.simulate_keystrokes("secondary-v");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.grid.cell_edit.edits.get(&(0, 1)),
+            view.cell_edit(cx).edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("Shortcut value".into())),
             "{}",
             view.status
@@ -3947,7 +3932,7 @@ fn paste_shortcut_in_filter_does_not_edit_grid(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("secondary-v");
     view.read_with(cx, |view, cx| {
-        assert!(view.grid.cell_edit.edits.is_empty());
+        assert!(view.cell_edit(cx).edits.is_empty());
         assert_eq!(view.grid.filter.read(cx).content().to_string(), "filter text");
     });
 }
@@ -4036,10 +4021,11 @@ fn a_refused_reload_after_a_save_reports_no_false_verification_error(cx: &mut Te
     settle_saving(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.grid
-                .cell_edit
-                .table
-                .insert((0, 1), bookie_gpui::model::Cell::Text("query draft".into()));
+            view.query_pane.update(cx, |pane, _| {
+                pane.cell_edit
+                    .edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("query draft".into()))
+            });
             view.confirm_save(cx);
         })
     });
@@ -4086,7 +4072,7 @@ fn cells_stay_locked_until_the_table_reloads_after_a_save(cx: &mut TestAppContex
             );
             assert!(view.save.busy, "the reload after the save is still running");
             view.start_edit(0, 1, window, cx);
-            assert!(view.grid.cell_edit.active.is_none(), "{}", view.status);
+            assert!(view.cell_edit(cx).active.is_none(), "{}", view.status);
         })
     });
     settle_saving(cx);
@@ -4117,9 +4103,9 @@ fn failed_save_and_discard_clear_verification_records(cx: &mut TestAppContext) {
     });
     view.read_with(cx, |view, _| assert!(view.save.checks.is_empty()));
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
+        view.update(cx, |view, cx| {
             view.save.checks = vec![check];
-            view.discard_view_edits();
+            view.discard_view_edits(cx);
         });
     });
     view.read_with(cx, |view, _| assert!(view.save.checks.is_empty()));
@@ -4148,8 +4134,8 @@ fn paste_into_a_read_only_query_result_does_not_stage_edits(cx: &mut TestAppCont
             view.paste_cells(cx);
         });
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.grid.cell_edit.edits.is_empty(), "{}", view.status);
+    view.read_with(cx, |view, cx| {
+        assert!(view.cell_edit(cx).edits.is_empty(), "{}", view.status);
         assert!(view.status.contains("cannot be edited"), "{}", view.status);
     });
 }
@@ -4269,11 +4255,11 @@ fn closing_over_pending_edits_asks_and_escape_keeps_the_window(cx: &mut TestAppC
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+        view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()))
+            });
         })
     });
     assert!(!cx.simulate_close(), "pending edits must not close the window silently");
@@ -4284,9 +4270,9 @@ fn closing_over_pending_edits_asks_and_escape_keeps_the_window(cx: &mut TestAppC
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.close_confirm);
-        assert_eq!(view.grid.cell_edit.edits.len(), 1, "keeping the window keeps the edits");
+        assert_eq!(view.cell_edit(cx).edits.len(), 1, "keeping the window keeps the edits");
         assert_eq!(view.status, "Kept the window open");
     });
     assert!(cx.debug_bounds("close-confirm-dialog").is_none());
@@ -4297,11 +4283,11 @@ fn the_in_app_close_control_asks_before_discarding_edits(cx: &mut TestAppContext
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.grid
-                .cell_edit
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()));
+        view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("Changed".into()))
+            });
         })
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.request_window_close(window, cx)));
@@ -4311,10 +4297,10 @@ fn the_in_app_close_control_asks_before_discarding_edits(cx: &mut TestAppContext
         cx.debug_bounds("close-confirm-dialog").is_some(),
         "the in-app Close control must use the same close guard as the window manager"
     );
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.close_confirm);
         assert_eq!(
-            view.grid.cell_edit.edits.len(),
+            view.cell_edit(cx).edits.len(),
             1,
             "the edits stay until the user chooses"
         );
@@ -4341,14 +4327,14 @@ fn edits_held_by_another_run_tab_also_ask_before_the_window_closes(cx: &mut Test
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
     cx.update(|_, cx| {
-        view.update(cx, |view, _| {
-            view.add_run(None);
+        view.update(cx, |view, cx| {
+            view.add_run(None, cx);
             view.run_tabs.slots[0]
                 .edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("In a run tab".into()));
         })
     });
-    view.read_with(cx, |view, _| assert!(view.grid.cell_edit.edits.is_empty()));
+    view.read_with(cx, |view, cx| assert!(view.cell_edit(cx).edits.is_empty()));
     assert!(!cx.simulate_close(), "edits in a run tab must not be dropped silently");
     view.read_with(cx, |view, _| assert!(view.close_confirm));
 }

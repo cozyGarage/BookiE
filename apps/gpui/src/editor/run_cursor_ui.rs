@@ -142,7 +142,7 @@ impl GridView {
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
         let editor = self.sql_input.read(cx);
-        let (text, cursor) = (editor.value().to_string(), editor.cursor());
+        let (text, cursor) = (editor.text().to_string(), editor.cursor());
         let selection = if use_selection {
             editor.selected_range()
         } else {

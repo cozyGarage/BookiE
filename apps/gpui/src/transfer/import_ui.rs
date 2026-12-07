@@ -55,7 +55,7 @@ impl GridView {
             )
     }
 
-    fn import_session(&mut self) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
+    fn import_session(&mut self, cx: &mut App) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
         if self.import_data_model() == Some(bookie_core::DataModel::Relational) {
             if !self
                 .grid
@@ -65,7 +65,7 @@ impl GridView {
                 self.status = "The current database role is not permitted to import rows into this table".into();
                 return None;
             }
-            return self.save_session();
+            return self.save_session(cx);
         }
         if self.transaction_open() {
             self.status = crate::save_ui::TRANSACTION_BLOCKS_SAVE.into();
@@ -92,14 +92,14 @@ impl GridView {
             self.status = "Leave compare mode before importing".into();
             return;
         }
-        if !self.grid.cell_edit.edits.is_empty() {
+        if !self.cell_edit(cx).edits.is_empty() {
             self.status = "Save or discard the pending edits before importing".into();
             return;
         }
         if self.form_open() || self.insert.loading {
             return;
         }
-        if self.import_session().is_none() {
+        if self.import_session(cx).is_none() {
             return;
         }
         let input = self.import.input.get_or_insert_with(|| {
@@ -151,7 +151,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let Some(live) = self.import_session() else {
+        let Some(live) = self.import_session(cx) else {
             return;
         };
         let labels = ReviewLabels {

@@ -139,7 +139,7 @@ impl GridView {
             Tab::Snapshots => self.open_database_snapshots(cx),
             Tab::Home => return,
         }
-        self.sync_grid_owner();
+        self.sync_grid_owner(cx);
         if matches!(self.tabs.current(), Tab::Query) {
             self.announce_recovered_query();
         }

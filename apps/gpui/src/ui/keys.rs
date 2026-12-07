@@ -10,8 +10,8 @@ use crate::{GridView, Tab, palette_step};
 impl GridView {
     pub(crate) fn intercept_key(&mut self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
-        let top = self.top_surface();
-        if self.ssh_secret_has_keyboard() {
+        let top = self.top_surface(cx);
+        if self.ssh_secret_has_keyboard(cx) {
             if key == "escape" {
                 self.surface_key(key, cx);
                 cx.stop_propagation();
@@ -34,8 +34,7 @@ impl GridView {
         }
         if key == "escape"
             && self
-                .grid
-                .cell_edit
+                .cell_edit(cx)
                 .active
                 .as_ref()
                 .is_some_and(|editing| editing.full_value)
@@ -112,14 +111,14 @@ impl GridView {
         }
     }
 
-    pub(crate) fn top_surface(&self) -> Option<Surface> {
+    pub(crate) fn top_surface(&self, cx: &App) -> Option<Surface> {
         Surface::ORDER
             .iter()
             .copied()
-            .find(|surface| self.surface_open(*surface))
+            .find(|surface| self.surface_open(*surface, cx))
     }
 
-    pub(crate) fn surface_open(&self, surface: Surface) -> bool {
+    pub(crate) fn surface_open(&self, surface: Surface, cx: &App) -> bool {
         match surface {
             Surface::Approval => self.approval.current.is_some(),
             Surface::HostKey => self.host_key.current.is_some(),
@@ -139,7 +138,7 @@ impl GridView {
             Surface::Insert => self.insert.open,
             Surface::DataCompare => self.search.data_compare.open,
             Surface::Structure => self.structure.open,
-            Surface::SetCells => self.grid.cell_edit.set.open,
+            Surface::SetCells => self.cell_edit(cx).set.open,
             Surface::Replace => self.replace.open,
             Surface::Resolve => self.resolve.open,
             Surface::Backup => self.search.backup.open || self.search.backup.running.is_some(),
@@ -158,7 +157,7 @@ impl GridView {
     }
 
     pub(crate) fn close_top_surface(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(surface) = self.top_surface() else {
+        let Some(surface) = self.top_surface(cx) else {
             return false;
         };
         self.close_surface(surface, cx);
@@ -167,7 +166,7 @@ impl GridView {
     }
 
     pub(crate) fn submit_top_surface(&mut self, cx: &mut Context<Self>) -> bool {
-        self.top_surface()
+        self.top_surface(cx)
             .is_some_and(|surface| self.submit_surface(surface, cx))
     }
 
@@ -191,7 +190,7 @@ impl GridView {
             Surface::Insert => self.cancel_insert_form(cx),
             Surface::DataCompare => self.close_data_compare(cx),
             Surface::Structure => self.cancel_structure_bar(cx),
-            Surface::SetCells => self.close_set_cells_bar(),
+            Surface::SetCells => self.close_set_cells_bar(cx),
             Surface::Replace => self.close_replace_bar(),
             Surface::Resolve => self.close_resolve_panel(),
             Surface::Backup => self.cancel_backup(),
@@ -266,7 +265,7 @@ impl GridView {
     fn grid_key_ready(&self, window: &Window, blocked: bool, cx: &App) -> bool {
         !blocked
             && self.table_focus(cx).is_focused(window)
-            && self.grid.cell_edit.active.is_none()
+            && self.cell_edit(cx).active.is_none()
             && self.grid.compare.is_none()
             && !self.continuous
             && !self.palette.open
@@ -343,29 +342,27 @@ impl GridView {
         }
     }
 
-    pub(crate) fn modal_open(&self) -> bool {
-        self.top_surface()
+    pub(crate) fn modal_open(&self, cx: &App) -> bool {
+        self.top_surface(cx)
             .is_some_and(|surface| surface != Surface::Notifications)
             || self
-                .grid
-                .cell_edit
+                .cell_edit(cx)
                 .active
                 .as_ref()
                 .is_some_and(|editing| editing.full_value)
     }
 
     fn typing_target_focused(&self, window: &Window, cx: &App) -> bool {
-        self.grid.cell_edit.active.is_some()
+        self.cell_edit(cx).active.is_some()
             || self.sql_input.read(cx).focus_handle(cx).is_focused(window)
             || self.grid.find.read(cx).focus_handle(cx).is_focused(window)
             || self.grid.filter.read(cx).focus_handle(cx).is_focused(window)
             || self.palette.input.read(cx).focus_handle(cx).is_focused(window)
             || self.sidebar.search.read(cx).focus_handle(cx).is_focused(window)
             || self.row_detail_filter.read(cx).focus_handle(cx).is_focused(window)
-            || self.grid.cell_edit.editor.read(cx).focus_handle(cx).is_focused(window)
+            || self.cell_edit(cx).editor.read(cx).focus_handle(cx).is_focused(window)
             || self
-                .grid
-                .cell_edit
+                .cell_edit(cx)
                 .value_editor
                 .read(cx)
                 .focus_handle(cx)
@@ -373,7 +370,7 @@ impl GridView {
     }
 
     pub(crate) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ssh_secret_has_keyboard() {
+        if self.ssh_secret_has_keyboard(cx) {
             return;
         }
         if self.approval.current.is_some() || self.save.pending.is_some() {
@@ -382,7 +379,7 @@ impl GridView {
             }
             return;
         }
-        if self.modal_open() {
+        if self.modal_open(cx) {
             return;
         }
         let stroke = &event.keystroke;
@@ -439,7 +436,7 @@ impl GridView {
             return;
         }
         if self.table_focus(cx).is_focused(window)
-            && self.grid.cell_edit.active.is_none()
+            && self.cell_edit(cx).active.is_none()
             && self.grid.compare.is_none()
             && self.tabs.shows_grid_for(&self.catalog.grid_table)
         {
@@ -494,7 +491,7 @@ impl GridView {
             Command::PasteCells
                 if self.table_focus(cx).is_focused(window)
                     && self.tabs.shows_grid_for(&self.catalog.grid_table)
-                    && self.grid.cell_edit.active.is_none() =>
+                    && self.cell_edit(cx).active.is_none() =>
             {
                 self.paste_cells(cx)
             }

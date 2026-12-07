@@ -24,7 +24,7 @@ fn every_icon_only_control_in_the_window_and_sidebar_header_has_a_tooltip(cx: &m
     view.update(cx, |view, cx| {
         view.sidebar.open = true;
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         view.tabs.active = 0;
         cx.notify();
     });
@@ -70,7 +70,7 @@ fn every_icon_only_control_in_the_query_toolbar_and_results_has_a_tooltip(cx: &m
     let (view, cx) = open(cx);
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
@@ -126,8 +126,8 @@ fn every_toolbar_and_sidebar_icon_action_can_be_reached_from_the_palette(cx: &mu
         cx.notify();
     });
     cx.run_until_parked();
-    let palette: Vec<&str> = view.read_with(cx, |view, _| {
-        view.palette_actions().iter().map(|action| action.id).collect()
+    let palette: Vec<&str> = view.read_with(cx, |view, cx| {
+        view.palette_actions(cx).iter().map(|action| action.id).collect()
     });
     let mut drawn = 0;
     for (control, action) in KEYBOARD_PATHS {
@@ -142,7 +142,7 @@ fn every_toolbar_and_sidebar_icon_action_can_be_reached_from_the_palette(cx: &mu
     );
     view.update(cx, |view, cx| {
         view.tabs.open_query();
-        view.sync_grid_owner();
+        view.sync_grid_owner(cx);
         cx.notify();
     });
     cx.run_until_parked();
