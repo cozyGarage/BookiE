@@ -1,5 +1,5 @@
 use bookie_core::sql_syntax::SqlGrammar;
-use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings, ScriptPlan};
+use bookie_core::sql_syntax::script::{BatchErrorPolicy, LexicalSettings, ScriptPlan, ScriptTokenKind};
 
 use crate::result_editability::grammar_for_driver as grammar_for;
 pub use bookie_policy::TransactionControl;
@@ -70,6 +70,7 @@ pub fn script_statements<'a>(text: &str, lexing: impl Into<Lexing<'a>>) -> Resul
             continue;
         }
         if lexing.driver == "postgres"
+            && plan.tokens(statement.range.clone()).any(|token| token.kind == ScriptTokenKind::CopyData)
             && let Some(copy) = bookie_core::sql_lex::copy_in_parts(trimmed, lexing.driver)
             && copy.data.len() > bookie_core::sql_lex::MAX_COPY_DATA_BYTES
         {
