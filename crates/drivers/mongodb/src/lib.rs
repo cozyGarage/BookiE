@@ -24,9 +24,9 @@ use shell::{
 use update::{parse_browse_page_select, parse_keyed_delete, parse_keyed_update, parse_keyed_value_select};
 
 use bookie_core::{
-    ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver, DriverError, DriverValueInputCapabilities,
-    ExecResult, MAX_QUERY_RESULT_BYTES, MAX_QUERY_RESULT_CELLS, MAX_QUERY_ROWS, OperationControl, QueryResult,
-    QueryResultBudget, QueryRows, TableInfo, Value, run_controlled,
+    CATALOG_OBJECT_LIMIT, CatalogListing, ColumnInfo, ConnectOptions, Connection, DataModel, DatabaseDriver,
+    DriverError, DriverValueInputCapabilities, ExecResult, MAX_QUERY_RESULT_BYTES, MAX_QUERY_RESULT_CELLS,
+    MAX_QUERY_ROWS, OperationControl, QueryResult, QueryResultBudget, QueryRows, TableInfo, Value, run_controlled,
 };
 
 pub struct MongodbDriver;
@@ -291,6 +291,10 @@ impl MongodbConnection {
         self.client.database(&self.database_name)
     }
 
+    async fn database_names(&self) -> Result<Vec<String>, DriverError> {
+        self.client.list_database_names().await.map_err(map_mongo_error)
+    }
+
     async fn columns_and_page(
         &self,
         table: &str,
@@ -400,13 +404,35 @@ where
     })
 }
 
+fn bounded_database_names(mut names: Vec<String>, limit: usize) -> CatalogListing<String> {
+    names.retain(|name| !matches!(name.as_str(), "admin" | "local" | "config"));
+    let truncated = names.len() > limit;
+    if truncated {
+        names.select_nth_unstable(limit);
+        names.truncate(limit);
+    }
+    names.sort_unstable();
+    CatalogListing {
+        items: names,
+        truncated,
+    }
+}
+
 #[async_trait]
 impl Connection for MongodbConnection {
     async fn list_databases(&self) -> Result<Vec<String>, DriverError> {
-        let mut names = self.client.list_database_names().await.map_err(map_mongo_error)?;
+        let mut names = self.database_names().await?;
         names.retain(|name| !matches!(name.as_str(), "admin" | "local" | "config"));
-        names.sort();
+        names.sort_unstable();
         Ok(names)
+    }
+
+    async fn list_databases_bounded_controlled(
+        &self,
+        control: &OperationControl,
+    ) -> Result<CatalogListing<String>, DriverError> {
+        let names = run_controlled(async { self.database_names().await }, control).await?;
+        Ok(bounded_database_names(names, CATALOG_OBJECT_LIMIT))
     }
 
     async fn list_tables(&self) -> Result<Vec<TableInfo>, DriverError> {
