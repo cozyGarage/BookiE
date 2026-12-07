@@ -55,7 +55,7 @@ fn streamed_grid_shows_the_first_page_before_completion_and_can_navigate(cx: &mu
             assert!(source.is_receiving());
             assert_eq!(view.visible_count(), 1);
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(0, 1).0, "first streamed row");
             });
 
@@ -66,13 +66,13 @@ fn streamed_grid_shows_the_first_page_before_completion_and_can_navigate(cx: &mu
             view.grid.pager = view.grid.pager.with_received_total(source.total()).resized(1);
             assert!(view.next_page());
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(0, 1).0, "second streamed row");
             });
 
             view.continuous = true;
             view.sync_table(window, cx);
-            view.table.update(cx, |table, _| {
+            view.table(cx).update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(0, 1).0, "first streamed row");
                 assert_eq!(table.delegate_mut().label_of(1, 1).0, "second streamed row");
             });

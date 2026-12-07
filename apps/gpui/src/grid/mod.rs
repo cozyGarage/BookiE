@@ -18,6 +18,7 @@ pub(crate) mod fk_nav_ui;
 pub(crate) mod fk_peek_ui;
 pub(crate) mod fk_picker;
 pub(crate) mod grid_edit;
+pub(crate) mod grid_pane;
 #[cfg(test)]
 pub(crate) mod grid_pin_tests;
 pub(crate) mod grid_state;

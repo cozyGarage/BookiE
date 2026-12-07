@@ -99,7 +99,7 @@ impl GridView {
     }
 
     fn sort_current_table(&mut self, keys: SortKeys, cx: &mut Context<Self>) {
-        self.table.update(cx, |table, cx| table.refresh(cx));
+        self.table(cx).update(cx, |table, cx| table.refresh(cx));
         let Some(session) = self
             .live
             .clone()
@@ -174,7 +174,7 @@ impl GridView {
             self.grid.selection = None;
             self.grid.cell_cursor = None;
             self.status = "Restored the result's original row order".into();
-            self.table.update(cx, |table, cx| table.refresh(cx));
+            self.table(cx).update(cx, |table, cx| table.refresh(cx));
             cx.notify();
             return;
         }

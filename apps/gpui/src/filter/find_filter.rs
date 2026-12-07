@@ -40,7 +40,7 @@ impl GridView {
                 self.grid.pager.contains_row(at);
             }
             let local = at.saturating_sub(self.base()) as usize;
-            let projection = self.table.read(cx).delegate().clone_projection();
+            let projection = self.table(cx).read(cx).delegate().clone_projection();
             let column = self
                 .grid
                 .cell_cursor

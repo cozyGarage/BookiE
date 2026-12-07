@@ -1035,7 +1035,7 @@ impl GridView {
                     this.edit_fonts(|fonts| fonts.foreign_key_labels = on, cx);
                     this.start_fk_labels(cx);
                     if !on {
-                        this.table.update(cx, |table, cx| {
+                        this.table(cx).update(cx, |table, cx| {
                             table.delegate_mut().fk_labels = Default::default();
                             table.refresh(cx);
                         });
@@ -1276,7 +1276,7 @@ impl GridView {
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
         let display = self.fonts.settings.display;
-        self.table.update(cx, |table, cx| {
+        self.table(cx).update(cx, |table, cx| {
             if table.delegate().display != display {
                 table.delegate_mut().display = display;
                 table.refresh(cx);

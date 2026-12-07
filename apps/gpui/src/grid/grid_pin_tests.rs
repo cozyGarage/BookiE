@@ -262,10 +262,10 @@ fn query_widths_survive_same_query_and_do_not_follow_a_different_query(cx: &mut 
             view.remember_grid_widths(&[gpui::px(180.0)], cx);
             view.grid.source = source("select id from a");
             view.sync_table(window, cx);
-            assert_eq!(f32::from(view.table.read(cx).col_width(0).unwrap()), 180.0);
+            assert_eq!(f32::from(view.table(cx).read(cx).col_width(0).unwrap()), 180.0);
             view.grid.source = source("select id from b");
             view.sync_table(window, cx);
-            assert_ne!(f32::from(view.table.read(cx).col_width(0).unwrap()), 180.0);
+            assert_ne!(f32::from(view.table(cx).read(cx).col_width(0).unwrap()), 180.0);
         })
     });
 }
@@ -330,7 +330,7 @@ fn fitting_a_column_includes_its_type_header(cx: &mut TestAppContext) {
 
     cx.update(|_, cx| {
         view.read_with(cx, |view, cx| {
-            let width = f32::from(view.table.read(cx).col_width(0).expect("fitted column width"));
+            let width = f32::from(view.table(cx).read(cx).col_width(0).expect("fitted column width"));
             assert!(width > 200.0, "type header should fit without ellipsis: {width}");
         })
     });
@@ -436,7 +436,7 @@ fn hidden_middle_column_keeps_visible_cells_bound_to_their_source_columns(cx: &m
     view.update(cx, |view, cx| {
         let column_count = view.grid.source.columns().len();
         let hidden = std::collections::HashSet::from([1]);
-        view.table.update(cx, |table, cx| {
+        view.table(cx).update(cx, |table, cx| {
             let delegate = table.delegate_mut();
             delegate.set_hidden_columns(column_count, hidden);
             table.refresh(cx);
@@ -445,10 +445,11 @@ fn hidden_middle_column_keeps_visible_cells_bound_to_their_source_columns(cx: &m
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     let label = view.update(cx, |view, cx| {
-        view.table.update(cx, |table, _| table.delegate_mut().label_of(0, 2).0)
+        view.table(cx)
+            .update(cx, |table, _| table.delegate_mut().label_of(0, 2).0)
     });
     view.read_with(cx, |view, app| {
-        let table = view.table.read(app);
+        let table = view.table(app).read(app);
         let delegate = table.delegate();
         assert_eq!(delegate.columns_count(app), 2);
         assert_eq!(delegate.column(1, app).name.as_ref(), "secret");
@@ -474,7 +475,8 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
 
     view.update(cx, |view, cx| {
         assert_eq!(
-            view.table.update(cx, |table, _| table.delegate_mut().label_of(0, 1).0),
+            view.table(cx)
+                .update(cx, |table, _| table.delegate_mut().label_of(0, 1).0),
             "AP9B"
         );
         view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
@@ -515,7 +517,8 @@ fn binary_display_mode_controls_preview_detail_and_edit_without_changing_value_t
     });
     view.update(cx, |view, cx| {
         assert_eq!(
-            view.table.update(cx, |table, _| table.delegate_mut().label_of(0, 1).0),
+            view.table(cx)
+                .update(cx, |table, _| table.delegate_mut().label_of(0, 1).0),
             "AP9C"
         );
     });
@@ -596,7 +599,7 @@ fn pinned_columns_stay_visible_after_scroll_and_tab_reopen(cx: &mut TestAppConte
     cx.run_until_parked();
 
     view.update(cx, |view, cx| {
-        view.table.update(cx, |table, cx| table.scroll_to_col(59, cx))
+        view.table(cx).update(cx, |table, cx| table.scroll_to_col(59, cx))
     });
     cx.run_until_parked();
     cx.update(|window, cx| {
@@ -621,7 +624,7 @@ fn pinned_columns_stay_visible_after_scroll_and_tab_reopen(cx: &mut TestAppConte
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let table = view.table.read(cx);
+        let table = view.table(cx).read(cx);
         assert_eq!(table.delegate().column(0, cx).fixed, Some(ColumnFixed::Left));
         assert_eq!(table.delegate().column(1, cx).fixed, Some(ColumnFixed::Left));
         assert_eq!(table.delegate().column(2, cx).fixed, None);
@@ -657,7 +660,7 @@ fn pinned_and_hidden_columns_keep_the_last_cell_inside_the_scroll_viewport(cx: &
     cx.update(|window, cx| view.update(cx, |view, cx| view.hide_column(15, "column_15", window, cx)));
     cx.run_until_parked();
     view.update(cx, |view, cx| {
-        view.table.update(cx, |table, _| {
+        view.table(cx).update(cx, |table, _| {
             let offset_past_scroll_end = gpui::point(gpui::px(-10_000.0), gpui::px(0.0));
             table.horizontal_scroll_handle.set_offset(offset_past_scroll_end);
         })
@@ -742,7 +745,7 @@ fn dragging_the_pinned_grid_scrollbar_reaches_the_last_column(cx: &mut TestAppCo
     let (viewport, offset, max_offset, preceding_cell, preceding_header, last_cell, last_header) =
         cx.update(|window, cx| {
             let (viewport, offset, max_offset) = view.read_with(cx, |view, cx| {
-                let handle = &view.table.read(cx).horizontal_scroll_handle;
+                let handle = &view.table(cx).read(cx).horizontal_scroll_handle;
                 (handle.viewport_bounds(), handle.offset(), handle.max_offset())
             });
             let preceding_cell = window
@@ -899,7 +902,7 @@ fn fitting_visible_columns_preserves_the_width_of_hidden_columns(cx: &mut TestAp
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let table = view.table.read(cx);
+        let table = view.table(cx).read(cx);
         assert_eq!(table.col_width(1), Some(gpui::px(320.0)));
         assert!(table.col_width(0).unwrap() < gpui::px(320.0));
     });
@@ -953,7 +956,7 @@ fn narrow_column_headers_keep_pin_actions_in_the_menu(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.read_with(cx, |view, app| {
         assert_eq!(
-            view.table.read(app).delegate().column(0, app).fixed,
+            view.table(app).read(app).delegate().column(0, app).fixed,
             Some(ColumnFixed::Left)
         );
     });
@@ -1022,7 +1025,7 @@ fn result_grid_scrollbars_reserve_space_and_keep_the_last_cell_visible(cx: &mut 
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     view.read_with(cx, |view, app| {
-        let table = view.table.read(app);
+        let table = view.table(app).read(app);
         assert_eq!(table.selected_cell(), Some((4_999, 59)));
         let horizontal_viewport = table.horizontal_scroll_handle.viewport_bounds();
         let vertical_viewport = table.vertical_scroll_handle.0.borrow().base_handle.bounds();
@@ -1053,9 +1056,9 @@ fn the_column_chooser_lists_every_column_with_its_state_and_toggles_one(cx: &mut
             view.toggle_column(1, window, cx);
             let items = view.picker_items(cx);
             assert_eq!(items[1].subtitle, "Hidden");
-            assert_eq!(view.table.read(cx).delegate().hidden_column_count(), 1);
+            assert_eq!(view.table(cx).read(cx).delegate().hidden_column_count(), 1);
             view.toggle_column(1, window, cx);
-            assert_eq!(view.table.read(cx).delegate().hidden_column_count(), 0);
+            assert_eq!(view.table(cx).read(cx).delegate().hidden_column_count(), 0);
         })
     });
 }

@@ -3,12 +3,10 @@ use crate::*;
 impl GridView {
     pub(crate) fn pace_frame(&mut self, window: &mut Window, cx: &App) {
         let last = self.visible_count().saturating_sub(1);
+        let scroll = self.table(cx).read(cx).vertical_scroll_handle.clone();
         let Some(pace) = self.measure.pace.as_mut() else { return };
         let target = (f64::from(pace.step) / f64::from(pace.steps) * last as f64) as usize;
-        self.table
-            .read(cx)
-            .vertical_scroll_handle
-            .scroll_to_item_strict(target, ScrollStrategy::Top);
+        scroll.scroll_to_item_strict(target, ScrollStrategy::Top);
         pace.step += 1;
         if pace.step <= pace.steps {
             window.request_animation_frame();
@@ -80,7 +78,7 @@ impl GridView {
                 let moved = this.update(cx, |this, cx| {
                     let last = this.visible_count().saturating_sub(1);
                     let target = (f64::from(step) / f64::from(steps) * last as f64) as usize;
-                    this.table
+                    this.table(cx)
                         .read(cx)
                         .vertical_scroll_handle
                         .scroll_to_item_strict(target, ScrollStrategy::Top);

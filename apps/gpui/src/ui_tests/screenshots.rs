@@ -331,7 +331,8 @@ fn render_selection_scene(
                     editor.set_selected_range(selection.clone(), cx);
                     editor.focus_handle(cx)
                 });
-                window.focus(if editor_focused { &editor } else { &view.focus }, cx);
+                let grid = view.table_focus(cx);
+                window.focus(if editor_focused { &editor } else { &grid }, cx);
                 assert_eq!(view.sql_input.read(cx).selected_range(), selection);
                 assert_eq!(editor.is_focused(window), editor_focused);
             });

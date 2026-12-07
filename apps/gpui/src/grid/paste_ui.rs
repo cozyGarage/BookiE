@@ -51,7 +51,7 @@ impl GridView {
 
     fn paste_targets(&self, grid: &[Vec<Option<String>>], cx: &App) -> Result<Vec<PasteTarget>, String> {
         let cursor = self.grid.cell_cursor.ok_or("Click the cell to paste into first")?;
-        let projection = self.table.read(cx).delegate().clone_projection();
+        let projection = self.table(cx).read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
             .filter_map(|index| projection.source_index(index))
             .collect();
@@ -94,7 +94,7 @@ impl GridView {
             return Err("The clipboard text is larger than 1 MiB".into());
         }
         let cursor = self.grid.cell_cursor.ok_or("Click the cell to paste into first")?;
-        let projection = self.table.read(cx).delegate().clone_projection();
+        let projection = self.table(cx).read(cx).delegate().clone_projection();
         let displayed: Vec<usize> = (0..projection.len())
             .filter_map(|index| projection.source_index(index))
             .collect();
