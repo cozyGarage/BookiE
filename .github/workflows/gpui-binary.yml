@@ -51,8 +51,7 @@ jobs:
             libkrb5-dev xvfb xauth python3-xlib mesa-vulkan-drivers gnome-keyring
       - name: Build
         run: |
-          cargo build --release --locked -p bookie-gpui
-          cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
+          cargo build --release --locked -p bookie-gpui -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
       - name: Generate candidate dependency notices
         run: |
           CARGO_ABOUT="$(bash scripts/ensure-cargo-about.sh)"

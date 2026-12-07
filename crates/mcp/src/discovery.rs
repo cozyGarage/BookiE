@@ -241,14 +241,20 @@ pub(crate) async fn routine_source(
         identity_arguments: optional_arguments(args)?,
     };
     let lookup = bridge
-        .with_connection_controlled(token, id, control, move |connection: Arc<dyn Connection>, control| {
-            Box::pin(async move {
-                connection
-                    .routine_definition_controlled(&routine, &control)
-                    .await
-                    .map_err(|error| error.to_string())
-            })
-        })
+        .with_connection_controlled(
+            token,
+            id,
+            None,
+            control,
+            move |connection: Arc<dyn Connection>, control| {
+                Box::pin(async move {
+                    connection
+                        .routine_definition_controlled(&routine, &control)
+                        .await
+                        .map_err(|error| error.to_string())
+                })
+            },
+        )
         .await?;
     Ok(routine_json(lookup))
 }
@@ -265,9 +271,15 @@ pub(crate) async fn schema_context(
         None => None,
     };
     let context = bridge
-        .with_connection_controlled(token, id, control, move |connection: Arc<dyn Connection>, control| {
-            Box::pin(async move { collect_schema_context(connection.as_ref(), schema.as_deref(), &control).await })
-        })
+        .with_connection_controlled(
+            token,
+            id,
+            None,
+            control,
+            move |connection: Arc<dyn Connection>, control| {
+                Box::pin(async move { collect_schema_context(connection.as_ref(), schema.as_deref(), &control).await })
+            },
+        )
         .await?;
     Ok(context)
 }

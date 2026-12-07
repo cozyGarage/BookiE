@@ -57,6 +57,108 @@ impl super::ConnectionProvider for SavedDataQueryProvider {
     }
 }
 
+struct EngineSwappedProvider {
+    connection_id: uuid::Uuid,
+    asked_for: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl super::ConnectionProvider for EngineSwappedProvider {
+    async fn list_saved_connections(&self) -> Result<Vec<bookie_storage::SavedConnection>, String> {
+        SavedDataQueryProvider {
+            connection_id: self.connection_id,
+            driver_id: "postgres",
+        }
+        .list_saved_connections()
+        .await
+    }
+
+    async fn connection(
+        &self,
+        _connection_id: uuid::Uuid,
+        _principal: bookie_policy::Principal,
+    ) -> Result<Arc<dyn bookie_core::Connection>, String> {
+        Err("a data query must not open without naming its authorized engine".into())
+    }
+
+    async fn connection_for_driver(
+        &self,
+        _connection_id: uuid::Uuid,
+        _principal: bookie_policy::Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn bookie_core::Connection>, String> {
+        self.asked_for.lock().unwrap().push(driver_id.to_string());
+        Err("the open connection is a duckdb connection".into())
+    }
+}
+
+#[tokio::test]
+async fn data_queries_open_only_a_connection_of_the_authorized_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "reader".into(),
+            crate::auth::TokenPermissions::ReadOnly,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let provider = Arc::new(EngineSwappedProvider {
+        connection_id,
+        asked_for: std::sync::Mutex::new(Vec::new()),
+    });
+    let bridge = McpBridge::new(provider.clone(), store);
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let query = bridge
+        .execute_query(&token, connection_id, "SELECT 1")
+        .await
+        .unwrap_err();
+    let browse = bridge
+        .browse_table(&token, connection_id, None, "items".into(), 0, 10)
+        .await
+        .unwrap_err();
+
+    assert!(query.contains("duckdb"), "{query}");
+    assert!(browse.contains("duckdb"), "{browse}");
+    assert_eq!(*provider.asked_for.lock().unwrap(), vec!["postgres", "postgres"]);
+}
+
+#[tokio::test]
+async fn a_preview_opens_only_a_connection_of_the_engine_its_checks_assume() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(TokenStore::open(dir.path().join("tokens.json")).unwrap());
+    let connection_id = uuid::Uuid::new_v4();
+    let (_, bearer) = store
+        .issue(
+            "writer".into(),
+            crate::auth::TokenPermissions::ReadWrite,
+            vec![connection_id],
+            None,
+        )
+        .unwrap();
+    let provider = Arc::new(EngineSwappedProvider {
+        connection_id,
+        asked_for: std::sync::Mutex::new(Vec::new()),
+    });
+    let bridge = McpBridge::new(provider.clone(), store);
+    let token = bridge.authenticate(&bearer).unwrap();
+
+    let outcome = bridge
+        .execute_write_structured(
+            &token,
+            connection_id,
+            "CREATE TABLE t (id int)",
+            super::WriteMode::Preview,
+        )
+        .await;
+
+    assert!(outcome.is_err());
+    assert_eq!(*provider.asked_for.lock().unwrap(), vec!["postgres"]);
+}
+
 #[test]
 fn bridge_shutdown_cancels_every_owned_operation_control() {
     let dir = tempfile::tempdir().unwrap();
@@ -498,7 +600,7 @@ fn a_quote_in_a_mysql_table_name_is_escaped_in_the_engine_check() {
 }
 
 #[test]
-fn read_only_data_queries_require_an_enforced_engine_boundary() {
+fn read_only_data_queries_require_an_enforced_engine_boundary_and_deny_unknown_engines() {
     for driver_id in [
         "cassandra",
         "clickhouse",
@@ -510,6 +612,10 @@ fn read_only_data_queries_require_an_enforced_engine_boundary() {
         "postgres",
         "redis",
         "sqlite",
+        "Postgres",
+        "postgresql",
+        "unknown",
+        "",
     ] {
         let expected = matches!(driver_id, "mysql" | "postgres" | "sqlite");
         assert_eq!(

@@ -148,8 +148,7 @@ jobs:
           echo "GPUI Linux runtime floor: glibc 2.39 or newer" >> "$GITHUB_STEP_SUMMARY"
       - name: Build GPUI
         run: |
-          cargo build --release --locked -p bookie-gpui
-          cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
+          cargo build --release --locked -p bookie-gpui -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
           CARGO_ABOUT="$(bash scripts/ensure-cargo-about.sh)"
           export CARGO_ABOUT
           python3 scripts/update-third-party-notices.py --gpui-output "${CARGO_TARGET_DIR}/THIRD_PARTY_NOTICES.md"
@@ -222,8 +221,7 @@ jobs:
           echo "GPUI macOS runner: $(sw_vers -productVersion) arm64 (Apple Metal)" >> "$GITHUB_STEP_SUMMARY"
       - name: Build GPUI
         run: |
-          cargo build --release --locked -p bookie-gpui
-          cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
+          cargo build --release --locked -p bookie-gpui -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
           python3 scripts/update-third-party-notices.py --gpui-output "${CARGO_TARGET_DIR}/THIRD_PARTY_NOTICES.md"
       - name: Package GPUI macOS
         env:

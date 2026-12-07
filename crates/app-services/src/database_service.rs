@@ -774,8 +774,13 @@ impl DatabaseService {
         id: Uuid,
         principal: Principal,
     ) -> Option<(Arc<PolicyGuard>, ConnectionIdentity)> {
-        self.build_guard_with_identity(id, principal, None)
+        self.build_guard_with_identity(id, principal, None, None)
             .map(|(guard, identity)| (Arc::new(guard), identity))
+    }
+
+    pub fn handle_for_driver(&self, id: Uuid, principal: Principal, driver_id: &str) -> Option<Arc<dyn Connection>> {
+        self.build_guard_with_identity(id, principal, None, Some(driver_id))
+            .map(|(guard, _)| Arc::new(guard) as Arc<dyn Connection>)
     }
 
     /// The same guarded handle as [`handle`], kept as its concrete type so
@@ -795,7 +800,7 @@ impl DatabaseService {
     }
 
     pub(crate) fn guard_for_generation(&self, id: Uuid, generation: Uuid, principal: Principal) -> Option<PolicyGuard> {
-        self.build_guard_with_identity(id, principal, Some(generation))
+        self.build_guard_with_identity(id, principal, Some(generation), None)
             .map(|(guard, _)| guard)
     }
 
@@ -804,6 +809,7 @@ impl DatabaseService {
         id: Uuid,
         principal: Principal,
         generation: Option<Uuid>,
+        driver_id: Option<&str>,
     ) -> Option<(PolicyGuard, ConnectionIdentity)> {
         let maintenance = self
             .snapshot_maintenance
@@ -818,6 +824,9 @@ impl DatabaseService {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let entry = entries.get(&id)?;
         if generation.is_some_and(|generation| generation != entry.generation) {
+            return None;
+        }
+        if driver_id.is_some_and(|driver_id| driver_id != entry.metadata.driver_id) {
             return None;
         }
         let inner = entry.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

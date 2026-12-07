@@ -26,6 +26,14 @@ use crate::tokens::{McpToken, TokenStore};
 pub trait ConnectionProvider: Send + Sync {
     async fn list_saved_connections(&self) -> Result<Vec<SavedConnection>, String>;
     async fn connection(&self, connection_id: Uuid, principal: Principal) -> Result<Arc<dyn Connection>, String>;
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        _driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        self.connection(connection_id, principal).await
+    }
     async fn session_epoch(&self, _connection_id: Uuid) -> Option<String> {
         None
     }
@@ -225,7 +233,8 @@ impl McpBridge {
         T: Send,
     {
         let control = self.start_connection_operation(token, connection_id)?;
-        self.with_connection_controlled(token, connection_id, control, f).await
+        self.with_connection_controlled(token, connection_id, None, control, f)
+            .await
     }
 
     pub(crate) fn ensure_operation_active(&self, control: &OperationControl) -> Result<(), String> {
@@ -247,6 +256,7 @@ impl McpBridge {
         &self,
         token: &McpToken,
         connection_id: Uuid,
+        driver_id: Option<&str>,
         control: OperationControl,
         f: F,
     ) -> Result<T, String>
@@ -263,7 +273,17 @@ impl McpBridge {
             client: Some(token.name.clone()),
             model: None,
         };
-        let conn = bookie_core::run_cancellable_setup(self.provider.connection(connection_id, principal), &control)
+        let open = async {
+            match driver_id {
+                Some(driver_id) => {
+                    self.provider
+                        .connection_for_driver(connection_id, principal, driver_id)
+                        .await
+                }
+                None => self.provider.connection(connection_id, principal).await,
+            }
+        };
+        let conn = bookie_core::run_cancellable_setup(open, &control)
             .await
             .map_err(|error| error.to_string())??;
         f(conn, control).await
@@ -378,61 +398,68 @@ impl McpBridge {
             .min(bookie_core::MAX_QUERY_ROWS);
         let max_response_bytes = self.max_response_bytes;
         let sql = sql.to_string();
-        self.with_connection_controlled(token, connection_id, control, move |conn, control| {
-            Box::pin(async move {
-                let mut result = if matches!(driver_id.as_str(), "postgres" | "mysql") {
-                    let mut session = conn
-                        .open_pooled_session_controlled(&control)
-                        .await
-                        .map_err(|error| error.to_string())?;
-                    let begin_sql = if driver_id == "postgres" {
-                        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
-                    } else {
-                        "START TRANSACTION READ ONLY"
-                    };
-                    let begin = session.query_params_controlled(begin_sql, &[], &control).await;
-                    let result = match begin {
-                        Ok(_) => match session
-                            .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+        let opened_driver = driver_id.clone();
+        self.with_connection_controlled(
+            token,
+            connection_id,
+            Some(&opened_driver),
+            control,
+            move |conn, control| {
+                Box::pin(async move {
+                    let mut result = if matches!(driver_id.as_str(), "postgres" | "mysql") {
+                        let mut session = conn
+                            .open_pooled_session_controlled(&control)
                             .await
-                        {
-                            Ok(result) if session.is_usable() => session
-                                .query_params_controlled("ROLLBACK", &[], &control)
+                            .map_err(|error| error.to_string())?;
+                        let begin_sql = if driver_id == "postgres" {
+                            "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+                        } else {
+                            "START TRANSACTION READ ONLY"
+                        };
+                        let begin = session.query_params_controlled(begin_sql, &[], &control).await;
+                        let result = match begin {
+                            Ok(_) => match session
+                                .query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
                                 .await
-                                .map(|_| result),
-                            other => other,
-                        },
-                        Err(error) => Err(error),
+                            {
+                                Ok(result) if session.is_usable() => session
+                                    .query_params_controlled("ROLLBACK", &[], &control)
+                                    .await
+                                    .map(|_| result),
+                                other => other,
+                            },
+                            Err(error) => Err(error),
+                        };
+                        let close = session.close().await;
+                        match (result, close) {
+                            (Err(error), _) | (Ok(_), Err(error)) => return Err(error.to_string()),
+                            (Ok(result), Ok(())) => result,
+                        }
+                    } else {
+                        conn.query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
+                            .await
+                            .map_err(|error| error.to_string())?
                     };
-                    let close = session.close().await;
-                    match (result, close) {
-                        (Err(error), _) | (Ok(_), Err(error)) => return Err(error.to_string()),
-                        (Ok(result), Ok(())) => result,
+                    check_pre_dispatch(&control).map_err(|error| error.to_string())?;
+                    let mut remaining = max_rows;
+                    let mut bytes_left = max_response_bytes;
+                    for result_set in &mut result.result_sets {
+                        let rows = result_set.rows.len();
+                        if rows > remaining {
+                            result_set.rows.truncate(remaining);
+                            result_set.truncated = true;
+                            result.truncated = true;
+                        }
+                        if keep_rows_within_bytes(result_set, &mut bytes_left) {
+                            result.truncated = true;
+                        }
+                        remaining = remaining.saturating_sub(result_set.rows.len());
                     }
-                } else {
-                    conn.query_result_sets_bounded_controlled(&sql, &[], max_rows, max_response_bytes, &control)
-                        .await
-                        .map_err(|error| error.to_string())?
-                };
-                check_pre_dispatch(&control).map_err(|error| error.to_string())?;
-                let mut remaining = max_rows;
-                let mut bytes_left = max_response_bytes;
-                for result_set in &mut result.result_sets {
-                    let rows = result_set.rows.len();
-                    if rows > remaining {
-                        result_set.rows.truncate(remaining);
-                        result_set.truncated = true;
-                        result.truncated = true;
-                    }
-                    if keep_rows_within_bytes(result_set, &mut bytes_left) {
-                        result.truncated = true;
-                    }
-                    remaining = remaining.saturating_sub(result_set.rows.len());
-                }
-                check_pre_dispatch(&control).map_err(|error| error.to_string())?;
-                Ok(result)
-            })
-        })
+                    check_pre_dispatch(&control).map_err(|error| error.to_string())?;
+                    Ok(result)
+                })
+            },
+        )
         .await
     }
 
@@ -540,7 +567,7 @@ impl McpBridge {
             result.truncated |= limit > capped;
             return Ok(result);
         }
-        self.with_connection_controlled(token, connection_id, control, move |conn, control| {
+        self.with_connection_controlled(token, connection_id, Some(&driver_id), control, move |conn, control| {
             Box::pin(async move {
                 let mut result = conn
                     .fetch_rows_controlled(schema.as_deref(), &table, offset, capped, &control)
@@ -616,19 +643,36 @@ impl McpBridge {
         {
             return Err(McpToolError::preview_binding_refused());
         }
-        let connection =
-            bookie_core::run_cancellable_setup(self.provider.connection(connection_id, principal), &control)
-                .await
-                .map_err(|_| McpToolError::request_failed())?
-                .map_err(McpToolError::from)?;
+        let preview_driver = match mode {
+            WriteMode::Preview => Some(
+                self.driver_id_for_controlled(connection_id, &control)
+                    .await
+                    .map_err(|_| McpToolError::preview_refused_before_start())?,
+            ),
+            WriteMode::Commit(_) => None,
+        };
+        let open = async {
+            match preview_driver.as_deref() {
+                Some(driver_id) => {
+                    self.provider
+                        .connection_for_driver(connection_id, principal, driver_id)
+                        .await
+                }
+                None => self.provider.connection(connection_id, principal).await,
+            }
+        };
+        let connection = bookie_core::run_cancellable_setup(open, &control)
+            .await
+            .map_err(|_| McpToolError::request_failed())?
+            .map_err(McpToolError::from)?;
         let sql = sql.to_string();
         let epoch = self.provider.session_epoch(connection_id).await;
         let binding = PreviewBinding::new(&sql, connection_id, token.id, token.permissions, epoch);
-        let committing = match mode {
-            WriteMode::Preview => {
+        let committing = match (mode, preview_driver) {
+            (WriteMode::Preview, Some(driver_id)) => {
                 let preview_id = Uuid::new_v4();
                 let control = control.with_correlation(preview_id);
-                let rows_affected = self.preview_write(&connection, connection_id, &sql, &control).await?;
+                let rows_affected = self.preview_write(&connection, &driver_id, &sql, &control).await?;
                 self.previews.register(preview_id, binding);
                 return Ok(WriteOutcome::Preview {
                     rows_affected,
@@ -636,7 +680,8 @@ impl McpBridge {
                     preview_id,
                 });
             }
-            WriteMode::Commit(preview_id) => preview_id,
+            (WriteMode::Commit(preview_id), _) => preview_id,
+            (WriteMode::Preview, None) => return Err(McpToolError::preview_refused_before_start()),
         };
         if !self.previews.consume(committing, &binding) {
             return Err(McpToolError::preview_binding_refused());
@@ -654,14 +699,11 @@ impl McpBridge {
     async fn preview_write(
         &self,
         connection: &Arc<dyn Connection>,
-        connection_id: Uuid,
+        driver_id: &str,
         sql: &str,
         control: &OperationControl,
     ) -> Result<u64, McpToolError> {
-        let Ok(driver_id) = self.driver_id_for_controlled(connection_id, control).await else {
-            return Err(McpToolError::preview_refused_before_start());
-        };
-        if preview_may_implicitly_commit(&driver_id, sql) {
+        if preview_may_implicitly_commit(driver_id, sql) {
             return Err(McpToolError::preview_refused_before_start());
         }
         let mut transaction = connection.begin_controlled(control).await.map_err(|error| {
@@ -671,7 +713,7 @@ impl McpBridge {
             }
             outcome
         })?;
-        let refused = touches_nontransactional_table(transaction.as_mut(), &driver_id, sql, control).await;
+        let refused = touches_nontransactional_table(transaction.as_mut(), driver_id, sql, control).await;
         let result = if refused {
             Err(DriverError::ReadOnly)
         } else {
