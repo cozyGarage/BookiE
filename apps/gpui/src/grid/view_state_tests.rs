@@ -142,11 +142,9 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
         append(&source, &spool, index, "streamed row");
     }
     let run = Cell::new(None);
-    let selected = view.read_with(cx, |view, _cx| {
-        view.run_tabs
-            .slots
-            .get(view.run_tabs.active)
-            .map(|slot| slot.run.number)
+    let selected = view.read_with(cx, |view, cx| {
+        let runs = view.runs(cx);
+        runs.slots.get(runs.active).map(|slot| slot.run.number)
     });
     view.update(cx, |view, cx| {
         show_query(view, cx);
@@ -158,7 +156,7 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     cx.debug_bounds("grid-table-viewport").expect("query grid is rendered");
-    let query_table = view.read_with(cx, |view, cx| view.query_pane.read(cx).table.clone());
+    let query_table = view.read_with(cx, |view, cx| view.query_pane(cx).read(cx).table.clone());
     query_table.update(cx, |table, cx| {
         table
             .vertical_scroll_handle
@@ -171,7 +169,8 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
     let before = view.read_with(cx, |view, cx| {
-        let query = view.query_pane.read(cx);
+        let pane = view.query_pane(cx);
+        let query = pane.read(cx);
         let table = query.table.read(cx);
         (
             query.view.selection,
@@ -192,7 +191,8 @@ fn a_streamed_page_keeps_the_query_grid_selection_and_scroll(cx: &mut TestAppCon
     cx.update(|window, cx| window.render_frame(cx));
 
     view.read_with(cx, |view, cx| {
-        let query = view.query_pane.read(cx);
+        let pane = view.query_pane(cx);
+        let query = pane.read(cx);
         let table = query.table.read(cx);
         assert_eq!(query.view.pager.total(), 129);
         assert_eq!(query.view.selection, before.0);
