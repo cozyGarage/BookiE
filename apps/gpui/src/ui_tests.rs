@@ -3204,6 +3204,25 @@ fn a_pending_theme_save_blocks_window_close_until_it_finishes(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn discard_confirmation_keeps_window_open_while_settings_are_saving(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.close_confirm = true;
+            view.choose_theme("BookiE Dark", window, cx);
+            view.discard_and_close(window, cx);
+        });
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.close_confirm);
+        assert_eq!(
+            view.status,
+            "Settings are saving; wait for them to finish before closing the window"
+        );
+    });
+}
+
+#[gpui::test]
 fn font_edits_save_once_after_typing_pauses(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {
