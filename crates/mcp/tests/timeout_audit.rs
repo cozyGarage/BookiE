@@ -332,6 +332,18 @@ impl ConnectionProvider for GuardedProvider {
         };
         Ok(Arc::new(PolicyGuard::new(self.connection.clone(), context)))
     }
+
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if driver_id != "postgres" {
+            return Err("authorized engine mismatch".into());
+        }
+        self.connection(connection_id, principal).await
+    }
 }
 
 #[tokio::test]

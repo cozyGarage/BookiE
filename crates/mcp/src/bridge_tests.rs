@@ -6,6 +6,44 @@ use super::{
 };
 use crate::tokens::TokenStore;
 use bookie_core::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct UnverifiedProvider {
+    connection_calls: AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl super::ConnectionProvider for UnverifiedProvider {
+    async fn list_saved_connections(&self) -> Result<Vec<bookie_storage::SavedConnection>, String> {
+        Ok(Vec::new())
+    }
+
+    async fn connection(
+        &self,
+        _connection_id: uuid::Uuid,
+        _principal: bookie_policy::Principal,
+    ) -> Result<Arc<dyn bookie_core::Connection>, String> {
+        self.connection_calls.fetch_add(1, Ordering::Relaxed);
+        Err("unchecked connection was requested".into())
+    }
+}
+
+#[tokio::test]
+async fn default_driver_bound_open_does_not_fall_back_to_unchecked_connection() {
+    let provider = UnverifiedProvider {
+        connection_calls: AtomicUsize::new(0),
+    };
+    let result = super::ConnectionProvider::connection_for_driver(
+        &provider,
+        uuid::Uuid::new_v4(),
+        bookie_policy::Principal::human_gui(),
+        "postgres",
+    )
+    .await;
+
+    assert!(result.is_err());
+    assert_eq!(provider.connection_calls.load(Ordering::Relaxed), 0);
+}
 
 struct NoProvider;
 

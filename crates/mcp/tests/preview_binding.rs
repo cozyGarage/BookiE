@@ -144,6 +144,18 @@ impl ConnectionProvider for Provider {
         Ok(self.connection.clone())
     }
 
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        if driver_id != "postgres" {
+            return Err("authorized engine mismatch".into());
+        }
+        self.connection(connection_id, principal).await
+    }
+
     async fn session_epoch(&self, _: Uuid) -> Option<String> {
         self.epoch.lock().unwrap().clone()
     }
