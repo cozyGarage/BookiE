@@ -235,7 +235,6 @@ pub struct CopyIn<'a> {
     pub terminated: bool,
 }
 
-/// Maximum inline PostgreSQL COPY payload accepted by BookiE.
 pub const MAX_COPY_DATA_BYTES: usize = 64 * 1024 * 1024;
 
 pub fn copy_in_parts<'a>(unit: &'a str, driver_id: &str) -> Option<CopyIn<'a>> {
