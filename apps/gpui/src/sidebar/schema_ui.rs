@@ -316,7 +316,7 @@ mod tests {
                     window,
                     cx,
                 );
-                assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+                assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
                 assert!(view.status.contains("not empty"), "{}", view.status);
                 view.set_sql_text("", window, cx);
                 view.show_template(
@@ -325,7 +325,7 @@ mod tests {
                     window,
                     cx,
                 );
-                assert_eq!(view.sql_input.read(cx).value(), "CREATE DATABASE \"new_database\";");
+                assert_eq!(view.sql_input(cx).read(cx).value(), "CREATE DATABASE \"new_database\";");
             });
         });
     }

@@ -241,8 +241,8 @@ impl GridView {
     }
 
     fn add_cancelled_transaction_run(&mut self, sql: &str, elapsed: std::time::Duration, cx: &mut gpui::App) {
-        if self.add_cancelled_run(sql, elapsed) && self.grid_is_query {
-            self.activate_run(self.run_tabs.slots.len() - 1, cx);
+        if self.add_cancelled_run(sql, elapsed, cx) && self.grid_is_query {
+            self.activate_run(self.runs(cx).slots.len() - 1, cx);
         }
     }
 

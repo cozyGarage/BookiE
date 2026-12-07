@@ -362,15 +362,15 @@ impl GridView {
         card(theme).child(card_title("Query history", theme)).child(content)
     }
 
-    pub(crate) fn status_shows_grid(&self) -> bool {
+    pub(crate) fn status_shows_grid(&self, cx: &gpui::App) -> bool {
         self.on_table_tab()
             || (self.tabs.current() == &bookie_gpui::shell::Tab::Query
-                && !self.run_tabs.slots.is_empty()
-                && !self.private_activity_result())
+                && !self.runs(cx).slots.is_empty()
+                && !self.private_activity_result(cx))
     }
 
     pub(crate) fn status_count_text(&self, compact: bool, cx: &gpui::App) -> String {
-        if compact || !self.status_shows_grid() {
+        if compact || !self.status_shows_grid(cx) {
             return String::new();
         }
         footer_columns(self.grid(cx).source.columns().len())
@@ -380,7 +380,7 @@ impl GridView {
         #[cfg(test)]
         crate::render_probe::hit("status_bar");
         let compact = window_width < size::STATUS_COMPACT_WIDTH;
-        let grid = self.status_shows_grid();
+        let grid = self.status_shows_grid(cx);
         let rows = self.status_count_text(compact, cx);
         let sql = (grid && !compact)
             .then(|| self.grid(cx).source.executed_sql())
@@ -460,7 +460,7 @@ impl GridView {
             .child(status)
             .children(details)
             .children(count_rows)
-            .when(!compact && !self.private_activity_result(), |bar| {
+            .when(!compact && !self.private_activity_result(cx), |bar| {
                 bar.children(self.selection_stats_segment(theme, cx))
             })
             .children(elapsed.map(|time| div().flex_none().child(time)))

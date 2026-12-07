@@ -48,7 +48,7 @@ impl GridView {
             self.status = "A save is running; wait for it to finish first".into();
             return true;
         }
-        if !Self::pane_has_edits(self.shown_table_pane(), cx) {
+        if !Self::pane_has_edits(&self.shown_table_pane(cx), cx) {
             return false;
         }
         self.status = "Discard all view-only edits using Commands before reloading or sorting".into();
@@ -125,7 +125,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let pane = self.shown_table_pane().clone();
+        let pane = self.shown_table_pane(cx);
         let label = sort_label(&keys);
         let sort = (!keys.is_empty()).then(|| keys.clone());
         let current_session = session.clone();
@@ -214,7 +214,7 @@ impl GridView {
         };
         let source = self.grid(cx).source.clone();
         let source_for_apply = source.clone();
-        let pane = self.active_pane().clone();
+        let pane = self.active_pane(cx);
         let label = sort_label(&keys);
         self.status = format!("Sorting {label}…");
         self.begin_background_with_context(
@@ -223,7 +223,7 @@ impl GridView {
             move |cancel| crate::local_sort::sorted_source_indices(source.as_ref(), source_indices, &order, &cancel),
             move |this, result, cx| {
                 let view = &pane.read(cx).view;
-                if this.active_pane() != &pane
+                if this.active_pane(cx) != pane
                     || view.compare.is_some()
                     || !this.uses_local_sort()
                     || !std::sync::Arc::ptr_eq(&view.source, &source_for_apply)
@@ -383,7 +383,7 @@ impl GridView {
         self.clear_fk_peek();
         self.row_inspector.reset();
         if !self.live.as_ref().is_some_and(|live| Arc::ptr_eq(live, &session)) {
-            self.invalidate_query();
+            self.invalidate_query(cx);
             self.invalidate_tools();
             self.invalidate_grid_work();
             self.params.rows.clear();
@@ -421,9 +421,11 @@ impl GridView {
         self.sidebar.fields.clear();
         self.sidebar.collapsed_schemas = Default::default();
         self.sidebar.hidden_schemas.clear();
-        self.run_tabs.slots.clear();
-        self.run_tabs.active = 0;
-        self.run_tabs.next_number = 1;
+        self.update_runs(cx, |runs| {
+            runs.slots.clear();
+            runs.active = 0;
+            runs.next_number = 1;
+        });
         self.clear_query_pane(cx);
         self.clear_result_plan();
     }
@@ -457,7 +459,7 @@ impl GridView {
                     let diagram = this.save.diagram_after_reconnect.take();
                     let retained_query = this.live.is_some()
                         && this.search.origin.as_ref() != Some(&origin)
-                        && !this.sql_input.read(cx).value().trim().is_empty();
+                        && !this.sql_input(cx).read(cx).value().trim().is_empty();
                     if this.connect_live(table, cx) {
                         this.sidebar.failed_connect = None;
                         this.search.origin = Some(origin);
@@ -490,7 +492,7 @@ impl GridView {
             return false;
         }
         self.clear_edits(cx);
-        Self::reset_find_cursor(&self.query_pane, cx);
+        Self::reset_find_cursor(&self.query_pane(cx), cx);
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
             Opened::Table(table) => {
@@ -502,8 +504,8 @@ impl GridView {
                 let origin = format!("{} · {} · read-only", session.driver_id, session.label);
                 let source: Source = Arc::new(EmptySource(origin));
                 self.table_panes.clear();
-                Self::reset_pane_view(&self.query_pane, source, cx);
-                self.run_tabs.shown = None;
+                Self::reset_pane_view(&self.query_pane(cx), source, cx);
+                self.update_runs(cx, |runs| runs.shown = None);
                 self.tabs.items.truncate(1);
                 self.tabs.open_query();
                 self.attach_session(session, table_info(""), cx);
@@ -519,10 +521,10 @@ impl GridView {
     }
 
     pub(crate) fn has_view_edits(&self, cx: &gpui::App) -> bool {
-        self.panes().any(|pane| {
+        self.panes(cx).any(|pane| {
             let edit = &pane.read(cx).cell_edit;
             edit.active.is_some() || !edit.edits.is_empty()
-        }) || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
+        }) || self.runs(cx).slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
     pub(crate) fn reject_view_edits(&mut self, cx: &gpui::App) -> bool {
@@ -543,9 +545,11 @@ impl GridView {
         self.save.checks.clear();
         self.update_cell_edit(cx, |edit| edit.active = None);
         self.clear_edits(cx);
-        for slot in &mut self.run_tabs.slots {
-            slot.edits.clear();
-        }
+        self.update_runs(cx, |runs| {
+            for slot in &mut runs.slots {
+                slot.edits.clear();
+            }
+        });
         self.status = "Discarded all view-only edits".into();
     }
 
@@ -684,7 +688,7 @@ impl GridView {
                 if this.loads.generation == generation {
                     this.table_load_owner = None;
                 }
-                let shown = this.shows_table_grid_for(&reloaded) && this.shown_table_pane() == &pane;
+                let shown = this.shows_table_grid_for(&reloaded) && this.shown_table_pane(cx) == pane;
                 if current_load && shown {
                     this.show_reload_after_save(done, checked, loaded, cx);
                     this.start_fk_labels(cx);
@@ -897,7 +901,7 @@ mod tests {
                 });
             view.cache_loaded_table(
                 view.grid_table().clone(),
-                view.shown_table_pane().read(cx).view.source.clone(),
+                view.shown_table_pane(cx).read(cx).view.source.clone(),
                 cx,
             );
             assert!(view.row_inspector.references.is_empty());

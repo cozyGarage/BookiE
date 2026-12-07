@@ -29,7 +29,7 @@ fn apply(change: &SnippetChange) -> Result<(String, Vec<Snippet>), String> {
 
 impl GridView {
     pub(crate) fn save_editor_as_snippet(&mut self, name: &str, cx: &mut Context<Self>) {
-        let body = self.sql_input.read(cx).value().to_string();
+        let body = self.sql_input(cx).read(cx).value().to_string();
         if body.trim().is_empty() {
             self.status = "Type some SQL first, then save it as a snippet".into();
             cx.notify();
@@ -86,7 +86,7 @@ mod tests {
 
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input
+                view.sql_input(cx)
                     .update(cx, |input, cx| input.set_value("   ", window, cx));
                 view.save_editor_as_snippet(&name, cx);
             })
@@ -99,7 +99,7 @@ mod tests {
 
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input
+                view.sql_input(cx)
                     .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
                 view.save_editor_as_snippet(&name, cx);
             })
@@ -112,7 +112,7 @@ mod tests {
 
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input
+                view.sql_input(cx)
                     .update(cx, |input, cx| input.set_value("SELECT 2", window, cx));
                 view.save_editor_as_snippet(&name, cx);
             })

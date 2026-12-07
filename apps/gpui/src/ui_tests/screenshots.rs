@@ -271,14 +271,15 @@ fn run_query_and_wait(
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
     })
     .expect("start the query");
-    wait_for(cx, window, view, "the query result", |view, _| {
+    wait_for(cx, window, view, "the query result", |view, cx| {
         view.panel.running.is_none()
-            && view.run_tabs.slots.last().is_some_and(|slot| {
+            && view.runs(cx).slots.last().is_some_and(|slot| {
                 slot.failure.is_none()
                     && slot
                         .source
@@ -345,14 +346,14 @@ fn render_selection_scene(
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
                 view.sync_grid_owner(cx);
-                let editor = view.sql_input.update(cx, |editor, cx| {
+                let editor = view.sql_input(cx).update(cx, |editor, cx| {
                     editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
                     editor.set_selected_range(selection.clone(), cx);
                     editor.focus_handle(cx)
                 });
                 let grid = view.table_focus(cx);
                 window.focus(if editor_focused { &editor } else { &grid }, cx);
-                assert_eq!(view.sql_input.read(cx).selected_range(), selection);
+                assert_eq!(view.sql_input(cx).read(cx).selected_range(), selection);
                 assert_eq!(editor.is_focused(window), editor_focused);
             });
         })
@@ -361,7 +362,7 @@ fn render_selection_scene(
         cx.update_window(window, |_, window, cx| {
             assert!(window.is_window_active());
             assert_eq!(
-                view.read(cx).sql_input.read(cx).focus_handle(cx).is_focused(window),
+                view.read(cx).sql_input(cx).read(cx).focus_handle(cx).is_focused(window),
                 editor_focused
             );
         })

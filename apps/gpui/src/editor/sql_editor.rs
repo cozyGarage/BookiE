@@ -367,7 +367,7 @@ impl GridView {
     }
 
     pub(crate) fn can_open_external_sql(&mut self, cx: &mut Context<Self>) -> bool {
-        let current = self.sql_input.read(cx).value();
+        let current = self.sql_input(cx).read(cx).value();
         let unchanged_activity = self.search.sql_file.activity_sql.as_deref() == Some(current.as_ref());
         if self.tabs.items.contains(&bookie_gpui::shell::Tab::Query) && !current.is_empty() && !unchanged_activity {
             self.status = "The query editor is not empty; save it if needed, then close or clear it before opening another statement".into();
@@ -380,10 +380,10 @@ impl GridView {
     pub(crate) fn set_sql_text(&mut self, text: impl Into<InputContent>, window: &mut Window, cx: &mut Context<Self>) {
         self.recovered_query_context = None;
         self.search.sql_file.activity_sql = None;
-        self.sql_input
+        self.sql_input(cx)
             .update(cx, |editor, cx| editor.set_value(text, window, cx));
         self.forget_bookmarks();
-        self.sql_mark_revision.advance();
+        self.sql_mark_revision(cx).advance();
     }
 
     pub(crate) fn install_sql_completion(editor: &mut EditorState, view: WeakEntity<Self>) {
@@ -404,7 +404,7 @@ impl GridView {
 
     pub(crate) fn refresh_sql_diagnostic(&self, cx: &mut Context<Self>) {
         if self
-            .sql_input
+            .sql_input(cx)
             .read(cx)
             .diagnostics()
             .is_some_and(|diagnostics| !diagnostics.is_empty())
@@ -421,7 +421,7 @@ impl GridView {
         let Some((sql, position, _, source)) = &self.panel.error_location else {
             return;
         };
-        self.sql_input.update(cx, |editor, cx| {
+        self.sql_input(cx).update(cx, |editor, cx| {
             let Some((_, bytes)) =
                 crate::run_cursor_ui::mapped_error_location(editor.value().as_ref(), sql, *position, source.as_ref())
             else {
@@ -452,11 +452,11 @@ impl GridView {
                 return;
             }
         };
-        let selection = self.sql_input.read(cx).selected_range();
+        let selection = self.sql_input(cx).read(cx).selected_range();
         let start = selection.start;
         let session = SqlSnippetSession::new(expansion.tab_stops, start);
-        self.sql_snippet_session = None;
-        self.sql_input.update(cx, |editor, cx| {
+        self.query_tab.update(cx, |tab, _| tab.snippet_session = None);
+        self.sql_input(cx).update(cx, |editor, cx| {
             editor.set_selected_range(selection, cx);
             editor.replace(SharedString::from(expansion.text), window, cx);
             if let Some(session) = &session {
@@ -467,36 +467,37 @@ impl GridView {
             }
             editor.focus(window, cx);
         });
-        self.sql_snippet_session = session;
+        self.query_tab.update(cx, |tab, _| tab.snippet_session = session);
     }
 
-    pub(crate) fn update_sql_snippet_edits(&mut self, event: &InputEditsEvent) {
-        let Some(mut session) = self.sql_snippet_session.take() else {
-            return;
-        };
-        if session.ignore_initial_edit {
-            session.ignore_initial_edit = false;
-            self.sql_snippet_session = Some(session);
-            return;
-        }
-        if event.edits().iter().all(|(edit, _)| session.apply_edit(*edit)) {
-            self.sql_snippet_session = Some(session);
-        }
+    pub(crate) fn update_sql_snippet_edits(&mut self, event: &InputEditsEvent, cx: &mut App) {
+        self.query_tab.update(cx, |tab, _| {
+            let Some(session) = &mut tab.snippet_session else {
+                return;
+            };
+            if session.ignore_initial_edit {
+                session.ignore_initial_edit = false;
+                return;
+            }
+            if !event.edits().iter().all(|(edit, _)| session.apply_edit(*edit)) {
+                tab.snippet_session = None;
+            }
+        });
     }
 
     pub(crate) fn move_sql_snippet_tab_stop(&mut self, backwards: bool, cx: &mut Context<Self>) -> bool {
-        let Some(mut session) = self.sql_snippet_session.take() else {
+        let Some(mut session) = self.query_tab.update(cx, |tab, _| tab.snippet_session.take()) else {
             return false;
         };
-        let selection = self.sql_input.read(cx).selected_range();
+        let selection = self.sql_input(cx).read(cx).selected_range();
         if !session.active_contains(&selection) {
             return false;
         }
         let moved = session.move_to(backwards);
         if moved {
-            self.sql_input
+            self.sql_input(cx)
                 .update(cx, |editor, cx| session.select_active(editor, cx));
-            self.sql_snippet_session = Some(session);
+            self.query_tab.update(cx, |tab, _| tab.snippet_session = Some(session));
         }
         true
     }
@@ -635,7 +636,7 @@ mod interaction_tests {
         cx.simulate_keystrokes("ctrl-t");
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input.update(cx, |editor, cx| {
+                view.sql_input(cx).update(cx, |editor, cx| {
                     editor.set_value("SELECT o.c FROM orders o", window, cx);
                     editor.set_cursor_position(lsp_types::Position::new(0, 10), window, cx);
                     editor.focus(window, cx);
@@ -643,12 +644,12 @@ mod interaction_tests {
                 });
             });
         });
-        let editor = view.read_with(cx, |view, _| view.sql_input.clone());
+        let editor = view.read_with(cx, |view, cx| view.sql_input(cx));
         crate::ui_tests::test_kit::until_entity(&editor, cx, "completion menu", |editor| {
             editor.completion_menu_state().open
         });
         view.read_with(cx, |view, cx| {
-            let editor = view.sql_input.read(cx);
+            let editor = view.sql_input(cx).read(cx);
             let menu = editor.completion_menu_state();
             assert!(
                 menu.items
@@ -659,11 +660,11 @@ mod interaction_tests {
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
-            assert!(!view.sql_input.read(cx).completion_menu_state().open)
+            assert!(!view.sql_input(cx).read(cx).completion_menu_state().open)
         });
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input
+                view.sql_input(cx)
                     .update(cx, |editor, cx| editor.show_completions(window, cx))
             })
         });
@@ -673,7 +674,7 @@ mod interaction_tests {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         view.read_with(cx, |view, cx| {
-            assert!(view.sql_input.read(cx).value().contains("o.\"customer\""))
+            assert!(view.sql_input(cx).read(cx).value().contains("o.\"customer\""))
         });
     }
 }

@@ -62,7 +62,7 @@ impl GridView {
                 self.update_filters(cx, |filters| filters.rule.open = false);
                 self.tabs.open_query();
                 self.sync_grid_owner(cx);
-                let current = self.sql_input.read(cx).value().to_string();
+                let current = self.sql_input(cx).read(cx).value().to_string();
                 self.set_sql_text(editor_text_with(&current, &sql, text), window, cx);
                 self.focus_editor = true;
                 self.status = "Wrote the filtered query into the SQL editor; run it when ready".into();

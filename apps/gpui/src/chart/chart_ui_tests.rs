@@ -13,7 +13,8 @@ fn a_result_charts_its_totals_and_keeps_the_latest_picks_when_reopened(cx: &mut 
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
     });
@@ -97,7 +98,7 @@ fn replacing_and_closing_results_release_their_chart_rows_and_data(cx: &mut Test
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 if closing {
-                    view.close_run(view.run_tabs.active, cx);
+                    view.close_run(view.runs(cx).active, cx);
                 } else {
                     view.add_run(Some(view.grid(cx).source.clone()), cx);
                 }
@@ -133,7 +134,7 @@ fn a_late_chart_preparation_or_recalculation_cannot_restore_a_replaced_result(cx
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.edit_chart(|settings| settings.aggregate = Aggregate::Average, cx);
-            view.close_run(view.run_tabs.active, cx);
+            view.close_run(view.runs(cx).active, cx);
         })
     });
     cx.run_until_parked();
@@ -166,7 +167,8 @@ fn a_wide_result_keeps_the_number_controls_bounded(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| input.set_value(&sql, window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value(&sql, window, cx));
             view.run_query(cx);
         })
     });

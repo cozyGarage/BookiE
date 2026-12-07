@@ -488,15 +488,15 @@ fn a_window_too_narrow_for_both_panels_gives_the_grid_its_minimum_and_the_toggle
         cx.debug_bounds("sidebar-open-top-left").is_some(),
         "the toolbar offers to show the sidebar"
     );
-    view.read_with(cx, |view, _| assert!(view.sidebar.open && !view.sidebar_visible()));
+    view.read_with(cx, |view, cx| assert!(view.sidebar.open && !view.sidebar_visible(cx)));
     view.update(cx, |view, cx| {
-        view.toggle_sidebar();
+        view.toggle_sidebar(cx);
         cx.notify();
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("detail-sidebar").is_none());
     assert!(cx.debug_bounds("sidebar-resize").is_some());
-    view.read_with(cx, |view, _| assert!(view.sidebar_visible()));
+    view.read_with(cx, |view, cx| assert!(view.sidebar_visible(cx)));
 }
 
 #[gpui::test]
@@ -992,7 +992,8 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     let run = |cx: &mut gpui::VisualTestContext, sql: &str| {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx))
+                view.sql_input(cx)
+                    .update(cx, |input, cx| input.set_value(sql, window, cx))
             })
         });
         cx.simulate_keystrokes("ctrl-enter");
@@ -1001,10 +1002,10 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     };
     run(cx, "SELECT customer, total FROM orders WHERE paid = 1 ORDER BY id");
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert_eq!(view.runs(cx).slots.len(), 1, "{}", view.status);
         assert_eq!(view.grid(cx).source.total(), 3);
         assert!(
-            view.run_tabs.slots[0].run.measured().is_some(),
+            view.runs(cx).slots[0].run.measured().is_some(),
             "a run against a database records its real time"
         );
         let names: Vec<&str> = view
@@ -1018,8 +1019,8 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     });
     run(cx, "DELETE FROM orders");
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 2, "a refused write has a failed result tab");
-        assert!(view.run_tabs.slots[1].failure.is_some());
+        assert_eq!(view.runs(cx).slots.len(), 2, "a refused write has a failed result tab");
+        assert!(view.runs(cx).slots[1].failure.is_some());
         assert_eq!(view.grid(cx).source.total(), 0);
         let failure = view.status.to_lowercase();
         assert!(
@@ -1030,7 +1031,7 @@ fn a_live_connection_runs_typed_sql_into_a_result_tab_and_refuses_writes(cx: &mu
     });
     run(cx, "SELECT id FROM orders");
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 3);
+        assert_eq!(view.runs(cx).slots.len(), 3);
         assert_eq!(view.grid(cx).source.total(), 6);
     });
 }
@@ -1150,7 +1151,7 @@ fn query_results_do_not_copy_inserts_to_the_previously_browsed_table(cx: &mut Te
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT customer FROM orders", window, cx)
             });
             view.run_query(cx);
@@ -1267,7 +1268,8 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
     let run = |cx: &mut gpui::VisualTestContext, sql: &str| {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx))
+                view.sql_input(cx)
+                    .update(cx, |input, cx| input.set_value(sql, window, cx))
             })
         });
         cx.simulate_keystrokes("ctrl-enter");
@@ -1275,9 +1277,9 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
         cx.run_until_parked();
     };
     run(cx, "SELECT id\n  FROM orders");
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.panel.view, ResultView::Table, "a good run keeps the table view");
-        let entries = view.active_result_messages().entries();
+        let entries = view.active_result_messages(cx).entries();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].kind, MessageKind::Success);
         assert!(
@@ -1289,7 +1291,7 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
     run(cx, "DELETE FROM orders");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.panel.view, ResultView::Messages, "a refused statement shows why");
-        let entries = view.active_result_messages().entries();
+        let entries = view.active_result_messages(cx).entries();
         assert_eq!(entries.len(), 1, "a new run starts a fresh log");
         assert_eq!(entries[0].kind, MessageKind::Error);
         assert!(
@@ -1298,11 +1300,11 @@ fn each_run_logs_its_statements_and_a_refused_one_opens_the_messages_view(cx: &m
             entries[0].text
         );
         assert_eq!(
-            view.run_tabs.slots.len(),
+            view.runs(cx).slots.len(),
             2,
             "a refused statement has a failed result tab"
         );
-        assert!(view.run_tabs.slots[1].failure.is_some());
+        assert!(view.runs(cx).slots[1].failure.is_some());
         assert_eq!(view.grid(cx).source.total(), 0);
     });
 }
@@ -1332,7 +1334,7 @@ fn connecting_from_the_home_page_swaps_the_synthetic_grid_for_the_first_table(cx
             &bookie_gpui::shell::Tab::Table(table_info("customers"))
         );
         assert_eq!(view.status, "Connected");
-        assert!(view.run_tabs.slots.is_empty(), "the synthetic run is gone");
+        assert!(view.runs(cx).slots.is_empty(), "the synthetic run is gone");
     });
 }
 
@@ -1410,7 +1412,7 @@ fn an_empty_database_opens_a_query_without_synthetic_rows(cx: &mut TestAppContex
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
             view.run_query(cx);
         });
@@ -1518,14 +1520,16 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
                 edit.edits
                     .insert((0, 1), bookie_gpui::model::Cell::Text("active".into()))
             });
-            view.query_pane.update(cx, |pane, _| {
+            view.query_pane(cx).update(cx, |pane, _| {
                 pane.cell_edit
                     .edits
                     .insert((1, 1), bookie_gpui::model::Cell::Text("table".into()))
             });
-            view.run_tabs.slots[0]
-                .edits
-                .insert((2, 1), bookie_gpui::model::Cell::Text("run".into()));
+            view.update_runs(cx, |runs| {
+                runs.slots[0]
+                    .edits
+                    .insert((2, 1), bookie_gpui::model::Cell::Text("run".into()));
+            });
             view.connect(origin.clone(), cx);
         });
     });
@@ -1536,8 +1540,8 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
         assert_eq!(
             (
                 view.cell_edit(cx).edits.len(),
-                view.query_pane.read(cx).cell_edit.edits.len(),
-                view.run_tabs.slots[0].edits.len()
+                view.query_pane(cx).read(cx).cell_edit.edits.len(),
+                view.runs(cx).slots[0].edits.len()
             ),
             (1, 1, 1)
         );
@@ -1547,8 +1551,8 @@ fn connecting_keeps_view_edits_until_the_user_discards_them(cx: &mut TestAppCont
     cx.simulate_input("Discard all view-only edits");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, cx| {
-        assert!(view.cell_edit(cx).edits.is_empty() && view.query_pane.read(cx).cell_edit.edits.is_empty());
-        assert!(view.run_tabs.slots.iter().all(|slot| slot.edits.is_empty()));
+        assert!(view.cell_edit(cx).edits.is_empty() && view.query_pane(cx).read(cx).cell_edit.edits.is_empty());
+        assert!(view.runs(cx).slots.iter().all(|slot| slot.edits.is_empty()));
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.connect(origin, cx)));
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -1626,23 +1630,25 @@ fn opening_another_table_keeps_every_view_edit_in_its_own_grid(cx: &mut TestAppC
                 edit.edits
                     .insert((0, 1), bookie_gpui::model::Cell::Text("table draft".into()))
             });
-            view.query_pane.update(cx, |pane, _| {
+            view.query_pane(cx).update(cx, |pane, _| {
                 pane.cell_edit
                     .edits
                     .insert((1, 1), bookie_gpui::model::Cell::Text("saved table draft".into()))
             });
-            view.run_tabs.slots.push(crate::runs::RunSlot::new(
-                bookie_gpui::shell::Run {
-                    number: 1,
-                    rows: 0,
-                    elapsed_ms: None,
-                    first_row_ms: None,
-                },
-                None,
-            ));
-            view.run_tabs.slots[0]
-                .edits
-                .insert((2, 1), bookie_gpui::model::Cell::Text("result draft".into()));
+            view.update_runs(cx, |runs| {
+                runs.slots.push(crate::runs::RunSlot::new(
+                    bookie_gpui::shell::Run {
+                        number: 1,
+                        rows: 0,
+                        elapsed_ms: None,
+                        first_row_ms: None,
+                    },
+                    None,
+                ));
+                runs.slots[0]
+                    .edits
+                    .insert((2, 1), bookie_gpui::model::Cell::Text("result draft".into()));
+            });
             view.open_table_named(&table_info("beta"), window, cx);
         });
     });
@@ -1656,8 +1662,8 @@ fn opening_another_table_keeps_every_view_edit_in_its_own_grid(cx: &mut TestAppC
             alpha.read(cx).cell_edit.edits.get(&(0, 1)),
             Some(&bookie_gpui::model::Cell::Text("table draft".into()))
         );
-        assert_eq!(view.query_pane.read(cx).cell_edit.edits.len(), 1);
-        assert_eq!(view.run_tabs.slots[0].edits.len(), 1);
+        assert_eq!(view.query_pane(cx).read(cx).cell_edit.edits.len(), 1);
+        assert_eq!(view.runs(cx).slots[0].edits.len(), 1);
         assert!(view.needs_close_confirmation(cx));
     });
 }
@@ -1759,19 +1765,21 @@ fn closing_a_query_tab_with_result_edits_requires_explicit_discard(cx: &mut Test
         view.tabs.open_query();
         view.sync_grid_owner(cx);
         view.add_run(None, cx);
-        view.run_tabs.slots[view.run_tabs.active]
-            .edits
-            .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()));
+        view.update_runs(cx, |runs| {
+            runs.slots[runs.active]
+                .edits
+                .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()));
+        });
         view.close_tab(2, cx);
     });
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
             view.tabs
                 .items
                 .iter()
                 .any(|tab| matches!(tab, bookie_gpui::shell::Tab::Query))
         );
-        assert!(view.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty()));
+        assert!(view.runs(cx).slots.iter().any(|slot| !slot.edits.is_empty()));
         assert!(view.status.contains("Discard all view-only edits"));
     });
 }
@@ -1787,10 +1795,10 @@ fn closing_a_result_with_pending_edits_requires_explicit_discard(cx: &mut TestAp
             edit.edits
                 .insert((0, 1), bookie_gpui::model::Cell::Text("result draft".into()))
         });
-        view.close_run(view.run_tabs.active, cx);
+        view.close_run(view.runs(cx).active, cx);
     });
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 2);
+        assert_eq!(view.runs(cx).slots.len(), 2);
         assert_eq!(view.cell_edit(cx).edits.len(), 1);
         assert!(view.status.contains("Discard all view-only edits"));
     });
@@ -1810,7 +1818,7 @@ fn buffered_result_load_time_is_not_reported_as_time_to_first_row(cx: &mut TestA
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.add_run(Some(std::sync::Arc::new(source)), cx);
-            assert_eq!(view.run_tabs.slots.last().map(|slot| slot.run.first_row_ms), Some(None));
+            assert_eq!(view.runs(cx).slots.last().map(|slot| slot.run.first_row_ms), Some(None));
         });
     });
 }
@@ -1865,7 +1873,7 @@ fn the_sql_editor_takes_several_lines_and_ctrl_enter_runs_them(cx: &mut TestAppC
     });
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         editor.update(cx, |editor, cx| editor.focus(window, cx));
     });
     cx.simulate_input("SELECT id");
@@ -1873,17 +1881,17 @@ fn the_sql_editor_takes_several_lines_and_ctrl_enter_runs_them(cx: &mut TestAppC
     cx.simulate_input("FROM orders");
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value(),
+            view.sql_input(cx).read(cx).value(),
             "SELECT id\nFROM orders",
             "Enter adds a line, it does not run"
         );
-        assert_eq!(view.run_tabs.slots.len(), 0, "nothing ran yet");
+        assert_eq!(view.runs(cx).slots.len(), 0, "nothing ran yet");
     });
     cx.simulate_keystrokes("ctrl-enter");
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert_eq!(view.runs(cx).slots.len(), 1, "{}", view.status);
         assert_eq!(view.grid(cx).source.total(), 6);
     });
 }
@@ -1922,7 +1930,7 @@ fn the_sessions_command_is_hidden_and_does_nothing_off_postgres(cx: &mut TestApp
     cx.update(|window, cx| view.update(cx, |view, cx| view.show_sessions(window, cx)));
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value(),
+            view.sql_input(cx).read(cx).value(),
             "",
             "no activity query exists for SQLite"
         );
@@ -1939,7 +1947,7 @@ fn the_selected_run_owns_the_plan_and_closing_it_clears_the_pane(cx: &mut TestAp
             view.update(cx, |view, cx| {
                 view.tabs.open_query();
                 view.sync_grid_owner(cx);
-                view.sql_input.update(cx, |input, cx| {
+                view.sql_input(cx).update(cx, |input, cx| {
                     input.set_value("SELECT customer FROM orders", window, cx)
                 });
                 if explain {
@@ -1980,8 +1988,8 @@ fn the_selected_run_owns_the_plan_and_closing_it_clears_the_pane(cx: &mut TestAp
             view.close_run(0, cx);
         })
     });
-    view.read_with(cx, |view, _| {
-        assert!(view.run_tabs.slots.is_empty());
+    view.read_with(cx, |view, cx| {
+        assert!(view.runs(cx).slots.is_empty());
         assert!(view.panel.plan.is_empty());
         assert_ne!(view.panel.view, ResultView::Plan);
     });
@@ -1999,7 +2007,7 @@ fn a_named_parameter_asks_for_its_value_first_and_then_runs_the_query_bound(cx: 
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT id FROM orders WHERE id = :id", window, cx)
             });
         })
@@ -2007,7 +2015,7 @@ fn a_named_parameter_asks_for_its_value_first_and_then_runs_the_query_bound(cx: 
     settle(cx);
     cx.update(|_, cx| view.update(cx, |view, cx| view.run_query(cx)));
     settle(cx);
-    let before = view.read_with(cx, |view, _| view.run_tabs.slots.len());
+    let before = view.read_with(cx, |view, cx| view.runs(cx).slots.len());
     view.read_with(cx, |view, _| {
         let names: Vec<_> = view.params.rows.iter().map(|row| row.name.as_str()).collect();
         assert_eq!(names, ["id"], "the query is waiting for its parameter");
@@ -2022,9 +2030,9 @@ fn a_named_parameter_asks_for_its_value_first_and_then_runs_the_query_bound(cx: 
         })
     });
     settle(cx);
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.run_tabs.slots.len(), before + 1, "the bound query ran");
-        let slot = view.run_tabs.slots.last().expect("a result");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.runs(cx).slots.len(), before + 1, "the bound query ran");
+        let slot = view.runs(cx).slots.last().expect("a result");
         assert_eq!(slot.run.rows, 1);
     });
 }
@@ -2037,13 +2045,13 @@ fn parameter_enter_runs_the_original_selection_after_the_editor_changes(cx: &mut
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value(format!("SELECT 99; {selected}"), window, cx);
                 input.set_selected_range(11..11 + selected.len(), cx);
             });
             view.run_at_cursor(cx);
             let field = view.params.rows[0].input.clone();
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 99", window, cx));
             field.update(cx, |input, cx| input.set_content("7", cx));
             window.focus(&field.read(cx).focus_handle_for_tests(), cx);
@@ -2051,8 +2059,8 @@ fn parameter_enter_runs_the_original_selection_after_the_editor_changes(cx: &mut
     });
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        let slot = view.run_tabs.slots.last().expect("selection result");
+    view.read_with(cx, |view, cx| {
+        let slot = view.runs(cx).slots.last().expect("selection result");
         assert_eq!(slot.source.as_ref().expect("result").row(0), vec![Cell::Int(7)]);
     });
 }
@@ -2064,16 +2072,16 @@ fn run_all_keeps_each_statement_result(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            let before = view.run_tabs.slots.len();
-            view.sql_input
+            let before = view.runs(cx).slots.len();
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 19; SELECT 23", window, cx));
             view.run_query(cx);
             before
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        let rows = view.run_tabs.slots[before..]
+    view.read_with(cx, |view, cx| {
+        let rows = view.runs(cx).slots[before..]
             .iter()
             .map(|slot| slot.source.as_ref().expect("result").row(0))
             .collect::<Vec<_>>();
@@ -2088,8 +2096,8 @@ fn run_all_stops_at_the_first_failing_statement_and_names_it(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            let before = view.run_tabs.slots.len();
-            view.sql_input.update(cx, |input, cx| {
+            let before = view.runs(cx).slots.len();
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT 19; SELECT * FROM no_such_table; SELECT 23", window, cx)
             });
             view.run_query(cx);
@@ -2097,8 +2105,8 @@ fn run_all_stops_at_the_first_failing_statement_and_names_it(cx: &mut TestAppCon
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        let added = &view.run_tabs.slots[before..];
+    view.read_with(cx, |view, cx| {
+        let added = &view.runs(cx).slots[before..];
         assert_eq!(added.len(), 2, "{}", view.status);
         assert_eq!(added[0].source.as_ref().expect("result").row(0), vec![Cell::Int(19)]);
         assert!(added[1].failure.is_some());
@@ -2120,7 +2128,7 @@ fn a_parameter_typed_as_text_keeps_its_leading_zeros_while_auto_turns_it_into_a_
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT :v AS v", window, cx));
         })
     });
@@ -2128,8 +2136,8 @@ fn a_parameter_typed_as_text_keeps_its_leading_zeros_while_auto_turns_it_into_a_
     cx.update(|_, cx| view.update(cx, |view, cx| view.run_query(cx)));
     settle(cx);
     let value = |view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext| {
-        view.read_with(cx, |view, _| {
-            let slot = view.run_tabs.slots.last().expect("a result");
+        view.read_with(cx, |view, cx| {
+            let slot = view.runs(cx).slots.last().expect("a result");
             let source = slot.source.as_ref().expect("rows");
             source.row(0)[0].display()
         })
@@ -2163,7 +2171,7 @@ fn a_typed_explain_opens_in_the_plan_view(cx: &mut TestAppContext) {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("  explain query plan SELECT customer FROM orders", window, cx)
             });
             view.run_query(cx);
@@ -2187,7 +2195,7 @@ fn an_unparsed_explain_switches_from_summary_to_its_raw_rows(cx: &mut TestAppCon
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             view.panel.view = ResultView::Summary;
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value(
                     "-- inspect the query\n/* SQLite bytecode */ EXPLAIN SELECT customer FROM orders",
                     window,
@@ -2217,7 +2225,7 @@ fn explain_refuses_a_statement_with_parameters_instead_of_sending_a_literal_name
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT :v", window, cx));
         })
     });
@@ -2274,16 +2282,19 @@ fn a_query_that_cannot_be_retained_reports_it_without_replacing_the_previous_res
         view.tabs.open_query();
         view.sync_grid_owner(cx);
         assert!(view.add_run(None, cx));
-        view.run_tabs.slots[view.run_tabs.active].estimated_bytes = usize::MAX;
-        view.run_tabs.slots[view.run_tabs.active].run.elapsed_ms = Some(123);
+        view.update_runs(cx, |runs| {
+            let active = runs.active;
+            runs.slots[active].estimated_bytes = usize::MAX;
+            runs.slots[active].run.elapsed_ms = Some(123);
+        });
         view.run_sql("SELECT 42".into(), cx);
     });
     until(&view, cx, "the query finishes", |view| {
         view.status.contains("Result could not be kept")
     });
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.run_tabs.slots.len(), 1);
-        assert_eq!(view.run_tabs.slots[0].run.elapsed_ms, Some(123));
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.runs(cx).slots.len(), 1);
+        assert_eq!(view.runs(cx).slots[0].run.elapsed_ms, Some(123));
         assert!(view.status.contains("Result could not be kept"));
     });
 }
@@ -2293,7 +2304,7 @@ fn running_a_query_with_ctrl_enter_does_not_add_a_line(cx: &mut TestAppContext) 
     let (view, cx, _orders) = open_live(cx);
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         editor.update(cx, |editor, cx| editor.focus(window, cx));
     });
     cx.simulate_input("SELECT id FROM orders");
@@ -2303,8 +2314,8 @@ fn running_a_query_with_ctrl_enter_does_not_add_a_line(cx: &mut TestAppContext) 
     cx.run_until_parked();
 
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).value(), "SELECT id FROM orders");
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT id FROM orders");
+        assert_eq!(view.runs(cx).slots.len(), 1, "{}", view.status);
     });
 }
 
@@ -2333,7 +2344,7 @@ fn escape_in_the_sql_editor_stops_a_running_query(cx: &mut TestAppContext) {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             view.panel.running = Some((view.queries.generation, std::time::Instant::now()));
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
         })
     });
     cx.simulate_keystrokes("escape");
@@ -2349,7 +2360,8 @@ fn the_palette_stop_command_cancels_the_run_and_marks_it_cancelled_not_failed(cx
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
     });
@@ -2365,8 +2377,8 @@ fn the_palette_stop_command_cancels_the_run_and_marks_it_cancelled_not_failed(cx
     });
     cx.update(|window, cx| view.update(cx, |view, cx| view.run_palette_id("stop-query", window, cx)));
     until(&view, cx, "the stopped query ends", |view| view.panel.running.is_none());
-    view.read_with(cx, |view, _| {
-        let slot = view.run_tabs.slots.last().expect("the stopped run has a tab");
+    view.read_with(cx, |view, cx| {
+        let slot = view.runs(cx).slots.last().expect("the stopped run has a tab");
         assert!(slot.cancelled, "{}", view.status);
         assert!(slot.failure.is_none(), "a stop is not a failure");
         assert!(view.status.ends_with("cancelled"), "{}", view.status);
@@ -2382,14 +2394,15 @@ fn a_failed_statement_with_a_curly_quote_names_the_character(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value(sql, window, cx));
             view.run_query(cx);
         })
     });
     until(&view, cx, "the failing query ends", |view| view.panel.running.is_none());
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let failure = view
-            .run_tabs
+            .runs(cx)
             .slots
             .last()
             .and_then(|slot| slot.failure.clone())
@@ -2549,7 +2562,7 @@ fn slow_typing_into_a_large_sql_editor_reuses_the_incremental_mark_plan(cx: &mut
     });
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         editor.update(cx, |editor, cx| editor.focus(window, cx));
     });
 
@@ -2559,11 +2572,11 @@ fn slow_typing_into_a_large_sql_editor_reuses_the_incremental_mark_plan(cx: &mut
     let debounce = std::time::Duration::from_millis(80);
     cx.executor().advance_clock(debounce);
     cx.run_until_parked();
-    let initial_builds = view.read_with(cx, |view, _| view.sql_mark_revision.plan_builds());
-    let initial_full_bytes = view.read_with(cx, |view, _| view.sql_mark_revision.full_materialized_bytes());
+    let initial_builds = view.read_with(cx, |view, cx| view.sql_mark_revision(cx).plan_builds());
+    let initial_full_bytes = view.read_with(cx, |view, cx| view.sql_mark_revision(cx).full_materialized_bytes());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_cursor_position(lsp_types::Position::new(20_000, 8), window, cx);
                 editor.focus(window, cx);
             });
@@ -2577,10 +2590,10 @@ fn slow_typing_into_a_large_sql_editor_reuses_the_incremental_mark_plan(cx: &mut
         cx.run_until_parked();
     }
     view.read_with(cx, |view, cx| {
-        assert!(view.sql_input.read(cx).value().ends_with("SELECT abcd;"));
-        assert_eq!(view.sql_mark_revision.plan_builds(), initial_builds);
-        assert_eq!(view.sql_mark_revision.full_materialized_bytes(), initial_full_bytes);
-        assert!(view.sql_mark_revision.suffix_materialized_bytes() < 3 * 528);
+        assert!(view.sql_input(cx).read(cx).value().ends_with("SELECT abcd;"));
+        assert_eq!(view.sql_mark_revision(cx).plan_builds(), initial_builds);
+        assert_eq!(view.sql_mark_revision(cx).full_materialized_bytes(), initial_full_bytes);
+        assert!(view.sql_mark_revision(cx).suffix_materialized_bytes() < 3 * 528);
     });
 }
 
@@ -2614,7 +2627,7 @@ fn a_new_query_tab_focuses_its_editor_so_typing_lands_there(cx: &mut TestAppCont
     cx.run_until_parked();
     cx.simulate_input("select 1");
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).value(), "select 1");
+        assert_eq!(view.sql_input(cx).read(cx).value(), "select 1");
     });
     cx.simulate_keystrokes("ctrl-b");
     view.read_with(cx, |view, _| {
@@ -2626,7 +2639,7 @@ fn a_new_query_tab_focuses_its_editor_so_typing_lands_there(cx: &mut TestAppCont
     });
     cx.simulate_input(" + 1");
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).value(), "select 1 + 1");
+        assert_eq!(view.sql_input(cx).read(cx).value(), "select 1 + 1");
     });
     cx.simulate_keystrokes("ctrl-shift-p");
     view.read_with(cx, |view, _| {
@@ -2668,7 +2681,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
     });
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         editor.update(cx, |editor, cx| {
             editor.set_value("SELECT id\nFROM orders\nLIMIT 3", window, cx);
             editor.set_cursor_position(gpui_kit::component::input::Position::new(0, 0), window, cx);
@@ -2679,7 +2692,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
     cx.simulate_input("-- ");
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value(),
+            view.sql_input(cx).read(cx).value(),
             "-- SELECT id\n-- FROM orders\n-- LIMIT 3",
             "one keystroke burst edits every caret"
         );
@@ -2687,7 +2700,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
     cx.simulate_keystrokes("escape");
     cx.simulate_input("x");
     view.read_with(cx, |view, cx| {
-        let value = view.sql_input.read(cx).value().to_string();
+        let value = view.sql_input(cx).read(cx).value().to_string();
         assert_eq!(
             value.matches('x').count(),
             1,
@@ -2695,7 +2708,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
         );
     });
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         editor.update(cx, |editor, cx| {
             editor.set_value("SELECT id\nFROM orders\nLIMIT 3", window, cx);
             editor.set_cursor_position(gpui_kit::component::input::Position::new(0, 0), window, cx);
@@ -2705,7 +2718,7 @@ fn the_sql_editor_edits_at_several_carets_and_ctrl_enter_still_runs_the_whole_bu
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert_eq!(view.runs(cx).slots.len(), 1, "{}", view.status);
         assert_eq!(
             view.grid(cx).source.total(),
             3,
@@ -2815,16 +2828,16 @@ fn activity_query_execution_sets_sql_and_switches_tab(cx: &mut TestAppContext) {
         cx.update(|window, cx| view.update(cx, |view, cx| view.show_activity(kind, window, cx)));
         view.read_with(cx, |view, cx| {
             let expected_sql = bookie_core::activity_sql("postgres", kind, None).unwrap();
-            assert_eq!(view.sql_input.read(cx).value(), expected_sql);
+            assert_eq!(view.sql_input(cx).read(cx).value(), expected_sql);
             assert!(matches!(view.tabs.current(), crate::Tab::Query));
         });
     }
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'unsaved'", window, cx));
             view.show_activity(bookie_core::ActivityQuery::LongRunning, window, cx);
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
             assert!(view.status.contains("not empty"));
         });
     });
@@ -2850,9 +2863,9 @@ fn process_cancellation_is_available_only_for_marked_activity_results(cx: &mut T
         );
     });
 
-    view.update(cx, |view, _| {
+    view.update(cx, |view, cx| {
         view.grid_is_query = true;
-        view.run_tabs.slots[view.run_tabs.active].cancel_process = true;
+        view.update_runs(cx, |runs| runs.slots[runs.active].cancel_process = true);
     });
     view.read_with(cx, |view, cx| {
         let cancel = view
@@ -2867,7 +2880,7 @@ fn process_cancellation_is_available_only_for_marked_activity_results(cx: &mut T
     });
 
     view.update(cx, |view, cx| {
-        view.run_tabs.slots[view.run_tabs.active].cancel_process = false;
+        view.update_runs(cx, |runs| runs.slots[runs.active].cancel_process = false);
         assert!(
             !view
                 .palette_actions(cx)
@@ -2954,9 +2967,9 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
         view.attach_live(next, cx);
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(
-            view.run_tabs.slots.is_empty(),
+            view.runs(cx).slots.is_empty(),
             "navigation ran against the replacement connection"
         );
     });
@@ -2969,7 +2982,7 @@ fn following_a_foreign_key_cannot_run_on_a_replacement_connection(cx: &mut TestA
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert_eq!(view.runs(cx).slots.len(), 1, "{}", view.status);
         assert_eq!(view.cell_at(0, 1, cx), Cell::Text("replacement".into()));
     });
 }
@@ -3483,7 +3496,7 @@ fn toggling_dark_mode_recolours_the_statement_bars(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let after = cx.update(|_, cx| bookie_gpui::theme::Theme::current(cx).success);
     assert_ne!(before, after, "the light and dark themes use different success colours");
-    let bar = view.read_with(cx, |view, _| view.sql_mark_revision.recoloured_bar());
+    let bar = view.read_with(cx, |view, cx| view.sql_mark_revision(cx).recoloured_bar());
     assert_eq!(bar, Some(gpui::Hsla::from(gpui::rgb(after))));
 }
 
@@ -4284,7 +4297,7 @@ fn switching_connections_warns_when_the_editor_keeps_its_query(cx: &mut TestAppC
     connect_and_settle(&view, cx, first.0.clone());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT * FROM first_table", window, cx));
         });
     });
@@ -4300,7 +4313,7 @@ fn switching_connections_warns_when_the_editor_keeps_its_query(cx: &mut TestAppC
     });
     connect_and_settle(&view, cx, second.0.clone());
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).value(), "SELECT * FROM first_table");
+        assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT * FROM first_table");
         assert!(
             view.notices
                 .items
@@ -4346,7 +4359,7 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |editor, cx| editor.set_value("select 1", window, cx));
             view.run_or_ask(
                 "SELECT 2".into(),
@@ -4359,8 +4372,9 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
                 Some(crate::replace_query_confirm_ui::PendingReplace::Run { .. })
             ));
             view.replace_query_confirm = None;
-            assert_eq!(view.sql_input.read(cx).value(), "select 1");
-            view.sql_input.update(cx, |editor, cx| editor.set_value("", window, cx));
+            assert_eq!(view.sql_input(cx).read(cx).value(), "select 1");
+            view.sql_input(cx)
+                .update(cx, |editor, cx| editor.set_value("", window, cx));
             view.show_run_sql(
                 "SELECT * FROM \"orders\" WHERE \"id\" = ?",
                 &[bookie_core::Value::Int(3)],
@@ -4370,7 +4384,7 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     });
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value().to_string(),
+            view.sql_input(cx).read(cx).value().to_string(),
             "SELECT * FROM \"orders\" WHERE \"id\" = 3"
         );
     });
@@ -4382,7 +4396,7 @@ fn a_run_started_from_a_foreign_key_puts_its_sql_in_the_editor(cx: &mut TestAppC
     });
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value().to_string(),
+            view.sql_input(cx).read(cx).value().to_string(),
             "SELECT * FROM \"orders\" WHERE \"id\" = 3",
             "values that cannot be written safely leave the editor alone"
         );
@@ -4434,12 +4448,12 @@ fn the_editor_keeps_a_carriage_return_in_text_it_is_given(cx: &mut TestAppContex
     let (view, cx) = open(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'a\r\nb'", window, cx))
         })
     });
     view.read_with(cx, |view, cx| {
-        let text = view.sql_input.read(cx).value().to_string();
+        let text = view.sql_input(cx).read(cx).value().to_string();
         assert!(text.contains('\r'), "the editor dropped the carriage return: {text:?}");
     });
 }
@@ -4552,7 +4566,7 @@ fn rows_after_rule_on_a_query_result(cx: &mut TestAppContext, second: Option<(&s
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT customer FROM orders", window, cx)
             })
         })
@@ -4611,7 +4625,7 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT customer FROM orders;", window, cx)
             })
         })
@@ -4619,7 +4633,7 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
     cx.simulate_keystrokes("ctrl-enter");
     cx.executor().advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
-    let runs_before = view.read_with(cx, |view, _| view.run_tabs.slots.len());
+    let runs_before = view.read_with(cx, |view, cx| view.runs(cx).slots.len());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
@@ -4643,13 +4657,13 @@ fn a_rule_on_a_query_result_opens_as_wrapped_sql_in_the_editor_unrun(cx: &mut Te
     view.read_with(cx, |view, cx| {
         assert!(!view.filters(cx).rule.open, "{}", view.status);
         assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
-        let text = view.sql_input.read(cx).value().to_string();
+        let text = view.sql_input(cx).read(cx).value().to_string();
         assert!(
             text.starts_with("SELECT * FROM (\nSELECT customer FROM orders\n) q\nWHERE "),
             "{text}"
         );
         assert!(text.contains("'Ada'"), "{text}");
-        assert_eq!(view.run_tabs.slots.len(), runs_before, "nothing ran");
+        assert_eq!(view.runs(cx).slots.len(), runs_before, "nothing ran");
     });
 }
 
@@ -4662,7 +4676,7 @@ fn rows_before_and_after_a_cell_filter(cx: &mut TestAppContext, exclude: bool) -
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT customer FROM orders", window, cx)
             })
         })

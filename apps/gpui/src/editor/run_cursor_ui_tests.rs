@@ -100,7 +100,7 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_value("BEGIN", window, cx);
                 editor.set_cursor_position(gpui_kit::component::input::Position::new(0, 2), window, cx);
             });
@@ -137,7 +137,7 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
     assert!(cx.debug_bounds("transaction-confirm-dialog").is_some());
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(view.transaction_confirm.is_none());
         assert!(view.panel.running.is_none());
         assert!(
@@ -147,7 +147,7 @@ fn a_caret_transaction_boundary_waits_for_explicit_confirmation(cx: &mut TestApp
             view.status
         );
         assert_eq!(
-            view.active_result_messages().entries().len(),
+            view.active_result_messages(cx).entries().len(),
             1,
             "the refusal is recorded in query output"
         );
@@ -160,7 +160,7 @@ fn a_selected_lone_transaction_boundary_also_waits_for_confirmation(cx: &mut Tes
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
                 editor.set_selected_range(10..16, cx);
                 assert_eq!(editor.selected_value().as_ref(), "COMMIT");
@@ -189,12 +189,12 @@ fn the_run_button_names_and_runs_the_unfocused_selection_in_both_layouts(cx: &mu
         cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input.update(cx, |editor, cx| {
+                view.sql_input(cx).update(cx, |editor, cx| {
                     editor.set_value("SELECT 1;\nCOMMIT;", window, cx);
                     editor.set_selected_range(10..16, cx);
                 });
                 window.focus(&view.table_focus(cx), cx);
-                assert!(!view.sql_input.read(cx).has_selection_focus(window, cx));
+                assert!(!view.sql_input(cx).read(cx).has_selection_focus(window, cx));
             });
             window.render_frame(cx);
         });
@@ -224,15 +224,15 @@ fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx:
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_value("BEGIN;\nSELECT 2;", window, cx);
             });
         });
     });
     cx.executor().advance_clock(Duration::from_millis(100));
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.sql_mark_revision.statement_ranges().len(), 2)
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.sql_mark_revision(cx).statement_ranges().len(), 2)
     });
     cx.update(|window, cx| window.render_frame(cx));
 
@@ -247,7 +247,7 @@ fn clicking_a_statement_marker_uses_the_normal_transaction_confirmation_path(cx:
             view.panel.running.is_none(),
             "clicking a marker must not bypass confirmation"
         );
-        assert_eq!(view.sql_input.read(cx).cursor_position().line, 0);
+        assert_eq!(view.sql_input(cx).read(cx).cursor_position().line, 0);
     });
 }
 
@@ -257,7 +257,7 @@ fn statement_marker_is_centred_on_its_editor_line(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_value("SELECT 1;\nSELECT 2;", window, cx);
             });
         });
@@ -267,7 +267,7 @@ fn statement_marker_is_centred_on_its_editor_line(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.render_frame(cx));
     let marker = cx.debug_bounds("run-statement-marker-0").expect("marker");
     let (text, line_height) = view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         (
             editor.text_bounds().expect("text bounds"),
             editor.line_height().expect("line height"),
@@ -294,7 +294,7 @@ fn statement_marker_controls_stay_near_the_viewport(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_value("SELECT 1;\n".repeat(500), window, cx);
                 editor.set_selected_range(0..0, cx);
             });
@@ -304,8 +304,8 @@ fn statement_marker_controls_stay_near_the_viewport(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_millis(100));
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.sql_mark_revision.statement_ranges().len(), 500);
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.sql_mark_revision(cx).statement_ranges().len(), 500);
     });
     assert!(cx.debug_bounds("run-statement-marker-0").is_some());
     assert!(cx.debug_bounds("run-statement-marker-499").is_none());
@@ -344,7 +344,7 @@ fn error_mapping_selects_multiline_identifier_in_editor(cx: &mut TestAppContext)
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         let sql = "SELECT 1;\nSELECT missing FROM t";
         let source = (sql.to_string(), 10..31);
         let (location, token) =
@@ -369,13 +369,15 @@ fn clicking_go_to_error_selects_the_second_line_token(cx: &mut TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             let sql = "SELECT 1;\nSELECT missing FROM t";
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |editor, cx| editor.set_value(sql, window, cx));
-            let slot = &mut view.run_tabs.slots[view.run_tabs.active];
-            slot.messages
-                .push(bookie_gpui::messages::MessageKind::Error, "missing column");
-            let id = slot.messages.entries().last().unwrap().id;
-            slot.error_location = Some((sql.into(), 18, id, None));
+            view.update_runs(cx, |runs| {
+                let slot = &mut runs.slots[runs.active];
+                slot.messages
+                    .push(bookie_gpui::messages::MessageKind::Error, "missing column");
+                let id = slot.messages.entries().last().unwrap().id;
+                slot.error_location = Some((sql.into(), 18, id, None));
+            });
             view.panel.view = bookie_gpui::shell::ResultView::Messages;
             view.panel.open = true;
             cx.notify();
@@ -386,11 +388,11 @@ fn clicking_go_to_error_selects_the_second_line_token(cx: &mut TestAppContext) {
     cx.simulate_click(bounds.center(), Default::default());
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).selected_value().as_ref(), "missing")
+        assert_eq!(view.sql_input(cx).read(cx).selected_value().as_ref(), "missing")
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| {
+            view.sql_input(cx).update(cx, |editor, cx| {
                 editor.set_value("SELECT 1;\nSELECT x FROM t", window, cx)
             });
         });
@@ -411,27 +413,27 @@ fn database_error_diagnostic_carries_the_token_and_clears_after_edit(cx: &mut Te
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             let sql = "SELECT missing FROM t";
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |editor, cx| editor.set_value(sql, window, cx));
             view.panel.error_location = Some((sql.into(), 8, 0, None));
             view.show_sql_diagnostic("Unknown column".into(), cx);
         });
     });
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         let diagnostic = editor.diagnostics().unwrap().iter().next().unwrap();
         assert_eq!(diagnostic.diagnostic.message, "Unknown column");
         assert_eq!(&editor.value().as_ref()[diagnostic.range.clone()], "missing");
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx))
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx))
         });
     });
     cx.simulate_input(" ");
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         assert_ne!(editor.value().as_ref(), "SELECT missing FROM t");
         assert!(editor.diagnostics().unwrap().is_empty());
     });
@@ -439,24 +441,24 @@ fn database_error_diagnostic_carries_the_token_and_clears_after_edit(cx: &mut Te
 
 #[gpui::test]
 fn read_only_parse_failure_underlines_the_unrecognized_token(cx: &mut TestAppContext) {
-    use crate::ui_tests::test_kit::until;
+    use crate::ui_tests::test_kit::until_with_context;
 
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     let sql = "SELECCT id FROM orders";
     cx.simulate_keystrokes("ctrl-t");
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |editor, cx| editor.set_value(sql, window, cx));
         });
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.run_query(cx)));
-    until(&view, cx, "the parse failure", |view| {
-        view.panel.running.is_none() && view.run_tabs.slots.last().is_some_and(|slot| slot.failure.is_some())
+    until_with_context(&view, cx, "the parse failure", |view, cx| {
+        view.panel.running.is_none() && view.runs(cx).slots.last().is_some_and(|slot| slot.failure.is_some())
     });
     cx.update(|window, cx| window.render_frame(cx));
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         let diagnostic = editor.diagnostics().unwrap().iter().next().expect("parse diagnostic");
         assert_eq!(
             diagnostic.diagnostic.message,
@@ -475,7 +477,7 @@ fn privacy_projects_the_editor_diagnostic_when_the_mode_changes(cx: &mut TestApp
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             let sql = "SELECT missing FROM t";
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |editor, cx| editor.set_value(sql, window, cx));
             view.panel.error_location = Some((sql.into(), 8, 0, None));
             view.show_sql_diagnostic(raw.into(), cx);
@@ -483,7 +485,14 @@ fn privacy_projects_the_editor_diagnostic_when_the_mode_changes(cx: &mut TestApp
     });
     for expected in [raw, "Database error details hidden", raw] {
         view.read_with(cx, |view, cx| {
-            let diagnostic = view.sql_input.read(cx).diagnostics().unwrap().iter().next().unwrap();
+            let diagnostic = view
+                .sql_input(cx)
+                .read(cx)
+                .diagnostics()
+                .unwrap()
+                .iter()
+                .next()
+                .unwrap();
             assert_eq!(diagnostic.diagnostic.message, expected);
         });
         view.update(cx, |view, cx| view.toggle_privacy(cx));
@@ -493,7 +502,7 @@ fn privacy_projects_the_editor_diagnostic_when_the_mode_changes(cx: &mut TestApp
 
 #[gpui::test]
 fn privacy_hides_retained_activity_rows_and_preserves_normal_query_rows(cx: &mut TestAppContext) {
-    use crate::ui_tests::test_kit::until;
+    use crate::ui_tests::test_kit::until_with_context;
 
     let (view, cx, _orders) = crate::ui_tests::live_ui_tests::open_live(cx);
     let activity = "SELECT 'private-db.example:56789' AS endpoint";
@@ -504,8 +513,8 @@ fn privacy_hides_retained_activity_rows_and_preserves_normal_query_rows(cx: &mut
             view.run_query(cx);
         });
     });
-    until(&view, cx, "activity fixture result", |view| {
-        view.run_tabs.slots.len() == 1 && view.panel.running.is_none()
+    until_with_context(&view, cx, "activity fixture result", |view, cx| {
+        view.runs(cx).slots.len() == 1 && view.panel.running.is_none()
     });
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("grid-frame").is_some());
@@ -515,11 +524,11 @@ fn privacy_hides_retained_activity_rows_and_preserves_normal_query_rows(cx: &mut
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("activity-result-hidden").is_some());
     assert!(cx.debug_bounds("grid-frame").is_none());
-    view.read_with(cx, |view, _| assert_eq!(view.run_tabs.slots[0].run.rows, 1));
+    view.read_with(cx, |view, cx| assert_eq!(view.runs(cx).slots[0].run.rows, 1));
 
     view.update(cx, |view, cx| view.run_sql("SELECT id FROM orders".into(), cx));
-    until(&view, cx, "ordinary query result", |view| {
-        view.run_tabs.slots.len() == 2 && view.panel.running.is_none()
+    until_with_context(&view, cx, "ordinary query result", |view, cx| {
+        view.runs(cx).slots.len() == 2 && view.panel.running.is_none()
     });
     cx.update(|window, cx| window.render_frame(cx));
     assert!(cx.debug_bounds("grid-frame").is_some());

@@ -27,7 +27,7 @@ impl GridView {
             self.sidebar.collapsed_schemas.toggle(&key);
         }
         *self.sidebar.reveal.borrow_mut() = Some(table.clone());
-        self.show_sidebar();
+        self.show_sidebar(cx);
         self.sidebar.connection_open = true;
         self.sidebar.database_open = true;
         self.sidebar.search.update(cx, |input, cx| input.set_content("", cx));

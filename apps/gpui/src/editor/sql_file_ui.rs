@@ -83,7 +83,7 @@ impl GridView {
         let Some(text) = self.search.sql_file.opened.take() else {
             return;
         };
-        if !self.sql_input.read(cx).value().is_empty() {
+        if !self.sql_input(cx).read(cx).value().is_empty() {
             self.status = "The query editor is not empty; close or clear the query before opening the file".into();
             return;
         }
@@ -169,7 +169,7 @@ impl GridView {
                 return;
             }
         };
-        let text = self.sql_input.read(cx).value().to_string();
+        let text = self.sql_input(cx).read(cx).value().to_string();
         self.search.sql_file.open = false;
         self.status = if saving { "Saving…" } else { "Reading…" }.into();
         let shown = path.display().to_string();

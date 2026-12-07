@@ -692,10 +692,14 @@ fn an_edited_cell_is_reviewed_then_saved_and_the_table_shows_the_saved_value(cx:
     view.read_with(cx, |view, cx| {
         assert_eq!(view.save.banner, Some(("Saved 2 changes".to_string(), false)));
         assert!(
-            view.grid(cx).source.origin().contains("editable"),
+            view.grid(cx)
+                .source
+                .origin()
+                .contains("server write access: INSERT unknown, UPDATE unknown, DELETE unknown"),
             "{}",
             view.grid(cx).source.origin()
         );
+        assert!(view.can_save_edits(cx));
         assert!(view.cell_edit(cx).edits.is_empty());
         assert!(view.save.pending.is_none());
         assert_eq!(
@@ -916,7 +920,7 @@ fn closing_the_table_keeps_its_pane_edits_accessible_from_the_query(cx: &mut Tes
             view.sync_grid_owner(cx);
             assert!(view.grid_is_query);
             assert!(view.cell_edit(cx).edits.is_empty());
-            assert_eq!(view.shown_table_pane().read(cx).cell_edit.edits.len(), 1);
+            assert_eq!(view.shown_table_pane(cx).read(cx).cell_edit.edits.len(), 1);
             assert!(view.table_tab_has_view_edits(&table, cx));
             view.close_tab(index, cx);
             assert_eq!(view.tabs.items.get(index), Some(&table));
@@ -2708,7 +2712,7 @@ fn selection_stats_drop_edits_cleared_by_a_reload_after_save(cx: &mut TestAppCon
 fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
+    let before = view.read_with(cx, |view, cx| view.shown_table_pane(cx).read(cx).view.source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.tabs.open_query();
@@ -2726,7 +2730,7 @@ fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &m
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert!(
-            !std::sync::Arc::ptr_eq(&before, &view.shown_table_pane().read(cx).view.source),
+            !std::sync::Arc::ptr_eq(&before, &view.shown_table_pane(cx).read(cx).view.source),
             "{}",
             view.status
         );
@@ -2738,7 +2742,7 @@ fn a_post_save_reload_finished_on_the_query_tab_still_refreshes_the_table(cx: &m
 fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
+    let before = view.read_with(cx, |view, cx| view.shown_table_pane(cx).read(cx).view.source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             {
@@ -2762,7 +2766,7 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
     view.read_with(cx, |view, cx| {
         assert!(!std::sync::Arc::ptr_eq(
             &before,
-            &view.shown_table_pane().read(cx).view.source
+            &view.shown_table_pane(cx).read(cx).view.source
         ));
         assert!(!view.save.busy);
         assert_eq!(view.status, "Saved");
@@ -2773,7 +2777,7 @@ fn a_post_save_reload_survives_tab_switch_and_tool_work(cx: &mut TestAppContext)
 fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before_table_source = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
+    let before_table_source = view.read_with(cx, |view, cx| view.shown_table_pane(cx).read(cx).view.source.clone());
     let customers = TableInfo {
         schema: None,
         name: "customers".into(),
@@ -2798,7 +2802,7 @@ fn a_table_load_does_not_activate_its_tab_after_switching_to_query(cx: &mut Test
         );
         assert!(std::sync::Arc::ptr_eq(
             &before_table_source,
-            &view.shown_table_pane().read(cx).view.source
+            &view.shown_table_pane(cx).read(cx).view.source
         ));
         let loaded = view.table_pane_for(&customers).expect("customers has its own grid");
         assert!(bookie_gpui::source::ResultSource::total(loaded.read(cx).view.source.as_ref()) > 0);
@@ -2848,7 +2852,7 @@ fn a_table_load_finished_away_from_its_tab_keeps_pending_edits_on_their_table(cx
 fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before_table_source = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
+    let before_table_source = view.read_with(cx, |view, cx| view.shown_table_pane(cx).read(cx).view.source.clone());
     let customers = TableInfo {
         schema: None,
         name: "customers".into(),
@@ -2871,7 +2875,7 @@ fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContex
         assert_eq!(view.grid_table().name, "orders");
         assert!(std::sync::Arc::ptr_eq(
             &before_table_source,
-            &view.shown_table_pane().read(cx).view.source
+            &view.shown_table_pane(cx).read(cx).view.source
         ));
     });
 }
@@ -2880,7 +2884,7 @@ fn a_table_load_does_not_replace_a_different_active_table(cx: &mut TestAppContex
 fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);
-    let before = view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.clone());
+    let before = view.read_with(cx, |view, cx| view.shown_table_pane(cx).read(cx).view.source.clone());
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.save.checks.push(bookie_gpui::save_check::CellCheck {
@@ -2904,7 +2908,7 @@ fn a_post_save_reload_reports_mismatch_without_leaving_home(cx: &mut TestAppCont
         assert_eq!(view.status, "Home status");
         assert!(!std::sync::Arc::ptr_eq(
             &before,
-            &view.shown_table_pane().read(cx).view.source
+            &view.shown_table_pane(cx).read(cx).view.source
         ));
         assert!(
             view.notices
@@ -3165,7 +3169,7 @@ fn a_structured_rule_filters_the_table_in_place(cx: &mut TestAppContext) {
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert!(!view.filters(cx).rule.open);
-        assert!(view.run_tabs.slots.is_empty(), "no result tab: {}", view.status);
+        assert!(view.runs(cx).slots.is_empty(), "no result tab: {}", view.status);
         assert!(!view.grid_is_query, "the table itself is filtered");
         assert_eq!(
             view.grid(cx).source.total(),
@@ -3197,10 +3201,10 @@ fn a_refused_switch_to_the_query_grid_starts_no_filter_or_dictionary_read(cx: &m
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
         assert!(!view.grid_is_query);
-        assert!(view.run_tabs.slots.is_empty(), "{}", view.status);
+        assert!(view.runs(cx).slots.is_empty(), "{}", view.status);
         assert!(std::sync::Arc::ptr_eq(
             &view.grid(cx).source,
-            &view.shown_table_pane().read(cx).view.source
+            &view.shown_table_pane(cx).read(cx).view.source
         ));
         assert_eq!(view.status, "Finish or cancel the save before switching grids");
     });
@@ -3517,13 +3521,13 @@ fn opening_a_sql_file_does_not_replace_text_typed_while_it_was_reading(cx: &mut 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.search.sql_file.opened = Some("SELECT 'from file'".into());
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'draft'", window, cx));
             view.apply_opened_sql(window, cx);
         });
     });
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).value(), "SELECT 'draft'");
+        assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'draft'");
         assert!(view.status.contains("query"), "{}", view.status);
     });
 }
@@ -3554,7 +3558,7 @@ fn a_sql_file_opens_into_the_editor_and_the_editor_text_saves_to_a_new_file(cx: 
     cx.update(|window, cx| view.update(cx, |view, cx| view.apply_opened_sql(window, cx)));
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value().to_string(),
+            view.sql_input(cx).read(cx).value().to_string(),
             "SELECT 'from file';\n",
             "{}",
             view.status
@@ -3563,7 +3567,7 @@ fn a_sql_file_opens_into_the_editor_and_the_editor_text_saves_to_a_new_file(cx: 
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'edited';", window, cx));
         })
     });
@@ -4140,7 +4144,7 @@ fn a_query_grid_edit_does_not_block_the_reload_after_a_table_save(cx: &mut TestA
     settle_saving(cx);
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.query_pane.update(cx, |pane, _| {
+            view.query_pane(cx).update(cx, |pane, _| {
                 pane.cell_edit
                     .edits
                     .insert((0, 1), bookie_gpui::model::Cell::Text("query draft".into()))
@@ -4153,7 +4157,7 @@ fn a_query_grid_edit_does_not_block_the_reload_after_a_table_save(cx: &mut TestA
         assert!(!view.save.busy, "{}", view.status);
         assert!(view.status.contains("verified by re-reading"), "{}", view.status);
         assert_eq!(
-            view.query_pane.read(cx).cell_edit.edits.len(),
+            view.query_pane(cx).read(cx).cell_edit.edits.len(),
             1,
             "the query draft stays"
         );
@@ -4455,9 +4459,11 @@ fn edits_held_by_another_run_tab_also_ask_before_the_window_closes(cx: &mut Test
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.add_run(None, cx);
-            view.run_tabs.slots[0]
-                .edits
-                .insert((0, 1), bookie_gpui::model::Cell::Text("In a run tab".into()));
+            view.update_runs(cx, |runs| {
+                runs.slots[0]
+                    .edits
+                    .insert((0, 1), bookie_gpui::model::Cell::Text("In a run tab".into()));
+            });
         })
     });
     view.read_with(cx, |view, cx| assert!(view.cell_edit(cx).edits.is_empty()));
@@ -4601,7 +4607,7 @@ fn a_rule_value_that_cannot_be_written_safely_still_runs_as_a_result(cx: &mut Te
     });
     settle_saving(cx);
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.run_tabs.slots.len(), 1, "{}", view.status);
+        assert_eq!(view.runs(cx).slots.len(), 1, "{}", view.status);
         assert!(view.table_where(view.grid_table(), cx).is_empty());
     });
 }
