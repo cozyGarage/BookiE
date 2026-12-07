@@ -157,6 +157,20 @@ async fn recover_restore(
     let source_exists = session.object_exists(source, control).await?;
     let safety_exists = session.object_exists(safety_copy, control).await?;
     let staging_exists = session.object_exists(staging, control).await?;
+    if source_exists
+        && safety_exists
+        && staging_exists
+        && matches!(
+            intent.phase,
+            SnapshotRecoveryPhase::PromotionDispatched | SnapshotRecoveryPhase::TargetPromoted
+        )
+    {
+        return Err(DriverError::OperationOutcomeUnknown {
+            source: Box::new(DriverError::Internal(
+                "restore promotion may have changed the live database while its staging object remains; inspect the database before clearing this operation".into(),
+            )),
+        });
+    }
     match (source_exists, safety_exists) {
         (false, true) => session.undo_live_rename(source, safety_copy, control).await?,
         (false, false) => {
