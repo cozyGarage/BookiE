@@ -56,6 +56,29 @@ impl ConnectionProvider for AppConnectionProvider {
         conn.ok_or_else(|| format!("connection {connection_id} is not open in the app"))
     }
 
+    async fn connection_for_driver(
+        &self,
+        connection_id: Uuid,
+        principal: Principal,
+        driver_id: &str,
+    ) -> Result<Arc<dyn Connection>, String> {
+        let principal = match principal {
+            Principal::Human { .. } => Principal::human_gui(),
+            principal => principal,
+        };
+        let databases = self
+            .databases
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        databases
+            .into_iter()
+            .rev()
+            .filter_map(|entry| entry.upgrade())
+            .find_map(|database| database.handle_for_driver(connection_id, principal.clone(), driver_id))
+            .ok_or_else(|| format!("connection {connection_id} is not open in the app as a {driver_id} connection"))
+    }
+
     async fn session_epoch(&self, connection_id: Uuid) -> Option<String> {
         let databases = self
             .databases

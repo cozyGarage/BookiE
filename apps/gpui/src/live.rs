@@ -180,13 +180,9 @@ impl LiveSession {
         let runtime = bookie_app_services::service_runtime::runtime()?;
         let database = live_database_service(prompter);
         let sessions = ReadSessionStore::new(Arc::new(drivers_registry::default_registry()), Arc::new(database));
-        let control = OperationControl::new(
-            cancellation.clone(),
-            Some(tokio::time::Instant::now() + Duration::from_secs(30)),
-        );
         Self::run_with_runtime(
             &runtime,
-            sessions.review_saved_snapshot_recovery(connection_id, &control),
+            sessions.review_saved_snapshot_recovery(connection_id, cancellation, Duration::from_secs(30)),
         )
         .map_err(|error| error.to_string())
     }

@@ -69,3 +69,50 @@ async fn session_identity_survives_new_guards_but_changes_on_reconnect() {
     service.close(id);
     assert!(service.identity(id).is_none());
 }
+
+#[tokio::test]
+async fn agent_handle_requires_the_engine_it_was_authorized_for() {
+    let service = DatabaseService::new();
+    let id = open_memory_connection(&service, "engine").await;
+    let agent = Principal::Agent {
+        token: "t".into(),
+        client: None,
+        model: None,
+    };
+    assert!(service.handle_for_driver(id, agent.clone(), "sqlite").is_some());
+    assert!(service.handle_for_driver(id, agent.clone(), "postgres").is_none());
+    assert!(service.handle_for_driver(id, agent, "").is_none());
+}
+
+#[tokio::test]
+async fn app_provider_opens_an_agent_connection_only_for_its_engine() {
+    use bookie_mcp::ConnectionProvider;
+    let service = Arc::new(DatabaseService::new());
+    let id = open_memory_connection(&service, "provider").await;
+    let provider = crate::mcp_service::AppConnectionProvider::default();
+    provider.register_database(&service);
+    let agent = Principal::Agent {
+        token: "t".into(),
+        client: None,
+        model: None,
+    };
+
+    assert!(
+        provider
+            .connection_for_driver(id, agent.clone(), "sqlite")
+            .await
+            .is_ok()
+    );
+    let refused = provider
+        .connection_for_driver(id, agent, "postgres")
+        .await
+        .err()
+        .unwrap();
+    assert!(refused.contains("postgres"), "{refused}");
+    assert!(
+        provider
+            .connection_for_driver(id, Principal::human_gui(), "sqlite")
+            .await
+            .is_ok()
+    );
+}
