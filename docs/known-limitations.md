@@ -63,7 +63,7 @@ This page describes user-visible behavior and limits in the current source. Curr
 ## Platforms and packaging
 
 - Build details and release artifact status for Linux and macOS are in [platforms](platforms.md).
-- Windows is not built or packaged. Linux (`x86_64` tarball) and macOS (`arm64` unsigned `BookiE.app` `.zip` bundle) both build and ship via the Release workflow; macOS downloads require a Gatekeeper bypass (System Settings -> Privacy & Security -> Open Anyway or `xattr -cr BookiE.app`) because the bundle is not Developer ID signed or notarized.
+- Windows is not built or packaged. Release candidates can include a Linux (`x86_64`) tarball and an unsigned macOS (`arm64`) `BookiE.app` `.zip` bundle; macOS first launch requires a Gatekeeper bypass (System Settings -> Privacy & Security -> Open Anyway or `xattr -cr BookiE.app`). Candidate packaging does not establish platform support; installed and accessibility acceptance remains open in [#4048](https://github.com/cozyGarage/BookiE/issues/4048).
 
 ## Operation outcomes
 

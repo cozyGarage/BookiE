@@ -1,6 +1,6 @@
 # BookiE GPUI app
 
-The GPUI desktop application for BookiE, built with `gpui-pre` 0.3.14 for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md)). It is a package in the root Cargo workspace. Tagged releases publish the Linux `x86_64` tarball and macOS `arm64` `BookiE.app` `.zip` bundle ([platforms](../../docs/platforms.md)).
+The GPUI desktop application for BookiE, built with `gpui-pre` 0.3.14 for Linux (`Vulkan`) and macOS (`Metal`) ([ADR 0058](../../docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0059](../../docs/decisions/0059-gpui-030-cutover.md)). It is a package in the root Cargo workspace. Tagged candidate builds can package Linux and macOS artifacts; neither platform is supported until its installed acceptance gate passes ([#4048](https://github.com/cozyGarage/BookiE/issues/4048), [platforms](../../docs/platforms.md)).
 
 A normal launch opens the connection screen without sample rows. `BOOKIE_PROTOTYPE_ROWS` enables a synthetic benchmark grid; `BOOKIE_PROTOTYPE_FILE` loads a SQLite or DuckDB table read-only. `BOOKIE_PROTOTYPE_CONNECTION` selects a saved connection, and `BOOKIE_PROTOTYPE_TABLE` selects a table to browse through app-services and a `PolicyGuard`-wrapped session. On a saved connection not marked read-only, supported table edits, row inserts and deletes, structure changes, and CSV/XLSX imports can be reviewed and saved through the guarded app-services write path; database permissions and policy still apply. SQL query tabs are read-only outside the explicit transaction flow. ADR 0043 and 0044 remain as history; ADR 0058 defines the current frontend direction.
 
@@ -112,7 +112,7 @@ Forgejo runs the model and simulated interaction tests without a display. Native
 
 The window needs a Wayland or X11 session with a Vulkan driver that can present.
 
-The GitHub macOS PR check (`gpui-macos.yml`) builds and tests the GPUI package in the root workspace on a macOS 15 arm64 runner with Rust 1.100 and Xcode command line tools (`Metal`), while `release.yml` packages the unsigned `BookiE.app` bundle inside `bookie-gpui-macos-arm64-<version>.app.zip`. These automated checks do not establish native interactive rendering or accessibility.
+The GitHub macOS PR check (`gpui-macos.yml`) builds and tests the GPUI package in the root workspace on a macOS 15 arm64 runner with Rust 1.100 and Xcode command line tools (`Metal`), while `release.yml` can package an unsigned `BookiE.app` candidate inside `bookie-gpui-macos-arm64-<version>.app.zip`. These automated checks do not establish native interactive rendering or accessibility; see the installed acceptance gate in #4048.
 
 ## Desktop entry
 

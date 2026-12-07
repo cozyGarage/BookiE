@@ -279,7 +279,7 @@ Each SQL editor keeps a bottom results area. **Ctrl+J** hides or shows it; hidin
 - No account, hosted service or paid tier.
 - No browser interface and no runtime driver plugins.
 - No SQL Server or SQLite/DuckDB database snapshots yet; managed database snapshots currently support PostgreSQL ([ADR 0015](decisions/0015-database-snapshots.md)).
-- No Windows build; BookiE ships pre-built release packages for Linux (`x86_64` tarball) and macOS (`arm64` unsigned `BookiE.app` `.zip` bundle), tracked in [platforms](platforms.md).
+- No Windows build; GPUI release candidates can be packaged for Linux (`x86_64` tarball) and macOS (`arm64` unsigned `BookiE.app` `.zip` bundle). The installed acceptance gate for supported status is tracked in [platforms](platforms.md) and [#4048](https://github.com/cozyGarage/BookiE/issues/4048).
 
 Keyboard shortcuts are listed above. Limits are in [known limitations](known-limitations.md).
 

@@ -6,13 +6,13 @@ BookiE is a cross-platform native desktop application built exclusively with GPU
 
 | Platform | Graphics / Keyring | Status & artifact |
 |---|---|---|
-| Linux (`x86_64`) | Vulkan + Secret Service (`oo7`) | Pre-built release tarball `bookie-gpui-linux-x86_64-<version>.tar.gz` on `v*` tags; verify `.sha256`, extract, then run `./bookie` |
-| macOS (`arm64`) | Metal + Keychain (`Security.framework`) | Pre-built unsigned `BookiE.app` bundle packaged as `bookie-gpui-macos-arm64-<version>.app.zip` on `v*` tags (plus CI checks in `gpui-macos.yml`); verify `.sha256`, extract, then allow `BookiE.app` in Privacy & Security or run `xattr -cr BookiE.app` |
+| Linux (`x86_64`) | Vulkan + Secret Service (`oo7`) | GPUI preview tarball `bookie-gpui-linux-x86_64-<version>.tar.gz`; verify `.sha256`, extract, then run `./bookie`. Installed acceptance remains open in [#4048](https://github.com/cozyGarage/BookiE/issues/4048). |
+| macOS (`arm64`) | Metal + Keychain (`Security.framework`) | Release candidate may include an unsigned `BookiE.app` bundle as `bookie-gpui-macos-arm64-<version>.app.zip`; native installed and accessibility acceptance remains open in [#4048](https://github.com/cozyGarage/BookiE/issues/4048). First launch requires Privacy & Security -> Open Anyway or `xattr -cr BookiE.app`. |
 | Windows | — | Unsupported |
 
 From `0.3.0` onward, release tags use platform-neutral `vX.Y.Z` ([ADR 0059](decisions/0059-gpui-030-cutover.md)). The historical `linux-v0.2.12` tag and its GTK packaging archive remain untouched for rollback reference only.
 
-The GPUI Linux archive (`bookie-gpui-linux-x86_64-<version>.tar.gz`) is a tarball built on Ubuntu 24.04 requiring glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in the archive's `INSTALL.txt`. The GPUI macOS archive (`bookie-gpui-macos-arm64-<version>.app.zip`) contains an unsigned `BookiE.app` bundle built on macOS 15 (`arm64`) for Metal and Keychain (`Security.framework`); after downloading it through a browser, allow first launch via System Settings -> Privacy & Security -> Open Anyway or run `xattr -cr BookiE.app`. Both packages include `bookie`, `bookie-askpass`, `bookie-agentd`, `bookie-audit`, `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, and bundled theme and icon licenses, and support guarded writes (table edits, row inserts and deletes, structure changes and imports) on saved connections not marked read-only; database permissions and policy still apply, and query tabs are read-only outside the explicit transaction flow. The About view displays its version. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
+The Linux candidate tarball (`bookie-gpui-linux-x86_64-<version>.tar.gz`) is built on Ubuntu 24.04 and requires glibc 2.39 or newer, Vulkan-capable graphics, and the runtime libraries listed in `INSTALL.txt`. The macOS candidate archive (`bookie-gpui-macos-arm64-<version>.app.zip`) contains an unsigned `BookiE.app` bundle built on macOS 15 (`arm64`) for Metal and Keychain (`Security.framework`); after downloading it through a browser, allow first launch via System Settings -> Privacy & Security -> Open Anyway or run `xattr -cr BookiE.app`. Candidate packages include `bookie`, `bookie-askpass`, `bookie-agentd`, `bookie-audit`, `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, and bundled theme and icon licenses. Package contents do not establish platform support: the installed acceptance gate in [#4048](https://github.com/cozyGarage/BookiE/issues/4048) must pass independently for each supported platform. See [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md).
 
 ## Rust toolchain
 
@@ -29,7 +29,7 @@ In this repository, the pin selects 1.100. Use `cargo +stable clippy ...` for th
 
 ## Source builds and accessibility
 
-Build `bookie-gpui` directly from the workspace on Linux (`cargo run --locked -p bookie-gpui`) or macOS arm64 (with Xcode command-line tools and Rust 1.100). Verify keyboard navigation and screen-reader behavior in an installed session for your desktop environment.
+Build `bookie-gpui` directly from the workspace on Linux (`cargo run --locked -p bookie-gpui`) or macOS arm64 (with Xcode command-line tools and Rust 1.100). Keyboard and screen-reader checks in an installed session are part of the [#4048](https://github.com/cozyGarage/BookiE/issues/4048) support gate.
 
 ## Current release work
 
@@ -70,9 +70,9 @@ The Linux release job launches the extracted archive under Xvfb, opens a disposa
 
 ### Build and publish
 
-1. Run `python3 scripts/release-notes.py tag X.Y.Z`. Create and push an annotated tag with that name on the merged `main` commit.
+1. Run `python3 scripts/release-notes.py tag X.Y.Z`. Create and push an annotated tag with that name on the merged `main` commit only after the applicable [ADR 0059](decisions/0059-gpui-030-cutover.md) and [#4048](https://github.com/cozyGarage/BookiE/issues/4048) platform gates pass.
 2. Wait for the release workflow. It rejects a source version mismatch or incomplete release notes, builds the packages and drafts the GitHub release.
-3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Install and launch at least one package before publishing.
+3. Review the draft and release-note categories. Verify each asset against `SHA256SUMS` and the build provenance. Complete installed and accessibility acceptance for every platform to be published as supported before publishing.
 4. Publish the reviewed draft. Do not substitute pull-request artifacts for tag-run assets.
 
 Artifact naming is listed in the platform table above.
