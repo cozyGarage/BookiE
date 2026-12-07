@@ -23,9 +23,9 @@ fn cell_weight(cell: &Cell) -> usize {
 
 impl GridView {
     pub(crate) fn record_edit(&mut self, key: (u64, usize), after: Cell, cx: &mut App) {
-        let unchanged = self.grid.source.row_ref(key.0).map_or_else(
+        let unchanged = self.grid(cx).source.row_ref(key.0).map_or_else(
             || {
-                self.grid
+                self.grid(cx)
                     .source
                     .row(key.0)
                     .get(key.1)

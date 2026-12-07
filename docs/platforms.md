@@ -37,7 +37,7 @@ The [0.3.0 milestone](https://github.com/cozyGarage/BookiE/milestone/6) tracks r
 
 Release qualification follows the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) and [ADR 0059](decisions/0059-gpui-030-cutover.md) checks.
 
-The session temporary-table engine matrix ([#3604](https://github.com/cozyGarage/BookiE/issues/3604)) remains open work; managed PostgreSQL database snapshots are implemented, while SQL Server and SQLite/DuckDB snapshots follow [ADR 0015](decisions/0015-database-snapshots.md).
+The session temporary-table engine matrix ([#3604](https://github.com/cozyGarage/BookiE/issues/3604)) remains open work. Managed database snapshots are implemented for PostgreSQL and SQL Server; SQLite and DuckDB remain unsupported until their file-copy contracts pass real-engine tests. Native acceptance for PostgreSQL and SQL Server, and the file-copy contracts, remain open under [#547](https://github.com/cozyGarage/BookiE/issues/547) and [ADR 0015](decisions/0015-database-snapshots.md).
 
 Once the selected changes land, qualify one immutable candidate through the [validation playbook](validation-playbook.md#release-qualification) and [release process](#release-process). New runtime results and benchmarks must name that source and its package; older runs do not qualify a changed candidate. Keep measurements and run records outside the public source tree.
 

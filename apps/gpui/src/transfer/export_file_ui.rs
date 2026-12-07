@@ -76,10 +76,10 @@ impl GridView {
         }
     }
 
-    pub(crate) fn export_file_enabled(&self) -> bool {
+    pub(crate) fn export_file_enabled(&self, cx: &App) -> bool {
         !self.export.file.open
             && self.export.file.cancel.is_none()
-            && self.dataset_count() > 0
+            && self.dataset_count(cx) > 0
             && self.status_shows_grid()
     }
 
@@ -95,7 +95,7 @@ impl GridView {
     }
 
     pub(crate) fn open_export_file_bar(&mut self, cx: &mut Context<Self>) {
-        if !self.export_file_enabled() {
+        if !self.export_file_enabled(cx) {
             self.status = "Open a table or run a query to export it".into();
             cx.notify();
             return;
@@ -118,18 +118,18 @@ impl GridView {
             self.export.file.csv_null =
                 Some(cx.new(|cx| TextInput::new("Leave empty to write NULL as an empty cell", cx)));
         }
-        let mongo_default = default_mongo_collection(self.grid_is_query, &self.catalog.grid_table.name);
+        let mongo_default = default_mongo_collection(self.grid_is_query, &self.grid_table().name);
         let mongo_collection = self
             .export
             .file
             .mongo_collection
             .get_or_insert_with(|| cx.new(|cx| TextInput::new("MongoDB destination collection", cx)));
         mongo_collection.update(cx, |input, cx| input.set_content(&mongo_default, cx));
-        self.export.file.scope = if self.export_range(ExportScope::Selected).is_some() {
+        self.export.file.scope = if self.export_range(ExportScope::Selected, cx).is_some() {
             ExportScope::Selected
-        } else if self.grid.source.streamed().is_some() && self.export_range(ExportScope::Full).is_some() {
+        } else if self.grid(cx).source.streamed().is_some() && self.export_range(ExportScope::Full, cx).is_some() {
             ExportScope::Full
-        } else if self.export_range(ExportScope::CurrentPage).is_some() {
+        } else if self.export_range(ExportScope::CurrentPage, cx).is_some() {
             ExportScope::CurrentPage
         } else {
             ExportScope::Loaded
@@ -165,45 +165,46 @@ impl GridView {
         self.live.as_ref().is_some_and(|session| session.driver_id == "sqlite")
     }
 
-    fn export_scope_options(&self) -> Vec<(ExportScope, String)> {
+    fn export_scope_options(&self, cx: &App) -> Vec<(ExportScope, String)> {
         let mut options = Vec::new();
-        let partial = self.grid.source.is_partial();
-        if let Some(range) = self.export_range(ExportScope::Selected) {
+        let partial = self.grid(cx).source.is_partial();
+        if let Some(range) = self.export_range(ExportScope::Selected, cx) {
             options.push((
                 ExportScope::Selected,
                 row_scope_label("Selected rows", range_count(&range), partial, self.export.limit),
             ));
         }
-        let page = self.export_range(ExportScope::CurrentPage);
+        let page = self.export_range(ExportScope::CurrentPage, cx);
         if let Some(range) = &page {
             options.push((
                 ExportScope::CurrentPage,
                 row_scope_label("Current page", range_count(range), partial, self.export.limit),
             ));
         }
-        let loaded = self.dataset_count();
+        let loaded = self.dataset_count(cx);
         let loaded_range = 0..loaded;
         let loaded_label = row_scope_label("Filtered / loaded rows", loaded, partial, self.export.limit);
-        let full_available = full_result_available(self.grid_is_query, partial, self.grid.source.snapshot_consistent());
+        let full_available =
+            full_result_available(self.grid_is_query, partial, self.grid(cx).source.snapshot_consistent());
         let same_as_full = full_available
-            && matches!(self.grid.mode, crate::Mode::All)
-            && loaded == self.grid.source.total()
+            && matches!(self.grid(cx).mode, crate::Mode::All)
+            && loaded == self.grid(cx).source.total()
             && self.export.file.scope != ExportScope::Loaded;
         if should_offer_loaded_scope(page.as_ref(), &loaded_range, same_as_full) {
             options.push((ExportScope::Loaded, loaded_label));
         }
-        if (self.grid.source.streamed().is_some() && full_available)
+        if (self.grid(cx).source.streamed().is_some() && full_available)
             || should_offer_full_scope(
                 page.as_ref(),
-                self.grid.source.total(),
+                self.grid(cx).source.total(),
                 full_available,
-                matches!(self.grid.mode, crate::Mode::All),
-                self.grid.local_order.is_some(),
+                matches!(self.grid(cx).mode, crate::Mode::All),
+                self.grid(cx).local_order.is_some(),
             )
         {
             options.push((
                 ExportScope::Full,
-                row_scope_label("Full result", self.grid.source.total(), false, self.export.limit),
+                row_scope_label("Full result", self.grid(cx).source.total(), false, self.export.limit),
             ));
         }
         options
@@ -243,7 +244,7 @@ impl GridView {
             None
         };
         let scope = self.export.file.scope;
-        let Some(range) = self.export_range(scope) else {
+        let Some(range) = self.export_range(scope, cx) else {
             self.show_export_file_error("That row scope is no longer available".into(), cx);
             return;
         };
@@ -271,7 +272,7 @@ impl GridView {
         let csv = self.export_csv_options(cx);
         let saved_schema = (scope == ExportScope::Full)
             .then(|| {
-                self.grid
+                self.grid(cx)
                     .source
                     .streamed()?
                     .complete_spool()
@@ -281,7 +282,7 @@ impl GridView {
         let columns = if let Some(schema) = saved_schema {
             schema.to_vec()
         } else {
-            match self.export_columns(format, target.as_ref(), csv.preserve_sqlite_result_types) {
+            match self.export_columns(format, target.as_ref(), csv.preserve_sqlite_result_types, cx) {
                 Ok(columns) => columns,
                 Err(message) => {
                     self.show_export_file_error(message.into(), cx);
@@ -289,12 +290,12 @@ impl GridView {
                 }
             }
         };
-        let source = self.grid.source.clone();
+        let source = self.grid(cx).source.clone();
         let partial = source.is_partial();
         let index_map = if scope == ExportScope::Full {
             None
         } else {
-            self.grid.local_order.clone().or_else(|| match &self.grid.mode {
+            self.grid(cx).local_order.clone().or_else(|| match &self.grid(cx).mode {
                 Mode::All => None,
                 Mode::Filtered { kept, .. } => Some(kept.clone()),
             })
@@ -394,18 +395,18 @@ impl GridView {
         cx.notify();
     }
 
-    fn export_range(&self, scope: ExportScope) -> Option<Range<u64>> {
-        let selected = self.grid.selection;
+    fn export_range(&self, scope: ExportScope, cx: &App) -> Option<Range<u64>> {
+        let selected = self.grid(cx).selection;
         let full_allowed = full_result_available(
             self.grid_is_query,
-            self.grid.source.is_partial(),
-            self.grid.source.snapshot_consistent(),
+            self.grid(cx).source.is_partial(),
+            self.grid(cx).source.snapshot_consistent(),
         );
         scope_range(
             scope,
-            self.dataset_count(),
-            self.grid.source.total(),
-            (!self.continuous).then(|| self.page_window()),
+            self.dataset_count(cx),
+            self.grid(cx).source.total(),
+            (!self.continuous).then(|| self.page_window(cx)),
             selected,
             full_allowed,
         )
@@ -416,13 +417,14 @@ impl GridView {
         format: ResultFormat,
         target: Option<&TableInfo>,
         preserve_sqlite_types: bool,
+        cx: &App,
     ) -> Result<Vec<bookie_core::ColumnInfo>, &'static str> {
         if format == ResultFormat::Sql {
-            return self.table_sql_columns(target.ok_or("SQL export requires a table")?);
+            return self.table_sql_columns(target.ok_or("SQL export requires a table")?, cx);
         }
-        let mut columns = column_infos_for(self.grid.source.columns());
+        let mut columns = column_infos_for(self.grid(cx).source.columns());
         if copy_source_type_metadata(format, preserve_sqlite_types, self.grid_is_query) {
-            for (column, meta) in columns.iter_mut().zip(self.grid.source.columns()) {
+            for (column, meta) in columns.iter_mut().zip(self.grid(cx).source.columns()) {
                 column.data_type.clone_from(&meta.data_type);
             }
         }
@@ -449,7 +451,7 @@ impl GridView {
             self.status = "That file already exists; choose a new file name".into();
             return None;
         }
-        Some((path, (!self.grid_is_query).then(|| self.catalog.grid_table.clone())))
+        Some((path, (!self.grid_is_query).then(|| self.grid_table().clone())))
     }
 
     pub(crate) fn formats_for(&self, rows: u64, has_table: bool) -> Vec<ResultFormat> {
@@ -461,7 +463,7 @@ impl GridView {
     }
 
     fn export_scope_row(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
-        let scope_segments = self.export_scope_options().into_iter().map(|(scope, label)| {
+        let scope_segments = self.export_scope_options(cx).into_iter().map(|(scope, label)| {
             segment(
                 ("export-scope", scope as usize),
                 label,
@@ -470,7 +472,7 @@ impl GridView {
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.export.file.cancel.is_none() {
-                    this.set_export_scope(scope);
+                    this.set_export_scope(scope, cx);
                     cx.notify();
                 }
             }))
@@ -496,16 +498,16 @@ impl GridView {
 
         let format_owner = cx.entity().downgrade();
         let has_table = !self.grid_is_query;
-        let formats = self.formats_for(self.export_count(self.export.file.scope), has_table);
+        let formats = self.formats_for(self.export_count(self.export.file.scope, cx), has_table);
         let format_label = self.export.file.format.label();
         let source_label = if self.grid_is_query {
             "query result".to_string()
         } else {
-            format!("table {}", self.table_name_for_display(&self.catalog.grid_table))
+            format!("table {}", self.table_name_for_display(self.grid_table()))
         };
         let title: gpui::SharedString = format!("Export {source_label}").into();
-        let rows = self.export_count(self.export.file.scope);
-        let columns = self.grid.source.columns().len();
+        let rows = self.export_count(self.export.file.scope, cx);
+        let columns = self.grid(cx).source.columns().len();
         let info = format!(
             "{} {} · {}",
             thousands(rows),
@@ -733,16 +735,16 @@ impl GridView {
             })
     }
 
-    fn export_count(&self, scope: ExportScope) -> u64 {
-        let count = self.export_range(scope).map_or(0, |range| range_count(&range));
+    fn export_count(&self, scope: ExportScope, cx: &App) -> u64 {
+        let count = self.export_range(scope, cx).map_or(0, |range| range_count(&range));
         self.export
             .limit
             .map_or(count, |limit| count.min(u64::try_from(limit).unwrap_or(u64::MAX)))
     }
 
-    fn set_export_scope(&mut self, scope: ExportScope) {
+    fn set_export_scope(&mut self, scope: ExportScope, cx: &App) {
         self.export.file.scope = scope;
-        let formats = self.formats_for(self.export_count(scope), !self.grid_is_query);
+        let formats = self.formats_for(self.export_count(scope, cx), !self.grid_is_query);
         if !formats.contains(&self.export.file.format) {
             self.export.file.format = formats.first().copied().unwrap_or(ResultFormat::Csv);
         }
@@ -973,13 +975,14 @@ mod tests {
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.continuous = false;
-                view.grid.selection = None;
-                view.grid.pager = Pager::new(view.dataset_count()).resized(2);
-                view.grid.pager.append = true;
-                view.grid.pager.next();
+                view.update_grid(cx, |grid| grid.selection = None);
+                let total = view.dataset_count(cx);
+                view.update_grid(cx, |grid| grid.pager = Pager::new(total).resized(2));
+                view.update_grid(cx, |grid| grid.pager.append = true);
+                view.update_grid(cx, |grid| grid.pager.next());
 
-                assert_eq!(view.window(), 0..4);
-                assert_eq!(view.export_range(ExportScope::CurrentPage), Some(view.window()));
+                assert_eq!(view.window(cx), 0..4);
+                assert_eq!(view.export_range(ExportScope::CurrentPage, cx), Some(view.window(cx)));
                 let (copied, count, _) = view.rows_for_export(cx).expect("visible rows are copyable");
                 assert_eq!((copied.len(), count), (4, 4));
             });
@@ -1020,9 +1023,11 @@ mod tests {
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
                 view.continuous = false;
-                view.grid.selection = Some(crate::Selection { anchor: 0, focus: 0 });
+                view.update_grid(cx, |grid| {
+                    grid.selection = Some(crate::Selection { anchor: 0, focus: 0 })
+                });
                 assert_eq!(
-                    view.export_scope_options()
+                    view.export_scope_options(cx)
                         .into_iter()
                         .map(|(_, label)| label)
                         .collect::<Vec<_>>(),

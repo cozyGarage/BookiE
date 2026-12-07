@@ -5,37 +5,54 @@ use crate::*;
 pub(crate) const AUTO_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 
 impl GridView {
+    pub(crate) fn auto_refresh(&self, cx: &App) -> bool {
+        !self.grid_is_query && self.shown_table_pane().read(cx).auto_refresh
+    }
+
     pub(crate) fn auto_refresh_due(&self, cx: &App) -> bool {
-        self.auto_refresh
+        self.auto_refresh(cx)
             && self.shows_live_table()
-            && self.tabs.shows_grid_for(&self.catalog.grid_table)
+            && self.shows_grid()
             && self.cell_edit(cx).edits.is_empty()
             && self.cell_edit(cx).active.is_none()
             && !self.save.busy
             && self.save.pending.is_none()
             && !self.form_open()
-            && self.grid.compare.is_none()
+            && self.grid(cx).compare.is_none()
     }
 
     pub(crate) fn toggle_auto_refresh(&mut self, cx: &mut Context<Self>) {
-        self.auto_refresh = !self.auto_refresh;
-        self.auto_refresh_generation = self.auto_refresh_generation.wrapping_add(1);
-        if !self.auto_refresh {
+        if self.grid_is_query || self.table_panes.is_empty() {
+            self.status = "Open a table from a connection to refresh it".into();
+            cx.notify();
+            return;
+        }
+        let pane = self.shown_table_pane().clone();
+        let (enabled, generation) = pane.update(cx, |pane, _| {
+            pane.auto_refresh = !pane.auto_refresh;
+            pane.auto_refresh_generation = pane.auto_refresh_generation.wrapping_add(1);
+            (pane.auto_refresh, pane.auto_refresh_generation)
+        });
+        if !enabled {
             self.status = "Stopped refreshing the table automatically".into();
             cx.notify();
             return;
         }
         self.status = "Refreshing the table every 15 seconds while nothing is pending".into();
-        let generation = self.auto_refresh_generation;
+        let pane = pane.downgrade();
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(AUTO_REFRESH_INTERVAL).await;
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        if !view.auto_refresh || view.auto_refresh_generation != generation {
+                        let Some(pane) = pane.upgrade().filter(|pane| view.is_open_table_pane(pane)) else {
+                            return false;
+                        };
+                        let state = pane.read(cx);
+                        if !state.auto_refresh || state.auto_refresh_generation != generation {
                             return false;
                         }
-                        if view.auto_refresh_due(cx) {
+                        if view.active_pane() == &pane && view.auto_refresh_due(cx) {
                             view.refresh_table(cx);
                         }
                         true
@@ -64,7 +81,7 @@ mod tests {
                 assert!(view.shows_live_table());
                 view.status = "marker".into();
                 view.toggle_auto_refresh(cx);
-                assert!(view.auto_refresh);
+                assert!(view.auto_refresh(cx));
                 view.status = "marker".into();
             })
         });
@@ -93,6 +110,6 @@ mod tests {
         });
 
         cx.update(|_, cx| view.update(cx, |view, cx| view.toggle_auto_refresh(cx)));
-        view.read_with(cx, |view, _| assert!(!view.auto_refresh));
+        view.read_with(cx, |view, cx| assert!(!view.auto_refresh(cx)));
     }
 }

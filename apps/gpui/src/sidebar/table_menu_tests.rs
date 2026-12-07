@@ -73,10 +73,10 @@ fn open_data_from_the_table_menu_opens_that_table(cx: &mut TestAppContext) {
         })
     });
     until(&view, cx, "the customers table opens", |view| {
-        view.catalog.grid_table == customers()
+        *view.grid_table() == customers()
     });
     view.read_with(cx, |view, _| {
-        assert_eq!(view.catalog.grid_table, customers(), "{}", view.status);
+        assert_eq!(*view.grid_table(), customers(), "{}", view.status);
         assert_eq!(view.tabs.current(), &Tab::Table(customers()));
         assert!(view.row_menu.is_none());
     });

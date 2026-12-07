@@ -158,7 +158,7 @@ fn editing_a_boolean_cell_stages_the_next_value(cx: &mut TestAppContext) {
             view.cell_at(0, 1, cx),
             Cell::Bool(true),
             "{:?}",
-            view.grid.source.columns()
+            view.grid(cx).source.columns()
         );
     });
     assert_eq!(toggle(&view, cx, 1), Cell::Bool(false));
@@ -174,7 +174,9 @@ fn space_on_a_boolean_cell_toggles_it(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = connect_flags(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
+            });
             view.grid_key("space", false, false, window, cx);
         });
     });
@@ -189,18 +191,14 @@ fn a_choice_metadata_reply_cannot_edit_a_replacement_grid(cx: &mut TestAppContex
         view.live
             .as_ref()
             .unwrap()
-            .load_table_controlled(
-                &view.catalog.grid_table,
-                100,
-                &tokio_util::sync::CancellationToken::new(),
-            )
+            .load_table_controlled(view.grid_table(), 100, &tokio_util::sync::CancellationToken::new())
             .unwrap()
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.live.as_ref().unwrap().forget_columns();
             view.start_edit(0, 1, window, cx);
-            view.grid.source = std::sync::Arc::new(replacement);
+            view.update_grid(cx, |grid| grid.source = std::sync::Arc::new(replacement));
         })
     });
     cx.run_until_parked();
@@ -309,7 +307,9 @@ fn a_foreign_key_cell_offers_searchable_referenced_values_and_stages_the_pick(cx
     cx.run_until_parked();
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
+            });
             view.begin_fk_pick(window, cx);
             view.start_edit(0, 2, window, cx);
         })

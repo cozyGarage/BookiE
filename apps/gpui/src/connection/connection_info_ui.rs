@@ -33,19 +33,19 @@ impl GridView {
         matches!(self.tabs.current(), bookie_gpui::shell::Tab::Table(_))
     }
 
-    fn status_origin(&self) -> String {
+    fn status_origin(&self, cx: &gpui::App) -> String {
         if self.on_table_tab() || self.live.is_none() {
-            return self.grid.source.origin();
+            return self.grid(cx).source.origin();
         }
         self.catalog.connection.clone()
     }
 
-    pub(crate) fn connection_chip_text(&self) -> String {
+    pub(crate) fn connection_chip_text(&self, cx: &gpui::App) -> String {
         if self.privacy_mode {
             return "Connection".into();
         }
         let origin = self
-            .status_origin()
+            .status_origin(cx)
             .split(" · ")
             .filter(|part| !part.starts_with("page order may change") && *part != "snapshot for this load")
             .collect::<Vec<_>>()
@@ -60,11 +60,11 @@ impl GridView {
         }
     }
 
-    pub(crate) fn connection_tooltip(&self) -> String {
+    pub(crate) fn connection_tooltip(&self, cx: &gpui::App) -> String {
         let origin = if self.privacy_mode {
             "Connection".into()
         } else {
-            self.status_origin()
+            self.status_origin(cx)
         };
         let Some(info) = self.connection_info.as_ref() else {
             return origin;

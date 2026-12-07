@@ -60,28 +60,8 @@ impl GridView {
                             ));
                             return false;
                         }
-                        if run.get().is_none() {
-                            let activate =
-                                this.can_activate_query_result(selected) && this.cell_edit(cx).active.is_none();
-                            let Some(slot) = this.append_run(Some(source.clone()), false, activate, cx) else {
-                                return false;
-                            };
-                            run.set(Some(slot.run.number));
-                        }
-                        let rows = source.total();
-                        if let Some(slot) = this
-                            .run_tabs
-                            .slots
-                            .iter_mut()
-                            .find(|slot| Some(slot.run.number) == run.get())
-                        {
-                            slot.run.rows = rows;
-                            slot.messages.server_messages(&messages);
-                        }
-                        if this.active_stream_run() == run.get() {
-                            this.grid.pager = this.grid.pager.with_received_total(rows);
-                            let visible = this.table(cx).read(cx).delegate().stream_visible_indices();
-                            this.request_stream_rows(&visible, cx);
+                        if !this.show_stream_page(&run, &source, selected, &messages, cx) {
+                            return false;
                         }
                         cx.notify();
                         true
@@ -97,13 +77,56 @@ impl GridView {
         self.track_running_query_from(started, cx);
     }
 
+    pub(crate) fn show_stream_page(
+        &mut self,
+        run: &Cell<Option<usize>>,
+        source: &Arc<bookie_gpui::streamed_source::StreamedSource>,
+        selected: Option<usize>,
+        messages: &bookie_core::ServerMessages,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if run.get().is_none() {
+            let activate = self.can_activate_query_result(selected) && self.cell_edit(cx).active.is_none();
+            let Some(slot) = self.append_run(Some(source.clone()), false, activate, cx) else {
+                return false;
+            };
+            run.set(Some(slot.run.number));
+        }
+        let rows = source.total();
+        if let Some(slot) = self
+            .run_tabs
+            .slots
+            .iter_mut()
+            .find(|slot| Some(slot.run.number) == run.get())
+        {
+            slot.run.rows = rows;
+            slot.messages.server_messages(messages);
+        }
+        if run.get().is_some() && self.run_tabs.shown == run.get() {
+            self.query_pane.update(cx, |pane, _| {
+                pane.view.pager = pane.view.pager.with_received_total(rows)
+            });
+        }
+        if self.active_stream_run() == run.get() {
+            self.request_visible_stream_rows(cx);
+        }
+        true
+    }
+
+    fn request_visible_stream_rows(&self, cx: &mut Context<Self>) {
+        let table = self.query_pane.read(cx).table.clone();
+        let visible = table.read(cx).delegate().stream_visible_indices();
+        self.request_stream_rows(&visible, cx);
+    }
+
     pub(crate) fn request_stream_rows(&self, indices: &[u64], cx: &mut Context<Self>) {
-        let Some(stream) = self.grid.source.streamed() else {
+        let source = self.query_pane.read(cx).view.source.clone();
+        let Some(stream) = source.streamed() else {
             return;
         };
         stream.show_rows(indices);
         while let Some(index) = stream.next_request() {
-            let source = self.grid.source.clone();
+            let source = source.clone();
             cx.spawn(async move |entity, cx| {
                 let worker_source = source.clone();
                 let result = bookie_app_services::service_runtime::run(async move {
@@ -118,9 +141,8 @@ impl GridView {
                     stream.fail_page_load(index);
                 }
                 let _ = entity.update(cx, |view, cx| {
-                    if Arc::ptr_eq(&view.grid.source, &source) {
-                        let visible = view.table(cx).read(cx).delegate().stream_visible_indices();
-                        view.request_stream_rows(&visible, cx);
+                    if view.grid_is_query && Arc::ptr_eq(&view.query_pane.read(cx).view.source, &source) {
+                        view.request_visible_stream_rows(cx);
                         cx.notify();
                     }
                 });

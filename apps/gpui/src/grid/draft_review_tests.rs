@@ -76,7 +76,7 @@ fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContex
         });
     });
     until(&view, cx, "customers grid", |view| {
-        view.catalog.grid_table.name == "customers"
+        view.grid_table().name == "customers"
     });
     queue(cx, "Customer edit");
     view.read_with(cx, |view, _| assert_eq!(view.queued_draft_edit_count(), 2));
@@ -85,7 +85,7 @@ fn drafts_reopen_their_table_and_keep_other_drafts_queued(cx: &mut TestAppContex
         cx.update(|window, cx| view.update(cx, |view, cx| view.review_grid_draft(order, window, cx)));
         until(&view, cx, "orders SQL review", |view| view.save.pending.is_some());
         view.read_with(cx, |view, _| {
-            assert_eq!(view.catalog.grid_table.name, "orders");
+            assert_eq!(view.grid_table().name, "orders");
             let plan = &view.save.pending.as_ref().expect("review").plan;
             assert!(plan.preview.contains("Order edit"));
             assert!(!plan.preview.contains("Customer edit"));
@@ -196,7 +196,7 @@ fn a_draft_notices_changed_columns_and_a_review_on_another_table_says_why(cx: &m
         });
     });
     until(&view, cx, "customers grid", |view| {
-        view.catalog.grid_table.name == "customers"
+        view.grid_table().name == "customers"
     });
     cx.update(|_, cx| view.update(cx, |view, cx| view.prepare_grid_draft(id, cx)));
     view.read_with(cx, |view, _| {

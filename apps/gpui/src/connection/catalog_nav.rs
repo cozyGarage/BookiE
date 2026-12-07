@@ -31,18 +31,28 @@ pub(crate) enum TableOpenAction {
 }
 
 impl GridView {
-    pub(crate) fn table_sort(&self, table: &TableInfo) -> Option<&SortKeys> {
-        self.table_sorts
-            .iter()
-            .find(|(identity, _)| identity == table)
-            .map(|(_, sort)| sort)
+    pub(crate) fn table_sort<'a>(&'a self, table: &TableInfo, cx: &'a gpui::App) -> Option<&'a SortKeys> {
+        self.table_pane_for(table)?.read(cx).view.table_sort.as_ref()
     }
 
-    pub(crate) fn remember_table_sort(&mut self, table: &TableInfo, sort: Option<SortKeys>) {
-        self.table_sorts.retain(|(identity, _)| identity != table);
-        if let Some(sort) = sort.filter(|sort| !sort.is_empty()) {
-            self.table_sorts.push((table.clone(), sort));
+    pub(crate) fn remember_table_sort(&mut self, table: &TableInfo, sort: Option<SortKeys>, cx: &mut gpui::App) {
+        if let Some(pane) = self.table_pane_for(table) {
+            pane.update(cx, |pane, _| {
+                pane.view.table_sort = sort.filter(|sort| !sort.is_empty())
+            });
         }
+    }
+
+    pub(crate) fn reject_table_edits(&mut self, cx: &gpui::App) -> bool {
+        if self.save.busy {
+            self.status = "A save is running; wait for it to finish first".into();
+            return true;
+        }
+        if !Self::pane_has_edits(self.shown_table_pane(), cx) {
+            return false;
+        }
+        self.status = "Discard all view-only edits using Commands before closing or switching".into();
+        true
     }
 
     fn uses_local_sort(&self) -> bool {
@@ -71,7 +81,7 @@ impl GridView {
         add_key: bool,
         cx: &mut Context<Self>,
     ) {
-        let current = self.current_sort().cloned().unwrap_or_default();
+        let current = self.current_sort(cx).cloned().unwrap_or_default();
         if add_key {
             match current.cycled(column) {
                 Ok(keys) => self.apply_sort_keys(keys, Some(column_index), cx),
@@ -111,17 +121,18 @@ impl GridView {
         let Tab::Table(table) = self.tabs.current().clone() else {
             return;
         };
-        if self.reject_view_edits(cx) {
+        if self.reject_table_edits(cx) {
             cx.notify();
             return;
         }
+        let pane = self.shown_table_pane().clone();
         let label = sort_label(&keys);
         let sort = (!keys.is_empty()).then(|| keys.clone());
         let current_session = session.clone();
         let current_table = table.clone();
         let requested_sort = sort.clone();
         let active_tab = self.tabs.current().clone();
-        let where_sql = self.table_where(&table);
+        let where_sql = self.table_where(&table, cx);
         let sorting_status = format!("Sorting {label}…");
         self.status.clone_from(&sorting_status);
         let owner = (table.clone(), sorting_status.clone());
@@ -135,7 +146,7 @@ impl GridView {
             },
             move |this, result, cx| {
                 if !this.is_current_session(&current_session)
-                    || this.catalog.grid_table != current_table
+                    || this.table_pane_for(&current_table) != Some(&pane)
                     || this.grid_is_query
                     || this.tabs.current() != &active_tab
                 {
@@ -146,10 +157,10 @@ impl GridView {
                 }
                 match result {
                     Ok(source) => {
-                        if this.reject_view_edits(cx) {
+                        if this.reject_table_edits(cx) {
                             return;
                         }
-                        this.remember_table_sort(&current_table, requested_sort);
+                        this.remember_table_sort(&current_table, requested_sort, cx);
                         if this.show_loaded_table(current_table, source, cx) {
                             this.start_fk_labels(cx);
                         }
@@ -162,23 +173,19 @@ impl GridView {
     }
 
     fn sort_current_result(&mut self, keys: SortKeys, hint: Option<usize>, cx: &mut Context<Self>) {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Sorting is not available in a comparison view".into();
             cx.notify();
             return;
         }
         if keys.is_empty() {
-            self.grid.local_order = None;
-            self.local_sort = None;
-            self.grid.pager = self.grid.pager.with_total(self.dataset_count());
-            self.grid.selection = None;
-            self.grid.cell_cursor = None;
+            self.update_grid(cx, |grid| grid.set_local_order(None, None));
             self.status = "Restored the result's original row order".into();
             self.table(cx).update(cx, |table, cx| table.refresh(cx));
             cx.notify();
             return;
         }
-        let order = match crate::local_sort::resolve_keys(self.grid.source.columns(), &keys, hint) {
+        let order = match crate::local_sort::resolve_keys(self.grid(cx).source.columns(), &keys, hint) {
             Ok(order) => order,
             Err(message) => {
                 self.report_failure("sort", &message);
@@ -186,12 +193,12 @@ impl GridView {
                 return;
             }
         };
-        if self.grid.source.is_partial() {
+        if self.grid(cx).source.is_partial() {
             self.status = "This result is partial; sorting it could imply an incomplete order".into();
             cx.notify();
             return;
         }
-        let row_count = self.dataset_count();
+        let row_count = self.dataset_count(cx);
         if row_count > crate::local_sort::MAX_LOCAL_SORT_ROWS {
             self.status = format!(
                 "Local sorting is limited to {} rows; this result has {}",
@@ -201,32 +208,33 @@ impl GridView {
             cx.notify();
             return;
         }
-        let source_indices = match &self.grid.mode {
+        let source_indices = match &self.grid(cx).mode {
             Mode::All => (0..row_count).map(|index| index as u32).collect(),
             Mode::Filtered { kept, .. } => kept.as_ref().clone(),
         };
-        let source = self.grid.source.clone();
+        let source = self.grid(cx).source.clone();
         let source_for_apply = source.clone();
+        let pane = self.active_pane().clone();
         let label = sort_label(&keys);
         self.status = format!("Sorting {label}…");
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Scan,
             cx,
             move |cancel| crate::local_sort::sorted_source_indices(source.as_ref(), source_indices, &order, &cancel),
-            move |this, result| {
-                if this.grid.compare.is_some()
+            move |this, result, cx| {
+                let view = &pane.read(cx).view;
+                if this.active_pane() != &pane
+                    || view.compare.is_some()
                     || !this.uses_local_sort()
-                    || !std::sync::Arc::ptr_eq(&this.grid.source, &source_for_apply)
+                    || !std::sync::Arc::ptr_eq(&view.source, &source_for_apply)
                 {
                     return;
                 }
                 match result {
                     Ok(order) => {
-                        this.grid.local_order = Some(std::sync::Arc::new(order));
-                        this.local_sort = Some(keys);
-                        this.grid.pager = this.grid.pager.with_total(this.dataset_count());
-                        this.grid.selection = None;
-                        this.grid.cell_cursor = None;
+                        pane.update(cx, |pane, _| {
+                            pane.view.set_local_order(Some(std::sync::Arc::new(order)), Some(keys));
+                        });
                         this.status = format!(
                             "Sorted {} by {label}",
                             bookie_gpui::counts::count_noun(row_count, "row", "rows")
@@ -242,14 +250,14 @@ impl GridView {
         let Some(session) = self
             .live
             .clone()
-            .filter(|_| !self.grid_is_query && self.grid.compare.is_none() && !self.catalog.grid_table.name.is_empty())
+            .filter(|_| !self.grid_is_query && self.grid(cx).compare.is_none() && !self.grid_table().name.is_empty())
         else {
             return;
         };
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let current_session = session.clone();
         let current_table = table.clone();
-        let where_sql = self.table_where(&table);
+        let where_sql = self.table_where(&table, cx);
         let counted_filter = where_sql.clone();
         let scope = if where_sql.is_empty() {
             ""
@@ -257,15 +265,15 @@ impl GridView {
             " matching the WHERE filter"
         };
         self.status = format!("Counting all rows in {}…", table.name);
-        self.begin_background(
+        self.begin_background_with_context(
             Work::Count,
             cx,
             move |cancel| session.count_table_rows(&table, &where_sql, &cancel),
-            move |this, result| {
+            move |this, result, cx| {
                 if this.grid_is_query
-                    || this.catalog.grid_table != current_table
+                    || this.grid_table() != &current_table
                     || !matches!(this.tabs.current(), Tab::Table(table) if table == &current_table)
-                    || this.table_where(&current_table) != counted_filter
+                    || this.table_where(&current_table, cx) != counted_filter
                     || !this
                         .live
                         .as_ref()
@@ -392,9 +400,11 @@ impl GridView {
         self.mcp.register(session.database_service());
         self.connection_info = None;
         self.table_sizes = Default::default();
-        self.table_sorts.clear();
-        self.grid.server.applied.clear();
-        self.grid.server.shown_for = None;
+        self.rekey_shown_table_pane(table, cx);
+        self.update_server_filter(cx, |server| {
+            server.applied.clear();
+            server.shown_for = None;
+        });
         self.edits_changed();
         self.reset_all_edit_history(cx);
         self.close_insert_form();
@@ -404,7 +414,6 @@ impl GridView {
             connection: format!("{} · {}", session.driver_id, session.label),
             database: session.database_label().into(),
             tables: session.tables().as_ref().clone(),
-            grid_table: table,
         };
         self.live = Some(session);
         self.panel.follow = None;
@@ -415,6 +424,7 @@ impl GridView {
         self.run_tabs.slots.clear();
         self.run_tabs.active = 0;
         self.run_tabs.next_number = 1;
+        self.clear_query_pane(cx);
         self.clear_result_plan();
     }
 
@@ -480,27 +490,26 @@ impl GridView {
             return false;
         }
         self.clear_edits(cx);
-        self.grid.compare = None;
-        self.grid.cursor = Default::default();
+        Self::reset_find_cursor(&self.query_pane, cx);
         self.tabs = bookie_gpui::shell::Tabs::default();
         match opened {
             Opened::Table(table) => {
-                self.grid.source = table.clone();
-                self.table_source = table.clone();
+                let identity = table.table_info().cloned().unwrap_or_else(|| table_info(""));
+                self.replace_table_panes(&identity, table.clone(), cx);
                 self.attach_live_and_start_fk_labels(table, cx);
             }
             Opened::Empty(session) => {
                 let origin = format!("{} · {} · read-only", session.driver_id, session.label);
                 let source: Source = Arc::new(EmptySource(origin));
-                self.grid.source = source.clone();
-                self.table_source = source;
+                self.table_panes.clear();
+                Self::reset_pane_view(&self.query_pane, source, cx);
+                self.run_tabs.shown = None;
                 self.tabs.items.truncate(1);
                 self.tabs.open_query();
                 self.attach_session(session, table_info(""), cx);
                 self.grid_is_query = true;
             }
         }
-        self.set_mode(Mode::All);
         self.tabs.active = 1;
         self.sidebar.connection_open = true;
         self.sidebar.database_open = true;
@@ -514,14 +523,6 @@ impl GridView {
             let edit = &pane.read(cx).cell_edit;
             edit.active.is_some() || !edit.edits.is_empty()
         }) || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
-    }
-
-    fn has_table_edits(&self, cx: &gpui::App) -> bool {
-        let table = &self.table_pane.read(cx).cell_edit;
-        if self.grid_is_query {
-            return !table.edits.is_empty();
-        }
-        self.save.busy || table.active.is_some() || !table.edits.is_empty()
     }
 
     pub(crate) fn reject_view_edits(&mut self, cx: &gpui::App) -> bool {
@@ -562,16 +563,21 @@ impl GridView {
         if self.catalog.tables.is_empty() {
             return;
         }
-        let Some(session) = self.live.clone().filter(|_| table != &self.catalog.grid_table) else {
+        let Some(session) = self.live.clone().filter(|_| self.table_pane_for(table).is_none()) else {
             self.tabs.open_table(table);
             self.sync_grid_owner(cx);
-            if matches!(self.tabs.current(), Tab::Table(table) if *table == self.catalog.grid_table) {
+            if self.shows_table_grid_for(table) {
                 self.focus_grid(window, cx);
                 self.complete_table_open(action, cx);
             }
             return;
         };
-        if self.review_before_leaving_table_row(None, window, cx) || self.reject_view_edits(cx) {
+        if self.review_before_leaving_table_row(None, window, cx) {
+            cx.notify();
+            return;
+        }
+        if let Some(refusal) = self.grid_switch_refusal(cx) {
+            self.status = refusal.into();
             cx.notify();
             return;
         }
@@ -579,42 +585,28 @@ impl GridView {
         let loading_status = format!("Loading {}…", table_label(table));
         self.status.clone_from(&loading_status);
         let wanted = table.clone();
-        let sort = self.table_sort(&wanted).cloned();
-        let where_sql = self.table_where(&wanted);
+        let where_sql = self.table_where(&wanted, cx);
         let active_tab = self.tabs.current().clone();
         self.begin_background_with_context(
             Work::Load,
             cx,
-            move |cancel| load(&session, &wanted, sort.as_ref(), &where_sql, &cancel),
+            move |cancel| load(&session, &wanted, None, &where_sql, &cancel),
             move |this, loaded, cx| {
                 let navigation_unchanged = this.tabs.current() == &active_tab;
                 match loaded {
                     Ok((name, table)) => {
-                        if !navigation_unchanged
-                            && matches!(this.tabs.current(), Tab::Table(current) if current != &name)
-                        {
+                        let shown = navigation_unchanged && this.show_loaded_table(name.clone(), table.clone(), cx);
+                        if !shown {
                             if this.status == loading_status {
                                 this.status.clear();
                             }
-                            return;
-                        }
-                        let applied = if navigation_unchanged {
-                            this.show_loaded_table(name.clone(), table, cx)
-                        } else {
-                            if this.status == loading_status {
-                                this.status.clear();
+                            if this.table_pane_for(&name).is_none() {
+                                this.cache_loaded_table(name, table, cx);
                             }
-                            this.cache_loaded_table(name.clone(), table, cx)
-                        };
-                        if !applied {
                             return;
                         }
-                        if this.catalog.grid_table == name
-                            && matches!(this.tabs.current(), Tab::Table(table) if *table == name)
-                        {
-                            this.start_fk_labels(cx);
-                            this.complete_table_open(action, cx);
-                        }
+                        this.start_fk_labels(cx);
+                        this.complete_table_open(action, cx);
                     }
                     Err(message) => {
                         if navigation_unchanged {
@@ -641,23 +633,28 @@ impl GridView {
         }
     }
 
-    pub(crate) fn reload_after_save(&mut self, done: String, cx: &mut Context<Self>) {
-        let Some(session) = self.live.clone() else {
+    pub(crate) fn reload_after_save(&mut self, wanted: TableInfo, done: String, cx: &mut Context<Self>) {
+        let (Some(session), Some(pane)) = (self.live.clone(), self.table_pane_for(&wanted).cloned()) else {
             self.save.busy = false;
+            if !std::mem::take(&mut self.save.checks).is_empty() {
+                self.status = format!(
+                    "Saved, but {} was closed before its rows could be read back to verify the save",
+                    table_label(&wanted)
+                );
+            }
             return;
         };
         self.save.busy = true;
-        self.table_pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
+        pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
         let write = self.save.write.as_ref().map(|(_, session)| session.clone());
-        let wanted = self.catalog.grid_table.clone();
         let table_name = table_label(&wanted);
-        let sort = self.table_sort(&wanted).cloned();
-        let where_sql = self.table_where(&wanted);
+        let reloaded = wanted.clone();
+        let sort = pane.read(cx).view.table_sort.clone();
+        let where_sql = self.table_where(&wanted, cx);
         self.invalidate_load();
         let generation = self.loads.generation;
-        let active_tab = Tab::Table(wanted.clone());
         self.table_load_owner = Some((wanted.clone(), self.status.clone()));
         let cancel = CancellationToken::new();
         self.loads.cancel = cancel.clone();
@@ -683,11 +680,12 @@ impl GridView {
                 .await;
             this.update(cx, |this, cx| {
                 this.save.busy = false;
-                let current_load = this.loads.generation == generation;
-                if current_load {
+                let current_load = this.loads.generation == generation && this.is_open_table_pane(&pane);
+                if this.loads.generation == generation {
                     this.table_load_owner = None;
                 }
-                if current_load && this.tabs.current() == &active_tab {
+                let shown = this.shows_table_grid_for(&reloaded) && this.shown_table_pane() == &pane;
+                if current_load && shown {
                     this.show_reload_after_save(done, checked, loaded, cx);
                     this.start_fk_labels(cx);
                 } else {
@@ -712,14 +710,10 @@ impl GridView {
         checked: Option<bookie_gpui::save_check::SaveCheck>,
         loaded: Result<(TableInfo, Source), String>,
         current_load: bool,
-        cx: &mut gpui::App,
+        cx: &mut Context<Self>,
     ) {
         self.report_save_check(checked, done, false);
-        if current_load
-            && let Ok((identity, table)) = loaded
-            && identity == self.catalog.grid_table
-            && !matches!(self.tabs.current(), Tab::Table(current) if current != &identity)
-        {
+        if current_load && let Ok((identity, table)) = loaded {
             self.cache_loaded_table(identity, table, cx);
         }
     }
@@ -729,7 +723,7 @@ impl GridView {
         done: String,
         checked: Option<bookie_gpui::save_check::SaveCheck>,
         loaded: Result<(TableInfo, Source), String>,
-        cx: &mut gpui::App,
+        cx: &mut Context<Self>,
     ) {
         match loaded {
             Ok((name, table)) => {
@@ -748,58 +742,55 @@ impl GridView {
         }
     }
 
-    pub(crate) fn cache_loaded_table(&mut self, identity: TableInfo, table: Source, cx: &mut gpui::App) -> bool {
-        if identity != self.catalog.grid_table && self.has_table_edits(cx) {
-            let text = format!(
-                "{} was not opened because the current table has pending edits; save or discard them first",
-                table_label(&identity)
-            );
-            self.notices
-                .push(text.clone(), crate::notifications::NoticeKind::Warning);
-            self.status = text;
+    pub(crate) fn cache_loaded_table(&mut self, identity: TableInfo, table: Source, cx: &mut Context<Self>) -> bool {
+        if self.refuse_reload_over_edits(&identity, cx) {
             return false;
         }
-        if identity != self.catalog.grid_table {
-            Self::reset_pane_history(&self.table_pane, cx);
+        let shown = !self.grid_is_query && self.grid_table() == &identity;
+        if self.fill_table_pane(&identity, table, cx).is_none() {
+            return false;
         }
-        self.cancel_fk_labels();
-        self.row_inspector.reset();
-        self.catalog.grid_table = identity.clone();
-        self.table_source = table.clone();
-        if !self.grid_is_query {
-            self.grid.source = table;
-            self.grid.compare = None;
-            self.grid.cursor = Default::default();
+        if shown {
+            self.cancel_fk_labels();
+            self.row_inspector.reset();
             self.sidebar.fields.clear();
-            self.set_mode(Mode::All);
-        }
-        if !self.tabs.items.contains(&Tab::Table(identity.clone())) {
-            self.tabs.items.push(Tab::Table(identity));
         }
         true
     }
 
-    pub(crate) fn show_loaded_table(&mut self, identity: TableInfo, table: Source, cx: &mut gpui::App) -> bool {
-        if self.reject_view_edits(cx) {
+    pub(crate) fn show_loaded_table(&mut self, identity: TableInfo, table: Source, cx: &mut Context<Self>) -> bool {
+        if self.save.busy {
+            self.status = "A save is running; wait for it to finish first".into();
             return false;
+        }
+        if self
+            .table_pane_for(&identity)
+            .is_some_and(|pane| Self::pane_has_edits(pane, cx))
+        {
+            self.status = "Discard all view-only edits using Commands before closing or switching".into();
+            return false;
+        }
+        let switches_grid = self.grid_is_query || self.grid_table() != &identity;
+        if switches_grid && let Some(refusal) = self.grid_switch_refusal(cx) {
+            self.status = refusal.into();
+            return false;
+        }
+        if self.fill_table_pane(&identity, table, cx).is_none() {
+            return false;
+        }
+        if switches_grid {
+            self.invalidate_grid_work();
         }
         self.cancel_fk_labels();
         self.clear_fk_peek();
         self.row_inspector.reset();
         self.edits_changed();
-        self.reset_all_edit_history(cx);
         self.close_insert_form();
         self.close_import_bar();
         self.close_structure_bar();
         self.sidebar.fields.clear();
-        self.catalog.grid_table = identity.clone();
-        self.grid.source = table.clone();
-        self.table_source = table;
-        self.clear_edits(cx);
-        self.grid.compare = None;
-        self.grid.cursor = Default::default();
-        self.set_mode(Mode::All);
         self.tabs.open_table(&identity);
+        self.bring_table_pane_forward(&identity);
         self.grid_is_query = false;
         self.sync_grid_owner(cx);
         self.status.clear();
@@ -884,8 +875,8 @@ mod tests {
         let path = crate::ui_tests::test_kit::orders();
         let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
         view.update(cx, |view, cx| {
-            let table = view.catalog.grid_table.clone();
-            let source = view.grid.source.clone();
+            let table = view.grid_table().clone();
+            let source = view.grid(cx).source.clone();
             view.row_inspector
                 .references
                 .push(crate::row_inspector_ui::ReferenceCount {
@@ -904,7 +895,11 @@ mod tests {
                     sql: "SELECT 1".into(),
                     params: Vec::new(),
                 });
-            view.cache_loaded_table(view.catalog.grid_table.clone(), view.table_source.clone(), cx);
+            view.cache_loaded_table(
+                view.grid_table().clone(),
+                view.shown_table_pane().read(cx).view.source.clone(),
+                cx,
+            );
             assert!(view.row_inspector.references.is_empty());
         });
     }
@@ -935,7 +930,9 @@ mod tests {
         }
         let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
         view.update(cx, |view, cx| {
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
+            });
             view.row_detail_open = true;
             cx.notify();
         });
@@ -958,13 +955,13 @@ mod tests {
             )
             .ok()
             .expect("add reference");
-        let (session, table) = view.read_with(cx, |view, _| {
-            (view.live.clone().unwrap(), view.catalog.grid_table.clone())
-        });
+        let (session, table) = view.read_with(cx, |view, _| (view.live.clone().unwrap(), view.grid_table().clone()));
         let source = session.load_table_controlled(&table, 100, &cancel).unwrap();
         view.update(cx, |view, cx| {
             assert!(view.show_loaded_table(table, Arc::new(source), cx));
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 });
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
+            });
             view.row_detail_open = true;
             cx.notify();
         });

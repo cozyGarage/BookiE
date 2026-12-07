@@ -442,8 +442,8 @@ fn a_query_can_show_its_result_after_the_last_older_result_is_closed(cx: &mut Te
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.grid.source.row(0), [bookie_gpui::model::Cell::Int(7)])
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).source.row(0), [bookie_gpui::model::Cell::Int(7)])
     });
 }
 
@@ -537,7 +537,7 @@ fn ctrl_f_and_ctrl_h_in_the_editor_search_it_and_leave_the_grid_filter_closed(cx
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.grid.filter_visible = false;
+            view.update_filters(cx, |filters| filters.filter_visible = false);
             view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
         })
     });
@@ -545,7 +545,7 @@ fn ctrl_f_and_ctrl_h_in_the_editor_search_it_and_leave_the_grid_filter_closed(cx
         cx.simulate_keystrokes(keys);
         cx.run_until_parked();
         assert!(
-            !view.read_with(cx, |view, _| view.grid.filter_visible),
+            !view.read_with(cx, |view, cx| view.filters(cx).filter_visible),
             "{keys} must not open the grid filter while the editor has focus"
         );
     }

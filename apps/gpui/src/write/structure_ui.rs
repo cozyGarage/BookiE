@@ -42,14 +42,14 @@ pub(crate) fn is_destructive(kind: StructureChangeKind) -> bool {
 
 impl GridView {
     pub(crate) fn row_change_enabled(&self, cx: &App) -> bool {
-        self.can_change_table()
+        self.can_change_table(cx)
             && self.cell_edit(cx).edits.is_empty()
-            && self.grid.compare.is_none()
+            && self.grid(cx).compare.is_none()
             && !self.form_open()
     }
 
     pub(crate) fn open_structure_bar(&mut self, kind: StructureChangeKind, cx: &mut Context<Self>) {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Leave compare mode before changing the structure".into();
             return;
         }
@@ -94,8 +94,8 @@ impl GridView {
                 .is_some_and(|live| bookie_core::sql_dialect::alters_foreign_keys(&live.driver_id))
     }
 
-    pub(crate) fn structure_info_enabled(&self) -> bool {
-        self.shows_live_table() && self.grid.compare.is_none() && self.structure.info.is_none()
+    pub(crate) fn structure_info_enabled(&self, cx: &App) -> bool {
+        self.shows_live_table() && self.grid(cx).compare.is_none() && self.structure.info.is_none()
     }
 
     pub(crate) fn show_structure(&mut self, cx: &mut Context<Self>) {
@@ -121,11 +121,11 @@ impl GridView {
     }
 
     fn read_structure_panel(&mut self, as_script: bool, cx: &mut Context<Self>) {
-        let Some(live) = self.live.clone().filter(|_| self.structure_info_enabled()) else {
+        let Some(live) = self.live.clone().filter(|_| self.structure_info_enabled(cx)) else {
             return;
         };
         let request = self.begin_info_request();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         self.status = format!("Reading the structure of {}…", table.name);
         cx.spawn(async move |this, cx| {
             let asked = table.clone();
@@ -163,7 +163,7 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if !this.is_current_session(&owning_connection) || this.catalog.grid_table != asked {
+                if !this.is_current_session(&owning_connection) || *this.grid_table() != asked {
                     return;
                 }
                 match read {
@@ -242,9 +242,9 @@ impl GridView {
         let confirm = if unique { "Create unique index" } else { kind.title() };
         let labels = ReviewLabels {
             title: if comment_change {
-                format!("{confirm} on {}?", self.catalog.grid_table.name)
+                format!("{confirm} on {}?", self.grid_table().name)
             } else {
-                format!("{confirm} {name} on {}?", self.catalog.grid_table.name)
+                format!("{confirm} {name} on {}?", self.grid_table().name)
             },
             done: if comment_change {
                 "Comment updated".into()
@@ -272,10 +272,10 @@ impl GridView {
             ),
             reconnect: match kind {
                 StructureChangeKind::RenameTable => Some(bookie_core::TableInfo {
-                    schema: self.catalog.grid_table.schema.clone(),
+                    schema: self.grid_table().schema.clone(),
                     name: name.clone(),
                 }),
-                StructureChangeKind::DropTable => Some(self.catalog.grid_table.clone()),
+                StructureChangeKind::DropTable => Some(self.grid_table().clone()),
                 _ => None,
             },
         };

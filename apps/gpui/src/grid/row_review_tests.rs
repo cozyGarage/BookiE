@@ -36,11 +36,11 @@ fn row_mode_reviews_before_leaving_the_edited_row(cx: &mut TestAppContext) {
     let next_row = cx.update(|window, _| window.find(table_cell_id(1, 1)).bounds());
     cx.simulate_click(next_row.center(), Default::default());
     settle_saving(cx);
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         let pending = view.save.pending.as_ref().expect(&view.status);
         assert!(pending.plan.preview.contains("Changed by Row mode"));
         assert_eq!(pending.plan.expect_one.len(), 1);
-        assert_eq!(view.grid.cell_cursor.map(|cursor| cursor.row), Some(0));
+        assert_eq!(view.grid(cx).cell_cursor.map(|cursor| cursor.row), Some(0));
     });
     assert_eq!(saved_customer(&path, 1), "Ada");
     cx.simulate_keystrokes("escape");
@@ -64,8 +64,11 @@ fn row_mode_reviews_before_crossing_a_page_with_the_same_cursor_offset(cx: &mut 
         view.update(cx, |view, cx| {
             let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
             view.save.write = Some((id, write));
-            view.grid.pager = view.grid.pager.resized(1);
-            view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+            let value = view.grid(cx).pager.resized(1);
+            view.update_grid(cx, |grid| grid.pager = value);
+            view.update_grid(cx, |grid| {
+                grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
+            });
             view.start_edit_mode(0, 1, EditMode::Inline, window, cx);
             view.cell_edit(cx)
                 .editor
@@ -76,7 +79,7 @@ fn row_mode_reviews_before_crossing_a_page_with_the_same_cursor_offset(cx: &mut 
     });
     cx.simulate_keystrokes("down");
     until(&view, cx, "row review", |view| view.save.pending.is_some());
-    view.read_with(cx, |view, _| assert_eq!(view.grid.pager.page(), 0));
+    view.read_with(cx, |view, cx| assert_eq!(view.grid(cx).pager.page(), 0));
     assert_eq!(saved_customer(&path, 1), "Ada");
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
@@ -95,7 +98,9 @@ fn row_mode_rejects_a_multirow_paste_as_one_operation(cx: &mut TestAppContext) {
         cx.update(|_, cx| {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string("Zed\nYan".into()));
             view.update(cx, |view, cx| {
-                view.grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 });
+                view.update_grid(cx, |grid| {
+                    grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 1 })
+                });
                 view.paste_cells(cx);
             });
         });

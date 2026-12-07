@@ -460,7 +460,7 @@ mod tests {
             active: Some(1),
             ..Default::default()
         };
-        assert!(view.read_with(cx, |view, _| view.table_source.total()) > 0);
+        assert!(view.read_with(cx, |view, cx| view.shown_table_pane().read(cx).view.source.total()) > 0);
         let writer = store(directory.path());
         writer.save_database_for_session(id, &database, &writer.connection_save_token(id), to_state(&remembered));
         writer.flush().recv().unwrap().unwrap();
@@ -482,12 +482,12 @@ mod tests {
         });
         cx.run_until_parked();
         cx.update(|window, cx| window.render_frame(cx));
-        view.read_with(cx, |view, _| {
+        view.read_with(cx, |view, cx| {
             assert!(!view.workspace.restoring);
             assert!(view.tabs.items.contains(&Tab::Query), "the editor tab came back");
             assert_eq!(view.tabs.current(), &Tab::Query, "the saved active tab is selected");
             assert_eq!(
-                view.grid.source.total(),
+                view.grid(cx).source.total(),
                 0,
                 "the restored query tab must not show table rows"
             );

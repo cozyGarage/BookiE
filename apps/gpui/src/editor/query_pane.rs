@@ -573,9 +573,9 @@ impl GridView {
         cx.notify();
     }
 
-    fn table_result_label(&self) -> &'static str {
+    fn table_result_label(&self, cx: &gpui::App) -> &'static str {
         if self
-            .grid
+            .grid(cx)
             .source
             .executed_sql()
             .is_some_and(super::plan_view::typed_explain)
@@ -589,7 +589,7 @@ impl GridView {
     fn result_view_menu(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.panel.view;
         let mut views: Vec<(gpui::SharedString, ResultView)> = vec![
-            (self.table_result_label().into(), ResultView::Table),
+            (self.table_result_label(cx).into(), ResultView::Table),
             ("Summary".into(), ResultView::Summary),
             ("Messages".into(), ResultView::Messages),
         ];
@@ -599,10 +599,10 @@ impl GridView {
         if !self.run_tabs.slots.is_empty() {
             views.push(("Chart".into(), ResultView::Chart));
         }
-        let current = views
-            .iter()
-            .find(|(_, view)| *view == selected)
-            .map_or_else(|| self.table_result_label().to_owned(), |(label, _)| label.to_string());
+        let current = views.iter().find(|(_, view)| *view == selected).map_or_else(
+            || self.table_result_label(cx).to_owned(),
+            |(label, _)| label.to_string(),
+        );
         let owner = cx.entity().downgrade();
         select_button("result-view-menu", Some(&current), "Result view", Bar::Compact, theme).dropdown_menu(
             move |menu, _, _| {
@@ -624,7 +624,7 @@ impl GridView {
             .collect::<Vec<_>>();
         let empty = run_tabs.is_empty();
         let mut views = vec![
-            self.result_view_switch("view-table", self.table_result_label(), ResultView::Table, theme, cx),
+            self.result_view_switch("view-table", self.table_result_label(cx), ResultView::Table, theme, cx),
             self.result_view_switch("view-summary", "Summary", ResultView::Summary, theme, cx),
             self.result_view_switch("view-messages", "Messages", ResultView::Messages, theme, cx),
         ];
@@ -782,7 +782,7 @@ impl GridView {
         )
     }
 
-    pub(crate) fn result_summary_body(&self, run: &Run) -> Div {
+    pub(crate) fn result_summary_body(&self, run: &Run, cx: &gpui::App) -> Div {
         div()
             .flex_1()
             .flex()
@@ -791,10 +791,10 @@ impl GridView {
             .p_4()
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Execution summary"))
             .children(self.live.is_none().then(|| format!("Statement: {}", SQL.join(" "))))
-            .child(if self.grid.source.streamed().is_some() {
-                self.privacy_text(&self.grid.source.origin(), "Query results")
+            .child(if self.grid(cx).source.streamed().is_some() {
+                self.privacy_text(&self.grid(cx).source.origin(), "Query results")
                     .to_owned()
-            } else if self.grid.source.is_partial() {
+            } else if self.grid(cx).source.is_partial() {
                 format!(
                     "Rows returned: at least {} (the result was capped)",
                     thousands(run.rows)
@@ -848,7 +848,7 @@ impl GridView {
             .get(self.run_tabs.active)
             .filter(|_| self.panel.view == ResultView::Summary)
         {
-            self.result_summary_body(&slot.run)
+            self.result_summary_body(&slot.run, cx)
         } else if self.run_tabs.slots.is_empty() {
             div()
                 .flex_1()

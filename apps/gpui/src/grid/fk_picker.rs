@@ -31,14 +31,14 @@ impl FkTarget {
             && self
                 .source
                 .upgrade()
-                .is_some_and(|source| Arc::ptr_eq(&source, &view.grid.source))
-            && view.grid.source.editable()
-            && view.grid.compare.is_none()
+                .is_some_and(|source| Arc::ptr_eq(&source, &view.grid(cx).source))
+            && view.grid(cx).source.editable()
+            && view.grid(cx).compare.is_none()
             && !view.form_open()
             && view.cell_edit(cx).active.is_none()
-            && self.row < view.grid.source.total()
-            && self.column < view.grid.source.columns().len()
-            && view.grid.source.update_column_not_denied(self.column)
+            && self.row < view.grid(cx).source.total()
+            && self.column < view.grid(cx).source.columns().len()
+            && view.grid(cx).source.update_column_not_denied(self.column)
     }
 }
 
@@ -112,29 +112,29 @@ fn load_choices(
 
 impl GridView {
     pub(crate) fn begin_fk_pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(live) = self.live.clone().filter(|_| self.fk_nav_enabled()) else {
+        let Some(live) = self.live.clone().filter(|_| self.fk_nav_enabled(cx)) else {
             return;
         };
-        let Some(cursor) = self.grid.cell_cursor else {
+        let Some(cursor) = self.grid(cx).cell_cursor else {
             return;
         };
-        if !self.grid.source.editable() || !self.grid.source.update_column_not_denied(cursor.column) {
+        if !self.grid(cx).source.editable() || !self.grid(cx).source.update_column_not_denied(cursor.column) {
             self.status = "This result cannot be edited".into();
             cx.notify();
             return;
         }
-        let Some((_, column_name)) = self.active_row_with_names() else {
+        let Some((_, column_name)) = self.active_row_with_names(cx) else {
             return;
         };
         let target = FkTarget {
-            source: Arc::downgrade(&self.grid.source),
+            source: Arc::downgrade(&self.grid(cx).source),
             tab: self.tabs.current().clone(),
             generation: self.save.generation,
-            row: self.source_row(self.base() + cursor.row as u64),
+            row: self.source_row(self.base(cx) + cursor.row as u64, cx),
             column: cursor.column,
         };
         let (generation, cancel) = self.begin_fk_lookup();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let current_session = live.clone();
         let current_table = table.clone();
         self.status = "Loading referenced values…".into();

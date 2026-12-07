@@ -200,7 +200,7 @@ impl GridView {
             self.status = "Open a server sessions or long-running query result to cancel a process".into();
             return;
         }
-        let Some((row, _)) = self.active_row_with_names() else {
+        let Some((row, _)) = self.active_row_with_names(cx) else {
             self.status = "Select a process row to cancel".into();
             return;
         };

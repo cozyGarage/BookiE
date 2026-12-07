@@ -36,6 +36,42 @@ pub(crate) fn until(
     until_entity(view, cx, what, ready);
 }
 
+pub(crate) fn until_with_context(
+    view: &Entity<GridView>,
+    cx: &mut VisualTestContext,
+    what: &str,
+    ready: impl Fn(&GridView, &gpui::App) -> bool,
+) {
+    const DEADLINE: Duration = Duration::from_secs(15);
+    let (notify, mut notifications) = tokio::sync::mpsc::channel(1);
+    let subscription = cx.update(|_, app| {
+        app.observe(view, move |_, _| {
+            let _ = notify.try_send(());
+        })
+    });
+    let app = cx.cx.clone();
+    let executor = cx.foreground_executor.clone();
+    let timer = cx.executor().timer(DEADLINE);
+    let view = view.clone();
+    executor.block_test(async move {
+        tokio::pin!(timer);
+        loop {
+            if view.read_with(&app, |view, app| ready(view, app)) {
+                return;
+            }
+            tokio::select! {
+                notification = notifications.recv() => {
+                    if notification.is_none() {
+                        panic!("{what} view dropped while waiting");
+                    }
+                }
+                _ = &mut timer => panic!("{what} did not happen within {DEADLINE:?}"),
+            }
+        }
+    });
+    drop(subscription);
+}
+
 pub(crate) fn until_entity<T: 'static>(
     entity: &Entity<T>,
     cx: &mut VisualTestContext,

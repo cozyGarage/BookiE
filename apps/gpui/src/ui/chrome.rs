@@ -411,7 +411,7 @@ impl GridView {
     fn sidebar_lines(&self, search: &str) -> Vec<SidebarLine> {
         let filter = SidebarFilter {
             regex: self.sidebar.regex,
-            active_only: self.sidebar.active_only,
+            active_only: self.sidebar.active_only.then(|| self.grid_table()),
         };
         let rows = tree_rows_grouped_hiding(
             &self.catalog,
@@ -721,7 +721,7 @@ impl GridView {
             return 0.0;
         }
         let showing_grid = match self.tabs.current() {
-            Tab::Table(table) => *table == self.catalog.grid_table,
+            Tab::Table(table) => self.table_pane_for(table).is_some(),
             Tab::Query => {
                 self.panel.open
                     && self.panel.view == bookie_gpui::shell::ResultView::Table
@@ -812,7 +812,7 @@ impl GridView {
             true,
             SidebarFilter {
                 regex: self.sidebar.regex,
-                active_only: self.sidebar.active_only,
+                active_only: self.sidebar.active_only.then(|| self.grid_table()),
             },
         )
         .iter()
@@ -985,7 +985,7 @@ impl GridView {
         }
         if let Some(Tab::Table(name)) = self.tabs.items.get(index).cloned()
             && self.live.is_some()
-            && name != self.catalog.grid_table
+            && self.table_pane_for(&name).is_none()
         {
             self.open_table_named(&name, window, cx);
             return;
@@ -996,7 +996,7 @@ impl GridView {
         }
         self.sync_grid_owner(cx);
         self.start_fk_labels(cx);
-        if self.tabs.shows_grid_for(&self.catalog.grid_table) {
+        if self.shows_grid() {
             self.focus_grid(window, cx);
         }
     }
@@ -1276,12 +1276,15 @@ impl GridView {
 
     pub(crate) fn sync_data_preferences(&mut self, cx: &mut Context<Self>) {
         let display = self.fonts.settings.display;
-        self.table(cx).update(cx, |table, cx| {
-            if table.delegate().display != display {
-                table.delegate_mut().display = display;
-                table.refresh(cx);
-            }
-        });
+        let tables = self.panes().map(|pane| pane.read(cx).table.clone()).collect::<Vec<_>>();
+        for table in tables {
+            table.update(cx, |table, cx| {
+                if table.delegate().display != display {
+                    table.delegate_mut().display = display;
+                    table.refresh(cx);
+                }
+            });
+        }
     }
 
     pub fn edit_fonts(&mut self, edit: impl FnOnce(&mut font_settings::FontSettings), cx: &mut Context<Self>) {
@@ -1289,7 +1292,7 @@ impl GridView {
         edit(&mut self.fonts.settings);
         self.sync_data_preferences(cx);
         if previous_page_size != self.fonts.settings.page_size {
-            self.grid.pager = self.grid.pager.resized(self.fonts.settings.page_size);
+            self.resize_pages(self.fonts.settings.page_size, cx);
         }
         for (input, value) in self.font_inputs.iter().zip([
             &self.fonts.settings.ui_family,
