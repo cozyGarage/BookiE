@@ -135,11 +135,11 @@ async fn mongodb_extended_json_survives_the_mcp_query_tool_round_trip() {
     let (_metadata, plaintext) = tokens
         .issue(
             "MongoDB round trip".into(),
-            TokenPermissions::ReadOnly,
+            TokenPermissions::ReadWrite,
             vec![connection_id],
             None,
         )
-        .expect("issue read-only MCP token");
+        .expect("issue write-scoped MCP token");
     let bridge = McpBridge::new(provider, tokens);
     let token = bridge.authenticate(&plaintext).expect("authenticate MCP token");
 
