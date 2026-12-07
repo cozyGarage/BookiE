@@ -1366,7 +1366,7 @@ fn main() {
         text_input::bind_keys(cx);
         cx.bind_keys([gpui::KeyBinding::new(
             "ctrl-space",
-            gpui_component::input::ShowCompletions,
+            gpui_kit::component::input::ShowCompletions,
             Some("Input && mode == editor"),
         )]);
         ui_theme::load_bundled_themes(cx);

@@ -143,17 +143,12 @@ enum Which {
 impl GridView {
     pub(crate) fn ssh_fields(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<Div> {
         let ssh = &self.connection_form.ssh;
-        let toggle = choice_row(
+        let toggle = labelled_row(
             theme,
             "SSH tunnel",
-            [("ssh-off", "Off", false), ("ssh-on", "On", true)]
-                .into_iter()
-                .map(|(id, label, on)| {
-                    segment(id, label, ssh.on == on, theme).on_click(cx.listener(move |this, _, _, cx| {
-                        this.connection_form.ssh.on = on;
-                        cx.notify();
-                    }))
-                }),
+            crate::surfaces::switch("ssh-tunnel", "SSH tunnel", ssh.on, cx, |this, on| {
+                this.connection_form.ssh.on = on;
+            }),
         );
         let mut rows = vec![toggle];
         if !ssh.on {
@@ -294,6 +289,27 @@ mod port_tests {
 #[cfg(test)]
 mod tests {
     use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn the_ssh_tunnel_is_a_switch(cx: &mut TestAppContext) {
+        use gpui_kit::test::TestQueryExt as _;
+        let (view, cx) = crate::ui_tests::open(cx);
+        cx.simulate_resize(gpui::size(gpui::px(1100.0), gpui::px(1600.0)));
+        view.update(cx, |view, cx| {
+            view.open_connection_dialog(cx);
+            view.connection_form.ssh_open = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let switch = cx.update(|window, _| window.find_by_label("SSH tunnel").bounds());
+        cx.simulate_click(switch.center(), Default::default());
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| assert!(view.connection_form.ssh.on));
+        assert!(
+            cx.debug_bounds("System OpenSSH").is_some(),
+            "turning SSH on shows its fields"
+        );
+    }
 
     #[gpui::test]
     fn system_openssh_hides_the_add_jump_host_control(cx: &mut TestAppContext) {

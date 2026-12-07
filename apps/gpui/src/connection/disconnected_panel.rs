@@ -1,9 +1,10 @@
-use gpui::{Div, div, prelude::*, px, rgb};
+use bookie_gpui::theme::Tokens as _;
+use gpui::{Div, div, prelude::*};
 
 use crate::GridView;
 use crate::surfaces::{ButtonKind, button};
 use bookie_gpui::live::Origin;
-use bookie_gpui::theme::{Theme, size};
+use bookie_gpui::theme::Theme;
 
 impl GridView {
     pub(crate) fn disconnected_panel(&self, theme: Theme, cx: &mut gpui::Context<Self>) -> Option<Div> {
@@ -78,14 +79,9 @@ impl GridView {
                 .gap_2()
                 .p_3()
                 .border_b_1()
-                .border_color(rgb(theme.border))
+                .hairline(theme)
                 .child(div().child(heading))
-                .child(
-                    div()
-                        .text_size(px(size::TEXT_SMALL))
-                        .text_color(rgb(theme.muted_foreground))
-                        .child(detail),
-                )
+                .child(div().caption().muted_text(theme).child(detail))
                 .child(
                     div()
                         .flex()

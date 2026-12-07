@@ -1,3 +1,4 @@
+use bookie_gpui::theme::Tokens as _;
 use std::path::PathBuf;
 
 use crate::connection_form::{field, labelled_row};
@@ -312,12 +313,7 @@ impl GridView {
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
                                 .child(format!("Import a file into {}", self.catalog.grid_table.name)),
                         )
-                        .child(
-                            div()
-                                .text_size(px(size::TEXT_SMALL))
-                                .text_color(rgb(theme.muted_foreground))
-                                .child(file_description),
-                        ),
+                        .child(div().caption().muted_text(theme).child(file_description)),
                 )
                 .child(
                     div()

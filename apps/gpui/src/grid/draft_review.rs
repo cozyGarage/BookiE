@@ -8,8 +8,8 @@ use bookie_gpui::model::ColumnMeta;
 use bookie_gpui::save_check::{CellCheck, cell_checks};
 use bookie_gpui::shell::table_label;
 use gpui::{Context, InteractiveElement, IntoElement, ParentElement, Window};
-use gpui_component::Disableable as _;
-use gpui_component::menu::DropdownMenu as _;
+use gpui_kit::component::Disableable as _;
+use gpui_kit::component::menu::DropdownMenu as _;
 use uuid::Uuid;
 
 use crate::catalog_nav::TableOpenAction;

@@ -9,7 +9,7 @@ use bookie_core::sql_syntax::script::ScriptTokenKind;
 use bookie_core::sql_syntax::script::{LexicalSettings, ScriptPlan};
 use bookie_gpui::theme::size::GUTTER_MARKER_WIDTH;
 use gpui::{App, AsyncApp, Context, Entity, WeakEntity, px};
-use gpui_component::input::{
+use gpui_kit::component::input::{
     EditorState, GutterDecoration, GutterDecorationCollection, InputEditsEvent, InputEvent, RangeDecoration,
     RangeDecorationCollection, Rope,
 };

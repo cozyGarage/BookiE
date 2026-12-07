@@ -1059,3 +1059,36 @@ fn the_column_chooser_lists_every_column_with_its_state_and_toggles_one(cx: &mut
         })
     });
 }
+
+#[gpui::test]
+fn the_vertical_scrollbar_starts_below_a_header_grown_by_a_large_grid_font(cx: &mut TestAppContext) {
+    let source = Arc::new(WideSource(
+        (0..4)
+            .map(|index| ColumnMeta {
+                name: format!("column_{index}"),
+                width: 150.0,
+                numeric: false,
+                data_type: "text".into(),
+                primary_key: false,
+            })
+            .collect(),
+    ));
+    cx.update(text_input::bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
+    view.update(cx, |view, cx| {
+        view.fonts.settings.grid_size = Some(24.0);
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(gpui::px(900.0), gpui::px(760.0)));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    let header = cx.update(|window, _| window.find(("col-header", 0usize)).bounds());
+    assert!(header.size.height > gpui::px(bookie_gpui::theme::size::GRID_HEADER));
+    let gutter = cx
+        .debug_bounds("grid-vertical-scrollbar-gutter")
+        .expect("vertical scrollbar gutter is rendered");
+    assert!(
+        (gutter.top() - header.bottom()).abs() <= gpui::px(1.0),
+        "scrollbar track {gutter:?} should start where the header {header:?} ends"
+    );
+}

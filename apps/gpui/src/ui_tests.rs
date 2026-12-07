@@ -3696,3 +3696,16 @@ fn backup_and_save_planning_outcomes_reach_the_notification_centre(cx: &mut Test
         assert_eq!(view.status, "disk full");
     });
 }
+
+#[gpui::test]
+fn middle_clicking_a_work_tab_closes_it(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.0), gpui::px(800.0)));
+    cx.run_until_parked();
+    let before = view.read_with(cx, |view, _| view.tabs.items.len());
+    let tab = cx.debug_bounds("tab-1").expect("a work tab is drawn");
+    cx.simulate_mouse_down(tab.center(), gpui::MouseButton::Middle, Default::default());
+    cx.simulate_mouse_up(tab.center(), gpui::MouseButton::Middle, Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.tabs.items.len(), before - 1));
+}
