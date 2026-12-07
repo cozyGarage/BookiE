@@ -11,7 +11,7 @@ use gpui::TestAppContext;
 
 use crate::{Cell, GridView, text_input};
 
-fn append(source: &StreamedSource, spool: &StreamResultSpool, index: u64, text: &str) {
+pub(crate) fn append(source: &StreamedSource, spool: &StreamResultSpool, index: u64, text: &str) {
     let columns = bookie_gpui::core_bridge::column_infos();
     let mut row = bookie_gpui::model::row_at(index);
     row[1] = Cell::Text(text.into());
@@ -53,7 +53,7 @@ fn streamed_grid_shows_the_first_page_before_completion_and_can_navigate(cx: &mu
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             assert!(source.is_receiving());
-            assert_eq!(view.visible_count(), 1);
+            assert_eq!(view.visible_count(cx), 1);
             view.sync_table(window, cx);
             view.table(cx).update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(0, 1).0, "first streamed row");
@@ -63,8 +63,9 @@ fn streamed_grid_shows_the_first_page_before_completion_and_can_navigate(cx: &mu
             source.finish(StreamTerminal::Complete);
             assert!(!source.is_partial());
             view.continuous = false;
-            view.grid.pager = view.grid.pager.with_received_total(source.total()).resized(1);
-            assert!(view.next_page());
+            let value = view.grid(cx).pager.with_received_total(source.total()).resized(1);
+            view.update_grid(cx, |grid| grid.pager = value);
+            assert!(view.next_page(cx));
             view.sync_table(window, cx);
             view.table(cx).update(cx, |table, _| {
                 assert_eq!(table.delegate_mut().label_of(0, 1).0, "second streamed row");

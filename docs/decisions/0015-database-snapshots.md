@@ -6,11 +6,11 @@
 
 ## Context
 
-Analysts want to try changes on real data and go back if the result is wrong, without writing SQL or managing dump files. The managed lifecycle is implemented for PostgreSQL in GPUI: users can take, list, restore and delete named snapshots. PostgreSQL logical backup and restore are available separately through `pg_dump` and `pg_restore` (ADR 0019), but that file-based workflow does not provide a managed snapshot inventory or one-click rollback. Row exports and connection bundles do not provide this lifecycle either. Each engine offers a different native mechanism, and most need privileges an analyst account may lack. The broader issue remains open until the other planned engines and acceptance work are complete.
+Analysts want to try changes on real data and go back if the result is wrong, without writing SQL or managing dump files. The managed lifecycle is implemented for PostgreSQL and SQL Server in GPUI: users can take, list, restore and delete named snapshots. PostgreSQL logical backup and restore are available separately through `pg_dump` and `pg_restore` (ADR 0019), but that file-based workflow does not provide a managed snapshot inventory or one-click rollback. Row exports and connection bundles do not provide this lifecycle either. Each engine offers a different native mechanism, and most need privileges an analyst account may lack. The broader issue remains open for native acceptance and the still-unsupported SQLite and DuckDB file-copy contracts.
 
 ## Decision
 
-The feature is a per-connection **Snapshots** panel: take a snapshot, list snapshots, restore one, and delete one. GPUI provides this workflow for PostgreSQL and SQL Server. Other engines remain unavailable until their own implementation and contract tests pass. The user never types SQL.
+The feature is a per-connection **Snapshots** panel: take a snapshot, list snapshots, restore one, and delete one. GPUI provides this workflow for PostgreSQL and SQL Server. SQLite and DuckDB remain unavailable until their file-copy and recovery contracts pass real-engine tests. Native acceptance for PostgreSQL and SQL Server, and the file-copy contracts, remain open under #547. The user never types SQL.
 
 1. **Capability per engine.** `DatabaseDriver::snapshot_support()` in `core` reports `Unsupported`, `TemplateCopy`, `NativeSnapshot` or `FileCopy`. PostgreSQL declares `TemplateCopy`; SQL Server declares `NativeSnapshot`; SQLite and DuckDB remain `Unsupported` until their file-copy and recovery contracts pass real-engine tests. Other drivers remain unsupported until a tested design exists. The GPUI panel is offered only for a driver that declares snapshot support, and a preflight check explains missing privileges or other blockers.
 

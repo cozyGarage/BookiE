@@ -88,9 +88,9 @@ fn selection_and_copy_keep_every_core_value_variant(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| GridView::with_source(source, Instant::now(), window, cx));
 
     view.update(cx, |view, cx| {
-        view.click_row(0, false);
+        view.click_row(0, false, cx);
         assert_eq!(
-            view.selected_rows(view.grid.selection.expect("selected row"), cx),
+            view.selected_rows(view.grid(cx).selection.expect("selected row"), cx),
             vec![values.clone()]
         );
         view.copy_selection(false, cx);

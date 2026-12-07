@@ -115,7 +115,7 @@ fn wait_for(
     window: gpui::AnyWindowHandle,
     view: &Entity<GridView>,
     what: &str,
-    ready: impl Fn(&GridView) -> bool,
+    ready: impl Fn(&GridView, &gpui::App) -> bool,
 ) {
     let changed = Arc::new(Notify::new());
     let notify = changed.clone();
@@ -125,7 +125,7 @@ fn wait_for(
     loop {
         cx.advance_clock(Duration::from_millis(100));
         settle(cx, window);
-        if cx.update(|cx| ready(view.read(cx))) {
+        if cx.update(|cx| ready(view.read(cx), cx)) {
             return;
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -276,7 +276,7 @@ fn run_query_and_wait(
         })
     })
     .expect("start the query");
-    wait_for(cx, window, view, "the query result", |view| {
+    wait_for(cx, window, view, "the query result", |view, _| {
         view.panel.running.is_none()
             && view.run_tabs.slots.last().is_some_and(|slot| {
                 slot.failure.is_none()
@@ -295,26 +295,28 @@ fn apply_filter_rule_and_wait(
     sql: &'static str,
 ) {
     run_query_and_wait(cx, window, view, sql);
-    let initial = cx.update(|cx| view.read(cx).dataset_count());
+    let initial = cx.update(|cx| view.read(cx).dataset_count(cx));
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
             view.set_filter_column("reputation", cx);
-            view.set_filter_operator(5);
-            if let Some(value) = view.grid.rule.value.clone() {
+            view.set_filter_operator(5, cx);
+            if let Some(value) = view.filters(cx).rule.value.clone() {
                 value.update(cx, |input, cx| input.set_content("12000", cx));
             }
             view.run_filter_rule(cx);
         })
     })
     .expect("apply rule filter");
-    wait_for(cx, window, view, "filtered rows", |view| view.dataset_count() < initial);
+    wait_for(cx, window, view, "filtered rows", |view, cx| {
+        view.dataset_count(cx) < initial
+    });
     cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.open_filter_rule_bar(cx);
             view.set_filter_column("reputation", cx);
-            view.set_filter_operator(5);
-            if let Some(value) = view.grid.rule.value.clone() {
+            view.set_filter_operator(5, cx);
+            if let Some(value) = view.filters(cx).rule.value.clone() {
                 value.update(cx, |input, cx| input.set_content("12000", cx));
             }
             cx.notify();

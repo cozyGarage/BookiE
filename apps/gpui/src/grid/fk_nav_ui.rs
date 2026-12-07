@@ -11,8 +11,8 @@ enum Direction {
 }
 
 impl GridView {
-    pub(crate) fn fk_nav_enabled(&self) -> bool {
-        self.shows_live_table() && self.grid.compare.is_none() && self.grid.cell_cursor.is_some()
+    pub(crate) fn fk_nav_enabled(&self, cx: &App) -> bool {
+        self.shows_live_table() && self.grid(cx).compare.is_none() && self.grid(cx).cell_cursor.is_some()
     }
 
     pub(crate) fn go_to_referenced_row(&mut self, cx: &mut Context<Self>) {
@@ -20,14 +20,14 @@ impl GridView {
     }
 
     pub(crate) fn peek_referenced_row(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = self.live.clone().filter(|_| self.fk_nav_enabled()) else {
+        let Some(live) = self.live.clone().filter(|_| self.fk_nav_enabled(cx)) else {
             return;
         };
-        let Some((row, column)) = self.active_row_with_names() else {
+        let Some((row, column)) = self.active_row_with_names(cx) else {
             return;
         };
         let (generation, cancel) = self.begin_fk_lookup();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let query_table = table.clone();
         let current_session = live.clone();
         self.status = "Peeking foreign key…".into();
@@ -112,7 +112,7 @@ impl GridView {
     ) -> bool {
         self.fk_peek_work.is_current(generation)
             && self.is_current_session(session)
-            && self.catalog.grid_table == *table
+            && self.grid_table() == table
             && matches!(self.tabs.current(), Tab::Table(active) if active == table)
             && !self.grid_is_query
     }
@@ -121,24 +121,24 @@ impl GridView {
         self.navigate_foreign_key(Direction::ToReferencing, cx);
     }
 
-    pub(crate) fn active_row_with_names(&self) -> Option<(Vec<(String, Value)>, String)> {
-        let cursor = self.grid.cell_cursor?;
-        let names = self.column_names();
-        let source = self.source_row(self.base() + cursor.row as u64);
-        let cells = self.grid.source.row(source);
+    pub(crate) fn active_row_with_names(&self, cx: &App) -> Option<(Vec<(String, Value)>, String)> {
+        let cursor = self.grid(cx).cell_cursor?;
+        let names = self.column_names(cx);
+        let source = self.source_row(self.base(cx) + cursor.row as u64, cx);
+        let cells = self.grid(cx).source.row(source);
         let column = names.get(cursor.column)?.clone();
         Some((names.into_iter().zip(cells).collect(), column))
     }
 
     fn navigate_foreign_key(&mut self, direction: Direction, cx: &mut Context<Self>) {
-        let Some(live) = self.live.clone().filter(|_| self.fk_nav_enabled()) else {
+        let Some(live) = self.live.clone().filter(|_| self.fk_nav_enabled(cx)) else {
             return;
         };
-        let Some((row, column)) = self.active_row_with_names() else {
+        let Some((row, column)) = self.active_row_with_names(cx) else {
             return;
         };
         let (generation, cancel) = self.begin_fk_lookup();
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let query_table = table.clone();
         let query_session = live.clone();
         self.status = "Following the foreign key…".into();

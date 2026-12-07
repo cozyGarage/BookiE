@@ -211,7 +211,7 @@ mod tests {
                 let display = view.table(cx).read(cx).delegate().display;
                 assert_eq!(display.null, NullDisplayPref::Symbol);
                 assert_eq!(display.date, DateFormatPref::UsShort);
-                assert_eq!(view.grid.pager.rows(), 500);
+                assert_eq!(view.grid(cx).pager.rows(), 500);
             })
         });
     }
@@ -220,12 +220,13 @@ mod tests {
         let (view, cx) = crate::ui_tests::open(cx);
         cx.update(|_, cx| {
             view.update(cx, |view, cx| {
-                view.grid.pager = view.grid.pager.resized(37);
+                let value = view.grid(cx).pager.resized(37);
+                view.update_grid(cx, |grid| grid.pager = value);
                 view.edit_fonts(|settings| settings.display.null = NullDisplayPref::Symbol, cx);
-                assert_eq!(view.grid.pager.rows(), 37);
+                assert_eq!(view.grid(cx).pager.rows(), 37);
                 let new_default = view.fonts.settings.page_size + 1;
                 view.edit_fonts(|settings| settings.page_size = new_default, cx);
-                assert_eq!(view.grid.pager.rows(), new_default);
+                assert_eq!(view.grid(cx).pager.rows(), new_default);
             });
         });
     }

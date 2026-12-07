@@ -72,7 +72,7 @@ impl GridDraft {
 
 impl GridView {
     pub(crate) fn draft_mode_active(&self, cx: &gpui::App) -> bool {
-        self.cell_edit(cx).send_mode == EditSendMode::Draft && self.edit_send_mode_available()
+        self.cell_edit(cx).send_mode == EditSendMode::Draft && self.edit_send_mode_available(cx)
     }
 
     fn capture_draft_changes(&self, cx: &gpui::App) -> Result<Vec<CellChange>, String> {
@@ -85,10 +85,10 @@ impl GridView {
             .iter()
             .map(|(&(row, column), new_value)| {
                 let original_row = self
-                    .grid
+                    .grid(cx)
                     .source
                     .row_ref(row)
-                    .filter(|cells| cells.len() == self.grid.source.columns().len() && column < cells.len())
+                    .filter(|cells| cells.len() == self.grid(cx).source.columns().len() && column < cells.len())
                     .ok_or("The original row is unavailable. Refresh before making a new draft")?;
                 if !budget.admit(original_row) || !budget.admit(std::slice::from_ref(new_value)) {
                     return Err("Draft changes exceed the 2 MiB limit".into());
@@ -106,7 +106,7 @@ impl GridView {
         let Some(connection) = live.writable else {
             return;
         };
-        let table = self.catalog.grid_table.clone();
+        let table = self.grid_table().clone();
         let problem = if self
             .queued_drafts
             .iter()
@@ -115,7 +115,7 @@ impl GridView {
             Some("Review or discard the queued draft for this table first")
         } else if self.queued_drafts.len() >= MAX_DRAFTS {
             Some("Review or discard a draft before adding another")
-        } else if !self.grid.source.columns().iter().any(|column| column.primary_key) {
+        } else if !self.grid(cx).source.columns().iter().any(|column| column.primary_key) {
             Some("Drafts require a primary key to identify the edited rows")
         } else {
             None
@@ -145,7 +145,7 @@ impl GridView {
                 .as_ref()
                 .map_or_else(|| live.label.clone(), |(_, label)| label.clone()),
             table,
-            columns: self.grid.source.columns().to_vec(),
+            columns: self.grid(cx).source.columns().to_vec(),
             changes,
         };
         self.status = format!("Queued draft for {}", table_label(&draft.table));
@@ -170,7 +170,7 @@ impl GridView {
             && self.live.as_ref().is_some_and(|live| {
                 self.queued_drafts
                     .iter()
-                    .any(|draft| draft.matches_session(live) && draft.table == self.catalog.grid_table)
+                    .any(|draft| draft.matches_session(live) && draft.table == *self.grid_table())
             })
         {
             self.status = "Review or discard the queued draft for this table before editing it again".into();
@@ -247,7 +247,7 @@ impl GridView {
         let Some(draft) = self.grid_draft_for_review(id, cx) else {
             return;
         };
-        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == self.catalog.grid_table)
+        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == *self.grid_table())
             || self.grid_is_query
         {
             self.open_table_for(&draft.table, TableOpenAction::ReviewDraft(id), window, cx);
@@ -273,7 +273,7 @@ impl GridView {
         let Some(draft) = self.grid_draft_for_review(id, cx) else {
             return;
         };
-        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == self.catalog.grid_table)
+        if !matches!(self.tabs.current(), Tab::Table(table) if *table == draft.table && *table == *self.grid_table())
             || self.grid_is_query
         {
             self.status = "Open the draft's table to review it".into();

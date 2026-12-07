@@ -58,7 +58,7 @@ impl GridView {
     fn import_session(&mut self, cx: &mut App) -> Option<std::sync::Arc<bookie_gpui::live::LiveSession>> {
         if self.import_data_model() == Some(bookie_core::DataModel::Relational) {
             if !self
-                .grid
+                .grid(cx)
                 .source
                 .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
             {
@@ -88,7 +88,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             self.status = "Leave compare mode before importing".into();
             return;
         }
@@ -155,7 +155,7 @@ impl GridView {
             return;
         };
         let labels = ReviewLabels {
-            title: format!("Import {{rows}} into {}?", self.catalog.grid_table.name),
+            title: format!("Import {{rows}} into {}?", self.grid_table().name),
             done: "Imported {rows}".into(),
             cancelled: "Canceled the import; no rows were imported",
             review: "Review the import, then import or cancel".into(),
@@ -319,7 +319,7 @@ impl GridView {
                         .child(
                             div()
                                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child(format!("Import a file into {}", self.catalog.grid_table.name)),
+                                .child(format!("Import a file into {}", self.grid_table().name)),
                         )
                         .child(div().caption().muted_text(theme).child(file_description)),
                 )

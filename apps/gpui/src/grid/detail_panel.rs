@@ -33,22 +33,22 @@ impl GridView {
         self.detail_open = false;
     }
 
-    pub(crate) fn painted_cursor(&self) -> Option<bookie_results::grid_cursor::Cursor> {
-        self.grid.cell_cursor.or_else(|| {
-            (self.dataset_count() > 0 && !self.grid.source.columns().is_empty())
+    pub(crate) fn painted_cursor(&self, cx: &gpui::App) -> Option<bookie_results::grid_cursor::Cursor> {
+        self.grid(cx).cell_cursor.or_else(|| {
+            (self.dataset_count(cx) > 0 && !self.grid(cx).source.columns().is_empty())
                 .then_some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
         })
     }
 
     pub(crate) fn detail_target(&self, cx: &gpui::App) -> Option<(String, Detail)> {
-        let cursor = self.painted_cursor()?;
-        let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
-        if dataset_index >= self.dataset_count() {
+        let cursor = self.painted_cursor(cx)?;
+        let dataset_index = self.base(cx).checked_add(u64::try_from(cursor.row).ok()?)?;
+        if dataset_index >= self.dataset_count(cx) {
             return None;
         }
-        let source = self.source_row(dataset_index);
-        let name = self.grid.source.columns().get(cursor.column)?.name.clone();
-        let mode = self.binary_mode_for_column(cursor.column);
+        let source = self.source_row(dataset_index, cx);
+        let name = self.grid(cx).source.columns().get(cursor.column)?.name.clone();
+        let mode = self.binary_mode_for_column(cursor.column, cx);
         let detail = if let Some(cell) = self.cell_ref_at(source, cursor.column, cx) {
             detail_for_cell(cell, mode)
         } else {
@@ -59,15 +59,15 @@ impl GridView {
     }
 
     pub(crate) fn detail_image(&self, cx: &gpui::App) -> Option<(std::sync::Arc<gpui::Image>, String)> {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             return None;
         }
-        let cursor = self.painted_cursor()?;
-        let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
-        if dataset_index >= self.dataset_count() {
+        let cursor = self.painted_cursor(cx)?;
+        let dataset_index = self.base(cx).checked_add(u64::try_from(cursor.row).ok()?)?;
+        if dataset_index >= self.dataset_count(cx) {
             return None;
         }
-        let source = self.source_row(dataset_index);
+        let source = self.source_row(dataset_index, cx);
         let cell = self.cell_ref_at(source, cursor.column, cx)?;
         let (Cell::Bytes(bytes) | Cell::TextBytes(bytes)) = cell else {
             return None;
@@ -106,22 +106,22 @@ impl GridView {
         hide_null: bool,
         cx: &gpui::App,
     ) -> Option<Vec<(usize, String, String)>> {
-        if self.grid.compare.is_some() {
+        if self.grid(cx).compare.is_some() {
             return None;
         }
-        let cursor = self.painted_cursor()?;
-        let dataset_index = self.base().checked_add(u64::try_from(cursor.row).ok()?)?;
-        if dataset_index >= self.dataset_count() || cursor.column >= self.grid.source.columns().len() {
+        let cursor = self.painted_cursor(cx)?;
+        let dataset_index = self.base(cx).checked_add(u64::try_from(cursor.row).ok()?)?;
+        if dataset_index >= self.dataset_count(cx) || cursor.column >= self.grid(cx).source.columns().len() {
             return None;
         }
-        let source_row = self.source_row(dataset_index);
-        let mut row = self.grid.source.row(source_row);
+        let source_row = self.source_row(dataset_index, cx);
+        let mut row = self.grid(cx).source.row(source_row);
         for (column, value) in row.iter_mut().enumerate() {
             if let Some(edited_value) = self.cell_edit(cx).edits.get(&(source_row, column)) {
                 *value = edited_value.clone();
             }
         }
-        Some(filtered_fields(self.grid.source.columns(), &row, filter, hide_null))
+        Some(filtered_fields(self.grid(cx).source.columns(), &row, filter, hide_null))
     }
 
     pub(crate) fn detail_sidebar_width(&self, available: f32) -> f32 {
@@ -203,9 +203,9 @@ impl GridView {
             |detail| detail_body(detail, theme),
         );
         let preview_note = truncated.then(|| {
-            let message = if self.grid.source.editable()
-                && self.grid.cell_cursor.is_some_and(|cursor| {
-                    self.grid.source.update_column_not_denied(cursor.column)
+            let message = if self.grid(cx).source.editable()
+                && self.grid(cx).cell_cursor.is_some_and(|cursor| {
+                    self.grid(cx).source.update_column_not_denied(cursor.column)
                 })
             {
                 format!(
@@ -341,7 +341,7 @@ impl GridView {
 impl GridView {
     fn referenced_by_section(&self, theme: Theme, cx: &mut gpui::Context<Self>) -> Option<Div> {
         let keys = self.row_inspector.keys.as_ref()?;
-        if keys.table != self.catalog.grid_table || keys.referenced_by.is_empty() {
+        if keys.table != *self.grid_table() || keys.referenced_by.is_empty() {
             return None;
         }
         let rows = &self.row_inspector.references;

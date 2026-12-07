@@ -39,16 +39,19 @@ pub(crate) fn wrapped_query(sql: &str, clause: &str) -> String {
 }
 
 impl GridView {
-    pub(crate) fn can_open_rule_in_editor(&self) -> bool {
-        self.grid_is_query && self.live.is_some() && self.grid.source.executed_sql().is_some()
+    pub(crate) fn can_open_rule_in_editor(&self, cx: &App) -> bool {
+        self.grid_is_query && self.live.is_some() && self.grid(cx).source.executed_sql().is_some()
     }
 
     pub(crate) fn open_rule_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(session), Some(sql)) = (self.live.clone(), self.grid.source.executed_sql().map(str::to_owned)) else {
+        let (Some(session), Some(sql)) = (
+            self.live.clone(),
+            self.grid(cx).source.executed_sql().map(str::to_owned),
+        ) else {
             return;
         };
         let text = self.rule_set_from_dialog(cx).and_then(|set| {
-            let columns: Vec<ColumnInfo> = self.grid.source.columns().iter().map(column_info).collect();
+            let columns: Vec<ColumnInfo> = self.grid(cx).source.columns().iter().map(column_info).collect();
             let (clause, params) = filter_set_clause(&session.driver_id, &columns, &set)?;
             let clause = inline_simple_params(&session.driver_id, &clause, &params)
                 .ok_or_else(|| "These values cannot be written as SQL; use Filter instead".to_string())?;
@@ -56,7 +59,7 @@ impl GridView {
         });
         match text {
             Ok(text) => {
-                self.grid.rule.open = false;
+                self.update_filters(cx, |filters| filters.rule.open = false);
                 self.tabs.open_query();
                 self.sync_grid_owner(cx);
                 let current = self.sql_input.read(cx).value().to_string();

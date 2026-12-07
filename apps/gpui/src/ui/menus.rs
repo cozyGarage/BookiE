@@ -137,7 +137,7 @@ fn command_icon(id: &str) -> Option<&'static str> {
     Some(name)
 }
 
-fn command_checked(view: &GridView, id: &str) -> bool {
+fn command_checked(view: &GridView, id: &str, cx: &App) -> bool {
     match id {
         "sidebar" => view.sidebar.open,
         "results" => view.panel.open,
@@ -146,7 +146,7 @@ fn command_checked(view: &GridView, id: &str) -> bool {
         "toggle-privacy" => view.privacy_mode,
         "wrap-text" => view.wrap_text,
         "continuous" => view.continuous,
-        "append-pages" => view.grid.pager.append,
+        "append-pages" => view.grid(cx).pager.append,
         "show-row-vertically" => view.row_detail_open,
         _ => false,
     }
@@ -164,7 +164,7 @@ pub(crate) fn command_groups(view: &GridView, ids: &[&[&str]], cx: &App) -> Vec<
                     label: action.menu_label().to_string(),
                     enabled: action.enabled,
                     shortcut: view.action_shortcut(action.id),
-                    checked: command_checked(view, action.id),
+                    checked: command_checked(view, action.id, cx),
                 })
                 .collect::<Group>()
         })

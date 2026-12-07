@@ -21,9 +21,9 @@ fn clicking_a_palette_action_executes_it_and_closes_the_palette(cx: &mut TestApp
     cx.simulate_click(action.center(), Default::default());
     cx.run_until_parked();
 
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert!(!view.palette.open);
-        assert!(view.grid.pager.page() > 0);
+        assert!(view.grid(cx).pager.page() > 0);
     });
 }
 

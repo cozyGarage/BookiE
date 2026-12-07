@@ -1,0 +1,1 @@
+GPUI gives each open table tab its own grid, so every tab keeps its rows, page, selection, filters and unsaved edits, switching tabs no longer reloads the table, and you can open another table while one has unsaved edits.

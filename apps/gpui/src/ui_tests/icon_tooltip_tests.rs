@@ -152,14 +152,14 @@ fn every_toolbar_and_sidebar_icon_action_can_be_reached_from_the_palette(cx: &mu
 #[gpui::test]
 fn the_palette_toggles_the_sidebar_and_paging_options_like_their_icons(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let state = |view: &crate::GridView| {
+    let state = |view: &crate::GridView, cx: &gpui::App| {
         (
             view.sidebar.active_only,
-            view.grid.pager.append,
+            view.grid(cx).pager.append,
             view.sidebar.connection_open || view.sidebar.database_open,
         )
     };
-    let before = view.read_with(cx, |view, _| state(view));
+    let before = view.read_with(cx, |view, cx| state(view, cx));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             for id in ["sidebar-active-only", "append-pages", "collapse-sidebar-sections"] {
@@ -167,6 +167,6 @@ fn the_palette_toggles_the_sidebar_and_paging_options_like_their_icons(cx: &mut 
             }
         })
     });
-    let after = view.read_with(cx, |view, _| state(view));
+    let after = view.read_with(cx, |view, cx| state(view, cx));
     assert_eq!(after, (!before.0, !before.1, !before.2));
 }
