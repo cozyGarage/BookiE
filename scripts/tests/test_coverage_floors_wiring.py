@@ -35,6 +35,12 @@ class CoverageFloorWiringTests(unittest.TestCase):
         for flag in ("--lib", "--bins", "--tests", "--no-fail-fast", "--json", "--summary-only"):
             self.assertIn(flag, coverage_step())
 
+    def test_mysql_docker_coverage_skips_smokes_that_require_a_separate_local_server(self):
+        step = NIGHTLY.split("- name: Line coverage with the Docker suite, against the crate floor\n", 1)[1].split("\n      - name:", 1)[0]
+        self.assertIn('if [ "${{ matrix.driver }}" = mysql ]; then', step)
+        self.assertIn("--skip table_sizes_list_base_tables_of_the_current_or_named_schema", step)
+        self.assertIn("--skip a_session_lists_its_own_temporary_tables_where_the_server_exposes_them", step)
+
 
 if __name__ == "__main__":
     unittest.main()

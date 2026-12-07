@@ -1334,6 +1334,7 @@ impl GridView {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap_4()
                     .child(self.home_quick_start_card(theme, cx))
                     .child(self.home_shortcuts_card(theme, cx)),
