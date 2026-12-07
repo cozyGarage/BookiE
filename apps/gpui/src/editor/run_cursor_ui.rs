@@ -125,7 +125,7 @@ impl GridView {
     }
 
     pub(crate) fn run_statement_at_offset(&mut self, offset: usize, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        self.sql_input.update(cx, |editor, cx| {
+        self.sql_input(cx).update(cx, |editor, cx| {
             let position = editor.text().offset_to_position(offset.min(editor.text().len()));
             editor.set_cursor_position(position, window, cx);
         });
@@ -141,7 +141,7 @@ impl GridView {
             .live
             .as_ref()
             .map_or_else(|| "postgres".to_string(), |session| session.driver_id.clone());
-        let editor = self.sql_input.read(cx);
+        let editor = self.sql_input(cx).read(cx);
         let (text, cursor) = (editor.text().to_string(), editor.cursor());
         let selection = if use_selection {
             editor.selected_range()

@@ -6,7 +6,7 @@ pub(crate) const AUTO_REFRESH_INTERVAL: Duration = Duration::from_secs(15);
 
 impl GridView {
     pub(crate) fn auto_refresh(&self, cx: &App) -> bool {
-        !self.grid_is_query && self.shown_table_pane().read(cx).auto_refresh
+        !self.grid_is_query && self.shown_table_pane(cx).read(cx).auto_refresh
     }
 
     pub(crate) fn auto_refresh_due(&self, cx: &App) -> bool {
@@ -27,7 +27,7 @@ impl GridView {
             cx.notify();
             return;
         }
-        let pane = self.shown_table_pane().clone();
+        let pane = self.shown_table_pane(cx);
         let (enabled, generation) = pane.update(cx, |pane, _| {
             pane.auto_refresh = !pane.auto_refresh;
             pane.auto_refresh_generation = pane.auto_refresh_generation.wrapping_add(1);
@@ -52,7 +52,7 @@ impl GridView {
                         if !state.auto_refresh || state.auto_refresh_generation != generation {
                             return false;
                         }
-                        if view.active_pane() == &pane && view.auto_refresh_due(cx) {
+                        if view.active_pane(cx) == pane && view.auto_refresh_due(cx) {
                             view.refresh_table(cx);
                         }
                         true

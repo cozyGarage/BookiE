@@ -7,7 +7,7 @@ impl GridView {
     }
 
     fn pending_edit_count(&self, cx: &App) -> usize {
-        self.panes()
+        self.panes(cx)
             .map(|pane| pane.read(cx).cell_edit.edits.len())
             .sum::<usize>()
             + self
@@ -15,7 +15,7 @@ impl GridView {
                 .iter()
                 .map(|draft| draft.changes.len())
                 .sum::<usize>()
-            + self.run_tabs.slots.iter().map(|slot| slot.edits.len()).sum::<usize>()
+            + self.runs(cx).slots.iter().map(|slot| slot.edits.len()).sum::<usize>()
     }
 
     pub(crate) fn keep_editing(&mut self, cx: &mut Context<Self>) {

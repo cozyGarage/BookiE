@@ -64,12 +64,12 @@ impl GridView {
     }
 
     pub(crate) fn reset_edit_history(&mut self, cx: &mut App) {
-        Self::reset_pane_history(self.active_pane(), cx);
+        Self::reset_pane_history(&self.active_pane(cx), cx);
     }
 
     pub(crate) fn reset_all_edit_history(&mut self, cx: &mut App) {
-        for pane in self.panes() {
-            Self::reset_pane_history(pane, cx);
+        for pane in self.panes(cx).collect::<Vec<_>>() {
+            Self::reset_pane_history(&pane, cx);
         }
     }
 
@@ -81,7 +81,7 @@ impl GridView {
     }
 
     pub(crate) fn clear_edits(&self, cx: &mut App) {
-        for pane in self.panes() {
+        for pane in self.panes(cx) {
             pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
         }
     }

@@ -169,7 +169,7 @@ struct MarkState {
 }
 
 fn mark_key(view: &GridView, cx: &App, revision: u64) -> MarkKey {
-    let editor = view.sql_input.read(cx);
+    let editor = view.sql_input(cx).read(cx);
     MarkKey {
         revision,
         length: editor.text().len(),
@@ -256,7 +256,7 @@ fn statement_bars(statements: &[Range<usize>], bar: gpui::Hsla) -> Vec<GutterDec
 
 impl GridView {
     pub(crate) fn recolour_statement_bars(&self, cx: &mut App) {
-        let revision = &self.sql_mark_revision;
+        let revision = self.query_tab.read(cx).mark_revision.clone();
         if let Some(gutter) = revision.gutter.borrow().as_ref() {
             let bar = bar_colour(cx);
             gutter.set(statement_bars(&revision.statement_ranges(), bar), cx);
@@ -395,7 +395,7 @@ async fn run_mark_worker(this: WeakEntity<GridView>, mut cx: AsyncApp, state: Ma
             None
         } else {
             let Some(rope) = this
-                .update(&mut cx, |view, cx| view.sql_input.read(cx).text().clone())
+                .update(&mut cx, |view, cx| view.sql_input(cx).read(cx).text().clone())
                 .ok()
             else {
                 state.pending.set(false);
@@ -840,31 +840,31 @@ mod tests {
         }
         cx.executor().advance_clock(EDIT_DEBOUNCE);
         cx.run_until_parked();
-        view.read_with(cx, |view, _| {
+        view.read_with(cx, |view, cx| {
             assert_eq!(
-                view.sql_mark_revision.plan_builds(),
+                view.sql_mark_revision(cx).plan_builds(),
                 0,
                 "stale edits restart the debounce"
             );
         });
         cx.executor().advance_clock(EDIT_DEBOUNCE);
         cx.run_until_parked();
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.sql_mark_revision.plan_builds(), 1);
+        view.read_with(cx, |view, cx| {
+            assert_eq!(view.sql_mark_revision(cx).plan_builds(), 1);
         });
 
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input.update(cx, |editor, cx| {
+                view.sql_input(cx).update(cx, |editor, cx| {
                     editor.set_cursor_position(lsp_types::Position::new(0, 4), window, cx)
                 });
             });
         });
         cx.executor().advance_clock(CURSOR_DEBOUNCE);
         cx.run_until_parked();
-        view.read_with(cx, |view, _| {
+        view.read_with(cx, |view, cx| {
             assert_eq!(
-                view.sql_mark_revision.plan_builds(),
+                view.sql_mark_revision(cx).plan_builds(),
                 1,
                 "cursor movement reuses the text plan"
             );

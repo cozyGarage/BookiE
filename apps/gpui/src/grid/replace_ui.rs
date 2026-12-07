@@ -102,7 +102,7 @@ impl GridView {
                 .any(|(index, _)| self.grid(cx).source.update_column_not_denied(index))
             && self.grid(cx).compare.is_none()
             && !self.grid_is_query
-            && self.status_shows_grid()
+            && self.status_shows_grid(cx)
     }
 
     pub(crate) fn focus_replace_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {

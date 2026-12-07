@@ -34,8 +34,8 @@ fn saved_snippets_can_be_found_and_inserted_from_the_palette(cx: &mut TestAppCon
             assert_eq!(items.len(), 1);
             assert_eq!(items[0].title, "Find customer");
             view.run_picker(window, cx);
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT  FROM customers");
-            assert_eq!(view.sql_input.read(cx).selected_range(), 7..7);
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT  FROM customers");
+            assert_eq!(view.sql_input(cx).read(cx).selected_range(), 7..7);
         });
     });
 }
@@ -58,21 +58,21 @@ fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
     });
     cx.update(|window, cx| window.render_frame(cx));
     cx.update(|window, cx| {
-        let editor = view.read(cx).sql_input.clone();
+        let editor = view.read(cx).sql_input(cx);
         editor.update(cx, |editor, cx| editor.focus(window, cx));
         view.read_with(cx, |view, cx| {
-            assert!(view.sql_input.read(cx).focus_handle(cx).is_focused(window));
+            assert!(view.sql_input(cx).read(cx).focus_handle(cx).is_focused(window));
         });
     });
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         let value = editor.value().to_string();
         assert_eq!(&value[editor.selected_range()], "id");
     });
     cx.update(|_, cx| {
         view.read_with(cx, |view, _| {
             assert_eq!(
-                view.sql_input.read(cx).value().to_string(),
+                view.sql_input(cx).read(cx).value().to_string(),
                 "SELECT id FROM table WHERE id = "
             );
         });
@@ -81,34 +81,34 @@ fn sql_snippets_navigate_and_edit_mirrored_tab_stops(cx: &mut TestAppContext) {
     cx.simulate_input("customer_id");
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value().to_string(),
+            view.sql_input(cx).read(cx).value().to_string(),
             "SELECT customer_id FROM table WHERE customer_id = "
         );
     });
     cx.simulate_keystrokes("tab");
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         let value = editor.value().to_string();
         assert_eq!(&value[editor.selected_range()], "table");
     });
     cx.simulate_input("customers");
     view.read_with(cx, |view, cx| {
         assert_eq!(
-            view.sql_input.read(cx).value().to_string(),
+            view.sql_input(cx).read(cx).value().to_string(),
             "SELECT customer_id FROM customers WHERE customer_id = "
         );
     });
 
     cx.simulate_keystrokes("tab");
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         let selection = editor.selected_range();
         assert_eq!(selection.start, selection.end);
         assert_eq!(selection.start, editor.value().to_string().len());
     });
     cx.simulate_keystrokes("shift-tab");
     view.read_with(cx, |view, cx| {
-        let editor = view.sql_input.read(cx);
+        let editor = view.sql_input(cx).read(cx);
         let value = editor.value().to_string();
         assert_eq!(&value[editor.selected_range()], "customers");
     });
@@ -120,10 +120,10 @@ fn assert_results_panel_state(
     expected_open: bool,
     selected_run: usize,
 ) {
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         assert_eq!(view.panel.open, expected_open);
-        assert_eq!(view.run_tabs.active, selected_run);
-        assert_eq!(view.run_tabs.slots.len(), 2, "toggling does not rerun SQL");
+        assert_eq!(view.runs(cx).active, selected_run);
+        assert_eq!(view.runs(cx).slots.len(), 2, "toggling does not rerun SQL");
     });
 }
 
@@ -256,7 +256,7 @@ fn hiding_results_cancels_explain_and_drops_its_late_result(cx: &mut TestAppCont
             );
             view.panel.explaining = true;
             let cancel = view.queries.cancel.clone();
-            view.toggle_results();
+            view.toggle_results(cx);
             assert!(cancel.is_cancelled());
             assert!(!view.panel.explaining);
             assert_eq!(view.status, "Canceled the explain");
@@ -278,11 +278,11 @@ fn ctrl_j_toggles_results_without_changing_the_selected_result(cx: &mut TestAppC
             view.add_run(None, cx);
             view.select_run(0, cx);
             view.panel.open = true;
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
         })
     });
 
-    let selected = view.read_with(cx, |view, _| view.run_tabs.active);
+    let selected = view.read_with(cx, |view, cx| view.runs(cx).active);
     cx.simulate_keystrokes("ctrl-j");
     cx.run_until_parked();
     assert_results_panel_state(&view, cx, false, selected);
@@ -304,7 +304,7 @@ fn format_rewrites_the_editor_with_the_shared_formatter_and_leaves_empty_text_al
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value(original, window, cx));
             view.format_query(window, cx);
         })
@@ -316,12 +316,13 @@ fn format_rewrites_the_editor_with_the_shared_formatter_and_leaves_empty_text_al
         bookie_core::sql_syntax::script::LexicalSettings::default_for(grammar),
     );
     view.read_with(cx, |view, cx| {
-        assert_eq!(view.sql_input.read(cx).value().to_string(), expected);
+        assert_eq!(view.sql_input(cx).read(cx).value().to_string(), expected);
         assert_ne!(expected, original, "the formatter changes this statement");
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| input.set_value("  ", window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value("  ", window, cx));
             view.status.clear();
             view.format_query(window, cx);
             assert!(view.status.is_empty(), "blank text is not formatted");
@@ -334,14 +335,14 @@ fn a_blocked_explain_cannot_cancel_the_query_already_running(cx: &mut TestAppCon
     let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT id FROM orders", window, cx));
             view.run_query(cx);
             let query = view.queries.cancel.clone();
             view.save.busy = true;
             view.explain_query(cx);
             assert!(view.status.contains("save is running"));
-            view.toggle_results();
+            view.toggle_results(cx);
             assert!(!query.is_cancelled());
             assert!(!view.panel.explaining);
         });
@@ -353,14 +354,14 @@ fn replacement_load_does_not_inherit_explain_cancellation(cx: &mut TestAppContex
     let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT id FROM orders", window, cx));
             view.explain_query(cx);
             assert!(view.panel.explaining);
             let explain = view.queries.cancel.clone();
             view.run_query(cx);
             let query = view.queries.cancel.clone();
-            view.toggle_results();
+            view.toggle_results(cx);
             assert!(explain.is_cancelled());
             assert!(!query.is_cancelled());
             assert!(!view.panel.explaining);
@@ -374,7 +375,8 @@ fn selecting_a_result_restores_its_statement_messages(cx: &mut TestAppContext) {
     for sql in ["SELECT 701", "SELECT 802"] {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
-                view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+                view.sql_input(cx)
+                    .update(cx, |input, cx| input.set_value(sql, window, cx));
                 view.run_query(cx);
             });
         });
@@ -382,8 +384,8 @@ fn selecting_a_result_restores_its_statement_messages(cx: &mut TestAppContext) {
     }
     for (index, expected, other) in [(0, "SELECT 701", "SELECT 802"), (1, "SELECT 802", "SELECT 701")] {
         cx.update(|_, cx| view.update(cx, |view, cx| view.select_run(index, cx)));
-        view.read_with(cx, |view, _| {
-            let entries = view.active_result_messages().entries();
+        view.read_with(cx, |view, cx| {
+            let entries = view.active_result_messages(cx).entries();
             assert!(
                 entries.iter().any(|message| message.text.contains(expected)),
                 "{entries:?}"
@@ -405,22 +407,22 @@ fn selecting_an_older_result_leaves_the_query_running(cx: &mut TestAppContext) {
             view.sync_grid_owner(cx);
             view.add_run(None, cx);
             view.add_run(None, cx);
-            assert_ne!(view.run_tabs.active, 0);
-            view.sql_input
+            assert_ne!(view.runs(cx).active, 0);
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
             view.select_run(0, cx);
-            assert_eq!(view.status, view.run_tabs.slots[0].run.label());
+            assert_eq!(view.status, view.runs(cx).slots[0].run.label());
             assert!(!view.queries.cancel.is_cancelled());
-            view.run_tabs.slots[0].run.number
+            view.runs(cx).slots[0].run.number
         })
     });
     cx.run_until_parked();
-    view.read_with(cx, |view, _| {
+    view.read_with(cx, |view, cx| {
         use bookie_gpui::model::Cell;
-        let tab = &view.run_tabs.slots[view.run_tabs.active];
+        let tab = &view.runs(cx).slots[view.runs(cx).active];
         assert_eq!(tab.run.number, selected);
-        let latest = view.run_tabs.slots.last().unwrap().source.as_ref().unwrap();
+        let latest = view.runs(cx).slots.last().unwrap().source.as_ref().unwrap();
         assert_eq!(latest.row(0), [Cell::Int(7)]);
     });
 }
@@ -433,10 +435,10 @@ fn a_query_can_show_its_result_after_the_last_older_result_is_closed(cx: &mut Te
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             view.add_run(None, cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
-            while !view.run_tabs.slots.is_empty() {
+            while !view.runs(cx).slots.is_empty() {
                 view.close_run(0, cx);
             }
         })
@@ -457,7 +459,8 @@ fn a_query_finishing_behind_another_result_replaces_the_running_status(cx: &mut 
                 view.sync_grid_owner(cx);
                 view.add_run(None, cx);
                 view.add_run(None, cx);
-                view.sql_input.update(cx, |input, cx| input.set_value(sql, window, cx));
+                view.sql_input(cx)
+                    .update(cx, |input, cx| input.set_value(sql, window, cx));
                 view.run_query(cx);
                 let running = view.status.clone();
                 view.select_run(0, cx);
@@ -482,7 +485,7 @@ fn a_completed_overdue_query_replaces_its_running_status(cx: &mut TestAppContext
             view.sync_grid_owner(cx);
             view.add_run(None, cx);
             view.add_run(None, cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 7", window, cx));
             view.run_query(cx);
             view.status = "Query is still running after 30 seconds".into();
@@ -508,7 +511,7 @@ fn the_query_toolbar_keeps_its_tools_in_place_while_a_query_runs(cx: &mut TestAp
             cx.update(|window, cx| {
                 view.update(cx, |view, cx| {
                     view.panel.running = running.then(|| (view.queries.generation, std::time::Instant::now()));
-                    view.sql_input.update(cx, |input, cx| {
+                    view.sql_input(cx).update(cx, |input, cx| {
                         input.set_value("SELECT 1", window, cx);
                         if selected {
                             input.select_all(window, cx);
@@ -538,7 +541,7 @@ fn ctrl_f_and_ctrl_h_in_the_editor_search_it_and_leave_the_grid_filter_closed(cx
             view.tabs.open_query();
             view.sync_grid_owner(cx);
             view.update_filters(cx, |filters| filters.filter_visible = false);
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
         })
     });
     for keys in ["ctrl-f", "ctrl-h"] {
@@ -560,13 +563,13 @@ fn external_sql_preserves_the_open_query_until_it_is_closed(cx: &mut TestAppCont
             view.sync_grid_owner(cx);
             view.set_sql_text("SELECT 'unsaved'", window, cx);
             view.load_favorite("SELECT 42", window, cx);
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
             assert!(view.status.contains("not empty"));
             assert!(!view.open_external_sql("DROP SCHEMA important", window, cx));
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 'unsaved'");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 'unsaved'");
             view.set_sql_text("", window, cx);
             assert!(view.open_external_sql("SELECT 42", window, cx));
-            assert_eq!(view.sql_input.read(cx).value(), "SELECT 42");
+            assert_eq!(view.sql_input(cx).read(cx).value(), "SELECT 42");
         });
     });
 }

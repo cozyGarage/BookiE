@@ -20,7 +20,7 @@ fn reopening_a_recovered_workspace_query_shows_its_original_database(cx: &mut Te
                 }])
                 .unwrap();
             view.reopen_closed_tab(window, cx);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 1");
             assert!(view.status.contains("archive"));
             assert!(view.status.contains("before running"));
             assert!(
@@ -51,7 +51,7 @@ fn reopening_a_recovered_workspace_query_shows_its_original_database(cx: &mut Te
             view.close_tab(query_tab, cx);
             view.search.closed = Default::default();
             view.reopen_closed_tab(window, cx);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 1");
             assert!(view.status.contains("archive"));
             view.set_sql_text("SELECT 2", window, cx);
             assert!(view.recovered_query_context.is_none());
@@ -93,7 +93,7 @@ fn reopening_a_draft_from_a_different_connection_warns_before_execution(cx: &mut
                 })
                 .unwrap();
             view.reopen_closed_tab(window, cx);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 'saved'");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 'saved'");
             assert!(view.status.contains("different connection"));
         })
     });
@@ -109,12 +109,12 @@ fn a_query_stays_open_when_its_draft_cannot_be_saved(cx: &mut TestAppContext) {
                 dir.path().to_path_buf(),
             ));
             view.tabs.open_query();
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
             let index = view.tabs.active;
             view.close_tab(index, cx);
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 1");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 1");
             assert!(view.status.contains("Could not save"));
         })
     });
@@ -130,13 +130,13 @@ fn a_window_stays_open_when_its_query_draft_cannot_be_saved(cx: &mut TestAppCont
                 dir.path().to_path_buf(),
             ));
             view.tabs.open_query();
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 1", window, cx));
         })
     });
     assert!(!cx.simulate_close());
     assert_eq!(
-        view.read_with(cx, |view, cx| view.sql_input.read(cx).value().to_string()),
+        view.read_with(cx, |view, cx| view.sql_input(cx).read(cx).value().to_string()),
         "SELECT 1"
     );
 }
@@ -157,10 +157,10 @@ fn reopening_a_saved_draft_does_not_replace_an_open_query(cx: &mut TestAppContex
                 })
                 .expect("save draft");
             view.tabs.open_query();
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'current'", window, cx));
             view.reopen_closed_tab(window, cx);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 'current'");
+            assert_eq!(view.sql_input(cx).read(cx).value().to_string(), "SELECT 'current'");
             assert_eq!(view.closed_drafts.as_ref().map(|drafts| drafts.len()), Some(1));
         })
     });
@@ -173,20 +173,24 @@ fn a_closed_query_comes_back_from_the_draft_store_when_no_closed_tab_is_left(cx:
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'kept' AS draft", window, cx));
             let index = view.tabs.active;
             view.close_tab(index, cx);
             assert_eq!(view.closed_drafts.as_ref().map(|drafts| drafts.len()), Some(1));
             view.search.closed = Default::default();
-            view.sql_input.update(cx, |input, cx| input.set_value("", window, cx));
+            view.sql_input(cx)
+                .update(cx, |input, cx| input.set_value("", window, cx));
             assert!(
                 view.closed_tab_actions()[0].enabled,
                 "saved drafts must be reachable from the palette"
             );
             view.reopen_closed_tab(window, cx);
             assert_eq!(view.tabs.current(), &bookie_gpui::shell::Tab::Query);
-            assert_eq!(view.sql_input.read(cx).value().to_string(), "SELECT 'kept' AS draft");
+            assert_eq!(
+                view.sql_input(cx).read(cx).value().to_string(),
+                "SELECT 'kept' AS draft"
+            );
             assert_eq!(view.closed_drafts.as_ref().map(|drafts| drafts.len()), Some(0));
             assert!(!view.closed_tab_actions()[0].enabled);
         })
@@ -200,7 +204,7 @@ fn go_to_last_edit_returns_the_caret_to_where_the_query_was_last_changed(cx: &mu
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_value("SELECT 1;\nSELECT 2;\nSELECT 3;", window, cx);
                 input.set_cursor_position(Position::new(1, 6), window, cx);
             });
@@ -208,17 +212,17 @@ fn go_to_last_edit_returns_the_caret_to_where_the_query_was_last_changed(cx: &mu
     });
     cx.simulate_input("x");
     cx.run_until_parked();
-    let edited = view.read_with(cx, |view, cx| view.sql_input.read(cx).cursor_position());
+    let edited = view.read_with(cx, |view, cx| view.sql_input(cx).read(cx).cursor_position());
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input.update(cx, |input, cx| {
+            view.sql_input(cx).update(cx, |input, cx| {
                 input.set_cursor_position(Position::new(0, 0), window, cx)
             });
             view.run_palette_id("go-to-last-edit", window, cx);
         })
     });
     cx.run_until_parked();
-    let now = view.read_with(cx, |view, cx| view.sql_input.read(cx).cursor_position());
+    let now = view.read_with(cx, |view, cx| view.sql_input(cx).read(cx).cursor_position());
     assert_eq!(now, edited);
     assert_eq!(edited, Position::new(1, 7), "the caret sits after the typed character");
 }
@@ -233,7 +237,7 @@ fn closing_the_window_keeps_the_query_text_for_reopen_but_not_an_empty_editor(cx
     let store = view.read_with(cx, |view, _| view.closed_drafts.clone().expect("a draft store"));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.sql_input
+            view.sql_input(cx)
                 .update(cx, |input, cx| input.set_value("SELECT 'before quit'", window, cx));
         })
     });

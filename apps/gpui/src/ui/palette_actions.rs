@@ -92,7 +92,7 @@ impl GridView {
             .chain(self.csv_delimiter_actions())
             .chain(self.export_limit_actions())
             .chain(self.grid_actions(cx))
-            .chain(self.activity_actions())
+            .chain(self.activity_actions(cx))
             .chain(self.health_actions())
             .chain(self.value_search_actions())
             .chain(self.diagram_actions())
@@ -226,7 +226,11 @@ impl GridView {
                 self.grid(cx).cell_cursor.is_some() && self.grid(cx).compare.is_none(),
             ),
             action("keyboard-shortcuts", "Edit keyboard shortcuts", true),
-            action("go-to-last-edit", "Go to last edit", self.last_edit.is_some()),
+            action(
+                "go-to-last-edit",
+                "Go to last edit",
+                self.query_tab.read(cx).last_edit.is_some(),
+            ),
             action(
                 "wrap-text",
                 if self.wrap_text {
@@ -369,7 +373,7 @@ impl GridView {
         ]
     }
 
-    fn activity_actions(&self) -> Vec<Action> {
+    fn activity_actions(&self, cx: &App) -> Vec<Action> {
         let action = |id, label: &str, enabled| Action {
             id,
             label: label.to_string(),
@@ -424,9 +428,9 @@ impl GridView {
                     .is_some_and(|l| l.driver_id == "postgres" || l.driver_id == "mysql")
                     && self.grid_is_query
                     && self
-                        .run_tabs
+                        .runs(cx)
                         .slots
-                        .get(self.run_tabs.active)
+                        .get(self.runs(cx).active)
                         .is_some_and(|slot| slot.cancel_process),
             ),
             action("status", "Show connection and tunnel status", self.live.is_some()),
@@ -436,9 +440,9 @@ impl GridView {
     fn chrome_actions(&self, cx: &App) -> Vec<Action> {
         let mut actions = self.picker_actions(cx);
         actions.extend(self.structure_actions(cx));
-        actions.extend(self.workspace_actions());
+        actions.extend(self.workspace_actions(cx));
         actions.extend(self.filter_actions());
-        actions.extend(self.style_actions());
+        actions.extend(self.style_actions(cx));
         actions
     }
 
@@ -615,7 +619,7 @@ impl GridView {
         ]
     }
 
-    fn workspace_actions(&self) -> Vec<Action> {
+    fn workspace_actions(&self, cx: &App) -> Vec<Action> {
         let action = |id, label: &str, enabled| Action {
             id,
             label: label.to_string(),
@@ -639,23 +643,23 @@ impl GridView {
                 "previous-run",
                 "Previous result",
                 matches!(self.tabs.current(), Tab::Query)
-                    && !self.run_tabs.slots.is_empty()
-                    && self.run_tabs.active > 0,
+                    && !self.runs(cx).slots.is_empty()
+                    && self.runs(cx).active > 0,
             ),
             action(
                 "next-run",
                 "Next result",
-                matches!(self.tabs.current(), Tab::Query) && self.run_tabs.active + 1 < self.run_tabs.slots.len(),
+                matches!(self.tabs.current(), Tab::Query) && self.runs(cx).active + 1 < self.runs(cx).slots.len(),
             ),
             action(
                 "pin-run",
                 "Keep or release this result",
-                matches!(self.tabs.current(), Tab::Query) && !self.run_tabs.slots.is_empty(),
+                matches!(self.tabs.current(), Tab::Query) && !self.runs(cx).slots.is_empty(),
             ),
             action(
                 "close-run",
                 "Close current result",
-                matches!(self.tabs.current(), Tab::Query) && !self.run_tabs.slots.is_empty(),
+                matches!(self.tabs.current(), Tab::Query) && !self.runs(cx).slots.is_empty(),
             ),
             action(
                 "results",
@@ -710,7 +714,7 @@ impl GridView {
         actions
     }
 
-    fn style_actions(&self) -> Vec<Action> {
+    fn style_actions(&self, cx: &App) -> Vec<Action> {
         let action = |id, label: &str, enabled| Action {
             id,
             label: label.to_string(),
@@ -719,7 +723,7 @@ impl GridView {
         vec![
             action(
                 "sidebar",
-                if self.sidebar_visible() {
+                if self.sidebar_visible(cx) {
                     "Hide sidebar"
                 } else {
                     "Show sidebar"
@@ -986,7 +990,7 @@ impl GridView {
     ) -> bool {
         match id {
             "font" => self.open_font_picker(window, cx),
-            "sidebar" => self.toggle_sidebar(),
+            "sidebar" => self.toggle_sidebar(cx),
             "quick-switcher" => self.open_picker(PaletteMode::Tables, window, cx),
             "jump-column" => self.open_picker(PaletteMode::Columns, window, cx),
             "shortcuts" => self.open_picker(PaletteMode::Shortcuts, window, cx),
@@ -1043,10 +1047,10 @@ impl GridView {
             "explain" => self.explain_query(cx),
             "data-dictionary" => self.show_data_dictionary(cx),
             _ if self.execute_tool_palette_action(id, window, cx) => {}
-            "previous-run" => self.activate_run(self.run_tabs.active - 1, cx),
-            "next-run" => self.activate_run(self.run_tabs.active + 1, cx),
-            "pin-run" => self.toggle_run_pin(),
-            "close-run" => self.close_run(self.run_tabs.active, cx),
+            "previous-run" => self.activate_run(self.runs(cx).active - 1, cx),
+            "next-run" => self.activate_run(self.runs(cx).active + 1, cx),
+            "pin-run" => self.toggle_run_pin(cx),
+            "close-run" => self.close_run(self.runs(cx).active, cx),
             "results" => self.run_command(bookie_gpui::keymap::Command::ToggleResults, window, cx),
             "table" => {
                 let name = self.quick_open_table();

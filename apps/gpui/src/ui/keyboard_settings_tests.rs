@@ -134,7 +134,7 @@ fn a_plain_bound_key_does_not_run_while_typing_in_the_editor_or_a_form_field(cx:
         view.update(cx, |view, cx| {
             view.tabs.open_query();
             view.sync_grid_owner(cx);
-            view.sql_input.update(cx, |editor, cx| editor.focus(window, cx));
+            view.sql_input(cx).update(cx, |editor, cx| editor.focus(window, cx));
         });
     });
     cx.simulate_keystrokes("g");

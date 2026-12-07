@@ -192,9 +192,9 @@ impl GridView {
     pub(crate) fn cancel_selected_process(&mut self, cx: &mut Context<Self>) {
         if !self.grid_is_query
             || !self
-                .run_tabs
+                .runs(cx)
                 .slots
-                .get(self.run_tabs.active)
+                .get(self.runs(cx).active)
                 .is_some_and(|slot| slot.cancel_process)
         {
             self.status = "Open a server sessions or long-running query result to cancel a process".into();

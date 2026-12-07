@@ -16,8 +16,10 @@ impl GridView {
         self.table_panes.last().map_or(&NO_TABLE, |(table, _)| table)
     }
 
-    pub(crate) fn shown_table_pane(&self) -> &Entity<GridPane> {
-        self.table_panes.last().map_or(&self.query_pane, |(_, pane)| pane)
+    pub(crate) fn shown_table_pane(&self, cx: &App) -> Entity<GridPane> {
+        self.table_panes
+            .last()
+            .map_or_else(|| self.query_pane(cx), |(_, pane)| pane.clone())
     }
 
     pub(crate) fn table_pane_for(&self, table: &TableInfo) -> Option<&Entity<GridPane>> {
@@ -105,7 +107,7 @@ impl GridView {
         grid: Entity<gpui_kit::component::table::TableState<grid_table::GridDelegate>>,
         cx: &mut Context<Self>,
     ) -> Entity<GridPane> {
-        let query = self.query_pane.read(cx);
+        let query = self.query_pane(cx).read(cx);
         let mut cell_edit = crate::panel_state::CellEditState::new(
             query.cell_edit.editor.clone(),
             query.cell_edit.value_editor.clone(),

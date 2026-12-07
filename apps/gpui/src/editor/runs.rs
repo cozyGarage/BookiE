@@ -109,7 +109,7 @@ fn original_error_location(
 
 impl GridView {
     pub(crate) fn run_query(&mut self, cx: &mut Context<Self>) {
-        let sql = self.sql_input.read(cx).text().to_string();
+        let sql = self.sql_input(cx).read(cx).text().to_string();
         if self.live.is_some() && sql.trim().is_empty() {
             self.status = "Type a statement first".into();
             return;
@@ -123,7 +123,7 @@ impl GridView {
             self.status = "Connect to a database to explain a query".into();
             return;
         };
-        let sql = self.sql_input.read(cx).text().to_string();
+        let sql = self.sql_input(cx).read(cx).text().to_string();
         if sql.trim().is_empty() {
             self.status = "Type a statement first".into();
             return;
@@ -219,14 +219,14 @@ impl GridView {
             self.panel.error_location = None;
             self.panel.diagnostic_message = None;
             self.panel.messages = Default::default();
-            self.sql_input.update(cx, Self::clear_sql_diagnostics);
+            self.sql_input(cx).update(cx, Self::clear_sql_diagnostics);
             self.status = RUNNING_STATUS.into();
             let explaining = crate::plan_view::typed_explain(&sql);
             let current_session = session.clone();
             let selected = self
-                .run_tabs
+                .runs(cx)
                 .slots
-                .get(self.run_tabs.active)
+                .get(self.runs(cx).active)
                 .map(|slot| slot.run.number);
             let activity = self.is_activity_statement(&sql);
             if !explaining && !activity && !cancel_process && execution.can_stream(&session.driver_id) {
@@ -239,7 +239,7 @@ impl GridView {
                 move |cancel| execution.run(&session, cancel),
                 move |this, outcomes, cx| {
                     if !this.is_current_session(&current_session) {
-                        this.invalidate_query();
+                        this.invalidate_query(cx);
                         if query_status_is_running(&this.status) {
                             this.status = FINISHED_STATUS.into();
                         }
@@ -248,32 +248,34 @@ impl GridView {
                     this.panel.running = None;
                     this.panel.long_running_notice_sent = false;
                     this.panel.explaining = false;
-                    let activate = this.can_activate_query_result(selected) && this.cell_edit(cx).active.is_none();
+                    let activate = this.can_activate_query_result(selected, cx) && this.cell_edit(cx).active.is_none();
                     let original = (sql, source, mapping);
                     let error_status = outcomes
                         .last()
                         .and_then(|outcome| outcome.result.as_ref().err())
                         .filter(|error| !error.cancelled)
                         .map(|error| format!("Could not complete the query: {}", error.message));
-                    let first_new_number = this.run_tabs.next_number;
+                    let first_new_number = this.runs(cx).next_number;
                     let mut retention_failed = false;
                     for outcome in outcomes {
                         if outcome.result.as_ref().is_err_and(|error| error.cancelled) {
-                            retention_failed |= !this.add_cancelled_run(&outcome.sql, outcome.elapsed);
+                            retention_failed |= !this.add_cancelled_run(&outcome.sql, outcome.elapsed, cx);
                             this.status = "Query cancelled".into();
                             continue;
                         }
                         retention_failed |= !this.apply_query_outcome(outcome, &original, cancel_process, activate, cx);
                     }
                     if activity {
-                        for slot in &mut this.run_tabs.slots {
-                            if slot.run.number >= first_new_number {
-                                slot.activity = true;
+                        this.update_runs(cx, |runs| {
+                            for slot in &mut runs.slots {
+                                if slot.run.number >= first_new_number {
+                                    slot.activity = true;
+                                }
                             }
-                        }
+                        });
                     }
-                    if activate && this.run_tabs.next_number != first_new_number {
-                        this.activate_run(this.run_tabs.slots.len() - 1, cx);
+                    if activate && this.runs(cx).next_number != first_new_number {
+                        this.activate_run(this.runs(cx).slots.len() - 1, cx);
                         if let Some(message) = error_status {
                             this.status = message;
                         }
@@ -281,7 +283,7 @@ impl GridView {
                         this.status = error_status.unwrap_or_else(|| FINISHED_STATUS.into());
                     }
                     if retention_failed {
-                        this.status = this.retention_failed_message().into();
+                        this.status = this.retention_failed_message(cx).into();
                     }
                 },
             );
@@ -309,10 +311,12 @@ impl GridView {
                     let rows = bookie_gpui::source::ResultSource::total(&table);
                     let truncated = bookie_gpui::source::ResultSource::is_partial(&table);
                     let messages = table.messages.clone();
-                    if let Some(slot) = self.append_run(Some(std::sync::Arc::new(table)), cancel_process, false, cx) {
-                        slot.messages.statement_ok(&sql, rows, truncated, elapsed);
-                        slot.messages.server_messages(&messages);
-                        slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+                    if self.append_run(Some(std::sync::Arc::new(table)), cancel_process, false, cx) {
+                        self.update_last_run(cx, |slot| {
+                            slot.messages.statement_ok(&sql, rows, truncated, elapsed);
+                            slot.messages.server_messages(&messages);
+                            slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+                        });
                     } else {
                         retained = false;
                     }
@@ -324,23 +328,32 @@ impl GridView {
                     Some(hint) if !hint.is_empty() => format!("{} · Hint: {hint}", error.message),
                     _ => error.message.clone(),
                 };
-                let retained = self.append_failed_run(detail.clone(), elapsed);
-                if retained && let Some(slot) = self.run_tabs.slots.last_mut() {
-                    slot.messages.statement_failed(&sql, &detail, elapsed);
-                    let matches = &sql == submitted;
-                    let (original, position) =
-                        original_error_location(if matches { mapping.clone() } else { None }, &sql, error.position);
-                    slot.error_location = position.zip(slot.messages.entries().last()).map(|(position, message)| {
-                        (
-                            original,
-                            position,
-                            message.id,
-                            if matches { source.clone() } else { None },
-                        )
-                    });
-                    if activate {
-                        self.panel.error_location = slot.error_location.clone();
-                    }
+                let retained = self.append_failed_run(detail.clone(), elapsed, cx);
+                let error_location = retained
+                    .then(|| {
+                        self.update_last_run(cx, |slot| {
+                            slot.messages.statement_failed(&sql, &detail, elapsed);
+                            let matches = &sql == submitted;
+                            let (original, position) = original_error_location(
+                                if matches { mapping.clone() } else { None },
+                                &sql,
+                                error.position,
+                            );
+                            slot.error_location =
+                                position.zip(slot.messages.entries().last()).map(|(position, message)| {
+                                    (
+                                        original,
+                                        position,
+                                        message.id,
+                                        if matches { source.clone() } else { None },
+                                    )
+                                });
+                            slot.error_location.clone()
+                        })
+                    })
+                    .flatten();
+                if activate && let Some(error_location) = error_location {
+                    self.panel.error_location = error_location;
                 }
                 self.report_failure("complete the query", &error.message);
                 if activate {
@@ -351,15 +364,15 @@ impl GridView {
         }
     }
 
-    pub(crate) fn add_cancelled_run(&mut self, sql: &str, elapsed: Duration) -> bool {
-        let mut run = next_run(self.run_tabs.next_number);
+    pub(crate) fn add_cancelled_run(&mut self, sql: &str, elapsed: Duration, cx: &mut App) -> bool {
+        let mut run = next_run(self.runs(cx).next_number);
         run.rows = 0;
         run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
         let source: Source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Cancelled query".into()));
         let mut slot = RunSlot::new(run, Some(source));
         slot.cancelled = true;
         slot.messages.statement_cancelled(sql, elapsed);
-        self.retain_result(slot)
+        self.retain_result(slot, cx)
     }
 
     pub(crate) fn query_running(&self) -> bool {
@@ -467,8 +480,10 @@ impl GridView {
             |this, (elapsed, result), cx| match result {
                 Ok(table) => {
                     let activate = this.grid_is_query;
-                    if let Some(slot) = this.append_run(Some(std::sync::Arc::new(table)), false, activate, cx) {
-                        slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+                    if this.append_run(Some(std::sync::Arc::new(table)), false, activate, cx) {
+                        this.update_last_run(cx, |slot| {
+                            slot.run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+                        });
                     }
                 }
                 Err(message) => this.status = message,
@@ -481,47 +496,41 @@ impl GridView {
     }
 
     pub(crate) fn add_run_with_activity(&mut self, source: Option<Source>, activity: bool, cx: &mut App) -> bool {
-        let Some(slot) = self.append_run(source, false, self.grid_is_query, cx) else {
+        if !self.append_run(source, false, self.grid_is_query, cx) {
             return false;
-        };
-        slot.activity = activity;
+        }
+        self.update_last_run(cx, |slot| slot.activity = activity);
         true
     }
 
-    fn can_activate_query_result(&self, selected: Option<usize>) -> bool {
+    fn can_activate_query_result(&self, selected: Option<usize>, cx: &App) -> bool {
         matches!(self.tabs.current(), Tab::Query)
             && self
-                .run_tabs
+                .runs(cx)
                 .slots
-                .get(self.run_tabs.active)
+                .get(self.runs(cx).active)
                 .is_none_or(|slot| Some(slot.run.number) == selected)
     }
 
-    fn append_run(
-        &mut self,
-        source: Option<Source>,
-        cancel_process: bool,
-        activate: bool,
-        cx: &mut App,
-    ) -> Option<&mut RunSlot> {
-        let mut run = next_run(self.run_tabs.next_number);
+    fn append_run(&mut self, source: Option<Source>, cancel_process: bool, activate: bool, cx: &mut App) -> bool {
+        let mut run = next_run(self.runs(cx).next_number);
         if let Some(source) = &source {
             run.rows = source.total();
         }
         let mut slot = RunSlot::new(run, source);
         slot.cancel_process = cancel_process;
-        if !self.retain_result(slot) {
-            return None;
+        if !self.retain_result(slot, cx) {
+            return false;
         }
         if activate {
-            self.activate_run(self.run_tabs.slots.len() - 1, cx);
+            self.activate_run(self.runs(cx).slots.len() - 1, cx);
         }
-        self.run_tabs.slots.last_mut()
+        true
     }
 
-    fn retain_result(&mut self, slot: RunSlot) -> bool {
-        let Some(evictions) = result_evictions(&self.run_tabs, slot.estimated_bytes) else {
-            let message = self.retention_failed_message().to_string();
+    fn retain_result(&mut self, slot: RunSlot, cx: &mut App) -> bool {
+        let Some(evictions) = result_evictions(self.runs(cx), slot.estimated_bytes) else {
+            let message = self.retention_failed_message(cx).to_string();
             self.notices.push(message.clone(), notifications::NoticeKind::Error);
             self.status = message;
             return false;
@@ -535,32 +544,34 @@ impl GridView {
                 notifications::NoticeKind::Success,
             );
         }
-        for index in evictions.into_iter().rev() {
-            self.run_tabs.slots.remove(index);
-            if index < self.run_tabs.active {
-                self.run_tabs.active -= 1;
+        self.update_runs(cx, |runs| {
+            for index in evictions.into_iter().rev() {
+                runs.slots.remove(index);
+                if index < runs.active {
+                    runs.active -= 1;
+                }
             }
-        }
-        self.run_tabs.slots.push(slot);
-        self.run_tabs.next_number += 1;
+            runs.slots.push(slot);
+            runs.next_number += 1;
+        });
         true
     }
 
     #[cfg(test)]
     pub(crate) fn add_failed_run(&mut self, detail: String, elapsed: std::time::Duration, cx: &mut App) {
-        if self.append_failed_run(detail, elapsed) && self.cell_edit(cx).active.is_none() {
-            self.activate_run(self.run_tabs.slots.len() - 1, cx);
+        if self.append_failed_run(detail, elapsed, cx) && self.cell_edit(cx).active.is_none() {
+            self.activate_run(self.runs(cx).slots.len() - 1, cx);
         }
     }
 
-    fn append_failed_run(&mut self, detail: String, elapsed: std::time::Duration) -> bool {
-        let mut run = next_run(self.run_tabs.next_number);
+    fn append_failed_run(&mut self, detail: String, elapsed: std::time::Duration, cx: &mut App) -> bool {
+        let mut run = next_run(self.runs(cx).next_number);
         run.rows = 0;
         run.elapsed_ms = Some(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
         let source: Source = std::sync::Arc::new(crate::catalog_nav::EmptySource("Failed query".into()));
         let mut slot = RunSlot::new(run, Some(source));
         slot.failure = Some(detail);
-        self.retain_result(slot)
+        self.retain_result(slot, cx)
     }
 
     pub(crate) fn close_tab(&mut self, index: usize, cx: &mut gpui::App) {
@@ -597,7 +608,7 @@ impl GridView {
         if !closing_query {
             return;
         }
-        self.invalidate_query();
+        self.invalidate_query(cx);
         self.params.rows.clear();
         self.panel.error_location = None;
         if self.grid_is_query {
@@ -606,10 +617,12 @@ impl GridView {
         }
         self.clear_query_pane(cx);
         self.clear_result_plan();
-        let released = std::mem::take(&mut self.run_tabs.slots);
+        let released = self.update_runs(cx, |runs| {
+            runs.active = 0;
+            runs.next_number = 1;
+            std::mem::take(&mut runs.slots)
+        });
         cx.background_executor().spawn(async move { drop(released) }).detach();
-        self.run_tabs.active = 0;
-        self.run_tabs.next_number = 1;
     }
 
     pub(crate) fn table_tab_has_view_edits(&self, tab: &Tab, cx: &App) -> bool {
@@ -622,10 +635,10 @@ impl GridView {
     }
 
     pub(crate) fn query_has_view_edits(&self, cx: &App) -> bool {
-        let query = &self.query_pane.read(cx).cell_edit;
+        let query = &self.query_pane(cx).read(cx).cell_edit;
         query.active.is_some()
             || !query.edits.is_empty()
-            || self.run_tabs.slots.iter().any(|slot| !slot.edits.is_empty())
+            || self.runs(cx).slots.iter().any(|slot| !slot.edits.is_empty())
     }
 
     pub(crate) fn sync_grid_owner(&mut self, cx: &mut App) {
@@ -681,9 +694,11 @@ impl GridView {
     }
 
     fn show_active_run(&mut self, cx: &mut App) {
-        let index = self.run_tabs.active;
-        match self.run_tabs.slots.get(index).map(|slot| slot.run) {
-            Some(run) if self.run_tabs.shown == Some(run.number) => self.show_run_status(index, run, cx),
+        let runs = self.runs(cx);
+        let index = runs.active;
+        let shown = runs.shown;
+        match runs.slots.get(index).map(|slot| slot.run) {
+            Some(run) if shown == Some(run.number) => self.show_run_status(index, run, cx),
             Some(run) => self.show_run(index, run, cx),
             None => {
                 self.clear_query_pane(cx);
@@ -693,155 +708,170 @@ impl GridView {
     }
 
     pub(crate) fn clear_query_pane(&mut self, cx: &mut App) {
-        self.run_tabs.shown = None;
-        self.query_pane.update(cx, |pane, _| {
+        self.update_runs(cx, |runs| runs.shown = None);
+        let pane = self.query_pane(cx);
+        pane.update(cx, |pane, _| {
             pane.cell_edit.active = None;
             pane.cell_edit.edits.clear();
         });
-        Self::reset_pane_history(&self.query_pane, cx);
-        Self::reset_find_cursor(&self.query_pane, cx);
+        Self::reset_pane_history(&pane, cx);
+        Self::reset_find_cursor(&pane, cx);
         Self::reset_pane_view(
-            &self.query_pane,
+            &pane,
             std::sync::Arc::new(crate::catalog_nav::EmptySource("Query".into())),
             cx,
         );
     }
 
-    pub(crate) fn active_result_messages(&self) -> &bookie_gpui::messages::MessageLog {
-        if self.grid_is_query
-            && let Some(slot) = self.run_tabs.slots.get(self.run_tabs.active)
-        {
-            return &slot.messages;
+    fn active_run_slot<'a>(&self, cx: &'a App) -> Option<&'a RunSlot> {
+        if !self.grid_is_query {
+            return None;
         }
-        &self.panel.messages
+        let runs = self.runs(cx);
+        runs.slots.get(runs.active)
     }
 
-    pub(crate) fn active_result_error_location(&self) -> Option<&panel_state::ErrorLocation> {
-        if self.grid_is_query
-            && let Some(slot) = self.run_tabs.slots.get(self.run_tabs.active)
-        {
-            return slot.error_location.as_ref();
+    pub(crate) fn active_result_messages<'a>(&'a self, cx: &'a App) -> &'a bookie_gpui::messages::MessageLog {
+        self.active_run_slot(cx)
+            .map_or(&self.panel.messages, |slot| &slot.messages)
+    }
+
+    pub(crate) fn active_result_error_location<'a>(&'a self, cx: &'a App) -> Option<&'a panel_state::ErrorLocation> {
+        match self.active_run_slot(cx) {
+            Some(slot) => slot.error_location.as_ref(),
+            None => self.panel.error_location.as_ref(),
         }
-        self.panel.error_location.as_ref()
     }
 
     pub(crate) fn activate_run(&mut self, index: usize, cx: &mut App) {
-        let Some(run) = self.run_tabs.slots.get(index).map(|slot| slot.run) else {
+        let runs = self.runs(cx);
+        let active = runs.active;
+        let has_previous = active < runs.slots.len();
+        let Some(run) = runs.slots.get(index).map(|slot| slot.run) else {
             return;
         };
-        if index != self.run_tabs.active && self.cell_edit(cx).active.is_some() {
+        if index != active && self.cell_edit(cx).active.is_some() {
             self.status = "Finish or discard the active cell edit using Commands before switching results".into();
             return;
         }
         self.invalidate_grid_work();
-        if let Some(previous) = self.run_tabs.slots.get_mut(self.run_tabs.active) {
-            previous.edits = self
-                .query_pane
+        if has_previous {
+            let edits = self
+                .query_pane(cx)
                 .update(cx, |pane, _| std::mem::take(&mut pane.cell_edit.edits));
+            self.update_runs(cx, |runs| runs.slots[active].edits = edits);
         }
         self.show_run(index, run, cx);
     }
 
     pub(crate) fn select_run(&mut self, index: usize, cx: &mut App) {
-        if index != self.run_tabs.active {
+        if index != self.runs(cx).active {
             self.activate_run(index, cx);
         }
     }
 
     pub(crate) fn show_run(&mut self, index: usize, run: Run, cx: &mut App) {
-        self.run_tabs.scroll.scroll_to_item(index);
-        let edits = std::mem::take(&mut self.run_tabs.slots[index].edits);
-        self.query_pane.update(cx, |pane, _| {
+        let (edits, source) = self.update_runs(cx, |runs| {
+            runs.scroll.scroll_to_item(index);
+            runs.active = index;
+            runs.shown = Some(run.number);
+            let slot = &mut runs.slots[index];
+            (std::mem::take(&mut slot.edits), slot.source.clone())
+        });
+        let pane = self.query_pane(cx);
+        pane.update(cx, |pane, _| {
             pane.cell_edit.edits = edits;
             pane.cell_edit.active = None;
         });
-        Self::reset_pane_history(&self.query_pane, cx);
-        self.run_tabs.active = index;
-        self.run_tabs.shown = Some(run.number);
-        let source = self
-            .run_tabs
-            .slots
-            .get(index)
-            .and_then(|slot| slot.source.clone())
-            .unwrap_or_else(|| std::sync::Arc::new(Synthetic::new(run.rows)));
-        Self::reset_pane_view(&self.query_pane, source, cx);
-        Self::reset_find_cursor(&self.query_pane, cx);
+        Self::reset_pane_history(&pane, cx);
+        let source = source.unwrap_or_else(|| std::sync::Arc::new(Synthetic::new(run.rows)));
+        Self::reset_pane_view(&pane, source, cx);
+        Self::reset_find_cursor(&pane, cx);
         self.show_run_status(index, run, cx);
     }
 
     fn show_run_status(&mut self, index: usize, run: Run, cx: &App) {
-        self.run_tabs.scroll.scroll_to_item(index);
-        let source = self.query_pane.read(cx).view.source.clone();
+        let runs = self.runs(cx);
+        runs.scroll.scroll_to_item(index);
+        let slot = &runs.slots[index];
+        let source = self.query_pane(cx).read(cx).view.source.clone();
         self.show_plan_of(source.as_ref());
-        if self.run_tabs.slots[index].failure.is_some() {
+        if slot.failure.is_some() {
             self.panel.view = ResultView::Messages;
             self.status = format!("{} · failed", run.label());
-        } else if self.run_tabs.slots[index].cancelled {
+        } else if slot.cancelled {
             self.panel.view = ResultView::Messages;
             self.status = format!("{} · cancelled", run.label());
         } else {
             if self.panel.view == ResultView::Messages {
                 self.panel.view = ResultView::Table;
             }
-            self.status = self.run_tabs.slots[index].footer_label();
+            self.status = slot.footer_label();
         }
     }
 
-    fn retention_failed_message(&self) -> &'static str {
-        if self.run_tabs.slots.iter().any(|slot| slot.pinned) {
+    fn retention_failed_message(&self, cx: &App) -> &'static str {
+        if self.runs(cx).slots.iter().any(|slot| slot.pinned) {
             RETENTION_FAILED_KEPT
         } else {
             RETENTION_FAILED
         }
     }
 
-    pub(crate) fn toggle_run_pin(&mut self) {
-        let Some(slot) = self.run_tabs.slots.get_mut(self.run_tabs.active) else {
+    pub(crate) fn toggle_run_pin(&mut self, cx: &mut App) {
+        let Some((pinned, label)) = self.update_runs(cx, |runs| {
+            let slot = runs.slots.get_mut(runs.active)?;
+            slot.pinned = !slot.pinned;
+            Some((slot.pinned, slot.run.label()))
+        }) else {
             return;
         };
-        slot.pinned = !slot.pinned;
-        self.status = if slot.pinned {
-            format!("Keeping {}; newer results will not close it", slot.run.label())
+        self.status = if pinned {
+            format!("Keeping {label}; newer results will not close it")
         } else {
-            format!("{} can be closed to make room again", slot.run.label())
+            format!("{label} can be closed to make room again")
         };
     }
 
     pub(crate) fn close_run(&mut self, index: usize, cx: &mut App) {
-        if index >= self.run_tabs.slots.len() {
+        let runs = self.runs(cx);
+        let Some(slot) = runs.slots.get(index) else {
             return;
-        }
-        let query = &self.query_pane.read(cx).cell_edit;
-        let drops_edits = !self.run_tabs.slots[index].edits.is_empty()
-            || (index == self.run_tabs.active && (query.active.is_some() || !query.edits.is_empty()));
+        };
+        let active = runs.active;
+        let receiving = slot.streamed().is_some_and(|stream| stream.is_receiving());
+        let query = &self.query_pane(cx).read(cx).cell_edit;
+        let drops_edits =
+            !slot.edits.is_empty() || (index == active && (query.active.is_some() || !query.edits.is_empty()));
         if drops_edits && self.reject_view_edits(cx) {
             return;
         }
-        if self.run_tabs.slots[index]
-            .streamed()
-            .is_some_and(|stream| stream.is_receiving())
-        {
-            self.invalidate_query();
+        if receiving {
+            self.invalidate_query(cx);
         }
-        self.run_tabs.slots.remove(index);
-        if index < self.run_tabs.active {
-            self.run_tabs.active -= 1;
-            return;
-        }
-        if index != self.run_tabs.active {
+        self.update_runs(cx, |runs| {
+            runs.slots.remove(index);
+            if index < active {
+                runs.active -= 1;
+            }
+        });
+        if index != active {
             return;
         }
         self.invalidate_grid_work();
-        self.query_pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
-        Self::reset_pane_history(&self.query_pane, cx);
-        if self.run_tabs.slots.is_empty() {
+        let pane = self.query_pane(cx);
+        pane.update(cx, |pane, _| pane.cell_edit.edits.clear());
+        Self::reset_pane_history(&pane, cx);
+        let runs = self.runs(cx);
+        if runs.slots.is_empty() {
             self.clear_result_plan();
             self.clear_query_pane(cx);
             self.status = "No results".into();
             return;
         }
-        let next = index.min(self.run_tabs.slots.len() - 1);
-        self.show_run(next, self.run_tabs.slots[next].run, cx);
+        let next = index.min(runs.slots.len() - 1);
+        let run = runs.slots[next].run;
+        self.show_run(next, run, cx);
     }
 }
 
